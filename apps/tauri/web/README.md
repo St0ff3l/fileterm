@@ -1,6 +1,10 @@
 # FileTerm Web (Docker)
 
-Run FileTerm as a native self-hosted Web application in Docker. The image compiles the standalone Rust backend binary (`fileterm-web` with `--no-default-features --features web`) together with the existing React renderer (`apps/tauri/dist`), fronted by Caddy for authentication and optional TLS — with zero Xvfb, X11, or noVNC.
+Run FileTerm as a native self-hosted Web application in Docker. The image bundles the Rust backend and React interface on HTTP port `34538` (by default). You can open FileTerm directly on your LAN, or put it behind an external HTTPS reverse proxy such as **Nginx** or **Apache**.
+
+> **Do I need to install or configure Caddy?**
+>
+> **No.** FileTerm uses an embedded HTTP/Basic-Auth gateway internally inside the container (powered by Caddy), just like other images embed an internal application server. You do **not** install, configure, or expose Caddy on your host — treat FileTerm as a normal HTTP service on port `34538` and point Nginx, Apache, or your existing reverse proxy to it.
 
 ## Quick start on a Linux host or NAS (LAN access)
 
@@ -26,7 +30,7 @@ The same image is also available as `ghcr.io/st0ff3l/fileterm:v2.3.4-beta.15`.
 
 Open `http://<NAS-LAN-IP>:34538` (for example, `http://192.168.1.10:34538`). `0.0.0.0` listens on all NAS interfaces. In Synology Container Manager, choose **Host** for Network and set `FILETERM_WEB_LISTEN` to `0.0.0.0`. If DSM Firewall is enabled, allow TCP port `34538` from your LAN.
 
-On a new data volume without deployment credentials, sign in with `admin` / `admin`; FileTerm requires you to change the username and password before opening the workspace. Keep the HTTP listener on a trusted network. For public access, use an HTTPS reverse proxy and configure a strong login before exposing it.
+On a new data volume without deployment credentials, sign in with `admin` / `admin`; FileTerm requires you to set a new password before opening the workspace, but changing the username is optional. Keep the HTTP listener on a trusted network. For public access, use an HTTPS reverse proxy and configure a strong login before exposing it.
 
 Keep the `fileterm-data` volume when upgrading or recreating the container. It stores FileTerm settings, profiles, session secrets, and the browser-managed login. Back it up before moving or removing it.
 
@@ -53,23 +57,63 @@ FILETERM_WEB_PASSWORD='change-me-now' \
   docker compose -f apps/tauri/web/compose.yaml up -d --no-build
 ```
 
-Or pass a pre-hashed bcrypt password:
+Or pass a pre-hashed bcrypt password (generated using the `caddy` binary already bundled inside the FileTerm image, so you do not need to pull or install Caddy separately):
 
 ```bash
-HASH="$(docker run --rm caddy:2 caddy hash-password --plaintext 'change-me-now')"
+HASH="$(docker run --rm --entrypoint caddy st0ff3l/fileterm:v2.3.4-beta.15 hash-password --plaintext 'change-me-now')"
 FILETERM_WEB_PASSWORD_HASH="$HASH" \
   docker compose -f apps/tauri/web/compose.yaml up -d --no-build
 ```
 
-Set `FILETERM_WEB_DISABLE_AUTH=true` only when an authenticated reverse proxy handles sign-in.
+Set `FILETERM_WEB_DISABLE_AUTH=true` only when an authenticated reverse proxy handles sign-in. `apps/tauri/web/compose.yaml` does not include `FILETERM_WEB_DISABLE_AUTH` by default; add it under `services.fileterm.environment:` (or pass `-e FILETERM_WEB_DISABLE_AUTH=true` to `docker run`) if needed.
 
-## Host networking and remote access
+## External HTTPS reverse proxy (Nginx, Apache)
 
-The quick-start command and source-checkout Compose file use host networking and listen on `0.0.0.0:34538`, making FileTerm available through the host's LAN IP. This is the same network pattern shown in Home Assistant's Linux Container instructions. Host networking shares the host network stack and reduces network isolation. No port mapping is used or needed; Docker rejects `ports` together with `network_mode: host`.
+If you already expose services over HTTPS with **Nginx** or **Apache** on the same host, add FileTerm as another site/virtual host and leave `FILETERM_WEB_TLS=off` (the default) so your reverse proxy handles HTTPS and certificates.
 
-FileTerm's Docker image defaults `FILETERM_WEB_LISTEN` to `127.0.0.1`. Set it to `0.0.0.0` for LAN access, including when using the image from Docker Hub with Host network mode. The host network also lets FileTerm reach an SSH server on the Docker host through `127.0.0.1:22`. Docker Desktop requires its optional host networking support.
+### Recommended HTTPS setup: same-host Nginx or Apache (`http://127.0.0.1:34538`)
 
-For local-only access through a host-local reverse proxy, use bridge networking and publish the port on `127.0.0.1`. In this mode, Caddy inside the container must listen on `0.0.0.0` for the Docker port mapping to reach it. To connect to an SSH server on the Docker host from a bridge container, use its reachable IP or `host.docker.internal` rather than `127.0.0.1`. On Linux, add the host-gateway alias if needed. The source-checkout Compose service can be changed to this bridge setup:
+In `v2.3.4-beta.15`, this is the copy-ready configuration for external HTTPS reverse proxies:
+
+1. Run FileTerm with `network_mode: host` and set `FILETERM_WEB_LISTEN=127.0.0.1` (for `apps/tauri/web/compose.yaml`, pass `FILETERM_WEB_LISTEN=127.0.0.1` or set it in `environment:`). Omit Docker `ports:` mappings.
+2. Point your host-local Nginx or Apache proxy to `http://127.0.0.1:34538`, preserve `Host`, forward `X-Forwarded-Host` and `X-Forwarded-Proto`, and enable WebSockets:
+
+   **Nginx example:**
+
+   ```nginx
+   location / {
+       proxy_pass http://127.0.0.1:34538;
+       proxy_http_version 1.1;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection "upgrade";
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-Host $http_host;
+       proxy_set_header X-Forwarded-Proto $scheme;
+   }
+   ```
+
+   **Apache note:** this example requires Apache HTTP Server 2.4.47 or later, with `mod_proxy`, `mod_proxy_http`, and `mod_headers` enabled. Preserve the host (`ProxyPreserveHost On`), pass `RequestHeader set X-Forwarded-Proto "https"`, and enable WebSocket upgrades (`ProxyPass / http://127.0.0.1:34538/ upgrade=websocket`).
+
+3. Configure a strong FileTerm login before enabling public access.
+
+### Limitation for Docker `bridge` / shared-network HTTPS proxies (`v2.3.4-beta.15`)
+
+In `v2.3.4-beta.15`, the container's internal HTTP listener only trusts loopback reverse-proxy headers (`127.0.0.1/32` and `::1/128`) when `FILETERM_WEB_LISTEN=127.0.0.1` is set.
+
+If you run FileTerm in Docker `bridge` mode (or on a shared Docker network with a containerized reverse proxy), you must set `FILETERM_WEB_LISTEN=0.0.0.0` inside the container. In that mode, the internal listener does not trust `X-Forwarded-Proto: https` from the bridge/container gateway and falls back to `http`:
+
+- **Plain HTTP** access over a bridge/LAN port works.
+- **External HTTPS** reverse proxying (such as containerized Nginx/Apache over a shared Docker network or port mapping) can load the HTML page, **but login (`POST /api/web/login`), RPC (`POST /api/rpc`), and terminal WebSockets (`/api/ws`) can fail with `403 Origin mismatch`**.
+
+Until configurable trusted proxy CIDRs are added, put an external **HTTPS** reverse proxy on the host (or in `host` network) pointing to `http://127.0.0.1:34538` with FileTerm using `host` networking and `FILETERM_WEB_LISTEN=127.0.0.1`.
+
+## Host networking vs. bridge networking
+
+The quick-start command and source-checkout Compose file use `host` networking and listen on `0.0.0.0:34538`, making FileTerm reachable via your host's LAN IP (the same pattern as Home Assistant Container). Host networking shares the host network stack and reduces isolation. Do not add `ports:` together with `network_mode: host`.
+
+FileTerm's Docker image defaults `FILETERM_WEB_LISTEN` to `127.0.0.1`. Set it to `0.0.0.0` for direct LAN access or when publishing ports in bridge mode. Host networking also lets FileTerm reach an SSH server on the Docker host via `127.0.0.1:22`. Docker Desktop requires its optional host networking support.
+
+In bridge mode (for plain HTTP local testing or when you do not use an external HTTPS proxy), to connect from FileTerm to an SSH server running on the Docker host itself, use the host's reachable non-loopback IP or `host.docker.internal` (with `host-gateway` on Linux). Note that if `sshd` on the Docker host listens **only** on `127.0.0.1:22`, a bridge container still cannot reach it via `host.docker.internal` — either use `host` networking or configure `sshd` to listen on a reachable host/bridge interface. The source-checkout Compose file can be switched to bridge mode like this:
 
 ```yaml
 services:
@@ -84,13 +128,15 @@ services:
       FILETERM_WEB_LISTEN: '0.0.0.0'
 ```
 
-With this alias, use `host.docker.internal` as the SSH host name when connecting to the Docker host from FileTerm.
+With this alias, use `host.docker.internal` as the SSH host name when connecting to the Docker host from FileTerm (provided `sshd` accepts connections on that interface).
 
-- **Internal TLS**: set `FILETERM_WEB_TLS=internal` and use HTTPS. Trust the generated Caddy CA on the clients.
-- **Custom certificate**: pass readable PEM mounts to the container and set `FILETERM_WEB_TLS_CERT` and `FILETERM_WEB_TLS_KEY` in the service environment.
-- **Host reverse proxy**: for proxy-only access, set `FILETERM_WEB_LISTEN=127.0.0.1` with host networking. Preserve the public Host, pass the external `X-Forwarded-Proto` and `X-Forwarded-Host`, and forward WebSocket connections to the loopback gateway. Caddy trusts loopback proxies when this listener is set to `127.0.0.1`.
+## Optional built-in TLS and authentication details
 
-Caddy enforces Basic Auth when credentials are supplied at deploy time. Otherwise, the Docker login form uses an HttpOnly session cookie to protect RPC, file transfers, and WebSocket upgrades. Changing browser-managed credentials revokes the previous cookie and closes its WebSockets. The Rust backend listens exclusively on a Unix socket inside a private directory and checks request origins. The unauthenticated `/healthz` endpoint returns service metadata only. The standalone development binary also supports a loopback HTTP listener without the Caddy authentication layer.
+> Skip the TLS options below if Nginx, Apache, or another external reverse proxy already handles HTTPS in front of FileTerm.
+
+- **Built-in self-signed TLS (no external proxy)**: set `FILETERM_WEB_TLS=internal` and connect over HTTPS. Trust the generated internal CA certificate on your client devices.
+- **Custom certificate (no external proxy)**: mount readable PEM files (readable by UID `10001`) into the container under `volumes:` and set `FILETERM_WEB_TLS_CERT` and `FILETERM_WEB_TLS_KEY` under `environment:`. Note that `apps/tauri/web/compose.yaml` does not define `FILETERM_WEB_TLS_CERT` or `FILETERM_WEB_TLS_KEY` by default.
+- **Authentication**: if `FILETERM_WEB_PASSWORD` or `FILETERM_WEB_PASSWORD_HASH` is set at deploy time, the container enforces HTTP Basic Auth. Otherwise, FileTerm's built-in login page issues an `HttpOnly` session cookie; changing credentials in **Settings → Web Login** revokes the previous cookie and closes active WebSockets. The unauthenticated `/healthz` endpoint returns service metadata only.
 
 ## Image tags and resource sizing
 
@@ -100,9 +146,8 @@ The current beta release does not publish a `latest` tag. Always specify a versi
 
 FileTerm does not yet publish a tested minimum CPU or memory requirement, and the Compose file does not set hard resource limits. Start with Docker's normal resource allocation, then monitor usage under the number of concurrent sessions you expect before adding limits.
 
-## Architecture, data persistence, and upgrades
+## Data persistence and upgrades
 
-- **Native Web stack**: the React renderer detects the `Web` runtime via `/api/bootstrap`, routes RPC calls to `POST /api/rpc`, streams events and terminal output over `/api/ws`, renders native sub-windows via modal overlays (`WebWindowOverlayHost`), and transfers browser files through `/api/web/*`.
 - **Container boundary**: local terminals, local file browsing, SSH agents, and network connections run inside the container as its configured user environment. Mount host directories or SSH keys explicitly if needed.
 - **Persistent volume (`/data`)**: `fileterm-data` stores FileTerm profiles/settings, `/data/.machine-id` (for encrypted credential compatibility), `/data/.session-secret`, and the browser-managed Web account when configured. Keep the named volume across container rebuilds and image upgrades.
 
@@ -118,19 +163,8 @@ docker run --rm --mount type=volume,source=web_fileterm-data,target=/data \
 
 Keep the existing `.machine-id` and credential files. For a host bind mount, give UID/GID `10001:10001` access to the required directory according to your host's permissions.
 
-## Release automation
+## Developer docs
 
-Pushing a validated `v*` release tag starts the desktop build and the Docker build in the same GitHub Actions run. The Docker job tests both Linux architectures before publishing a multi-platform image with the exact Git tag to Docker Hub and GHCR. Each pre-release keeps its own version tag.
-
-The release job uses the GitHub Actions repository variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (a Docker Hub personal access token with Read & Write permission). The Docker Hub repository and GHCR package must be public for users to pull anonymously.
-
-## Acceptance tests
-
-With Docker, Python 3, `playwright` (`sync_playwright`), and Chromium/Chrome installed:
-
-```bash
-docker build -f apps/tauri/web/Dockerfile -t fileterm-web:local .
-FILETERM_TEST_NETWORK=host FILETERM_TEST_TLS=1 bash apps/tauri/web/tests/run.sh fileterm-web:local
-```
-
-For a local bridge smoke test, omit `FILETERM_TEST_NETWORK=host`. On macOS with Chrome installed, pass `FILETERM_TEST_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`. The suite verifies HTTP Basic Auth, `HttpOnly` session cookies, same-origin checks, Playwright browser UI flows (creating a host profile, opening a local terminal, zero console/page errors), persistence across container restarts, and `FILETERM_WEB_TLS=internal`.
+- Internal Web runtime architecture and proxy-trust boundaries: [docs/architecture.md](../../../docs/architecture.md#22-docker-浏览器访问)
+- Docker image release automation and credentials: [docs/quality/git-branch-release-convention.md](../../../docs/quality/git-branch-release-convention.md#docker-web-镜像发布)
+- Local Docker build and Playwright acceptance tests: [docs/quality/docker-web-acceptance.md](../../../docs/quality/docker-web-acceptance.md)

@@ -25,3 +25,4 @@
 - `ai-copilot-platform-regression.md`：记录 AI Provider、流式取消、代理、断网/睡眠恢复和目标绑定的 macOS、Windows、Linux 发行验收。
 - `release-beta-mac.md`：记录 `v0.1.0-beta.1` 的 mac-only unsigned release 约定与发布流程。
 - `macos-code-signing-notarization.md`：记录未启用 Developer ID 时的 ad-hoc 签名现状，以及购买 Apple Developer Program 后签名、公证所需的 secrets、代码改动与验证步骤。
+- [Docker Web 验收测试](docker-web-acceptance.md)：记录 FileTerm Docker Web 镜像的本地构建、Playwright 端到端烟雾测试、权限边界与持久化验收步骤。
