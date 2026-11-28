@@ -32,6 +32,7 @@ import { useSessionSecurity } from './use-session-security'
 import { useThemeMode, type ThemeMode } from './use-theme-mode'
 import { useWorkspaceMode } from '../features/layout/use-workspace-mode'
 import { useCompactTabBar } from '../features/layout/use-compact-tab-bar'
+import { usePillButtons } from '../features/layout/use-pill-buttons'
 import { useMaskConnectionAddresses } from '../features/layout/use-mask-connection-addresses'
 import {
   DEFAULT_FILE_PANEL_SNAP_TARGET,
@@ -133,6 +134,7 @@ export function useAppShellState({
   const [rememberWindowSize, setRememberWindowSize] = useState(() => initialUiPreferences?.rememberWindowSize ?? false)
   const [workspaceMode] = useWorkspaceMode(desktopApi, initialUiPreferences?.workspaceMode)
   const [compactTabBar] = useCompactTabBar(desktopApi, initialUiPreferences?.compactTabBar)
+  const [pillButtons] = usePillButtons(desktopApi, initialUiPreferences?.pillButtons)
   const [maskConnectionAddresses] = useMaskConnectionAddresses(
     desktopApi,
     initialUiPreferences?.maskConnectionAddresses
@@ -540,6 +542,7 @@ export function useAppShellState({
     workspaceMode,
     settingsUiPreferences,
     compactTabBar,
+    pillButtons,
     maskConnectionAddresses,
     filePanelRememberRatio,
     setFilePanelRememberRatio,

@@ -46,15 +46,15 @@
   --ref-border-context-menu: #e0e0e0;
 
   /* Accents & Brand Actions */
-  --ref-accent: #3b82f6;
-  --ref-accent-hover: #2563eb;
-  --ref-accent-active: #1d4ed8;
-  --ref-accent-muted: rgba(59, 130, 246, 0.12);
-  --ref-accent-focus: rgba(59, 130, 246, 0.24);
-  --ref-accent-secondary: #3b82f6;
+  --ref-accent: #165ec2;
+  --ref-accent-hover: #114da3;
+  --ref-accent-active: #0d3e87;
+  --ref-accent-muted: rgba(22, 94, 194, 0.12);
+  --ref-accent-focus: rgba(22, 94, 194, 0.24);
+  --ref-accent-secondary: #165ec2;
   --ref-input-focus-inset: rgba(0, 0, 0, 0.45);
   --ref-input-focus-outer: rgba(0, 0, 0, 0.2);
-  --ref-focus-outline: #3b82f6;
+  --ref-focus-outline: #165ec2;
 
   /* Status Colors */
   --ref-status-success: #168a53;
@@ -81,12 +81,17 @@
   --ref-color-keyword: #b45309;
 
   /* Controls & System */
-  --ref-action-primary-bg: #3b82f6;
-  --ref-action-primary-hover: #2563eb;
-  --ref-action-primary-active: #1d4ed8;
+  --ref-action-primary-bg: #165ec2;
+  --ref-action-primary-hover: #114da3;
+  --ref-action-primary-active: #0d3e87;
   --ref-action-primary-text: #ffffff;
+  --ref-action-secondary-bg: #f1f2f4;
+  --ref-action-secondary-hover: #e5e7eb;
+  --ref-action-secondary-active: #dadde3;
+  --ref-action-secondary-border: transparent;
+  --ref-action-secondary-text: #18181b;
   --ref-action-danger-bg: #d32f2f;
-  --ref-action-danger-hover: #c32b2b;
+  --ref-action-danger-hover: #b71c1c;
   --ref-action-danger-active: #9a1616;
   --ref-action-danger-text: #ffffff;
   --ref-control-inset-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
@@ -99,7 +104,7 @@
   --ref-traffic-maximize: #27c93f;
   --ref-window-control-danger-bg: #c42b1c;
   --ref-window-control-danger-text: #ffffff;
-  --ref-file-editor-primary-shadow: 0 2px 10px rgba(59, 130, 246, 0.26);
+  --ref-file-editor-primary-shadow: 0 2px 10px rgba(22, 94, 194, 0.24);
 
   /* Monaco Editor */
   --ref-monaco-editor-bg: #ffffff;

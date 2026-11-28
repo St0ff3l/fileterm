@@ -173,6 +173,7 @@
   flex: 0 0 28px;
   width: 28px;
   padding: 0;
+  border-radius: var(--button-radius-icon);
 }
 
 .file-transfer-pane .pane-filter-bar {

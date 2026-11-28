@@ -43,6 +43,10 @@
   --control-padding-x-lg: 24px;
 
   /* Button Specifications */
+  --button-radius: var(--radius-sm);
+  --button-radius-sm: var(--radius-sm);
+  --button-radius-icon: var(--radius-sm);
+  --hero-button-radius: 0px;
   --button-height-sm: 28px;
   --button-height-md: 36px;
   --button-height-lg: 40px;
@@ -85,6 +89,13 @@
   --transition-fast: 100ms var(--ease-out);
   --transition-normal: var(--duration-fade) var(--ease-out);
   --transition-slow: var(--duration-md) var(--ease-out);
+}
+
+:root[data-button-shape='pill'] {
+  --button-radius: var(--radius-full);
+  --button-radius-sm: var(--radius-full);
+  --button-radius-icon: 12px;
+  --hero-button-radius: var(--radius-full);
 }
 
 /* Linux window themes are desktop-specific. Unknown/X11 sessions stay square

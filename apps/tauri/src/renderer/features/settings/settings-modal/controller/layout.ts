@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { WorkspaceMode } from '@fileterm/core'
 import { t } from '../../../../i18n'
 import { useCompactTabBar } from '../../../layout/use-compact-tab-bar'
+import { usePillButtons } from '../../../layout/use-pill-buttons'
 import { useWorkspaceMode } from '../../../layout/use-workspace-mode'
 import type { UiPreferences } from '@fileterm/core'
 import type { SettingsModalState } from './state'
@@ -22,6 +23,9 @@ export function useLayoutSettingsController({
   const [compactTabBar, setCompactTabBar] = useCompactTabBar(desktopApi, uiPreferences?.compactTabBar)
   const [isSavingCompactTabBar, setIsSavingCompactTabBar] = useState(false)
   const [compactTabBarError, setCompactTabBarError] = useState<string | null>(null)
+  const [pillButtons, setPillButtons] = usePillButtons(desktopApi, uiPreferences?.pillButtons)
+  const [isSavingPillButtons, setIsSavingPillButtons] = useState(false)
+  const [pillButtonsError, setPillButtonsError] = useState<string | null>(null)
 
   const setWorkspaceModePreference = (nextValue: WorkspaceMode) => {
     if (!desktopApi || isSavingWorkspaceMode || nextValue === workspaceMode) {
@@ -61,6 +65,25 @@ export function useLayoutSettingsController({
       .finally(() => setIsSavingCompactTabBar(false))
   }
 
+  const setPillButtonsPreference = (nextValue: boolean) => {
+    if (!desktopApi || isSavingPillButtons || nextValue === pillButtons) {
+      return
+    }
+
+    const previousValue = pillButtons
+    setPillButtons(nextValue)
+    setPillButtonsError(null)
+    setIsSavingPillButtons(true)
+    void desktopApi
+      .setUiPreferences({ pillButtons: nextValue })
+      .then((preferences) => setPillButtons(preferences.pillButtons))
+      .catch(() => {
+        setPillButtons(previousValue)
+        setPillButtonsError(t.pillButtonsSaveFailed)
+      })
+      .finally(() => setIsSavingPillButtons(false))
+  }
+
   return {
     workspaceMode,
     isSavingWorkspaceMode,
@@ -69,6 +92,10 @@ export function useLayoutSettingsController({
     compactTabBar,
     isSavingCompactTabBar,
     compactTabBarError,
-    setCompactTabBarPreference
+    setCompactTabBarPreference,
+    pillButtons,
+    isSavingPillButtons,
+    pillButtonsError,
+    setPillButtonsPreference
   }
 }

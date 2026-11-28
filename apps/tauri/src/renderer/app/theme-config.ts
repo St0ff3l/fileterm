@@ -185,7 +185,12 @@ function resolveCompactUiVariables(
 
   const primaryAction = theme.semanticColors.primaryAction ?? accent
   const primaryActionText = actionTextColor(primaryAction, surfaceSecondary)
-  const primaryActionHover = isLight ? blend(primaryAction, '#000000', 12) : blend(primaryAction, '#FFFFFF', 15)
+  const primaryActionHover =
+    !isLight && primaryAction.toUpperCase() === '#276BCC'
+      ? '#195cb9'
+      : isLight
+        ? blend(primaryAction, '#000000', 12)
+        : blend(primaryAction, '#FFFFFF', 15)
   const dangerAction = theme.semanticColors.dangerAction ?? (isLight ? '#d32f2f' : '#c93b3b')
   const dangerActionText = actionTextColor(dangerAction, surfaceSecondary)
   const dangerActionHover = blend(dangerAction, '#000000', 12)
@@ -292,6 +297,11 @@ function resolveCompactUiVariables(
     '--ref-action-primary-hover': primaryActionHover,
     '--ref-action-primary-active': isLight ? blend(primaryAction, '#000000', 22) : blend(primaryAction, '#000000', 28),
     '--ref-action-primary-text': primaryActionText,
+    '--ref-action-secondary-bg': isLight && !isCodex ? '#f1f2f4' : 'transparent',
+    '--ref-action-secondary-hover': isLight && !isCodex ? '#e5e7eb' : hover,
+    '--ref-action-secondary-active': isLight && !isCodex ? '#dadde3' : active,
+    '--ref-action-secondary-border': isLight && !isCodex ? 'transparent' : subtleBorder,
+    '--ref-action-secondary-text': ink,
     '--ref-action-danger-bg': dangerAction,
     '--ref-action-danger-hover': dangerActionHover,
     '--ref-action-danger-active': blend(dangerAction, '#000000', 20),
@@ -413,7 +423,7 @@ function resolveCompactUiVariables(
     '--network-rx': networkRx,
     '--button-primary-bg': primaryAction,
     '--button-primary-hover': primaryActionHover,
-    '--button-primary-border': border,
+    '--button-primary-border': 'transparent',
     '--button-primary-text': primaryActionText,
     '--action-primary-bg': primaryAction,
     '--action-primary-hover': primaryActionHover,
@@ -736,6 +746,12 @@ function buildThemeVariables(
   const isDefaultTheme = isDefaultFileTermTheme(normalized, variant)
   const isLight = variant === 'light'
   const isCodex = normalized.baseThemeId === 'codex'
+  const defaultFileTermColors =
+    isDefaultTheme && normalized.codeThemeId === 'fileterm'
+      ? createDefaultThemeConfig(variant).theme.semanticColors
+      : null
+  const resolvedError = defaultFileTermColors?.error ?? theme.semanticColors.error
+  const resolvedSuccess = defaultFileTermColors?.success ?? theme.semanticColors.success
   const sidebarGlassActive = !theme.opaqueWindows && sidebarGlassSupported()
   const variables: Record<string, string> = {
     '--ref-input-focus-inset': alpha(isLight ? '#000000' : '#ffffff', isLight ? 45 : 38),
@@ -750,7 +766,7 @@ function buildThemeVariables(
     '--theme-surface-secondary': theme.surfaceSecondary,
     '--theme-surface-elevated': theme.surfaceElevated,
     '--theme-ink': theme.ink,
-    '--theme-secondary': theme.semanticColors.secondary,
+    '--theme-secondary': defaultFileTermColors?.secondary ?? theme.semanticColors.secondary,
     '--theme-text-primary': theme.ink,
     '--theme-text-secondary': theme.semanticColors.textSecondary,
     '--theme-info': theme.semanticColors.info,
@@ -759,36 +775,39 @@ function buildThemeVariables(
     '--theme-warning-surface': alpha(theme.semanticColors.warning, isLight ? 10 : 8),
     '--theme-warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--theme-error': theme.semanticColors.error,
-    '--theme-error-surface': alpha(theme.semanticColors.error, isLight ? 10 : 12),
-    '--theme-success': theme.semanticColors.success,
-    '--theme-success-surface': alpha(theme.semanticColors.success, isLight ? 10 : 12),
+    '--theme-error': resolvedError,
+    '--theme-error-surface': alpha(resolvedError, isLight ? 10 : 12),
+    '--theme-success': resolvedSuccess,
+    '--theme-success-surface': alpha(resolvedSuccess, isLight ? 10 : 12),
     '--ref-status-warning': theme.semanticColors.warning,
     '--ref-status-warning-bg': alpha(theme.semanticColors.warning, isLight ? 10 : 8),
     '--ref-status-warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--ref-status-danger': theme.semanticColors.error,
-    '--ref-status-danger-bg': alpha(theme.semanticColors.error, isLight ? 10 : 12),
-    '--ref-status-success': theme.semanticColors.success,
-    '--ref-status-success-bg': alpha(theme.semanticColors.success, isLight ? 10 : 12),
+    '--ref-status-danger': resolvedError,
+    '--ref-status-danger-bg': alpha(resolvedError, isLight ? 10 : 12),
+    '--ref-status-success': resolvedSuccess,
+    '--ref-status-success-bg': alpha(resolvedSuccess, isLight ? 10 : 12),
     '--ref-status-info': theme.semanticColors.info,
     '--ref-status-info-bg': alpha(theme.semanticColors.info, isLight ? 10 : 12),
     '--status-warning': theme.semanticColors.warning,
     '--status-warning-bg': alpha(theme.semanticColors.warning, isLight ? 10 : 8),
     '--status-warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--status-danger': theme.semanticColors.error,
-    '--status-danger-bg': alpha(theme.semanticColors.error, isLight ? 10 : 12),
-    '--status-success': theme.semanticColors.success,
-    '--status-success-bg': alpha(theme.semanticColors.success, isLight ? 10 : 12),
+    '--status-danger': resolvedError,
+    '--status-danger-bg': alpha(resolvedError, isLight ? 10 : 12),
+    '--status-success': resolvedSuccess,
+    '--status-success-bg': alpha(resolvedSuccess, isLight ? 10 : 12),
     '--status-info': theme.semanticColors.info,
     '--status-info-bg': alpha(theme.semanticColors.info, isLight ? 10 : 12),
     '--warning': theme.semanticColors.warning,
     '--warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--theme-action-primary': theme.semanticColors.primaryAction ?? theme.accent,
+    '--theme-action-primary':
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
+        ? 'var(--ref-action-primary-bg)'
+        : (theme.semanticColors.primaryAction ?? theme.accent),
     '--theme-action-danger':
-      isDefaultTheme && normalized.codeThemeId === 'fileterm' && !isLight
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
         ? 'var(--ref-action-danger-bg)'
         : (theme.semanticColors.dangerAction ?? (isLight ? '#d32f2f' : '#c93b3b')),
     '--theme-sidebar-backdrop-filter': sidebarGlassActive ? 'blur(18px)' : 'none',

@@ -414,7 +414,7 @@
 :root:not([data-theme*='light']) .command-dialog-actions .flat-button,
 :root[data-theme='default'] .command-dialog-actions .flat-button {
   color: var(--text-main) !important;
-  border-radius: var(--radius-sm, 4px) !important;
+  border-radius: var(--button-radius) !important;
   min-height: 36px !important;
   height: 36px !important;
   min-width: 82px !important;
@@ -435,7 +435,7 @@
   background: var(--button-primary-bg) !important;
   color: var(--button-primary-text) !important;
   border: 1px solid var(--button-primary-border) !important;
-  border-radius: var(--radius-sm, 4px) !important;
+  border-radius: var(--button-radius) !important;
   min-height: 36px !important;
   height: 36px !important;
   min-width: 82px !important;
@@ -545,9 +545,9 @@
 }
 
 /* Connection Modal Overrides to match Command Dialog colors & border-radius */
-:root:not([data-theme]) .modal-card.ssh-modal,
-:root:not([data-theme*='light']) .modal-card.ssh-modal,
-:root[data-theme='default'] .modal-card.ssh-modal {
+:root:not([data-theme]) .modal-card.ssh-modal:not(.standalone),
+:root:not([data-theme*='light']) .modal-card.ssh-modal:not(.standalone),
+:root[data-theme='default'] .modal-card.ssh-modal:not(.standalone) {
   width: min(900px, 88vw) !important;
   min-height: min(560px, calc(100dvh - 48px)) !important;
   max-height: calc(100dvh - 48px) !important;
@@ -562,6 +562,8 @@
   width: 100% !important;
   height: 100% !important;
   min-height: 0 !important;
+  max-height: none !important;
+  background: var(--dialog-content-bg) !important;
   border: 0 !important;
   border-radius: var(--window-corner-radius) !important;
   overflow: hidden !important;
@@ -650,7 +652,7 @@
   background: var(--button-primary-bg) !important;
   color: var(--button-primary-text) !important;
   border: 1px solid var(--button-primary-border) !important;
-  border-radius: var(--radius-sm, 4px) !important;
+  border-radius: var(--button-radius) !important;
 }
 
 :root:not([data-theme]) .modal-card.ssh-modal .form-actions .primary-button:hover,

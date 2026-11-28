@@ -1087,13 +1087,16 @@
 .tabbar-folder-button,
 .add-tab,
 .window-tools span,
-.flat-button,
 .file-toolbar button,
 .terminal-tools button,
 .tab-close,
 .row-delete,
 .icon-button {
   border: 1px solid var(--border-light);
+}
+
+.flat-button {
+  border: 1px solid var(--action-secondary-border);
 }
 
 .tabbar-folder-button {

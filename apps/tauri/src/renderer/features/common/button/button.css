@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius, 8px);
   font-family: var(--font-ui);
   font-weight: 500;
   line-height: 1;
@@ -30,6 +30,7 @@
 .ft-btn--compact {
   height: var(--control-height-sm);
   padding: 0 var(--control-padding-x-sm);
+  border-radius: var(--button-radius-sm, var(--radius-md, 6px));
   font-size: var(--font-size-xs);
 }
 
@@ -65,12 +66,12 @@
 .ft-btn--secondary {
   background-color: var(--action-secondary-bg);
   color: var(--action-secondary-text);
-  border-color: var(--border-subtle);
+  border-color: var(--action-secondary-border);
 }
 
 .ft-btn--secondary:hover:not(:disabled) {
   background-color: var(--action-secondary-hover);
-  border-color: var(--border-default);
+  border-color: var(--action-secondary-border);
 }
 
 .ft-btn--secondary:active:not(:disabled) {

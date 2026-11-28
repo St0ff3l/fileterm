@@ -50,7 +50,7 @@
   gap: 8px;
   height: 44px;
   padding: 0 24px;
-  border-radius: 0;
+  border-radius: var(--hero-button-radius, 0px);
   font-family: var(--font-ui);
   font-size: var(--button-font-size-prominent);
   font-weight: var(--button-font-weight);

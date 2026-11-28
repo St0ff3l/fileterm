@@ -2842,6 +2842,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  border-radius: var(--button-radius-icon);
 }
 
 .ai-settings-model-add-input {
@@ -3154,7 +3155,7 @@
   gap: 4px;
   padding: 2px 8px;
   border: 1px solid var(--danger-border);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius-sm);
   color: var(--danger-text);
   background: transparent;
   font: inherit;
@@ -3186,7 +3187,7 @@
 .ai-settings-undo-clear-btn {
   padding: 1px 6px;
   border: 1px solid var(--border-light);
-  border-radius: 4px;
+  border-radius: var(--button-radius-sm);
   color: var(--text-main);
   background: var(--bg-hover);
   font: inherit;
@@ -3340,7 +3341,7 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   border: 1px solid var(--border-subtle);
   appearance: none;
   -webkit-appearance: none;
@@ -3358,7 +3359,7 @@
   min-height: 36px;
   max-height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   font-size: var(--button-font-size-regular, 12px);
   font-weight: 500;
 }
@@ -3371,7 +3372,7 @@
   min-height: 36px;
   max-height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius, 8px);
   font-size: var(--button-font-size-regular, 12px);
   font-weight: 500;
   gap: 6px;
@@ -3976,7 +3977,7 @@
   margin: 3px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--button-radius-icon);
   color: var(--text-muted);
   background: transparent;
 }

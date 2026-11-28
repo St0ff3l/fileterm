@@ -28,6 +28,10 @@ type InterfaceDisplaySettingsContext = {
   isSavingCompactTabBar: boolean
   compactTabBarError: string | null
   setCompactTabBarPreference(nextValue: boolean): void
+  pillButtons: boolean
+  isSavingPillButtons: boolean
+  pillButtonsError: string | null
+  setPillButtonsPreference(nextValue: boolean): void
   filePanelRememberRatio: boolean
   isSavingFilePanelPreference: boolean
   filePanelPreferenceError: string | null
@@ -71,6 +75,10 @@ export function InterfaceDisplaySettingsSections() {
     isSavingCompactTabBar,
     compactTabBarError,
     setCompactTabBarPreference,
+    pillButtons,
+    isSavingPillButtons,
+    pillButtonsError,
+    setPillButtonsPreference,
     filePanelRememberRatio,
     isSavingFilePanelPreference,
     filePanelPreferenceError,
@@ -202,6 +210,20 @@ export function InterfaceDisplaySettingsSections() {
               />
             </span>
           </label>
+          <label aria-busy={isSavingPillButtons} className="overview-preference-row" inert={isSavingPillButtons}>
+            <span className="overview-preference-copy">
+              <strong>{t.pillButtons}</strong>
+              <p>{t.pillButtonsHint}</p>
+            </span>
+            <span className="command-toggle overview-preference-toggle">
+              <SelectionControl
+                checked={pillButtons}
+                disabled={!desktopApi}
+                onChange={(event) => setPillButtonsPreference(event.target.checked)}
+                type="checkbox"
+              />
+            </span>
+          </label>
           <label
             aria-busy={isSavingFilePanelPreference}
             className="overview-preference-row"
@@ -240,6 +262,7 @@ export function InterfaceDisplaySettingsSections() {
           </label>
         </div>
         <FeedbackBubble message={compactTabBarError} sourceKey="settings.interface.compact-tab-bar" tone="error" />
+        <FeedbackBubble message={pillButtonsError} sourceKey="settings.interface.pill-buttons" tone="error" />
         <FeedbackBubble message={uiZoomPreferenceError} sourceKey="settings.interface.zoom-lock" tone="error" />
         <FeedbackBubble message={filePanelPreferenceError} sourceKey="settings.interface.file-panel" tone="error" />
         <FeedbackBubble

@@ -32,6 +32,7 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: default_topology_service_probe_interval_seconds(),
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             legacy_file_list_font_size: None,
             local_terminal_shells: default_local_terminal_shells(),
@@ -149,6 +150,9 @@ pub fn app_set_ui_preferences(
     }
     if let Some(compact_tab_bar) = input.compact_tab_bar {
         preferences.compact_tab_bar = compact_tab_bar;
+    }
+    if let Some(pill_buttons) = input.pill_buttons {
+        preferences.pill_buttons = pill_buttons;
     }
     if let Some(mask_connection_addresses) = input.mask_connection_addresses {
         preferences.mask_connection_addresses = mask_connection_addresses;
@@ -423,6 +427,7 @@ pub fn app_toggle_terminal_zoom_lock(app: AppHandle) -> Result<UiPreferences, Ap
             workspace_mode: None,
             topology_service_probe_interval_seconds: None,
             compact_tab_bar: None,
+            pill_buttons: None,
             mask_connection_addresses: None,
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
@@ -469,6 +474,7 @@ pub fn app_toggle_ui_zoom_lock(app: AppHandle) -> Result<UiPreferences, AppError
             workspace_mode: None,
             topology_service_probe_interval_seconds: None,
             compact_tab_bar: None,
+            pill_buttons: None,
             mask_connection_addresses: None,
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
@@ -522,6 +528,7 @@ pub fn app_adjust_ui_zoom(app: AppHandle, operation: &str) -> Result<UiPreferenc
             workspace_mode: None,
             topology_service_probe_interval_seconds: None,
             compact_tab_bar: None,
+            pill_buttons: None,
             mask_connection_addresses: None,
             local_terminal_shells: None,
             file_panel_remember_ratio: None,

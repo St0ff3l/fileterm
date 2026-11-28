@@ -1261,7 +1261,7 @@ input:where(
   min-width: 24px;
   height: 22px;
   padding: 0 7px;
-  border-radius: 5px;
+  border-radius: var(--button-radius-sm, 5px);
   font-size: var(--ui-font-size-11px, 11px);
 }
 
@@ -1431,7 +1431,7 @@ input:where(
 
 .flat-button,
 .primary-button {
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
 }
 
 @media (max-width: 1100px) {
