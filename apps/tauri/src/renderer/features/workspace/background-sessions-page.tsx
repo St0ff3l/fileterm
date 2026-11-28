@@ -13,7 +13,7 @@ function resolveSessionState(tab: WorkspaceTab, session: SessionSnapshot | undef
   if (tab.status === 'error') {
     return 'error'
   }
-  if (tab.status === 'connected' && session?.connected !== false) {
+  if (tab.status === 'connected' && session?.connected === true) {
     return 'connected'
   }
   return 'inactive'
@@ -64,12 +64,14 @@ export function BackgroundSessionsPage({
   tabs,
   sessions,
   onAttach,
+  onReconnect,
   onClose
 }: {
   profiles: ConnectionProfile[]
   tabs: WorkspaceTab[]
   sessions: Record<string, SessionSnapshot>
   onAttach(tabId: string): void | Promise<void>
+  onReconnect(tabId: string): void | Promise<void>
   onClose(tabId: string): void | Promise<void>
 }) {
   const [searchQuery, setSearchQuery] = useState('')
@@ -168,18 +170,33 @@ export function BackgroundSessionsPage({
                       {tab.id}
                     </span>
                     <span className="manager-actions background-session-actions">
-                      <button
-                        aria-label={`${t.openBackgroundSession}: ${tab.title}`}
-                        className="manager-icon-action"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          void onAttach(tab.id)
-                        }}
-                        title={t.openBackgroundSession}
-                        type="button"
-                      >
-                        <AppIcon name="play" size={14} />
-                      </button>
+                      {state === 'inactive' || state === 'error' ? (
+                        <button
+                          aria-label={`${t.reconnect}: ${tab.title}`}
+                          className="manager-icon-action"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            void onReconnect(tab.id)
+                          }}
+                          title={t.reconnect}
+                          type="button"
+                        >
+                          <AppIcon name="refresh" size={14} />
+                        </button>
+                      ) : (
+                        <button
+                          aria-label={`${t.openBackgroundSession}: ${tab.title}`}
+                          className="manager-icon-action"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            void onAttach(tab.id)
+                          }}
+                          title={t.openBackgroundSession}
+                          type="button"
+                        >
+                          <AppIcon name="play" size={14} />
+                        </button>
+                      )}
                       <button
                         aria-label={`${t.closeBackgroundSession}: ${tab.title}`}
                         className="manager-icon-action danger"

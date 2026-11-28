@@ -8,7 +8,7 @@ import { t } from '../../i18n'
 import { getConfiguredMonoFontFamily, observeCanvasTextMetrics } from '../../app/font-metrics'
 import { CloseButton } from '../common/close-button'
 import { AppIcon } from '../common/app-icon'
-import { StableButtonContent, StableButtonLabel } from '../common/stable-button-content'
+import { StableButtonLabel } from '../common/stable-button-content'
 import { loadFileEditorModel } from './file-editor-model'
 import { installFileEditorLineEndings } from './file-editor-line-endings'
 import {
@@ -145,6 +145,7 @@ export function FileEditorModal({
   const [cursorLine, setCursorLine] = useState(1)
   const [cursorColumn, setCursorColumn] = useState(1)
   const [openMenu, setOpenMenu] = useState<EditorMenu | null>(null)
+  const [justSaved, setJustSaved] = useState(false)
   const [languages, setLanguages] = useState<EditorLanguageOption[]>([{ id: 'plaintext', label: 'Plain Text' }])
 
   const editorRef = useRef<EditorInstance | null>(null)
@@ -154,6 +155,7 @@ export function FileEditorModal({
   const fileRef = useRef(file)
   const remotePlatformRef = useRef(remotePlatform)
   const whitespaceChangedRef = useRef(false)
+  const wasSavingRef = useRef(false)
   const shellRef = useRef<HTMLDivElement | null>(null)
   fileRef.current = file
   remotePlatformRef.current = remotePlatform
@@ -226,10 +228,36 @@ export function FileEditorModal({
   const effectiveIsDirty =
     isDirty !== undefined ? isDirty : content !== file.content || encoding !== (file.encoding ?? 'utf-8')
 
+  useEffect(() => {
+    if (effectiveIsDirty || errorMessage) {
+      setJustSaved(false)
+    } else if (wasSavingRef.current && !isSaving) {
+      setJustSaved(true)
+    }
+    wasSavingRef.current = isSaving
+  }, [effectiveIsDirty, errorMessage, isSaving])
+
+  useEffect(() => {
+    if (!justSaved) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setJustSaved(false)
+    }, 2000)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [justSaved])
+
+  useEffect(() => {
+    setJustSaved(false)
+  }, [file.path])
+
   const lineCount = useMemo(() => (content.match(/\n/g)?.length ?? 0) + 1, [content])
   const characterCount = content.length
   const currentEncoding = getEditorEncodingLabel(encoding)
   const currentLanguage = languages.find((option) => option.id === language)?.label ?? language
+
   const handleMount: OnMount = (editor, monaco) => {
     disposeCanvasTextMetricsRef.current?.()
     editorRef.current = editor
@@ -382,138 +410,144 @@ export function FileEditorModal({
     }
   }
 
-  const frameClassName = `modal-card file-editor-modal ${themeMode === 'default-dark' ? 'file-editor-modal--dark' : ''} ${standalone ? 'standalone' : ''}`
+  const frameClassName = [
+    'modal-card',
+    'file-editor-modal',
+    isDarkTheme(themeMode) ? 'file-editor-modal--dark' : '',
+    standalone ? 'standalone' : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   const contentNode = (
     <div className={frameClassName} onClick={handleShellClick} onKeyDown={handleKeyDown} ref={shellRef}>
-      <div className="modal-header" data-tauri-drag-region={standalone ? 'deep' : undefined}>
-        <div className="file-editor-title">
-          <span>{file.source === 'remote' ? t.editRemoteFile : t.editLocalFile}</span>
-          <strong>{file.name}</strong>
-          {effectiveIsDirty ? <b>{t.fileEditorUnsaved}</b> : null}
-        </div>
-        <div className="file-editor-header-actions">
-          <button
-            aria-busy={isSaving}
-            className={`file-editor-save-button ${effectiveIsDirty ? 'is-dirty' : ''} ${isSaving ? 'is-saving' : ''}`}
-            disabled={!effectiveIsDirty || isBusy || isSaving}
-            onClick={() => onSave(editorRef.current?.getValue() ?? content, encoding)}
-            type="button"
+      <header className="file-editor-header" data-tauri-drag-region={standalone ? 'deep' : undefined}>
+        <div className="file-editor-menubar">
+          <EditorMenuButton current={openMenu} label={t.fileEditorFile} menu="file" onToggle={setOpenMenu}>
+            <MenuAction
+              busy={isSaving}
+              busyLabel={t.saving}
+              disabled={!effectiveIsDirty || isBusy || isSaving}
+              label={t.save}
+              onClick={() => onSave(editorRef.current?.getValue() ?? content, encoding)}
+            />
+            <MenuAction
+              disabled={effectiveIsDirty || isBusy || isSaving}
+              label={t.fileEditorReloadEncoding}
+              onClick={() => setOpenMenu('encoding')}
+            />
+          </EditorMenuButton>
+          <EditorMenuButton current={openMenu} label={t.edit} menu="edit" onToggle={setOpenMenu}>
+            <MenuAction label={t.fileEditorUndo} onClick={() => void runEditorAction('undo')} />
+            <MenuAction label={t.fileEditorRedo} onClick={() => void runEditorAction('redo')} />
+            <MenuSeparator />
+            <MenuAction label={t.fileEditorSelectAll} onClick={() => void runEditorAction('editor.action.selectAll')} />
+            <MenuSeparator />
+            <MenuAction label={t.fileEditorToTraditional} onClick={() => convertContent(toTraditional)} />
+            <MenuAction label={t.fileEditorToSimplified} onClick={() => convertContent(toSimplified)} />
+          </EditorMenuButton>
+          <EditorMenuButton current={openMenu} label={t.fileEditorSearch} menu="search" onToggle={setOpenMenu}>
+            <MenuAction label={t.fileEditorFind} onClick={() => void runEditorAction('actions.find')} />
+            <MenuAction
+              label={t.fileEditorReplace}
+              onClick={() => void runEditorAction('editor.action.startFindReplaceAction')}
+            />
+            <MenuAction label={t.fileEditorGoToLine} onClick={() => void runEditorAction('editor.action.gotoLine')} />
+          </EditorMenuButton>
+          <EditorMenuButton
+            current={openMenu}
+            label={t.fileEditorPreferences}
+            menu="preferences"
+            onToggle={setOpenMenu}
           >
-            <StableButtonContent busy={isSaving} busyLabel={t.saving} label={t.save} />
-          </button>
-          <CloseButton disabled={isBusy || isSaving} onClick={onClose} />
+            <MenuToggle
+              checked={wordWrap}
+              label={t.fileEditorWordWrap}
+              onClick={() => setWordWrap((value) => !value)}
+            />
+            <MenuToggle
+              checked={showLineNumbers}
+              label={t.fileEditorShowLineNumbers}
+              onClick={() => setShowLineNumbers((value) => !value)}
+            />
+            <MenuToggle
+              checked={showMinimap}
+              label={t.fileEditorShowMinimap}
+              onClick={() => setShowMinimap((value) => !value)}
+            />
+            <MenuToggle checked={showWhitespace} label={t.fileEditorShowWhitespace} onClick={toggleWhitespace} />
+          </EditorMenuButton>
         </div>
-      </div>
+
+        <div className="file-editor-title" title={file.path}>
+          <strong>{file.name}</strong>
+          {effectiveIsDirty ? (
+            <button
+              aria-busy={isSaving}
+              className="file-editor-status-pill is-unsaved"
+              disabled={isBusy || isSaving}
+              onClick={() => onSave(editorRef.current?.getValue() ?? content, encoding)}
+              title={isSaving ? t.saving : t.save}
+              type="button"
+            >
+              {isSaving ? t.saving : t.fileEditorUnsaved}
+            </button>
+          ) : justSaved ? (
+            <span className="file-editor-status-pill is-saved" role="status">
+              {t.fileEditorSaved}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="file-editor-header-actions">
+          <CloseButton disabled={isBusy || isSaving} onClick={onClose} size="compact" />
+        </div>
+      </header>
 
       <div className="file-editor-workspace">
         <section className="file-editor-main">
-          <div className="file-editor-toolbar">
-            <div className="file-editor-menubar">
-              <EditorMenuButton current={openMenu} label={t.fileEditorFile} menu="file" onToggle={setOpenMenu}>
-                <MenuAction
-                  disabled={!effectiveIsDirty || isBusy || isSaving}
-                  busy={isSaving}
-                  busyLabel={t.saving}
-                  label={t.save}
-                  onClick={() => onSave(editorRef.current?.getValue() ?? content, encoding)}
-                />
-                <MenuAction
-                  disabled={effectiveIsDirty || isBusy || isSaving}
-                  label={t.fileEditorReloadEncoding}
-                  onClick={() => setOpenMenu('encoding')}
-                />
-              </EditorMenuButton>
-              <EditorMenuButton current={openMenu} label={t.edit} menu="edit" onToggle={setOpenMenu}>
-                <MenuAction label={t.fileEditorUndo} onClick={() => void runEditorAction('undo')} />
-                <MenuAction label={t.fileEditorRedo} onClick={() => void runEditorAction('redo')} />
-                <MenuSeparator />
-                <MenuAction
-                  label={t.fileEditorSelectAll}
-                  onClick={() => void runEditorAction('editor.action.selectAll')}
-                />
-                <MenuSeparator />
-                <MenuAction label={t.fileEditorToTraditional} onClick={() => convertContent(toTraditional)} />
-                <MenuAction label={t.fileEditorToSimplified} onClick={() => convertContent(toSimplified)} />
-              </EditorMenuButton>
-              <EditorMenuButton current={openMenu} label={t.fileEditorSearch} menu="search" onToggle={setOpenMenu}>
-                <MenuAction label={t.fileEditorFind} onClick={() => void runEditorAction('actions.find')} />
-                <MenuAction
-                  label={t.fileEditorReplace}
-                  onClick={() => void runEditorAction('editor.action.startFindReplaceAction')}
-                />
-                <MenuAction
-                  label={t.fileEditorGoToLine}
-                  onClick={() => void runEditorAction('editor.action.gotoLine')}
-                />
-              </EditorMenuButton>
-              <EditorMenuButton
-                current={openMenu}
-                label={t.fileEditorPreferences}
-                menu="preferences"
-                onToggle={setOpenMenu}
-              >
-                <MenuToggle
-                  label={t.fileEditorWordWrap}
-                  checked={wordWrap}
-                  onClick={() => setWordWrap((value) => !value)}
-                />
-                <MenuToggle
-                  label={t.fileEditorShowLineNumbers}
-                  checked={showLineNumbers}
-                  onClick={() => setShowLineNumbers((value) => !value)}
-                />
-                <MenuToggle
-                  label={t.fileEditorShowMinimap}
-                  checked={showMinimap}
-                  onClick={() => setShowMinimap((value) => !value)}
-                />
-                <MenuToggle label={t.fileEditorShowWhitespace} checked={showWhitespace} onClick={toggleWhitespace} />
-              </EditorMenuButton>
-            </div>
+          {errorMessage ? <div className="modal-error file-editor-error">{errorMessage}</div> : null}
 
-            <div className="file-editor-path" title={file.path}>
-              {file.path}
+          <div className="file-editor-frame">
+            <div aria-hidden="true" className="file-editor-frame-left" />
+            <div className="file-editor-body">
+              <div className="file-editor-surface">
+                <Editor
+                  height="100%"
+                  onChange={(value) => setContent(value ?? '')}
+                  onMount={handleMount}
+                  options={{
+                    automaticLayout: true,
+                    find: {
+                      addExtraSpaceOnTop: true,
+                      seedSearchStringFromSelection: 'always'
+                    },
+                    fixedOverflowWidgets: true,
+                    fontFamily: getConfiguredMonoFontFamily(),
+                    fontLigatures: true,
+                    fontSize: 13,
+                    lineHeight: 20,
+                    readOnly: isBusy || isSaving,
+                    minimap: { enabled: showMinimap },
+                    padding: { top: 12, bottom: 8 },
+                    renderLineHighlight: 'line',
+                    renderWhitespace: showWhitespace ? 'all' : 'none',
+                    roundedSelection: true,
+                    scrollBeyondLastLine: false,
+                    smoothScrolling: true,
+                    wordWrap: wordWrap ? 'on' : 'off',
+                    lineNumbers: showLineNumbers ? 'on' : 'off'
+                  }}
+                  path={file.path}
+                  theme={isDarkTheme(themeMode) ? MONACO_DARK_THEME : 'vs'}
+                  value={content}
+                />
+              </div>
             </div>
+            <div aria-hidden="true" className="file-editor-frame-right" />
           </div>
 
-          {errorMessage ? <div className="modal-error">{errorMessage}</div> : null}
-
-          <div className="file-editor-body">
-            <div className="file-editor-surface">
-              <Editor
-                height="100%"
-                onChange={(value) => setContent(value ?? '')}
-                onMount={handleMount}
-                options={{
-                  automaticLayout: true,
-                  find: {
-                    addExtraSpaceOnTop: true,
-                    seedSearchStringFromSelection: 'always'
-                  },
-                  fixedOverflowWidgets: true,
-                  fontFamily: getConfiguredMonoFontFamily(),
-                  fontLigatures: true,
-                  fontSize: 13,
-                  lineHeight: 20,
-                  readOnly: isBusy || isSaving,
-                  minimap: { enabled: showMinimap },
-                  padding: { top: 14, bottom: 8 },
-                  renderLineHighlight: 'line',
-                  renderWhitespace: showWhitespace ? 'all' : 'none',
-                  roundedSelection: true,
-                  scrollBeyondLastLine: false,
-                  smoothScrolling: true,
-                  wordWrap: wordWrap ? 'on' : 'off',
-                  lineNumbers: showLineNumbers ? 'on' : 'off'
-                }}
-                path={file.path}
-                theme={isDarkTheme(themeMode) ? MONACO_DARK_THEME : 'vs'}
-                value={content}
-              />
-            </div>
-          </div>
-
-          <div className="file-editor-statusbar">
+          <footer className="file-editor-statusbar">
             <span>{t.fileEditorStatusReady}</span>
             <span>
               {t.fileEditorLines}: {lineCount}
@@ -578,7 +612,7 @@ export function FileEditorModal({
                 ))}
               </StatusMenu>
             </div>
-          </div>
+          </footer>
         </section>
       </div>
     </div>

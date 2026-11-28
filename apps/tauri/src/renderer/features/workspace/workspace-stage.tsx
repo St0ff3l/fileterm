@@ -93,6 +93,7 @@ function WorkspaceStageContent({
   profiles,
   backgroundTabs,
   onAttachBackgroundSession,
+  onReconnectBackgroundSession,
   onCloseBackgroundSession,
   theme,
   themeConfig,
@@ -225,6 +226,7 @@ function WorkspaceStageContent({
   profiles: ConnectionProfile[]
   backgroundTabs: WorkspaceTab[]
   onAttachBackgroundSession(tabId: string): void | Promise<void>
+  onReconnectBackgroundSession(tabId: string): void | Promise<void>
   onCloseBackgroundSession(tabId: string): void | Promise<void>
   theme: ThemeMode
   themeConfig: ThemeConfig
@@ -494,6 +496,7 @@ function WorkspaceStageContent({
       backgroundTabs={backgroundTabs}
       sessions={sessions}
       onAttachBackgroundSession={onAttachBackgroundSession}
+      onReconnectBackgroundSession={onReconnectBackgroundSession}
       onCloseBackgroundSession={onCloseBackgroundSession}
       onOpenLocalTerminal={onOpenLocalTerminal}
       onCreateConnection={onCreateConnection}

@@ -548,6 +548,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 profiles={workspace.profiles}
                 backgroundTabs={backgroundWorkspaceTabs}
                 onAttachBackgroundSession={attachBackgroundSession}
+                onReconnectBackgroundSession={reconnectSessionTab}
                 onCloseBackgroundSession={closeBackgroundSession}
                 onChooseUploadFiles={handleChooseUploadFiles}
                 onDownloadFiles={handleDownloadFiles}
