@@ -589,19 +589,21 @@
 
 .file-permission-dialog__actions {
   margin: 0;
-  padding: 12px 16px 16px;
+  padding: 9px 16px 11px;
   border-top: 1px solid color-mix(in srgb, var(--border-light) 76%, transparent);
-  gap: 8px;
+  gap: var(--dialog-action-gap, 10px);
 }
 
 .file-permission-dialog__actions .ft-btn {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  --control-padding-x-md: 16px;
-  border-radius: var(--radius-sm, 4px);
-  font-size: var(--button-font-size-regular);
-  font-weight: var(--button-font-weight);
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  --control-padding-x-md: var(--dialog-action-padding-x, 18px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
+  border-radius: var(--button-radius);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 
 @media (max-width: 900px) {
@@ -704,9 +706,12 @@
 /* Manager Modal Enhancements */
 .manager-modal {
   width: min(900px, calc(100vw - 40px));
+  padding: 24px;
+}
+
+.manager-modal:not(.standalone):not(.manager-inline) {
   min-height: min(640px, calc(100dvh - 48px));
   max-height: calc(100dvh - 48px);
-  padding: 24px;
 }
 
 .manager-toolbar {
@@ -872,9 +877,12 @@
 /* Connection Manager Specific Styles */
 .connection-manager-modal {
   width: min(1040px, calc(100vw - 56px));
+  padding: 0;
+}
+
+.connection-manager-modal:not(.standalone):not(.manager-inline) {
   min-height: min(680px, calc(100dvh - 56px));
   max-height: calc(100dvh - 56px);
-  padding: 0;
 }
 
 .connection-manager-header {
@@ -947,6 +955,9 @@
 /* Command Manager Specific Styles */
 .command-manager-modal {
   width: min(900px, calc(100vw - 56px));
+}
+
+.command-manager-modal:not(.standalone):not(.manager-inline) {
   min-height: min(640px, calc(100dvh - 56px));
   max-height: calc(100dvh - 56px);
 }
@@ -1034,13 +1045,16 @@
 
 /* Settings Modal Styles */
 .modal-card.manager-modal.connection-manager-modal.settings-modal {
-  width: min(calc(1040px + var(--app-ui-layout-extra-lg, 0px)), calc(100vw - 56px));
-  height: min(calc(680px + var(--app-ui-layout-extra-md, 0px)), calc(100vh - 56px));
-  max-height: calc(100vh - 56px);
   padding: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
+}
+
+.modal-card.manager-modal.connection-manager-modal.settings-modal:not(.standalone):not(.manager-inline) {
+  width: min(calc(1040px + var(--app-ui-layout-extra-lg, 0px)), calc(100vw - 56px));
+  height: min(calc(680px + var(--app-ui-layout-extra-md, 0px)), calc(100vh - 56px));
+  max-height: calc(100vh - 56px);
 }
 
 .settings-modal .connection-manager-header {
@@ -1127,7 +1141,7 @@
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius, 9999px);
   font-family: var(--font-ui);
   font-size: var(--button-font-size-regular, 12px);
   font-weight: 500;
@@ -1136,11 +1150,11 @@
 }
 
 .settings-panel .flat-button.compact:not(.danger) {
-  border-color: var(--border-subtle);
+  border-color: var(--action-secondary-border);
 }
 
 .settings-panel .flat-button.compact:not(.danger):hover:not(:disabled) {
-  border-color: var(--border-default);
+  border-color: var(--action-secondary-border);
 }
 
 .sync-subtabs {
@@ -1563,6 +1577,16 @@
   gap: 0;
 }
 
+.overview-preference-row--static {
+  cursor: default;
+}
+
+.overview-preference-row--static .overview-preference-toggle {
+  cursor: pointer;
+  padding: 6px;
+  margin: -6px;
+}
+
 .update-status-indicator {
   width: 9px;
   height: 9px;
@@ -1611,7 +1635,7 @@
   height: 36px;
   min-height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius, 9999px);
   font-size: var(--button-font-size-regular, 12px);
   font-weight: 500;
   gap: 6px;
@@ -1898,7 +1922,7 @@
   height: 36px;
   min-height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   font-size: var(--button-font-size-regular, 12px);
   font-weight: 500;
   white-space: nowrap;
@@ -1914,7 +1938,7 @@
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid color-mix(in srgb, var(--status-danger) 40%, var(--border-subtle));
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   background: color-mix(in srgb, var(--status-danger) 10%, var(--surface-card));
   color: var(--status-danger);
   font-size: var(--button-font-size-regular, 12px);
@@ -2559,7 +2583,7 @@
   gap: 6px;
   padding: 0 12px;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius, 8px);
   font-size: var(--button-font-size-regular, 12px);
   font-weight: 500;
 }
@@ -2729,6 +2753,7 @@
   right: 10px;
 }
 
+.settings-panel .sync-op-controls-row .sync-op-btn.flat-button.compact,
 .sync-op-btn {
   display: inline-flex;
   align-items: center;
@@ -2738,7 +2763,7 @@
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   background: var(--bg-hover);
   color: var(--text-main);
   font-size: var(--ui-font-size-12px, 12px);
@@ -2843,8 +2868,8 @@
 .connection-import-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 14px 20px;
+  gap: var(--dialog-action-gap, 10px);
+  padding: 10px 20px;
 }
 .connection-import-actions > span {
   margin-right: auto;
@@ -2853,27 +2878,31 @@
 }
 .connection-import-actions > button:not(.primary-button) {
   box-sizing: border-box;
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm, 4px);
-  padding: 0 12px;
-  background: transparent;
-  color: var(--text-main);
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  border: 1px solid var(--action-secondary-border);
+  border-radius: var(--button-radius, 9999px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
+  background: var(--action-secondary-bg);
+  color: var(--action-secondary-text);
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
   cursor: pointer;
 }
 
 .connection-import-actions > .primary-button {
   box-sizing: border-box;
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: var(--radius-sm, 4px);
-  font-size: var(--button-font-size-regular);
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
+  border-radius: var(--button-radius, 9999px);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 @media (max-width: 600px) {
   .connection-import-item {

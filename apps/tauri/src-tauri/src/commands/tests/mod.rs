@@ -645,7 +645,8 @@ mod ui_preferences_tests {
     use super::{
         default_app_icon, default_basic_logging_enabled, default_local_terminal_shells, default_overview_section_order,
         default_terminal_renderer, default_terminal_font_weight, default_terminal_line_height,
-        default_compact_tab_bar, default_mask_connection_addresses, default_workspace_mode, default_ui_locale,
+        default_compact_tab_bar, default_pill_buttons, default_mask_connection_addresses,
+        default_workspace_mode, default_ui_locale,
         default_resource_monitoring_metric_order, default_resource_monitoring_metrics,
         default_theme_config, default_update_channel, normalize_local_terminal_shells,
         normalize_mcp_operation_policy, normalize_resource_monitoring_metric_order,
@@ -886,6 +887,7 @@ mod ui_preferences_tests {
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -943,6 +945,7 @@ mod ui_preferences_tests {
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -991,6 +994,7 @@ mod ui_preferences_tests {
             workspace_mode: "sideways".to_string(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1109,6 +1113,7 @@ mod ui_preferences_tests {
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1177,6 +1182,7 @@ mod ui_preferences_tests {
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1246,6 +1252,7 @@ mod ui_preferences_tests {
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1305,6 +1312,7 @@ mod ui_preferences_tests {
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1478,6 +1486,7 @@ mod ui_preferences_tests {
         assert!(legacy.show_macos_menu_bar_icon);
         assert_eq!(legacy.workspace_mode, "standard");
         assert!(!legacy.compact_tab_bar);
+        assert!(!legacy.pill_buttons);
 
         let input: UiPreferencesInput = serde_json::from_value(serde_json::json!({
             "terminalRenderer": "dom",
@@ -1486,6 +1495,7 @@ mod ui_preferences_tests {
             "updateChannel": "beta",
             "tabBarLayout": "host-groups",
             "compactTabBar": true,
+            "pillButtons": false,
             "overviewShowStats": false,
             "overviewShowRecent": false,
             "overviewShowAllConnections": true,
@@ -1500,6 +1510,7 @@ mod ui_preferences_tests {
         assert_eq!(input.update_channel.as_deref(), Some("beta"));
         assert_eq!(input.workspace_mode.as_deref(), Some("host-groups"));
         assert_eq!(input.compact_tab_bar, Some(true));
+        assert_eq!(input.pill_buttons, Some(false));
         assert_eq!(input.overview_show_stats, Some(false));
         assert_eq!(input.overview_show_recent, Some(false));
         assert_eq!(input.overview_show_all_connections, Some(true));
@@ -1549,6 +1560,7 @@ mod ui_preferences_tests {
             workspace_mode: "server-management".to_string(),
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: true,
+            pill_buttons: false,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1574,6 +1586,8 @@ mod ui_preferences_tests {
         assert_eq!(preferences["terminalLineHeight"], 1.05);
         assert_eq!(preferences["diagnosticLogCategories"]["connection"], false);
         assert_eq!(preferences["diagnosticLogCategories"]["performance"], false);
+        assert_eq!(preferences["compactTabBar"], true);
+        assert_eq!(preferences["pillButtons"], false);
         assert_eq!(preferences["basicLoggingEnabled"], true);
         let mut disabled_basic = preferences.clone();
         disabled_basic["basicLoggingEnabled"] = serde_json::json!(false);

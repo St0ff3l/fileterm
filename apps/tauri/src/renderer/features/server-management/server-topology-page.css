@@ -33,6 +33,7 @@
   flex: 0 0 32px;
   min-inline-size: 32px;
   padding-inline: 0;
+  border-radius: var(--button-radius-icon);
 }
 
 .server-topology__add-node-menu.context-menu button {

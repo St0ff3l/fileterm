@@ -112,16 +112,18 @@
 .form-dialog > .form-actions {
   flex-wrap: wrap;
   margin: 0;
-  gap: 10px;
-  padding: 10px 16px 12px;
+  gap: var(--dialog-action-gap, 10px);
+  padding: 8px 16px 10px;
   border-top: 1px solid var(--border-subtle);
 }
 
 .form-dialog > .form-actions > .ft-btn {
-  min-width: 82px;
-  height: 36px;
-  padding: 0 16px;
-  font-size: var(--button-font-size-regular);
-  font-weight: var(--button-font-weight);
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
   line-height: var(--button-line-height);
 }

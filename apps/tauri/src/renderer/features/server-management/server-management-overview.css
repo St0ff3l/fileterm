@@ -57,6 +57,7 @@
   min-width: 36px;
   height: 36px;
   padding: 0;
+  border-radius: var(--button-radius-icon, 12px);
 }
 
 .server-dashboard-create-btn .ft-btn__icon > .material-symbols-outlined {

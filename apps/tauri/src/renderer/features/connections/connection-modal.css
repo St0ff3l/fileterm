@@ -24,7 +24,7 @@
 
 :root[data-theme*='light'] .modal-card.ssh-modal .ssh-actions {
   border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
+  padding-top: 10px;
 }
 
 .ssh-grid-auth {

@@ -73,10 +73,11 @@
   --action-primary-hover: var(--theme-action-primary-hover, var(--ref-action-primary-hover, var(--ref-accent-hover)));
   --action-primary-active: var(--ref-action-primary-active, var(--ref-accent-active));
   --action-primary-text: var(--ref-action-primary-text, var(--ref-text-inverse));
-  --action-secondary-bg: transparent;
-  --action-secondary-hover: var(--surface-hover);
-  --action-secondary-active: var(--surface-active);
-  --action-secondary-text: var(--text-primary);
+  --action-secondary-bg: var(--ref-action-secondary-bg, transparent);
+  --action-secondary-hover: var(--ref-action-secondary-hover, var(--surface-hover));
+  --action-secondary-active: var(--ref-action-secondary-active, var(--surface-active));
+  --action-secondary-border: var(--ref-action-secondary-border, var(--border-subtle));
+  --action-secondary-text: var(--ref-action-secondary-text, var(--text-primary));
   --action-ghost-hover: var(--surface-hover);
   --action-ghost-active: var(--surface-active);
   --action-ghost-text: var(--text-secondary);
@@ -189,10 +190,10 @@
   --dialog-description: var(--text-secondary);
   --dialog-footer-border: var(--border-subtle);
   --dialog-button-secondary-bg: var(--action-secondary-bg);
-  --dialog-button-secondary-border: var(--border-subtle);
+  --dialog-button-secondary-border: var(--action-secondary-border);
   --dialog-button-secondary-text: var(--action-secondary-text);
   --dialog-button-secondary-hover-bg: var(--action-secondary-hover);
-  --dialog-button-secondary-hover-border: var(--border-default);
+  --dialog-button-secondary-hover-border: var(--action-secondary-border);
   --dialog-button-primary-bg: var(--action-primary-bg);
   --dialog-button-primary-border: transparent;
   --dialog-button-primary-text: var(--action-primary-text);

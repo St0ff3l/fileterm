@@ -5,6 +5,7 @@
 }
 
 .server-profile-actions .ft-btn {
+  border-radius: var(--radius-sm);
   background-color: var(--surface-card);
 }
 

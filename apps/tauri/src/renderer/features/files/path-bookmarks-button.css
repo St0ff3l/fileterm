@@ -9,7 +9,7 @@
   min-width: 20px;
   height: 20px;
   padding: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius-icon);
   color: var(--text-muted);
   background: transparent;
   border-color: transparent;
@@ -135,7 +135,7 @@
 .path-bookmarks-add-btn {
   flex-shrink: 0;
   height: 32px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   white-space: nowrap;
 }
 
@@ -248,7 +248,7 @@
   min-width: 24px;
   height: 24px;
   padding: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius-icon);
   color: var(--text-muted);
   background: transparent;
   border-color: transparent;

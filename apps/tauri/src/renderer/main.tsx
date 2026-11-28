@@ -9,6 +9,7 @@ import { WebLoginSettingsPanel } from './features/settings/settings-modal/panels
 import { getLocale, setLocale, t } from './i18n'
 import { resolveRendererPlatform } from './lib/renderer-platform'
 import { applyThemeVariables, type ThemeMode } from './app/theme-config'
+import { applyButtonShapeAttribute, normalizePillButtons } from './features/layout/use-pill-buttons'
 import { applyUiZoomPercent } from './app/ui-zoom'
 import { applyUiFontScalePercent } from './app/ui-font-scale'
 import { setTerminalFontWeight, setTerminalLineHeight } from './app/font-metrics'
@@ -108,6 +109,7 @@ void createRuntimeApi()
 
     const webLogin = isDesktop || api.isDesktop ? null : getWebLoginStatus()
     if (webLogin?.mode === 'login' || webLogin?.mode === 'setup') {
+      applyButtonShapeAttribute(normalizePillButtons(undefined))
       applyThemeVariables('fileterm-dark')
       renderRoot(<WebLoginSettingsPanel status={webLogin} onSaved={() => window.location.reload()} standalone />)
       return
@@ -153,6 +155,7 @@ void createRuntimeApi()
         // Apply the loaded values before the first React render so CSS and the
         // proxy-backed translation table agree with App's initial state.
         applyThemeVariables(initialTheme, initialUiPreferences?.themeConfig)
+        applyButtonShapeAttribute(normalizePillButtons(initialUiPreferences?.pillButtons))
         const initialUiZoomPercent = initialUiPreferences?.uiZoomPercent ?? DEFAULT_UI_ZOOM_PERCENT
         await applyUiZoomPercent(initialUiZoomPercent)
         applyUiFontScalePercent(

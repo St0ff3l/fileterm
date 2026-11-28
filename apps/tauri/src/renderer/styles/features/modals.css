@@ -42,12 +42,15 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
 .modal-card.ssh-modal {
   width: min(900px, 88vw);
-  min-height: min(560px, calc(100dvh - 48px));
-  max-height: calc(100dvh - 48px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   padding: 0 !important;
   overflow: hidden;
+}
+
+.modal-card.ssh-modal:not(.standalone) {
+  min-height: min(560px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
 }
 
 .connection-form-window {
@@ -69,6 +72,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   width: 100%;
   height: 100%;
   min-height: 0;
+  max-height: none;
   padding: 0 !important;
   border: 0;
   border-radius: var(--window-corner-radius);
@@ -538,7 +542,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   height: 36px;
   padding: 0 14px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   background: var(--action-secondary-bg);
   color: var(--action-secondary-text);
   font-family: var(--font-ui);
@@ -637,7 +641,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 30px;
   height: 30px;
   padding: 0 10px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   font-size: var(--ui-font-size-12px, 12px);
   font-weight: 500;
   white-space: nowrap;
@@ -1011,7 +1015,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 36px;
   height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--button-radius);
   font-size: var(--button-font-size-regular);
   white-space: nowrap;
 }
@@ -1044,7 +1048,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 36px;
   height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--button-radius);
   white-space: nowrap;
 }
 
@@ -1096,7 +1100,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 36px;
   height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   gap: 5px;
   white-space: nowrap;
 }
@@ -1369,7 +1373,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 26px;
   padding: 3px 7px;
   border: 1px solid var(--border-light);
-  border-radius: 6px;
+  border-radius: var(--button-radius-sm, 6px);
   background: transparent;
   color: var(--action-secondary-text);
   cursor: pointer;
@@ -1715,7 +1719,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   padding: 0;
   transform: translateY(-50%);
   border: 0;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius-icon);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -1832,7 +1836,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   height: 36px;
   padding: 0 20px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   font-family: var(--font-ui);
   font-size: var(--button-font-size-prominent);
   font-weight: var(--button-font-weight);
@@ -1850,12 +1854,12 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .flat-button {
   background: var(--action-secondary-bg);
   color: var(--action-secondary-text);
-  border-color: var(--border-subtle);
+  border-color: var(--action-secondary-border);
 }
 
 .flat-button:hover:not(:disabled) {
   background: var(--action-secondary-hover);
-  border-color: var(--border-default);
+  border-color: var(--action-secondary-border);
 }
 
 .flat-button:focus-visible,
@@ -1900,7 +1904,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .form-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: var(--dialog-action-gap, 10px);
   grid-column: 1 / -1;
   margin-top: 20px;
 }
@@ -1911,13 +1915,14 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .form-actions > .flat-button,
 .form-actions > .primary-button {
   box-sizing: border-box;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: var(--radius-sm, 4px);
-  gap: 6px;
-  font-size: var(--button-font-size-regular);
-  min-width: 82px;
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  border-radius: var(--button-radius, 8px);
+  gap: var(--dialog-action-button-gap, 6px);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
+  min-width: var(--dialog-action-min-width, 84px);
 }
 
 .button-spinner {

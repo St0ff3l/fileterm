@@ -41,7 +41,7 @@
   border: 1px solid var(--border-light);
   background: var(--bg-hover);
   color: var(--text-main);
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius);
   height: 28px;
   padding: 0 12px;
   font-family: var(--font-ui);
@@ -408,7 +408,7 @@
 }
 
 .command-pane-actions .primary-button.compact {
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius-sm);
   font-size: var(--button-font-size-compact);
   line-height: var(--button-line-height);
 }
@@ -546,7 +546,7 @@
   height: 18px;
   padding: 0 6px;
   border-color: transparent;
-  border-radius: 5px;
+  border-radius: var(--button-radius-sm);
   background: transparent;
   color: var(--action-secondary-text);
 }
@@ -2339,18 +2339,19 @@
 .command-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--dialog-action-gap, 10px);
   padding-top: 4px;
 }
 
 .command-dialog-actions > button {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: var(--radius-sm, 4px);
-  font-size: var(--ui-font-size-13px, 13px);
-  font-weight: 600;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
+  border-radius: var(--button-radius);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 
 .command-preview span {
@@ -2378,12 +2379,12 @@
 .command-manager-modal {
   width: min(1040px, calc(100vw - 56px)) !important;
   max-width: 1040px !important;
-  max-height: calc(100dvh - 56px);
   padding: 0 !important;
 }
 
-.command-manager-modal:not(.standalone) {
+.command-manager-modal:not(.standalone):not(.manager-inline) {
   min-height: min(680px, calc(100vh - 56px)) !important;
+  max-height: calc(100dvh - 56px);
 }
 
 .command-manager-body {
@@ -2438,7 +2439,7 @@
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius);
   background: var(--action-secondary-bg);
   color: var(--text-main);
   box-shadow: none;

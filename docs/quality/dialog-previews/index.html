@@ -1,336 +1,655 @@
-<!doctype html><meta charset="utf-8" /><title>FileTerm 弹窗预览</title
-><style>
-  body {
-    margin: 24px;
-    background: #141414;
-    color: #eee;
-    font: 14px system-ui;
-  }
-  header {
-    position: sticky;
-    top: 0;
-    background: #141414;
-    padding: 12px;
-    z-index: 1;
-  }
-  main {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
-    gap: 24px;
-  }
-  article {
-    background: #252525;
-    padding: 16px;
-    border-radius: 12px;
-  }
-  h2 {
-    font-size: 16px;
-  }
-  img {
-    width: 100%;
-    height: 390px;
-    object-fit: contain;
-  }
-  .toolbar-previews img {
-    height: auto;
-    margin-bottom: 8px;
-  }
-  .light {
-    display: none;
-  }
-  body.light-mode .dark {
-    display: none;
-  }
-  body.light-mode .light {
-    display: block;
-  }
-  button,
-  input {
-    padding: 8px;
-    margin-right: 12px;
-  }
-</style>
-<header>
-  <h1>弹窗与设置页面 · 深浅色预览</h1>
-  <p>次要按钮默认仅描边，悬停填充；红色次要操作默认使用红色描边。截图使用合成数据，点击可放大。</p>
-  <button onclick="document.body.classList.toggle('light-mode')">切换深色 / 浅色</button
-  ><input
-    placeholder="筛选弹窗"
-    oninput="document.querySelectorAll('article').forEach((a) => (a.hidden = !a.innerText.includes(this.value)))"
-  />
-</header>
-<main>
-  <article>
-    <h2>表单与设置控件圆角</h2>
-    <a class="dark" href="dark/form-control-radius.png"><img loading="lazy" src="dark/form-control-radius.png" /></a
-    ><a class="light" href="light/form-control-radius.png"
-      ><img loading="lazy" src="light/form-control-radius.png"
-    /></a>
-  </article>
-  <article>
-    <h2>连接 SMB 网络共享</h2>
-    <a class="dark" href="dark/smb-credentials.png"><img loading="lazy" src="dark/smb-credentials.png" /></a
-    ><a class="light" href="light/smb-credentials.png"><img loading="lazy" src="light/smb-credentials.png" /></a>
-  </article>
-  <article>
-    <h2>选择 SMB 共享目录</h2>
-    <a class="dark" href="dark/smb-shares.png"><img loading="lazy" src="dark/smb-shares.png" /></a
-    ><a class="light" href="light/smb-shares.png"><img loading="lazy" src="light/smb-shares.png" /></a>
-  </article>
-  <article>
-    <h2>启用 root 视角</h2>
-    <a class="dark" href="dark/root-access.png"><img loading="lazy" src="dark/root-access.png" /></a
-    ><a class="light" href="light/root-access.png"><img loading="lazy" src="light/root-access.png" /></a>
-  </article>
-  <article>
-    <h2>MCP / CLI root 密码输入（sudo / su）</h2>
-    <a class="dark" href="dark/sudo-password.png"
-      ><img loading="lazy" src="dark/sudo-password.png" alt="MCP / CLI root 密码输入（深色）" /></a
-    ><a class="light" href="light/sudo-password.png"
-      ><img loading="lazy" src="light/sudo-password.png" alt="MCP / CLI root 密码输入（浅色）"
-    /></a>
-  </article>
-  <article>
-    <h2>通用敏感输入 · 单卡</h2>
-    <a class="dark" href="dark/sensitive-input-single.png">
-      <img loading="lazy" src="dark/sensitive-input-single.png" alt="通用敏感输入 · 单卡（深色）" />
-    </a>
-    <a class="light" href="light/sensitive-input-single.png">
-      <img loading="lazy" src="light/sensitive-input-single.png" alt="通用敏感输入 · 单卡（浅色）" />
-    </a>
-  </article>
-  <article>
-    <h2>通用敏感输入 · 多卡</h2>
-    <a class="dark" href="dark/sensitive-input.png">
-      <img loading="lazy" src="dark/sensitive-input.png" alt="通用敏感输入 · 多卡（深色）" />
-    </a>
-    <a class="light" href="light/sensitive-input.png">
-      <img loading="lazy" src="light/sensitive-input.png" alt="通用敏感输入 · 多卡（浅色）" />
-    </a>
-  </article>
-  <article>
-    <h2>SSH 登录凭据</h2>
-    <a class="dark" href="dark/ssh-login.png"><img loading="lazy" src="dark/ssh-login.png" /></a
-    ><a class="light" href="light/ssh-login.png"><img loading="lazy" src="light/ssh-login.png" /></a>
-  </article>
-  <article>
-    <h2>SSH 多轮认证</h2>
-    <a class="dark" href="dark/ssh-keyboard.png"><img loading="lazy" src="dark/ssh-keyboard.png" /></a
-    ><a class="light" href="light/ssh-keyboard.png"><img loading="lazy" src="light/ssh-keyboard.png" /></a>
-  </article>
-  <article>
-    <h2>SSH 主机指纹确认</h2>
-    <a class="dark" href="dark/host-verification.png"><img loading="lazy" src="dark/host-verification.png" /></a
-    ><a class="light" href="light/host-verification.png"><img loading="lazy" src="light/host-verification.png" /></a>
-  </article>
-  <article>
-    <h2>SSH 主机指纹变化</h2>
-    <a class="dark" href="dark/host-changed.png"><img loading="lazy" src="dark/host-changed.png" /></a
-    ><a class="light" href="light/host-changed.png"><img loading="lazy" src="light/host-changed.png" /></a>
-  </article>
-  <article>
-    <h2>私钥口令</h2>
-    <a class="dark" href="dark/key-passphrase.png"><img loading="lazy" src="dark/key-passphrase.png" /></a
-    ><a class="light" href="light/key-passphrase.png"><img loading="lazy" src="light/key-passphrase.png" /></a>
-  </article>
-  <article>
-    <h2>备份加密密码</h2>
-    <a class="dark" href="dark/backup-password.png"><img loading="lazy" src="dark/backup-password.png" /></a
-    ><a class="light" href="light/backup-password.png"><img loading="lazy" src="light/backup-password.png" /></a>
-  </article>
-  <article>
-    <h2>新建文件</h2>
-    <a class="dark" href="dark/new-file.png"><img loading="lazy" src="dark/new-file.png" /></a
-    ><a class="light" href="light/new-file.png"><img loading="lazy" src="light/new-file.png" /></a>
-  </article>
-  <article>
-    <h2>重命名</h2>
-    <a class="dark" href="dark/rename-file.png"><img loading="lazy" src="dark/rename-file.png" /></a
-    ><a class="light" href="light/rename-file.png"><img loading="lazy" src="light/rename-file.png" /></a>
-  </article>
-  <article>
-    <h2>文件权限</h2>
-    <a class="dark" href="dark/file-permissions.png"><img loading="lazy" src="dark/file-permissions.png" /></a
-    ><a class="light" href="light/file-permissions.png"><img loading="lazy" src="light/file-permissions.png" /></a>
-  </article>
-  <article>
-    <h2>文件冲突处理</h2>
-    <a class="dark" href="dark/file-conflict.png"><img loading="lazy" src="dark/file-conflict.png" /></a
-    ><a class="light" href="light/file-conflict.png"><img loading="lazy" src="light/file-conflict.png" /></a>
-  </article>
-  <article>
-    <h2>路径收藏</h2>
-    <a class="dark" href="dark/bookmarks.png"><img loading="lazy" src="dark/bookmarks.png" /></a
-    ><a class="light" href="light/bookmarks.png"><img loading="lazy" src="light/bookmarks.png" /></a>
-  </article>
-  <article>
-    <h2>路径收藏：当前目录已收藏</h2>
-    <a class="dark" href="dark/bookmarks-saved.png"><img loading="lazy" src="dark/bookmarks-saved.png" /></a>
-    <a class="light" href="light/bookmarks-saved.png"><img loading="lazy" src="light/bookmarks-saved.png" /></a>
-  </article>
-  <article>
-    <h2>新增运行时隧道</h2>
-    <a class="dark" href="dark/runtime-tunnel.png"><img loading="lazy" src="dark/runtime-tunnel.png" /></a
-    ><a class="light" href="light/runtime-tunnel.png"><img loading="lazy" src="light/runtime-tunnel.png" /></a>
-  </article>
-  <article>
-    <h2>新增代理配置</h2>
-    <a class="dark" href="dark/proxy-profile.png"><img loading="lazy" src="dark/proxy-profile.png" /></a
-    ><a class="light" href="light/proxy-profile.png"><img loading="lazy" src="light/proxy-profile.png" /></a>
-  </article>
-  <article>
-    <h2>新增隧道配置</h2>
-    <a class="dark" href="dark/tunnel-profile.png"><img loading="lazy" src="dark/tunnel-profile.png" /></a
-    ><a class="light" href="light/tunnel-profile.png"><img loading="lazy" src="light/tunnel-profile.png" /></a>
-  </article>
-  <article>
-    <h2>新建命令模板</h2>
-    <a class="dark" href="dark/command-editor.png"><img loading="lazy" src="dark/command-editor.png" /></a
-    ><a class="light" href="light/command-editor.png"><img loading="lazy" src="light/command-editor.png" /></a>
-  </article>
-  <article>
-    <h2>新建连接</h2>
-    <a class="dark" href="dark/connection-editor.png"><img loading="lazy" src="dark/connection-editor.png" /></a
-    ><a class="light" href="light/connection-editor.png"><img loading="lazy" src="light/connection-editor.png" /></a>
-  </article>
-  <article>
-    <h2>新建连接：网络与代理</h2>
-    <a class="dark" href="dark/connection-network.png"><img loading="lazy" src="dark/connection-network.png" /></a>
-    <a class="light" href="light/connection-network.png"><img loading="lazy" src="light/connection-network.png" /></a>
-  </article>
-  <article>
-    <h2>连接导入预览</h2>
-    <a class="dark" href="dark/connection-import.png"><img loading="lazy" src="dark/connection-import.png" /></a
-    ><a class="light" href="light/connection-import.png"><img loading="lazy" src="light/connection-import.png" /></a>
-  </article>
-  <article>
-    <h2>导入 SSH 密钥</h2>
-    <a class="dark" href="dark/key-import.png"><img loading="lazy" src="dark/key-import.png" /></a
-    ><a class="light" href="light/key-import.png"><img loading="lazy" src="light/key-import.png" /></a>
-  </article>
-  <article>
-    <h2>编辑 SSH 密钥备注</h2>
-    <a class="dark" href="dark/key-note.png"><img loading="lazy" src="dark/key-note.png" /></a
-    ><a class="light" href="light/key-note.png"><img loading="lazy" src="light/key-note.png" /></a>
-  </article>
-  <article>
-    <h2>调用详情</h2>
-    <a class="dark" href="dark/call-detail.png"><img loading="lazy" src="dark/call-detail.png" /></a
-    ><a class="light" href="light/call-detail.png"><img loading="lazy" src="light/call-detail.png" /></a>
-  </article>
-  <article>
-    <h2>MCP 操作审批</h2>
-    <a class="dark" href="dark/mcp-approval.png"><img loading="lazy" src="dark/mcp-approval.png" /></a
-    ><a class="light" href="light/mcp-approval.png"><img loading="lazy" src="light/mcp-approval.png" /></a>
-  </article>
-  <article>
-    <h2>删除确认</h2>
-    <a class="dark" href="dark/delete-confirm.png"><img loading="lazy" src="dark/delete-confirm.png" /></a
-    ><a class="light" href="light/delete-confirm.png"><img loading="lazy" src="light/delete-confirm.png" /></a>
-  </article>
-  <article>
-    <h2>关闭窗口确认</h2>
-    <a class="dark" href="dark/close-confirm.png"><img loading="lazy" src="dark/close-confirm.png" /></a
-    ><a class="light" href="light/close-confirm.png"><img loading="lazy" src="light/close-confirm.png" /></a>
-  </article>
-  <article>
-    <h2>便携版更新提示</h2>
-    <a class="dark" href="dark/portable-update.png"><img loading="lazy" src="dark/portable-update.png" /></a
-    ><a class="light" href="light/portable-update.png"><img loading="lazy" src="light/portable-update.png" /></a>
-  </article>
-  <article>
-    <h2>文件编辑器</h2>
-    <a class="dark" href="dark/file-editor.png"><img loading="lazy" src="dark/file-editor.png" /></a
-    ><a class="light" href="light/file-editor.png"><img loading="lazy" src="light/file-editor.png" /></a>
-  </article>
-  <article>
-    <h2>连接管理器弹窗</h2>
-    <a class="dark" href="dark/connection-manager.png"><img loading="lazy" src="dark/connection-manager.png" /></a
-    ><a class="light" href="light/connection-manager.png"><img loading="lazy" src="light/connection-manager.png" /></a>
-  </article>
-  <article>
-    <h2>命令管理器弹窗</h2>
-    <a class="dark" href="dark/command-manager.png"><img loading="lazy" src="dark/command-manager.png" /></a
-    ><a class="light" href="light/command-manager.png"><img loading="lazy" src="light/command-manager.png" /></a>
-  </article>
-  <article>
-    <h2>设置弹窗</h2>
-    <a class="dark" href="dark/settings.png"><img loading="lazy" src="dark/settings.png" /></a
-    ><a class="light" href="light/settings.png"><img loading="lazy" src="light/settings.png" /></a>
-  </article>
-  <article>
-    <h2>异常详情</h2>
-    <a class="dark" href="dark/error-dialog.png"><img loading="lazy" src="dark/error-dialog.png" /></a
-    ><a class="light" href="light/error-dialog.png"><img loading="lazy" src="light/error-dialog.png" /></a>
-  </article>
-  <article>
-    <h2>退出确认：取消按钮悬停</h2>
-    <a class="dark" href="dark/close-confirm-hover.png"><img loading="lazy" src="dark/close-confirm-hover.png" /></a>
-    <a class="light" href="light/close-confirm-hover.png"><img loading="lazy" src="light/close-confirm-hover.png" /></a>
-  </article>
-  <article>
-    <h2>退出确认：危险按钮悬停</h2>
-    <a class="dark" href="dark/close-confirm-danger-hover.png"
-      ><img loading="lazy" src="dark/close-confirm-danger-hover.png"
-    /></a>
-    <a class="light" href="light/close-confirm-danger-hover.png"
-      ><img loading="lazy" src="light/close-confirm-danger-hover.png"
-    /></a>
-  </article>
-  <article>
-    <h2>设置：本地终端</h2>
-    <a class="dark" href="dark/settings-local-terminal.png"
-      ><img loading="lazy" src="dark/settings-local-terminal.png"
-    /></a>
-    <a class="light" href="light/settings-local-terminal.png"
-      ><img loading="lazy" src="light/settings-local-terminal.png"
-    /></a>
-  </article>
-  <article>
-    <h2>设置：会话安全按钮</h2>
-    <a class="dark" href="dark/settings-security.png"><img loading="lazy" src="dark/settings-security.png" /></a>
-    <a class="light" href="light/settings-security.png"><img loading="lazy" src="light/settings-security.png" /></a>
-  </article>
-  <article>
-    <h2>设置：配置同步按钮</h2>
-    <a class="dark" href="dark/settings-sync.png"><img loading="lazy" src="dark/settings-sync.png" /></a>
-    <a class="light" href="light/settings-sync.png"><img loading="lazy" src="light/settings-sync.png" /></a>
-  </article>
-  <article>
-    <h2>设置：AI 模型与 Provider</h2>
-    <a class="dark" href="dark/settings-ai.png"><img loading="lazy" src="dark/settings-ai.png" /></a>
-    <a class="light" href="light/settings-ai.png"><img loading="lazy" src="light/settings-ai.png" /></a>
-  </article>
-  <article>
-    <h2>设置：AI 删除与清除 API Key</h2>
-    <a class="dark" href="dark/settings-ai-actions.png"><img loading="lazy" src="dark/settings-ai-actions.png" /></a>
-    <a class="light" href="light/settings-ai-actions.png"><img loading="lazy" src="light/settings-ai-actions.png" /></a>
-  </article>
-  <article>
-    <h2>设置：安全密码操作</h2>
-    <a class="dark" href="dark/settings-security-actions.png"
-      ><img loading="lazy" src="dark/settings-security-actions.png"
-    /></a>
-    <a class="light" href="light/settings-security-actions.png"
-      ><img loading="lazy" src="light/settings-security-actions.png"
-    /></a>
-  </article>
-  <article class="toolbar-previews">
-    <h2>网络连接工具栏</h2>
-    <p>默认</p>
-    <a class="dark" href="dark/network-toolbar.png"><img loading="lazy" src="dark/network-toolbar.png" /></a>
-    <a class="light" href="light/network-toolbar.png"><img loading="lazy" src="light/network-toolbar.png" /></a>
-    <p>刷新按钮悬停</p>
-    <a class="dark" href="dark/network-toolbar-hover.png"
-      ><img loading="lazy" src="dark/network-toolbar-hover.png"
-    /></a>
-    <a class="light" href="light/network-toolbar-hover.png"
-      ><img loading="lazy" src="light/network-toolbar-hover.png"
-    /></a>
-  </article>
-  <article>
-    <h2>AI 对话输入区</h2>
-    <a class="dark" href="dark/ai-composer.png"><img loading="lazy" src="dark/ai-composer.png" /></a>
-    <a class="light" href="light/ai-composer.png"><img loading="lazy" src="light/ai-composer.png" /></a>
-  </article>
-</main>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="FileTerm 弹窗、设置和独立窗口的深浅色与按钮形状预览。" />
+    <title>FileTerm · 界面预览</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #111315;
+        --panel: #191b1e;
+        --card: #1e2023;
+        --frame: #151719;
+        --line: #373a3f;
+        --text: #f1f2f4;
+        --muted: #a0a5ad;
+        --accent: #276bcc;
+        --control: #25282c;
+        --focus: #86b7ff;
+      }
+      body.light-mode {
+        color-scheme: light;
+        --page: #f4f5f7;
+        --panel: #ffffff;
+        --card: #ffffff;
+        --frame: #f0f1f3;
+        --line: #d9dce1;
+        --text: #1d2128;
+        --muted: #646b75;
+        --accent: #165ec2;
+        --control: #f1f2f4;
+        --focus: #165ec2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--text);
+        font:
+          14px/1.5 system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        transition:
+          background-color 150ms ease,
+          color 150ms ease;
+      }
+      .page-header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        border-bottom: 1px solid var(--line);
+        background: color-mix(in srgb, var(--panel) 94%, transparent);
+        backdrop-filter: blur(16px);
+      }
+      .header-inner {
+        display: grid;
+        grid-template-columns: minmax(220px, 1fr) auto;
+        gap: 16px 28px;
+        align-items: center;
+        max-width: 1680px;
+        margin: 0 auto;
+        padding: 18px 28px 16px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 1.25;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      .intro {
+        margin: 5px 0 0;
+        color: var(--muted);
+      }
+      .status {
+        color: var(--muted);
+        font-size: 12px;
+        text-align: end;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 10px;
+        grid-column: 1 / -1;
+      }
+      .control-label {
+        color: var(--muted);
+        margin-right: 2px;
+      }
+      .switcher {
+        display: inline-flex;
+        gap: 3px;
+        padding: 3px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--frame);
+      }
+      button,
+      input {
+        min-height: 34px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--control);
+        color: var(--text);
+        font: inherit;
+      }
+      button {
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        border-color: color-mix(in srgb, var(--accent) 72%, var(--line));
+        background: var(--accent);
+        color: white;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+      input {
+        width: min(280px, 40vw);
+        padding: 6px 10px;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+        gap: 18px;
+        max-width: 1680px;
+        margin: 0 auto;
+        padding: 24px 28px 40px;
+      }
+      .preview-card {
+        min-width: 0;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--card);
+        box-shadow: 0 5px 18px rgb(0 0 0 / 9%);
+      }
+      .preview-card[hidden] {
+        display: none;
+      }
+      h2 {
+        min-height: 24px;
+        margin: 0 0 10px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .preview-image-link {
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--frame);
+      }
+      .preview-image-link img {
+        display: block;
+        width: 100%;
+        height: 370px;
+        object-fit: contain;
+      }
+      .preview-meta {
+        margin: 8px 2px 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      @media (max-width: 720px) {
+        .header-inner {
+          grid-template-columns: 1fr;
+          padding: 16px;
+        }
+        .status {
+          text-align: start;
+        }
+        .toolbar {
+          grid-column: 1;
+        }
+        input {
+          width: 100%;
+        }
+        main {
+          padding: 16px;
+          grid-template-columns: 1fr;
+        }
+        .preview-image-link img {
+          height: 320px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="page-header">
+      <div class="header-inner">
+        <div>
+          <h1>弹窗、设置与独立窗口预览</h1>
+          <p class="intro">
+            51 个当前 renderer 界面 · 深浅色 × 胶囊圆角开关状态，共 204 张截图。使用合成数据，点击图片可查看原图。
+          </p>
+        </div>
+        <div class="status" id="preview-status" aria-live="polite">深色 · 胶囊按钮</div>
+        <div class="toolbar" aria-label="预览筛选">
+          <span class="control-label">主题</span>
+          <div class="switcher" role="group" aria-label="主题">
+            <button type="button" data-theme-option="dark" aria-pressed="true">深色</button>
+            <button type="button" data-theme-option="light" aria-pressed="false">浅色</button>
+          </div>
+          <span class="control-label">按钮形状</span>
+          <div class="switcher" role="group" aria-label="按钮形状">
+            <button type="button" data-shape-option="pill" aria-pressed="true">胶囊圆角（开启）</button>
+            <button type="button" data-shape-option="classic" aria-pressed="false">经典小圆角（关闭）</button>
+          </div>
+          <label class="control-label" for="preview-search">筛选</label>
+          <input id="preview-search" type="search" placeholder="按名称筛选" autocomplete="off" />
+        </div>
+      </div>
+    </header>
+    <main>
+      <article class="preview-card" data-preview-id="ai-composer">
+        <h2>AI 对话输入区</h2>
+        <a class="preview-image-link" href="dark/ai-composer.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/ai-composer.png" alt="AI 对话输入区 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="backup-password">
+        <h2>备份加密密码</h2>
+        <a class="preview-image-link" href="dark/backup-password.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/backup-password.png" alt="备份加密密码 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="batch-command">
+        <h2>批量执行命令</h2>
+        <a class="preview-image-link" href="dark/batch-command.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/batch-command.png" alt="批量执行命令 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="batch-history">
+        <h2>批量运行记录</h2>
+        <a class="preview-image-link" href="dark/batch-history.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/batch-history.png" alt="批量运行记录 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="bookmarks">
+        <h2>路径收藏</h2>
+        <a class="preview-image-link" href="dark/bookmarks.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/bookmarks.png" alt="路径收藏 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="bookmarks-saved">
+        <h2>路径收藏：当前目录已收藏</h2>
+        <a class="preview-image-link" href="dark/bookmarks-saved.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/bookmarks-saved.png" alt="路径收藏：当前目录已收藏 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="call-detail">
+        <h2>调用详情</h2>
+        <a class="preview-image-link" href="dark/call-detail.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/call-detail.png" alt="调用详情 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="close-confirm">
+        <h2>关闭窗口确认</h2>
+        <a class="preview-image-link" href="dark/close-confirm.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/close-confirm.png" alt="关闭窗口确认 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="close-confirm-danger-hover">
+        <h2>退出确认：危险按钮悬停</h2>
+        <a class="preview-image-link" href="dark/close-confirm-danger-hover.png" target="_blank" rel="noreferrer">
+          <img
+            loading="lazy"
+            src="dark/close-confirm-danger-hover.png"
+            alt="退出确认：危险按钮悬停 · 深色 · 胶囊按钮"
+          />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="close-confirm-hover">
+        <h2>退出确认：取消按钮悬停</h2>
+        <a class="preview-image-link" href="dark/close-confirm-hover.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/close-confirm-hover.png" alt="退出确认：取消按钮悬停 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="command-editor">
+        <h2>新建命令模板</h2>
+        <a class="preview-image-link" href="dark/command-editor.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/command-editor.png" alt="新建命令模板 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="command-manager">
+        <h2>命令管理器弹窗</h2>
+        <a class="preview-image-link" href="dark/command-manager.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/command-manager.png" alt="命令管理器弹窗 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="connection-editor">
+        <h2>新建连接</h2>
+        <a class="preview-image-link" href="dark/connection-editor.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/connection-editor.png" alt="新建连接 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="connection-import">
+        <h2>连接导入预览</h2>
+        <a class="preview-image-link" href="dark/connection-import.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/connection-import.png" alt="连接导入预览 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="connection-manager">
+        <h2>连接管理器弹窗</h2>
+        <a class="preview-image-link" href="dark/connection-manager.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/connection-manager.png" alt="连接管理器弹窗 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="connection-network">
+        <h2>新建连接：网络与代理</h2>
+        <a class="preview-image-link" href="dark/connection-network.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/connection-network.png" alt="新建连接：网络与代理 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="delete-confirm">
+        <h2>删除确认</h2>
+        <a class="preview-image-link" href="dark/delete-confirm.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/delete-confirm.png" alt="删除确认 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="error-dialog">
+        <h2>异常详情</h2>
+        <a class="preview-image-link" href="dark/error-dialog.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/error-dialog.png" alt="异常详情 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="file-conflict">
+        <h2>文件冲突处理</h2>
+        <a class="preview-image-link" href="dark/file-conflict.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/file-conflict.png" alt="文件冲突处理 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="file-editor">
+        <h2>文件编辑器</h2>
+        <a class="preview-image-link" href="dark/file-editor.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/file-editor.png" alt="文件编辑器 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="file-permissions">
+        <h2>文件权限</h2>
+        <a class="preview-image-link" href="dark/file-permissions.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/file-permissions.png" alt="文件权限 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="form-control-radius">
+        <h2>表单与设置控件圆角</h2>
+        <a class="preview-image-link" href="dark/form-control-radius.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/form-control-radius.png" alt="表单与设置控件圆角 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="host-changed">
+        <h2>SSH 主机指纹变化</h2>
+        <a class="preview-image-link" href="dark/host-changed.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/host-changed.png" alt="SSH 主机指纹变化 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="host-verification">
+        <h2>SSH 主机指纹确认</h2>
+        <a class="preview-image-link" href="dark/host-verification.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/host-verification.png" alt="SSH 主机指纹确认 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="key-import">
+        <h2>导入 SSH 密钥</h2>
+        <a class="preview-image-link" href="dark/key-import.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/key-import.png" alt="导入 SSH 密钥 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="key-note">
+        <h2>编辑 SSH 密钥备注</h2>
+        <a class="preview-image-link" href="dark/key-note.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/key-note.png" alt="编辑 SSH 密钥备注 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="key-passphrase">
+        <h2>私钥口令</h2>
+        <a class="preview-image-link" href="dark/key-passphrase.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/key-passphrase.png" alt="私钥口令 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="mcp-approval">
+        <h2>MCP 操作审批</h2>
+        <a class="preview-image-link" href="dark/mcp-approval.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/mcp-approval.png" alt="MCP 操作审批 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="network-toolbar">
+        <h2>网络连接工具栏</h2>
+        <a class="preview-image-link" href="dark/network-toolbar.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/network-toolbar.png" alt="网络连接工具栏 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="network-toolbar-hover">
+        <h2>网络连接工具栏 · 刷新按钮悬停</h2>
+        <a class="preview-image-link" href="dark/network-toolbar-hover.png" target="_blank" rel="noreferrer">
+          <img
+            loading="lazy"
+            src="dark/network-toolbar-hover.png"
+            alt="网络连接工具栏 · 刷新按钮悬停 · 深色 · 胶囊按钮"
+          />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="new-file">
+        <h2>新建文件</h2>
+        <a class="preview-image-link" href="dark/new-file.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/new-file.png" alt="新建文件 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="portable-update">
+        <h2>便携版更新提示</h2>
+        <a class="preview-image-link" href="dark/portable-update.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/portable-update.png" alt="便携版更新提示 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="proxy-profile">
+        <h2>新增代理配置</h2>
+        <a class="preview-image-link" href="dark/proxy-profile.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/proxy-profile.png" alt="新增代理配置 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="rename-file">
+        <h2>重命名</h2>
+        <a class="preview-image-link" href="dark/rename-file.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/rename-file.png" alt="重命名 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="root-access">
+        <h2>启用 root 视角</h2>
+        <a class="preview-image-link" href="dark/root-access.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/root-access.png" alt="启用 root 视角 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="runtime-tunnel">
+        <h2>新增运行时隧道</h2>
+        <a class="preview-image-link" href="dark/runtime-tunnel.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/runtime-tunnel.png" alt="新增运行时隧道 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="sensitive-input">
+        <h2>通用敏感输入 · 多卡</h2>
+        <a class="preview-image-link" href="dark/sensitive-input.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/sensitive-input.png" alt="通用敏感输入 · 多卡 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="sensitive-input-single">
+        <h2>通用敏感输入 · 单卡</h2>
+        <a class="preview-image-link" href="dark/sensitive-input-single.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/sensitive-input-single.png" alt="通用敏感输入 · 单卡 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings">
+        <h2>设置弹窗</h2>
+        <a class="preview-image-link" href="dark/settings.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings.png" alt="设置弹窗 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings-ai">
+        <h2>设置：AI 模型与 Provider</h2>
+        <a class="preview-image-link" href="dark/settings-ai.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-ai.png" alt="设置：AI 模型与 Provider · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings-ai-actions">
+        <h2>设置：AI 删除与清除 API Key</h2>
+        <a class="preview-image-link" href="dark/settings-ai-actions.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-ai-actions.png" alt="设置：AI 删除与清除 API Key · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings-local-terminal">
+        <h2>设置：本地终端</h2>
+        <a class="preview-image-link" href="dark/settings-local-terminal.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-local-terminal.png" alt="设置：本地终端 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings-security">
+        <h2>设置：会话安全按钮</h2>
+        <a class="preview-image-link" href="dark/settings-security.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-security.png" alt="设置：会话安全按钮 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings-security-actions">
+        <h2>设置：安全密码操作</h2>
+        <a class="preview-image-link" href="dark/settings-security-actions.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-security-actions.png" alt="设置：安全密码操作 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings-sync">
+        <h2>设置：配置同步按钮</h2>
+        <a class="preview-image-link" href="dark/settings-sync.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-sync.png" alt="设置：配置同步按钮 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="smb-credentials">
+        <h2>连接 SMB 网络共享</h2>
+        <a class="preview-image-link" href="dark/smb-credentials.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/smb-credentials.png" alt="连接 SMB 网络共享 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="smb-shares">
+        <h2>选择 SMB 共享目录</h2>
+        <a class="preview-image-link" href="dark/smb-shares.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/smb-shares.png" alt="选择 SMB 共享目录 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="ssh-keyboard">
+        <h2>SSH 多轮认证</h2>
+        <a class="preview-image-link" href="dark/ssh-keyboard.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/ssh-keyboard.png" alt="SSH 多轮认证 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="ssh-login">
+        <h2>SSH 登录凭据</h2>
+        <a class="preview-image-link" href="dark/ssh-login.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/ssh-login.png" alt="SSH 登录凭据 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="sudo-password">
+        <h2>MCP / CLI root 密码输入（sudo / su）</h2>
+        <a class="preview-image-link" href="dark/sudo-password.png" target="_blank" rel="noreferrer">
+          <img
+            loading="lazy"
+            src="dark/sudo-password.png"
+            alt="MCP / CLI root 密码输入（sudo / su） · 深色 · 胶囊按钮"
+          />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="tunnel-profile">
+        <h2>新增隧道配置</h2>
+        <a class="preview-image-link" href="dark/tunnel-profile.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/tunnel-profile.png" alt="新增隧道配置 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+    </main>
+    <script>
+      const state = { theme: 'dark', shape: 'pill' }
+      const query = new URLSearchParams(location.search)
+      if (query.get('theme') === 'light') state.theme = 'light'
+      if (query.get('shape') === 'classic') state.shape = 'classic'
+      const updatePreview = () => {
+        document.body.classList.toggle('light-mode', state.theme === 'light')
+        document.querySelectorAll('[data-theme-option]').forEach((button) => {
+          button.setAttribute('aria-pressed', String(button.dataset.themeOption === state.theme))
+        })
+        document.querySelectorAll('[data-shape-option]').forEach((button) => {
+          button.setAttribute('aria-pressed', String(button.dataset.shapeOption === state.shape))
+        })
+        const folder = state.shape === 'pill' ? state.theme : state.theme + '-classic'
+        document.querySelectorAll('[data-preview-id]').forEach((card) => {
+          const id = card.dataset.previewId
+          const path = folder + '/' + id + '.png'
+          const image = card.querySelector('img')
+          card.querySelector('a').href = path
+          image.src = path
+          image.alt =
+            card.querySelector('h2').textContent +
+            ' · ' +
+            (state.theme === 'dark' ? '深色' : '浅色') +
+            ' · ' +
+            (state.shape === 'pill' ? '胶囊圆角（开启）' : '经典小圆角（关闭）')
+          card.querySelector('.preview-meta').textContent =
+            (state.theme === 'dark' ? '深色' : '浅色') +
+            ' · ' +
+            (state.shape === 'pill' ? '胶囊圆角（开启）' : '经典小圆角（关闭）')
+        })
+        document.querySelector('#preview-status').textContent =
+          (state.theme === 'dark' ? '深色' : '浅色') +
+          ' · ' +
+          (state.shape === 'pill' ? '胶囊圆角（开启）' : '经典小圆角（关闭）')
+      }
+      document.querySelectorAll('[data-theme-option]').forEach((button) =>
+        button.addEventListener('click', () => {
+          state.theme = button.dataset.themeOption
+          updatePreview()
+        })
+      )
+      document.querySelectorAll('[data-shape-option]').forEach((button) =>
+        button.addEventListener('click', () => {
+          state.shape = button.dataset.shapeOption
+          updatePreview()
+        })
+      )
+      document.querySelector('#preview-search').addEventListener('input', (event) => {
+        const value = event.target.value.trim().toLocaleLowerCase()
+        document.querySelectorAll('[data-preview-id]').forEach((card) => {
+          card.hidden = !(card.dataset.previewId + ' ' + card.querySelector('h2').textContent)
+            .toLocaleLowerCase()
+            .includes(value)
+        })
+      })
+      updatePreview()
+    </script>
+  </body>
+</html>

@@ -75,6 +75,8 @@ pub struct UiPreferences {
     pub topology_service_probe_interval_seconds: i32,
     #[serde(default = "default_compact_tab_bar")]
     pub compact_tab_bar: bool,
+    #[serde(default = "default_pill_buttons")]
+    pub pill_buttons: bool,
     #[serde(default = "default_mask_connection_addresses")]
     pub mask_connection_addresses: bool,
     // Preserve the previous file-list-only zoom when reading an older state
@@ -133,6 +135,7 @@ pub struct UiPreferencesInput {
     pub workspace_mode: Option<String>,
     pub topology_service_probe_interval_seconds: Option<i32>,
     pub compact_tab_bar: Option<bool>,
+    pub pill_buttons: Option<bool>,
     pub mask_connection_addresses: Option<bool>,
     pub local_terminal_shells: Option<LocalTerminalShellPreferencesInput>,
     pub file_panel_remember_ratio: Option<bool>,
@@ -283,6 +286,10 @@ fn default_topology_service_probe_interval_seconds() -> i32 {
 }
 
 fn default_compact_tab_bar() -> bool {
+    false
+}
+
+fn default_pill_buttons() -> bool {
     false
 }
 

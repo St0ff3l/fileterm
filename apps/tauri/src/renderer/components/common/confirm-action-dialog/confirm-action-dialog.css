@@ -1,7 +1,7 @@
 /* Confirm Action Dialog - Alert Dialog Style */
-.confirm-action-dialog {
-  width: min(440px, 100%);
-  padding: 24px;
+.modal-card.confirm-action-dialog {
+  width: min(540px, 100%);
+  padding: 24px 24px 12px;
   border-radius: 18px;
   background: var(--dialog-surface);
   border: 1px solid var(--dialog-border);
@@ -72,21 +72,22 @@
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 10px;
+  gap: var(--dialog-action-gap, 10px);
   margin-top: 12px;
-  padding-top: 18px;
+  padding-top: 16px;
   border-top: 1px solid var(--dialog-footer-border);
 }
 
 .confirm-action-dialog__button {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: var(--radius-sm, 4px);
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
+  border-radius: var(--button-radius, 8px);
   font-family: var(--font-ui);
-  font-size: var(--button-font-size-regular);
-  font-weight: var(--button-font-weight);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
   line-height: var(--button-line-height);
   transition:
     background-color var(--duration-hover) var(--ease-out),
@@ -153,9 +154,9 @@
 }
 
 @media (max-width: 640px) {
-  .confirm-action-dialog {
+  .modal-card.confirm-action-dialog {
     width: min(100%, 360px);
-    padding: 20px;
+    padding: 20px 20px 12px;
     border-radius: 16px;
   }
 

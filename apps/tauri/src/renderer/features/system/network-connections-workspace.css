@@ -31,6 +31,10 @@
   border-radius: var(--radius-sm);
 }
 
+.network-connections-toolbar > .ft-btn {
+  border-radius: var(--button-radius);
+}
+
 .network-connections-toolbar .ft-select-shell select,
 .network-connections-toolbar .ft-select-shell option {
   font-family: var(--font-ui);

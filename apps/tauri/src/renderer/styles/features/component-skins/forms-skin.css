@@ -405,7 +405,7 @@
 :root[data-theme='default'] .command-dialog-actions {
   background: var(--dialog-surface) !important;
   margin: 0;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-top: 1px solid var(--border-subtle) !important;
 }
 
@@ -414,13 +414,14 @@
 :root:not([data-theme*='light']) .command-dialog-actions .flat-button,
 :root[data-theme='default'] .command-dialog-actions .flat-button {
   color: var(--text-main) !important;
-  border-radius: var(--radius-sm, 4px) !important;
-  min-height: 36px !important;
-  height: 36px !important;
-  min-width: 82px !important;
-  padding: 0 16px !important;
-  font-size: var(--ui-font-size-13px, 13px) !important;
-  font-weight: 600 !important;
+  border-radius: var(--button-radius) !important;
+  min-height: var(--dialog-action-height, 36px) !important;
+  height: var(--dialog-action-height, 36px) !important;
+  min-width: var(--dialog-action-min-width, 84px) !important;
+  padding: 0 var(--dialog-action-padding-x, 18px) !important;
+  gap: var(--dialog-action-button-gap, 6px) !important;
+  font-size: var(--dialog-action-font-size, 14px) !important;
+  font-weight: var(--dialog-action-font-weight, 500) !important;
   cursor: pointer !important;
   transition:
     background var(--duration-hover) var(--ease-out),
@@ -435,13 +436,14 @@
   background: var(--button-primary-bg) !important;
   color: var(--button-primary-text) !important;
   border: 1px solid var(--button-primary-border) !important;
-  border-radius: var(--radius-sm, 4px) !important;
-  min-height: 36px !important;
-  height: 36px !important;
-  min-width: 82px !important;
-  padding: 0 16px !important;
-  font-size: var(--ui-font-size-13px, 13px) !important;
-  font-weight: 600 !important;
+  border-radius: var(--button-radius) !important;
+  min-height: var(--dialog-action-height, 36px) !important;
+  height: var(--dialog-action-height, 36px) !important;
+  min-width: var(--dialog-action-min-width, 84px) !important;
+  padding: 0 var(--dialog-action-padding-x, 18px) !important;
+  gap: var(--dialog-action-button-gap, 6px) !important;
+  font-size: var(--dialog-action-font-size, 14px) !important;
+  font-weight: var(--dialog-action-font-weight, 500) !important;
   cursor: pointer !important;
   transition:
     background var(--duration-hover) var(--ease-out),
@@ -545,9 +547,9 @@
 }
 
 /* Connection Modal Overrides to match Command Dialog colors & border-radius */
-:root:not([data-theme]) .modal-card.ssh-modal,
-:root:not([data-theme*='light']) .modal-card.ssh-modal,
-:root[data-theme='default'] .modal-card.ssh-modal {
+:root:not([data-theme]) .modal-card.ssh-modal:not(.standalone),
+:root:not([data-theme*='light']) .modal-card.ssh-modal:not(.standalone),
+:root[data-theme='default'] .modal-card.ssh-modal:not(.standalone) {
   width: min(900px, 88vw) !important;
   min-height: min(560px, calc(100dvh - 48px)) !important;
   max-height: calc(100dvh - 48px) !important;
@@ -562,6 +564,8 @@
   width: 100% !important;
   height: 100% !important;
   min-height: 0 !important;
+  max-height: none !important;
+  background: var(--dialog-content-bg) !important;
   border: 0 !important;
   border-radius: var(--window-corner-radius) !important;
   overflow: hidden !important;
@@ -650,7 +654,7 @@
   background: var(--button-primary-bg) !important;
   color: var(--button-primary-text) !important;
   border: 1px solid var(--button-primary-border) !important;
-  border-radius: var(--radius-sm, 4px) !important;
+  border-radius: var(--button-radius) !important;
 }
 
 :root:not([data-theme]) .modal-card.ssh-modal .form-actions .primary-button:hover,
@@ -663,8 +667,8 @@
 :root:not([data-theme*='light']) .modal-card.ssh-modal .form-actions.ssh-actions,
 :root[data-theme='default'] .modal-card.ssh-modal .form-actions.ssh-actions {
   background: var(--dialog-surface) !important;
-  margin: 20px -24px -20px -24px;
-  padding: 16px 24px;
+  margin: 12px -24px -16px -24px;
+  padding: 10px 24px;
   border-top: 1px solid var(--border-light) !important;
 }
 

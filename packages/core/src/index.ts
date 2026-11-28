@@ -2091,7 +2091,7 @@ export function createDefaultThemeConfig(variant: ThemeVariant = 'dark'): ThemeC
     baseThemeId: 'fileterm',
     variant,
     theme: {
-      accent: isLight ? '#3b82f6' : '#1687e8',
+      accent: isLight ? '#165ec2' : '#276bcc',
       contrast: isLight ? 52 : 60,
       fonts: { code: null, ui: null },
       ink: isLight ? '#18181b' : '#e7e7e7',
@@ -2106,13 +2106,13 @@ export function createDefaultThemeConfig(variant: ThemeVariant = 'dark'): ThemeC
         ftp: isLight ? '#9333ea' : '#c084fc',
         networkRx: isLight ? '#3b82f6' : '#65a9ff',
         networkTx: isLight ? '#ef4444' : '#ff7474',
-        secondary: isLight ? '#3b82f6' : '#8bbfff',
+        secondary: isLight ? '#165ec2' : '#80b0f6',
         textSecondary: isLight ? '#5e5e61' : '#9b9b9b',
         info: isLight ? '#3b82f6' : '#38bdf8',
         warning: isLight ? '#d97706' : '#ffcc00',
         error: isLight ? '#d94e4e' : '#ff5f57',
         success: isLight ? '#168a53' : '#34d399',
-        primaryAction: isLight ? '#3b82f6' : '#1687e8',
+        primaryAction: isLight ? '#165ec2' : '#276bcc',
         dangerAction: isLight ? '#d32f2f' : '#c93b3b'
       },
       surface: isLight ? '#F4F4F6' : '#151515',
@@ -2391,6 +2391,8 @@ export type WorkspaceMode = 'standard' | 'server-management'
 export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = 'standard'
 /** Compact tab bars are 36px tall; the original height is 48px. */
 export const DEFAULT_COMPACT_TAB_BAR = false
+/** Rounded pill/squircle button shape across controls; classic stays the default. */
+export const DEFAULT_PILL_BUTTONS = false
 /**
  * Obscure the private IP and access address in the connection summary. The
  * values stay readable on screen but are blurred, so they cannot be captured
@@ -2426,6 +2428,7 @@ export interface UiPreferences {
   workspaceMode: WorkspaceMode
   topologyServiceProbeIntervalSeconds: TopologyServiceProbeIntervalSeconds
   compactTabBar: boolean
+  pillButtons: boolean
   maskConnectionAddresses: boolean
   localTerminalShells: LocalTerminalShellPreferences
   filePanelRememberRatio: boolean
@@ -2464,6 +2467,7 @@ export interface UiPreferencesInput {
   workspaceMode?: WorkspaceMode
   topologyServiceProbeIntervalSeconds?: TopologyServiceProbeIntervalSeconds
   compactTabBar?: boolean
+  pillButtons?: boolean
   maskConnectionAddresses?: boolean
   localTerminalShells?: Partial<LocalTerminalShellPreferences>
   filePanelRememberRatio?: boolean
