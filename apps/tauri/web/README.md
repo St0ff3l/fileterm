@@ -136,8 +136,7 @@ With this alias, use `host.docker.internal` as the SSH host name when connecting
 
 - **Built-in self-signed TLS (no external proxy)**: set `FILETERM_WEB_TLS=internal` and connect over HTTPS. Trust the generated internal CA certificate on your client devices.
 - **Custom certificate (no external proxy)**: mount readable PEM files (readable by UID `10001`) into the container under `volumes:` and set `FILETERM_WEB_TLS_CERT` and `FILETERM_WEB_TLS_KEY` under `environment:`. Note that `apps/tauri/web/compose.yaml` does not define `FILETERM_WEB_TLS_CERT` or `FILETERM_WEB_TLS_KEY` by default.
-- **Internal container gateway**: inside the container, `fileterm-web` listens only on a private Unix socket and checks request origins (`Origin` against `X-Forwarded-Host` / `Host` and `X-Forwarded-Proto`). A bundled internal Caddy process serves as the container's HTTP/Basic-Auth/optional-TLS listener in front of that socket — you do not configure or manage it as an external proxy. When `FILETERM_WEB_LISTEN=127.0.0.1` is set, this internal listener automatically trusts loopback proxies (`127.0.0.1/32` and `::1/128`).
-- **Authentication**: if `FILETERM_WEB_PASSWORD` or `FILETERM_WEB_PASSWORD_HASH` is set at deploy time, the container's internal listener enforces HTTP Basic Auth. Otherwise, FileTerm's own login page issues an `HttpOnly` session cookie to protect RPC, file transfers, and WebSocket upgrades; changing credentials in **Settings → Web Login** revokes the previous cookie and closes active WebSockets. The unauthenticated `/healthz` endpoint returns service metadata only. The standalone development binary also supports a loopback HTTP listener without the container's Basic Auth layer.
+- **Authentication**: if `FILETERM_WEB_PASSWORD` or `FILETERM_WEB_PASSWORD_HASH` is set at deploy time, the container enforces HTTP Basic Auth. Otherwise, FileTerm's built-in login page issues an `HttpOnly` session cookie; changing credentials in **Settings → Web Login** revokes the previous cookie and closes active WebSockets. The unauthenticated `/healthz` endpoint returns service metadata only.
 
 ## Image tags and resource sizing
 
@@ -147,9 +146,8 @@ The current beta release does not publish a `latest` tag. Always specify a versi
 
 FileTerm does not yet publish a tested minimum CPU or memory requirement, and the Compose file does not set hard resource limits. Start with Docker's normal resource allocation, then monitor usage under the number of concurrent sessions you expect before adding limits.
 
-## Architecture, data persistence, and upgrades
+## Data persistence and upgrades
 
-- **Native Web stack**: the React renderer detects the `Web` runtime via `/api/bootstrap`, routes RPC calls to `POST /api/rpc`, streams events and terminal output over `/api/ws`, renders native sub-windows via modal overlays (`WebWindowOverlayHost`), and transfers browser files through `/api/web/*`.
 - **Container boundary**: local terminals, local file browsing, SSH agents, and network connections run inside the container as its configured user environment. Mount host directories or SSH keys explicitly if needed.
 - **Persistent volume (`/data`)**: `fileterm-data` stores FileTerm profiles/settings, `/data/.machine-id` (for encrypted credential compatibility), `/data/.session-secret`, and the browser-managed Web account when configured. Keep the named volume across container rebuilds and image upgrades.
 
@@ -165,19 +163,8 @@ docker run --rm --mount type=volume,source=web_fileterm-data,target=/data \
 
 Keep the existing `.machine-id` and credential files. For a host bind mount, give UID/GID `10001:10001` access to the required directory according to your host's permissions.
 
-## Release automation
+## Developer docs
 
-Pushing a validated `v*` release tag starts the desktop build and the Docker build in the same GitHub Actions run. The Docker job tests both Linux architectures before publishing a multi-platform image with the exact Git tag to Docker Hub and GHCR. Each pre-release keeps its own version tag.
-
-The release job uses the GitHub Actions repository variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (a Docker Hub personal access token with Read & Write permission). The Docker Hub repository and GHCR package must be public for users to pull anonymously.
-
-## Acceptance tests
-
-With Docker, Python 3, `playwright` (`sync_playwright`), and Chromium/Chrome installed:
-
-```bash
-docker build -f apps/tauri/web/Dockerfile -t fileterm-web:local .
-FILETERM_TEST_NETWORK=host FILETERM_TEST_TLS=1 bash apps/tauri/web/tests/run.sh fileterm-web:local
-```
-
-For a local bridge smoke test, omit `FILETERM_TEST_NETWORK=host`. On macOS with Chrome installed, pass `FILETERM_TEST_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`. The suite verifies HTTP Basic Auth, `HttpOnly` session cookies, same-origin checks, Playwright browser UI flows (creating a host profile, opening a local terminal, zero console/page errors), persistence across container restarts, and `FILETERM_WEB_TLS=internal`.
+- Internal Web runtime architecture and proxy-trust boundaries: [docs/architecture.md](../../../docs/architecture.md#22-docker-浏览器访问)
+- Docker image release automation and credentials: [docs/quality/git-branch-release-convention.md](../../../docs/quality/git-branch-release-convention.md#docker-web-镜像发布)
+- Local Docker build and Playwright acceptance tests: [docs/quality/docker-web-acceptance.md](../../../docs/quality/docker-web-acceptance.md)
