@@ -1486,7 +1486,7 @@ mod ui_preferences_tests {
         assert!(legacy.show_macos_menu_bar_icon);
         assert_eq!(legacy.workspace_mode, "standard");
         assert!(!legacy.compact_tab_bar);
-        assert!(legacy.pill_buttons);
+        assert!(!legacy.pill_buttons);
 
         let input: UiPreferencesInput = serde_json::from_value(serde_json::json!({
             "terminalRenderer": "dom",

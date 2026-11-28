@@ -4,9 +4,12 @@
 }
 
 .proxy-assignment-dialog .ft-dialog__header,
-.proxy-assignment-dialog .ft-dialog__body,
-.proxy-assignment-dialog .ft-dialog__footer {
+.proxy-assignment-dialog .ft-dialog__body {
   padding: 12px 16px;
+}
+
+.proxy-assignment-dialog .ft-dialog__footer {
+  padding: 10px 16px;
 }
 
 .proxy-assignment-dialog .ft-dialog__body {

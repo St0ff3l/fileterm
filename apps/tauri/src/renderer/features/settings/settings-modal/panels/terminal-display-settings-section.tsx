@@ -175,20 +175,21 @@ export function TerminalDisplaySettingsSection() {
         className="overview-preference-list"
         inert={isSavingTerminalZoomPreference}
       >
-        <label className="overview-preference-row">
+        <div className="overview-preference-row overview-preference-row--static">
           <span className="overview-preference-copy">
             <strong>{t.lockTerminalZoom}</strong>
             <p>{t.lockTerminalZoomHint}</p>
           </span>
-          <span className="command-toggle overview-preference-toggle">
+          <label className="command-toggle overview-preference-toggle">
             <SelectionControl
+              aria-label={t.lockTerminalZoom}
               checked={terminalZoomLocked}
               disabled={!desktopApi}
               onChange={(event) => setTerminalZoomLockPreference(event.target.checked)}
               type="checkbox"
             />
-          </span>
-        </label>
+          </label>
+        </div>
       </div>
       <FeedbackBubble message={terminalZoomPreferenceError} sourceKey="settings.terminal.zoom-lock" tone="error" />
     </section>

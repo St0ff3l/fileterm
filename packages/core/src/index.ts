@@ -2391,8 +2391,8 @@ export type WorkspaceMode = 'standard' | 'server-management'
 export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = 'standard'
 /** Compact tab bars are 36px tall; the original height is 48px. */
 export const DEFAULT_COMPACT_TAB_BAR = false
-/** Rounded pill/squircle button shape across controls; classic keeps 4px corners. */
-export const DEFAULT_PILL_BUTTONS = true
+/** Rounded pill/squircle button shape across controls; classic stays the default. */
+export const DEFAULT_PILL_BUTTONS = false
 /**
  * Obscure the private IP and access address in the connection summary. The
  * values stay readable on screen but are blurred, so they cannot be captured

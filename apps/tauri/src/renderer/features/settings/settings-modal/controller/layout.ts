@@ -76,7 +76,11 @@ export function useLayoutSettingsController({
     setIsSavingPillButtons(true)
     void desktopApi
       .setUiPreferences({ pillButtons: nextValue })
-      .then((preferences) => setPillButtons(preferences.pillButtons))
+      .then((preferences) => {
+        if (typeof preferences?.pillButtons === 'boolean') {
+          setPillButtons(preferences.pillButtons)
+        }
+      })
       .catch(() => {
         setPillButtons(previousValue)
         setPillButtonsError(t.pillButtonsSaveFailed)

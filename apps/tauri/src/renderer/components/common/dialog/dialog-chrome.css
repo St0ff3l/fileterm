@@ -181,7 +181,7 @@
 }
 
 :root .conflict-resolution-modal > .conflict-resolution-actions {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 :root .modal-card.ssh-modal:not(.standalone) {

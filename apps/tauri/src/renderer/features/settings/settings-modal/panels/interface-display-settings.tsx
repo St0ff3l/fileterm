@@ -178,88 +178,101 @@ export function InterfaceDisplaySettingsSections() {
           tone="error"
         />
         <div className="overview-preference-list">
-          <label
+          <div
             aria-busy={isSavingUiZoomPreference}
-            className="overview-preference-row"
+            className="overview-preference-row overview-preference-row--static"
             inert={isSavingUiZoomPreference}
           >
             <span className="overview-preference-copy">
               <strong>{t.lockUiZoom}</strong>
               <p>{t.lockUiZoomHint}</p>
             </span>
-            <span className="command-toggle overview-preference-toggle">
+            <label className="command-toggle overview-preference-toggle">
               <SelectionControl
+                aria-label={t.lockUiZoom}
                 checked={uiZoomLocked}
                 disabled={!desktopApi}
                 onChange={(event) => setUiZoomLockPreference(event.target.checked)}
                 type="checkbox"
               />
-            </span>
-          </label>
-          <label aria-busy={isSavingCompactTabBar} className="overview-preference-row" inert={isSavingCompactTabBar}>
+            </label>
+          </div>
+          <div
+            aria-busy={isSavingCompactTabBar}
+            className="overview-preference-row overview-preference-row--static"
+            inert={isSavingCompactTabBar}
+          >
             <span className="overview-preference-copy">
               <strong>{t.compactTabBar}</strong>
               <p>{t.compactTabBarHint}</p>
             </span>
-            <span className="command-toggle overview-preference-toggle">
+            <label className="command-toggle overview-preference-toggle">
               <SelectionControl
+                aria-label={t.compactTabBar}
                 checked={compactTabBar}
                 disabled={!desktopApi}
                 onChange={(event) => setCompactTabBarPreference(event.target.checked)}
                 type="checkbox"
               />
-            </span>
-          </label>
-          <label aria-busy={isSavingPillButtons} className="overview-preference-row" inert={isSavingPillButtons}>
+            </label>
+          </div>
+          <div
+            aria-busy={isSavingPillButtons}
+            className="overview-preference-row overview-preference-row--static"
+            inert={isSavingPillButtons}
+          >
             <span className="overview-preference-copy">
               <strong>{t.pillButtons}</strong>
               <p>{t.pillButtonsHint}</p>
             </span>
-            <span className="command-toggle overview-preference-toggle">
+            <label className="command-toggle overview-preference-toggle">
               <SelectionControl
+                aria-label={t.pillButtons}
                 checked={pillButtons}
                 disabled={!desktopApi}
                 onChange={(event) => setPillButtonsPreference(event.target.checked)}
                 type="checkbox"
               />
-            </span>
-          </label>
-          <label
+            </label>
+          </div>
+          <div
             aria-busy={isSavingFilePanelPreference}
-            className="overview-preference-row"
+            className="overview-preference-row overview-preference-row--static"
             inert={isSavingFilePanelPreference}
           >
             <span className="overview-preference-copy">
               <strong>{t.rememberFilePanelRatio}</strong>
               <p>{t.rememberFilePanelRatioHint}</p>
             </span>
-            <span className="command-toggle overview-preference-toggle">
+            <label className="command-toggle overview-preference-toggle">
               <SelectionControl
+                aria-label={t.rememberFilePanelRatio}
                 checked={filePanelRememberRatio}
                 disabled={!desktopApi}
                 onChange={(event) => setFilePanelRememberRatioPreference(event.target.checked)}
                 type="checkbox"
               />
-            </span>
-          </label>
-          <label
+            </label>
+          </div>
+          <div
             aria-busy={isSavingMaskConnectionAddresses}
-            className="overview-preference-row"
+            className="overview-preference-row overview-preference-row--static"
             inert={isSavingMaskConnectionAddresses}
           >
             <span className="overview-preference-copy">
               <strong>{t.maskConnectionAddresses}</strong>
               <p>{t.maskConnectionAddressesHint}</p>
             </span>
-            <span className="command-toggle overview-preference-toggle">
+            <label className="command-toggle overview-preference-toggle">
               <SelectionControl
+                aria-label={t.maskConnectionAddresses}
                 checked={maskConnectionAddresses}
                 disabled={!desktopApi}
                 onChange={(event) => setMaskConnectionAddressesPreference(event.target.checked)}
                 type="checkbox"
               />
-            </span>
-          </label>
+            </label>
+          </div>
         </div>
         <FeedbackBubble message={compactTabBarError} sourceKey="settings.interface.compact-tab-bar" tone="error" />
         <FeedbackBubble message={pillButtonsError} sourceKey="settings.interface.pill-buttons" tone="error" />
@@ -323,24 +336,25 @@ export function InterfaceDisplaySettingsSections() {
         ) : null}
         {desktopApi?.platform === 'darwin' ? (
           <div className="overview-preference-list">
-            <label
+            <div
               aria-busy={isSavingMacosMenuBarIcon}
-              className="overview-preference-row"
+              className="overview-preference-row overview-preference-row--static"
               inert={isSavingMacosMenuBarIcon}
             >
               <span className="overview-preference-copy">
                 <strong>{t.showMacosMenuBarIcon}</strong>
                 <p>{t.showMacosMenuBarIconHint}</p>
               </span>
-              <span className="command-toggle overview-preference-toggle">
+              <label className="command-toggle overview-preference-toggle">
                 <SelectionControl
+                  aria-label={t.showMacosMenuBarIcon}
                   checked={showMacosMenuBarIcon}
                   disabled={!desktopApi}
                   onChange={(event) => setMacosMenuBarIconPreference(event.target.checked)}
                   type="checkbox"
                 />
-              </span>
-            </label>
+              </label>
+            </div>
           </div>
         ) : null}
         <FeedbackBubble
@@ -349,24 +363,25 @@ export function InterfaceDisplaySettingsSections() {
           tone="error"
         />
         <div className="overview-preference-list">
-          <label
+          <div
             aria-busy={isSavingWindowSizePreference}
-            className="overview-preference-row"
+            className="overview-preference-row overview-preference-row--static"
             inert={isSavingWindowSizePreference}
           >
             <span className="overview-preference-copy">
               <strong>{t.rememberWindowSize}</strong>
               <p>{t.rememberWindowSizeHint}</p>
             </span>
-            <span className="command-toggle overview-preference-toggle">
+            <label className="command-toggle overview-preference-toggle">
               <SelectionControl
+                aria-label={t.rememberWindowSize}
                 checked={rememberWindowSize}
                 disabled={!desktopApi}
                 onChange={(event) => setRememberWindowSizePreference(event.target.checked)}
                 type="checkbox"
               />
-            </span>
-          </label>
+            </label>
+          </div>
         </div>
         <FeedbackBubble message={windowSizePreferenceError} sourceKey="settings.interface.window-size" tone="error" />
       </section>

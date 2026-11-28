@@ -109,7 +109,7 @@ void createRuntimeApi()
 
     const webLogin = isDesktop || api.isDesktop ? null : getWebLoginStatus()
     if (webLogin?.mode === 'login' || webLogin?.mode === 'setup') {
-      applyButtonShapeAttribute(true)
+      applyButtonShapeAttribute(normalizePillButtons(undefined))
       applyThemeVariables('fileterm-dark')
       renderRoot(<WebLoginSettingsPanel status={webLogin} onSaved={() => window.location.reload()} standalone />)
       return

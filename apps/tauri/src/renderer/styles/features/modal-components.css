@@ -589,19 +589,21 @@
 
 .file-permission-dialog__actions {
   margin: 0;
-  padding: 12px 16px 16px;
+  padding: 9px 16px 11px;
   border-top: 1px solid color-mix(in srgb, var(--border-light) 76%, transparent);
-  gap: 8px;
+  gap: var(--dialog-action-gap, 10px);
 }
 
 .file-permission-dialog__actions .ft-btn {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  --control-padding-x-md: 16px;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  --control-padding-x-md: var(--dialog-action-padding-x, 18px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
   border-radius: var(--button-radius);
-  font-size: var(--button-font-size-regular);
-  font-weight: var(--button-font-weight);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 
 @media (max-width: 900px) {
@@ -1573,6 +1575,16 @@
 .overview-preference-toggle {
   flex: 0 0 auto;
   gap: 0;
+}
+
+.overview-preference-row--static {
+  cursor: default;
+}
+
+.overview-preference-row--static .overview-preference-toggle {
+  cursor: pointer;
+  padding: 6px;
+  margin: -6px;
 }
 
 .update-status-indicator {
@@ -2856,8 +2868,8 @@
 .connection-import-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 14px 20px;
+  gap: var(--dialog-action-gap, 10px);
+  padding: 10px 20px;
 }
 .connection-import-actions > span {
   margin-right: auto;
@@ -2866,27 +2878,31 @@
 }
 .connection-import-actions > button:not(.primary-button) {
   box-sizing: border-box;
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
   border: 1px solid var(--action-secondary-border);
   border-radius: var(--button-radius, 9999px);
-  padding: 0 12px;
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
   background: var(--action-secondary-bg);
   color: var(--action-secondary-text);
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
   cursor: pointer;
 }
 
 .connection-import-actions > .primary-button {
   box-sizing: border-box;
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 12px;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
   border-radius: var(--button-radius, 9999px);
-  font-size: var(--button-font-size-regular);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 @media (max-width: 600px) {
   .connection-import-item {

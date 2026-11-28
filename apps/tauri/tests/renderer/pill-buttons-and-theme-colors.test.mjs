@@ -34,9 +34,9 @@ function loadTsModule(relativePath, dependencies = {}) {
   return exports
 }
 
-test('DEFAULT_PILL_BUTTONS defaults to true and normalizes/applies data-button-shape attribute', () => {
+test('DEFAULT_PILL_BUTTONS defaults to false and normalizes/applies data-button-shape attribute', () => {
   const core = require('../../../../packages/core/dist/index.js')
-  assert.equal(core.DEFAULT_PILL_BUTTONS, true)
+  assert.equal(core.DEFAULT_PILL_BUTTONS, false)
 
   const fakeDocument = {
     documentElement: {
@@ -51,8 +51,8 @@ test('DEFAULT_PILL_BUTTONS defaults to true and normalizes/applies data-button-s
     }
   })
 
-  assert.equal(mod.normalizePillButtons(undefined), true)
-  assert.equal(mod.normalizePillButtons(null), true)
+  assert.equal(mod.normalizePillButtons(undefined), false)
+  assert.equal(mod.normalizePillButtons(null), false)
   assert.equal(mod.normalizePillButtons(true), true)
   assert.equal(mod.normalizePillButtons(false), false)
 
@@ -63,14 +63,81 @@ test('DEFAULT_PILL_BUTTONS defaults to true and normalizes/applies data-button-s
   assert.equal(fakeDocument.documentElement.dataset.buttonShape, 'classic')
 })
 
-test('foundations.css switches all button radius tokens via data-button-shape="pill"', () => {
+test('usePillButtons ignores preference events missing a boolean pillButtons field', async () => {
+  const fakeDocument = {
+    documentElement: {
+      dataset: { buttonShape: 'classic' }
+    }
+  }
+  let stateValue
+  let listener = null
+  let getUiPreferencesCalls = 0
+  const effects = []
+  const mod = loadTsModule('../../src/renderer/features/layout/use-pill-buttons.ts', {
+    document: fakeDocument,
+    react: {
+      useEffect: (fn) => {
+        effects.push(fn)
+      },
+      useState: (initial) => {
+        stateValue = typeof initial === 'function' ? initial() : initial
+        const setState = (next) => {
+          stateValue = typeof next === 'function' ? next(stateValue) : next
+        }
+        return [stateValue, setState]
+      }
+    }
+  })
+
+  const desktopApi = {
+    getUiPreferences: async () => {
+      getUiPreferencesCalls += 1
+      return {}
+    },
+    onUiPreferencesChanged: (cb) => {
+      listener = cb
+      return () => {}
+    }
+  }
+
+  mod.usePillButtons(desktopApi, false)
+  for (const effect of effects) {
+    effect()
+  }
+  await Promise.resolve()
+
+  assert.equal(getUiPreferencesCalls, 0)
+  assert.equal(stateValue, false)
+  assert.equal(fakeDocument.documentElement.dataset.buttonShape, 'classic')
+
+  listener({})
+  assert.equal(stateValue, false)
+
+  listener({ pillButtons: true })
+  assert.equal(stateValue, true)
+})
+
+test('foundations.css switches button radius tokens via data-button-shape="pill" while keeping hero and server profile actions fixed', () => {
   const foundations = readFileSync(new URL('../../src/renderer/styles/tokens/foundations.css', import.meta.url), 'utf8')
   assert.match(foundations, /--button-radius:\s*var\(--radius-sm\)/)
   assert.match(foundations, /--button-radius-icon:\s*var\(--radius-sm\)/)
   assert.match(foundations, /--hero-button-radius:\s*0px/)
   assert.match(
     foundations,
-    /:root\[data-button-shape='pill'\]\s*\{[\s\S]*--button-radius:\s*var\(--radius-full\)[\s\S]*--button-radius-sm:\s*var\(--radius-full\)[\s\S]*--button-radius-icon:\s*12px[\s\S]*--hero-button-radius:\s*var\(--radius-full\)/
+    /:root\[data-button-shape='pill'\]\s*\{[\s\S]*--button-radius:\s*var\(--radius-full\)[\s\S]*--button-radius-sm:\s*var\(--radius-full\)[\s\S]*--button-radius-icon:\s*12px[\s\S]*\}/
+  )
+  assert.doesNotMatch(foundations, /:root\[data-button-shape='pill'\][\s\S]*--hero-button-radius/)
+
+  const overviewCss = readFileSync(new URL('../../src/renderer/styles/features/overview.css', import.meta.url), 'utf8')
+  assert.match(overviewCss, /\.hero-btn\s*\{[\s\S]*border-radius:\s*0;/)
+
+  const serverProfileActionsCss = readFileSync(
+    new URL('../../src/renderer/features/server-management/server-profile-actions.css', import.meta.url),
+    'utf8'
+  )
+  assert.match(
+    serverProfileActionsCss,
+    /\.server-profile-actions \.ft-btn\s*\{[\s\S]*border-radius:\s*var\(--radius-sm\);/
   )
 })
 

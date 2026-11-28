@@ -62,6 +62,13 @@
   --button-font-size-lg: var(--ui-font-size-13px, 13px);
   --button-font-weight: 600;
   --button-line-height: 1;
+  --dialog-action-gap: 10px;
+  --dialog-action-height: 32px;
+  --dialog-action-min-width: 68px;
+  --dialog-action-padding-x: 14px;
+  --dialog-action-button-gap: 6px;
+  --dialog-action-font-size: var(--ui-font-size-12px, 12px);
+  --dialog-action-font-weight: 500;
 
   /* Elevation Shadows */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -95,7 +102,6 @@
   --button-radius: var(--radius-full);
   --button-radius-sm: var(--radius-full);
   --button-radius-icon: 12px;
-  --hero-button-radius: var(--radius-full);
 }
 
 /* Linux window themes are desktop-specific. Unknown/X11 sessions stay square

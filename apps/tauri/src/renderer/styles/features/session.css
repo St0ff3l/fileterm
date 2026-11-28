@@ -2423,16 +2423,18 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--dialog-action-gap, 10px);
 }
 
 .conflict-resolution-actions > button {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 12px;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
   border-radius: var(--button-radius);
-  font-size: var(--button-font-size-regular);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 
 .file-permission-name {
@@ -3806,27 +3808,30 @@
 .ssh-tunnel-form-actions {
   align-self: end;
   justify-content: end;
+  gap: var(--dialog-action-gap, 10px);
   margin: 6px -16px -16px;
-  padding: 16px;
+  padding: 10px 16px;
   border-top: 1px solid var(--border-light);
 }
 .ssh-tunnel-form-actions .flat-button {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 12px;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
   border-radius: var(--button-radius);
-  font-size: var(--button-font-size-regular);
-  font-weight: var(--button-font-weight);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 .ssh-tunnel-form-actions .primary-button {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 12px;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
   border-radius: var(--button-radius);
-  font-size: var(--button-font-size-regular);
-  font-weight: var(--button-font-weight);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 .ssh-tunnel-error {
   margin-top: 12px !important;

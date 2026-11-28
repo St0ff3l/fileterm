@@ -1904,7 +1904,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .form-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: var(--dialog-action-gap, 10px);
   grid-column: 1 / -1;
   margin-top: 20px;
 }
@@ -1915,13 +1915,14 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .form-actions > .flat-button,
 .form-actions > .primary-button {
   box-sizing: border-box;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 16px;
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
   border-radius: var(--button-radius, 8px);
-  gap: 6px;
-  font-size: var(--button-font-size-regular);
-  min-width: 82px;
+  gap: var(--dialog-action-button-gap, 6px);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
+  min-width: var(--dialog-action-min-width, 84px);
 }
 
 .button-spinner {

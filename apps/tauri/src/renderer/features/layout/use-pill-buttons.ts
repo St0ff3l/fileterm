@@ -5,6 +5,16 @@ export function normalizePillButtons(value: boolean | null | undefined): boolean
   return typeof value === 'boolean' ? value : DEFAULT_PILL_BUTTONS
 }
 
+function readDocumentPillButtons(): boolean {
+  if (typeof document === 'undefined') {
+    return DEFAULT_PILL_BUTTONS
+  }
+  const shape = document.documentElement.dataset.buttonShape
+  if (shape === 'pill') return true
+  if (shape === 'classic') return false
+  return DEFAULT_PILL_BUTTONS
+}
+
 export function applyButtonShapeAttribute(pillButtons: boolean): void {
   if (typeof document === 'undefined') {
     return
@@ -13,7 +23,16 @@ export function applyButtonShapeAttribute(pillButtons: boolean): void {
 }
 
 export function usePillButtons(desktopApi: FileTermDesktopApi | undefined, initialValue?: boolean) {
-  const [pillButtons, setPillButtons] = useState(() => normalizePillButtons(initialValue))
+  const [pillButtons, setPillButtons] = useState(() =>
+    typeof initialValue === 'boolean' ? initialValue : readDocumentPillButtons()
+  )
+  const hasInitialValue = typeof initialValue === 'boolean'
+
+  useEffect(() => {
+    if (typeof initialValue === 'boolean') {
+      setPillButtons(initialValue)
+    }
+  }, [initialValue])
 
   useEffect(() => {
     applyButtonShapeAttribute(pillButtons)
@@ -25,18 +44,20 @@ export function usePillButtons(desktopApi: FileTermDesktopApi | undefined, initi
     }
     let canceled = false
 
-    desktopApi
-      .getUiPreferences?.()
-      .then((preferences) => {
-        if (!canceled) {
-          setPillButtons(normalizePillButtons(preferences.pillButtons))
-        }
-      })
-      .catch(() => {})
+    if (!hasInitialValue) {
+      desktopApi
+        .getUiPreferences?.()
+        .then((preferences) => {
+          if (!canceled && typeof preferences?.pillButtons === 'boolean') {
+            setPillButtons(preferences.pillButtons)
+          }
+        })
+        .catch(() => {})
+    }
 
     const unsubscribe = desktopApi.onUiPreferencesChanged?.((preferences) => {
-      if (!canceled) {
-        setPillButtons(normalizePillButtons(preferences.pillButtons))
+      if (!canceled && typeof preferences?.pillButtons === 'boolean') {
+        setPillButtons(preferences.pillButtons)
       }
     })
 
@@ -44,7 +65,7 @@ export function usePillButtons(desktopApi: FileTermDesktopApi | undefined, initi
       canceled = true
       unsubscribe?.()
     }
-  }, [desktopApi])
+  }, [desktopApi, hasInitialValue])
 
   return [pillButtons, setPillButtons] as const
 }

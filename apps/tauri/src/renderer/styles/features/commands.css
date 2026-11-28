@@ -2339,18 +2339,19 @@
 .command-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--dialog-action-gap, 10px);
   padding-top: 4px;
 }
 
 .command-dialog-actions > button {
-  min-width: 82px;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 12px;
+  min-width: var(--dialog-action-min-width, 84px);
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  gap: var(--dialog-action-button-gap, 6px);
   border-radius: var(--button-radius);
-  font-size: var(--ui-font-size-13px, 13px);
-  font-weight: 600;
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
 }
 
 .command-preview span {

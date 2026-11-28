@@ -290,7 +290,7 @@ fn default_compact_tab_bar() -> bool {
 }
 
 fn default_pill_buttons() -> bool {
-    true
+    false
 }
 
 fn default_mask_connection_addresses() -> bool {
