@@ -972,6 +972,19 @@ mod tests {
             "close_remote_command"
         );
         assert_eq!(finished_agent["replayPolicy"], "never-restart");
+        let mut timed_out = finished;
+        timed_out["timedOut"] = json!(true);
+        let timed_out_agent = background_command_agent_metadata(&timed_out, "read");
+        assert_eq!(timed_out_agent["executionDeadlineExpired"], true);
+        assert_eq!(running_agent["executionDeadlineExpired"], false);
+
+        let close_running = agent_error_metadata(
+            "close_remote_command",
+            &json!({"tab_id": "tab-1", "command_id": "command-1"}),
+            "FILETERM_REMOTE_COMMAND_STILL_RUNNING: continue reading with the last nextOffset",
+        );
+        assert_eq!(close_running["recovery"]["type"], "continue-reading");
+        assert_eq!(close_running["safeToRetry"], false);
 
         let visible = visible_command_agent_metadata(&json!({
             "result": {

@@ -312,6 +312,13 @@ pub fn run_cli(arguments: &[String]) -> Result<(), String> {
             &["tab-id", "rule-id"],
             &["tab-id", "rule-id"],
         ),
+        "input-single" | "input-multiple" => {
+            if has_cli_help(options) {
+                println!("Usage: fileterm {command} --params-json JSON (metadata only; enter values in FileTerm)");
+                return Ok(());
+            }
+            cli_call_with_params(if command == "input-single" { INPUT_SINGLE } else { INPUT_MULTIPLE }, options)
+        }
         "call" => cli_call_action(options),
         _ => Err(format!(
             "Unknown FileTerm CLI command: {command}. Run `fileterm --help` for usage."
@@ -460,7 +467,11 @@ fn cli_call_action(arguments: &[String]) -> Result<(), String> {
         .first()
         .filter(|value| !value.starts_with('-'))
         .ok_or_else(|| "call requires an action name".to_string())?;
-    let values = parse_cli_options(&arguments[1..], &["params-json"])?;
+    cli_call_with_params(action, &arguments[1..])
+}
+
+fn cli_call_with_params(action: &str, arguments: &[String]) -> Result<(), String> {
+    let values = parse_cli_options(arguments, &["params-json"])?;
     let params_json = values
         .get("params-json")
         .ok_or_else(|| "call requires --params-json JSON".to_string())?;
@@ -468,6 +479,9 @@ fn cli_call_action(arguments: &[String]) -> Result<(), String> {
         .map_err(|error| format!("--params-json must be valid JSON: {error}"))?;
     if !params.is_object() {
         return Err("--params-json must contain a JSON object".to_string());
+    }
+    if matches!(action, INPUT_SINGLE | INPUT_MULTIPLE) {
+        config_input::InputRequest::parse(action, &params)?;
     }
     print_cli_result(call_desktop_bridge(cli_bridge_request(action, params))?)
 }
@@ -646,6 +660,9 @@ fn print_cli_help() {
         "When FileTerm opens its secure sudo/su prompt, `exec` waits and reports input-required on stderr; enter the password in the FileTerm window and do not retry the command."
     );
     println!(
+        "Local input: `fileterm input-single --params-json JSON` takes field; `fileterm input-multiple --params-json JSON` takes fields. Provide the operation, target and each field name, title and purpose. Enter values only in the FileTerm window."
+    );
+    println!(
         "Long command aliases: `start-remote-command`, `remote-commands`, `read-remote-command`, `terminate-remote-command`, and `close-remote-command`; all use the same approval and cancellation policy as MCP."
     );
     println!(
@@ -668,7 +685,7 @@ fn print_cli_command_help(command: &str) {
         ),
         "read_remote_file" => println!("Usage: fileterm read --tab-id TAB_ID --path REMOTE_PATH [--encoding utf-8]"),
         "execute_remote_command" => println!("Usage: fileterm exec --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N] [--sudo-password PASSWORD | --sudo-password-stdin] [--save-sudo-password true] [--su-password PASSWORD | --su-password-stdin] [--save-su-password true]\n       --*-password-stdin reads one password line from stdin; prefer it for manual scripts. Agents must use the FileTerm secure prompt and must never collect passwords in chat."),
-        "start_remote_command" => println!("Usage: fileterm start-remote-command --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N] [--sudo-password PASSWORD | --sudo-password-stdin] [--su-password PASSWORD | --su-password-stdin]\n       Poll with fileterm read-remote-command using the returned commandId and nextOffset."),
+        "start_remote_command" => println!("Usage: fileterm start-remote-command --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N] [--sudo-password PASSWORD | --sudo-password-stdin] [--su-password PASSWORD | --su-password-stdin]\n       Omit --timeout-ms for a 30-minute deadline. The response reports timeoutMs. Poll with fileterm read-remote-command using the returned commandId and nextOffset."),
         "read_remote_command" => println!("Usage: fileterm read-remote-command --tab-id TAB_ID --command-id ID [--offset N] [--max-bytes N] [--wait-ms N]"),
         "terminate_remote_command" => println!("Usage: fileterm terminate-remote-command --tab-id TAB_ID --command-id ID"),
         "close_remote_command" => println!("Usage: fileterm close-remote-command --tab-id TAB_ID --command-id ID"),

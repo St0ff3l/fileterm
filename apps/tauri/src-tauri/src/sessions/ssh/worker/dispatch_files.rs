@@ -278,6 +278,26 @@ async fn dispatch_file_cmd(
             });
             Ok(false)
         }
+        WorkerCmd::CreatePrivateConfigFile {
+            path,
+            content,
+            cancellation,
+            respond_to,
+        } => {
+            if file_access_mode == "root" {
+                let _ = respond_to.send(Err("Private configuration files require SSH user-mode SFTP".into()));
+                return Ok(false);
+            }
+            let sftp = Arc::clone(sftp);
+            tokio::spawn(async move {
+                let result = tokio::select! {
+                    _ = cancellation.cancelled() => Err("Private file creation cancelled".into()),
+                    guard = sftp.write() => create_private_config_file(&guard, &path, &content, &cancellation).await,
+                };
+                let _ = respond_to.send(result);
+            });
+            Ok(false)
+        }
         WorkerCmd::CreateRemoteDirectory {
             parent_path,
             name,

@@ -127,6 +127,7 @@ pub struct PendingSudoPassword {
     pub tab_id: String,
     pub expected_session_revision: String,
     pub sender: oneshot::Sender<SudoPasswordResponse>,
+    pub(crate) config_field: Option<crate::services::mcp::ConfigInputKind>,
 }
 
 pub struct PendingActionApproval {

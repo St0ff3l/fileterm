@@ -1631,6 +1631,26 @@ export interface SudoPasswordRequest {
   command: string
 }
 
+export type ConfigInputKind = 'ipAddress' | 'username' | 'apiKey' | 'token' | 'password' | 'secret'
+
+export interface ConfigInputRequest {
+  kind: 'config'
+  requestId: string
+  tabId: string
+  host: string
+  path: string
+  service: string
+  field: string
+  fieldKind: ConfigInputKind
+  title?: string | null
+  purpose?: string | null
+  format?: 'raw' | 'json' | 'text'
+  position: number
+  total: number
+}
+
+export type LocalInputRequest = SudoPasswordRequest | ConfigInputRequest
+
 export interface SudoPasswordPromptCancelled {
   requestId: string
 }
@@ -3248,7 +3268,7 @@ export interface FileTermDesktopApi {
   onRemoteFilesChanged(listener: (payload: RemoteFilesUpdate) => void): () => void
   /** Resolves only after the SSH interaction listener is registered in Tauri. */
   onSshInteraction(listener: (request: SshInteractionRequest) => void): Promise<() => void>
-  onSudoPasswordPrompt(listener: (request: SudoPasswordRequest) => void): Promise<() => void>
+  onSudoPasswordPrompt(listener: (request: LocalInputRequest) => void): Promise<() => void>
   onSudoPasswordPromptCancelled(listener: (payload: SudoPasswordPromptCancelled) => void): () => void
   /** Resolves only after the main renderer has registered the password prompt listener. */
   onBackupPasswordRequest(listener: (request: BackupPasswordRequest) => void): Promise<() => void>

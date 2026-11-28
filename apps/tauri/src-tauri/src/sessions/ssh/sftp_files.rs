@@ -139,6 +139,48 @@ async fn write_file(
         .map(|_| ())
 }
 
+async fn create_private_config_file(
+    sftp: &SftpSession,
+    path: &str,
+    content: &str,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+
+    if cancellation.is_cancelled() {
+        return Err("Private file creation cancelled".into());
+    }
+    let mut attributes = russh_sftp::protocol::FileAttributes::empty();
+    attributes.permissions = Some(0o600);
+    let mut file = sftp
+        .open_with_flags_and_attributes(
+            path,
+            OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
+            attributes,
+        )
+        .await
+        .map_err(|_| "Could not exclusively create the destination file")?;
+    let result = if file.metadata().await.is_ok_and(|metadata| {
+        metadata.permissions.is_some_and(|mode| mode & 0o777 == 0o600)
+    }) {
+        tokio::select! {
+            _ = cancellation.cancelled() => Err("Private file creation cancelled"),
+            result = async {
+                file.write_all(content.as_bytes()).await?;
+                file.flush().await?;
+                file.shutdown().await
+            } => result.map_err(|_| "Could not write the private file"),
+        }
+    } else {
+        Err("Server did not create a private file with permissions 0600")
+    };
+    if result.is_err() {
+        drop(file);
+        let _ = sftp.remove_file(path).await;
+    }
+    result.map_err(str::to_string)
+}
+
 async fn stage_editor_file(
     sftp: &SftpSession,
     path: &str,

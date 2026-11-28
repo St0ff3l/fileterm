@@ -278,6 +278,7 @@ pub(crate) fn reject_unsupported(command: WorkerCmd, message: &str) {
             let _ = respond_to.send(Err(message.to_string()));
         }
         WorkerCmd::WriteRemoteFile { respond_to, .. }
+        | WorkerCmd::CreatePrivateConfigFile { respond_to, .. }
         | WorkerCmd::CreateRemoteDirectory { respond_to, .. }
         | WorkerCmd::CreateRemoteFile { respond_to, .. }
         | WorkerCmd::CopyRemotePath { respond_to, .. }

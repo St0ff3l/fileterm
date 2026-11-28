@@ -38,6 +38,7 @@ pub struct BackgroundRemoteCommandStartResult {
     pub command_id: String,
     pub tab_id: String,
     pub started_at: u64,
+    pub timeout_ms: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -393,7 +394,9 @@ async fn execute_remote_command_inner(
             )
             .await?;
             check_cancellation(cancellation)?;
-            RemoteExecOperationResult::Started(parse_background_remote_command_start(result)?)
+            RemoteExecOperationResult::Started(parse_background_remote_command_start(
+                result, timeout_ms,
+            )?)
         }
     };
     let RemoteExecOperationResult::Completed(parsed) = result else {
@@ -442,6 +445,7 @@ async fn execute_remote_command_inner(
 
 fn parse_background_remote_command_start(
     value: Value,
+    timeout_ms: u64,
 ) -> Result<BackgroundRemoteCommandStartResult, AppError> {
     let command_id = value
         .get("commandId")
@@ -469,6 +473,7 @@ fn parse_background_remote_command_start(
         command_id,
         tab_id,
         started_at,
+        timeout_ms,
     })
 }
 

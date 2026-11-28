@@ -41,6 +41,7 @@ async fn request_sudo_password_prompt(
         tab_id: tab_id.to_string(),
         expected_session_revision,
         sender,
+        config_field: None,
     };
     if !state
         .insert_pending_sudo_password(request_id.clone(), pending)

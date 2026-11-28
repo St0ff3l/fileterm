@@ -431,6 +431,7 @@ async fn start_remote_command(
         "executionMode": EXECUTION_MODE_BACKGROUND,
         "commandId": result.command_id,
         "startedAt": result.started_at,
+        "timeoutMs": result.timeout_ms,
         "status": "running",
     });
     let agent = command_start_agent_metadata(

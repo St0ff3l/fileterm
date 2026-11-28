@@ -101,6 +101,13 @@ async fn dispatch_bridge_request(
         "close_remote_command" => close_remote_command(app, &request.params).await,
         "execute_visible_command" => execute_visible_command(app, &request.params).await,
         "execute_command_template" => execute_command_template(app, &request.params).await,
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => {
+            enforce_selected_connection_scope(app, &request, &policy).await?;
+            config_input::run_local_input(
+                app, &request.action, &request.params, progress_sender.as_ref(), progress_token,
+                cancellation.as_ref(),
+            ).await
+        }
         "write_remote_file" => write_remote_file(app, &request.params).await,
         "create_remote_directory" => create_remote_directory(app, &request.params).await,
         "create_remote_file" => create_remote_file(app, &request.params).await,
@@ -409,7 +416,13 @@ async fn approval_details(
     params: &Value,
 ) -> Result<ActionApprovalDetails, String> {
     let tab_id = optional_string(params, "tab_id", 256)?;
+    let local_input = if matches!(action, CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE) {
+        Some(config_input::InputRequest::parse(action, params)?)
+    } else {
+        None
+    };
     let target = match action {
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => local_input.as_ref().map(|input| input.path.clone()),
         "open_connection" => optional_string(params, "profile_id", 256)?,
         "write_remote_file"
         | "delete_remote_path"
@@ -482,6 +495,11 @@ async fn approval_details(
                     .unwrap_or_else(|_| "null".to_string())
             ))
         }
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => local_input.as_ref().map(|input| {
+            format!("服务：{}\n格式：{}\n字段：{}\n将以 0600 权限创建文件，仅在 FileTerm 窗口填写。",
+                input.service, input.operation.format(),
+                input.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>().join(", "))
+        }),
         "write_remote_file" => {
             let content = required_text(params, "content", MCP_MAX_FILE_CONTENT_BYTES)?;
             Some(format!(
@@ -551,6 +569,7 @@ async fn approval_details(
         "close_remote_command" => "释放远程后台命令".to_string(),
         "execute_visible_command" => "在可见 FileTerm 终端执行命令".to_string(),
         "execute_command_template" => "执行 FileTerm 命令模板".to_string(),
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => "填写本地输入并创建远端文件".to_string(),
         "write_remote_file" => "写入远程文件".to_string(),
         "create_remote_directory" => "创建远程目录".to_string(),
         "create_remote_file" => "创建远程文件".to_string(),
