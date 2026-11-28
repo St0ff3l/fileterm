@@ -25,7 +25,9 @@ pub async fn app_resolve_sudo_password_prompt(
     save: Option<bool>,
 ) -> Result<(), AppError> {
     if window.label() != "main" {
-        return Err(AppError::Command("This prompt can only be resolved in the main window".into()));
+        return Err(AppError::Command(
+            "This prompt can only be resolved in the main window".into(),
+        ));
     }
     shared::app_resolve_sudo_password_prompt(
         crate::runtime_app(&app),
