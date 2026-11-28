@@ -474,16 +474,15 @@ function WebFileEditorOverlay({
         aria-busy={isLoading}
         className={`modal-card file-editor-modal ${isDarkTheme(themeMode) ? 'file-editor-modal--dark' : ''} standalone`}
       >
-        <div className="modal-header">
-          <div className="file-editor-title">
-            <span>{request.source === 'remote' ? t.editRemoteFile : t.editLocalFile}</span>
+        <header className="file-editor-header">
+          <div className="file-editor-title" title={request.path}>
             <strong>{request.name}</strong>
           </div>
           <div className="file-editor-header-actions">
-            <CloseButton onClick={onClose} />
+            <CloseButton onClick={onClose} size="compact" />
           </div>
-        </div>
-        {errorMessage ? <div className="modal-error">{errorMessage}</div> : null}
+        </header>
+        {errorMessage ? <div className="modal-error file-editor-error">{errorMessage}</div> : null}
       </div>
     )
   }

@@ -296,7 +296,8 @@ impl BridgeProgress {
     fn is_interaction(&self) -> bool {
         matches!(
             self.event.as_str(),
-            "privileged-password-prompt"
+            "config-input-prompt"
+                | "privileged-password-prompt"
                 | "action-approval-waiting"
                 | "action-approval-resolved"
                 | "connection-waiting"

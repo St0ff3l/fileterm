@@ -1,6 +1,5 @@
-// Command text is retained for execution actions, so the local audit log can contain shell-embedded secrets.
 use super::*;
-use std::path::Path;
+use std::{path::Path, sync::LazyLock};
 
 mod store;
 #[cfg(test)]
@@ -11,6 +10,24 @@ const MCP_CALL_LOG_ROTATED_FILE: &str = "mcp-calls.jsonl.1";
 const MCP_CALL_LOG_MAX_BYTES: u64 = 8 * 1024 * 1024;
 const MCP_CALL_LOG_COMMAND_MAX_BYTES: usize = 16 * 1024;
 
+const SENSITIVE_COMMAND_MARKER: &str = "[command hidden: possible credential]";
+
+static SENSITIVE_COMMAND: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(concat!(
+        r"(?ix)",
+        r"\b(?:[a-z0-9]+[_-])*",
+        r"(?:password|passwd|passphrase|token|api[_-]?key|client[_-]?secret|",
+        r"secret[_-]?key|private[_-]?key|otp[_-]?secret)\s*['\x22]?\s*[:=]",
+        r"|--(?:[a-z0-9]+-)*(?:password|passwd|passphrase|token|api-key|client-secret|secret-key)\s+\S",
+        r"|\bauthorization\s*:|\bbearer\s+\S",
+        r"|-----BEGIN\s+[^\r\n]*PRIVATE\s+KEY-----",
+        r"|[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@",
+        r"|\b(?:gh[pousr]_|github_pat_|xox[baprs]-|sk_live_)[a-z0-9_-]{12,}",
+        r"|\beyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+",
+    ))
+    .expect("constant command audit pattern must compile")
+});
+
 fn audit_command(action: &str, params: &Value) -> Option<String> {
     if !matches!(
         action,
@@ -19,6 +36,9 @@ fn audit_command(action: &str, params: &Value) -> Option<String> {
         return None;
     }
     let command = params.get("command")?.as_str()?;
+    if SENSITIVE_COMMAND.is_match(command) {
+        return Some(SENSITIVE_COMMAND_MARKER.to_string());
+    }
     if command.len() <= MCP_CALL_LOG_COMMAND_MAX_BYTES {
         return Some(command.to_string());
     }

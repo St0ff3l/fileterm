@@ -1,7 +1,7 @@
 /* Shared application dialog chrome, measured against the SMB credentials form. */
 :root
   :is(
-    .modal-card:not(.manager-inline):not(.confirm-action-dialog),
+    .modal-card:not(.manager-inline):not(.confirm-action-dialog):not(.file-editor-modal),
     .ft-dialog,
     .confirm-action-dialog:is(.external-operation-confirmation, .ssh-key-import-dialog)
   ) {

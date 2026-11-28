@@ -91,6 +91,7 @@ export function HomeWorkspace({
   isResizingSidebar,
   onResizeStart,
   onAttachBackgroundSession,
+  onReconnectBackgroundSession,
   onCloseBackgroundSession
 }: {
   profiles: ConnectionProfile[]
@@ -150,6 +151,7 @@ export function HomeWorkspace({
   isResizingSidebar: boolean
   onResizeStart(): void
   onAttachBackgroundSession(tabId: string): void | Promise<void>
+  onReconnectBackgroundSession(tabId: string): void | Promise<void>
   onCloseBackgroundSession(tabId: string): void | Promise<void>
 }) {
   const isServerManagementMode = Boolean(serverManagement)
@@ -574,6 +576,7 @@ export function HomeWorkspace({
                 tabs={backgroundTabs}
                 sessions={sessions}
                 onAttach={onAttachBackgroundSession}
+                onReconnect={onReconnectBackgroundSession}
                 onClose={onCloseBackgroundSession}
               />
             </div>

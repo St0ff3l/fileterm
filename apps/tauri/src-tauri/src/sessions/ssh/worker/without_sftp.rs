@@ -181,6 +181,7 @@ async fn handle_worker_cmd_without_sftp(
             Ok(false)
         }
         WorkerCmd::WriteRemoteFile { respond_to, .. }
+        | WorkerCmd::CreatePrivateConfigFile { respond_to, .. }
         | WorkerCmd::CreateRemoteDirectory { respond_to, .. }
         | WorkerCmd::CreateRemoteFile { respond_to, .. }
         | WorkerCmd::CopyRemotePath { respond_to, .. }

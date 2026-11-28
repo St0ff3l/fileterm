@@ -120,6 +120,41 @@ fn audit_command_is_scoped_to_remote_execution_and_bounded() {
 }
 
 #[test]
+fn audit_hides_commands_with_recognizable_credentials_on_write_and_read() {
+    let dir = AuditDirectory::new();
+    for command in [
+        "API_KEY=example-sensitive-value ./deploy",
+        "tool --access-token example-sensitive-value",
+        "docker login --password=example-sensitive-value",
+        "curl -H 'Authorization: Bearer example-sensitive-value' example.test",
+        "psql postgres://user:example-sensitive-value@example.test/db",
+        "cat <<'KEY'\n-----BEGIN OPENSSH PRIVATE KEY-----\nexample-sensitive-value",
+        "tool ghp_exampleSensitiveValue",
+    ] {
+        assert_eq!(
+            audit_command("execute_remote_command", &json!({"command": command})).as_deref(),
+            Some(SENSITIVE_COMMAND_MARKER)
+        );
+        record(
+            &dir.path(),
+            "execute_remote_command",
+            json!({"tab_id": "tab-1", "command": command}),
+            "rejected",
+            Err("approval rejected".to_string()),
+        );
+    }
+    let disk = fs::read_to_string(dir.path()).unwrap();
+    assert!(!disk.contains("example-sensitive-value"));
+    assert!(!disk.contains("ghp_exampleSensitiveValue"));
+
+    let mut legacy = serde_json::from_str::<Value>(disk.lines().next().unwrap()).unwrap();
+    legacy["command"] = json!("tool --token example-sensitive-value");
+    fs::write(dir.path(), serde_json::to_string(&legacy).unwrap()).unwrap();
+    let page = store::read_page(&dir.path(), 50, 0, None).unwrap();
+    assert_eq!(page.items[0]["command"], SENSITIVE_COMMAND_MARKER);
+}
+
+#[test]
 fn dropped_and_cancelled_dispatches_retain_an_uncertain_record() {
     let dir = AuditDirectory::new();
     let audit = McpCallAudit::begin(

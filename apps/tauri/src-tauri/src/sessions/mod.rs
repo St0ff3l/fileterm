@@ -85,6 +85,12 @@ pub enum WorkerCmd {
         cancellation: tokio_util::sync::CancellationToken,
         respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
     },
+    CreatePrivateConfigFile {
+        path: String,
+        content: String,
+        cancellation: tokio_util::sync::CancellationToken,
+        respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
+    },
     CreateRemoteDirectory {
         parent_path: String,
         name: String,

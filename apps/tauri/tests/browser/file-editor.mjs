@@ -82,7 +82,7 @@ try {
   await page.waitForFunction((content) => window.fixture.model().getValue() === content, original)
   await page.getByRole('button', { name: 'LF', exact: true }).click()
   await page.getByRole('button', { name: 'CRLF (Windows)', exact: true }).click()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Unsaved', exact: true }).click()
   assert.equal(await page.evaluate(() => window.saved), original.replaceAll('\n', '\r\n'))
   await page.evaluate(() => window.fixture.editor().trigger('regression', 'undo', null))
   await page.waitForFunction((content) => window.fixture.model().getValue() === content, original)
@@ -102,7 +102,7 @@ try {
     (content) => window.fixture.model().getValue() === content,
     original + 'echo one\necho two\n\n'
   )
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Unsaved', exact: true }).click()
   assert.equal(await page.evaluate(() => window.saved), original + 'echo one\necho two\n\n')
 
   await page.getByRole('button', { name: 'Preferences', exact: true }).click()
@@ -156,13 +156,13 @@ try {
   await page.waitForFunction(() =>
     [...document.querySelectorAll('.file-editor-line-ending')].every((node) => node.textContent === '↓')
   )
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Unsaved', exact: true }).click()
   assert.equal(await page.evaluate(() => window.saved), 'a\nb\n')
   await page.evaluate(() => window.fixture.editor().trigger('regression', 'undo', null))
   await page.waitForFunction(() =>
     [...document.querySelectorAll('.file-editor-line-ending')].every((node) => node.textContent === '↵')
   )
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Unsaved', exact: true }).click()
   assert.equal(await page.evaluate(() => window.saved), 'a\r\nb\r\n')
   await page.evaluate(() =>
     window.fixture.start(Array.from({ length: 200 }, (_, i) => 'line ' + i).join('\n'), 'long.txt', 'local', 'unknown')

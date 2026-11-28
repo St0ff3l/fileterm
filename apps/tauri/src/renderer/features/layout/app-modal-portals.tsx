@@ -404,8 +404,19 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
               }
             : null
         }
+        configInputPrompt={
+          sudoPasswordRequest?.kind === 'config'
+            ? {
+                request: sudoPasswordRequest,
+                errorMessage: sudoPasswordError,
+                isSubmitting: isSudoPasswordResolving,
+                onCancel: () => void cancelSudoPassword(),
+                onSubmit: (value) => void submitSudoPassword(value, false)
+              }
+            : null
+        }
         sudoPasswordPrompt={
-          sudoPasswordRequest
+          sudoPasswordRequest && sudoPasswordRequest.kind !== 'config'
             ? {
                 request: sudoPasswordRequest,
                 errorMessage: sudoPasswordError,

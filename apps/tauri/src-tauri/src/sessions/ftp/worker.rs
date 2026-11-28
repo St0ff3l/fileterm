@@ -260,6 +260,9 @@ async fn run_ftp_worker(
                 .await;
                 respond_ftp_result!(respond_to, result);
             }
+            Some(WorkerCmd::CreatePrivateConfigFile { respond_to, .. }) => {
+                let _ = respond_to.send(Err("Private configuration files require SSH user-mode SFTP".into()));
+            }
             Some(WorkerCmd::CreateRemoteDirectory {
                 parent_path,
                 name,

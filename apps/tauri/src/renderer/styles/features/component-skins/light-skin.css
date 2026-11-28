@@ -778,75 +778,76 @@
 
 :root[data-theme*='light'] .file-editor-window,
 :root[data-theme*='light'] .file-editor-modal {
-  background: var(--surface-canvas);
+  background: var(--surface-toolbar);
 }
 
 :root[data-theme*='light'] .file-editor-modal {
-  border-color: var(--border-light);
+  border-color: var(--border-subtle);
   box-shadow: var(--shadow-modal);
 }
 
-:root[data-theme*='light'] .file-editor-modal .modal-header {
-  border-bottom: 1px solid var(--border-light);
+:root[data-theme*='light'] .file-editor-modal .file-editor-header {
+  border-bottom: 1px solid var(--terminal-right-frame-accent);
+  background: var(--surface-toolbar);
 }
 
-:root[data-theme*='light'] .file-editor-title span,
-:root[data-theme*='light'] .file-editor-path,
 :root[data-theme*='light'] .file-editor-statusbar {
+  border-top: 1px solid var(--terminal-right-frame-accent);
+}
+
+:root[data-theme*='light'] .file-editor-frame-left,
+:root[data-theme*='light'] .file-editor-frame-right {
+  background: var(--surface-toolbar);
+}
+
+:root[data-theme*='light'] .file-editor-menubar-button {
+  background: transparent;
+  color: var(--text-main);
+}
+
+:root[data-theme*='light'] .file-editor-status-button {
+  border: 1px solid var(--border-light);
+  background: var(--surface-card);
   color: var(--text-muted);
 }
 
-:root[data-theme*='light'] .file-editor-title strong {
-  color: var(--text-main);
-}
-
-:root[data-theme*='light'] .file-editor-title b {
-  background: color-mix(in srgb, var(--accent-secondary) 14%, transparent);
-  color: var(--action-primary-bg);
-}
-
-:root[data-theme*='light'] .file-editor-menubar {
-  border-bottom-color: var(--border-light);
-}
-
-:root[data-theme*='light'] .file-editor-menubar-button,
-:root[data-theme*='light'] .file-editor-status-button {
-  background: color-mix(in srgb, var(--text-secondary) 12%, transparent);
-  color: var(--text-main);
-}
-
 :root[data-theme*='light'] .file-editor-menubar-button:hover,
-:root[data-theme*='light'] .file-editor-status-button:hover,
-:root[data-theme*='light'] .file-editor-menubar-button.is-open,
-:root[data-theme*='light'] .file-editor-status-button.is-open,
-:root[data-theme*='light'] .file-editor-menu button:hover,
-:root[data-theme*='light'] .file-editor-menu button.is-active {
-  background: color-mix(in srgb, var(--accent-secondary) 14%, transparent);
+:root[data-theme*='light'] .file-editor-menu button:hover:not(:disabled) {
+  background: var(--surface-hover);
   color: var(--text-main);
+}
+
+:root[data-theme*='light'] .file-editor-status-button:hover {
+  border-color: var(--focus-outline);
+  background: var(--surface-card);
+  color: var(--accent-secondary);
+}
+
+:root[data-theme*='light'] .file-editor-menubar-button.is-open,
+:root[data-theme*='light'] .file-editor-menu button.is-active {
+  background: var(--surface-active);
+  color: var(--text-main);
+}
+
+:root[data-theme*='light'] .file-editor-status-button.is-open {
+  border-color: var(--focus-outline);
+  background: var(--surface-card);
+  color: var(--accent-secondary);
 }
 
 :root[data-theme*='light'] .file-editor-body {
-  border-color: var(--border-light);
   background: var(--surface-card);
 }
 
+:root[data-theme*='light'] .file-editor-body::after {
+  background: none;
+  box-shadow: none;
+}
+
 :root[data-theme*='light'] .file-editor-menu {
-  background: color-mix(in srgb, var(--surface-card) 96%, transparent);
-  border: 1px solid var(--border-light);
-  box-shadow: var(--shadow-lg);
-}
-
-:root[data-theme*='light'] .file-editor-menu button {
-  color: var(--text-main);
-  background: transparent;
-}
-
-:root[data-theme*='light'] .file-editor-menu-separator {
-  background: var(--border-light);
-}
-
-:root[data-theme*='light'] .file-editor-statusbar {
-  border-top: 1px solid var(--border-light);
+  background: var(--surface-context-menu);
+  border: 1px solid var(--border-context-menu);
+  box-shadow: var(--shadow-context-menu);
 }
 
 :root[data-theme*='light'] .modal-card.manager-modal.standalone,

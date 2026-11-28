@@ -39,6 +39,13 @@ impl russh_sftp::server::Handler for EditorServer {
         attrs.gid = Some(1000);
         Ok(Attrs { id, attrs })
     }
+    async fn fstat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
+        let mut attrs = self.lstat(id, path).await?;
+        if self.reject_permissions {
+            attrs.attrs.permissions = Some(0o100644);
+        }
+        Ok(attrs)
+    }
     async fn open(
         &mut self,
         id: u32,
@@ -54,7 +61,9 @@ impl russh_sftp::server::Handler for EditorServer {
                 "sensitive content must be private from creation"
             );
             let mut files = self.files.lock().unwrap();
-            assert!(!files.contains_key(&path));
+            if files.contains_key(&path) {
+                return Err(StatusCode::Failure);
+            }
             files.insert(path.clone(), (Vec::new(), 0o100600));
         }
         Ok(russh_sftp::protocol::Handle { id, handle: path })
@@ -153,6 +162,40 @@ async fn editor_creates_private_staging_and_never_commits_when_permissions_fail(
             }
         );
         assert_eq!(files.lock().unwrap()["/target"].1 & 0o777, 0o600);
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn private_env_checks_file_mode_before_writing_and_refuses_overwrite() {
+    for reject_permissions in [false, true] {
+        let cancellation = tokio_util::sync::CancellationToken::new();
+        let files: Files = Arc::new(StdMutex::new(HashMap::new()));
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        let server = tokio::spawn(russh_sftp::server::run(
+            server,
+            EditorServer {
+                files: files.clone(),
+                reject_permissions,
+                cancellation: cancellation.clone(),
+                different_owner: false,
+                cancel_commit: false,
+            },
+        ));
+        let sftp = SftpSession::new(client).await.unwrap();
+        let sample = "TOKEN=literal$ with spaces\n";
+        let result = create_private_config_file(&sftp, "/app.env", sample, &cancellation).await;
+        assert_eq!(result.is_err(), reject_permissions);
+        if reject_permissions {
+            assert!(files.lock().unwrap().is_empty());
+        } else {
+            assert!(create_private_config_file(&sftp, "/app.env", "replacement", &cancellation)
+                .await
+                .is_err());
+            let files = files.lock().unwrap();
+            assert_eq!(files["/app.env"].0, sample.as_bytes());
+            assert_eq!(files["/app.env"].1 & 0o777, 0o600);
+        }
         server.abort();
     }
 }

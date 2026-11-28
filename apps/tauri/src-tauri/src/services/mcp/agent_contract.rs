@@ -93,6 +93,20 @@ fn agent_contract() -> Value {
                 "never": "Use visible-terminal as a silent fallback or run a long deployment as repeated short commands."
             },
             {
+                "id": "local-input-single-card",
+                "severity": "must",
+                "when": "One input value is needed by a FileTerm operation that supports local input.",
+                "do": "Call fileterm_input_single (CLI input-single or JSONL action input_single) with the destination operation and one field descriptor. Generate a specific title and purpose for that field. FileTerm shows one card with Confirm. Wait for the current call.",
+                "never": "Ask for the value in chat or include it in the title or tool arguments."
+            },
+            {
+                "id": "local-input-multiple-cards",
+                "severity": "must",
+                "when": "Two or more input values are already known to be needed by the same FileTerm operation.",
+                "do": "Call fileterm_input_multiple (CLI input-multiple or JSONL action input_multiple) with the destination operation and all field descriptors in order. Generate a separate title and purpose for each field. FileTerm shows progress with Continue until the last card, which uses Confirm. Wait for the current call.",
+                "never": "Open one call per field, combine fields for different destinations, or ask for values in chat."
+            },
+            {
                 "id": "privileged-command-shape",
                 "severity": "must",
                 "when": "A server command relies on FileTerm saved sudo/su credentials.",
@@ -173,7 +187,8 @@ fn agent_contract() -> Value {
                     "mcpTool": "fileterm_start_remote_command",
                     "cliJsonlAction": "start_remote_command",
                     "cliCommand": "start-remote-command",
-                    "returns": "commandId"
+                    "returns": "commandId and effective timeoutMs",
+                    "timeout": "Omit timeout_ms for the 30-minute default unless the job needs an explicit execution deadline."
                 },
                 {
                     "step": 2,
@@ -181,7 +196,8 @@ fn agent_contract() -> Value {
                     "cliJsonlAction": "read_remote_command",
                     "cliCommand": "read-remote-command",
             "argumentNames": ["tab_id", "command_id", "offset=0 or previous nextOffset"],
-                    "repeatWhile": "running=true"
+                    "repeatWhile": "running=true",
+                    "timeout": "wait_ms only bounds one read; timedOut=true means the remote execution deadline expired."
                 },
                 {
                     "step": 3,
@@ -379,6 +395,7 @@ fn background_command_agent_metadata(result: &Value, operation: &str) -> Value {
         "contractVersion": FILETERM_AGENT_CONTRACT_VERSION,
         "state": if running { "command-running" } else { "command-finished" },
         "operation": operation,
+        "executionDeadlineExpired": result.get("timedOut").and_then(Value::as_bool).unwrap_or(false),
         "sameOffsetRetrySafe": true,
         "replayPolicy": "never-restart",
         "next": next,
@@ -477,7 +494,7 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
     let admission_retry = code == FILETERM_REQUEST_QUEUE_FULL;
     let transport_retryable = mcp_error_is_retryable(code);
     let safe_to_retry = (read_safe || password_retry || admission_retry) && transport_retryable;
-    let outcome_unknown = matches!(
+    let outcome_unknown = code == CONFIG_INPUT_WRITE_FAILED || matches!(
         code,
         FILETERM_MCP_BRIDGE_DISCONNECTED
             | FILETERM_MCP_BRIDGE_BACKPRESSURE
@@ -504,6 +521,14 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
             "cliJsonlAction": "get_session_context",
             "cliCommand": "sessions",
             "reason": "Find the current session. Reconnect an existing disconnected tab or open the saved connection through the normal approval flow if the tab is gone."
+        })
+    } else if code == FILETERM_REMOTE_COMMAND_STILL_RUNNING {
+        json!({
+            "type": "continue-reading",
+            "mcpTool": "fileterm_read_remote_command",
+            "cliJsonlAction": "read_remote_command",
+            "cliCommand": "read-remote-command",
+            "reason": "Reuse the same tab_id and command_id and pass the last nextOffset. Close only after the command finishes."
         })
     } else if action == "read_remote_command" && read_safe && transport_retryable {
         json!({

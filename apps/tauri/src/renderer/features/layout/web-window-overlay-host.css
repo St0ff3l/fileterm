@@ -23,8 +23,8 @@
 }
 
 .web-overlay-frame--editor {
-  width: min(1220px, calc(100vw - 48px));
-  height: min(780px, calc(100dvh - 48px));
+  width: min(1160px, calc(100vw - 48px));
+  height: min(760px, calc(100dvh - 48px));
 }
 
 .web-overlay-frame > * {

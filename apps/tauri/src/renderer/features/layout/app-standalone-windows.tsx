@@ -40,7 +40,6 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
     formWindowCommandId,
     formWindowFolderId,
     formWindowCommand,
-    fileEditorWindowSource,
     fileEditorWindowName
   } = route
   const {
@@ -363,16 +362,15 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
           <div
             className={`modal-card file-editor-modal ${isDarkTheme(shell.themeMode) ? 'file-editor-modal--dark' : ''} standalone`}
           >
-            <div className="modal-header" data-tauri-drag-region="deep">
+            <header className="file-editor-header" data-tauri-drag-region="deep">
               <div className="file-editor-title">
-                <span>{fileEditorWindowSource === 'remote' ? t.editRemoteFile : t.editLocalFile}</span>
                 <strong>{fileEditorWindowName ?? ''}</strong>
               </div>
               <div className="file-editor-header-actions">
-                <CloseButton onClick={closeCurrentWindow} />
+                <CloseButton onClick={closeCurrentWindow} size="compact" />
               </div>
-            </div>
-            {fileEditorError ? <div className="modal-error">{fileEditorError}</div> : null}
+            </header>
+            {fileEditorError ? <div className="modal-error file-editor-error">{fileEditorError}</div> : null}
           </div>
         </div>
       </StandaloneWindowFrame>

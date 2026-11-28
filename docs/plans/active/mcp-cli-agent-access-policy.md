@@ -317,6 +317,8 @@ running=false
 fileterm_close_remote_command
 ```
 
+启动参数 `timeout_ms` 是命令运行时限，省略时为 30 分钟。启动返回实际生效的 `timeoutMs`。`wait_ms` 是单次增量读取的等待时间，最多 30 秒。读到 `running=true` 时继续读同一任务。`timedOut=true` 才表示运行时限已到。关闭仍在运行的命令会提示继续读取；主动停止由 terminate 处理。
+
 启动阶段打开一个独立 SSH exec channel，成功后把 channel 和有界输出缓存交给桌面 workspace registry；后续短 MCP 请求只读取这个 registry，不会重新提交命令。worker 断线时后台命令随原 channel 结束并报告终态，重连 worker 不会自动重跑。
 
 ## 7. 连接任务与凭据等待设计
@@ -927,6 +929,40 @@ CLI JSONL 的输出沿用同一边界：progress 和最终结果都带原 reques
 处理 stdin 密码输入、argv 警告、跨平台回归、文档同步和质量门禁。
 
 每个 PR 不自动关闭 Issue #224；Issue 只有在代码合入、发布并由用户实际验证后，才由用户决定是否关闭。
+
+### MCP / CLI 本地配置输入
+
+Agent 按场景为每个字段生成 `title` 和 `purpose`，并传字段名 `name`。FileTerm 在本地窗口展示这些信息及固定的主机、路径和写入格式。输入值由 FileTerm 直接交给对应操作。
+
+| 字段数 | MCP                       | CLI                                          | JSONL action     | 参数     |
+| ------ | ------------------------- | -------------------------------------------- | ---------------- | -------- |
+| 1      | `fileterm_input_single`   | `fileterm input-single --params-json JSON`   | `input_single`   | `field`  |
+| 2–8    | `fileterm_input_multiple` | `fileterm input-multiple --params-json JSON` | `input_multiple` | `fields` |
+
+多卡按传入顺序显示进度，中间点「继续」，最后点「确定」。单卡直接点「确定」。中途取消不会创建文件。当前操作支持：
+
+| `operation`          | 用途                                                |
+| -------------------- | --------------------------------------------------- |
+| `create_remote_text` | 把单个值保存为私有文本。只支持单卡。                |
+| `create_remote_json` | 把字段名和值保存为一个私有 JSON 对象，值为字符串。  |
+| `create_remote_env`  | 把字段保存为私有 `.env` 文件，内容为 `NAME=value`。 |
+
+例如，用多卡为某个后台创建 JSON 凭据：
+
+```json
+{
+  "tab_id": "saved-session-id",
+  "operation": "create_remote_json",
+  "service": "管理后台",
+  "path": "/deploy/admin-credentials.json",
+  "fields": [
+    { "name": "ADMIN_USER", "title": "输入管理员账号", "purpose": "用于后台管理员登录" },
+    { "name": "ADMIN_API_KEY", "title": "输入管理后台 API Key", "purpose": "用于后台 API 请求认证" }
+  ]
+}
+```
+
+这些操作使用 SSH 用户模式 SFTP 的绝对文件路径，以 0600 权限独占创建新文件。已有文件保持原状。通用入口只接受 Rust 已注册的操作，结果只含创建状态、目标和格式。旧 `fileterm_create_remote_env_file` 继续兼容；新增 Compose 环境变量可使用 `create_remote_env`，把新文件加入服务的 `env_file`，并设定 `format: raw`（Compose 2.30+）。Agent 不读取或打印保存的敏感值。
 
 ## 17. 最终预期行为
 

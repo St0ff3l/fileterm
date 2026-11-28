@@ -184,25 +184,25 @@ pub async fn app_resolve_sudo_password_prompt(
             "Invalid privileged password request".to_string(),
         ));
     }
-    let value = if cancelled {
-        None
-    } else {
-        let value = value.ok_or_else(|| {
-            AppError::Command("Privileged command password is required".to_string())
-        })?;
-        if value.is_empty() || value.len() > 4 * 1024 || value.chars().any(char::is_control) {
-            return Err(AppError::Command(
-                "Privileged command password is invalid".to_string(),
-            ));
-        }
-        Some(value)
-    };
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let pending = state
-        .pending_sudo_passwords
-        .write()
-        .await
-        .remove(request_id);
+    let (pending, value) = {
+        let mut prompts = state.pending_sudo_passwords.write().await;
+        let Some(pending) = prompts.get(request_id) else {
+            return Ok(());
+        };
+        let value = if cancelled {
+            None
+        } else {
+            let value = value.ok_or_else(|| AppError::Command("Input is required".into()))?;
+            if let Some(kind) = pending.config_field {
+                kind.validate(&value)?;
+            } else if value.is_empty() || value.len() > 4 * 1024 || value.chars().any(char::is_control) {
+                return Err(AppError::Command("Privileged command password is invalid".into()));
+            }
+            Some(value)
+        };
+        (prompts.remove(request_id), value)
+    };
     if let Some(pending) = pending {
         let current_revision = state.ai_session_revision(&pending.tab_id).await.to_string();
         let session_is_still_connected = state
@@ -218,7 +218,7 @@ pub async fn app_resolve_sudo_password_prompt(
             .send(crate::services::workspace::SudoPasswordResponse {
                 cancelled: cancelled || !target_is_current,
                 value: target_is_current.then_some(value).flatten(),
-                save: target_is_current && !cancelled && save.unwrap_or(false),
+                save: pending.config_field.is_none() && target_is_current && !cancelled && save.unwrap_or(false),
             });
     }
     Ok(())

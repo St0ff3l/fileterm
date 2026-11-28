@@ -75,7 +75,7 @@ import type {
   SshRoutePolicySnapshot,
   SshTunnelSnapshot,
   StartAiChatInput,
-  SudoPasswordRequest,
+  LocalInputRequest,
   SummarizeAiConversationTitleInput,
   TerminalCommandHistoryEntry,
   TerminalStatePayload,
@@ -579,7 +579,7 @@ export function createSharedDesktopApi(
       subscribe('workspace:remote-files', listener),
     onSshInteraction: (listener: (request: SshInteractionRequest) => void) =>
       subscribeReady('ssh:interaction', listener),
-    onSudoPasswordPrompt: (listener: (request: SudoPasswordRequest) => void) =>
+    onSudoPasswordPrompt: (listener: (request: LocalInputRequest) => void) =>
       subscribeReady('sudo:password-request', listener),
     onSudoPasswordPromptCancelled: (listener: (payload: { requestId: string }) => void) =>
       subscribe('sudo:password-request-cancelled', listener),

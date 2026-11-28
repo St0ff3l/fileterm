@@ -132,13 +132,23 @@ P0 时间盒建议 3–5 个工作日，仅用于形成可行性结论，不承�
 
 | 产品                               | 核查结果                                                                                                                                                                                                             | 参考价值                                                                                                                          |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Netcatty                           | 当前 README 与完整主分支文件树未发现 RDP/VNC 实现入口；[VNC 请求 #4242](https://github.com/binaricat/Netcatty/issues/4242)仍开放                                                                                     | 暂无已确认的图形桌面接入实现可参考；这是公开资料核查结论，不覆盖私有开发                                                          |
+| Netcatty                           | 11 月 17 日核查时未发现内嵌实现。11 月 26 日发布 v1.1.92，加入内嵌 RDP/VNC。                                                                                                                                         | 见下方 v1.1.94 发布标签源码核查。                                                                                                 |
 | DBX：RDP Remote Desktop 插件       | 商店已发布 0.2.8；[源码](https://github.com/caizong10/dbx-plugin-rdp/tree/v0.2.8)为 Rust/IronRDP sidecar + Canvas 2D，二进制图像/输入通道，Apache-2.0                                                                | 优先参考脏矩形、输入扫描码、证书确认、动态分辨率与剪贴板；不是独立重写 RDP 协议                                                   |
 | DBX：RemoteX 插件                  | [商店元数据](https://github.com/t8y2/dbx-store/blob/main/plugins/io.dbx.remotex.json)已列出 0.1.0；[发布标签源码](https://github.com/apolloqi123/dbx-plugin-remotex/tree/remotex-v0.1.0)有实际 RDP/VNC 会话模块，MIT | RDP 使用 IronRDP，VNC 使用 vnc-rs 0.6；后端 RGBA 补丁、输入、剪贴板、resize、重连与当前提案接近；版本很新，不能据此推断生产成熟度 |
 | DBX：Windows 原生远程桌面插件      | [商店元数据](https://github.com/t8y2/dbx-store/blob/main/plugins/local.rdp.manager.json)为 mstsc 管理入口                                                                                                            | 与内嵌 IronRDP 实现分开判断，不能把启动系统客户端等同于内嵌协议支持                                                               |
 | WindTerm 官方 kingToolbox/WindTerm | [当前 README](https://github.com/kingToolbox/WindTerm/blob/master/README.md)未列出内嵌 RDP/VNC；[Issue #1671](https://github.com/kingToolbox/WindTerm/issues/1671)分享的是 Shell 启动 mstsc/FreeRDP 的外部客户端方案 | 可参考连接入口，不作为内嵌 RDP/VNC 引擎参考；其他同名仓库不能代表官方实现                                                         |
 
 RemoteX 的 [Cargo.toml](https://github.com/apolloqi123/dbx-plugin-remotex/blob/remotex-v0.1.0/backend/Cargo.toml)还包含 IronRDP/SSPI/TLS 等多个本地补丁依赖。应先核对补丁动机、上游状态和必要性，不直接照搬整条 vendor 链。本次已读取相关依赖、VNC facade 和 RDP worker，未构建或实机验证这些插件。
+
+### Netcatty 更新（2026-11-28）
+
+官方发布说明将内嵌 RDP/VNC 列为 11 月 26 日 v1.1.92 的新功能。以下实现以 v1.1.94 发布标签的源码为准。[发布说明](https://netcatty.app/en/release-notes/)、[实现 PR #4463](https://github.com/binaricat/Netcatty/pull/4463)。
+
+- **VNC**：Electron 主进程通过 Node.js `rfb2` 连接并解析 RFB，协商 Tight、ZRLE、CopyRect、Raw 等编码。局部像素、CopyRect 和 Tight JPEG 经自定义二进制 WebSocket 消息发给 React Canvas，键鼠从同一连接回传。WebSocket 仅监听本机随机端口，升级时验证 Origin 和一次性令牌。[主进程桥接](https://github.com/binaricat/Netcatty/blob/v1.1.94/electron/bridges/remoteDesktopBridge.cjs)、[VNC 画布](https://github.com/binaricat/Netcatty/blob/v1.1.94/components/remoteDesktop/VncCanvasView.tsx)。
+- **RDP**：渲染层运行打包的 IronRDP WebAssembly，接收用户名和密码，处理 CredSSP/NLA 和后续 RDP 会话并直接绘制 Canvas。Electron 主进程经本机 WebSocket 提供 RDCleanPath 代理，负责远端拨号、X.224 协商、TLS 与证书信任确认；代理将协商结果和证书链交给 WASM 后桥接数据。两种协议的拨号均经过桥接层，可使用 SSH 路由。[RDP 画布](https://github.com/binaricat/Netcatty/blob/v1.1.94/components/remoteDesktop/RdpCanvasView.tsx)、[RDCleanPath 代理](https://github.com/binaricat/Netcatty/blob/v1.1.94/electron/bridges/rdpCleanPathProxy.cjs)。
+- **自有实现范围**：Netcatty 编写了主进程代理、VNC 二进制消息、Canvas 交互与工作区集成。其 WASM 包固定 IronRDP 上游提交，并维护绘制合批及让出事件循环、JumpServer/RDS 路由参数、RDPDR 共享盘与显示器布局、旧式 RDP 安全模式等补丁。[WASM 包说明](https://github.com/binaricat/Netcatty/blob/v1.1.94/packages/netcatty-ironrdp-wasm/README.md)。
+
+FileTerm 可以借鉴 VNC 的局部更新顺序、JPEG 解码和队列流控设计。Netcatty 的 RDP 实现证明可在 WebView 层运行 IronRDP，但它把认证和协议会话放在渲染层，与 FileTerm 当前架构边界不同。保持现有边界时，优先用 DBX 插件对照原生 IronRDP 与二进制帧的分层，用 Netcatty 对照端到端交互与兼容项。
 
 ## 8. 本次调研的验证边界
 

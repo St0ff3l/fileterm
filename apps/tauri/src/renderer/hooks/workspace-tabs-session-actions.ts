@@ -432,11 +432,15 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
       return
     }
 
+    const keepBackground = workspace.tabs.find((tab) => tab.id === tabId)?.isBackground === true
+
     try {
       onBusyChange(true)
       const snapshot = await desktopApi.reconnectTab(tabId)
       applySnapshot(snapshot)
-      setActiveLocalTabId(null)
+      if (!keepBackground) {
+        setActiveLocalTabId(null)
+      }
     } catch (error) {
       onError('重新连接标签页', error)
     } finally {
