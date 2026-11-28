@@ -78,9 +78,14 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### 2.2 Docker 浏览器访问
 
-- `apps/tauri/web` 构建原生自托管 Web 版镜像：静态资源使用现有 `apps/tauri/dist`（React renderer），后端构建去除了桌面窗口依赖的 `fileterm-web`（Rust + Axum HTTP/WebSocket），由 Caddy 提供 Basic Auth 与可选 TLS，不包含 Xvfb、X11 或 noVNC。
-- 前端通过 `apps/tauri/src/bridge/` 的传输抽象（`WebBridgeTransport` + `WebWindowOverlayHost`）复用全部现有页面与组件，将独立子窗口切换为模态浮层，并通过 `/api/bootstrap`、`/api/rpc`、`/api/ws` 与 `/api/web/*` 连接同一套 Rust 会话、SFTP/FTP 与存储逻辑；请求侧启用 `HttpOnly` `fileterm_session` Cookie 与同源 `Origin` 校验。
-- `/data` 持久卷保存应用数据、`/data/.machine-id` 与 `/data/.session-secret`。部署与环境变量见 [FileTerm Web Docker 说明](../apps/tauri/web/README.md)。
+- `apps/tauri/web` 构建原生自托管 Web 版镜像（默认非 root UID/GID `10001:10001`）：静态资源使用现有 `apps/tauri/dist`（React renderer），后端构建去除了桌面窗口依赖的 `fileterm-web`（Rust + Axum HTTP/WebSocket），不包含 Xvfb、X11 或 noVNC。
+- 容器内部由 `fileterm-web` 仅监听私有临时目录中的 Unix socket（`FILETERM_WEB_SOCKET`），前置一个内置 Caddy 进程作为内部 HTTP / Basic Auth / 可选 TLS 网关（并非用户需在宿主机安装或配置的外部反向代理）。独立开发二进制另支持直连回环 HTTP 监听。
+- 认证与代理信任边界：
+  - 传入 `FILETERM_WEB_PASSWORD` 或 `FILETERM_WEB_PASSWORD_HASH` 时，内部 Caddy 网关校验 HTTP Basic Auth；未传部署密码时，由 `fileterm-web` 自带登录页签发 `HttpOnly` `fileterm_session` Cookie（凭据变更后会吊销旧 Cookie 并关闭已有 WebSocket）。仅 `/healthz` 返回无认证的服务元数据。
+  - `fileterm-web` 对写请求（`POST`/`PUT`/`DELETE`/`PATCH`）和 `/api/ws` 校验同源 `Origin`（对比 `X-Forwarded-Host` / `Host` 与 `X-Forwarded-Proto`），并在 `X-Forwarded-Proto: https` 时为会话 Cookie 标记 `Secure`。
+  - 内部 Caddy 网关仅在 `FILETERM_WEB_LISTEN=127.0.0.1` 时信任回环代理（`127.0.0.1/32`、`::1/128`）；当 `FILETERM_WEB_LISTEN=0.0.0.0`（如 Docker `bridge` 或共享 Docker 网络）时不会信任非回环代理转发的 `X-Forwarded-Proto: https`，外部 HTTPS 反代会在登录、RPC 与 `/api/ws` 触发 `403 Origin mismatch`。
+- 前端通过 `apps/tauri/src/bridge/` 的传输抽象（`WebBridgeTransport` + `WebWindowOverlayHost`）复用全部现有页面与组件，将独立子窗口切换为模态浮层，并通过 `/api/bootstrap`、`/api/rpc`、`/api/ws` 与 `/api/web/*` 连接同一套 Rust 会话、SFTP/FTP 与存储逻辑。
+- `/data` 持久卷保存应用数据、`/data/.machine-id`、`/data/.session-secret` 与 `/data/.web-account.json`。用户部署与反向代理说明见 [FileTerm Web Docker 说明](../apps/tauri/web/README.md)，构建与 Playwright 验收见 [Docker Web 验收测试](./quality/docker-web-acceptance.md)。
 
 当前主题系统也已经开始成形，主要落点包括：
 
