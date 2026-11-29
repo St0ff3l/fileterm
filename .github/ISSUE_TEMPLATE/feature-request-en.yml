@@ -1,0 +1,43 @@
+name: English · Feature request
+description: Suggest a new feature or an improvement to an existing feature.
+title: '[Feature] '
+labels: [enhancement, triage]
+body:
+  - type: dropdown
+    id: operating-system
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FileTerm version or commit hash
+      description: Use the release version, or the current commit hash when running npm run dev from the repository.
+      placeholder: For example, 2.3.4-beta.16 or 1a2b3c4
+  - type: dropdown
+    id: run-method
+    attributes:
+      label: How are you running FileTerm?
+      options:
+        - GitHub Release installer
+        - Repository source (npm run dev)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Describe the feature or improvement
+      description: Briefly explain the use case, current pain point, and the change you would like to see.
+      placeholder: |
+        Use case:
+        Current pain point:
+        Suggested improvement:
+    validations:
+      required: true

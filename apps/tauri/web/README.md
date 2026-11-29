@@ -26,7 +26,7 @@ docker run -d \
   st0ff3l/fileterm:v2.3.4-beta.15
 ```
 
-The same image is also available as `ghcr.io/st0ff3l/fileterm:v2.3.4-beta.15`.
+The same image is also available as `ghcr.io/st0ff3l/fileterm:v2.3.4-beta.15`. New release tags are published as one multi-platform image for `linux/amd64` and `linux/arm64`; Docker selects the host architecture automatically.
 
 Open `http://<NAS-LAN-IP>:34538` (for example, `http://192.168.1.10:34538`). `0.0.0.0` listens on all NAS interfaces. In Synology Container Manager, choose **Host** for Network and set `FILETERM_WEB_LISTEN` to `0.0.0.0`. If DSM Firewall is enabled, allow TCP port `34538` from your LAN.
 
