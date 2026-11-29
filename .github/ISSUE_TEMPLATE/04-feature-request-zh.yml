@@ -1,7 +1,7 @@
-name: 简体中文 · 问题反馈
-description: 报告 FileTerm 中遇到的问题。
-title: '[Bug] '
-labels: [bug, triage]
+name: 功能建议
+description: 提出新功能或现有功能的改进建议。
+title: '[Feature] '
+labels: [enhancement, triage]
 body:
   - type: dropdown
     id: operating-system
@@ -31,13 +31,13 @@ body:
     validations:
       required: true
   - type: textarea
-    id: description
+    id: request
     attributes:
-      label: 问题描述
-      description: 请说明遇到的问题、如何复现，以及预期结果和实际结果。
+      label: 需求描述
+      description: 简单说说使用场景、当前不便，以及你希望的改进。
       placeholder: |
-        操作步骤：
-        预期结果：
-        实际结果：
+        使用场景：
+        当前不便：
+        希望的改进：
     validations:
       required: true

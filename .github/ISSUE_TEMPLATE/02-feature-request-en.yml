@@ -1,7 +1,7 @@
-name: English · Bug report
-description: Report a problem you encountered in FileTerm.
-title: '[Bug] '
-labels: [bug, triage]
+name: Feature request
+description: Suggest a new feature or an improvement to an existing feature.
+title: '[Feature] '
+labels: [enhancement, triage]
 body:
   - type: dropdown
     id: operating-system
@@ -31,13 +31,13 @@ body:
     validations:
       required: true
   - type: textarea
-    id: description
+    id: request
     attributes:
-      label: Describe the problem
-      description: Include what happened, how to reproduce it, and the expected and actual results.
+      label: Describe the feature or improvement
+      description: Briefly explain the use case, current pain point, and the change you would like to see.
       placeholder: |
-        Steps to reproduce:
-        Expected result:
-        Actual result:
+        Use case:
+        Current pain point:
+        Suggested improvement:
     validations:
       required: true
