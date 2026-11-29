@@ -27,7 +27,7 @@ FileTerm 2.3.4-beta.17 新增无需打开终端即可独立运行的 SSH 端口�
 
 ### 本版本包含的主要 PR 和问题修复
 
-- [Issue #428](https://github.com/St0ff3l/fileterm/issues/428)：支持 SSH 隧道脱离终端会话独立运行和应用启动时自动启动。
+- [PR #431](https://github.com/St0ff3l/fileterm/pull/431)：支持 SSH 隧道脱离终端会话独立运行和应用启动时自动启动。
 
 完整变更记录请查看 [v2.3.4-beta.16 与 v2.3.4-beta.17 的比较](https://github.com/St0ff3l/fileterm/compare/v2.3.4-beta.16...v2.3.4-beta.17)。
 
@@ -67,7 +67,7 @@ FileTerm 2.3.4-beta.17 adds standalone SSH port forwarding that runs without ope
 
 ### Main PRs and issues
 
-- [Issue #428](https://github.com/St0ff3l/fileterm/issues/428): Adds SSH tunnels that run independently of terminal sessions and can start with FileTerm.
+- [PR #431](https://github.com/St0ff3l/fileterm/pull/431): Adds SSH tunnels that run independently of terminal sessions and can start with FileTerm.
 
 See the [comparison between v2.3.4-beta.16 and v2.3.4-beta.17](https://github.com/St0ff3l/fileterm/compare/v2.3.4-beta.16...v2.3.4-beta.17) for the complete change set.
 
