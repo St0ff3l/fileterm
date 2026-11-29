@@ -86,7 +86,7 @@ gh release create "$TAG" \
   --prerelease
 ```
 
-如果仓库 workflow 已经负责创建 Release，不要手动重复创建；应只推送正确 tag，然后监督 workflow。每次发布 tag 同时触发桌面构建和 Docker 构建，详见 `.github/workflows/docker-web.yml`。Docker 镜像使用与 GitHub Release 完全相同的 tag。不要改成只使用 `--notes-file`，也不要用自定义正文替代 `--generate-notes`。
+如果仓库 workflow 已经负责创建 Release，不要手动重复创建；应只推送正确 tag，然后监督 workflow。每次发布 tag 同时触发桌面构建和 Docker 构建，详见 `.github/workflows/docker-web.yml`。Docker Hub 与 GHCR 各发布一个 `v<version>` 多架构镜像 tag，tag 内含 Linux AMD64 和 ARM64；不要为两个架构分别发布版本 tag，也不要把 Docker 写成两个独立下载包。Docker 镜像使用与 GitHub Release 完全相同的 tag。不要改成只使用 `--notes-file`，也不要用自定义正文替代 `--generate-notes`。
 
 ### 6. 监督并验收
 

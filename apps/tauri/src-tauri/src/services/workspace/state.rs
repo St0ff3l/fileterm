@@ -27,6 +27,7 @@ impl Default for WorkspaceState {
             background_remote_commands: Arc::new(
                 crate::services::mcp::BackgroundRemoteCommandRegistry::default(),
             ),
+            standalone_tunnels: Default::default(),
             remote_forwards: Arc::new(RwLock::new(HashMap::new())),
             transfers: Arc::new(RwLock::new(Vec::new())),
             transfer_runs: Arc::new(RwLock::new(HashMap::new())),

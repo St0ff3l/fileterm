@@ -325,6 +325,7 @@ pub fn run() {
                 }
             }
 
+            crate::services::tunnels::standalone::start_configured(&runtime_app);
             Ok(())
         })
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -683,6 +684,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_list_tunnel_profiles,
             crate::commands::tauri_ipc::app_save_tunnel_profile,
             crate::commands::tauri_ipc::app_delete_tunnel_profile,
+            crate::commands::tauri_ipc::app_set_standalone_tunnel_running,
             crate::commands::tauri_ipc::app_list_proxy_profiles,
             crate::commands::tauri_ipc::app_get_ssh_route_policy,
             crate::commands::tauri_ipc::app_save_ssh_route_policy,

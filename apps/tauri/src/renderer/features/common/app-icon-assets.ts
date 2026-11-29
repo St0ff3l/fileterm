@@ -56,6 +56,7 @@ import arrowRightIcon from '../../assets/icons/navigation/app-arrow-right.svg?ra
 import dragHandleIcon from '../../assets/icons/actions/app-drag-handle.svg?raw'
 import checkIcon from '../../assets/icons/actions/app-check.svg?raw'
 import playIcon from '../../assets/icons/actions/app-play.svg?raw'
+import stopIcon from '../../assets/icons/actions/app-stop.svg?raw'
 import infoIcon from '../../assets/icons/system/app-info.svg?raw'
 import closeIcon from '../../assets/icons/navigation/app-close.svg?raw'
 import windowMinimizeIcon from '../../assets/icons/navigation/app-window-minimize.svg?raw'
@@ -125,6 +126,7 @@ const sources = {
   'drag-handle': dragHandleIcon,
   check: checkIcon,
   play: playIcon,
+  stop: stopIcon,
   info: infoIcon,
   close: closeIcon,
   'window-minimize': windowMinimizeIcon,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CreateTunnelProfileInput, TunnelProfile, UpdateTunnelProfileInput } from '@fileterm/core'
 
 export function useTunnelLibrary() {
@@ -6,7 +6,10 @@ export function useTunnelLibrary() {
   const [loading, setLoading] = useState(Boolean(window.fileterm))
   const [error, setError] = useState<string | null>(null)
 
+  const reloadVersion = useRef(0)
+
   const reload = useCallback(async () => {
+    const version = ++reloadVersion.current
     const desktopApi = window.fileterm
     if (!desktopApi) {
       setTunnels([])
@@ -14,12 +17,17 @@ export function useTunnelLibrary() {
       return
     }
     try {
-      setTunnels(await desktopApi.listTunnelProfiles())
-      setError(null)
+      const profiles = await desktopApi.listTunnelProfiles()
+      if (reloadVersion.current === version) {
+        setTunnels(profiles)
+        setError(null)
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      if (reloadVersion.current === version) {
+        setError(cause instanceof Error ? cause.message : String(cause))
+      }
     } finally {
-      setLoading(false)
+      if (reloadVersion.current === version) setLoading(false)
     }
   }, [])
 
@@ -49,6 +57,22 @@ export function useTunnelLibrary() {
     setError(null)
   }, [])
 
+  const setTunnelRunning = useCallback(
+    async (id: string, running: boolean) => {
+      const desktopApi = window.fileterm
+      if (!desktopApi) return
+      const version = reloadVersion.current
+      const status = await desktopApi.setStandaloneTunnelRunning(id, running)
+      if (reloadVersion.current === version) {
+        setTunnels((previous) =>
+          previous.map((tunnel) => (tunnel.id === id ? { ...tunnel, standaloneStatus: status } : tunnel))
+        )
+      }
+      await reload()
+    },
+    [reload]
+  )
+
   return {
     tunnels,
     loading,
@@ -56,6 +80,7 @@ export function useTunnelLibrary() {
     clearError: () => setError(null),
     reload,
     saveTunnel,
+    setTunnelRunning,
     deleteTunnel
   }
 }

@@ -209,6 +209,7 @@ pub struct WorkspaceState {
     /// short MCP loopback request.
     pub background_remote_commands:
         Arc<crate::services::mcp::BackgroundRemoteCommandRegistry>,
+    pub(crate) standalone_tunnels: crate::services::tunnels::standalone::StandaloneTunnels,
     pub remote_forwards: Arc<RwLock<HashMap<String, Vec<RemoteForwardTarget>>>>,
     /// Transfer snapshots are durable domain state. Run handles are
     /// runtime-only and never serialized to the renderer or journal. A

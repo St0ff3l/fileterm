@@ -87,7 +87,7 @@ async fn try_keyboard_interactive(
             });
             if emit_ssh_interaction(
                 &app,
-                interaction.interaction_window_label.as_deref(),
+                &interaction,
                 &payload,
             )
             .await

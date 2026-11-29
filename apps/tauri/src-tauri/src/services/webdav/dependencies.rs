@@ -18,6 +18,11 @@ fn read_at(root: &Path, kind: &str, id: &str) -> Result<Option<Value>, AppError>
         };
         let mut value =
             serde_json::to_value(profile).map_err(|error| command_error(error.to_string()))?;
+        // Standalone tunnel associations are local to this installation.
+        value
+            .as_object_mut()
+            .expect("serialized tunnel profile")
+            .remove("standalone");
         value["token"] = serde_json::to_value(tunnels::get_secret_internal(root, id)?)
             .map_err(|error| command_error(error.to_string()))?;
         value
@@ -225,6 +230,7 @@ pub(super) fn restore<'a>(
                             serde_json::from_value(record.clone())
                                 .map_err(|error| command_error(error.to_string()))?;
                         input.id = None;
+                        input.standalone = None;
                         // Nested Option uses null for clearing; new records only need the present token.
                         input.token = Some(
                             record

@@ -19,7 +19,7 @@ FileTerm 采用标准 GitHub 流程：所有功能、修复和版本号更新先
 
 ### Docker Web 镜像发布
 
-- 推送受校验的 `v*` tag 后，同一 GitHub Actions 运行会同步构建并测试 Linux `amd64` / `arm64` Docker 镜像；验收通过后使用同一 Git tag 将多架构镜像推送到 Docker Hub 与 GHCR。
+- 推送受校验的 `v*` tag 后，同一 GitHub Actions 运行会同步构建并测试 Linux `amd64` / `arm64` Docker 镜像；验收通过后在 Docker Hub 与 GHCR 各发布一个包含 AMD64 / ARM64 的多架构镜像 tag，不拆分成两个架构版本 tag。
 - 每个预发布版本保留各自的版本 tag（例如 `v2.3.4-beta.15`），不移动 `latest`。
 - 发布作业使用 GitHub Actions 仓库变量 `DOCKERHUB_USERNAME` 与 Secret `DOCKERHUB_TOKEN`（具备 Read & Write 权限的 Docker Hub PAT）。Docker Hub 仓库与 GHCR package 需保持公开，以便用户匿名拉取。
 

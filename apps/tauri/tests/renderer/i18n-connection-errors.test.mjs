@@ -153,3 +153,21 @@ test('terminal localization enriches FileTerm connection notices without changin
   const remoteOutput = 'curl: (7) Failed to connect: Connection refused'
   assert.equal(terminalExports.localizeTerminalText(remoteOutput), remoteOutput)
 })
+
+test('localizes standalone SSH tunnel and credential cancellation errors', () => {
+  exports.setLocale('zhCN')
+  assert.equal(
+    exports.localizeConnectionErrorText('SSH hop 1 (群晖): SSH credentials request canceled'),
+    'SSH hop 1 (群晖): 已取消输入 SSH 登录凭据'
+  )
+  assert.equal(
+    exports.localizeConnectionErrorText(
+      'SSH startup requires host-verification; start the tunnel manually to continue'
+    ),
+    '自启动需要手动交互确认（主机密钥验证），请点击启动以继续'
+  )
+  assert.equal(
+    exports.localizeConnectionErrorText('Tunnel listen failed on 127.0.0.1:8080: Address already in use'),
+    '端口转发监听失败（127.0.0.1:8080）：Address already in use'
+  )
+})

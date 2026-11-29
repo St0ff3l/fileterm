@@ -11,6 +11,7 @@ import type {
 } from '@fileterm/core'
 import { t } from '../i18n'
 import {
+  clearSshInteractionFlow,
   createSshInteractionQueue,
   enqueueSshInteraction,
   getActiveSshInteraction,
@@ -109,6 +110,11 @@ export function useSshInteractions({
         }
         throw error
       })
+    const stopTunnelAuthEnded = isMainWorkspaceWindow
+      ? desktopApi.onStandaloneTunnelAuthEnded?.((flowId) =>
+          setQueue((current) => clearSshInteractionFlow(current, flowId))
+        )
+      : undefined
     sshInteractionRegistrationRef.current = registration
     // A renderer can exist without an active connection test. Avoid an
     // unhandled rejection in that case while still letting a test that was
@@ -117,6 +123,7 @@ export function useSshInteractions({
 
     return () => {
       active = false
+      stopTunnelAuthEnded?.()
       void registration.then(
         () => {
           unsubscribe?.()

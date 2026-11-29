@@ -4,7 +4,7 @@
 
 推荐结构：中文正文、英文正文、GitHub 官方生成区。中文和英文都属于自定义正文，英文版本紧跟在中文版本后面；官方生成区必须由 GitHub 在最后追加。
 
-每份 Release 正文在一句话简介后放一个紧凑下载区，使用三列表格 `平台 | 类型 | 下载`：macOS、Windows、Linux 依次排列，每个平台/包类型各占一行，同一行的架构链接在“下载”列并排显示。文件名必须与 `.github/workflows/release.yml` 一致；`<version>` 使用不带 `v` 的版本号，tag 路径使用 `v<version>`。Windows 便携版注明需要 WebView2 Runtime，不写成内置 WebView2。Linux 的 DEB、RPM、AppImage、Arch 分行列出，每种只列实际发布的架构。桌面包之后，在同一张表格末尾增加 Docker Web 行，标明 Linux AMD64 / ARM64、多架构镜像 tag，并在下载列放置 Docker Hub、GHCR 和对应 tag 的部署说明链接；不要把 Docker 信息另写在表格外。随后、更新重点之前放对应语言的安装指南入口：中文区域只使用 `**安装指南**` 标题和一个中文安装指南徽章；英文区域只使用 `**Installation guides**` 标题和一个英文安装指南徽章。每个语言区域仅一个按钮，禁止重复放置中英文两个按钮或使用双语拼接标题。徽章统一使用中性深灰标签和标准 GitHub 蓝 `#0969DA`，链接固定指向 `main` 上维护的对应语言安装指南：
+每份 Release 正文在一句话简介后放一个紧凑下载区，使用三列表格 `平台 | 类型 | 下载`：macOS、Windows、Linux 依次排列，每个平台/包类型各占一行，同一行的架构链接在“下载”列并排显示。文件名必须与 `.github/workflows/release.yml` 一致；`<version>` 使用不带 `v` 的版本号，tag 路径使用 `v<version>`。Windows 便携版注明需要 WebView2 Runtime，不写成内置 WebView2。Linux 的 DEB、RPM、AppImage、Arch 分行列出，每种只列实际发布的架构。桌面包之后，在同一张表格末尾增加一行 Docker Web，标明 Linux AMD64 / ARM64 共用的单一多架构版本 tag，并在下载列放置 Docker Hub、GHCR 和对应 tag 的部署说明链接。Docker Hub 与 GHCR 是同一镜像的两个 registry，不要把架构写成两个独立版本 tag 或下载包，也不要把 Docker 信息另写在表格外。随后、更新重点之前放对应语言的安装指南入口：中文区域只使用 `**安装指南**` 标题和一个中文安装指南徽章；英文区域只使用 `**Installation guides**` 标题和一个英文安装指南徽章。每个语言区域仅一个按钮，禁止重复放置中英文两个按钮或使用双语拼接标题。徽章统一使用中性深灰标签和标准 GitHub 蓝 `#0969DA`，链接固定指向 `main` 上维护的对应语言安装指南：
 
 ```md
 **安装指南**

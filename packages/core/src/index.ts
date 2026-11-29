@@ -216,7 +216,19 @@ export interface SshForwardRule {
 /** A reusable tunnel definition. Proxy protocols intentionally do not live here. */
 export type TunnelProfileType = 'ssh' | 'http'
 
+export interface StandaloneTunnelConfig {
+  connectionId: string
+  autoStart: boolean
+}
+
+export interface StandaloneTunnelStatus {
+  status: 'stopped' | 'starting' | 'running' | 'stopping' | 'error'
+  error?: string
+}
+
 export interface TunnelProfile {
+  standalone?: StandaloneTunnelConfig | null
+  standaloneStatus?: StandaloneTunnelStatus
   id: string
   name: string
   type: TunnelProfileType
@@ -233,6 +245,7 @@ export interface TunnelProfile {
 }
 
 export interface CreateTunnelProfileInput {
+  standalone?: StandaloneTunnelConfig | null
   name: string
   type: TunnelProfileType
   forwards?: SshForwardRule[]
@@ -242,6 +255,7 @@ export interface CreateTunnelProfileInput {
 }
 
 export interface UpdateTunnelProfileInput {
+  standalone?: StandaloneTunnelConfig | null
   id: string
   name?: string
   type?: TunnelProfileType
@@ -3073,6 +3087,7 @@ export interface FileTermDesktopApi {
   saveTunnelProfile(input: CreateTunnelProfileInput | UpdateTunnelProfileInput): Promise<TunnelProfile>
   deleteTunnelProfile(id: string): Promise<void>
   openTunnelFormWindow?(mode: 'create' | 'edit', profileId?: string, tunnelType?: TunnelProfileType): Promise<void>
+  setStandaloneTunnelRunning(id: string, running: boolean): Promise<StandaloneTunnelStatus>
   onTunnelsChanged?(listener: () => void): () => void
   previewConnectionImport(source?: 'files' | 'folder'): Promise<ConnectionImportPlan | null>
   commitConnectionJsonImport(planId: string, options: ConnectionImportOptions): Promise<ConnectionImportResult>
@@ -3271,6 +3286,7 @@ export interface FileTermDesktopApi {
   onSessionMetrics(listener: (payload: SessionMetricsUpdate) => void): () => void
   onRemoteFilesChanged(listener: (payload: RemoteFilesUpdate) => void): () => void
   /** Resolves only after the SSH interaction listener is registered in Tauri. */
+  onStandaloneTunnelAuthEnded?(listener: (flowId: string) => void): () => void
   onSshInteraction(listener: (request: SshInteractionRequest) => void): Promise<() => void>
   onSudoPasswordPrompt(listener: (request: LocalInputRequest) => void): Promise<() => void>
   onSudoPasswordPromptCancelled(listener: (payload: SudoPasswordPromptCancelled) => void): () => void

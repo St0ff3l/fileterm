@@ -16,11 +16,11 @@
   grid-template-columns:
     minmax(0, 1.25fr)
     minmax(0, 1.25fr)
-    56px
+    76px
     72px
     minmax(72px, 0.62fr)
     minmax(0, 0.85fr)
-    74px;
+    100px;
 }
 
 .connection-manager-title .proxy-manager-title-icon {
@@ -469,6 +469,6 @@
 @media (max-width: 900px) {
   .proxy-manager-table .manager-head,
   .proxy-manager-table .manager-row {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) 52px 68px 80px 68px 74px;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) 72px 68px 80px 68px 96px;
   }
 }

@@ -84,6 +84,7 @@ import type {
   TopologyTcpProbeTarget,
   TransferTask,
   TransferTargetOptions,
+  StandaloneTunnelStatus,
   TunnelProfile,
   UiPreferences,
   UiPreferencesInput,
@@ -365,6 +366,8 @@ export function createSharedDesktopApi(
     saveTunnelProfile: (input: CreateTunnelProfileInput | UpdateTunnelProfileInput) =>
       invoke<TunnelProfile>('app_save_tunnel_profile', { input }),
     deleteTunnelProfile: (id: string) => invoke<void>('app_delete_tunnel_profile', { id }),
+    setStandaloneTunnelRunning: (id: string, running: boolean) =>
+      invoke<StandaloneTunnelStatus>('app_set_standalone_tunnel_running', { id, running }),
     onTunnelsChanged: (listener: () => void) => subscribe('tunnels:changed', listener),
     commitConnectionJsonImport: (planId: string, options: ConnectionImportOptions) =>
       invoke<ConnectionImportResult>('app_commit_connection_json_import', { planId, options }),
@@ -577,6 +580,8 @@ export function createSharedDesktopApi(
       subscribe('workspace:sessionMetrics', listener),
     onRemoteFilesChanged: (listener: (payload: RemoteFilesUpdate) => void) =>
       subscribe('workspace:remote-files', listener),
+    onStandaloneTunnelAuthEnded: (listener: (flowId: string) => void) =>
+      subscribe('ssh:standalone-tunnel-auth-ended', listener),
     onSshInteraction: (listener: (request: SshInteractionRequest) => void) =>
       subscribeReady('ssh:interaction', listener),
     onSudoPasswordPrompt: (listener: (request: LocalInputRequest) => void) =>

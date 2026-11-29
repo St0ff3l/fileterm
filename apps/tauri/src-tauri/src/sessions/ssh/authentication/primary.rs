@@ -478,11 +478,7 @@ async fn request_key_passphrase(
         "keyName": key_name,
         "reason": reason,
     });
-    if let Err(error) = emit_ssh_interaction(
-        app,
-        interaction.interaction_window_label.as_deref(),
-        &payload,
-    ).await {
+    if let Err(error) = emit_ssh_interaction(app, interaction, &payload).await {
         let (_, pending_after) = remove_pending_ssh_interaction(app, &request_id).await;
         interaction.log_interaction(
             app,

@@ -786,7 +786,6 @@ fn resolve_profile_for_session(
     profile: &Value,
     prefer_saved_profile: bool,
 ) -> Result<Value, AppError> {
-    let preferences = app_get_ui_preferences(app.clone())?;
     // Opening a profile starts from the public profiles.json record. Resolve
     // reusable proxy/tunnel references from the canonical stores here so a
     // connection always sees the latest shared definition instead of the
@@ -794,11 +793,7 @@ fn resolve_profile_for_session(
     let (profiles, _) = crate::services::profile_ops::read_and_heal_profiles(app)?;
     let effective_profile = session_profile_input(profile, &profiles, prefer_saved_profile);
 
-    let mut resolved = resolve_profile_with_connection_defaults(
-        effective_profile,
-        &preferences.connection_defaults,
-    );
-    crate::services::ssh_network_interface::validate(&resolved).map_err(AppError::Command)?;
+    let mut resolved = resolve_connection_defaults(app, effective_profile)?;
     if resolved.get("type").and_then(Value::as_str) == Some("ssh") {
         if let Some(tunnel_profile_id) = resolved
             .get("tunnelProfileId")
@@ -821,6 +816,17 @@ fn resolve_profile_for_session(
             }
         }
     }
+    Ok(resolved)
+}
+
+pub(crate) fn resolve_connection_defaults(
+    app: &AppHandle,
+    profile: &Value,
+) -> Result<Value, AppError> {
+    let preferences = app_get_ui_preferences(app.clone())?;
+    let resolved =
+        resolve_profile_with_connection_defaults(profile, &preferences.connection_defaults);
+    crate::services::ssh_network_interface::validate(&resolved).map_err(AppError::Command)?;
     Ok(resolved)
 }
 

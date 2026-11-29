@@ -537,6 +537,7 @@ async fn cleanup_unattached_session(
 }
 
 pub async fn shutdown_session_workers(app: &AppHandle) {
+    crate::services::tunnels::standalone::shutdown(app);
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let transfer_cancellations = state
         .serial_transfer_cancellations

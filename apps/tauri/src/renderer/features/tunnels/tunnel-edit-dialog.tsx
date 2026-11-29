@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type {
+  ConnectionProfile,
   CreateTunnelProfileInput,
   SshForwardRule,
   TunnelProfile,
@@ -14,6 +15,7 @@ import { FeedbackText } from '../common/feedback-text'
 import { StableButtonContent } from '../common/stable-button-content'
 import { TunnelRuleEditor } from '../connections/tunnel-rule-editor'
 import { t } from '../../i18n'
+import { SelectionControl } from '../common/selection-control'
 
 function createForwardRule(): SshForwardRule {
   return {
@@ -38,6 +40,8 @@ function portIsValid(value: number, allowZero = false) {
 
 export function TunnelEditDialog({
   initialTunnel,
+  connectionProfiles,
+  connectionProfilesError,
   initialType = 'ssh',
   isOpen,
   isSubmitting,
@@ -46,6 +50,8 @@ export function TunnelEditDialog({
   onSave
 }: {
   initialTunnel?: TunnelProfile | null
+  connectionProfiles?: ConnectionProfile[]
+  connectionProfilesError?: string
   initialType?: TunnelProfileType
   isOpen: boolean
   isSubmitting: boolean
@@ -59,12 +65,21 @@ export function TunnelEditDialog({
   const [forwards, setForwards] = useState<SshForwardRule[]>(
     initialForwards(initialTunnel, initialTunnel?.type ?? initialType)
   )
+  const [connectionId, setConnectionId] = useState(initialTunnel?.standalone?.connectionId ?? '')
+  const [appAutoStart, setAppAutoStart] = useState(initialTunnel?.standalone?.autoStart ?? false)
   const [scriptUrl, setScriptUrl] = useState(initialTunnel?.scriptUrl ?? '')
   const [token, setToken] = useState('')
   const [timeoutSeconds, setTimeoutSeconds] = useState(String(initialTunnel?.timeoutSeconds ?? 30))
   const [showToken, setShowToken] = useState(false)
   const [clearToken, setClearToken] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+  const sshConnectionOptions = (connectionProfiles ?? [])
+    .filter((profile) => profile.type === 'ssh')
+    .map((profile) => ({ value: profile.id, label: profile.name }))
+  if (connectionId && !sshConnectionOptions.some((option) => option.value === connectionId)) {
+    sshConnectionOptions.push({ value: connectionId, label: t.tunnelConnectionMissing })
+  }
 
   const isEdit = Boolean(initialTunnel?.id)
   const boundConnections = initialTunnel?.boundConnectionNames ?? []
@@ -76,6 +91,8 @@ export function TunnelEditDialog({
     setName(initialTunnel?.name ?? '')
     setTunnelType(type)
     setForwards(initialForwards(initialTunnel, type))
+    setConnectionId(initialTunnel?.standalone?.connectionId ?? '')
+    setAppAutoStart(initialTunnel?.standalone?.autoStart ?? false)
     setScriptUrl(initialTunnel?.scriptUrl ?? '')
     setToken('')
     setTimeoutSeconds(String(initialTunnel?.timeoutSeconds ?? 30))
@@ -151,6 +168,9 @@ export function TunnelEditDialog({
       type: tunnelType,
       ...(tunnelType === 'ssh'
         ? {
+            ...(connectionProfiles
+              ? { standalone: connectionId ? { connectionId, autoStart: appAutoStart } : null }
+              : {}),
             forwards: forwards.map((rule) => ({
               ...rule,
               bindHost: rule.bindHost.trim(),
@@ -262,6 +282,41 @@ export function TunnelEditDialog({
                     <span>{tunnelType === 'ssh' ? t.sshTunnelProfileHint : t.httpTunnelProfileHint}</span>
                   </div>
                 </fieldset>
+
+                {tunnelType === 'ssh' && connectionProfilesError ? (
+                  <FeedbackText className="connection-test-feedback" message={connectionProfilesError} tone="error" />
+                ) : null}
+                {tunnelType === 'ssh' && connectionProfiles ? (
+                  <fieldset className="ssh-fieldset">
+                    <legend>{t.tunnelStandalone}</legend>
+                    <div className="ssh-grid ssh-grid-general">
+                      <label className="span-2">
+                        {t.tunnelStandaloneConnection}
+                        <DropdownSelect
+                          value={connectionId}
+                          options={[{ value: '', label: t.tunnelStandaloneNone }, ...sshConnectionOptions]}
+                          onChange={(value) => {
+                            setConnectionId(value)
+                            if (!value) setAppAutoStart(false)
+                          }}
+                        />
+                      </label>
+                      <label className="span-2 ssh-checkbox">
+                        <SelectionControl
+                          type="checkbox"
+                          checked={appAutoStart}
+                          disabled={!connectionId}
+                          onChange={(event) => setAppAutoStart(event.target.checked)}
+                        />
+                        {t.tunnelStartWithApp}
+                      </label>
+                    </div>
+                    <div className="tunnel-profile-note">
+                      <AppIcon name="info" size={15} />
+                      <span>{t.tunnelStandaloneHint}</span>
+                    </div>
+                  </fieldset>
+                ) : null}
 
                 {tunnelType === 'ssh' ? (
                   <fieldset className="ssh-fieldset tunnel-fieldset">
