@@ -177,6 +177,7 @@ impl SshAuthenticationTarget {
 struct SshInteractionFlow {
     flow_id: String,
     next_sequence: Arc<AtomicU64>,
+    unattended_prompt: Option<Arc<StdMutex<Option<String>>>>,
 }
 
 impl SshInteractionFlow {
@@ -184,6 +185,7 @@ impl SshInteractionFlow {
         Self {
             flow_id: uuid::Uuid::new_v4().to_string(),
             next_sequence: Arc::new(AtomicU64::new(0)),
+            unattended_prompt: None,
         }
     }
 

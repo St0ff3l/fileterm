@@ -135,6 +135,14 @@ pub(super) async fn dispatch(
             Ok(id) => serialize(shared::app_delete_tunnel_profile(app.clone(), id).await),
             Err(e) => Err(e),
         },
+        "app_set_standalone_tunnel_running" => {
+            async {
+                let id = required_arg(args, "id")?;
+                let running = required_arg(args, "running")?;
+                serialize(shared::app_set_standalone_tunnel_running(app.clone(), id, running).await)
+            }
+            .await
+        }
         "app_list_proxy_profiles" => serialize(shared::app_list_proxy_profiles(app.clone()).await),
         "app_get_ssh_route_policy" => serialize(shared::app_get_ssh_route_policy(app.clone())),
         "app_save_ssh_route_policy" => {

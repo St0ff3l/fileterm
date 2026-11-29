@@ -903,6 +903,11 @@ mod tests {
 
     #[cfg(unix)]
     fn start_openssh_fixture() -> OpenSshFixture {
+        start_openssh_fixture_with_config("")
+    }
+
+    #[cfg(unix)]
+    fn start_openssh_fixture_with_config(extra_config: &str) -> OpenSshFixture {
         const SSHD: &str = "/usr/sbin/sshd";
         const SSH_KEYGEN: &str = "/usr/bin/ssh-keygen";
         assert!(
@@ -944,7 +949,7 @@ mod tests {
         std::fs::write(
             &config,
             format!(
-                "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nPidFile {}\nAuthorizedKeysFile {}\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nPubkeyAuthentication yes\nAllowTcpForwarding yes\nUsePAM no\nUseDNS no\nLogLevel ERROR\nSubsystem sftp internal-sftp\n",
+                "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nPidFile {}\nAuthorizedKeysFile {}\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nChallengeResponseAuthentication no\nPubkeyAuthentication yes\nAllowTcpForwarding yes\nUsePAM no\nUseDNS no\nLogLevel ERROR\nSubsystem sftp internal-sftp\n{extra_config}",
                 host_key.display(),
                 root.join("sshd.pid").display(),
                 authorized_keys.display(),
@@ -3356,4 +3361,6 @@ mod tests {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/local/otp-manual-fixture.rs"));
     include!("../transport/tests/route.rs");
     include!("../transport/tests/ssh_config_route.rs");
+    #[cfg(unix)]
+    include!("standalone_tunnel.rs");
 }

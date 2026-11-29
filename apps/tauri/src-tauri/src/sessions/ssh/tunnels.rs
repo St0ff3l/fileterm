@@ -47,7 +47,8 @@ struct TunnelManager {
     app: AppHandle,
     handle: Arc<Handle<ClientHandler>>,
     tunnels: HashMap<String, SshTunnelSnapshot>,
-    local_stops: HashMap<String, oneshot::Sender<()>>,
+    forward_cancellation: CancellationToken,
+    local_stops: HashMap<String, (oneshot::Sender<()>, tokio::task::JoinHandle<()>)>,
     remote_rules: HashMap<String, (String, u32)>,
 }
 
@@ -142,6 +143,7 @@ impl TunnelManager {
             app: app.clone(),
             handle,
             tunnels: HashMap::new(),
+            forward_cancellation: CancellationToken::new(),
             local_stops: HashMap::new(),
             remote_rules: HashMap::new(),
         }
@@ -259,7 +261,8 @@ impl TunnelManager {
         let rule_id = rule.id.clone();
         let tab_id = self.tab_id.clone();
         let app = self.app.clone();
-        tokio::spawn(async move {
+        let cancellation = self.forward_cancellation.clone();
+        let listener_task = tokio::spawn(async move {
             loop {
                 tokio::select! {
                     _ = &mut stop_rx => break,
@@ -269,11 +272,18 @@ impl TunnelManager {
                             let rule = rule.clone();
                             let connection_tab_id = tab_id.clone();
                             let connection_app = app.clone();
+                            let cancellation = cancellation.clone();
                             tokio::spawn(async move {
-                                let result = if rule.kind == "dynamic" {
-                                    forward_socks5_connection(socket, handle).await
-                                } else {
-                                    forward_local_connection(socket, handle, &rule).await
+                                let forward = async {
+                                    if rule.kind == "dynamic" {
+                                        forward_socks5_connection(socket, handle).await
+                                    } else {
+                                        forward_local_connection(socket, handle, &rule).await
+                                    }
+                                };
+                                let result = tokio::select! {
+                                    _ = cancellation.cancelled() => return,
+                                    result = forward => result,
                                 };
                                 if let Err(error) = result {
                                     crate::services::logging::session(&connection_app, "WARN", "tunnel", &connection_tab_id, format!("connection failed id={} error={error}", rule.id));
@@ -288,7 +298,7 @@ impl TunnelManager {
                 }
             }
         });
-        self.local_stops.insert(rule_id, stop_tx);
+        self.local_stops.insert(rule_id, (stop_tx, listener_task));
         Ok(())
     }
 
@@ -336,8 +346,9 @@ impl TunnelManager {
             return Err(format!("Tunnel {rule_id} was not found"));
         }
         self.set_status(rule_id, "stopping", None);
-        if let Some(stop) = self.local_stops.remove(rule_id) {
+        if let Some((stop, listener_task)) = self.local_stops.remove(rule_id) {
             let _ = stop.send(());
+            let _ = listener_task.await;
         }
         if let Some((bind_host, bind_port)) = self.remote_rules.get(rule_id).cloned() {
             // 加 timeout：cancel_tcpip_forward 同样在 inline await 路径上，

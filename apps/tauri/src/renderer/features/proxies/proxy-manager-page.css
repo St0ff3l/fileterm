@@ -23,3 +23,69 @@
   margin: 0;
   max-inline-size: 100%;
 }
+
+.proxy-manager-table .manager-row.has-tunnel-error {
+  height: auto;
+  min-height: var(--connection-manager-row-height);
+  padding-block: 8px 10px;
+  row-gap: 6px;
+}
+
+.proxy-manager-tunnel-error,
+.proxy-manager-table .manager-row .proxy-manager-tunnel-error {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin-inline-start: 21px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--status-danger) 24%, transparent);
+  border-radius: var(--radius-md, 6px);
+  background: color-mix(in srgb, var(--status-danger) 8%, var(--surface-panel));
+  color: var(--status-danger);
+  font-size: var(--ui-font-size-11px, 11px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.proxy-manager-table .manager-row .proxy-manager-tunnel-error > .app-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.proxy-manager-table .manager-row .proxy-manager-tunnel-error > span {
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.proxy-manager-table .has-standalone-tunnel .manager-actions {
+  opacity: 1;
+  gap: 4px;
+}
+
+.proxy-manager-table .proxy-manager-tunnel-stop:hover {
+  color: var(--status-danger);
+  background: var(--status-danger-bg);
+  border-color: var(--status-danger);
+}
+
+.proxy-manager-tunnel-status {
+  font-size: var(--ui-font-size-11px, 11px);
+  font-weight: 500;
+}
+
+.proxy-manager-tunnel-status.is-running {
+  color: var(--status-success);
+}
+
+.proxy-manager-tunnel-status.is-transitioning {
+  color: var(--status-info);
+}
+
+.proxy-manager-tunnel-status.is-error {
+  color: var(--status-danger);
+}

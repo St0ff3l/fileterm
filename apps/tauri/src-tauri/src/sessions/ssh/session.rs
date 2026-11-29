@@ -10,6 +10,7 @@ include!("constants.rs");
 include!("device_mode.rs");
 include!("runtime.rs");
 include!("tunnels.rs");
+include!("standalone_tunnel.rs");
 include!("shell.rs");
 include!("transport.rs");
 include!("authentication.rs");

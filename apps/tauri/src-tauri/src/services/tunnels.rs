@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use crate::AppError;
 
+pub(crate) mod standalone;
+
 const MAX_SCRIPT_URL_LENGTH: usize = 2048;
 const MIN_HTTP_TUNNEL_TIMEOUT_SECONDS: u64 = 1;
 const MAX_HTTP_TUNNEL_TIMEOUT_SECONDS: u64 = 300;
@@ -21,6 +23,8 @@ pub struct StoredTunnelProfile {
     pub tunnel_type: String,
     #[serde(default)]
     pub forwards: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standalone: Option<StandaloneTunnelConfig>,
     #[serde(default)]
     pub script_url: Option<String>,
     #[serde(default)]
@@ -29,6 +33,23 @@ pub struct StoredTunnelProfile {
     pub created_at: u64,
     #[serde(default)]
     pub updated_at: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneTunnelConfig {
+    pub connection_id: String,
+    #[serde(default)]
+    pub auto_start: bool,
+}
+
+fn deserialize_standalone_update<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<StandaloneTunnelConfig>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -40,6 +61,12 @@ pub struct SaveTunnelInput {
     pub tunnel_type: String,
     #[serde(default)]
     pub forwards: Option<Vec<Value>>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_standalone_update",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub standalone: Option<Option<StandaloneTunnelConfig>>,
     #[serde(default)]
     pub script_url: Option<String>,
     #[serde(default)]
@@ -166,6 +193,32 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
 
     let paths = TunnelPaths::for_app(app)?;
     let mut tunnels = read_tunnels(&paths)?;
+    let previous = input
+        .id
+        .as_ref()
+        .and_then(|id| tunnels.iter().find(|tunnel| &tunnel.id == id));
+    let standalone = if input.tunnel_type == "ssh" {
+        input
+            .standalone
+            .clone()
+            .unwrap_or_else(|| previous.and_then(|tunnel| tunnel.standalone.clone()))
+    } else {
+        None
+    };
+    if let Some(config) = &standalone {
+        if forwards.is_empty() {
+            return Err(AppError::Command(
+                "An independent SSH tunnel needs at least one forwarding rule".into(),
+            ));
+        }
+        if previous
+            .and_then(|tunnel| tunnel.standalone.as_ref())
+            .map(|current| &current.connection_id)
+            != Some(&config.connection_id)
+        {
+            standalone::read_connection(app, &config.connection_id)?;
+        }
+    }
     let mut secrets = read_secrets(&paths).unwrap_or_default();
     let now = now_millis();
     let tunnel_id = match input.id.filter(|id| !id.trim().is_empty()) {
@@ -178,6 +231,7 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
             existing.name = name.clone();
             existing.tunnel_type = input.tunnel_type.clone();
             existing.forwards = forwards.clone();
+            existing.standalone = standalone;
             existing.script_url = script_url.clone();
             existing.timeout_seconds = timeout_seconds;
             existing.updated_at = now;
@@ -190,6 +244,7 @@ pub fn save(app: &AppHandle, input: SaveTunnelInput) -> Result<Value, AppError> 
                 name: name.clone(),
                 tunnel_type: input.tunnel_type.clone(),
                 forwards: forwards.clone(),
+                standalone,
                 script_url: script_url.clone(),
                 timeout_seconds,
                 created_at: now,
@@ -279,6 +334,7 @@ fn public_value(
         "name": tunnel.name,
         "type": tunnel.tunnel_type,
         "forwards": tunnel.forwards,
+        "standalone": tunnel.standalone,
         "scriptUrl": tunnel.script_url,
         "timeoutSeconds": tunnel.timeout_seconds,
         "hasToken": secrets.tokens.contains_key(&tunnel.id),

@@ -595,6 +595,13 @@ const zhCN = {
   terminalConnected: '连接主机成功',
   terminalDisconnected: '连接已断开',
   terminalConnectionClosed: '[连接已关闭]',
+  sshCredentialsCanceled: '已取消输入 SSH 登录凭据',
+  sshCredentialsTimedOut: '等待输入 SSH 登录凭据超时',
+  sshStandaloneStartupInteractionRequired: '自启动需要手动交互确认（{kind}），请点击启动以继续',
+  sshStandaloneInteractionHostVerification: '主机密钥验证',
+  sshStandaloneInteractionCredentials: '登录凭据',
+  sshStandaloneInteractionKeyboardInteractive: '二次验证',
+  sshTunnelListenFailed: '端口转发监听失败（{endpoint}）：{reason}',
   sshConnectionFailedPrefix: 'SSH 连接失败：',
   sshAuthenticationFailedAt: 'SSH 身份验证被服务器拒绝（{endpoint}，认证方式：{method}）',
   sshDhGroupOutOfRange:
@@ -1350,7 +1357,18 @@ const zhCN = {
   tunnelProfileType: '隧道类型',
   tunnelProfileName: '隧道名称',
   tunnelProfileNamePlaceholder: '例如：生产环境 SSH 转发',
-  sshTunnelProfileHint: '保存当前连接可复用的 SSH 端口转发规则；连接成功后会按规则自动启动。',
+  sshTunnelProfileHint: '保存可复用的 SSH 端口转发规则。勾选随连接启动的规则会在终端连接成功后启动。',
+  tunnelStandalone: '独立运行',
+  tunnelStandaloneHint:
+    '选择 SSH 连接后，可直接在隧道列表手动启停转发，无需打开终端标签页；勾选“应用启动时自动启动”会在打开 FileTerm 时自动连接。',
+  tunnelStandaloneConnection: 'SSH 连接',
+  tunnelStandaloneNone: '不独立运行',
+  tunnelConnectionMissing: '关联的 SSH 连接已不存在',
+  tunnelStartWithApp: '应用启动时自动启动',
+  tunnelStandaloneRunning: '运行中',
+  tunnelStandaloneStopped: '已停止',
+  tunnelStandaloneFailed: '失败',
+  proxyPortOrStatus: '端口 / 状态',
   httpTunnelProfileHint: 'HTTP 隧道通过 Web 中继脚本传输目标 TCP 流量，不等同于 HTTP CONNECT 代理。',
   httpTunnelScriptUrl: '隧道脚本 URL',
   httpTunnelScriptUrlPlaceholder: 'https://example.com/dbx_tunnel.php',
@@ -3192,6 +3210,13 @@ const enUS: typeof zhCN = {
   terminalConnected: 'Connected to host',
   terminalDisconnected: 'Connection closed',
   terminalConnectionClosed: '[connection closed]',
+  sshCredentialsCanceled: 'SSH credentials request was canceled',
+  sshCredentialsTimedOut: 'SSH credentials request timed out',
+  sshStandaloneStartupInteractionRequired: 'Auto-start requires {kind}; start the tunnel manually to continue',
+  sshStandaloneInteractionHostVerification: 'host verification',
+  sshStandaloneInteractionCredentials: 'credentials',
+  sshStandaloneInteractionKeyboardInteractive: 'interactive authentication',
+  sshTunnelListenFailed: 'Port forwarding failed to listen on {endpoint}: {reason}',
   sshConnectionFailedPrefix: 'SSH connection failed: ',
   sshAuthenticationFailedAt: 'SSH authentication was rejected by the server ({endpoint}, method: {method})',
   sshDhGroupOutOfRange:
@@ -3968,7 +3993,18 @@ const enUS: typeof zhCN = {
   tunnelProfileName: 'Tunnel Name',
   tunnelProfileNamePlaceholder: 'e.g. Production SSH forwarding',
   sshTunnelProfileHint:
-    'Save reusable SSH port-forwarding rules; they start automatically after the connection succeeds.',
+    'Save reusable SSH forwarding rules. Rules set to start on connect run when the terminal connects.',
+  tunnelStandalone: 'Standalone',
+  tunnelStandaloneHint:
+    'Choose an SSH connection to start and stop forwarding from the tunnel list without opening a terminal tab. Enabling auto-start launches it automatically when FileTerm opens.',
+  tunnelStandaloneConnection: 'SSH Connection',
+  tunnelStandaloneNone: 'No standalone connection',
+  tunnelConnectionMissing: 'Associated SSH connection is missing',
+  tunnelStartWithApp: 'Start automatically when FileTerm starts',
+  tunnelStandaloneRunning: 'Running',
+  tunnelStandaloneStopped: 'Stopped',
+  tunnelStandaloneFailed: 'Failed',
+  proxyPortOrStatus: 'Port / Status',
   httpTunnelProfileHint:
     'An HTTP tunnel carries target TCP traffic through a web relay script; it is not an HTTP CONNECT proxy.',
   httpTunnelScriptUrl: 'Tunnel Script URL',
@@ -5425,6 +5461,24 @@ export function localizeConnectionErrorText(value: string) {
     .replace(/FTP login failed:\s*/gi, t.ftpLoginFailedPrefix)
     .replace(/Telnet connect failed:\s*/gi, t.telnetConnectionFailedPrefix)
     .replace(/^SSH Authentication failed(?: \(via jump host\))?$/i, t.sshAuthenticationFailed)
+    .replace(/SSH credentials request canceled/gi, t.sshCredentialsCanceled)
+    .replace(/SSH credentials request timed out/gi, t.sshCredentialsTimedOut)
+    .replace(/The associated SSH connection no longer exists/gi, t.tunnelConnectionMissing)
+    .replace(/SSH startup requires ([^;]+); start the tunnel manually to continue/gi, (_match, kind: string) => {
+      const normalized = kind.trim().toLowerCase()
+      const kindLabel =
+        normalized === 'host-verification'
+          ? t.sshStandaloneInteractionHostVerification
+          : normalized === 'credentials'
+            ? t.sshStandaloneInteractionCredentials
+            : normalized === 'keyboard-interactive'
+              ? t.sshStandaloneInteractionKeyboardInteractive
+              : kind.trim()
+      return formatMessage(t.sshStandaloneStartupInteractionRequired, { kind: kindLabel })
+    })
+    .replace(/Tunnel listen failed on ([^:]+:\d+):\s*(.+)$/i, (_match, endpoint: string, reason: string) =>
+      formatMessage(t.sshTunnelListenFailed, { endpoint, reason })
+    )
     .replace(/^Connection test cooldown active; please wait before retrying$/i, t.connectionTestCooldown)
     .replace(/\bDisconnected\b/gi, t.connectionDisconnected)
 

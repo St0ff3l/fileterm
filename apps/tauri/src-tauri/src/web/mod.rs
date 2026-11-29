@@ -117,6 +117,7 @@ pub async fn initialize_runtime(app: &AppHandle) -> Result<(), AppError> {
             format!("unable to start MCP local bridge in web mode: {error}"),
         );
     }
+    crate::services::tunnels::standalone::start_configured(app);
     Ok(())
 }
 

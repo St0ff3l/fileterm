@@ -184,19 +184,29 @@ struct SshSessionCleanup<H: Handler + 'static> {
     handles: Vec<Arc<Handle<H>>>,
 }
 
+impl<H: Handler + 'static> SshSessionCleanup<H> {
+    async fn disconnect_handles(handles: Vec<Arc<Handle<H>>>) {
+        for handle in handles.into_iter().rev() {
+            let _ = timeout(
+                Duration::from_secs(3),
+                handle.disconnect(Disconnect::ByApplication, "SSH route closed", "en"),
+            )
+            .await;
+        }
+    }
+
+    async fn close(mut self) {
+        Self::disconnect_handles(std::mem::take(&mut self.handles)).await;
+    }
+}
+
 impl<H: Handler + 'static> Drop for SshSessionCleanup<H> {
     fn drop(&mut self) {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let handles = std::mem::take(&mut self.handles);
-            runtime.spawn(async move {
-                for handle in handles.into_iter().rev() {
-                    let _ = timeout(
-                        Duration::from_secs(3),
-                        handle.disconnect(Disconnect::ByApplication, "SSH route closed", "en"),
-                    )
-                    .await;
-                }
-            });
+            if !handles.is_empty() {
+                runtime.spawn(Self::disconnect_handles(handles));
+            }
         }
     }
 }

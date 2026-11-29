@@ -145,6 +145,15 @@ pub async fn app_delete_tunnel_profile(app: AppHandle, id: String) -> Result<(),
 }
 
 #[tauri::command]
+pub async fn app_set_standalone_tunnel_running(
+    app: AppHandle,
+    id: String,
+    running: bool,
+) -> Result<serde_json::Value, AppError> {
+    shared::app_set_standalone_tunnel_running(crate::runtime_app(&app), id, running).await
+}
+
+#[tauri::command]
 pub async fn app_list_proxy_profiles(app: AppHandle) -> Result<Vec<serde_json::Value>, AppError> {
     shared::app_list_proxy_profiles(crate::runtime_app(&app)).await
 }

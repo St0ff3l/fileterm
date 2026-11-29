@@ -247,21 +247,15 @@ pub fn start_sftp_worker(
 
 async fn emit_ssh_interaction(
     app: &AppHandle,
-    interaction_window_label: Option<&str>,
+    interaction: &SshInteractionContext,
     payload: &Value,
 ) -> Result<(), crate::AppError> {
     let request_id = payload
         .get("requestId")
         .and_then(Value::as_str)
         .unwrap_or("-");
-    let flow_id = payload
-        .get("flowId")
-        .and_then(Value::as_str)
-        .unwrap_or("-");
-    let tab_id = payload
-        .get("tabId")
-        .and_then(Value::as_str)
-        .unwrap_or("-");
+    let flow_id = payload.get("flowId").and_then(Value::as_str).unwrap_or("-");
+    let tab_id = payload.get("tabId").and_then(Value::as_str).unwrap_or("-");
     let kind = payload
         .get("kind")
         .and_then(Value::as_str)
@@ -282,11 +276,20 @@ async fn emit_ssh_interaction(
         .get("sequence")
         .and_then(Value::as_u64)
         .unwrap_or_default();
+    if let Some(prompt) = &interaction.flow.unattended_prompt {
+        let error = format!("SSH startup requires {kind}; start the tunnel manually to continue");
+        *prompt.lock().unwrap() = Some(error.clone());
+        return Err(crate::AppError::Command(error));
+    }
     app.state::<crate::services::workspace::WorkspaceState>()
         .connection_operations
         .request_interaction(tab_id, request_id, kind)
         .await;
-    let (result, route) = match interaction_window_label.filter(|label| app.has_window(label)) {
+    let (result, route) = match interaction
+        .interaction_window_label
+        .as_deref()
+        .filter(|label| app.has_window(label))
+    {
         Some(label) => (
             app.emit_to(
                 EventTarget::webview_window(label),
@@ -295,7 +298,10 @@ async fn emit_ssh_interaction(
             ),
             format!("window:{label}"),
         ),
-        None => (app.emit("ssh:interaction", payload), "broadcast".to_string()),
+        None => (
+            app.emit("ssh:interaction", payload),
+            "broadcast".to_string(),
+        ),
     };
     crate::services::logging::session(
         app,
@@ -337,7 +343,6 @@ pub struct ClientHandler {
     /// can race with window startup and leave the handshake waiting forever.
     /// Normal sessions use the main workspace window; if the target is gone,
     /// the emitter below still falls back to the app-wide event for recovery.
-    interaction_window_label: Option<String>,
     interaction: SshInteractionContext,
     disconnect_reason: SharedSshDisconnectReason,
     /// OpenSSH known_hosts files for hops resolved from `~/.ssh/config`. A
@@ -574,16 +579,11 @@ impl Handler for ClientHandler {
             "fingerprint": fp,
             "knownFingerprint": known,
         });
-        let emit_result = emit_ssh_interaction(
-            &self.app,
-            self.interaction_window_label.as_deref(),
-            &payload,
-        ).await;
+        let emit_result = emit_ssh_interaction(&self.app, &self.interaction, &payload).await;
         if emit_result.is_err() {
             self.host_verification_waiting
                 .store(false, Ordering::Release);
-            let (_, pending_after) =
-                remove_pending_ssh_interaction(&self.app, &request_id).await;
+            let (_, pending_after) = remove_pending_ssh_interaction(&self.app, &request_id).await;
             self.interaction.log_interaction(
                 &self.app,
                 "WARN",

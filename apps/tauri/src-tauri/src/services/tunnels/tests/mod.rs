@@ -26,6 +26,7 @@ fn serializes_tunnel_profile_without_token() {
         id: "tunnel-1".to_string(),
         name: "HTTP Relay".to_string(),
         tunnel_type: "http".to_string(),
+        standalone: None,
         forwards: Vec::new(),
         script_url: Some("https://example.com/tunnel.php".to_string()),
         timeout_seconds: Some(30),
@@ -38,5 +39,23 @@ fn serializes_tunnel_profile_without_token() {
     assert_eq!(
         serde_json::from_str::<StoredTunnelProfile>(&json).unwrap(),
         tunnel
+    );
+}
+
+#[test]
+fn standalone_update_preserves_omitted_associations_and_accepts_explicit_clear() {
+    let mut input = serde_json::json!({ "name": "SSH forwarding", "type": "ssh" });
+    assert_eq!(
+        serde_json::from_value::<SaveTunnelInput>(input.clone())
+            .unwrap()
+            .standalone,
+        None
+    );
+    input["standalone"] = Value::Null;
+    assert_eq!(
+        serde_json::from_value::<SaveTunnelInput>(input)
+            .unwrap()
+            .standalone,
+        Some(None)
     );
 }
