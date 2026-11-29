@@ -1,6 +1,13 @@
 name: FileTerm Docker Web
 
 'on':
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/tauri/**'
+      - 'packages/**'
+      - '.github/workflows/docker-web.yml'
   pull_request:
     paths:
       - 'apps/tauri/**'
@@ -35,6 +42,7 @@ jobs:
           python -m pip install playwright==1.65.2
           python -m playwright install --with-deps chromium
       - uses: docker/setup-buildx-action@v3
+      # Main refreshes the per-architecture caches; PRs and release tags restore them read-only.
       - name: Build image for smoke tests
         uses: docker/build-push-action@v7
         with:
@@ -44,7 +52,7 @@ jobs:
           tags: fileterm-web:ci
           load: true
           cache-from: type=gha,scope=fileterm-web-${{ matrix.arch }}
-          cache-to: type=gha,scope=fileterm-web-${{ matrix.arch }},mode=max,ignore-error=true
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,scope=fileterm-web-{0},mode=max,timeout=30m', matrix.arch) || '' }}
       - name: Test image
         run: FILETERM_TEST_NETWORK=host FILETERM_TEST_TLS=1 bash apps/tauri/web/tests/run.sh fileterm-web:ci
 
@@ -92,7 +100,5 @@ jobs:
             ${{ steps.image.outputs.dockerhub_image }}
           push: true
           cache-from: |
-            type=gha,scope=fileterm-web-release
             type=gha,scope=fileterm-web-amd64
             type=gha,scope=fileterm-web-arm64
-          cache-to: type=gha,scope=fileterm-web-release,mode=max,ignore-error=true
