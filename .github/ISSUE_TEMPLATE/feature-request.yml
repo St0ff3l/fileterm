@@ -1,0 +1,43 @@
+name: 功能建议
+description: 提出新功能或现有功能的改进建议。
+title: '[Feature] '
+labels: [enhancement, triage]
+body:
+  - type: dropdown
+    id: operating-system
+    attributes:
+      label: 操作系统
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FileTerm 版本或提交号
+      description: 发布版填写版本号；仓库运行 npm run dev 时填写当前 commit hash。
+      placeholder: 例如 2.3.4-beta.16 或 1a2b3c4
+  - type: dropdown
+    id: run-method
+    attributes:
+      label: 运行方式
+      options:
+        - GitHub Release 安装包
+        - 仓库源码（npm run dev）
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: 需求描述
+      description: 简单说说使用场景、当前不便，以及你希望的改进。
+      placeholder: |
+        使用场景：
+        当前不便：
+        希望的改进：
+    validations:
+      required: true
