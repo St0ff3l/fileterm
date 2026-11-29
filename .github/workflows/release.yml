@@ -40,10 +40,17 @@ jobs:
 
           echo "Validated release tag on branch: $(printf '%s\n' "${release_branches}" | head -n 1)"
 
-  docker-web:
+  docker-web-smoke:
     needs: validate-release-tag
     if: github.event_name == 'push' && github.ref_type == 'tag'
     uses: ./.github/workflows/docker-web.yml
+    permissions:
+      contents: read
+
+  docker-web-publish:
+    needs: [validate-release-tag, docker-web-smoke]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    uses: ./.github/workflows/docker-web-publish.yml
     permissions:
       contents: read
       packages: write
@@ -617,7 +624,7 @@ jobs:
         build-windows,
         build-linux,
         build-arch-packages,
-        docker-web
+        docker-web-publish
       ]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
