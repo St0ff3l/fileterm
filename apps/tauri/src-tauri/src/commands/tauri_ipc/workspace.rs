@@ -163,7 +163,14 @@ pub async fn app_write_terminal(
     ime: Option<bool>,
     session_revision: Option<String>,
 ) -> Result<(), AppError> {
-    shared::app_write_terminal(crate::runtime_app(&app), tab_id, data, ime, session_revision).await
+    shared::app_write_terminal(
+        crate::runtime_app(&app),
+        tab_id,
+        data,
+        ime,
+        session_revision,
+    )
+    .await
 }
 
 #[tauri::command]

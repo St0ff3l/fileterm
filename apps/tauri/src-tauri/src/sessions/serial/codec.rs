@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
-use crate::sessions::terminal::{decode_terminal, encode_terminal};
 pub(super) use crate::sessions::terminal::TextDecoder;
+use crate::sessions::terminal::{decode_terminal, encode_terminal};
 
 pub(super) fn validate_modes(
     newline_mode: &str,
