@@ -30,6 +30,28 @@ mod ssh_route_policy_tests {
     }
 
     #[test]
+    fn old_route_policy_files_keep_rules_and_drop_removed_client_settings_when_saved() {
+        let expected = json!({
+            "servers": {"switch": {"mode": "fixed", "route": {"type": "direct"}}},
+            "tags": {"nas": {"priority": 1, "rule": {"mode": "auto", "routes": [{"type": "direct"}]}}},
+            "default": {"mode": "fixed", "route": {"type": "proxy", "proxyId": "edge"}},
+        });
+        for clients in [
+            json!({}),
+            json!({"v2ray": {"executable": "v2ray.exe", "config": "config.json"}}),
+        ] {
+            let mut legacy = expected.clone();
+            legacy["clients"] = clients;
+            let policy = parse_ssh_route_policy(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+            assert!(policy == parse_ssh_route_policy(&serde_json::to_vec(&expected).unwrap()).unwrap());
+            assert_eq!(serde_json::to_value(&policy).unwrap(), expected);
+        }
+        assert!(parse_ssh_route_policy(br#"{"clients": {}, "defualt": null}"#).is_err());
+        assert!(parse_ssh_route_policy(br#"{"clients": {}, "default": {"mode": "typo"}}"#).is_err());
+        assert!(parse_ssh_route_policy(br#"{"clients": {}, "servers": {}, "servers": {}}"#).is_err());
+    }
+
+    #[test]
     fn ssh_route_policy_resolves_server_tags_and_default() {
         let direct = json!({"mode": "fixed", "route": {"type": "direct"}});
         let proxy = json!({"mode": "fixed", "route": {"type": "proxy", "proxyId": "edge"}});

@@ -179,7 +179,7 @@ export function ConnectionModal({
       ? { message: errorMessage, tone: 'error' as const }
       : connectionTestSucceeded
         ? {
-            message: t.connectionTestSuccess,
+            message: form.type === 'ssh' ? t.sshAuthenticationTestSuccess : t.connectionTestSuccess,
             tone: 'success' as const
           }
         : null
@@ -470,7 +470,7 @@ export function ConnectionModal({
                   />
                 ) : null}
                 {section === 'terminal' && supportsTerminal ? (
-                  <ConnectionTerminalSection form={form} isNetworkDevice={isNetworkDevice} setForm={setForm} />
+                  <ConnectionTerminalSection form={form} setForm={setForm} />
                 ) : null}
                 {section === 'advanced' && form.type === 'ssh' ? (
                   <ConnectionSshAdvancedSection

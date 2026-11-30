@@ -5,6 +5,7 @@
 async fn run_worker_event_loop(
     context: SshSessionContext,
     mut shell_reader: russh::ChannelReadHalf,
+    mut early_messages: std::collections::VecDeque<ChannelMsg>,
     cmd_rx: &mut mpsc::Receiver<WorkerCmd>,
     terminal_input_rx: &mut mpsc::UnboundedReceiver<TerminalInput<String>>,
     mut auxiliary_rx: oneshot::Receiver<SshAuxiliaryReady>,
@@ -19,6 +20,7 @@ async fn run_worker_event_loop(
     let operation_timeout = context.operation_timeout;
     let checksum_timeout_cap_disabled = profile_disables_checksum_timeout_cap(profile);
     let network_device_mode = context.network_device_mode;
+    let input_options = SshInteractiveInputOptions::from_profile(profile);
     let exec_channel_enabled = context.exec_channel_enabled;
     let mut sftp_unavailable_reason = context.sftp_unavailable_reason.clone();
     let cancellation = context.cancellation.clone();
@@ -49,8 +51,8 @@ async fn run_worker_event_loop(
     // briefly browse through the stale sudo method.
     let mut prompt_refresh = ShellPromptRefresh::default();
     let mut batch_buffer: Vec<u8> = Vec::new();
-    let mut stdout_decoder = SshUtf8Decoder::default();
-    let mut stderr_decoder = SshUtf8Decoder::default();
+    let mut stdout_decoder = SshInteractiveDecoder::new(input_options.encoding);
+    let mut stderr_decoder = SshInteractiveDecoder::new(input_options.encoding);
     let mut last_emit = Instant::now();
     // User input must not enter the PTY while the first prompt is being
     // identified or while the internal setup command is executing. Otherwise
@@ -167,7 +169,7 @@ async fn run_worker_event_loop(
                     metrics_shutdown.cancel();
                     return Ok(SshWorkerExit::input_closed());
                 };
-                let data = coalesce_terminal_input(data, terminal_input_rx);
+                let data = coalesce_terminal_input(data, terminal_input_rx, input_options);
                 terminal_input_started |= !data.is_empty();
                 if should_buffer_terminal_input_during_shell_setup(
                     shell_setup_waiting_for_prompt,
@@ -296,6 +298,8 @@ async fn run_worker_event_loop(
                 match handle_worker_command_event(
                     cmd,
                     network_device_mode,
+                    input_options.encoding,
+                    &terminal_write_tx,
                     &handle,
                     &shell_writer,
                     sftp_arc.as_ref(),
@@ -386,7 +390,12 @@ async fn run_worker_event_loop(
                 )?;
             }
             // 2. Drain shell channel output.
-            msg = shell_reader.wait() => {
+            msg = async {
+                match early_messages.pop_front() {
+                    Some(message) => Some(message),
+                    None => shell_reader.wait().await,
+                }
+            } => {
                 match msg {
                     Some(ChannelMsg::Data { data }) => {
                         include!("shell_data.rs");

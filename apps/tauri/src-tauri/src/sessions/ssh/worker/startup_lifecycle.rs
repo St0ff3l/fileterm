@@ -16,6 +16,34 @@ async fn wait_for_shell_startup_step<T, E: std::fmt::Display>(
     }
 }
 
+async fn expect_shell_startup_reply(
+    channel: &mut russh::Channel<russh::client::Msg>,
+    early_messages: &mut std::collections::VecDeque<ChannelMsg>,
+) -> Result<(), &'static str> {
+    loop {
+        match channel.wait().await {
+            Some(ChannelMsg::Success) => return Ok(()),
+            Some(ChannelMsg::Failure) => return Err("remote rejected the request"),
+            Some(ChannelMsg::Eof | ChannelMsg::Close) | None => {
+                return Err("remote closed the channel")
+            }
+            Some(
+                message @ (ChannelMsg::Data { .. }
+                | ChannelMsg::ExtendedData { .. }
+                | ChannelMsg::ExitStatus { .. }
+                | ChannelMsg::ExitSignal { .. }),
+            ) => {
+                // Preserve output sent before the acknowledgement without accepting an unbounded startup stream.
+                if early_messages.len() >= 64 {
+                    return Err("too much output before acknowledgement");
+                }
+                early_messages.push_back(message);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The terminal owns the session lifetime. Slow auxiliary initialization must
 /// neither delay IO nor outlive a closed/cancelled terminal worker.
 async fn run_with_auxiliary_startup<T>(

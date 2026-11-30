@@ -160,13 +160,14 @@ async fn run_worker_loop(
     // when the user closes the tab during startup.
     // Slow hosts need the configured connection budget after authentication too.
     let shell_startup_timeout = ssh_connect_timeout(profile);
-    let shell_channel = wait_for_shell_startup_step(
+    let mut shell_channel = wait_for_shell_startup_step(
         "channel_open_session",
         shell_startup_timeout,
         &cancellation,
         handle.channel_open_session(),
     )
     .await?;
+    let mut early_messages = std::collections::VecDeque::new();
     if agent_forwarding {
         // Like `ssh -A`: the remote side opens auth-agent channels back to us,
         // which the client handler bridges to the local agent.
@@ -197,6 +198,13 @@ async fn run_worker_loop(
         ),
     )
     .await?;
+    wait_for_shell_startup_step(
+        "PTY acknowledgement",
+        shell_startup_timeout,
+        &cancellation,
+        expect_shell_startup_reply(&mut shell_channel, &mut early_messages),
+    )
+    .await?;
     crate::services::logging::session(
         app,
         "INFO",
@@ -209,6 +217,13 @@ async fn run_worker_loop(
         shell_startup_timeout,
         &cancellation,
         shell_channel.request_shell(true),
+    )
+    .await?;
+    wait_for_shell_startup_step(
+        "Shell acknowledgement",
+        shell_startup_timeout,
+        &cancellation,
+        expect_shell_startup_reply(&mut shell_channel, &mut early_messages),
     )
     .await?;
     crate::services::logging::session(
@@ -233,14 +248,31 @@ async fn run_worker_loop(
     let terminal_writer_cancellation = cancellation.clone();
     let terminal_writer_app = app.clone();
     let terminal_writer_tab_id = tab_id.to_string();
+    let input_options = SshInteractiveInputOptions::from_profile(profile);
     let _terminal_writer_task = tokio::spawn(async move {
         loop {
             tokio::select! {
                 _ = terminal_writer_cancellation.cancelled() => break,
                 data = terminal_write_rx.recv() => {
                     let Some(data) = data else { break };
-                    let data = coalesce_terminal_writes(data, &mut terminal_write_rx);
-                    if let Err(error) = write_shell_data(&terminal_writer, data).await {
+                    let mut data = if input_options.character_input || input_options.encoding != "utf-8" {
+                        data
+                    } else {
+                        coalesce_terminal_writes(data, &mut terminal_write_rx)
+                    };
+                    let receipts = std::mem::take(&mut data.write_receipts);
+                    let result = write_ssh_interactive_input(&terminal_writer, data, input_options.encoding, &terminal_writer_cancellation).await;
+                    for receipt in receipts {
+                        let _ = receipt.send(result.clone());
+                    }
+                    if let Err(error) = result {
+                        if error.ends_with("cannot encode one or more characters") {
+                            crate::sessions::terminal::emit_terminal_data(
+                                &terminal_writer_app,
+                                &terminal_writer_tab_id,
+                                &format!("\r\n[SSH] {error}; input was not sent\r\n"),
+                            ).await;
+                        }
                         crate::services::logging::session(
                             &terminal_writer_app,
                             "WARN",
@@ -323,6 +355,7 @@ async fn run_worker_loop(
         run_worker_event_loop(
             context,
             shell_reader,
+            early_messages,
             cmd_rx,
             terminal_input_rx,
             auxiliary_rx,

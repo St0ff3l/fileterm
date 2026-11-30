@@ -14,6 +14,8 @@
 
 在 FileTerm 的数据目录中，将 `ssh-route-policy.json` 放在 `profiles.json` 旁边。Windows 便携版使用可执行文件旁的 `config` 目录。每次建连重新读取文件，缺少文件时沿用现有配置。下面的服务器 ID、标签、代理 ID 和适配器 ID 需替换为本机值。连接 ID 和标签可在 `profiles.json` 中查看，已登记代理的 ID 在同目录的 `proxies.json` 中。Windows 适配器 ID 可通过 `Get-NetAdapter | Select-Object Name, InterfaceGuid, Status` 查看。
 
+从早期版本升级时，线路策略仍可读取带 `clients` 字段的文件。该字段只记录已移除的第三方客户端管理设置。下次保存线路策略时，FileTerm 写入当前格式并保留服务器、标签和默认规则。
+
 ```json
 {
   "servers": {

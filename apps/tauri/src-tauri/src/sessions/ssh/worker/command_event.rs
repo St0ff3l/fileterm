@@ -8,6 +8,8 @@
 async fn handle_worker_command_event(
     cmd: Option<WorkerCmd>,
     network_device_mode: bool,
+    terminal_encoding: &str,
+    terminal_write_tx: &mpsc::UnboundedSender<TerminalInput<Vec<u8>>>,
     handle: &Arc<Handle<ClientHandler>>,
     shell_writer: &Arc<SshShellWriteHalf>,
     sftp: Option<&SharedSftpSession>,
@@ -77,6 +79,15 @@ async fn handle_worker_command_event(
         }
     }
 
+    let cmd = match cmd {
+        WorkerCmd::WriteTerminal(data) if terminal_encoding != "utf-8" => {
+            terminal_write_tx
+                .send(data.into_bytes())
+                .map_err(|_| "Terminal writer stopped".to_string())?;
+            return Ok(false);
+        }
+        cmd => cmd,
+    };
     let result = if let Some(sftp) = sftp {
         handle_worker_cmd(
             cmd,

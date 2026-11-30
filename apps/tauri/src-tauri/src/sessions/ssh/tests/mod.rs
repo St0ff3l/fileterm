@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use super::{
+        expect_shell_startup_reply, write_ssh_interactive_input, SshInteractiveDecoder, SshInteractiveInputOptions, TerminalInputMode,
         authentication_result_from_auth_result, build_http_connect_request, build_legacy_preferred,
         capture_root_access_password_input, coalesce_terminal_input, coalesce_terminal_writes,
         configured_authentication_method, contains_interrupt_byte, decode_bytes,
@@ -1086,6 +1087,7 @@ mod tests {
         input: Arc<Mutex<Vec<Vec<u8>>>>,
         exec_requests: Arc<AtomicUsize>,
         subsystem_requests: Arc<AtomicUsize>,
+        reject_startup: Arc<AtomicUsize>,
     }
 
     impl NetworkDeviceProtocolState {
@@ -1096,6 +1098,7 @@ mod tests {
                 input: Arc::new(Mutex::new(Vec::new())),
                 exec_requests: Arc::new(AtomicUsize::new(0)),
                 subsystem_requests: Arc::new(AtomicUsize::new(0)),
+                reject_startup: Arc::new(AtomicUsize::new(0)),
             }
         }
     }
@@ -1146,7 +1149,11 @@ mod tests {
             session: &mut server::Session,
         ) -> Result<(), Self::Error> {
             *self.state.pty.lock().unwrap() = Some((term.to_string(), col_width, row_height));
-            session.channel_success(channel)?;
+            if self.state.reject_startup.load(Ordering::Relaxed) == 1 {
+                session.channel_failure(channel)?;
+            } else {
+                session.channel_success(channel)?;
+            }
             Ok(())
         }
 
@@ -1155,8 +1162,12 @@ mod tests {
             channel: russh::ChannelId,
             session: &mut server::Session,
         ) -> Result<(), Self::Error> {
-            session.channel_success(channel)?;
             session.data(channel, b"router# ".to_vec())?;
+            if self.state.reject_startup.load(Ordering::Relaxed) == 2 {
+                session.channel_failure(channel)?;
+            } else {
+                session.channel_success(channel)?;
+            }
             Ok(())
         }
 
@@ -1341,12 +1352,15 @@ mod tests {
         assert!(!effective_sftp_enabled(&effective_profile));
 
         let mut shell = handle.channel_open_session().await.unwrap();
+        let mut early_messages = std::collections::VecDeque::new();
         shell
             .request_pty(true, "vt100", 80, 24, 0, 0, &[])
             .await
             .unwrap();
+        timeout(Duration::from_secs(2), expect_shell_startup_reply(&mut shell, &mut early_messages)).await.unwrap().unwrap();
         shell.request_shell(true).await.unwrap();
-        wait_for_channel_text(&mut shell, "router# ").await;
+        timeout(Duration::from_secs(2), expect_shell_startup_reply(&mut shell, &mut early_messages)).await.unwrap().unwrap();
+        assert!(matches!(early_messages.pop_front(), Some(ChannelMsg::Data { data }) if data.as_ref() == b"router# "));
         assert_eq!(
             state.pty.lock().unwrap().clone(),
             Some(("vt100".to_string(), 80, 24))
@@ -1390,9 +1404,37 @@ mod tests {
         shell.data_bytes(&b"\r"[..]).await.unwrap();
         wait_for_channel_text(&mut shell, "router# ").await;
 
+        state.reject_startup.store(1, Ordering::Relaxed);
+        let mut rejected = handle.channel_open_session().await.unwrap();
+        rejected.request_pty(true, "vt100", 80, 24, 0, 0, &[]).await.unwrap();
+        assert_eq!(timeout(Duration::from_secs(2), expect_shell_startup_reply(&mut rejected, &mut early_messages)).await.unwrap(), Err("remote rejected the request"));
+        drop(rejected);
+        state.reject_startup.store(2, Ordering::Relaxed);
+        let mut rejected = handle.channel_open_session().await.unwrap();
+        rejected.request_shell(true).await.unwrap();
+        assert_eq!(timeout(Duration::from_secs(2), expect_shell_startup_reply(&mut rejected, &mut early_messages)).await.unwrap(), Err("remote rejected the request"));
+        drop(rejected);
+
+        let (shell_reader, shell_writer) = shell.split();
+        let options = SshInteractiveInputOptions::from_profile(&serde_json::json!({"encoding": "GBK", "sshInputCompatibility": true}));
+        let mut legacy_input = budgeted_input("中文");
+        options.prepare(&mut legacy_input);
+        assert!(legacy_input.mode == TerminalInputMode::Character);
+        write_ssh_interactive_input(&shell_writer, legacy_input.into_bytes(), options.encoding, &CancellationToken::new()).await.unwrap();
+        for _ in 0..50 {
+            if state.input.lock().unwrap().len() == 4 { break; }
+            sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(&state.input.lock().unwrap()[2..], &[vec![0xd6, 0xd0], vec![0xce, 0xc4]]);
+        let mut decoder = SshInteractiveDecoder::new(options.encoding);
+        assert_eq!(decoder.decode(&[0xd6]), "");
+        assert_eq!(decoder.decode(&[0xd0, 0xce]), "中");
+        assert_eq!(decoder.decode(b"\xc4\x1b[0m"), "文\x1b[0m");
+
         drop(subsystem_channel);
         drop(exec_channel);
-        drop(shell);
+        drop(shell_reader);
+        drop(shell_writer);
         drop(handle);
         timeout(Duration::from_secs(2), server_task)
             .await
@@ -2208,14 +2250,14 @@ mod tests {
         }
 
         let first = receiver.try_recv().unwrap();
-        let mut merged = coalesce_terminal_input(first, &mut receiver);
+        let mut merged = coalesce_terminal_input(first, &mut receiver, SshInteractiveInputOptions::from_profile(&serde_json::Value::Null));
         assert!(merged.starts_with("clear\r"));
         assert!(
             !receiver.is_empty(),
             "a burst must leave work for the next event-loop turn"
         );
         while let Ok(first) = receiver.try_recv() {
-            merged.append(coalesce_terminal_input(first, &mut receiver));
+            merged.append(coalesce_terminal_input(first, &mut receiver, SshInteractiveInputOptions::from_profile(&serde_json::Value::Null)));
         }
         assert_eq!(merged.data, format!("clear\r{}", "\r".repeat(2_000)));
         assert!(receiver.is_empty());
@@ -2227,7 +2269,7 @@ mod tests {
         let block = "中".repeat(12_000);
         sender.send(budgeted_input(block.clone())).unwrap();
         sender.send(budgeted_input("\u{3}tail")).unwrap();
-        let merged = coalesce_terminal_input(budgeted_input(block.clone()), &mut receiver);
+        let merged = coalesce_terminal_input(budgeted_input(block.clone()), &mut receiver, SshInteractiveInputOptions::from_profile(&serde_json::Value::Null));
         assert!(
             merged.data == block.repeat(2),
             "merged bytes must preserve UTF-8 input order"
@@ -2237,10 +2279,54 @@ mod tests {
         sender.send(budgeted_input("next")).unwrap();
         let paste = "中文".repeat(20_000);
         assert!(
-            coalesce_terminal_input(budgeted_input(paste.clone()), &mut receiver).data == paste,
+            coalesce_terminal_input(budgeted_input(paste.clone()), &mut receiver, SshInteractiveInputOptions::from_profile(&serde_json::Value::Null)).data == paste,
             "a single large paste must remain intact"
         );
         assert_eq!(receiver.try_recv().unwrap().data, "next");
+    }
+
+    #[test]
+    fn ssh_backspace_mapping_preserves_pastes_and_escape_sequences() {
+        for (ctrl_h, backspace) in [(false, '\x7f'), (true, '\x08')] {
+            let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+            for input in ["\x7f", "\x1b\x7f", "\x1b[3~", "\x1b[200~a\x7fb\x1b[201~", "\x08", "\x03"] {
+                sender.send(budgeted_input(input)).unwrap();
+            }
+
+            let options = SshInteractiveInputOptions::from_profile(&serde_json::json!({ "backspaceKey": if ctrl_h { "Ctrl-H" } else { "DEL" } }));
+            let wire = coalesce_terminal_input(budgeted_input("\x7f"), &mut receiver, options).into_bytes();
+            assert_eq!(
+                wire.as_slice(),
+                format!("{backspace}{backspace}\x1b\x7f\x1b[3~\x1b[200~a\x7fb\x1b[201~\x08\x03").as_bytes()
+            );
+        }
+    }
+
+    #[test]
+    fn ssh_delete_and_character_input_preserve_interactive_payload_boundaries() {
+        let options = SshInteractiveInputOptions::from_profile(&serde_json::json!({
+            "deleteKey": "ASCII",
+            "backspaceKey": "Ctrl-H",
+            "sshInputCompatibility": true
+        }));
+        let long_text = "中".repeat(33);
+        for (input, initial_mode, expected, expected_mode) in [
+            ("\x1b[3~", TerminalInputMode::Normal, "\x7f", TerminalInputMode::Normal),
+            ("\x1b[3;2~", TerminalInputMode::Normal, "\x1b[3;2~", TerminalInputMode::Normal),
+            ("\x1b[200~中文\x1b[201~", TerminalInputMode::Normal, "\x1b[200~中文\x1b[201~", TerminalInputMode::Normal),
+            ("中文", TerminalInputMode::Normal, "中文", TerminalInputMode::Character),
+            (&long_text, TerminalInputMode::Normal, &long_text, TerminalInputMode::Normal),
+            (&long_text, TerminalInputMode::Ime, &long_text, TerminalInputMode::Character),
+        ] {
+            let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+            sender.send(budgeted_input("later")).unwrap();
+            let mut data = budgeted_input(input);
+            data.mode = initial_mode;
+            let data = coalesce_terminal_input(data, &mut receiver, options);
+            assert_eq!(data.as_str(), expected);
+            assert!(data.mode == expected_mode);
+            assert_eq!(receiver.try_recv().unwrap().as_str(), "later");
+        }
     }
 
     #[test]

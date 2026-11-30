@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { formatMessage, t } from '../i18n'
 import '@xterm/xterm/css/xterm.css'
 import '../xterm-adapters/xterm-compat.css'
 import { VerticalScrollbar } from '../features/common/vertical-scrollbar'
@@ -7,6 +8,9 @@ import { TerminalCompletionPopup } from '../features/terminal/autocomplete/termi
 import { TerminalContextMenu } from './terminal-context-menu'
 import { TerminalFindBar } from './terminal-find-bar'
 import { useTerminalView, type TerminalViewProps } from './use-terminal-view'
+import { ConfirmActionDialog } from './common/confirm-action-dialog/confirm-action-dialog'
+import { Button } from './common/button/button'
+import { splitTerminalPaste } from '../features/terminal/use-network-device-paste'
 
 export const TerminalView = memo(function TerminalView(props: TerminalViewProps) {
   const {
@@ -20,6 +24,8 @@ export const TerminalView = memo(function TerminalView(props: TerminalViewProps)
     canClosePane = false
   } = props
   const {
+    pendingPaste,
+    resolvePaste,
     completionPopup,
     acceptCompletion,
     selectCompletion,
@@ -66,6 +72,27 @@ export const TerminalView = memo(function TerminalView(props: TerminalViewProps)
       <VerticalScrollbar scrollController={terminalScrollController} />
       {completionPopup ? (
         <TerminalCompletionPopup popup={completionPopup} onAccept={acceptCompletion} onSelect={selectCompletion} />
+      ) : null}
+      {pendingPaste !== null ? (
+        <ConfirmActionDialog
+          title={t.terminalMultilinePasteTitle}
+          description={formatMessage(t.terminalMultilinePasteDescription, {
+            count: splitTerminalPaste(pendingPaste).length
+          })}
+          confirmLabel={t.terminalPasteNow}
+          confirmVariant="primary"
+          onConfirm={() => resolvePaste('send')}
+          onClose={() => resolvePaste('cancel')}
+          extraActions={
+            <Button
+              className="confirm-action-dialog__button confirm-action-dialog__button--secondary"
+              onClick={() => resolvePaste('lines')}
+              type="button"
+            >
+              {t.terminalPasteLineByLine}
+            </Button>
+          }
+        />
       ) : null}
       {findOpen ? (
         <TerminalFindBar

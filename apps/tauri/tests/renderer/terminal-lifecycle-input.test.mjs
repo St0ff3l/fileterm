@@ -18,6 +18,7 @@ function fixture() {
   const work = load('lib/renderer-work-log')
   const calls = []
   const written = []
+  const inputModes = []
   let receive
   const ref = (current) => ({ current })
   const runtime = {
@@ -43,7 +44,10 @@ function fixture() {
       if (runtime.failUiUpdate) throw new Error('React update failure')
       calls.push('menu')
     },
-    writeTerminalInput: (data) => written.push(data),
+    writeTerminalInput: (data, _onFailure, ime) => {
+      written.push(data)
+      inputModes.push(ime)
+    },
     requestReconnect: () => calls.push('reconnect')
   }
   const compatibility = {
@@ -52,6 +56,7 @@ function fixture() {
       calls.push('filter-input')
       return data
     },
+    isCommittedImeData: () => false,
     dispose() {}
   }
   const handlers = load('components/terminal-lifecycle-input', {
@@ -63,8 +68,19 @@ function fixture() {
       logTerminalClipboard() {}
     }
   }).registerTerminalInputHandlers(runtime)
-  return { runtime, compatibility, calls, written, handlers, work, emit: (data) => receive(data) }
+  return { runtime, compatibility, calls, written, inputModes, handlers, work, emit: (data) => receive(data) }
 }
+
+test('only committed IME data is tagged for SSH input compatibility', () => {
+  const f = fixture()
+  f.compatibility.isCommittedImeData = (data) => data === '中文'
+  f.emit('a')
+  f.emit('中文')
+  f.emit('\x1b[A')
+  assert.deepEqual(f.written, ['a', '中文', '\x1b[A'])
+  assert.deepEqual(f.inputModes, [undefined, true, undefined])
+  f.handlers.dispose()
+})
 
 test('parser query replies bypass React setters and IME filters, including in background terminals', () => {
   const f = fixture()

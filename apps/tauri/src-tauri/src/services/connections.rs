@@ -625,6 +625,8 @@ pub fn build_compatible_profile_payload(profile: &Value) -> Value {
         "private_key_path": profile.get("privateKeyPath"), "passphrase": profile.get("passphrase"),
         "deviceMode": profile.get("deviceMode"), "terminalType": profile.get("terminalType"),
         "networkDeviceVendor": profile.get("networkDeviceVendor"),
+        "backspaceKey": profile.get("backspaceKey"),
+        "deleteKey": profile.get("deleteKey"), "sshInputCompatibility": profile.get("sshInputCompatibility"),
         "exec_channel_enable": profile.get("enableExecChannel"),
         "port_forwarding_list": profile.get("forwards"),
     })

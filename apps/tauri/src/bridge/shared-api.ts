@@ -499,7 +499,8 @@ export function createSharedDesktopApi(
       invoke<WorkspaceSnapshot>('app_set_pane_weights', { rootTabId, panePath, weights }),
     openLocalTerminal: (options?: LocalTerminalLaunchOptions) =>
       invoke<WorkspaceSnapshot>('app_open_local_terminal', { options: options ?? null }),
-    writeTerminal: (tabId: string, data: string) => invoke<void>('app_write_terminal', { tabId, data }),
+    writeTerminal: (tabId: string, data: string, ime?: boolean, sessionRevision?: string) =>
+      invoke<void>('app_write_terminal', { tabId, data, ime, sessionRevision }),
     resizeTerminal: (tabId: string, cols: number, rows: number, width: number, height: number) =>
       invoke<void>('app_resize_terminal', { tabId, cols, rows, width, height }),
     openRemotePath: (tabId: string, targetPath: string) =>
