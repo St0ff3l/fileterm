@@ -23,10 +23,10 @@ docker run -d \
   --volume fileterm-data:/data \
   --cap-drop ALL \
   --security-opt no-new-privileges:true \
-  st0ff3l/fileterm:v2.3.4-beta.17
+  st0ff3l/fileterm:v2.3.4-beta.18
 ```
 
-The same image is also available as `ghcr.io/st0ff3l/fileterm:v2.3.4-beta.17`. New release tags are published as one multi-platform image for `linux/amd64` and `linux/arm64`; Docker selects the host architecture automatically. This example pins an exact version; replace the tag with `latest` or `beta` to follow a rolling channel.
+The same image is also available as `ghcr.io/st0ff3l/fileterm:v2.3.4-beta.18`. New release tags are published as one multi-platform image for `linux/amd64` and `linux/arm64`; Docker selects the host architecture automatically. This example pins an exact version; replace the tag with `latest` or `beta` to follow a rolling channel.
 
 Open `http://<NAS-LAN-IP>:34538` (for example, `http://192.168.1.10:34538`). `0.0.0.0` listens on all NAS interfaces. In Synology Container Manager, choose **Host** for Network and set `FILETERM_WEB_LISTEN` to `0.0.0.0`. If DSM Firewall is enabled, allow TCP port `34538` from your LAN.
 
@@ -41,12 +41,12 @@ To set deployment credentials instead of using the first-login flow, add `--env-
 Run from the repository root. Use a matching GitHub release tag for the image:
 
 ```bash
-export FILETERM_WEB_IMAGE=st0ff3l/fileterm:v2.3.4-beta.17
+export FILETERM_WEB_IMAGE=st0ff3l/fileterm:v2.3.4-beta.18
 docker compose -f apps/tauri/web/compose.yaml pull
 docker compose -f apps/tauri/web/compose.yaml up -d --no-build
 ```
 
-For GHCR, use `ghcr.io/st0ff3l/fileterm:v2.3.4-beta.17`. To build from the checkout instead, leave `FILETERM_WEB_IMAGE` unset and run `docker compose -f apps/tauri/web/compose.yaml up -d --build`.
+For GHCR, use `ghcr.io/st0ff3l/fileterm:v2.3.4-beta.18`. To build from the checkout instead, leave `FILETERM_WEB_IMAGE` unset and run `docker compose -f apps/tauri/web/compose.yaml up -d --build`.
 
 Open `http://<host>:34538` from a device that can reach the Docker host. When you run this Compose file on the same machine, `http://localhost:34538` also works. The service uses host networking and listens on all host interfaces. For a new data volume with no deployment credentials, sign in with `admin` / `admin`. FileTerm opens **Settings → Web Login** and requires a new password before opening the workspace. You can change both the username and password there. FileTerm stores a password hash in `/data/.web-account.json`. Set `FILETERM_WEB_PORT` to use another port.
 
@@ -60,7 +60,7 @@ FILETERM_WEB_PASSWORD='change-me-now' \
 Or pass a pre-hashed bcrypt password (generated using the `caddy` binary already bundled inside the FileTerm image, so you do not need to pull or install Caddy separately):
 
 ```bash
-HASH="$(docker run --rm --entrypoint caddy st0ff3l/fileterm:v2.3.4-beta.17 hash-password --plaintext 'change-me-now')"
+HASH="$(docker run --rm --entrypoint caddy st0ff3l/fileterm:v2.3.4-beta.18 hash-password --plaintext 'change-me-now')"
 FILETERM_WEB_PASSWORD_HASH="$HASH" \
   docker compose -f apps/tauri/web/compose.yaml up -d --no-build
 ```
@@ -144,7 +144,7 @@ Use a rolling channel tag or a pinned release tag:
 
 - `beta`: tracks each pre-release and is also updated on stable releases so beta users can upgrade smoothly.
 - `latest`: tracks stable releases only. An untagged `docker pull st0ff3l/fileterm` is equivalent to pulling `:latest`.
-- `v<version>` (for example, `st0ff3l/fileterm:v2.3.4-beta.17` or `v2.3.4`): pinned to an exact release for reproducible deployments or rollbacks.
+- `v<version>` (for example, `st0ff3l/fileterm:v2.3.4-beta.18` or `v2.3.4`): pinned to an exact release for reproducible deployments or rollbacks.
 
 Each published tag is a single multi-platform image containing both `linux/amd64` and `linux/arm64`; Docker selects the matching platform automatically.
 
