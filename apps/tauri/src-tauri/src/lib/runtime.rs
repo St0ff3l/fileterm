@@ -164,6 +164,14 @@ pub fn run() {
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     schedule_main_window_geometry_save(&app_handle);
                     if let Some(window) = app_handle.get_webview_window("main") {
+                        let geometry = app_handle.state::<MainWindowGeometryPersistence>();
+                        if !window.is_maximized().unwrap_or(true)
+                            && !window.is_fullscreen().unwrap_or(true)
+                            && geometry.tools_close_pending.swap(false, std::sync::atomic::Ordering::Relaxed)
+                            && resize_host_tools(&app_handle, &window, 0).is_err()
+                        {
+                            geometry.tools_close_pending.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
                         let _ = app_handle.emit(
                             "app:window-maximized-change",
                             window.is_maximized().unwrap_or(false),
@@ -620,6 +628,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_workspace_mutation,
             crate::commands::tauri_ipc::app_open_window,
             crate::commands::tauri_ipc::app_window_action,
+            crate::commands::tauri_ipc::app_resize_host_tools,
             crate::commands::tauri_ipc::app_is_window_maximized,
             crate::commands::tauri_ipc::app_cancel_file_editor_close,
             crate::commands::tauri_ipc::app_show_window_menu,

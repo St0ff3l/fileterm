@@ -209,3 +209,93 @@ fn resolution_scale_and_desktop_work_area_matrix() {
     }
     assert_eq!(checked, 7020);
 }
+
+#[test]
+fn host_tools_expand_keeps_origin_when_right_room_is_sufficient() {
+    let plan = compute_host_tools_expand_plan(
+        PhysicalPosition::new(100, 50),
+        PhysicalSize::new(1280, 820),
+        PhysicalPosition::new(0, 0),
+        PhysicalSize::new(1920, 1080),
+        368,
+    );
+    assert_eq!(
+        plan,
+        Some(HostToolsExpandPlan {
+            shift_x: 0,
+            grow_width: 368,
+        })
+    );
+}
+
+#[test]
+fn host_tools_expand_shifts_left_when_centered_window_overflows_right() {
+    let plan = compute_host_tools_expand_plan(
+        PhysicalPosition::new(320, 50),
+        PhysicalSize::new(1280, 820),
+        PhysicalPosition::new(0, 0),
+        PhysicalSize::new(1920, 1080),
+        368,
+    );
+    assert_eq!(
+        plan,
+        Some(HostToolsExpandPlan {
+            shift_x: 48,
+            grow_width: 368,
+        })
+    );
+
+    let restored = compute_host_tools_restore_x(
+        272,
+        1648,
+        PhysicalPosition::new(0, 0),
+        PhysicalSize::new(1920, 1080),
+        368,
+        48,
+        272,
+    );
+    assert_eq!(restored, Some(320));
+}
+
+#[test]
+fn host_tools_expand_clamps_to_work_area_when_screen_is_narrower_than_full_expand() {
+    let plan = compute_host_tools_expand_plan(
+        PhysicalPosition::new(116, 50),
+        PhysicalSize::new(1280, 820),
+        PhysicalPosition::new(0, 0),
+        PhysicalSize::new(1512, 982),
+        368,
+    );
+    assert_eq!(
+        plan,
+        Some(HostToolsExpandPlan {
+            shift_x: 116,
+            grow_width: 232,
+        })
+    );
+
+    let restored = compute_host_tools_restore_x(
+        0,
+        1512,
+        PhysicalPosition::new(0, 0),
+        PhysicalSize::new(1512, 982),
+        232,
+        116,
+        0,
+    );
+    assert_eq!(restored, Some(116));
+}
+
+#[test]
+fn host_tools_restore_skips_if_user_moved_window() {
+    let restored = compute_host_tools_restore_x(
+        180,
+        1648,
+        PhysicalPosition::new(0, 0),
+        PhysicalSize::new(1920, 1080),
+        368,
+        48,
+        272,
+    );
+    assert_eq!(restored, None);
+}

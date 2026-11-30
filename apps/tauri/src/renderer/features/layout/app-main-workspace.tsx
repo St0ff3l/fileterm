@@ -17,6 +17,7 @@ import { DEFAULT_SIDEBAR_WIDTH, STATUS_MESSAGE_TIMEOUT_MS } from '../../app/app-
 import { t, setLocale } from '../../i18n'
 import { resolveSshJumpRoute } from '../../app/ssh-jump-route'
 import type { ServerManagementNavigation, ServerManagementPage } from '../server-management/server-management-types'
+import { HostToolsWing, useHostToolsWing } from './host-tools-wing'
 
 const HOST_RAIL_COLLAPSE_QUERY = '(max-width: 760px)'
 
@@ -28,6 +29,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     null
   )
   const { shell, workspace: workspaceState, data, resize, usesCustomWindowChrome } = model
+  const hostTools = useHostToolsWing((error) => shell.reportError('host-tools', error))
   const {
     workspace,
     desktopApi,
@@ -327,6 +329,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
       workspaceState.setShowSettings(true)
     },
     onToggleAiCopilot: () => setIsAiCopilotOpen((current) => !current),
+    hostTools: sessionSecurity.isLocked ? undefined : hostTools,
     onToggleWindowMaximize: () => {
       void desktopApi?.toggleMaximizeCurrentWindow()
     },
@@ -358,12 +361,14 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     <>
       <div
         className={`fs-shell ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${compactTabBar ? 'is-compact-tabbar' : ''} ${isMaximized ? 'is-window-maximized' : ''} ${isHomeWorkspaceVisible && !isServerManagementMode ? 'is-home-active' : ''} ${isLocalTerminalWorkspace ? 'is-local-terminal' : ''} ${isSystemSidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${showHostRail ? 'has-host-rail' : ''} ${showWorkspaceLeftFrame ? 'has-workspace-left-frame' : ''} ${shouldShowSystemSidebar ? 'has-system-sidebar' : ''} ${isResizingSidebar || isResizingHostRail ? 'is-resizing-sidebar' : ''} ${isResizingAiCopilot ? 'is-resizing-copilot' : ''} ${shouldShowAiCopilot ? 'has-ai-copilot' : ''} ${usesCustomWindowChrome && sessionSecurity.isLocked ? 'is-session-locked' : ''}`}
+        data-host-tools-expanded={hostTools.expanded && !isMaximized ? '' : undefined}
         style={
           {
             '--sidebar-width': `${resolvedSidebarWidth}px`,
             '--brand-width': `${brandWidth}px`,
             '--host-rail-width': `${isHostRailCollapsed ? 44 : sidebarWidth}px`,
-            '--ai-copilot-panel-width': `${aiCopilotWidth}px`
+            '--ai-copilot-panel-width': `${aiCopilotWidth}px`,
+            '--host-tools-wing-width': `${hostTools.width}px`
           } as CSSProperties
         }
       >
@@ -679,6 +684,14 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
           visible={!isHomeWorkspaceVisible && !isLocalTerminalWorkspace}
         />
       </div>
+      {hostTools.open && !sessionSecurity.isLocked && (
+        <HostToolsWing
+          width={hostTools.width}
+          isResizing={hostTools.isResizing}
+          onResizeStart={hostTools.startResize}
+          onClose={hostTools.toggle}
+        />
+      )}
     </>
   )
 }

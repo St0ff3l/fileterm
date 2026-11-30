@@ -29,6 +29,9 @@ let dragDropRegistered = false
 export const showCurrentWindow = () =>
   isTauri() ? invoke<void>('app_window_action', { action: 'show' }) : Promise.resolve()
 
+export const resizeHostTools = (width: number) =>
+  isTauri() ? invoke<boolean>('app_resize_host_tools', { width }) : Promise.resolve(false)
+
 const terminalDataListeners = new Set<TerminalOutputListener>()
 let terminalDataChannel: Channel<TerminalOutputDelivery> | null = null
 let terminalDataRegistration: Promise<void> | null = null

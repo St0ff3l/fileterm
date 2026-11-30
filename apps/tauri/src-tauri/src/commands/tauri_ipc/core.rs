@@ -462,6 +462,21 @@ pub async fn app_window_action(
 }
 
 #[tauri::command]
+pub async fn app_resize_host_tools(
+    app: AppHandle,
+    window: WebviewWindow,
+    width: u32,
+) -> Result<bool, AppError> {
+    if window.label() != "main" || width > 4096 {
+        return Err(AppError::Window(
+            "Invalid host tools window or width".into(),
+        ));
+    }
+    crate::resize_host_tools(&app, &window, width)
+        .map_err(|error| AppError::Window(error.to_string()))
+}
+
+#[tauri::command]
 pub fn app_is_window_maximized(window: WebviewWindow) -> bool {
     shared::app_is_window_maximized(window)
 }

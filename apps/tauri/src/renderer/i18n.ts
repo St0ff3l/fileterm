@@ -1943,6 +1943,9 @@ const zhCN = {
   terminalDockHideFilePanel: '隐藏文件面板',
   newCommand: '新建命令',
   settings: '设置',
+  hostToolsTitle: '主机工具',
+  hostToolsClose: '收起主机工具',
+  hostToolsPreview: '侧栏布局预览',
   terminalSettings: '终端',
   localTerminalSettings: '本地 Shell',
   localTerminalSettingsHint:
@@ -4620,6 +4623,9 @@ const enUS: typeof zhCN = {
   terminalDockHideFilePanel: 'Hide file panel',
   newCommand: 'New Command',
   settings: 'Settings',
+  hostToolsTitle: 'Host tools',
+  hostToolsClose: 'Close host tools',
+  hostToolsPreview: 'Sidebar layout preview',
   terminalSettings: 'Terminal',
   localTerminalSettings: 'Local Shell',
   localTerminalSettingsHint:

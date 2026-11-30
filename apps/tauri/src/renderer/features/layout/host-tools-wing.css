@@ -1,0 +1,118 @@
+.fs-shell[data-host-tools-expanded] {
+  position: relative;
+  width: calc(100vw - var(--host-tools-wing-width, 360px) - 8px);
+  border-radius: var(--window-corner-radius, 10px);
+}
+
+.fs-shell[data-host-tools-expanded]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1002;
+  border: 1px solid var(--border-subtle);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.host-tools-wing {
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--host-tools-wing-width, 360px), calc(100vw - 16px));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--window-corner-radius, 10px);
+  background: var(--surface-panel);
+  box-shadow: var(--floating-drawer-shadow);
+}
+
+.fs-shell[data-host-tools-expanded] ~ .host-tools-wing {
+  box-shadow: none;
+}
+
+.fs-shell[data-host-tools-expanded] ~ .host-tools-wing::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5.5px;
+  width: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+.host-tools-wing-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -9px;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+}
+
+.host-tools-wing-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3.5px;
+  width: 1px;
+  background: transparent;
+  pointer-events: none;
+  transition: background var(--duration-hover, 150ms) var(--ease-out, ease-out);
+}
+
+.host-tools-wing-resizer:hover::after,
+.host-tools-wing-resizer.is-active::after {
+  background: var(--focus-outline, var(--border-strong));
+}
+
+.host-tools-wing-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.host-tools-wing-header strong {
+  flex: 1;
+}
+
+.host-tools-wing-handle {
+  position: absolute;
+  inset: 50% auto auto 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 42px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-toolbar);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.fs-shell[data-host-tools-expanded] ~ .host-tools-wing .host-tools-wing-handle {
+  left: -5px;
+  transform: translate(-50%, -50%);
+}
+
+.host-tools-wing-handle:hover {
+  background: var(--surface-hover);
+  color: var(--text-main);
+}
+
+.host-tools-wing-preview {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: var(--text-muted);
+}

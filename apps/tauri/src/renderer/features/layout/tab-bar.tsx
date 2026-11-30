@@ -50,6 +50,7 @@ export interface TabBarProps {
   isAiCopilotAvailable: boolean
   isAiCopilotOpen: boolean
   showAiCopilotToggle?: boolean
+  hostTools?: { open: boolean; pending: boolean; toggle(): void }
   isWorkspaceFocusMode: boolean
   onAddTab(): void
   onActivateHome(id: string): void
@@ -92,6 +93,7 @@ export function TabBar({
   isAiCopilotAvailable,
   isAiCopilotOpen,
   showAiCopilotToggle = true,
+  hostTools,
   isWorkspaceFocusMode,
   onAddTab,
   onActivateHome,
@@ -273,6 +275,19 @@ export function TabBar({
           )}
         </div>
         <div className="window-tools">
+          {hostTools && (
+            <button
+              type="button"
+              data-host-tools-toggle
+              aria-label={t.hostToolsTitle}
+              aria-expanded={hostTools.open}
+              title={t.hostToolsTitle}
+              disabled={hostTools.pending}
+              onClick={hostTools.toggle}
+            >
+              <AppIcon name="server" size={16} />
+            </button>
+          )}
           <button
             aria-label={focusModeLabel}
             aria-pressed={isWorkspaceFocusMode}
