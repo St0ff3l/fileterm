@@ -37,19 +37,30 @@ jobs:
             exit 1
           fi
           repository="${GITHUB_REPOSITORY,,}"
-          echo "ghcr_image=ghcr.io/$repository:$tag" >> "$GITHUB_OUTPUT"
-          echo "dockerhub_image=docker.io/$DOCKERHUB_USERNAME/fileterm:$tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "ghcr.io/$repository:$tag"
+            echo "docker.io/$DOCKERHUB_USERNAME/fileterm:$tag"
+            if [[ "$tag" == *-* ]]; then
+              echo "ghcr.io/$repository:beta"
+              echo "docker.io/$DOCKERHUB_USERNAME/fileterm:beta"
+            else
+              echo "ghcr.io/$repository:latest"
+              echo "docker.io/$DOCKERHUB_USERNAME/fileterm:latest"
+              echo "ghcr.io/$repository:beta"
+              echo "docker.io/$DOCKERHUB_USERNAME/fileterm:beta"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
           printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Publish one multi-platform version tag to both registries
+      - name: Publish multi-platform version and channel tags to both registries
         uses: docker/build-push-action@v7
         with:
           context: .
           file: apps/tauri/web/Dockerfile
           platforms: linux/amd64,linux/arm64
-          tags: |
-            ${{ steps.image.outputs.ghcr_image }}
-            ${{ steps.image.outputs.dockerhub_image }}
+          tags: ${{ steps.image.outputs.tags }}
           push: true
           cache-from: |
             type=gha,scope=fileterm-web-amd64
