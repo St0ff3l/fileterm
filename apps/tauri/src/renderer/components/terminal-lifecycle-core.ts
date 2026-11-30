@@ -339,11 +339,11 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
   }
   const terminalInputWriteQueue = createTerminalInputWriteQueue({
     getTabId: () => options.tabIdRef.current,
-    write: (tabId, data) => window.fileterm?.writeTerminal(tabId, data),
+    write: (tabId, data, ime) => window.fileterm?.writeTerminal(tabId, data, ime),
     shouldStop: () => options.inputSendFailedRef.current
   })
-  const writeTerminalInput = (data: string, onFailure = handleTerminalWriteFailure) => {
-    void terminalInputWriteQueue.write(data, onFailure)
+  const writeTerminalInput = (data: string, onFailure = handleTerminalWriteFailure, ime?: boolean) => {
+    void terminalInputWriteQueue.write(data, onFailure, ime)
   }
   const requestReconnect = () => {
     if (

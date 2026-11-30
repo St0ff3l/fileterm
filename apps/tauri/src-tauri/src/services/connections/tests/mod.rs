@@ -181,7 +181,11 @@ fn compatible_export_preserves_ssh_device_settings() {
         "username": "ops",
         "deviceMode": "network-device",
         "terminalType": "vt100",
-        "networkDeviceVendor": "huawei"
+        "networkDeviceVendor": "huawei",
+        "backspaceKey": "Ctrl-H",
+        "deleteKey": "ASCII",
+        "encoding": "GBK",
+        "sshInputCompatibility": true
     })];
 
     let single = build_compatible_profile_payload(&profiles[0]);
@@ -190,11 +194,16 @@ fn compatible_export_preserves_ssh_device_settings() {
     assert_eq!(compatible[0]["deviceMode"], "network-device");
     assert_eq!(compatible[0]["terminalType"], "vt100");
     assert_eq!(compatible[0]["networkDeviceVendor"], "huawei");
+    assert_eq!(compatible[0]["backspaceKey"], "Ctrl-H");
 
     let imported = normalize_external_profile(&compatible[0], "fallback").unwrap();
     assert_eq!(imported["deviceMode"], "network-device");
     assert_eq!(imported["terminalType"], "vt100");
     assert_eq!(imported["networkDeviceVendor"], "huawei");
+    assert_eq!(imported["backspaceKey"], "Ctrl-H");
+    assert_eq!(imported["deleteKey"], "ASCII");
+    assert_eq!(imported["encoding"], "GBK");
+    assert_eq!(imported["sshInputCompatibility"], true);
 }
 
 /// Build a unique scratch directory under the system temp dir. Each test

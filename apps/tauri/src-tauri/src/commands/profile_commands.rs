@@ -387,7 +387,7 @@ pub async fn app_execute_command_template(
     } else {
         rendered_command.clone()
     };
-    send_terminal_input(&state, &tab_id, payload).await?;
+    send_terminal_input(&state, &tab_id, payload, false, None).await?;
 
     Ok(serde_json::json!({ "renderedCommand": rendered_command }))
 }

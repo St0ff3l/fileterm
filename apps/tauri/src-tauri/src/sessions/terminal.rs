@@ -40,6 +40,37 @@ pub fn encode_terminal(value: &str, encoding: &str) -> Vec<u8> {
     }
 }
 
+pub(super) struct TextDecoder {
+    decoder: encoding_rs::Decoder,
+}
+
+impl TextDecoder {
+    pub(super) fn new(encoding: &str) -> Self {
+        let encoding = encoding_rs::Encoding::for_label(encoding.trim().as_bytes())
+            .unwrap_or(encoding_rs::UTF_8);
+        Self {
+            decoder: encoding.new_decoder_without_bom_handling(),
+        }
+    }
+
+    pub(super) fn decode(&mut self, bytes: &[u8]) -> String {
+        let capacity = self
+            .decoder
+            .max_utf8_buffer_length(bytes.len())
+            .unwrap_or(4)
+            .max(4);
+        let mut output = String::with_capacity(capacity);
+        let _ = self.decoder.decode_to_string(bytes, &mut output, false);
+        output
+    }
+
+    pub(super) fn finish(&mut self) -> String {
+        let mut output = String::with_capacity(4);
+        let _ = self.decoder.decode_to_string(&[], &mut output, true);
+        output
+    }
+}
+
 fn truncate_transcript(value: &mut String) {
     const LIMIT: usize = 200_000;
     const RETAIN: usize = 180_000;

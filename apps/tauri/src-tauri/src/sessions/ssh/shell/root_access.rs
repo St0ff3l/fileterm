@@ -451,16 +451,23 @@ fn capture_root_access_password_input(
 fn coalesce_terminal_input(
     mut first: TerminalInput<String>,
     receiver: &mut mpsc::UnboundedReceiver<TerminalInput<String>>,
+    input_options: SshInteractiveInputOptions,
 ) -> TerminalInput<String> {
+    // Match complete input events before merging, preserving paste and escape payloads.
+    input_options.prepare(&mut first);
+    if input_options.character_input || input_options.encoding != "utf-8" {
+        return first;
+    }
     // Leave input bursts queued so the fair worker loop can poll output and cancellation.
     // Keep individual paste/escape payloads intact, even when one exceeds the byte budget.
     for _ in 1..TERMINAL_INPUT_COALESCE_MESSAGES {
         if first.len() >= TERMINAL_INPUT_COALESCE_BYTES {
             break;
         }
-        let Ok(next) = receiver.try_recv() else {
+        let Ok(mut next) = receiver.try_recv() else {
             break;
         };
+        input_options.prepare(&mut next);
         first.append(next);
     }
     first

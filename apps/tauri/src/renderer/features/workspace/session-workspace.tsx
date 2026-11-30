@@ -641,6 +641,8 @@ export function SessionWorkspace({
               tabId={terminalActiveTab.id}
               bootText={terminalActiveSession.terminalTranscript ?? ''}
               sessionType={terminalActiveTab.sessionType}
+              deviceMode={terminalActiveSession.deviceMode}
+              sessionRevision={terminalActiveSession.aiSessionRevision}
               isActive={isActive}
               connected={terminalActiveSession.connected === true}
               connecting={terminalActiveTab.status === 'connecting'}

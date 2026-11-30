@@ -4,6 +4,8 @@ pub(crate) async fn send_terminal_input(
     state: &crate::services::workspace::WorkspaceState,
     tab_id: &str,
     data: String,
+    ime: bool,
+    session_revision: Option<&str>,
 ) -> Result<(), AppError> {
     if state
         .serial_transfer_cancellations
@@ -13,8 +15,38 @@ pub(crate) async fn send_terminal_input(
     {
         return Err(AppError::Command("serial transfer active".to_string()));
     }
-    let data = crate::sessions::terminal_input::TerminalInput::try_new(data)
+    let mut data = crate::sessions::terminal_input::TerminalInput::try_new(data)
         .map_err(|error| AppError::Command(error.to_string()))?;
+    if ime {
+        data.mode = crate::sessions::terminal_input::TerminalInputMode::Ime;
+    }
+    if let Some(revision) = session_revision {
+        let response = {
+            let tabs = state.tabs.read().await;
+            let revisions = state.ai_session_revisions.read().await;
+            let connected = tabs.iter().any(|tab| {
+                tab.id == tab_id && tab.status.is_connected() && tab.session_type == "ssh"
+            });
+            if !connected || revisions.get(tab_id).map(u64::to_string).as_deref() != Some(revision)
+            {
+                return Err(AppError::Command("Terminal session changed".to_string()));
+            }
+            let senders = state.terminal_inputs.read().await;
+            let sender = senders
+                .get(tab_id)
+                .ok_or_else(|| AppError::Storage("Terminal session closed".to_string()))?;
+            let (receipt, response) = tokio::sync::oneshot::channel();
+            data.write_receipts.push(receipt);
+            sender
+                .send(data)
+                .map_err(|_| AppError::Storage("Terminal session closed".to_string()))?;
+            response
+        };
+        return response
+            .await
+            .map_err(|_| AppError::Storage("Terminal session closed before writing".to_string()))?
+            .map_err(AppError::Command);
+    }
     if let Some(sender) = state.terminal_inputs.read().await.get(tab_id).cloned() {
         return sender
             .send(data)

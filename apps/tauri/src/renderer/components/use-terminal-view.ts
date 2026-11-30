@@ -33,6 +33,7 @@ import type { SessionType } from '@fileterm/core'
 import { normalizeLocalTerminalStartupTranscript, type SplitPaneDirection } from './terminal-view-utils'
 import { useTerminalLifecycle } from './use-terminal-lifecycle'
 import { useTerminalViewActions } from './terminal-view-actions'
+import { useNetworkDevicePaste } from '../features/terminal/use-network-device-paste'
 
 const FIND_MISS_DISPLAY_DELAY_MS = 350
 
@@ -41,6 +42,8 @@ export type TerminalViewProps = {
   tabId: string
   bootText: string
   sessionType?: SessionType | 'local'
+  deviceMode?: string
+  sessionRevision?: string
   connected?: boolean
   connecting?: boolean
   isActive?: boolean
@@ -60,6 +63,8 @@ export function useTerminalView({
   tabId,
   bootText,
   sessionType = 'ssh',
+  deviceMode,
+  sessionRevision,
   connected = false,
   connecting = false,
   isActive = true,
@@ -153,6 +158,14 @@ export function useTerminalView({
   onClosePaneRef.current = onClosePane
   onCloseTabRef.current = onCloseTab
   canClosePaneRef.current = canClosePane
+  const { pendingPaste, interceptPaste, resolvePaste } = useNetworkDevicePaste({
+    enabled: sessionType === 'ssh' && deviceMode === 'network-device' && connected && isActive && !connecting,
+    tabId,
+    revision: sessionRevision,
+    hostRef,
+    terminalRef,
+    canSend: () => connectedRef.current && isActiveRef.current && !connectingRef.current
+  })
 
   useEffect(() => {
     serialTransferBusyRef.current = false
@@ -271,6 +284,7 @@ export function useTerminalView({
     isActiveRef,
     hostRef,
     terminalRef,
+    interceptPaste,
     fitAddonRef,
     terminalLogColorizerRef,
     searchAddonRef,
@@ -593,6 +607,8 @@ export function useTerminalView({
   }, [findCaseSensitive, findOpen, findQuery, findRegex])
 
   return {
+    pendingPaste,
+    resolvePaste,
     completionPopup,
     acceptCompletion,
     selectCompletion,

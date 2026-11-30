@@ -43,6 +43,20 @@ pub struct SshRoutePolicy {
     #[serde(default)]
     tags: HashMap<String, SshTagRule>,
     default: Option<SshRouteRule>,
+    // Older versions saved third-party client settings alongside the route rules.
+    #[serde(
+        default,
+        rename = "clients",
+        skip_serializing,
+        deserialize_with = "ignore_legacy_route_clients"
+    )]
+    _legacy_clients: (),
+}
+
+fn ignore_legacy_route_clients<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<(), D::Error> {
+    <serde::de::IgnoredAny as serde::Deserialize>::deserialize(deserializer).map(|_| ())
 }
 
 struct SshRouteSelection {

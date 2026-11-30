@@ -186,7 +186,6 @@ export function profileToForm(
   const sshConnectionSettings = isSshTransport
     ? connectionSettingsForProfile(profile, connectionDefaults)
     : DEFAULT_SSH_CONNECTION_DEFAULTS
-  const isNetworkDevice = profile.type === 'ssh' && profile.deviceMode === 'network-device'
   return {
     type: profile.type,
     name: profile.name,
@@ -218,6 +217,7 @@ export function profileToForm(
     passphrase: isSshTransport ? (profile.passphrase ?? '') : '',
     encoding: profile.encoding ?? 'UTF-8',
     backspaceKey: profile.type === 'ssh' ? (profile.backspaceKey ?? 'ASCII') : 'ASCII',
+    sshInputCompatibility: profile.type === 'ssh' && profile.sshInputCompatibility === true,
     deleteKey: profile.type === 'ssh' ? (profile.deleteKey ?? 'VT220') : 'VT220',
     terminalCommandCompletion: profile.type === 'ssh' ? sshConnectionSettings.terminalCommandCompletion : true,
     enableExecChannel:
@@ -248,9 +248,7 @@ export function profileToForm(
     certificateFingerprint: profile.type === 'ftp' ? (profile.certificateFingerprint ?? '') : '',
     terminalType:
       profile.type === 'ssh'
-        ? profile.deviceMode === 'auto'
-          ? profile.terminalType
-          : (profile.terminalType ?? (isNetworkDevice ? 'vt100' : 'xterm-256color'))
+        ? profile.terminalType
         : profile.type === 'telnet'
           ? (profile.terminalType ?? 'xterm-256color')
           : 'xterm-256color',

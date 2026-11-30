@@ -471,7 +471,11 @@ export function createTerminalInputCompatibility(options: TerminalInputCompatibi
 
     clearEphemeralHighlight()
     setContextMenu(null)
-    writeTerminalInput(committedInput.data)
+    writeTerminalInput(
+      committedInput.data,
+      undefined,
+      committedInput.event.inputType === 'insertCompositionText' || isCommittedImeData(committedInput.data)
+    )
     if (committedInput.kind === 'shifted') {
       shiftedTerminalInputSent = true
       activeShiftedTerminalInputCode = null
@@ -483,7 +487,17 @@ export function createTerminalInputCompatibility(options: TerminalInputCompatibi
   window.addEventListener('input', onTerminalInputCapture, true)
   terminalTextarea?.addEventListener('input', onTerminalInputAfterXterm, true)
 
+  function isCommittedImeData(data: string) {
+    const composition = imeCompositionTextRef.current.replaceAll(' ', '')
+    return (
+      composition.length > 0 &&
+      Date.now() - imeCompositionEndedAtRef.current <= TERMINAL_IME_DUPLICATE_WINDOW_MS &&
+      data.replaceAll(' ', '') === composition
+    )
+  }
+
   return {
+    isCommittedImeData,
     handleKeyEvent,
     markDataEmitted,
     filterCompositionData,

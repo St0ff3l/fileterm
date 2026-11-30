@@ -6,11 +6,9 @@ import type { ConnectionFormSetter } from './connection-modal-utils'
 
 export function ConnectionTerminalSection({
   form,
-  isNetworkDevice,
   setForm
 }: {
   form: CreateProfileInput
-  isNetworkDevice: boolean
   setForm: ConnectionFormSetter
 }) {
   return (
@@ -18,19 +16,18 @@ export function ConnectionTerminalSection({
       <fieldset className="ssh-fieldset narrow">
         <legend>{t.terminal}</legend>
         <div className="ssh-grid single">
-          {form.type !== 'ssh' || isNetworkDevice ? (
-            <label>
-              {t.characterEncoding}:
-              <DropdownSelect
-                value={form.encoding ?? 'UTF-8'}
-                options={[
-                  { value: 'UTF-8', label: 'UTF-8' },
-                  { value: 'GBK', label: 'GBK' }
-                ]}
-                onChange={(value) => setForm((prev) => ({ ...prev, encoding: value }))}
-              />
-            </label>
-          ) : null}
+          <label>
+            {t.characterEncoding}:
+            <DropdownSelect
+              value={form.encoding ?? 'UTF-8'}
+              options={[
+                { value: 'UTF-8', label: 'UTF-8' },
+                { value: 'GBK', label: 'GBK' },
+                ...(form.type === 'ssh' ? [{ value: 'GB18030', label: 'GB18030' }] : [])
+              ]}
+              onChange={(value) => setForm((prev) => ({ ...prev, encoding: value }))}
+            />
+          </label>
           {form.type === 'serial' ? (
             <>
               <label>
@@ -329,11 +326,18 @@ export function ConnectionTerminalSection({
               <label>
                 {t.backspaceKey}
                 <DropdownSelect
-                  value={form.backspaceKey ?? 'ASCII'}
-                  options={[
-                    { value: 'ASCII', label: 'ASCII - Backspace' },
-                    { value: 'DEL', label: 'DEL - Backspace' }
-                  ]}
+                  value={form.type === 'ssh' && form.backspaceKey !== 'Ctrl-H' ? 'DEL' : (form.backspaceKey ?? 'ASCII')}
+                  options={
+                    form.type === 'ssh'
+                      ? [
+                          { value: 'DEL', label: 'DEL (0x7F)' },
+                          { value: 'Ctrl-H', label: 'Ctrl+H (0x08)' }
+                        ]
+                      : [
+                          { value: 'ASCII', label: 'ASCII - Backspace' },
+                          { value: 'DEL', label: 'DEL - Backspace' }
+                        ]
+                  }
                   onChange={(value) => setForm((prev) => ({ ...prev, backspaceKey: value }))}
                 />
               </label>
@@ -341,10 +345,17 @@ export function ConnectionTerminalSection({
                 {t.deleteKey}
                 <DropdownSelect
                   value={form.deleteKey ?? 'VT220'}
-                  options={[
-                    { value: 'VT220', label: 'VT220 - Delete' },
-                    { value: 'ASCII', label: 'ASCII - Delete' }
-                  ]}
+                  options={
+                    form.type === 'ssh'
+                      ? [
+                          { value: 'VT220', label: 'VT220 (ESC [ 3 ~)' },
+                          { value: 'ASCII', label: 'ASCII DEL (0x7F)' }
+                        ]
+                      : [
+                          { value: 'VT220', label: 'VT220 - Delete' },
+                          { value: 'ASCII', label: 'ASCII - Delete' }
+                        ]
+                  }
                   onChange={(value) => setForm((prev) => ({ ...prev, deleteKey: value }))}
                 />
               </label>
@@ -353,8 +364,9 @@ export function ConnectionTerminalSection({
                   <label>
                     {t.sshTerminalType}:
                     <DropdownSelect
-                      value={form.terminalType ?? (isNetworkDevice ? 'vt100' : 'xterm-256color')}
+                      value={form.terminalType ?? 'auto'}
                       options={[
+                        { value: 'auto', label: t.sshTerminalTypeAuto },
                         { value: 'xterm-256color', label: 'xterm-256color' },
                         { value: 'xterm', label: 'xterm' },
                         { value: 'vt100', label: 'vt100' },
@@ -371,6 +383,17 @@ export function ConnectionTerminalSection({
                     />
                     <span className="ssh-field-hint ssh-terminal-type-hint">{t.sshTerminalTypeHint}</span>
                   </label>
+                  <label className="ssh-checkbox advanced-toggle-label">
+                    <SelectionControl
+                      type="checkbox"
+                      checked={form.sshInputCompatibility === true}
+                      onChange={(event) =>
+                        setForm((prev) => ({ ...prev, sshInputCompatibility: event.target.checked }))
+                      }
+                    />
+                    <span>{t.sshInputCompatibility}</span>
+                  </label>
+                  <p className="advanced-toggle-hint">{t.sshInputCompatibilityHint}</p>
                 </>
               ) : null}
               {form.type === 'telnet' ? (

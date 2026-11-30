@@ -134,6 +134,8 @@ function PaneRenderer({
             tabId={node.tabId}
             bootText={session?.terminalTranscript ?? ''}
             sessionType={rootTabSessionType}
+            deviceMode={session?.deviceMode}
+            sessionRevision={session?.aiSessionRevision}
             connected={session?.connected ?? false}
             connecting={session?.connected === false}
             isActive={isActive}

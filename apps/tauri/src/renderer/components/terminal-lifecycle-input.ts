@@ -226,7 +226,7 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
         logTerminalClipboard(terminal, 'focus-tracking-preserved-selection', { data })
       }
       if (!isFocusTrackingEvent) runtime.completionControllerRef.current?.input(data)
-      writeTerminalInput(data)
+      writeTerminalInput(data, undefined, inputCompatibility.isCommittedImeData(data) || undefined)
     })
   )
 

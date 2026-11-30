@@ -23,7 +23,7 @@ export type TelnetTerminalType = 'xterm-256color' | 'vt100' | 'vt220' | 'ansi'
 /** SSH session target. `auto` resolves conservatively from the SSH identification. */
 export type SshDeviceMode = 'auto' | 'server' | 'network-device'
 /** Terminal type requested by an SSH PTY. Network devices commonly prefer vt100. */
-export type SshTerminalType = 'xterm-256color' | 'xterm' | 'vt100' | 'vt220' | 'ansi' | 'linux'
+export type SshTerminalType = 'auto' | 'xterm-256color' | 'xterm' | 'vt100' | 'vt220' | 'ansi' | 'linux'
 /** Optional vendor family hint for network-device terminal behavior. */
 export type SshNetworkDeviceVendor = 'auto' | 'generic' | 'cisco' | 'huawei' | 'h3c-comware' | 'custom'
 export type TelnetNewlineMode = 'none' | 'lf' | 'cr' | 'crlf'
@@ -543,6 +543,7 @@ export interface SshProfile extends NetworkProfile {
   remotePath: string
   encoding?: string
   backspaceKey?: string
+  sshInputCompatibility?: boolean
   deleteKey?: string
   terminalCommandCompletion?: boolean
   enableExecChannel?: boolean
@@ -1482,6 +1483,7 @@ export interface CreateProfileInput {
   crNul?: boolean
   loginScript?: string
   backspaceKey?: string
+  sshInputCompatibility?: boolean
   deleteKey?: string
   terminalCommandCompletion?: boolean
   enableExecChannel?: boolean
@@ -3239,7 +3241,7 @@ export interface FileTermDesktopApi {
     options?: RemoteFileAccessOptions
   ): Promise<WorkspaceSnapshot>
   openLocalTerminal(options?: LocalTerminalLaunchOptions): Promise<WorkspaceSnapshot>
-  writeTerminal(tabId: string, data: string): Promise<void>
+  writeTerminal(tabId: string, data: string, ime?: boolean, sessionRevision?: string): Promise<void>
   resizeTerminal(tabId: string, cols: number, rows: number, width: number, height: number): Promise<void>
   openRemotePath(tabId: string, targetPath: string): Promise<WorkspaceSnapshot>
   listRemoteDirectory(tabId: string, targetPath: string): Promise<RemoteFileItem[]>

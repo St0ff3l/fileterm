@@ -171,22 +171,13 @@ export function ConnectionSshGeneralSection({
                   onChange={(value) => {
                     const nextMode = value as SshDeviceMode
                     setForm((prev) => {
-                      const wasNetworkDevice = prev.type === 'ssh' && prev.deviceMode === 'network-device'
                       const nextIsNetworkDevice = nextMode === 'network-device'
                       return {
                         ...prev,
                         deviceMode: nextMode,
                         networkDeviceVendor: nextIsNetworkDevice
                           ? (prev.networkDeviceVendor ?? 'auto')
-                          : prev.networkDeviceVendor,
-                        terminalType:
-                          nextIsNetworkDevice && !wasNetworkDevice
-                            ? 'vt100'
-                            : wasNetworkDevice
-                              ? nextMode === 'auto'
-                                ? undefined
-                                : 'xterm-256color'
-                              : prev.terminalType
+                          : prev.networkDeviceVendor
                       }
                     })
                   }}

@@ -35,6 +35,7 @@ export type TerminalViewActionsOptions = {
   isActiveRef: MutableRef<boolean>
   hostRef: MutableRef<HTMLDivElement | null>
   terminalRef: MutableRef<Terminal | null>
+  interceptPaste(text: string): boolean
   fitAddonRef: MutableRef<FitAddon | null>
   terminalLogColorizerRef: MutableRef<TerminalLogColorizer | null>
   searchAddonRef: MutableRef<SearchAddon | null>
@@ -71,6 +72,7 @@ export function useTerminalViewActions({
   isActiveRef,
   hostRef,
   terminalRef,
+  interceptPaste,
   fitAddonRef,
   terminalLogColorizerRef,
   searchAddonRef,
@@ -247,18 +249,20 @@ export function useTerminalViewActions({
     // Debian/WebKitGTK where the paste target is otherwise the Dock button or
     // the portal context-menu surface when the native read resolves.
     terminal.focus()
+    let intercepted = false
     try {
       const value = await readClipboardText()
       if (value) {
         terminal.focus()
         clearEphemeralHighlight()
-        terminal.paste(value)
+        intercepted = interceptPaste(value)
+        if (!intercepted) terminal.paste(value)
       }
     } catch {
       // Image-only/locked clipboards are a normal empty-paste case on native
       // desktops. Keep the terminal usable and avoid an unhandled rejection.
     } finally {
-      terminal.focus()
+      if (!intercepted) terminal.focus()
     }
   }
 
@@ -271,7 +275,7 @@ export function useTerminalViewActions({
     clearEphemeralHighlight()
     // Use xterm's paste path for bracketed paste and newline handling without
     // reading or writing the OS clipboard or appending an Enter keystroke.
-    terminal.paste(selectedText)
+    if (!interceptPaste(selectedText)) terminal.paste(selectedText)
   }
 
   const searchTerminal = (query: string, direction: 1 | -1 = 1) => {

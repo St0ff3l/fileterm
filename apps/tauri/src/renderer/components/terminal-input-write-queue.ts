@@ -11,6 +11,7 @@ type PendingInput = {
   tabId: string
   data: string
   bytes: number
+  ime?: boolean
   onFailure?: TerminalInputWriteFailureHandler
   resolve(): void
 }
@@ -26,7 +27,7 @@ function finishInput(input: PendingInput) {
 /** Preserve key order across asynchronous Tauri invoke calls for one terminal. */
 export function createTerminalInputWriteQueue(options: {
   getTabId(): string
-  write(tabId: string, data: string): Promise<void> | undefined
+  write(tabId: string, data: string, ime?: boolean): Promise<void> | undefined
   shouldStop?(): boolean
 }) {
   let source: typeof options | null = options
@@ -40,7 +41,7 @@ export function createTerminalInputWriteQueue(options: {
         const input = pending.shift()!
         active = input
         try {
-          if (!source.shouldStop?.()) await source.write(input.tabId, input.data)
+          if (!source.shouldStop?.()) await source.write(input.tabId, input.data, input.ime)
         } catch (error) {
           try {
             if (source) input.onFailure?.(error)
@@ -57,7 +58,7 @@ export function createTerminalInputWriteQueue(options: {
     }
   }
 
-  const write = (data: string, onFailure?: TerminalInputWriteFailureHandler) => {
+  const write = (data: string, onFailure?: TerminalInputWriteFailureHandler, ime?: boolean) => {
     if (!source || !data) {
       return Promise.resolve()
     }
@@ -79,7 +80,7 @@ export function createTerminalInputWriteQueue(options: {
     pendingBytes += bytes
     pendingMessages++
     const completion = new Promise<void>((resolve) => {
-      pending.push({ tabId, data, bytes, onFailure, resolve })
+      pending.push({ tabId, data, bytes, ime, onFailure, resolve })
     })
     if (!draining) {
       draining = true

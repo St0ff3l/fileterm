@@ -64,13 +64,23 @@ pub async fn app_write_terminal(
     app: AppHandle,
     tab_id: String,
     data: String,
+    ime: Option<bool>,
+    session_revision: Option<String>,
 ) -> Result<(), AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let data_len = data.len();
-    let result = send_terminal_input(&state, &tab_id, data).await;
+    let result = send_terminal_input(
+        &state,
+        &tab_id,
+        data,
+        ime.unwrap_or(false),
+        session_revision.as_deref(),
+    )
+    .await;
     if let Err(error) = &result {
         // Expected backpressure is reported by the renderer with a throttled notice.
-        if matches!(error, AppError::Command(message) if message == crate::sessions::terminal_input::INPUT_BUSY) {
+        if matches!(error, AppError::Command(message) if message == crate::sessions::terminal_input::INPUT_BUSY)
+        {
             return result;
         }
         crate::services::logging::warn(

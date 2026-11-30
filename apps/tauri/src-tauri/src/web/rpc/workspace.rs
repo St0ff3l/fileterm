@@ -121,7 +121,9 @@ pub(super) async fn dispatch(
             async {
                 let tab_id = required_arg(args, "tabId")?;
                 let data = required_arg(args, "data")?;
-                serialize(shared::app_write_terminal(app.clone(), tab_id, data).await)
+                let ime = optional_arg(args, "ime")?;
+                let session_revision = optional_arg(args, "sessionRevision")?;
+                serialize(shared::app_write_terminal(app.clone(), tab_id, data, ime, session_revision).await)
             }
             .await
         }
