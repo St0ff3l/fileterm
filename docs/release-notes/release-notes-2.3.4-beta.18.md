@@ -1,6 +1,6 @@
 ## FileTerm 2.3.4-beta.18
 
-FileTerm 2.3.4-beta.18 为 Docker Web 增加滚动镜像频道，方便跟随 beta 预发布。
+FileTerm 2.3.4-beta.18 为 Docker Web 增加滚动镜像频道，并更新一项安全依赖。
 
 **下载地址**
 
@@ -23,11 +23,13 @@ FileTerm 2.3.4-beta.18 为 Docker Web 增加滚动镜像频道，方便跟随 be
 
 - **Docker Web 滚动频道**：Docker Hub 与 GHCR 在发布固定版本镜像 `v2.3.4-beta.18` 的同时，将 `beta` 指向本次预发布；预发布不会移动 `latest`。
 - **固定版本与架构**：可继续用版本 tag 固定部署和回滚。每个 tag 都是包含 Linux AMD64 与 ARM64 的单一多架构镜像，Docker 会自动选择匹配的架构。
+- **安全依赖更新**：将 `curve25519-dalek` 更新到 5.1.0，使用 [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) 的修复版本。
 - **部署文档**：更新 Docker Web 示例到 beta18，并说明固定版本、`beta` 与 `latest` 的跟随规则。本次更新集中在 Docker Web 发布和部署；桌面端没有新增用户功能。
 
 ### 本版本包含的主要 PR 和问题修复
 
 - [PR #432](https://github.com/St0ff3l/fileterm/pull/432)：为 Docker Hub 与 GHCR 增加滚动镜像频道；预发布更新 `beta`，正式版更新 `latest` 和 `beta`，并同步更新部署文档。
+- [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html)：将 `curve25519-dalek` 更新到修复版本 5.1.0。
 
 完整变更记录请查看 [v2.3.4-beta.17 与 v2.3.4-beta.18 的比较](https://github.com/St0ff3l/fileterm/compare/v2.3.4-beta.17...v2.3.4-beta.18)。
 
@@ -40,7 +42,7 @@ FileTerm 2.3.4-beta.18 为 Docker Web 增加滚动镜像频道，方便跟随 be
 
 ## FileTerm 2.3.4-beta.18
 
-FileTerm 2.3.4-beta.18 adds rolling Docker image channels for Docker Web, making it easier to follow beta pre-releases.
+FileTerm 2.3.4-beta.18 adds rolling Docker image channels for Docker Web and updates a security dependency.
 
 **Downloads**
 
@@ -63,11 +65,13 @@ FileTerm 2.3.4-beta.18 adds rolling Docker image channels for Docker Web, making
 
 - **Docker Web rolling channel**: Docker Hub and GHCR publish the pinned `v2.3.4-beta.18` image and move `beta` to this pre-release. Pre-releases do not move `latest`.
 - **Pinned versions and architectures**: Continue using a version tag for reproducible deployments and rollbacks. Every tag is one multi-platform image containing Linux AMD64 and ARM64; Docker selects the matching architecture automatically.
+- **Security dependency update**: Update `curve25519-dalek` to 5.1.0, the patched version for [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html).
 - **Deployment guide**: Update Docker Web examples to beta18 and explain how pinned versions, `beta`, and `latest` behave. This update focuses on Docker Web publishing and deployment; it adds no desktop user features.
 
 ### Main PRs and issues
 
 - [PR #432](https://github.com/St0ff3l/fileterm/pull/432): Adds rolling image channels to Docker Hub and GHCR. Pre-releases update `beta`; stable releases update both `latest` and `beta`, with matching deployment guide updates.
+- [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html): Update `curve25519-dalek` to patched version 5.1.0.
 
 See the [comparison between v2.3.4-beta.17 and v2.3.4-beta.18](https://github.com/St0ff3l/fileterm/compare/v2.3.4-beta.17...v2.3.4-beta.18) for the complete change set.
 
