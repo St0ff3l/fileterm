@@ -64,9 +64,17 @@
     "visibility_off": "371179766094a1534049c95962bdc4ecad7d89d839c3d37759818abcf3e8f65a"
   },
   "additionalGlyphs": {
+    "close_fullscreen": {
+      "viewBox": "0 -960 960 960",
+      "path": "m136-80-56-56 264-264H160v-80h320v320h-80v-184L136-80Zm344-400v-320h80v184l264-264 56 56-264 264h184v80H480Z"
+    },
+    "open_in_full": {
+      "viewBox": "0 -960 960 960",
+      "path": "M120-120v-320h80v184l504-504H520v-80h320v320h-80v-184L256-200h184v80H120Z"
+    },
     "fit_screen": {
       "viewBox": "0 0 24 24",
-      "path": "M6 16h12V8H6v8zm2-6h8v4H8v-4zm-4 5H2v3c0 1.1.9 2 2 2h3v-2H4v-3zm0-9h3V4H4c-1.1 0-2 .9-2 2v3h2V6zm16-2h-3v2h3v3h2V6c0-1.1-.9-2-2-2zm0 14h-3v2h3c1.1 0 2-.9 2-2v-3h-2v3z"
+      "path": "M9 3.5H6A2.5 2.5 0 0 0 3.5 6v3M15 3.5h3A2.5 2.5 0 0 1 20.5 6v3M20.5 15v3a2.5 2.5 0 0 1-2.5 2.5h-3M9 20.5H6A2.5 2.5 0 0 1 3.5 18v-3"
     }
   }
 }

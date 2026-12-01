@@ -700,6 +700,12 @@ export interface SerialTransferProgress {
   message?: string
 }
 
+export type DesktopViewMode = 'fit' | 'actual' | 'stretch'
+export const RDP_DESKTOP_SCALES = [100, 125, 150, 175, 200, 250, 300, 400, 500] as const
+export const DESKTOP_FRAME_RATES = [10, 15, 25, 30, 60] as const
+export const DEFAULT_DESKTOP_FRAME_RATE = 25
+export type DesktopFrameRate = (typeof DESKTOP_FRAME_RATES)[number]
+
 export interface RemoteDesktopProfile extends NetworkProfile {
   type: 'rdp' | 'vnc'
   note?: string
@@ -712,6 +718,10 @@ export interface RemoteDesktopProfile extends NetworkProfile {
   rdpTlsOnly?: boolean
   desktopClipboard?: boolean
   desktopSshProfileId?: string
+  desktopViewMode?: DesktopViewMode
+  desktopResolution?: string
+  desktopFrameRate?: DesktopFrameRate
+  rdpDesktopScale?: number
 }
 
 export type ConnectionProfile =
@@ -1617,6 +1627,7 @@ interface SshInteractionEnvelope {
 
 export interface SshHostVerificationRequest extends SshInteractionEnvelope {
   kind: 'host-verification'
+  protocol?: 'rdp'
   host: string
   port: number
   fingerprint: string
@@ -2417,6 +2428,7 @@ export const DIAGNOSTIC_LOG_CATEGORIES = [
   'app',
   'workspace',
   'connection',
+  'desktop',
   'terminal',
   'monitoring',
   'performance',

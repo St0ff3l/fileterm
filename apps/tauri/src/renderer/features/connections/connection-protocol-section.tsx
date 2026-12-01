@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { CreateProfileInput, SshConnectionDefaults } from '@fileterm/core'
-import { Button } from '../../components/common/button/button'
 import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
 import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { t } from '../../i18n'
 import {
-  changeConnectionProtocol,
+  connectionProtocolKey,
+  switchConnectionProtocolDraft,
   SSH_CONFIG_CONNECTION_TYPE,
   type ConnectionFormSetter
 } from './connection-modal-utils'
@@ -19,21 +19,18 @@ export function ConnectionProtocolSection({
   setForm,
   connectionDefaults,
   editingType,
-  onAdditionalChange,
+  protocolDrafts,
   children
 }: {
   form: CreateProfileInput
   setForm: ConnectionFormSetter
   connectionDefaults: SshConnectionDefaults
   editingType?: CreateProfileInput['type']
-  onAdditionalChange(value: boolean): void
+  protocolDrafts: Map<string, CreateProfileInput>
   children: ReactNode
 }) {
-  const [preview, setPreview] = useState<'rdp' | 'vnc' | null>(null)
-  const [originalDraft, setOriginalDraft] = useState<CreateProfileInput | null>(null)
   const native = window.fileterm?.platform !== 'browser'
-  const alias = form.type === 'ssh' && form.authType === 'sshConfig'
-  const selected = preview ?? (alias ? SSH_CONFIG_CONNECTION_TYPE : form.type)
+  const selected = connectionProtocolKey(form)
   const mainOptions = [
     {
       value: 'ssh',
@@ -89,32 +86,10 @@ export function ConnectionProtocolSection({
 
   const otherProtocol = extraOptions.some((option) => option.value === selected)
 
-  function apply(value: string, add: boolean) {
-    setPreview(null)
-    onAdditionalChange(add)
-    const originalType = originalDraft?.authType === 'sshConfig' ? SSH_CONFIG_CONNECTION_TYPE : originalDraft?.type
-    if (originalDraft && originalType === value) {
-      setForm((prev) => ({ ...originalDraft, host: prev.host }))
-      setOriginalDraft(null)
-      return
+  function select(value: string) {
+    if (value !== selected) {
+      setForm(switchConnectionProtocolDraft(protocolDrafts, form, value, connectionDefaults, editingType))
     }
-    if (editingType === form.type && originalDraft === null) setOriginalDraft(form)
-    setForm((prev) => {
-      const next = changeConnectionProtocol(prev, value, connectionDefaults)
-      return add && prev.name ? { ...next, name: `${prev.name} · ${value.toUpperCase()}` } : next
-    })
-  }
-
-  const select = (value: string) => {
-    if (value === form.type && !alias) {
-      setPreview(null)
-      return
-    }
-    if (editingType && value !== editingType && (value === 'rdp' || value === 'vnc')) {
-      setPreview(value)
-      return
-    }
-    apply(value, false)
   }
 
   return (
@@ -137,21 +112,7 @@ export function ConnectionProtocolSection({
             onChange={select}
           />
         )}
-        {preview ? (
-          <div className="connection-protocol-preview">
-            <p>{t.connectionProtocolMissing.replace('{protocol}', preview.toUpperCase())}</p>
-            <div className="connection-protocol-actions">
-              <Button onClick={() => apply(preview, true)}>
-                {t.connectionAddProtocol.replace('{protocol}', preview.toUpperCase())}
-              </Button>
-              <Button variant="ghost" onClick={() => apply(preview, false)}>
-                {t.connectionOnlyProtocol.replace('{protocol}', preview.toUpperCase())}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          children
-        )}
+        {children}
       </div>
     </fieldset>
   )

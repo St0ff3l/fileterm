@@ -480,9 +480,13 @@ export function ConnectionManagerModal({
           <span className="manager-actions">
             {!isFolder && (
               <button
-                aria-label={t.connect}
+                aria-label={
+                  node.type === 'rdp' || node.type === 'vnc' ? `${t.connect} ${node.type.toUpperCase()}` : t.connect
+                }
                 className="manager-icon-action"
-                title={t.connect}
+                title={
+                  node.type === 'rdp' || node.type === 'vnc' ? `${t.connect} ${node.type.toUpperCase()}` : t.connect
+                }
                 type="button"
                 onMouseDown={stopInteractiveEvent}
                 onPointerDown={stopInteractiveEvent}
@@ -494,7 +498,7 @@ export function ConnectionManagerModal({
                   onOpenProfile(node.id)
                 }}
               >
-                <AppIcon name="brand" size={14} />
+                <AppIcon name={node.type === 'rdp' || node.type === 'vnc' ? node.type : 'brand'} size={14} />
               </button>
             )}
             {isFolder && (

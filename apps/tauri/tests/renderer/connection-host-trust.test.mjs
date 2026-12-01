@@ -82,7 +82,7 @@ function hookHarness(file, dependencies) {
       require(name) {
         if (name === 'react') return react
         if (name === '@fileterm/shared') return shared
-        if (name === '../i18n') return { t: {} }
+        if (name === '../i18n') return dependencies[name] ?? { t: {} }
         if (name in dependencies) return dependencies[name]
         throw new Error('Unexpected dependency: ' + name)
       }
@@ -332,4 +332,39 @@ test('form setter clears changed destinations and fresh drafts do not inherit tr
   modals.closeConnectionForm()
   modals.openCreateModal()
   assert.equal(render('useWorkspaceModals', options).form.trustedHostFingerprint, '')
+})
+
+test('RDP certificate approval pins only the matching form and only when saving trust', async () => {
+  const form = { ...draft, type: 'rdp', port: 3389 }
+  const prompt = { ...request, protocol: 'rdp', port: 3389, fingerprint: 'a'.repeat(64) }
+  const once = await interactionFixture({ form, prompt })
+  await once.hook.acceptHostOnce()
+  assert.equal(once.form.rdpFingerprint, undefined)
+
+  const saved = await interactionFixture({ form, prompt })
+  await saved.hook.acceptHostAndSave()
+  assert.equal(saved.form.rdpFingerprint, prompt.fingerprint)
+  assert.equal(saved.form.trustedHostFingerprint, '')
+  assert.equal(invalidateChangedConnectionHostTrust(saved.form, { ...saved.form, port: 3390 }).rdpFingerprint, '')
+  assert.equal(acceptConnectionTestHostTrust({ ...form, type: 'ssh' }, prompt, null).rdpFingerprint, undefined)
+})
+
+test('connection testing reports only the endpoint required by the selected protocol', async () => {
+  const errors = []
+  const render = hookHarness('use-app-data-operations', {
+    '../app/app-utils': {},
+    '../features/common/session-send-targets': {},
+    './use-workspace-data-ops': { useWorkspaceDataOps: () => ({}) },
+    '../i18n': {
+      t: { connectionHostRequired: 'host required', serialDevicePathRequired: 'serial device required' }
+    }
+  })
+  for (const type of ['rdp', 'vnc', 'serial']) {
+    const hook = render('useAppDataOperations', {
+      form: { type, host: '', devicePath: '' },
+      setFormError: (error) => errors.push(error)
+    })
+    assert.equal(await hook.handleTestConnection(), false)
+  }
+  assert.deepEqual(errors, ['host required', 'host required', 'serial device required'])
 })

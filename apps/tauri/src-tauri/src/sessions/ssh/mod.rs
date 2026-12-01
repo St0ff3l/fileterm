@@ -18,4 +18,4 @@ pub use session::{
     test_sftp_connection,
 };
 #[cfg(feature = "desktop")]
-pub(crate) use session::{forward_desktop_stream, DesktopForward};
+pub(crate) use session::{forward_desktop_stream, request_rdp_certificate_trust, DesktopForward};

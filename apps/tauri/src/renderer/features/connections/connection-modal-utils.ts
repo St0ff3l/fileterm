@@ -134,3 +134,43 @@ export function changeConnectionProtocol(
         : {})
   }
 }
+
+export function connectionProtocolKey(form: CreateProfileInput): string {
+  return form.type === 'ssh' && form.authType === 'sshConfig' ? SSH_CONFIG_CONNECTION_TYPE : form.type
+}
+
+export function switchConnectionProtocolDraft(
+  drafts: Map<string, CreateProfileInput>,
+  current: CreateProfileInput,
+  protocol: string,
+  defaults: SshConnectionDefaults,
+  editingType?: CreateProfileInput['type']
+): CreateProfileInput {
+  drafts.set(connectionProtocolKey(current), current)
+  const saved = drafts.get(protocol)
+  if (saved) {
+    return saved.host === current.host
+      ? saved
+      : { ...saved, host: current.host, rdpFingerprint: '', trustedHostFingerprint: '' }
+  }
+
+  const next = changeConnectionProtocol(current, protocol, defaults)
+  if (current.type === next.type) return next
+  const original = drafts.get(editingType ?? current.type) ?? drafts.get(SSH_CONFIG_CONNECTION_TYPE) ?? current
+  return {
+    ...next,
+    name:
+      editingType && editingType !== next.type && original.name
+        ? `${original.name} · ${next.type.toUpperCase()}`
+        : next.name,
+    username: '',
+    password: null,
+    privateKeyId: undefined,
+    privateKeyPath: undefined,
+    passphrase: undefined,
+    sudoPassword: null,
+    suPassword: null,
+    otpSecret: null,
+    trustedHostFingerprint: ''
+  }
+}

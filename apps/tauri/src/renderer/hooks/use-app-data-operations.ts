@@ -98,13 +98,20 @@ export function useAppDataOperations({
     const requiresRemotePath =
       form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
 
-    if (
-      (requireSaveFields && (!form.name || !form.group)) ||
-      (requiresHost && !normalizedHost) ||
-      (requireSaveFields && requiresRemotePath && !form.remotePath) ||
-      (form.type === 'serial' && !form.devicePath?.trim())
-    ) {
-      setFormError(requireSaveFields ? t.fillRequired : t.connectionTestFillRequired)
+    if (requiresHost && !normalizedHost) {
+      setFormError(t.connectionHostRequired)
+      return null
+    }
+    if (form.type === 'serial' && !form.devicePath?.trim()) {
+      setFormError(t.serialDevicePathRequired)
+      return null
+    }
+    if (requireSaveFields && (!form.name || !form.group)) {
+      setFormError(t.connectionNameAndGroupRequired)
+      return null
+    }
+    if (requireSaveFields && requiresRemotePath && !form.remotePath) {
+      setFormError(t.connectionRemotePathRequired)
       return null
     }
     if (requiresHost && !validateConnectionHost(normalizedHost).valid) {

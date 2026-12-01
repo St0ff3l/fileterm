@@ -25,7 +25,7 @@ Rust 统一入口为 `apps/tauri/src-tauri/src/services/logging/mod.rs`。持久
 ```
 
 - level 表示严重程度。
-- category 表示统一功能域：app、workspace、connection、terminal、monitoring、performance、files、transfer、storage、security、updates、integration、logging、other。
+- category 表示统一功能域：app、workspace、connection、desktop、terminal、monitoring、performance、files、transfer、storage、security、updates、integration、logging、other。
 - scope 保留原功能名和标签 ID，例如 ssh:tab-id、metrics:tab-id、renderer:workspace。
 - 未识别的 scope 归入 other，不丢弃日志；增加业务日志时同步扩充 category.rs 映射。
 - 新 Rust 代码优先使用 `tracing::{debug, info, warn, error}` 并记录具名字段；需要贯穿函数调用的上下文时使用 span / `#[instrument]`。不要把凭据、终端输入或完整远端输出作为字段传入。
@@ -43,6 +43,8 @@ tracing::info!(
 
 分类用于检索和记录开关，启用的事件仍写入同一个 app.log，方便按时间和 tab_id 串联跨层问题。
 历史行没有 category 字段，新旧行仍兼容原来的时间戳/级别/scope 前缀。
+
+「远程桌面（RDP / VNC）」默认关闭。开启后可查看缩放请求发出、显示重新激活、收到首帧和 VNC 尺寸请求结果等细节。RDP 缩放成功记入基础日志，等待超时或需要重连的情况记为警告。
 
 ## 文件与保留
 
@@ -263,7 +265,7 @@ Windows 的效率等级数值越高，表示内在性能较高、能效较低；
 `diagnosticLogCategories` 保存，保存成功后立即应用；启动时在旧数据迁移完成后加载。
 旧配置自动补全默认值，未知类别不会保存；局部更新只覆盖提交的类别。
 
-十四类详细诊断全部默认关闭，包括 SSH 协议/包、逐批终端处理、资源轮询和周期性能摘要。
+十五类详细诊断全部默认关闭，包括 SSH 协议/包、远程桌面、逐批终端处理、资源轮询和周期性能摘要。
 应用、安全、更新和日志系统的基础 INFO 记录不受详情开关影响；各类 WARN/ERROR 同样始终保留。
 本次尚未发布的设置中曾保存的三种默认组合（十二类、四类或仅性能开启）会在读取时迁移为新默认，
 迁移版本为 2，下一次保存偏好时落盘；不覆盖迁移后的手动选择。其他自定义组合保持不变。

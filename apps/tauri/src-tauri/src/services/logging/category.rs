@@ -4,6 +4,7 @@ pub enum LogCategory {
     App,
     Workspace,
     Connection,
+    Desktop,
     Terminal,
     Monitoring,
     Performance,
@@ -52,6 +53,7 @@ impl LogCategory {
             "workspace" | "renderer" => Some(Self::Workspace),
             "russh" | "russh_sftp" | "connection" | "ssh" | "ssh-probe" | "ssh-interaction"
             | "ftp" | "telnet" | "serial" | "connection-test" | "worker" => Some(Self::Connection),
+            "desktop" | "rdp" | "vnc" => Some(Self::Desktop),
             "terminal" | "local" => Some(Self::Terminal),
             "performance" => Some(Self::Performance),
             "metrics" | "monitoring" => Some(Self::Monitoring),
@@ -71,6 +73,7 @@ impl LogCategory {
             Self::App => "app",
             Self::Workspace => "workspace",
             Self::Connection => "connection",
+            Self::Desktop => "desktop",
             Self::Terminal => "terminal",
             Self::Monitoring => "monitoring",
             Self::Performance => "performance",

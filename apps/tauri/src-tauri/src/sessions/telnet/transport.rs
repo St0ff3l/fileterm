@@ -25,7 +25,9 @@ where
 
 #[cfg(feature = "desktop")]
 pub(crate) async fn connect_network_stream(profile: &Value, host: &str, port: u16) -> Result<TcpStream, String> {
-    connect_transport(profile, host, port).await
+    let stream = connect_transport(profile, host, port).await?;
+    let _ = stream.set_nodelay(true);
+    Ok(stream)
 }
 
 async fn connect_transport(

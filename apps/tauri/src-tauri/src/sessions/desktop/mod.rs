@@ -66,6 +66,11 @@ pub enum DesktopInput {
         width: u16,
         height: u16,
     },
+    #[serde(skip)]
+    ApplyRdpScale {
+        scale: u32,
+        completion: tokio::sync::oneshot::Sender<bool>,
+    },
     Text {
         text: String,
     },
@@ -80,13 +85,29 @@ impl DesktopInput {
             Self::Key { code, keysym, .. } => *code <= 0x7f && *keysym <= 0x0110ffff,
             Self::Pointer { buttons, .. } => *buttons <= 7,
             Self::Scroll { delta, .. } => (-240..=240).contains(delta) && *delta != 0,
-            Self::Resize { width, height } => {
-                (320..=3840).contains(width) && (200..=2160).contains(height)
-            }
+            Self::Resize { width, height } => valid_size(*width, *height),
+            Self::ApplyRdpScale { .. } => false,
             Self::Text { text } => text.len() <= 256,
             Self::Clipboard { text } => text.len() <= clipboard::LIMIT,
         }
     }
+}
+
+fn valid_size(width: u16, height: u16) -> bool {
+    (320..=3840).contains(&width) && (200..=2160).contains(&height)
+}
+
+pub(crate) fn parse_resolution(value: &str) -> Option<(u16, u16)> {
+    let (width, height) = value.split_once('x')?;
+    let (width, height) = (width.parse().ok()?, height.parse().ok()?);
+    (valid_size(width, height) && width.is_multiple_of(2)).then_some((width, height))
+}
+
+pub(crate) fn valid_rdp_scale(scale: u32) -> bool {
+    matches!(
+        scale,
+        0 | 100 | 125 | 150 | 175 | 200 | 250 | 300 | 400 | 500
+    )
 }
 
 fn field<'a>(profile: &'a Value, key: &str) -> &'a str {
@@ -138,15 +159,13 @@ pub(crate) async fn test(
     tab_id: &str,
     window_label: String,
 ) -> Result<(), String> {
+    if field(profile, "type") == "rdp" {
+        return rdp::probe(app, profile, tab_id, window_label).await;
+    }
     let stream = connect(app, profile, tab_id, window_label).await?;
-    timeout(Duration::from_secs(30), async {
-        match field(profile, "type") {
-            "rdp" => rdp::probe(profile, stream).await,
-            _ => vnc::probe(stream).await,
-        }
-    })
-    .await
-    .map_err(|_| "Remote desktop connection test timed out".to_string())?
+    timeout(Duration::from_secs(30), vnc::probe(stream))
+        .await
+        .map_err(|_| "Remote desktop connection test timed out".to_string())?
 }
 
 pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: CancellationToken) {
@@ -193,10 +212,10 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         let result = tokio::select! {
             _ = cancel.cancelled() => None,
             result = async {
-                let stream = connect(&app, &profile, &tab_id, "main".into()).await?;
                 if field(&profile, "type") == "rdp" {
-                    rdp::run(session, stream, &mut commands).await
+                    rdp::run(session, &mut commands).await
                 } else {
+                    let stream = connect(&app, &profile, &tab_id, "main".into()).await?;
                     vnc::run(session, stream, &mut commands).await
                 }
             } => Some(result),
@@ -214,6 +233,13 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         if !cancel.is_cancelled() {
             match result {
                 Some(Err(error)) => {
+                    crate::services::logging::session(
+                        &app,
+                        "WARN",
+                        field(&profile, "type"),
+                        &tab_id,
+                        "remote desktop session failed",
+                    );
                     set_terminal_state(&app, &tab_id, error, WorkspaceTabStatus::Error).await
                 }
                 Some(Ok(())) => {

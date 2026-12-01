@@ -1,13 +1,60 @@
 use super::Rect;
 
 const MAX_PIXELS: usize = 3840 * 2160;
+const MAX_DAMAGE_REGIONS: usize = 32;
+
+impl Rect {
+    fn area(self) -> usize {
+        usize::from(self.w) * usize::from(self.h)
+    }
+
+    fn bounds(self, other: Self) -> Self {
+        let x = self.x.min(other.x);
+        let y = self.y.min(other.y);
+        Self {
+            x,
+            y,
+            w: (self.x + self.w).max(other.x + other.w) - x,
+            h: (self.y + self.h).max(other.y + other.h) - y,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Damage(Vec<Rect>);
+
+impl Damage {
+    pub(super) fn add(&mut self, mut rect: Rect) {
+        let mut index = 0;
+        while index < self.0.len() {
+            let region = self.0[index];
+            let merged = rect.bounds(region);
+            // Keep sparse changes separate when merging would send more pixels.
+            if merged.area() <= rect.area() + region.area() {
+                rect = merged;
+                self.0.swap_remove(index);
+                index = 0;
+            } else {
+                index += 1;
+            }
+        }
+        if self.0.len() == MAX_DAMAGE_REGIONS {
+            rect = self.0.drain(..).fold(rect, Rect::bounds);
+        }
+        self.0.push(rect);
+    }
+
+    pub(super) fn take(&mut self) -> Vec<Rect> {
+        std::mem::take(&mut self.0)
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Frame {
     width: u16,
     height: u16,
     rgba: Vec<u8>,
-    dirty: Option<Rect>,
+    dirty: Damage,
     has_image: bool,
 }
 
@@ -21,7 +68,7 @@ impl Frame {
             self.width = width;
             self.height = height;
             self.rgba = vec![0; pixels * 4];
-            self.dirty = None;
+            self.dirty.0.clear();
             self.has_image = false;
         }
         Ok(())
@@ -40,19 +87,7 @@ impl Frame {
 
     fn damage(&mut self, r: Rect) {
         self.has_image = true;
-        self.dirty = Some(match self.dirty {
-            None => r,
-            Some(d) => {
-                let x = d.x.min(r.x);
-                let y = d.y.min(r.y);
-                Rect {
-                    x,
-                    y,
-                    w: (d.x + d.w).max(r.x + r.w) - x,
-                    h: (d.y + d.h).max(r.y + r.h) - y,
-                }
-            }
-        });
+        self.dirty.add(r);
     }
 
     pub(super) fn patch(&mut self, r: Rect, rgba: &[u8], stride: usize) -> Result<(), String> {
@@ -84,35 +119,37 @@ impl Frame {
         Ok(())
     }
 
-    pub(crate) fn packet(&mut self, full: bool) -> Vec<u8> {
-        if !self.has_image {
+    pub(crate) fn packet(&mut self, generation: u32, full: bool) -> Vec<u8> {
+        if !self.has_image || (!full && self.dirty.0.is_empty()) {
             return Vec::new();
         }
-        let r = if full {
-            self.dirty = None;
-            Rect {
-                x: 0,
-                y: 0,
-                w: self.width,
-                h: self.height,
-            }
-        } else {
-            let Some(rect) = self.dirty.take() else {
-                return Vec::new();
-            };
-            rect
+        let full_rect = Rect {
+            x: 0,
+            y: 0,
+            w: self.width,
+            h: self.height,
         };
-        let len = usize::from(r.w) * 4;
-        let mut bytes = Vec::with_capacity(12 + len * usize::from(r.h));
-        for word in [self.width, self.height, r.x, r.y, r.w, r.h] {
-            bytes.extend_from_slice(&word.to_le_bytes());
+        let mut regions = self.dirty.take();
+        let mut payload = regions.iter().map(|r| r.area() * 4 + 8).sum::<usize>();
+        let full_payload = full_rect.area() * 4 + 8;
+        if full || payload >= full_payload {
+            regions.clear();
+            regions.push(full_rect);
+            payload = full_payload;
         }
-        for row in 0..r.h {
-            let from = self.offset(r.x, r.y + row);
-            bytes.extend_from_slice(&self.rgba[from..from + len]);
-            let start = bytes.len() - len;
-            for alpha in bytes[start..].iter_mut().skip(3).step_by(4) {
-                *alpha = 255;
+        let mut bytes = Vec::with_capacity(12 + payload);
+        bytes.extend_from_slice(&generation.to_le_bytes());
+        bytes.extend_from_slice(&self.width.to_le_bytes());
+        bytes.extend_from_slice(&self.height.to_le_bytes());
+        bytes.extend_from_slice(&(regions.len() as u32).to_le_bytes());
+        for rect in regions {
+            for word in [rect.x, rect.y, rect.w, rect.h] {
+                bytes.extend_from_slice(&word.to_le_bytes());
+            }
+            let len = usize::from(rect.w) * 4;
+            for row in 0..rect.h {
+                let offset = self.offset(rect.x, rect.y + row);
+                bytes.extend_from_slice(&self.rgba[offset..offset + len]);
             }
         }
         bytes
@@ -124,10 +161,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn packet_keeps_distant_dirty_regions_separate() {
+        let mut frame = Frame::default();
+        frame.resize(2560, 1440).unwrap();
+        for rect in [
+            Rect {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            },
+            Rect {
+                x: 2559,
+                y: 1439,
+                w: 1,
+                h: 1,
+            },
+        ] {
+            frame.patch(rect, &[1, 2, 3, 0], 4).unwrap();
+        }
+        let packet = frame.packet(42, false);
+        assert_eq!(&packet[..4], &42_u32.to_le_bytes());
+        assert_eq!(&packet[8..12], &2_u32.to_le_bytes());
+        assert_eq!(packet.len(), 12 + 2 * (8 + 4));
+    }
+
+    #[test]
     fn resizes_and_coalesces_copy_rect_in_delivery_order() {
         let mut frame = Frame::default();
         frame.resize(3, 2).unwrap();
-        assert!(frame.packet(true).is_empty());
+        assert!(frame.packet(0, true).is_empty());
 
         let top = Rect {
             x: 0,
@@ -150,15 +213,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            frame.packet(false),
-            [3, 0, 2, 0, 0, 0, 0, 0, 3, 0, 1, 0, 1, 2, 3, 255, 1, 2, 3, 255, 4, 5, 6, 255,]
+            frame.packet(0, false),
+            [
+                0, 0, 0, 0, 3, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 1, 2, 3, 0, 1, 2, 3, 0,
+                4, 5, 6, 0,
+            ]
         );
-        assert!(frame.packet(false).is_empty());
-        assert_eq!(frame.packet(true).len(), 36);
+        assert!(frame.packet(0, false).is_empty());
+        assert_eq!(frame.packet(0, true).len(), 44);
         assert!(frame.patch(Rect { x: 2, ..top }, &[0; 12], 12).is_err());
         assert!(frame.resize(8192, 8192).is_err());
 
         frame.resize(4, 1).unwrap();
-        assert!(frame.packet(true).is_empty());
+        assert!(frame.packet(0, true).is_empty());
     }
 }

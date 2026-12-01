@@ -385,7 +385,7 @@ export function useWorkspaceTabs({
     activeTab && supportsTransferSidebar
       ? (activeProfile?.transferSidebarCollapsedByDefault ??
         (transferSidebarCollapsedByDefault && (activeTab.sessionType === 'sftp' || activeTab.sessionType === 'ftp')))
-      : false
+      : activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
   const isSystemSidebarCollapsed = activeTab
     ? (systemSidebarCollapsedByTabId[activeTab.id] ?? defaultSidebarCollapsed)
     : false

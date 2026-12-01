@@ -1,4 +1,5 @@
 import type { CreateProfileInput } from '@fileterm/core'
+import { Button } from '../../components/common/button/button'
 import { t } from '../../i18n'
 import { SelectionControl } from '../common/selection-control'
 import { DropdownSelect } from '../common/dropdown-select'
@@ -35,26 +36,6 @@ export function ConnectionDesktopSection({
               onChange={(event) => setForm((prev) => ({ ...prev, rdpDomain: event.target.value }))}
             />
           </label>
-          <label className="span-2">
-            {t.desktopRdpSecurity}
-            <DropdownSelect
-              value={form.rdpTlsOnly ? 'tls' : 'nla'}
-              options={[
-                { value: 'nla', label: 'NLA (CredSSP)' },
-                { value: 'tls', label: 'TLS' }
-              ]}
-              onChange={(value) => setForm((prev) => ({ ...prev, rdpTlsOnly: value === 'tls' }))}
-            />
-          </label>
-          <label className="span-2">
-            {t.desktopFingerprint}
-            <input
-              spellCheck={false}
-              autoComplete="off"
-              value={form.rdpFingerprint ?? ''}
-              onChange={(event) => setForm((prev) => ({ ...prev, rdpFingerprint: event.target.value }))}
-            />
-          </label>
         </>
       )}
       <ConnectionSecretField
@@ -79,6 +60,48 @@ export function ConnectionDesktopSection({
         {t.desktopClipboard}
       </label>
       <p className="span-2 ssh-field-hint">{rdp ? t.desktopRdpTrustHint : t.desktopVncTrustHint}</p>
+    </div>
+  )
+}
+
+export function ConnectionRdpAdvancedSection({
+  form,
+  setForm
+}: {
+  form: CreateProfileInput
+  setForm: ConnectionFormSetter
+}) {
+  return (
+    <div className="ssh-form-page">
+      <fieldset className="ssh-fieldset">
+        <legend>{t.desktopRdpSecurity}</legend>
+        <DropdownSelect
+          ariaLabel={t.desktopRdpSecurity}
+          value={form.rdpTlsOnly ? 'tls' : 'nla'}
+          options={[
+            { value: 'nla', label: 'NLA (CredSSP)' },
+            { value: 'tls', label: 'TLS' }
+          ]}
+          onChange={(value) => setForm((prev) => ({ ...prev, rdpTlsOnly: value === 'tls' }))}
+        />
+      </fieldset>
+      <fieldset className="ssh-fieldset ssh-verification-fieldset">
+        <legend>{t.rdpCertificateSettings}</legend>
+        {form.rdpFingerprint ? (
+          <>
+            <div className="ssh-verification-box">
+              <span>{t.desktopFingerprint}</span>
+              <strong>{form.rdpFingerprint}</strong>
+            </div>
+            <p className="ssh-field-hint">{t.rdpClearFingerprintHint}</p>
+            <Button onClick={() => setForm((prev) => ({ ...prev, rdpFingerprint: '' }))}>
+              {t.clearSavedFingerprint}
+            </Button>
+          </>
+        ) : (
+          <p className="ssh-field-hint">{t.desktopRdpTrustHint}</p>
+        )}
+      </fieldset>
     </div>
   )
 }

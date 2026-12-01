@@ -159,7 +159,7 @@ RDP/VNC 使用主工作区标签页里的画布。现有 AI 侧栏保持内嵌�
 1. 新建连接时选择 RDP 或 VNC，填写地址与端口，保存凭据为可选项。连接测试只进行受控协商和身份检查，明确提示它何时需要实际认证。认证测试由用户显式触发，避免失败后反复尝试。
 2. 打开桌面标签后依次显示连接中、凭据或证书交互、等待首帧和桌面。信任弹窗展示当前远端名称和指纹。已保存指纹发生变化时拒绝连接，用户先核对远端身份，再通过管理入口更新。
 3. 主工具栏包含缩放、全屏、只读、特殊按键、重连和断开。辅助菜单展示协议、远端分辨率和连接信息。第一次点击进入桌面焦点，释放键盘焦点有明确的可见入口。按键提示只显示各平台真实可用的组合。
-4. 适应窗口按比例留边、原始比例允许滚动。CSS 画布尺寸、设备像素比和远端尺寸分别处理，鼠标根据有效画面矩形换算。远端动态 resize 是单独选项，连续拖窗口时去抖，等服务端确认尺寸后再切换渲染基底。
+4. 工具栏并排显示本地缩放和远端分辨率。等比适应按比例缩小并居中，实际大小（1:1）超出视图时可滚动，拉伸填满可改变画面比例。远端分辨率可保留当前尺寸、跟随窗口或请求常用分辨率。窗口调整停止后再发送跟随请求，工具栏显示服务器实际返回的尺寸。
 5. 首版的文本剪贴板默认关闭，开启后仍通过显式发送或取回动作交互，并显示方向。文件剪贴板、音频、多屏、远端磁盘、录屏和 AI 看屏/操作单独规划。桌面会话关闭即回收资源，应用重启仅恢复标签和连接身份，由用户重连。
 
 ### RDP 交付边界
@@ -196,7 +196,67 @@ RDP/VNC 使用主工作区标签页里的画布。现有 AI 侧栏保持内嵌�
 ## 10. 桌面端实现与验收进度
 
 - RDP 使用 IronRDP connector 0.12、session 0.13 和相关组件。VNC 使用 vnc-rs 0.6.1。两者随 Tauri 桌面端构建。
-- 名称、分组和标签之后是「端口与凭据」，集中放置协议选择、地址、端口及认证。网络设备模式属于 SSH 配置。追加协议按同一地址创建独立配置，切换协议时重新填写凭据。现有 SSH 连接可用作 RDP/VNC 的转发入口。
-- 会话画面通过有界 framebuffer 和二进制局部更新送入 Canvas。支持键鼠、显式文本输入、只读、缩放、全屏、断开和重连。文本剪贴板默认关闭。RDP 可请求单屏尺寸变更，实际尺寸由服务端确认。
-- RDP 在发送凭据前检查系统证书信任或配置的 SHA-256 指纹。自签证书可通过连接测试读取指纹，再核对并手动保存。经典 VNC 根据密码是否存在选择密码认证或无认证，并接收远端画面尺寸变更。
+- 名称、分组和标签之后是「端口与凭据」，集中放置协议选择、地址、端口及认证。网络设备模式属于 SSH 配置。追加协议按同一地址创建独立配置，表单保留各协议的独立草稿。现有 SSH 连接可用作 RDP/VNC 的转发入口。
+- 会话画面通过有界 framebuffer 和二进制局部更新送入 Canvas。支持键鼠、显式文本输入、只读、等比适应、实际大小、拉伸填满、动态分辨率、全屏、断开和重连。文本剪贴板默认关闭。RDP 与协商支持 ExtendedDesktopSize 的 VNC 可请求单屏尺寸变更，实际尺寸由服务端确认。
+- RDP/VNC 标签默认隐藏系统侧栏，标题栏可按标签重新展开。画布上方使用紧凑的远程桌面工具栏。缩放和分辨率选项保存在各自的连接配置中，重连时 RDP 直接请求保存的固定分辨率，VNC 在连接后请求调整。
+- RDP 可按连接保存 Windows 显示缩放。优先通过显示控制通道在会话内请求调整，未确认时提示重连。重连时请求已保存的比例，工具栏单独显示 FileTerm 的窗口缩放。
+- RDP/VNC 可按连接保存本地画面刷新上限（10、15、25、30 或 60 FPS，默认 25）。只限制 FileTerm 获取和显示画面更新的节奏，实际帧率还取决于远端更新速度和本地处理能力。
+- RDP 在发送凭据前检查系统证书信任或配置的 SHA-256 指纹。系统无法验证证书时，复用主机身份确认弹窗核对 SHA-256 指纹。用户可拒绝、仅本次信任或保存指纹。连接测试只检查协商和证书，保存指纹的选择会回填正在编辑的表单。已配置指纹不匹配时停止连接。经典 VNC 根据密码是否存在选择密码认证或无认证，并接收远端画面尺寸变更。
 - 本地 RFB 测试服务验证了类型协商、Raw 像素和键盘输入。真实 Windows/xrdp 与 TigerVNC/QEMU 的兼容性、跨平台打包、多会话性能和桌面应用验收仍需验证。
+
+## 11. 画面性能与传输后续规划
+
+| 能力                | 实施与验收                                                                                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 编码与 CPU/GPU 解码 | 先验证 IronRDP 客户端的 EGFX 集成与 Windows H.264/AVC 互通，量化软件解码的帧率、CPU 和延迟后，再验证各平台硬件解码及回退。只有选定的远端协议与两端能协商 HEVC 时，才提供 H.265 选择。VNC 按服务端支持的 RFB 编码评估。   |
+| 动态码率与固定码率  | 首先确认所用协议或被控端是否能控制远端编码器。验证目标码率、实测吞吐和弱网下的延迟；FileTerm 的刷新上限与码率分别展示。                                                                                                  |
+| 隐私屏              | 验证被控端是否支持在会话期间遮住物理屏幕，并在断线或崩溃后恢复。界面应能说明当前被控端是否支持，以及物理屏幕是否已经被遮住。                                                                                             |
+| P2P（仅规划）       | 以 [rust-libp2p](https://github.com/libp2p/rust-libp2p) 为传输层候选。先设计设备配对与身份验证、连接授权、NAT 穿透和直连失败后的中继路径，再评估两端组件的部署成本。图形编码、隐私屏和输入处理由各自的会话或被控端实现。 |
+
+RDP 图形通道评估见 [IronRDP 客户端 EGFX 跟踪](https://github.com/Devolutions/IronRDP/issues/1464) 与 [微软 RDP 图形能力协商规范](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpegfx/31c6e2b1-335b-4a75-9454-bb2309958c21)。优先完成现有 RDP/VNC 的缩放、重连和画面验证，再引入新图形管线或被控端组件。
+
+### RDP 跨包条带与开源实现对照（2026-12-01）
+
+首次调查时，FileTerm 的 RDP 会话未协商 EGFX。传统 Bitmap Update 提供的是屏幕矩形；一个 PDU 处理完毕后，仍可能有同一次画面变化的其他矩形在途。单 PDU 合批与前端刷新上限各自无法识别这个边界。[微软 Bitmap Update 格式](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/d681bb11-f3b5-4add-b092-19fe7075f9e3)
+
+| 项目               | 源码中的提交方式                                                                                                          | 对 FileTerm 的启发                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Netcatty v1.1.94   | IronRDP WASM 将更新矩形并入一个区域，首个更新触发 16 ms 单次定时器。高流量时每处理 16 个 PDU 就提交并让出浏览器事件循环。 | 先批量解码，再从解码图像复制最新像素。Rust 会话独立于 WebView 事件循环，继续通过 Tokio 调度网络和输入。[渲染补丁](https://github.com/binaricat/Netcatty/blob/v1.1.94/scripts/ironrdp-web-patches/0001-session-responsiveness.patch)                                                                                                                                                                                   |
+| DBX RDP v0.2.8     | IronRDP session 0.11 将大矩形切成有界的二进制块。前端写入离屏画布，用 `requestAnimationFrame` 一次画出已收到的脏区。      | 适合跨进程收到多个像素块时合并呈现。FileTerm 每次取帧已只画一个脏区，先解决 Rust 过早发布的问题。[后端发块](https://github.com/caizong10/dbx-plugin-rdp/blob/v0.2.8/backend/src/frame.rs#L121) · [Canvas 提交](https://github.com/caizong10/dbx-plugin-rdp/blob/v0.2.8/src/main.ts#L158)                                                                                                                              |
+| RemoteX v0.1.0     | 内置 IronRDP fork 从首个更新起合并 8 ms，再发送脏区。Vue 在动画帧绘制，按约 30 FPS 节流，并移除已被后续补丁覆盖的旧矩形。 | 最接近 FileTerm 的 Rust 和 WebView 分工。FileTerm 保留已发布的画面，由 Rust 确定下一批何时可读，继续由现有 FPS 上限控制取帧。[Rust 合批](https://github.com/apolloqi123/dbx-plugin-remotex/blob/remotex-v0.1.0/backend/vendor/ironrdp-client/src/rdp.rs#L995) · [Vue 绘制](https://github.com/apolloqi123/dbx-plugin-remotex/blob/remotex-v0.1.0/frontend/src/features/remote-desktop/components/RdpSurface.vue#L116) |
+| Drift              | Tauri 会话将同一 PDU 的脏矩形持锁写入 GPU 共享缓冲。可见的 WebView Canvas 仍接收每个 PDU 的像素包。                       | GPU 和合并加锁可降低重复上传或锁开销。跨 PDU 的呈现时机仍需另行处理。[Tauri 会话](https://github.com/CREVIOS/drift-rdp/blob/427936d51283bdd21150fd64a3549159c044d28b/src-tauri/src/rdp/session.rs#L578)                                                                                                                                                                                                               |
+| IronRDP 官方客户端 | 注册 `GraphicsPipelineClient` 后，EGFX compositor 可在 `EndFrame` 输出已完成的更新区域。H.264 能力由可用解码器决定。      | 支持 EGFX 的服务器可以按协议边界呈现。FileTerm 锁定的 session 0.13 已有 compositor 接口；接入需连测协商、图形重置、解码和传统 Bitmap Update 回退。[原生通道注册](https://github.com/Devolutions/IronRDP/blob/8fa6bdea82f28b27dd39e86d5cd6d80a99685077/crates/ironrdp-client/src/rdp.rs#L2494) · [上游实现记录](https://github.com/Devolutions/IronRDP/issues/1464)                                                    |
+
+- 本次按最后一个有效图形更新后 16 ms 或第一个更新后 40 ms（取先到者）提交。只合并脏矩形坐标，提交时才从 IronRDP 的解码图像复制像素。图形更新之间的输入和协议应答照常处理，同尺寸重新激活保留已解码像素。
+- 两个 Fast-Path Bitmap PDU 的回归测试覆盖中间取帧、条带像素顺序与一次提交，连续更新测试覆盖 40 ms 上限。Windows 实机需核对开始菜单、滚动和拖窗，记录实际条带间隔与输入到显示延迟。传统路径上超过合批窗口的条带仍可能分批呈现。
+
+后续先用 Windows 的开始菜单、连续滚动、拖窗测量 1080p 和 4K 的图形包间隔、单批矩形数、解码与提交耗时、IPC 字节数和输入到显示的延迟。对照 EGFX 的 `EndFrame` 提交和传统路径的跨包合批。若主要耗时在 IPC，先去除响应组包时的整块重复拷贝，再根据脏区实际分布评估多矩形传输。相距很远的小矩形合成一个包围盒时，会复制两者之间的像素；整个 4K 包围盒约为 31.6 MiB。
+
+### Netcatty 源码复核与 EGFX 接入
+
+用户在 Netcatty 未看到条带。按 v1.1.94 构建脚本固定的 IronRDP 提交应用了四个补丁，检查实际的 React 连接入口、RDCleanPath 代理、WASM 配置和 Canvas 提交。Netcatty 默认开启 EGFX 并注册 `GraphicsPipelineClient`，没有安装 H.264 解码器，由 IronRDP 只宣告可用能力。普通连接还会宣告传统 RemoteFX bitmap codec，React 默认请求 32 bpp。代理只转发协议数据。WASM 的 EGFX 合成器在 `EndFrame` 交付像素后，Canvas 再按其绘制节奏刷新。它与 FileTerm 锁定的 IronRDP crate 版本号相同，传统 interleaved RLE 源文件逐字节相同。[Netcatty 连接入口](https://github.com/binaricat/Netcatty/blob/v1.1.94/components/remoteDesktop/RdpCanvasView.tsx#L1008) · [锁定的 IronRDP 图形能力和通道](https://github.com/Devolutions/IronRDP/blob/293cb4bee90baddfd7b8ea08d2f46e31947a3888/crates/ironrdp-web/src/session.rs#L2135) · [RDCleanPath 代理](https://github.com/binaricat/Netcatty/blob/v1.1.94/electron/bridges/rdpCleanPathProxy.cjs#L1208)
+
+FileTerm 在现有 IronRDP 上启用同类无 H.264 的 EGFX 通道，保持原有传统 Bitmap Update 协商和 16–40 ms 跨包合批作为回退。EGFX 协商成功后记录 `graphics pipeline EGFX active`，把 IronRDP 已合成的更新直接交给取帧端。处理独立于重新激活的 `ResetGraphics` 尺寸变更，丢弃旧尺寸待提交的脏区。修复效果仍需在出现条带的同一 Windows 主机上确认，同时核对日志中的实际协商路径。上游已记录 16 bpp xrdp 的传统 RLE 缺陷和大尺寸的 EGFX Progressive 裁剪问题，分别有具体触发条件。[16 bpp xrdp 报告](https://github.com/Devolutions/IronRDP/issues/1693) · [大尺寸 EGFX 报告](https://github.com/Devolutions/IronRDP/issues/2547)
+
+### 内网串流与本机画面吞吐
+
+实机确认 EGFX 消除了逐块刷出的现象，但 2560×1440 的会话仍然卡。截图中 60 FPS 是取帧上限，1 FPS 是最近采样内实际画出的更新，本地数据量也只统计 Rust 到 WebView 的像素。单张同尺寸 RGBA 全帧为 14.06 MiB，60 张全帧约为 844 MiB/s，发生在本机进程边界。40–108 ms 的取帧读数包含 Rust 组包和 IPC，单凭截图无法判断服务端生成帧率或网络吞吐。
+
+| 源码参考             | 借鉴点                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Netcatty             | IronRDP WASM 在 WebView 内直接向 Canvas 写已解码的局部像素。其 RDCleanPath 代理转发 RDP 字节，没有 Rust 到 WebView 的全帧 RGBA 传输。[Canvas 入口](https://github.com/binaricat/Netcatty/blob/v1.1.94/components/remoteDesktop/RdpCanvasView.tsx#L1008) · [代理转发](https://github.com/binaricat/Netcatty/blob/v1.1.94/electron/bridges/rdpCleanPathProxy.cjs#L1194)                                                                                                                                                                |
+| FreeRDP              | EGFX 的 `EndFrame` 提交可见 surfaces，`gdi_OutputUpdate` 逐个处理实际脏区。通道只在解码能力与设置匹配时宣告 AVC 能力。[GDI 提交](https://github.com/FreeRDP/FreeRDP/blob/master/libfreerdp/gdi/gfx.c#L214) · [能力和帧确认](https://github.com/FreeRDP/FreeRDP/blob/master/channels/rdpgfx/client/rdpgfx_main.c#L475)                                                                                                                                                                                                                |
+| Apache Guacamole     | RDP 的 GDI 更新记录脏区，显示计划保留复制和纯色填充等绘制指令，只把图像编码作业交给工作线程。仅在测得大块本机传输仍占主要开销时比较压缩图像等方案。[GDI 脏区](https://github.com/apache/guacamole-server/blob/main/src/protocols/rdp/gdi.c#L95) · [显示计划](https://github.com/apache/guacamole-server/blob/main/src/libguac/display-plan.c#L373)                                                                                                                                                                                   |
+| Sunshine / Moonlight | Sunshine 的 NVENC 走低延迟编码。Moonlight 将接收、解码、排队、绘制分别计量，对已解码视频帧的排队设上限。RDP 的合成过程依赖先前更新，FileTerm 应继续按序解码，只合并已解码的画面更新供显示端读取。[NVENC](https://github.com/SunshineStream/Sunshine/blob/master/src/video.cpp#L891) · [排队与丢帧](https://github.com/moonlight-stream/moonlight-qt/blob/master/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp#L440) · [性能统计](https://github.com/moonlight-stream/moonlight-qt/blob/master/app/streaming/video/ffmpeg.cpp) |
+
+- 本次保留 IronRDP 输出的独立脏矩形，只在合并不增加像素量时常规合并。最多保留 32 个区域以限制开销。一次 IPC 返回一批更新，Canvas 同步绘完。首次连接与恢复可见时仍读取完整画面。当分块数据量不划算时直接发送全帧。
+- 2560×1440 开发构建微基准中，Rust 全屏组包由约 39–43 ms 降为 1–3 ms。使用 rustc -O 的热缓存样本中，Rust 组包及响应数据复制从约 1.3–2.5 ms 降为 0.4–0.7 ms。组包计时不包含 WebView IPC、透明度处理和画布绘制。两个远隔像素的合成样例由约 14 MiB 降为 36 字节。
+- 内网回归应使用同一台 Windows、同一路由，在 1080p 与 1440p 记录持续滚动和拖窗。分别测量 EGFX 完成帧率、解码/合成时间、Rust 组包和 WebView 传输时间、Canvas 绘制时间，以及实际 RDP 网络字节。若实测主要耗时在 Rust 解码，先验证发布构建及可用的 AVC420/AVC444 解码器。若主要耗时在 WebView 仍接收的大幅更新，再比较跟随窗口的远端分辨率、紧凑图像编码和直接渲染的成本。视频或游戏需要高帧率时，另行评估 Sunshine 这类发送端配合的低延迟串流架构。
+
+### 取帧恢复后的输入与图形调度
+
+2560×1440 的实机截图显示，本地取帧降到 2 ms 后仍观察到 1 FPS，并出现 `Remote desktop input busy`。这个错误来自 Rust 的 64 条输入队列，命令等待可用位置 500 ms 后超时。图形解码和输入发送由同一个 RDP 会话循环推进；目前的截图无法区分长时间处理图形 PDU、网络写阻塞或输入生产过快各占多少。
+
+- Netcatty 的画布每个动画帧最多送一次最新的移动位置，点击和释放有各自的即时提交，触控板滚动保留原始滚动量。WASM 构建采用发布优化，协议网络写使用独立任务。图形处理仍由 IronRDP 独立于 React 控件执行。[鼠标与滚轮](https://github.com/binaricat/Netcatty/blob/v1.1.94/components/remoteDesktop/RdpCanvasView.tsx#L1733) · [WASM 构建](https://github.com/binaricat/Netcatty/blob/v1.1.94/scripts/build-ironrdp-wasm.sh#L133)
+- Moonlight 在独立的输入发送线程里合并绝对鼠标位置，按钮事件建立合并边界。视频解码和呈现各有独立调度，呈现队列有上限。Sunshine 端配合捕获和编码；可复用的是输入合并、有界队列和分段测量。RDP 图形 PDU 继续按序处理，避免丢失后续帧依赖的状态。[输入发送](https://github.com/moonlight-stream/moonlight-common-c/blob/master/src/InputStream.c#L355) · [帧队列](https://github.com/moonlight-stream/moonlight-qt/blob/master/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp#L440)
+- FileTerm 在前端合并连续移动和兼容的 RDP 滚动事件，保留按键、按下和释放顺序。Rust 每轮最多批量编码 16 个连续输入，在控制命令边界停下。RDP 会话日志会限频记录耗时较长的 PDU 和高水位输入队列，用于确认是否需要拆分原生读取、编解码和网络写任务。复测需要同一 Windows 主机上持续滚动和拖动，对照 FileTerm 与 Netcatty 的发布优化构建、分辨率、路由、实际图形帧率和响应时间。

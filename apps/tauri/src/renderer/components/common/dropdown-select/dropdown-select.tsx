@@ -41,6 +41,7 @@ export function DropdownSelect({
   renderOption,
   renderValue,
   menuClassName,
+  portalContainer,
   forceCustomMenu = false,
   hideArrow = false
 }: {
@@ -60,6 +61,7 @@ export function DropdownSelect({
   renderOption?: (option: DropdownOption, selected: boolean) => ReactNode
   renderValue?: (option: DropdownOption) => ReactNode
   menuClassName?: string
+  portalContainer?: HTMLElement | null
   forceCustomMenu?: boolean
   hideArrow?: boolean
 }) {
@@ -274,6 +276,15 @@ export function DropdownSelect({
     </div>
   )
 
+  const activeFullscreen = typeof document === 'undefined' ? null : document.fullscreenElement
+  const defaultPortalTarget =
+    activeFullscreen && triggerRef.current && activeFullscreen.contains(triggerRef.current)
+      ? activeFullscreen
+      : typeof document === 'undefined'
+        ? null
+        : document.body
+  const portalTarget = portalContainer ?? defaultPortalTarget
+
   return (
     <>
       <button
@@ -294,7 +305,7 @@ export function DropdownSelect({
         </span>
         {hideArrow ? null : <AppIcon className="dropdown-select-arrow" name="chevron-down" size={arrowSize} />}
       </button>
-      {present && typeof document !== 'undefined' ? createPortal(menuElement, document.body) : null}
+      {present && portalTarget ? createPortal(menuElement, portalTarget) : null}
     </>
   )
 }

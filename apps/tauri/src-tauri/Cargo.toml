@@ -39,6 +39,7 @@ desktop = [
   "dep:ironrdp-pdu",
   "dep:ironrdp-displaycontrol",
   "dep:ironrdp-dvc",
+  "dep:ironrdp-egfx",
   "dep:ironrdp-cliprdr",
   "dep:zune-jpeg",
   "dep:zune-core",
@@ -126,6 +127,7 @@ ironrdp-graphics = { version = "0.11", optional = true }
 ironrdp-pdu = { version = "0.11", features = ["std"], optional = true }
 ironrdp-displaycontrol = { version = "0.10", optional = true }
 ironrdp-dvc = { version = "0.10", optional = true }
+ironrdp-egfx = { version = "0.5", optional = true }
 ironrdp-cliprdr = { version = "0.9", optional = true }
 zune-jpeg = { version = "0.5", optional = true }
 zune-core = { version = "0.5", optional = true }
@@ -238,3 +240,42 @@ tower = { version = "0.5", features = ["util"] }
 russh = { path = "../../../vendor/russh" }
 russh-sftp = { path = "../../../vendor/russh-sftp" }
 suppaftp = { path = "../../../vendor/suppaftp" }
+
+# Optimize hot RDP/VNC decoder crates in dev builds so software pixel decoding
+# (wavelet, ZGFX, color conversion, JPEG/zlib) runs at release speed without
+# slowing down incremental builds of `fileterm` itself.
+[profile.dev.package.ironrdp-graphics]
+opt-level = 3
+
+[profile.dev.package.ironrdp-egfx]
+opt-level = 3
+
+[profile.dev.package.ironrdp-session]
+opt-level = 3
+
+[profile.dev.package.ironrdp-pdu]
+opt-level = 3
+
+[profile.dev.package.ironrdp-bulk]
+opt-level = 3
+
+[profile.dev.package.yuv]
+opt-level = 3
+
+[profile.dev.package.wide]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.dev.package.zune-core]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.vnc-rs]
+opt-level = 3

@@ -20,7 +20,7 @@ export function ConnectionSshSection({
   isNetworkDevice,
   mode,
   editingType,
-  onAdditionalChange,
+  protocolDrafts,
   onClearHostFingerprint,
   refreshSerialPorts,
   serialDevicePathPlaceholder,
@@ -45,7 +45,7 @@ export function ConnectionSshSection({
   isNetworkDevice: boolean
   mode: ConnectionFormMode
   editingType?: CreateProfileInput['type']
-  onAdditionalChange(value: boolean): void
+  protocolDrafts: Map<string, CreateProfileInput>
   onClearHostFingerprint?(): void
   refreshSerialPorts(): Promise<void>
   serialDevicePathPlaceholder: string
@@ -70,7 +70,7 @@ export function ConnectionSshSection({
         setForm={setForm}
         connectionDefaults={connectionDefaults}
         editingType={editingType}
-        onAdditionalChange={onAdditionalChange}
+        protocolDrafts={protocolDrafts}
       >
         <ConnectionSshGeneralSection
           connectionDefaults={connectionDefaults}

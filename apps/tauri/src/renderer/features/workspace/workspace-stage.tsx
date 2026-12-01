@@ -379,6 +379,7 @@ function WorkspaceStageContent({
         tab={activeTab}
         session={activeSession}
         active={Boolean(isWorkspaceActive)}
+        displaySettings={activeTabProfile?.type === 'rdp' || activeTabProfile?.type === 'vnc' ? activeTabProfile : null}
         clipboardEnabled={
           (activeTabProfile?.type === 'rdp' || activeTabProfile?.type === 'vnc') &&
           Boolean(activeTabProfile.desktopClipboard)

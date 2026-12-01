@@ -26,6 +26,7 @@ import { collectKnownConnectionTags } from '../../app/device-role'
 import { ConnectionSshAdvancedSection } from './connection-ssh-advanced-section'
 import { ConnectionTransferAdvancedSection } from './connection-transfer-advanced-section'
 import { ConnectionSshSection } from './connection-ssh-section'
+import { ConnectionRdpAdvancedSection } from './connection-desktop-section'
 import { ConnectionTerminalSection } from './connection-terminal-section'
 import { isValidFtpCertificateFingerprint, type SshConnectionSettingKey } from './connection-modal-utils'
 
@@ -80,9 +81,10 @@ export function ConnectionModal({
   const [section, setSection] = useState<
     'ssh' | 'files' | 'network' | 'terminal' | 'advanced' | 'reliability' | 'session-log'
   >('ssh')
-  const [createAdditional, setCreateAdditional] = useState(false)
+  const [protocolDrafts] = useState(() => new Map<string, CreateProfileInput>())
   const editingType = profiles.find((profile) => profile.id === editingProfileId)?.type
-  const usesSavedCredentials = !createAdditional && (!editingType || form.type === editingType)
+  const createAdditional = Boolean(editingType && form.type !== editingType)
+  const usesSavedCredentials = !createAdditional
   const [isSelectingSessionLogDirectory, setIsSelectingSessionLogDirectory] = useState(false)
   const [serialPorts, setSerialPorts] = useState<SerialPortInfo[]>([])
   const [isLoadingSerialPorts, setIsLoadingSerialPorts] = useState(false)
@@ -100,7 +102,7 @@ export function ConnectionModal({
     form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
   const supportsTerminal = !graphical && form.type !== 'ftp' && form.type !== 'sftp'
   const supportsSessionLogs = supportsTerminal
-  const supportsAdvanced = form.type === 'ssh' || form.type === 'ftp' || form.type === 'sftp'
+  const supportsAdvanced = form.type === 'ssh' || form.type === 'ftp' || form.type === 'sftp' || form.type === 'rdp'
   const supportsReliability =
     form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
   const isNetworkDevice = form.type === 'ssh' && form.deviceMode === 'network-device'
@@ -185,7 +187,11 @@ export function ConnectionModal({
       ? { message: errorMessage, tone: 'error' as const }
       : connectionTestSucceeded
         ? {
-            message: form.type === 'ssh' ? t.sshAuthenticationTestSuccess : t.connectionTestSuccess,
+            message: graphical
+              ? t.desktopConnectionTestSuccess
+              : form.type === 'ssh'
+                ? t.sshAuthenticationTestSuccess
+                : t.connectionTestSuccess,
             tone: 'success' as const
           }
         : null
@@ -448,7 +454,7 @@ export function ConnectionModal({
                     isNetworkDevice={isNetworkDevice}
                     mode={createAdditional ? 'create' : mode}
                     editingType={editingType}
-                    onAdditionalChange={setCreateAdditional}
+                    protocolDrafts={protocolDrafts}
                     onClearHostFingerprint={onClearHostFingerprint}
                     refreshSerialPorts={refreshSerialPorts}
                     serialDevicePathPlaceholder={serialDevicePathPlaceholder}
@@ -479,6 +485,9 @@ export function ConnectionModal({
                 ) : null}
                 {section === 'terminal' && supportsTerminal ? (
                   <ConnectionTerminalSection form={form} setForm={setForm} />
+                ) : null}
+                {section === 'advanced' && form.type === 'rdp' ? (
+                  <ConnectionRdpAdvancedSection form={form} setForm={setForm} />
                 ) : null}
                 {section === 'advanced' && form.type === 'ssh' ? (
                   <ConnectionSshAdvancedSection
@@ -541,7 +550,7 @@ export function ConnectionModal({
                 <StableButtonContent busy={isTestingConnection} label={t.test} />
               </button>
               <button aria-busy={isSubmitting} className="primary-button" disabled={isFormBusy} type="submit">
-                <StableButtonContent busy={isSubmitting} label={t.save} />
+                <StableButtonContent busy={isSubmitting} label={createAdditional ? t.saveAsNewConnection : t.save} />
               </button>
             </div>
           </fieldset>

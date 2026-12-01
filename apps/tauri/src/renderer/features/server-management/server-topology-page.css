@@ -463,7 +463,7 @@
   box-shadow: none;
 }
 
-.server-topology__zoom-controls .server-topology__zoom-step.ft-btn {
+.server-topology__zoom-controls .server-topology__zoom-button.ft-btn {
   width: 30px;
   min-width: 30px;
   height: 30px;
@@ -493,21 +493,6 @@
   box-shadow: none;
 }
 
-.server-topology__zoom-controls .server-topology__zoom-fit.ft-btn {
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  min-height: 30px;
-  padding: 0;
-  border-color: transparent;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-primary);
-  transition-property: background-color, color, transform;
-  transition-duration: 150ms;
-  transition-timing-function: var(--ease-out);
-}
-
 .server-topology__zoom-fit-icon.material-symbols-outlined {
   font-size: 18px;
   line-height: 1;
@@ -518,21 +503,13 @@
   outline-offset: 2px;
 }
 
-.server-topology__zoom-controls .server-topology__zoom-step:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.server-topology__zoom-controls .server-topology__zoom-fit:active:not(:disabled) {
+.server-topology__zoom-controls .server-topology__zoom-button:active:not(:disabled) {
   transform: scale(0.96);
 }
 
 @media (hover: hover) {
-  .server-topology__zoom-controls .server-topology__zoom-step:hover:not(:disabled) {
+  .server-topology__zoom-controls .server-topology__zoom-button:hover:not(:disabled) {
     border-color: var(--focus-outline);
-    background: var(--surface-hover);
-  }
-
-  .server-topology__zoom-controls .server-topology__zoom-fit:hover:not(:disabled) {
     background: var(--surface-hover);
   }
 
@@ -542,13 +519,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .server-topology__zoom-controls .server-topology__zoom-step,
-  .server-topology__zoom-controls .server-topology__zoom-fit {
+  .server-topology__zoom-controls .server-topology__zoom-button {
     transition: none;
   }
 
-  .server-topology__zoom-controls .server-topology__zoom-step:active:not(:disabled),
-  .server-topology__zoom-controls .server-topology__zoom-fit:active:not(:disabled) {
+  .server-topology__zoom-controls .server-topology__zoom-button:active:not(:disabled) {
     transform: none;
   }
 }

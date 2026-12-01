@@ -12,6 +12,85 @@ fn check_window(window: &WebviewWindow) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+pub async fn app_set_desktop_display(
+    app: AppHandle,
+    window: WebviewWindow,
+    profile_id: String,
+    view_mode: Option<String>,
+    resolution: Option<String>,
+    rdp_scale: Option<u32>,
+    frame_rate: Option<u32>,
+) -> Result<(), AppError> {
+    check_window(&window)?;
+    let app = crate::runtime_app(&app);
+    let _guard = super::super::lock_library_after_transfer_hydration(&app).await?;
+    crate::services::profile_ops::set_desktop_display(
+        &app,
+        &profile_id,
+        view_mode,
+        resolution,
+        rdp_scale,
+        frame_rate,
+    )?;
+    super::super::get_workspace_snapshot_and_emit(&app).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn app_apply_rdp_scale(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab_id: String,
+    generation: u32,
+    scale: u32,
+) -> Result<bool, AppError> {
+    check_window(&window)?;
+    if !crate::sessions::desktop::valid_rdp_scale(scale) {
+        return Err(AppError::Command("Invalid Windows display scaling".into()));
+    }
+    let app = crate::runtime_app(&app);
+    let trace = |level: &str, scope: &str, stage: &str| {
+        crate::services::logging::session(
+            &app,
+            level,
+            scope,
+            &tab_id,
+            format!("display-scale {stage} scale={scale} generation={generation}"),
+        );
+    };
+    trace("INFO", "rdp", "ipc-received");
+    let state = app.state::<WorkspaceState>();
+    let session = state
+        .desktop_frames
+        .read()
+        .await
+        .get(&tab_id)
+        .filter(|session| session.generation == generation)
+        .cloned();
+    let Some(session) = session else {
+        trace("WARN", "rdp", "session-missing");
+        return Ok(false);
+    };
+    let (completion, applied) = tokio::sync::oneshot::channel();
+    if session
+        .input
+        .try_send(DesktopInput::ApplyRdpScale { scale, completion })
+        .is_err()
+    {
+        trace("WARN", "rdp", "queue-rejected");
+        return Ok(false);
+    }
+    let result = tokio::time::timeout(std::time::Duration::from_secs(5), applied).await;
+    match result {
+        Ok(Ok(true)) => trace("INFO", "app:rdp", "confirmed"),
+        Ok(Ok(false)) => trace("WARN", "rdp", "not-applied"),
+        Ok(Err(_)) => trace("WARN", "rdp", "worker-stopped"),
+        Err(_) => trace("WARN", "rdp", "timed-out"),
+    };
+    Ok(matches!(result, Ok(Ok(true))))
+}
+
+#[tauri::command]
 pub async fn app_read_desktop_frame(
     app: AppHandle,
     window: WebviewWindow,
@@ -30,14 +109,8 @@ pub async fn app_read_desktop_frame(
         .frame
         .lock()
         .await
-        .packet(full || generation != session.generation);
-    if packet.is_empty() {
-        return Ok(Response::new(packet));
-    }
-    let mut bytes = Vec::with_capacity(4 + packet.len());
-    bytes.extend_from_slice(&session.generation.to_le_bytes());
-    bytes.extend_from_slice(&packet);
-    Ok(Response::new(bytes))
+        .packet(session.generation, full || generation != session.generation);
+    Ok(Response::new(packet))
 }
 
 #[tauri::command]

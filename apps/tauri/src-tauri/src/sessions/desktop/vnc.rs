@@ -1,4 +1,5 @@
 use std::{
+    future::Future,
     io::{self, Cursor},
     pin::Pin,
     task::{Context, Poll},
@@ -171,8 +172,17 @@ async fn pump(
     refresh.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut buttons = 0;
     let mut send = false;
+    type ResizeRequest<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
+    let mut resize: Option<ResizeRequest<'_>> = None;
     loop {
         tokio::select! {
+            // The resize request completes while the event branch consumes server updates.
+            _ = std::future::poll_fn(|cx| match &mut resize {
+                Some(request) => Pin::as_mut(request).poll(cx),
+                None => Poll::Pending,
+            }) => {
+                resize = None;
+            }
             event = client.recv_event() => {
                 let event = event.map_err(|error| error.to_string())?;
                 match event {
@@ -221,6 +231,15 @@ async fn pump(
                     }
                     DesktopInput::Clipboard { text } if session.clipboard.is_some() => {
                         input(client, X11Event::CopyText(text)).await?;
+                    }
+                    DesktopInput::Resize { width, height } if resize.is_none() => {
+                        resize = Some(Box::pin(async move {
+                            let applied = client.resize_desktop(width, height).await.is_ok();
+                            crate::services::logging::session(
+                                session.app, "INFO", "vnc", session.tab_id,
+                                format!("display-size requested={width}x{height} applied={applied}"),
+                            );
+                        }));
                     }
                     DesktopInput::Text { text } => for c in text.chars() {
                         let value = u32::from(c);

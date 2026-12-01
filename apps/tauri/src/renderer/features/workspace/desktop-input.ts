@@ -151,29 +151,68 @@ export function desktopKey(code: string, key: string, down: boolean): Extract<De
   }
 }
 
+export function coalesceDesktopInput(
+  previous: DesktopInput,
+  next: DesktopInput,
+  rdp: boolean
+): DesktopInput | undefined {
+  if (previous.kind === 'pointer' && next.kind === 'pointer' && previous.buttons === next.buttons) return next
+  if (
+    rdp &&
+    previous.kind === 'scroll' &&
+    next.kind === 'scroll' &&
+    previous.horizontal === next.horizontal &&
+    Math.sign(previous.delta) === Math.sign(next.delta) &&
+    Math.abs(previous.delta + next.delta) <= 240
+  ) {
+    return { ...next, delta: previous.delta + next.delta }
+  }
+}
+
+export function desktopWheelDelta(delta: number, mode: number, rdp: boolean): number {
+  if (!delta || !Number.isFinite(delta)) return 0
+  if (!rdp) return Math.sign(delta) * 120
+  const multiplier = mode === 1 ? 50 : mode === 2 ? 1900 : 1
+  return Math.sign(delta) * Math.min(240, Math.max(1, Math.round(Math.abs(delta) * multiplier)))
+}
+
 export function drawDesktopFrame(canvas: HTMLCanvasElement, bytes: ArrayBuffer): number {
-  if (bytes.byteLength < 16) throw new Error('Invalid desktop frame')
+  if (bytes.byteLength < 12) throw new Error('Invalid desktop frame')
   const header = new DataView(bytes)
   const generation = header.getUint32(0, true)
-  const [width, height, x, y, w, h] = Array.from({ length: 6 }, (_, i) => header.getUint16(4 + i * 2, true))
-  if (
-    !width ||
-    !height ||
-    width * height > 3840 * 2160 ||
-    !w ||
-    !h ||
-    x + w > width ||
-    y + h > height ||
-    bytes.byteLength !== 16 + w * h * 4
-  ) {
+  const width = header.getUint16(4, true)
+  const height = header.getUint16(6, true)
+  const count = header.getUint32(8, true)
+  if (!width || !height || width * height > 3840 * 2160 || !count || count > 32) {
     throw new Error('Invalid desktop frame bounds')
   }
+  const patches: Array<{ x: number; y: number; w: number; h: number; pixels: Uint8ClampedArray<ArrayBuffer> }> = []
+  let offset = 12
+  for (let i = 0; i < count; i++) {
+    if (offset + 8 > bytes.byteLength) throw new Error('Invalid desktop frame bounds')
+    const x = header.getUint16(offset, true)
+    const y = header.getUint16(offset + 2, true)
+    const w = header.getUint16(offset + 4, true)
+    const h = header.getUint16(offset + 6, true)
+    offset += 8
+    const size = w * h * 4
+    if (!w || !h || x + w > width || y + h > height || offset + size > bytes.byteLength) {
+      throw new Error('Invalid desktop frame bounds')
+    }
+    patches.push({ x, y, w, h, pixels: new Uint8ClampedArray(bytes, offset, size) })
+    offset += size
+  }
+  if (offset !== bytes.byteLength) throw new Error('Invalid desktop frame bounds')
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width
     canvas.height = height
   }
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) throw new Error('Canvas unavailable')
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes, 16), w, h), x, y)
+  for (const { x, y, w, h, pixels } of patches) {
+    // Desktop pixels are opaque even when a protocol leaves the alpha byte unused.
+    for (let alpha = 3; alpha < pixels.length; alpha += 4) pixels[alpha] = 255
+    ctx.putImageData(new ImageData(pixels, w, h), x, y)
+  }
   return generation
 }

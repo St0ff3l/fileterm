@@ -294,9 +294,11 @@ export function useAppWorkspace({
     activeProfile?.type === 'ssh' && activeProfile.resourceMonitoringMetricOrder
       ? activeProfile.resourceMonitoringMetricOrder
       : resourceMonitoringMetricOrder
-  const shouldShowSystemSidebar = showSidebar && !isLocalTerminalWorkspace
   // Monitoring availability controls the meters, not whether the user can open the sidebar.
   const isSystemSidebarCollapsed = isSystemSidebarUserCollapsed || isWorkspaceFocusMode
+  const hasDesktopSystemSidebar = showSidebar && (activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc')
+  const shouldShowSystemSidebar =
+    showSidebar && !isLocalTerminalWorkspace && (!hasDesktopSystemSidebar || !isSystemSidebarCollapsed)
   const activeTabId = activeTab?.id ?? null
   const aiCopilotTargetTab = activePaneTab ?? activeTab
   const aiCopilotTargetSession = activePaneSession ?? activeSession
@@ -795,6 +797,7 @@ export function useAppWorkspace({
     activeSidebarMetricOrder,
     isResourceMonitoringAvailable,
     shouldShowSystemSidebar,
+    hasDesktopSystemSidebar,
     isSystemSidebarCollapsed,
     activeTabId,
     aiCopilotTargetTab,

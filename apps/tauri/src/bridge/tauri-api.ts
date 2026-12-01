@@ -16,6 +16,8 @@ import type {
   ConnectionExportFormat,
   ConnectionImportPlan,
   DesktopInput,
+  DesktopFrameRate,
+  DesktopViewMode,
   FileTermDesktopApi,
   ImportedFont,
   SshKeyFileSelection,
@@ -41,6 +43,14 @@ export const readDesktopClipboard = (tabId: string, generation: number) =>
 
 export const sendDesktopInput = (tabId: string, generation: number, input: DesktopInput) =>
   invoke<void>('app_send_desktop_input', { tabId, generation, input })
+
+export const saveDesktopDisplay = (
+  profileId: string,
+  settings: { viewMode?: DesktopViewMode; resolution?: string; rdpScale?: number; frameRate?: DesktopFrameRate }
+) => invoke<void>('app_set_desktop_display', { profileId, ...settings })
+
+export const applyRdpScale = (tabId: string, generation: number, scale: number) =>
+  invoke<boolean>('app_apply_rdp_scale', { tabId, generation, scale })
 
 const terminalDataListeners = new Set<TerminalOutputListener>()
 let terminalDataChannel: Channel<TerminalOutputDelivery> | null = null

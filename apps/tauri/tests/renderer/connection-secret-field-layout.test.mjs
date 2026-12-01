@@ -168,10 +168,11 @@ test('ConnectionSecretField renders label and input side-by-side when inline is 
 test('RDP, VNC, Telnet, and Serial use inline full-width password fields while SSH keeps stacked layout', () => {
   const ConnectionSecretField = loadConnectionSecretField()
 
-  const { ConnectionDesktopSection } = loadTsxModule(
+  const { ConnectionDesktopSection, ConnectionRdpAdvancedSection } = loadTsxModule(
     '../../src/renderer/features/connections/connection-desktop-section.tsx',
     {
       'react/jsx-runtime': jsx,
+      '../../components/common/button/button': { Button: () => React.createElement('button') },
       '../../i18n': i18nStub,
       '../common/selection-control': {
         SelectionControl: (props) => React.createElement('input', props)
@@ -183,16 +184,35 @@ test('RDP, VNC, Telnet, and Serial use inline full-width password fields while S
     }
   )
 
+  const fingerprint = 'a1'.repeat(32)
   for (const type of ['rdp', 'vnc']) {
     const html = renderToStaticMarkup(
       React.createElement(ConnectionDesktopSection, {
-        form: { type, host: 'host', port: type === 'rdp' ? 3389 : 5900, username: '', password: null },
+        form: {
+          type,
+          host: 'host',
+          port: type === 'rdp' ? 3389 : 5900,
+          username: '',
+          password: null,
+          rdpFingerprint: type === 'rdp' ? fingerprint : undefined
+        },
         setForm: () => {},
         hasSavedPassword: true
       })
     )
     assert.match(html, /ssh-secret-field span-2 ssh-secret-field--inline/, `${type} should render inline password`)
+    assert.doesNotMatch(html, /证书 SHA-256 指纹/)
+    assert.ok(!html.includes(fingerprint))
   }
+
+  const advanced = renderToStaticMarkup(
+    React.createElement(ConnectionRdpAdvancedSection, {
+      form: { type: 'rdp', rdpFingerprint: fingerprint },
+      setForm: () => {}
+    })
+  )
+  assert.ok(advanced.includes(fingerprint))
+  assert.doesNotMatch(advanced, /<input/)
 
   const { ConnectionSshAuthSection } = loadTsxModule(
     '../../src/renderer/features/connections/connection-ssh-auth-section.tsx',

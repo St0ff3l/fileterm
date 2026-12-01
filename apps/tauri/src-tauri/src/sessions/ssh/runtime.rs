@@ -776,3 +776,66 @@ impl Handler for ClientHandler {
         Ok(())
     }
 }
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn request_rdp_certificate_trust(
+    app: &AppHandle,
+    profile: &Value,
+    tab_id: &str,
+    window_label: String,
+    fingerprint: &str,
+) -> Result<bool, String> {
+    let host = profile["host"].as_str().unwrap_or_default().trim();
+    let port = port_from_profile(profile, 3389, "RDP")?;
+    let interaction = SshInteractionContext::from_profile(
+        &SshInteractionFlow::new(),
+        tab_id,
+        profile,
+        host,
+        port,
+        SshAuthenticationTarget::Direct,
+        Some(window_label),
+        CancellationToken::new(),
+    );
+    let deadline = Duration::from_secs(120);
+    let request_id = uuid::Uuid::new_v4().to_string();
+    let (sender, receiver) = oneshot::channel();
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let _cleanup = PendingSshInteractionGuard::new(app, tab_id, &request_id);
+    state.pending_interactions.write().await.insert(request_id.clone(), sender);
+    let payload = serde_json::json!({
+        "requestId": request_id,
+        "kind": "host-verification",
+        "protocol": "rdp",
+        "flowId": interaction.flow.flow_id,
+        "tabId": tab_id,
+        "profileId": interaction.profile_id,
+        "connectionName": interaction.connection_name,
+        "authenticationTarget": "direct",
+        "hopIndex": 0,
+        "stage": "host-key",
+        "sequence": interaction.next_sequence(),
+        "expiresAt": ssh_interaction_expires_at(deadline),
+        "host": host,
+        "port": port,
+        "fingerprint": fingerprint
+    });
+    emit_ssh_interaction(app, &interaction, &payload)
+        .await
+        .map_err(|error| error.to_string())?;
+    let response = wait_for_ssh_interaction(&interaction, receiver, deadline).await;
+    remove_pending_ssh_interaction(app, &request_id).await;
+    match response {
+        SshInteractionWaitResult::Response(response)
+            if response["kind"] == "host-verification" && response["canceled"] != true =>
+        {
+            match response["decision"].as_str() {
+                Some("accept-once") => Ok(false),
+                Some("accept-and-save") => Ok(true),
+                _ => Err("RDP certificate was not trusted".into()),
+            }
+        }
+        SshInteractionWaitResult::Timeout => Err("RDP certificate confirmation timed out".into()),
+        _ => Err("RDP certificate was not trusted".into()),
+    }
+}

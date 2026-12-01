@@ -7,6 +7,7 @@ import arrowForwardIcon from '../../assets/icons/navigation/material-arrow_forwa
 import autoAwesomeIcon from '../../assets/icons/system/material-auto_awesome.svg?raw'
 import checkIcon from '../../assets/icons/actions/material-check.svg?raw'
 import chevronRightIcon from '../../assets/icons/navigation/material-chevron_right.svg?raw'
+import closeFullscreenIcon from '../../assets/icons/navigation/close_fullscreen.svg?raw'
 import closeIcon from '../../assets/icons/navigation/material-close.svg?raw'
 import cloudIcon from '../../assets/icons/network/material-cloud.svg?raw'
 import cloudSyncIcon from '../../assets/icons/network/material-cloud_sync.svg?raw'
@@ -29,6 +30,7 @@ import folderSharedIcon from '../../assets/icons/files/material-folder_shared.sv
 import forumIcon from '../../assets/icons/system/material-forum.svg?raw'
 import historyIcon from '../../assets/icons/system/material-history.svg?raw'
 import homeIcon from '../../assets/icons/navigation/material-home.svg?raw'
+import openInFullIcon from '../../assets/icons/navigation/open_in_full.svg?raw'
 import infoIcon from '../../assets/icons/system/material-info.svg?raw'
 import keyIcon from '../../assets/icons/security/material-key.svg?raw'
 import keyOffIcon from '../../assets/icons/security/material-key_off.svg?raw'
@@ -70,6 +72,7 @@ const sources = {
   check: checkIcon,
   chevron_right: chevronRightIcon,
   close: closeIcon,
+  close_fullscreen: closeFullscreenIcon,
   cloud: cloudIcon,
   cloud_sync: cloudSyncIcon,
   dashboard: dashboardIcon,
@@ -96,6 +99,7 @@ const sources = {
   key_off: keyOffIcon,
   lock: lockIcon,
   more_horiz: moreHorizIcon,
+  open_in_full: openInFullIcon,
   open_in_new: openInNewIcon,
   palette: paletteIcon,
   preview: previewIcon,

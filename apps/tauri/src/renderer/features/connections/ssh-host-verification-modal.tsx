@@ -19,17 +19,21 @@ export function SshHostVerificationModal({
   onAcceptOnce(): void
   onReject(): void
 }) {
+  const rdp = request.protocol === 'rdp'
+  const fingerprintLabel = rdp ? t.desktopFingerprint : t.sshHostFingerprintLabel
   return (
     <div className="modal-backdrop">
       <div className="modal-card form-dialog ssh-interaction-modal ssh-host-verification-modal">
         <div className="modal-header">
-          <span>{t.sshHostVerificationTitle}</span>
+          <span>{rdp ? t.rdpCertificatePromptTitle : t.sshHostVerificationTitle}</span>
           <CloseButton disabled={isSubmitting} onClick={onReject} />
         </div>
         <FormDialogBody>
           <fieldset className="ssh-fieldset ssh-verification-fieldset">
             <legend>{t.general}</legend>
-            <div className="root-access-description">{t.sshHostVerificationDescription}</div>
+            <div className="root-access-description">
+              {rdp ? t.rdpCertificatePromptDescription : t.sshHostVerificationDescription}
+            </div>
 
             <div className="root-access-meta">
               <span>{t.sshKeyboardInteractiveConnection}</span>
@@ -45,9 +49,9 @@ export function SshHostVerificationModal({
           {request.knownFingerprint ? <div className="modal-error">{t.sshHostVerificationChanged}</div> : null}
 
           <fieldset className="ssh-fieldset ssh-verification-fieldset">
-            <legend>{t.sshHostFingerprintLabel}</legend>
+            <legend>{fingerprintLabel}</legend>
             <div className="ssh-verification-box">
-              <span>{t.sshHostFingerprintLabel}</span>
+              <span>{fingerprintLabel}</span>
               <strong>{request.fingerprint}</strong>
             </div>
 

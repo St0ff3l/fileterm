@@ -26,6 +26,18 @@
   -webkit-mask: url('../../assets/icons/navigation/open_in_full.svg') center / contain no-repeat;
 }
 
+.fs-tabbar .window-tools .sidebar-toggle .ft-btn__icon {
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
+
+.fs-tabbar .window-tools .sidebar-toggle .sidebar-toggle-icon {
+  width: 12px;
+  height: 12px;
+  color: inherit;
+}
+
 .window-tool-icon--close-fullscreen {
   mask: url('../../assets/icons/navigation/close_fullscreen.svg') center / contain no-repeat;
   -webkit-mask: url('../../assets/icons/navigation/close_fullscreen.svg') center / contain no-repeat;

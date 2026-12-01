@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties, type Mou
 import { DEFAULT_UI_ZOOM_PERCENT, MAX_UI_ZOOM_PERCENT, MIN_UI_ZOOM_PERCENT, UI_ZOOM_PERCENT_STEP } from '@fileterm/core'
 import { AiCopilotPanel } from '../ai/ai-copilot-panel'
 import { CloseButton } from '../common/close-button'
+import { SidebarToggle } from '../../components/common/sidebar-toggle/sidebar-toggle'
 import { SystemSidebarShell } from '../system/system-sidebar-shell'
 import { resolveMonitoringSource } from '../system/shared-monitoring'
 import { TransferCenterHost } from '../transfers/transfer-center-host'
@@ -130,6 +131,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     activeSidebarMetricOrder,
     isResourceMonitoringAvailable,
     shouldShowSystemSidebar,
+    hasDesktopSystemSidebar,
     isSystemSidebarCollapsed,
     aiCopilotTargetTab,
     aiCopilotTargetSession,
@@ -329,6 +331,14 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
       workspaceState.setShowSettings(true)
     },
     onToggleAiCopilot: () => setIsAiCopilotOpen((current) => !current),
+    systemSidebarToggle: hasDesktopSystemSidebar ? (
+      <SidebarToggle
+        collapsed={isSystemSidebarCollapsed}
+        label={isSystemSidebarCollapsed ? t.showSystemSidebar : t.hideSystemSidebar}
+        side={isServerManagementMode ? 'right' : 'left'}
+        onClick={() => setIsSystemSidebarCollapsed(!isSystemSidebarCollapsed)}
+      />
+    ) : undefined,
     hostTools: sessionSecurity.isLocked ? undefined : hostTools,
     onToggleWindowMaximize: () => {
       void desktopApi?.toggleMaximizeCurrentWindow()
@@ -349,7 +359,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
         setIsHostRailCollapsed(nextFocusMode)
         // Exiting focus restores the resource sidebar even if it was collapsed
         // by hand, so the window tool behaves as a master toggle.
-        if (!nextFocusMode) setIsSystemSidebarCollapsed(false)
+        if (!nextFocusMode && !hasDesktopSystemSidebar) setIsSystemSidebarCollapsed(false)
       }
       if (!nextFocusMode) setActiveSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
     },

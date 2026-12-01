@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::{LogCategory, LogLevel};
 
-const CATEGORIES: [&str; 14] = [
+const CATEGORIES: [&str; 15] = [
     "app",
     "workspace",
     "connection",
@@ -18,6 +18,7 @@ const CATEGORIES: [&str; 14] = [
     "integration",
     "logging",
     "other",
+    "desktop",
 ];
 // Detailed diagnostics are opt-in; basic INFO defaults on and warnings/errors always pass.
 const BASIC_LOG_MASK: u32 = 1 << CATEGORIES.len();
@@ -33,14 +34,16 @@ pub fn default_categories() -> BTreeMap<String, bool> {
 
 pub fn migrate_categories(input: BTreeMap<String, bool>) -> BTreeMap<String, bool> {
     // Earlier iterations of this unreleased setting persisted noisy default combinations.
+    let legacy_categories = &CATEGORIES[..CATEGORIES.len() - 1];
     let previous_defaults = [
-        ((1 << CATEGORIES.len()) - 1) & !(1 << 2) & !(1 << 4),
+        ((1 << legacy_categories.len()) - 1) & !(1 << 2) & !(1 << 4),
         (1 << 0) | (1 << 9) | (1 << 10) | (1 << 12),
         1 << 5,
     ];
-    if input.len() == CATEGORIES.len()
+    if (input.len() == legacy_categories.len()
+        || (input.len() == CATEGORIES.len() && input.get("desktop") == Some(&false)))
         && previous_defaults.iter().any(|mask| {
-            CATEGORIES
+            legacy_categories
                 .iter()
                 .enumerate()
                 .all(|(index, name)| input.get(*name) == Some(&(mask & (1 << index) != 0)))

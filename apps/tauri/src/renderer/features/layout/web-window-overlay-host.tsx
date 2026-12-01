@@ -317,31 +317,35 @@ function WebConnectionFormOverlay({
     setFormError(null)
   }, [])
 
-  const handleTestConnection = useCallback(async () => {
-    if (!desktopApi) return false
-    setIsSubmitting(true)
-    setFormError(null)
-    try {
-      await waitForSshInteractionListener()
-      await desktopApi.testConnection(form, editingProfile?.id)
-      return true
-    } catch (error) {
-      setFormError(formatAppError('测试连接', error))
-      return false
-    } finally {
-      setIsSubmitting(false)
-    }
-  }, [desktopApi, editingProfile?.id, form, formatAppError, waitForSshInteractionListener])
+  const handleTestConnection = useCallback(
+    async (omitSaved = false) => {
+      if (!desktopApi) return false
+      setIsSubmitting(true)
+      setFormError(null)
+      try {
+        await waitForSshInteractionListener()
+        await desktopApi.testConnection(form, omitSaved ? undefined : editingProfile?.id)
+        return true
+      } catch (error) {
+        setFormError(formatAppError('测试连接', error))
+        return false
+      } finally {
+        setIsSubmitting(false)
+      }
+    },
+    [desktopApi, editingProfile?.id, form, formatAppError, waitForSshInteractionListener]
+  )
 
   const handleSubmit = useCallback(
-    (event: FormEvent<HTMLFormElement>) => {
+    (event: FormEvent<HTMLFormElement>, createAdditional = false) => {
       event.preventDefault()
       if (!desktopApi || isSubmitting) return
       setIsSubmitting(true)
       setFormError(null)
-      const saveRequest = editingProfile
-        ? desktopApi.updateProfile(editingProfile.id, form)
-        : desktopApi.createProfile(form)
+      const saveRequest =
+        editingProfile && !createAdditional
+          ? desktopApi.updateProfile(editingProfile.id, form)
+          : desktopApi.createProfile(form)
       void saveRequest
         .then((snapshot) => {
           applySnapshot(snapshot)

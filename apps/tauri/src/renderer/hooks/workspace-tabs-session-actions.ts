@@ -203,8 +203,11 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
    * background so monitoring can fill in the server configuration, and only
    * the terminal action attaches it to a visible tab.
    */
-  const connectProfile = (profileId: string) =>
-    context.serverManagementMode
+  const connectProfile = (profileId: string) => {
+    const profile = workspace.profiles.find((profile) => profile.id === profileId)
+    if (profile?.type === 'rdp' || profile?.type === 'vnc') return openProfile(profileId)
+
+    return context.serverManagementMode
       ? runProfileOpenOnce(profileId, async () => {
           if (!desktopApi) {
             return
@@ -227,6 +230,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
           }
         })
       : openProfileInCurrentWorkspace(profileId, true)
+  }
 
   const openLocalTerminal = async (options?: LocalTerminalLaunchOptions, startupCommand?: string) => {
     if (!desktopApi) {
@@ -497,7 +501,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
       return false
     }
     const closingTab = workspace.tabs.find((tab) => tab.id === tabId)
-    if (!closingTab?.profileId || !isTabActivelyConnected(closingTab)) {
+    if (!closingTab?.profileId || closingTab.layout === 'desktop' || !isTabActivelyConnected(closingTab)) {
       return false
     }
     return !workspace.tabs.some(
@@ -510,6 +514,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
       return null
     }
 
+    const hideInBackground = shouldHideLastManagedSession(tabId)
     const nextVisibleSessionTabs = visibleWorkspaceTabs.filter((tab) => tab.id !== tabId)
     const relatedLocalTabs = localTabsRef.current
       .filter((tab) => tab.kind === 'system' && tab.sessionTabId === tabId)
@@ -545,13 +550,13 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
     if (next) setActiveLocalTabId(next.kind === 'local' ? next.id : null)
     if (context.serverManagementMode && closingActive && !next) activateManagementHome()
 
-    const snapshot = shouldHideLastManagedSession(tabId)
+    const snapshot = hideInBackground
       ? await desktopApi.hideSessionToBackground(tabId)
       : await desktopApi.closeTab(tabId)
     applySnapshot(snapshot)
     // A hidden session stays in the snapshot, so applySnapshot keeps it in the
     // closing set; clear it so attaching the same tab again is not filtered out.
-    if (shouldHideLastManagedSession(tabId)) {
+    if (hideInBackground) {
       setClosingSessionTabIds((current) => current.filter((id) => id !== tabId))
     }
     if (snapshot.activeTabId === null) {

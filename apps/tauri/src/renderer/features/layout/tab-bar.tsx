@@ -50,6 +50,7 @@ export interface TabBarProps {
   isAiCopilotAvailable: boolean
   isAiCopilotOpen: boolean
   showAiCopilotToggle?: boolean
+  systemSidebarToggle?: ReactNode
   hostTools?: { open: boolean; pending: boolean; toggle(): void }
   isWorkspaceFocusMode: boolean
   onAddTab(): void
@@ -93,6 +94,7 @@ export function TabBar({
   isAiCopilotAvailable,
   isAiCopilotOpen,
   showAiCopilotToggle = true,
+  systemSidebarToggle,
   hostTools,
   isWorkspaceFocusMode,
   onAddTab,
@@ -275,6 +277,7 @@ export function TabBar({
           )}
         </div>
         <div className="window-tools">
+          {systemSidebarToggle}
           {hostTools && (
             <button
               type="button"
