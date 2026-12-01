@@ -1,3 +1,5 @@
+#[cfg(feature = "desktop")]
+pub(crate) mod desktop;
 pub(crate) mod file_integrity;
 pub(crate) mod file_read;
 pub mod ftp;

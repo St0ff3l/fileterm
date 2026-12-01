@@ -1,0 +1,252 @@
+use std::{sync::Arc, time::Duration};
+
+use serde::Deserialize;
+use serde_json::Value;
+use tokio::{
+    sync::{mpsc, Mutex},
+    time::timeout,
+};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    runtime::AppHandle,
+    services::{workspace::WorkspaceState, WorkspaceTabStatus},
+};
+
+use super::{reconnect::port_from_profile, terminal::set_terminal_state};
+
+mod clipboard;
+mod frame;
+mod rdp;
+mod vnc;
+
+pub(crate) use frame::Frame;
+
+type Surface = Arc<Mutex<Frame>>;
+
+#[derive(Clone)]
+pub(crate) struct DesktopHandle {
+    pub frame: Surface,
+    pub input: mpsc::Sender<DesktopInput>,
+    pub generation: u32,
+    pub clipboard: Option<clipboard::RemoteClipboard>,
+}
+
+static NEXT_GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+#[derive(Clone, Copy)]
+struct Rect {
+    x: u16,
+    y: u16,
+    w: u16,
+    h: u16,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DesktopInput {
+    Key {
+        code: u16,
+        extended: bool,
+        keysym: u32,
+        down: bool,
+    },
+    Pointer {
+        x: u16,
+        y: u16,
+        buttons: u8,
+    },
+    Scroll {
+        x: u16,
+        y: u16,
+        delta: i16,
+        horizontal: bool,
+    },
+    Resize {
+        width: u16,
+        height: u16,
+    },
+    Text {
+        text: String,
+    },
+    Clipboard {
+        text: String,
+    },
+}
+
+impl DesktopInput {
+    pub(crate) fn valid(&self) -> bool {
+        match self {
+            Self::Key { code, keysym, .. } => *code <= 0x7f && *keysym <= 0x0110ffff,
+            Self::Pointer { buttons, .. } => *buttons <= 7,
+            Self::Scroll { delta, .. } => (-240..=240).contains(delta) && *delta != 0,
+            Self::Resize { width, height } => {
+                (320..=3840).contains(width) && (200..=2160).contains(height)
+            }
+            Self::Text { text } => text.len() <= 256,
+            Self::Clipboard { text } => text.len() <= clipboard::LIMIT,
+        }
+    }
+}
+
+fn field<'a>(profile: &'a Value, key: &str) -> &'a str {
+    profile.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+mod transport;
+use transport::DesktopStream;
+
+async fn connect(
+    app: &AppHandle,
+    profile: &Value,
+    tab_id: &str,
+    window_label: String,
+) -> Result<DesktopStream, String> {
+    let protocol = field(profile, "type");
+    let host = field(profile, "host").trim();
+    if host.is_empty() {
+        return Err("Remote desktop host is required".into());
+    }
+    let port = port_from_profile(
+        profile,
+        if protocol == "rdp" { 3389 } else { 5900 },
+        protocol,
+    )?;
+    let ssh_profile = field(profile, "desktopSshProfileId");
+    if !ssh_profile.is_empty() {
+        if !field(profile, "proxyProfileId").is_empty()
+            || profile["proxy"]["type"]
+                .as_str()
+                .is_some_and(|mode| mode != "none")
+        {
+            return Err(
+                "Choose either SSH forwarding or a proxy for the desktop connection".into(),
+            );
+        }
+        let stream =
+            super::ssh::forward_desktop_stream(app, ssh_profile, host, port, tab_id, window_label)
+                .await?;
+        return Ok(DesktopStream::Ssh(Box::new(stream)));
+    }
+    let stream = super::telnet::connect_network_stream(profile, host, port).await?;
+    Ok(DesktopStream::Tcp(stream))
+}
+
+pub(crate) async fn test(
+    app: &AppHandle,
+    profile: &Value,
+    tab_id: &str,
+    window_label: String,
+) -> Result<(), String> {
+    let stream = connect(app, profile, tab_id, window_label).await?;
+    timeout(Duration::from_secs(30), async {
+        match field(profile, "type") {
+            "rdp" => rdp::probe(profile, stream).await,
+            _ => vnc::probe(stream).await,
+        }
+    })
+    .await
+    .map_err(|_| "Remote desktop connection test timed out".to_string())?
+}
+
+pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: CancellationToken) {
+    crate::runtime::spawn(async move {
+        let state = app.state::<WorkspaceState>();
+        let frame = Arc::new(Mutex::new(Frame::default()));
+        let clipboard = (profile.get("desktopClipboard").and_then(Value::as_bool) == Some(true))
+            .then(clipboard::RemoteClipboard::default);
+        let (input, mut commands) = mpsc::channel(64);
+        {
+            let mut frames = state.desktop_frames.write().await;
+            if cancel.is_cancelled() {
+                return;
+            }
+            if !frames.contains_key(&tab_id) && frames.len() >= 4 {
+                drop(frames);
+                set_terminal_state(
+                    &app,
+                    &tab_id,
+                    "Only four remote desktops can be open at once".into(),
+                    WorkspaceTabStatus::Error,
+                )
+                .await;
+                return;
+            }
+            frames.insert(
+                tab_id.clone(),
+                DesktopHandle {
+                    frame: frame.clone(),
+                    input,
+                    clipboard: clipboard.clone(),
+                    generation: NEXT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                },
+            );
+        }
+
+        let session = Session {
+            app: &app,
+            tab_id: &tab_id,
+            profile: &profile,
+            frame: &frame,
+            clipboard: clipboard.as_ref(),
+        };
+        let result = tokio::select! {
+            _ = cancel.cancelled() => None,
+            result = async {
+                let stream = connect(&app, &profile, &tab_id, "main".into()).await?;
+                if field(&profile, "type") == "rdp" {
+                    rdp::run(session, stream, &mut commands).await
+                } else {
+                    vnc::run(session, stream, &mut commands).await
+                }
+            } => Some(result),
+        };
+        {
+            let mut frames = state.desktop_frames.write().await;
+            if !frames
+                .get(&tab_id)
+                .is_some_and(|entry| Arc::ptr_eq(&entry.frame, &frame))
+            {
+                return;
+            }
+            frames.remove(&tab_id);
+        }
+        if !cancel.is_cancelled() {
+            match result {
+                Some(Err(error)) => {
+                    set_terminal_state(&app, &tab_id, error, WorkspaceTabStatus::Error).await
+                }
+                Some(Ok(())) => {
+                    set_terminal_state(
+                        &app,
+                        &tab_id,
+                        "Remote desktop disconnected".into(),
+                        WorkspaceTabStatus::Closed,
+                    )
+                    .await
+                }
+                None => {}
+            }
+        }
+    });
+}
+
+struct Session<'a> {
+    app: &'a AppHandle,
+    tab_id: &'a str,
+    profile: &'a Value,
+    frame: &'a Surface,
+    clipboard: Option<&'a clipboard::RemoteClipboard>,
+}
+
+impl Session<'_> {
+    async fn connected(&self) {
+        set_terminal_state(
+            self.app,
+            self.tab_id,
+            field(self.profile, "host").into(),
+            WorkspaceTabStatus::Connected,
+        )
+        .await;
+    }
+}

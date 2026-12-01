@@ -19,7 +19,9 @@ fn command_error(message: impl Into<String>) -> AppError {
 
 fn profile_type(value: Option<&str>) -> String {
     let value = value.unwrap_or("ssh").to_ascii_lowercase();
-    if value.contains("sftp") {
+    if matches!(value.as_str(), "rdp" | "vnc") {
+        value
+    } else if value.contains("sftp") {
         "sftp".to_string()
     } else if value.contains("ftp") {
         "ftp".to_string()
@@ -36,6 +38,8 @@ fn default_port(kind: &str) -> u64 {
     match kind {
         "ftp" => 21,
         "telnet" => 23,
+        "rdp" => 3389,
+        "vnc" => 5900,
         _ => 22,
     }
 }

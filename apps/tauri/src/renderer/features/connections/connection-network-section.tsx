@@ -33,7 +33,14 @@ export function ConnectionNetworkSection({
   setForm: ConnectionFormSetter
 }) {
   const supportsRouting = form.type === 'ssh'
-  const supportsProxy = form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
+  const desktop = form.type === 'rdp' || form.type === 'vnc'
+  const supportsProxy =
+    form.type === 'ssh' ||
+    form.type === 'sftp' ||
+    form.type === 'telnet' ||
+    form.type === 'ftp' ||
+    form.type === 'rdp' ||
+    form.type === 'vnc'
   const supportsTunnel = form.type === 'ssh'
   const supportsRoutePolicy = supportsRouting && routingMode === 'direct' && form.authType !== 'sshConfig'
   const routeProfileId =
@@ -43,7 +50,7 @@ export function ConnectionNetworkSection({
       {(!supportsRoutePolicy && supportsRouting) || form.sshNetworkInterface ? (
         <ConnectionNetworkInterface form={form} setForm={setForm} usedAsJumpHost={usedAsJumpHost} />
       ) : null}
-      {supportsProxy ? (
+      {supportsProxy && !form.desktopSshProfileId ? (
         <ConnectionProxySection
           form={form}
           setForm={setForm}
@@ -88,6 +95,26 @@ export function ConnectionNetworkSection({
         <p className="network-overview-tip__text">{t.networkProfilesLocationHint}</p>
       </div>
 
+      {desktop && (
+        <fieldset className="ssh-fieldset">
+          <legend>{t.desktopSshForward}</legend>
+          <DropdownSelect
+            ariaLabel={t.desktopSshForward}
+            value={form.desktopSshProfileId ?? ''}
+            options={[
+              { value: '', label: t.desktopDirectOrProxy },
+              ...jumpHosts.map((profile) => ({ value: profile.id, label: profile.name }))
+            ]}
+            onChange={(value) =>
+              setForm((prev) => ({
+                ...prev,
+                desktopSshProfileId: value || undefined,
+                ...(value ? { proxy: undefined, proxyPassword: undefined, proxyProfileId: undefined } : {})
+              }))
+            }
+          />
+        </fieldset>
+      )}
       {supportsRouting ? (
         <fieldset className="ssh-fieldset">
           <legend>{t.networkRouting}</legend>

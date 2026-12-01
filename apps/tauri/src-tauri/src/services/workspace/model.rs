@@ -331,6 +331,10 @@ impl ConnectionCapabilities {
                 file_access: false,
                 tunnels: false,
             },
+            "rdp" | "vnc" => Self {
+                terminal: false, files: false, resource_monitoring: false,
+                shell_integration: false, file_access: false, tunnels: false,
+            },
             "local" => Self {
                 terminal: true,
                 files: false,

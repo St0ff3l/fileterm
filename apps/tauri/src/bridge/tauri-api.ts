@@ -15,6 +15,7 @@ import type {
   AppUpdateStatus,
   ConnectionExportFormat,
   ConnectionImportPlan,
+  DesktopInput,
   FileTermDesktopApi,
   ImportedFont,
   SshKeyFileSelection,
@@ -31,6 +32,15 @@ export const showCurrentWindow = () =>
 
 export const resizeHostTools = (width: number) =>
   isTauri() ? invoke<boolean>('app_resize_host_tools', { width }) : Promise.resolve(false)
+
+export const readDesktopFrame = (tabId: string, generation: number, full: boolean) =>
+  invoke<ArrayBuffer>('app_read_desktop_frame', { tabId, generation, full })
+
+export const readDesktopClipboard = (tabId: string, generation: number) =>
+  invoke<string | null>('app_read_desktop_clipboard', { tabId, generation })
+
+export const sendDesktopInput = (tabId: string, generation: number, input: DesktopInput) =>
+  invoke<void>('app_send_desktop_input', { tabId, generation, input })
 
 const terminalDataListeners = new Set<TerminalOutputListener>()
 let terminalDataChannel: Channel<TerminalOutputDelivery> | null = null

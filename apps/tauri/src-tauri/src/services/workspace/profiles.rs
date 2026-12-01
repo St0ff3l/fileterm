@@ -3,7 +3,7 @@
 /// reconnect action; local sessions deliberately have no network policy.
 pub fn reconnect_mode_for_profile(profile: &serde_json::Value) -> Option<String> {
     let profile_type = profile.get("type").and_then(serde_json::Value::as_str);
-    if !matches!(profile_type, Some("ssh" | "sftp" | "ftp" | "telnet" | "serial")) {
+    if !matches!(profile_type, Some("ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc")) {
         return None;
     }
 
@@ -148,6 +148,8 @@ pub struct WorkspaceState {
     pub tabs: Arc<RwLock<Vec<WorkspaceTab>>>,
     pub active_tab_id: Arc<RwLock<Option<String>>>,
     pub sessions: Arc<RwLock<HashMap<String, SessionSnapshot>>>,
+    #[cfg(feature = "desktop")]
+    pub(crate) desktop_frames: RwLock<HashMap<String, crate::sessions::desktop::DesktopHandle>>,
     pub workers: Arc<RwLock<HashMap<String, tokio::sync::mpsc::Sender<WorkerCmd>>>>,
     /// Async writers for opt-in per-device terminal output logs.
     pub session_log_writers:

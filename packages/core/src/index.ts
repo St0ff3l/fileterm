@@ -1,4 +1,4 @@
-export type SessionType = 'ssh' | 'sftp' | 'ftp' | 'telnet' | 'serial'
+export type SessionType = 'ssh' | 'sftp' | 'ftp' | 'telnet' | 'serial' | 'rdp' | 'vnc'
 
 /** Runtime workspace sessions may also be a local shell; connection profiles never are. */
 export type WorkspaceSessionType = SessionType | 'local'
@@ -28,7 +28,7 @@ export type SshTerminalType = 'auto' | 'xterm-256color' | 'xterm' | 'vt100' | 'v
 export type SshNetworkDeviceVendor = 'auto' | 'generic' | 'cisco' | 'huawei' | 'h3c-comware' | 'custom'
 export type TelnetNewlineMode = 'none' | 'lf' | 'cr' | 'crlf'
 
-export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only'
+export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only' | 'desktop'
 
 /** 分屏方向：row = 左右分（垂直分屏），column = 上下分（水平分屏） */
 export type SplitDirection = 'row' | 'column'
@@ -700,7 +700,32 @@ export interface SerialTransferProgress {
   message?: string
 }
 
-export type ConnectionProfile = SshProfile | SftpProfile | FtpProfile | TelnetProfile | SerialProfile
+export interface RemoteDesktopProfile extends NetworkProfile {
+  type: 'rdp' | 'vnc'
+  note?: string
+  encoding?: string
+  password?: string
+  proxy?: ProxyConfig
+  proxyProfileId?: string
+  rdpDomain?: string
+  rdpFingerprint?: string
+  rdpTlsOnly?: boolean
+  desktopClipboard?: boolean
+  desktopSshProfileId?: string
+}
+
+export type ConnectionProfile =
+  SshProfile | SftpProfile | FtpProfile | TelnetProfile | SerialProfile | RemoteDesktopProfile
+
+export const isRemoteDesktop = (type: string | undefined): type is 'rdp' | 'vnc' => type === 'rdp' || type === 'vnc'
+
+export type DesktopInput =
+  | { kind: 'key'; code: number; extended: boolean; keysym: number; down: boolean }
+  | { kind: 'pointer'; x: number; y: number; buttons: number }
+  | { kind: 'scroll'; x: number; y: number; delta: number; horizontal: boolean }
+  | { kind: 'resize'; width: number; height: number }
+  | { kind: 'text'; text: string }
+  | { kind: 'clipboard'; text: string }
 
 export const getConnectionCapabilities = (profile: {
   type: SessionType
@@ -737,7 +762,7 @@ export const getConnectionCapabilities = (profile: {
     }
   }
   return {
-    terminal: true,
+    terminal: !isRemoteDesktop(profile.type),
     files: false,
     resourceMonitoring: false,
     shellIntegration: false,
@@ -1440,6 +1465,11 @@ export interface SshKeyImportResult {
 }
 
 export interface CreateProfileInput {
+  rdpDomain?: string
+  rdpFingerprint?: string
+  rdpTlsOnly?: boolean
+  desktopClipboard?: boolean
+  desktopSshProfileId?: string
   type: SessionType
   deviceRole?: ConnectionDeviceRole
   tags?: string[]
@@ -3394,6 +3424,7 @@ export interface FtpSessionController extends FileSessionController {
 }
 
 export const createTabLayout = (profile: ConnectionProfile): TabLayout => {
+  if (isRemoteDesktop(profile.type)) return 'desktop'
   return profile.type === 'ssh'
     ? 'terminal-file'
     : profile.type === 'ftp' || profile.type === 'sftp'

@@ -1,0 +1,365 @@
+use std::{
+    io::{self, Cursor},
+    pin::Pin,
+    task::{Context, Poll},
+    time::Duration,
+};
+
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf},
+    sync::mpsc,
+    time::{interval, timeout, MissedTickBehavior},
+};
+use vnc::{PixelFormat, VncClient, VncConnector, VncEncoding, VncEvent, VncVersion, X11Event};
+
+use super::DesktopStream;
+use super::{field, DesktopInput, Rect, Session};
+
+pub(super) async fn probe(mut stream: DesktopStream) -> Result<(), String> {
+    let mut banner = [0; 12];
+    stream
+        .read_exact(&mut banner)
+        .await
+        .map_err(|error| error.to_string())?;
+    if &banner[..4] != b"RFB " || banner[11] != b'\n' {
+        return Err("The server did not send an RFB banner".into());
+    }
+    Ok(())
+}
+
+pub(super) async fn run(
+    session: Session<'_>,
+    stream: DesktopStream,
+    commands: &mut mpsc::Receiver<DesktopInput>,
+) -> Result<(), String> {
+    let password = field(session.profile, "password").to_owned();
+    let client = timeout(Duration::from_secs(30), connect(stream, password))
+        .await
+        .map_err(|_| "VNC handshake timed out".to_string())??;
+
+    session.connected().await;
+    let result = pump(&session, &client, commands).await;
+    let _ = client.close().await;
+    result
+}
+
+async fn connect<S>(stream: S, password: String) -> Result<VncClient, String>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + Sync + 'static,
+{
+    if password.len() > 8 {
+        return Err("Classic VNC passwords are limited to eight bytes".into());
+    }
+    let stream = select_auth(stream, !password.is_empty()).await?;
+    VncConnector::new(stream)
+        .set_auth_method(async move { Ok(password) })
+        .allow_shared(true)
+        .set_pixel_format(PixelFormat::rgba())
+        .add_encoding(VncEncoding::Tight)
+        .add_encoding(VncEncoding::Zrle)
+        .add_encoding(VncEncoding::CopyRect)
+        .add_encoding(VncEncoding::Raw)
+        .add_encoding(VncEncoding::DesktopSizePseudo)
+        .add_encoding(VncEncoding::ExtendedDesktopSizePseudo)
+        .build()
+        .map_err(|error| error.to_string())?
+        .try_start()
+        .await
+        .and_then(|state| state.finish())
+        .map_err(|error| format!("VNC negotiation failed: {error}"))
+}
+
+// vnc-rs prefers None when a server also offers VNC Authentication. Replay
+// the selected security type so the connector can only use the profile's mode.
+async fn select_auth<S>(mut stream: S, password: bool) -> Result<SelectedAuth<S>, String>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let mut banner = [0; 12];
+    stream
+        .read_exact(&mut banner)
+        .await
+        .map_err(|error| error.to_string())?;
+    if &banner[..4] != b"RFB " || banner[11] != b'\n' {
+        return Err("The server did not send an RFB banner".into());
+    }
+    let version = VncVersion::from(banner);
+    let response: &[u8; 12] = version.into();
+    stream
+        .write_all(response)
+        .await
+        .map_err(|error| error.to_string())?;
+    let selected = if password { 2 } else { 1 };
+    let mut replay = banner.to_vec();
+    let offered = if version == VncVersion::RFB33 {
+        let security = stream.read_u32().await.map_err(|error| error.to_string())?;
+        replay.extend_from_slice(&security.to_be_bytes());
+        security == u32::from(selected)
+    } else {
+        let count = stream.read_u8().await.map_err(|error| error.to_string())?;
+        let mut security = vec![0; usize::from(count)];
+        stream
+            .read_exact(&mut security)
+            .await
+            .map_err(|error| error.to_string())?;
+        replay.extend_from_slice(&[1, selected]);
+        security.contains(&selected)
+    };
+    if !offered {
+        return Err(if password {
+            "Server did not offer classic VNC password authentication"
+        } else {
+            "VNC server requires authentication or an unsupported security method"
+        }
+        .into());
+    }
+    Ok(SelectedAuth {
+        stream,
+        replay: Cursor::new(replay),
+        version_bytes: response.len(),
+    })
+}
+
+struct SelectedAuth<S> {
+    stream: S,
+    replay: Cursor<Vec<u8>>,
+    version_bytes: usize,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for SelectedAuth<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        if self.replay.position() < self.replay.get_ref().len() as u64 {
+            return Pin::new(&mut self.replay).poll_read(cx, buffer);
+        }
+        Pin::new(&mut self.stream).poll_read(cx, buffer)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for SelectedAuth<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        if self.version_bytes > 0 {
+            let len = self.version_bytes.min(buffer.len());
+            self.version_bytes -= len;
+            return Poll::Ready(Ok(len));
+        }
+        Pin::new(&mut self.stream).poll_write(cx, buffer)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
+}
+
+async fn pump(
+    session: &Session<'_>,
+    client: &VncClient,
+    commands: &mut mpsc::Receiver<DesktopInput>,
+) -> Result<(), String> {
+    let mut refresh = interval(Duration::from_millis(50));
+    refresh.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut buttons = 0;
+    let mut send = false;
+    loop {
+        tokio::select! {
+            event = client.recv_event() => {
+                let event = event.map_err(|error| error.to_string())?;
+                match event {
+                    VncEvent::SetResolution(s) => session.frame.lock().await.resize(s.width, s.height)?,
+                    VncEvent::RawImage(r, data) => {
+                        let stride = usize::from(r.width) * 4;
+                        session.frame.lock().await.patch(rect(r), &data, stride)?;
+                    }
+                    VncEvent::Copy(dst, src) => session.frame.lock().await.copy(rect(dst), rect(src))?,
+                    VncEvent::DesktopUpdate(update) => {
+                        if let Some(layout) = update.layout { session.frame.lock().await.resize(layout.width, layout.height)?; }
+                    }
+                    VncEvent::JpegImage(r, bytes) => {
+                        let rgba = decode_jpeg(r, &bytes)?;
+                        session.frame.lock().await.patch(rect(r), &rgba, usize::from(r.width) * 4)?;
+                    }
+                    VncEvent::Text(text) if text.len() <= super::clipboard::LIMIT => {
+                        if let Some(clipboard) = session.clipboard {
+                            if let Ok(mut value) = clipboard.lock() { *value = Some(text); }
+                        }
+                    }
+                    VncEvent::Error(error) => return Err(error),
+                    _ => {}
+                }
+            }
+            _ = refresh.tick() => {
+                if send { input(client, X11Event::Refresh).await?; }
+                send = true;
+            }
+            command = commands.recv() => match command {
+                Some(event) => match event {
+                    DesktopInput::Key { keysym, down, .. } if keysym != 0 => {
+                        input(client, X11Event::KeyEvent((keysym, down).into())).await?;
+                    }
+                    DesktopInput::Pointer { x, y, buttons: next } => {
+                        buttons = next;
+                        input(client, X11Event::PointerEvent((x, y, buttons).into())).await?;
+                    }
+                    DesktopInput::Scroll { x, y, delta, horizontal } => {
+                        let bit = match (horizontal, delta > 0) {
+                            (false, true) => 8, (false, false) => 16,
+                            (true, true) => 32, (true, false) => 64,
+                        };
+                        input(client, X11Event::PointerEvent((x, y, buttons | bit).into())).await?;
+                        input(client, X11Event::PointerEvent((x, y, buttons).into())).await?;
+                    }
+                    DesktopInput::Clipboard { text } if session.clipboard.is_some() => {
+                        input(client, X11Event::CopyText(text)).await?;
+                    }
+                    DesktopInput::Text { text } => for c in text.chars() {
+                        let value = u32::from(c);
+                        let key = if c == '\n' { 0xff0d } else if value > 255 { 0x01000000 | value } else { value };
+                        input(client, X11Event::KeyEvent((key, true).into())).await?;
+                        input(client, X11Event::KeyEvent((key, false).into())).await?;
+                    },
+                    _ => {}
+                },
+                None => return Ok(()),
+            }
+        }
+    }
+}
+
+async fn input(client: &VncClient, event: X11Event) -> Result<(), String> {
+    timeout(Duration::from_secs(3), client.input(event))
+        .await
+        .map_err(|_| "VNC input timed out".to_string())?
+        .map_err(|e| e.to_string())
+}
+
+fn rect(r: vnc::Rect) -> Rect {
+    Rect {
+        x: r.x,
+        y: r.y,
+        w: r.width,
+        h: r.height,
+    }
+}
+
+fn decode_jpeg(rect: vnc::Rect, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    decoder.decode_headers().map_err(|e| e.to_string())?;
+    let info = decoder.info().ok_or("VNC JPEG has no dimensions")?;
+    if info.width != rect.width || info.height != rect.height {
+        return Err("VNC JPEG dimensions do not match the rectangle".into());
+    }
+    decoder.decode().map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn negotiates_rfb_and_exchanges_pixels_and_input() {
+        let (client, mut server) = tokio::io::duplex(4096);
+        let (received, acknowledge) = tokio::sync::oneshot::channel();
+        let fixture = async {
+            server.write_all(b"RFB 003.008\n").await.unwrap();
+            let mut version = [0; 12];
+            server.read_exact(&mut version).await.unwrap();
+            assert_eq!(&version, b"RFB 003.008\n");
+            // Unauthenticated access is listed first. The saved password
+            // must make FileTerm choose security type 2.
+            server.write_all(&[2, 1, 2]).await.unwrap();
+            assert_eq!(server.read_u8().await.unwrap(), 2);
+            let mut answer = [0; 16];
+            server.write_all(&[7; 16]).await.unwrap();
+            server.read_exact(&mut answer).await.unwrap();
+            assert_ne!(answer, [7; 16]);
+            server.write_u32(0).await.unwrap();
+            assert_eq!(server.read_u8().await.unwrap(), 1);
+            server.write_u16(2).await.unwrap();
+            server.write_u16(1).await.unwrap();
+            server
+                .write_all(&Vec::<u8>::from(PixelFormat::rgba()))
+                .await
+                .unwrap();
+            server.write_u32(0).await.unwrap();
+            let mut format = [0; 20];
+            server.read_exact(&mut format).await.unwrap();
+            assert_eq!(format[0], 0);
+            assert_eq!(server.read_u16().await.unwrap(), 0x0200);
+            let encodings = server.read_u16().await.unwrap();
+            for _ in 0..encodings {
+                server.read_i32().await.unwrap();
+            }
+            let mut request = [0; 10];
+            server.read_exact(&mut request).await.unwrap();
+            assert_eq!(request[0], 3);
+            server
+                .write_all(&[
+                    0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 2, 3, 0, 4, 5, 6, 0,
+                ])
+                .await
+                .unwrap();
+            let mut key = [0; 8];
+            server.read_exact(&mut key).await.unwrap();
+            assert_eq!(key, [4, 1, 0, 0, 0, 0, 0, 97]);
+            received.send(()).unwrap();
+        };
+
+        let fileterm = async {
+            let client = connect(client, "secret".into()).await.unwrap();
+            loop {
+                if let VncEvent::RawImage(rect, rgba) = client.recv_event().await.unwrap() {
+                    assert_eq!((rect.width, rect.height), (2, 1));
+                    assert_eq!(&rgba[..3], [1, 2, 3]);
+                    assert_eq!(&rgba[4..7], [4, 5, 6]);
+                    break;
+                }
+            }
+            input(&client, X11Event::KeyEvent((97, true).into()))
+                .await
+                .unwrap();
+            acknowledge.await.unwrap();
+        };
+
+        timeout(Duration::from_secs(5), async {
+            tokio::join!(fixture, fileterm)
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn rejects_an_offered_mode_when_it_does_not_match_the_profile() {
+        let (client, mut server) = tokio::io::duplex(64);
+        let fixture = async {
+            server.write_all(b"RFB 003.008\n").await.unwrap();
+            server.read_exact(&mut [0; 12]).await.unwrap();
+            server.write_all(&[1, 1]).await.unwrap();
+            assert_eq!(
+                server.read_u8().await.unwrap_err().kind(),
+                io::ErrorKind::UnexpectedEof
+            );
+        };
+        let fileterm = async {
+            let result = connect(client, "secret".into()).await;
+            assert!(matches!(result, Err(error) if error.contains("did not offer")));
+        };
+        timeout(Duration::from_secs(2), async {
+            tokio::join!(fixture, fileterm)
+        })
+        .await
+        .unwrap();
+    }
+}

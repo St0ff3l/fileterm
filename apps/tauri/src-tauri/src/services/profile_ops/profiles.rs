@@ -181,10 +181,14 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
     if profile.get("sshNetworkInterface") == Some(&Value::Null) {
         profile.remove("sshNetworkInterface");
     }
-    preserve_trusted_host_fingerprint(&mut profile, Some(&previous));
+    let changes_desktop_protocol = profile.get("type") != previous.get("type")
+        && (matches!(profile.get("type").and_then(Value::as_str), Some("rdp" | "vnc"))
+            || matches!(previous["type"].as_str(), Some("rdp" | "vnc")));
+    let previous_credentials = (!changes_desktop_protocol).then_some(&previous);
+    preserve_trusted_host_fingerprint(&mut profile, previous_credentials);
     profile.remove("sshRouteRule");
     crate::services::totp::validate_profile(&profile)?;
-    normalize_profile_secret_input(&mut profile, Some(&previous));
+    normalize_profile_secret_input(&mut profile, previous_credentials);
     normalize_profile_device_role(&mut profile);
     normalize_profile_tags(&mut profile);
     profile.insert("id".to_string(), Value::String(profile_id.to_string()));

@@ -7,6 +7,8 @@ impl Default for WorkspaceState {
             tabs: Arc::new(RwLock::new(Vec::new())),
             active_tab_id: Arc::new(RwLock::new(None)),
             sessions: Arc::new(RwLock::new(HashMap::new())),
+            #[cfg(feature = "desktop")]
+            desktop_frames: RwLock::new(HashMap::new()),
             workers: Arc::new(RwLock::new(HashMap::new())),
             session_log_writers: Arc::new(RwLock::new(HashMap::new())),
             terminal_inputs: Arc::new(RwLock::new(HashMap::new())),

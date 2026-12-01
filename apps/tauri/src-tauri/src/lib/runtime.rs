@@ -634,6 +634,9 @@ pub fn run() {
             crate::commands::tauri_ipc::app_show_window_menu,
             // Phase 3 commands
             crate::commands::tauri_ipc::app_open_profile,
+            crate::commands::tauri_ipc::app_read_desktop_frame,
+            crate::commands::tauri_ipc::app_read_desktop_clipboard,
+            crate::commands::tauri_ipc::app_send_desktop_input,
             crate::commands::tauri_ipc::app_open_profile_background,
             crate::commands::tauri_ipc::app_activate_tab,
             crate::commands::tauri_ipc::app_attach_background_session,

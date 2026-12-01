@@ -2,7 +2,7 @@ use crate::runtime::AppHandle;
 use base64::Engine;
 use serde_json::Value;
 use std::time::Instant;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio::time::{sleep, timeout, Duration, MissedTickBehavior};
@@ -42,9 +42,6 @@ const PROXY_IO_TIMEOUT: Duration = Duration::from_secs(8);
 /// the shared reconnect policy reset the session instead of leaving the tab
 /// looking connected but unable to accept input.
 const TELNET_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
-
-trait TelnetTransport: AsyncRead + AsyncWrite + Unpin + Send {}
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> TelnetTransport for T {}
 
 include!("parser.rs");
 include!("worker.rs");

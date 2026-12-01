@@ -1,0 +1,85 @@
+.remote-desktop {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-terminal);
+}
+
+.remote-desktop-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--surface-toolbar);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.remote-desktop-toolbar button {
+  min-height: 26px;
+}
+
+.remote-desktop-toolbar button[aria-pressed='true'] {
+  background: var(--surface-active);
+}
+
+.remote-desktop-toolbar-spacer {
+  flex: 1;
+}
+
+.remote-desktop-viewport {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+}
+
+.remote-desktop-viewport.is-actual {
+  display: block;
+  overflow: auto;
+}
+
+.remote-desktop-viewport canvas {
+  display: block;
+  touch-action: none;
+}
+
+.remote-desktop-viewport canvas[hidden] {
+  display: none;
+}
+
+.remote-desktop.is-expanded {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+}
+
+.remote-desktop-text-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--surface-toolbar);
+}
+
+.remote-desktop-text-input input {
+  flex: 1;
+  min-width: 0;
+}
+
+.remote-desktop-notice,
+.remote-desktop-status {
+  padding: 10px 14px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
