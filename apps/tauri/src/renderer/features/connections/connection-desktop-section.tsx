@@ -59,6 +59,7 @@ export function ConnectionDesktopSection({
       )}
       <ConnectionSecretField
         fullWidth
+        inline
         id="desktop-password"
         label={t.password}
         value={form.password}

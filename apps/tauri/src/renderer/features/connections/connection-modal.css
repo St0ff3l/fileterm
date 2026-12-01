@@ -31,6 +31,12 @@
   align-items: start;
 }
 
+.ssh-grid-auth > .ssh-form-field,
+.ssh-grid-auth > .ssh-secret-field:not(.ssh-secret-field--inline) {
+  align-self: stretch;
+  grid-template-rows: minmax(22px, 1fr) auto;
+}
+
 .modal-card.ssh-modal .ssh-fieldset {
   padding-bottom: 20px;
 }

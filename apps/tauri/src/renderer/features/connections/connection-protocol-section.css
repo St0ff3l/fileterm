@@ -1,15 +1,12 @@
-.connection-protocol {
+.connection-protocol__body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .connection-protocol legend {
   color: var(--text-primary);
-}
-
-.connection-protocol legend svg {
-  vertical-align: -2px;
 }
 
 .connection-protocol-picker.ft-segmented-control {

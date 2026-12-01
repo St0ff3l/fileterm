@@ -12,6 +12,8 @@ import {
 } from './connection-modal-utils'
 import './connection-protocol-section.css'
 
+const PROTOCOL_ICON_STROKE_WIDTH = 1.3
+
 export function ConnectionProtocolSection({
   form,
   setForm,
@@ -37,25 +39,46 @@ export function ConnectionProtocolSection({
       value: 'ssh',
       label: (
         <>
-          <AppIcon name="shield" size={14} /> SSH
+          <AppIcon name="shield" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> SSH
         </>
       )
     },
     ...(native
       ? [
-          { value: 'rdp', label: 'RDP' },
-          { value: 'vnc', label: 'VNC' }
+          {
+            value: 'rdp',
+            label: (
+              <>
+                <AppIcon name="rdp" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> RDP
+              </>
+            )
+          },
+          {
+            value: 'vnc',
+            label: (
+              <>
+                <AppIcon name="vnc" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> VNC
+              </>
+            )
+          }
         ]
       : []),
     {
       value: 'telnet',
       label: (
         <>
-          <AppIcon name="terminal" size={14} /> Telnet
+          <AppIcon name="terminal" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> Telnet
         </>
       )
     },
-    { value: 'other', label: t.connectionOtherProtocolMenu }
+    {
+      value: 'other',
+      label: (
+        <>
+          <AppIcon name="grid" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> {t.connectionOtherProtocolMenu}
+        </>
+      )
+    }
   ]
   const extraOptions = [
     { value: SSH_CONFIG_CONNECTION_TYPE, label: t.sshConfigConnectionType },
@@ -96,40 +119,40 @@ export function ConnectionProtocolSection({
 
   return (
     <fieldset className="ssh-fieldset connection-protocol">
-      <legend>
-        <AppIcon name="key" size={14} /> {t.connectionPortsAndCredentials}
-      </legend>
-      <SegmentedControl
-        className="connection-protocol-picker"
-        variant="neutral"
-        ariaLabel={t.connectionType}
-        value={otherProtocol ? 'other' : selected}
-        options={mainOptions}
-        onChange={(value) => select(value === 'other' ? extraOptions[0].value : value)}
-      />
-      {otherProtocol && (
-        <DropdownSelect
-          ariaLabel={t.connectionOtherProtocols}
-          value={selected}
-          options={extraOptions}
-          onChange={select}
+      <legend>{t.connectionPortsAndCredentials}</legend>
+      <div className="connection-protocol__body">
+        <SegmentedControl
+          className="connection-protocol-picker"
+          variant="neutral"
+          ariaLabel={t.connectionType}
+          value={otherProtocol ? 'other' : selected}
+          options={mainOptions}
+          onChange={(value) => select(value === 'other' ? extraOptions[0].value : value)}
         />
-      )}
-      {preview ? (
-        <div className="connection-protocol-preview">
-          <p>{t.connectionProtocolMissing.replace('{protocol}', preview.toUpperCase())}</p>
-          <div className="connection-protocol-actions">
-            <Button onClick={() => apply(preview, true)}>
-              {t.connectionAddProtocol.replace('{protocol}', preview.toUpperCase())}
-            </Button>
-            <Button variant="ghost" onClick={() => apply(preview, false)}>
-              {t.connectionOnlyProtocol.replace('{protocol}', preview.toUpperCase())}
-            </Button>
+        {otherProtocol && (
+          <DropdownSelect
+            ariaLabel={t.connectionOtherProtocols}
+            value={selected}
+            options={extraOptions}
+            onChange={select}
+          />
+        )}
+        {preview ? (
+          <div className="connection-protocol-preview">
+            <p>{t.connectionProtocolMissing.replace('{protocol}', preview.toUpperCase())}</p>
+            <div className="connection-protocol-actions">
+              <Button onClick={() => apply(preview, true)}>
+                {t.connectionAddProtocol.replace('{protocol}', preview.toUpperCase())}
+              </Button>
+              <Button variant="ghost" onClick={() => apply(preview, false)}>
+                {t.connectionOnlyProtocol.replace('{protocol}', preview.toUpperCase())}
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : (
-        children
-      )}
+        ) : (
+          children
+        )}
+      </div>
     </fieldset>
   )
 }

@@ -33,6 +33,7 @@ export function ConnectionSshAuthSection({
   const isKeyboardInteractiveAuth = form.authType === 'keyboard-interactive' || form.authType === 'jumpserver-koko-mfa'
   const isPasswordAuth = form.authType === 'password' || form.authType === 'kubernetes'
   const isSshTransport = form.type === 'ssh' || form.type === 'sftp'
+  const isInlinePassword = form.type === 'telnet' || form.type === 'serial'
   const hasPasswordField = form.type === 'ftp' || isPasswordAuth || isKeyboardInteractiveAuth
   const usernameHint = !isSshTransport
     ? undefined
@@ -125,6 +126,8 @@ export function ConnectionSshAuthSection({
             id="connection-password"
             annotation={passwordAnnotation}
             annotationTitle={passwordHint}
+            fullWidth={isInlinePassword}
+            inline={isInlinePassword}
             label={t.password}
             value={form.password}
             hasSavedValue={hasSavedPassword}
