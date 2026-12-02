@@ -30,6 +30,8 @@ const PAKID_CORE_USER_LOGGEDON: u16 = 0x554C;
 const RDPDR_DTYP_FILESYSTEM: u32 = 0x0000_0008;
 const CAP_GENERAL_TYPE: u16 = 0x0001;
 const CAP_DRIVE_TYPE: u16 = 0x0004;
+const RDPDR_DEVICE_REMOVE_PDUS: u32 = 0x0001;
+const RDPDR_USER_LOGGEDON_PDU: u32 = 0x0004;
 
 #[derive(Debug, Clone)]
 struct DriveEntry {
@@ -298,7 +300,7 @@ fn encode_client_capability() -> Vec<u8> {
     out.extend_from_slice(&13_u16.to_le_bytes()); // protocolMinor
     out.extend_from_slice(&0xFFFF_u32.to_le_bytes()); // ioCode1
     out.extend_from_slice(&0_u32.to_le_bytes()); // ioCode2
-    out.extend_from_slice(&(0x0001_u32 | 0x0002_u32 | 0x0008_u32).to_le_bytes()); // extendedPDU: REMOVE | LOGGEDON | ASYNCIO
+    out.extend_from_slice(&(RDPDR_DEVICE_REMOVE_PDUS | RDPDR_USER_LOGGEDON_PDU).to_le_bytes());
     out.extend_from_slice(&0_u32.to_le_bytes()); // extraFlags1
     out.extend_from_slice(&0_u32.to_le_bytes()); // extraFlags2
     out.extend_from_slice(&0_u32.to_le_bytes()); // specialTypeDeviceCap
@@ -385,11 +387,20 @@ mod tests {
     fn handshake_and_file_crud_over_rdpdr_irps() {
         let root = std::env::temp_dir().join(format!("fileterm-rdpdr-io-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
-        let (mut client, handle) = RdpdrClient::new(vec![RdpSharedFolder {
-            id: "f1".into(),
-            name: "Work".into(),
-            path: root.to_string_lossy().into_owned(),
-        }]);
+        let second_root = root.join("Notes");
+        std::fs::create_dir_all(&second_root).unwrap();
+        let (mut client, handle) = RdpdrClient::new(vec![
+            RdpSharedFolder {
+                id: "f1".into(),
+                name: "Work".into(),
+                path: root.to_string_lossy().into_owned(),
+            },
+            RdpSharedFolder {
+                id: "f2".into(),
+                name: "Notes".into(),
+                path: second_root.to_string_lossy().into_owned(),
+            },
+        ]);
 
         let mut announce = header(PAKID_CORE_SERVER_ANNOUNCE, 8);
         announce.extend_from_slice(&1_u16.to_le_bytes());
@@ -398,7 +409,10 @@ mod tests {
         assert_eq!(client.process(&announce).unwrap().len(), 2);
 
         let capability = header(PAKID_CORE_SERVER_CAPABILITY, 0);
-        assert_eq!(client.process(&capability).unwrap().len(), 1);
+        let capability_pdu = client.process(&capability).unwrap()[0]
+            .encode_unframed_pdu()
+            .unwrap();
+        assert_eq!(&capability_pdu[36..40], &[0x05, 0, 0, 0]);
 
         let confirm = header(PAKID_CORE_CLIENTID_CONFIRM, 0);
         assert!(client.process(&confirm).unwrap().is_empty());
@@ -412,7 +426,13 @@ mod tests {
             u16::from_le_bytes(announce_pdu[2..4].try_into().unwrap()),
             PAKID_CORE_DEVICELIST_ANNOUNCE
         );
-        assert_eq!(u32::from_le_bytes(announce_pdu[4..8].try_into().unwrap()), 1);
+        assert_eq!(u32::from_le_bytes(announce_pdu[4..8].try_into().unwrap()), 2);
+        let first_data_len = u32::from_le_bytes(announce_pdu[24..28].try_into().unwrap()) as usize;
+        let second_id_offset = 32 + first_data_len;
+        assert_ne!(
+            &announce_pdu[12..16],
+            &announce_pdu[second_id_offset..second_id_offset + 4]
+        );
 
         // Create file \note.txt (FILE_CREATE = 2)
         let utf16_name = {
@@ -466,9 +486,13 @@ mod tests {
         assert_eq!(client.process(&close_irp).unwrap().len(), 1);
         assert_eq!(std::fs::read(root.join("note.txt")).unwrap(), b"hello");
 
-        // Dynamic folder removal queues removal PDU
-        handle.update_folders(Vec::new());
-        assert_eq!(client.state.lock().unwrap().pending_remove.len(), 1);
+        // Removing one drive leaves the other registered.
+        let second = client.state.lock().unwrap().drives[1].clone();
+        handle.update_folders(vec![second.folder]);
+        let state = client.state.lock().unwrap();
+        assert_eq!(state.pending_remove, vec![device_id]);
+        assert_eq!(state.drives[0].device_id, second.device_id);
+        drop(state);
 
         let _ = std::fs::remove_dir_all(&root);
     }
