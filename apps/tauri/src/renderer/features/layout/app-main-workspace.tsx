@@ -260,8 +260,33 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     : isServerManagementMode && !isHomeWorkspaceVisible
       ? activeSidebarWidth
       : resize.expandedSidebarWidth
+  const isDesktopSessionWorkspace =
+    !isHomeWorkspaceVisible && (activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc')
   const showWorkspaceLeftFrame =
-    !isServerManagementMode && (isLocalTerminalWorkspace || activeLocalTab?.kind === 'transfers')
+    !isServerManagementMode &&
+    (isLocalTerminalWorkspace || activeLocalTab?.kind === 'transfers' || isDesktopSessionWorkspace)
+  const shellRef = useRef<HTMLDivElement>(null)
+  const wasWorkspaceLeftFrameRef = useRef(showWorkspaceLeftFrame)
+  const enteringHomeFromFrame = wasWorkspaceLeftFrameRef.current && isHomeWorkspaceVisible && !isServerManagementMode
+
+  useEffect(() => {
+    wasWorkspaceLeftFrameRef.current = showWorkspaceLeftFrame
+    const shell = shellRef.current
+    if (!shell || !enteringHomeFromFrame) return
+    void shell.offsetWidth
+    let frameId = 0
+    let innerFrameId = 0
+    frameId = window.requestAnimationFrame(() => {
+      innerFrameId = window.requestAnimationFrame(() => {
+        shell.classList.remove('is-entering-home-from-frame')
+      })
+    })
+    return () => {
+      if (frameId) window.cancelAnimationFrame(frameId)
+      if (innerFrameId) window.cancelAnimationFrame(innerFrameId)
+      shell.classList.remove('is-entering-home-from-frame')
+    }
+  }, [enteringHomeFromFrame, showWorkspaceLeftFrame])
   const showTerminalRightFrame = !isHomeWorkspaceVisible && !isServerManagementMode && !shouldShowAiCopilot
   const activeJumpHosts =
     activeProfile?.type === 'ssh' ? resolveSshJumpRoute(activeProfile, workspace.profiles).jumpHosts : []
@@ -411,7 +436,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   return (
     <>
       <div
-        className={`fs-shell ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${compactTabBar ? 'is-compact-tabbar' : ''} ${isMaximized ? 'is-window-maximized' : ''} ${isHomeWorkspaceVisible && !isServerManagementMode ? 'is-home-active' : ''} ${isLocalTerminalWorkspace ? 'is-local-terminal' : ''} ${isSystemSidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${showHostRail ? 'has-host-rail' : ''} ${showWorkspaceLeftFrame ? 'has-workspace-left-frame' : ''} ${shouldShowSystemSidebar ? 'has-system-sidebar' : ''} ${isResizingSidebar || isResizingHostRail ? 'is-resizing-sidebar' : ''} ${isResizingAiCopilot ? 'is-resizing-copilot' : ''} ${shouldShowAiCopilot ? 'has-ai-copilot' : ''} ${usesCustomWindowChrome && sessionSecurity.isLocked ? 'is-session-locked' : ''}`}
+        ref={shellRef}
+        className={`fs-shell ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${compactTabBar ? 'is-compact-tabbar' : ''} ${isMaximized ? 'is-window-maximized' : ''} ${isHomeWorkspaceVisible && !isServerManagementMode ? 'is-home-active' : ''} ${enteringHomeFromFrame ? 'is-entering-home-from-frame' : ''} ${isLocalTerminalWorkspace ? 'is-local-terminal' : ''} ${isSystemSidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${showHostRail ? 'has-host-rail' : ''} ${showWorkspaceLeftFrame ? 'has-workspace-left-frame' : ''} ${shouldShowSystemSidebar ? 'has-system-sidebar' : ''} ${isResizingSidebar || isResizingHostRail ? 'is-resizing-sidebar' : ''} ${isResizingAiCopilot ? 'is-resizing-copilot' : ''} ${shouldShowAiCopilot ? 'has-ai-copilot' : ''} ${usesCustomWindowChrome && sessionSecurity.isLocked ? 'is-session-locked' : ''}`}
         data-host-tools-expanded={showHostTools && hostTools.expanded && !isMaximized ? '' : undefined}
         style={
           {
