@@ -1993,6 +1993,7 @@ const zhCN = {
   desktopStatsFrameRate: '画面更新帧率',
   desktopStatsFrameData: '本地画面数据量',
   desktopStatsFrameRead: '本地取帧耗时',
+  desktopStatsFrameDraw: '本地绘制耗时',
   desktopWindowsScaleReconnect: 'Windows 缩放已保存。当前会话未确认更改，请重连。',
   desktopResizeWaiting: '等待远端调整分辨率…',
   desktopResizeUnchanged: '远端分辨率未变化',
@@ -4759,6 +4760,7 @@ const enUS: typeof zhCN = {
   desktopStatsFrameRate: 'Display update rate',
   desktopStatsFrameData: 'Local frame data',
   desktopStatsFrameRead: 'Local frame read time',
+  desktopStatsFrameDraw: 'Local frame draw time',
   desktopWindowsScaleReconnect:
     'Windows scaling saved. This session did not confirm the change. Reconnect to apply it.',
   desktopResizeWaiting: 'Waiting for the remote desktop to resize…',

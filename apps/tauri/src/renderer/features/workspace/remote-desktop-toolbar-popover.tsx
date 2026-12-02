@@ -65,7 +65,13 @@ export function DesktopToolbarPopover({
   )
 }
 
-export type DesktopFrameCounters = { generation: number; frames: number; bytes: number; readMs: number | null }
+export type DesktopFrameCounters = {
+  generation: number
+  frames: number
+  bytes: number
+  readMs: number | null
+  drawMs: number | null
+}
 
 export function DesktopSessionStats({
   counters,
@@ -80,7 +86,12 @@ export function DesktopSessionStats({
   scale: string
   limit: number
 }) {
-  const [sample, setSample] = useState<{ fps: number; kibPerSecond: number; readMs: number | null } | null>(null)
+  const [sample, setSample] = useState<{
+    fps: number
+    kibPerSecond: number
+    readMs: number | null
+    drawMs: number | null
+  } | null>(null)
   useEffect(() => {
     if (!connected) return
     let previous = { ...counters.current }
@@ -95,7 +106,8 @@ export function DesktopSessionStats({
           : {
               fps: (current.frames - previous.frames) / seconds,
               kibPerSecond: (current.bytes - previous.bytes) / 1024 / seconds,
-              readMs: current.readMs
+              readMs: current.readMs,
+              drawMs: current.drawMs
             }
       )
       previous = { ...current }
@@ -118,6 +130,8 @@ export function DesktopSessionStats({
       <dd>{current ? `${current.kibPerSecond.toFixed(1)} KiB/s` : '—'}</dd>
       <dt>{t.desktopStatsFrameRead}</dt>
       <dd>{current?.readMs != null ? `${current.readMs.toFixed(1)} ms` : '—'}</dd>
+      <dt>{t.desktopStatsFrameDraw}</dt>
+      <dd>{current?.drawMs != null ? `${current.drawMs.toFixed(1)} ms` : '—'}</dd>
     </dl>
   )
 }

@@ -4,7 +4,7 @@ use ironrdp_pdu::geometry::{InclusiveRectangle, Rectangle};
 use ironrdp_session::image::DecodedImage;
 use tokio::time::Instant;
 
-use crate::sessions::desktop::{frame::Damage, Rect, Surface};
+use crate::sessions::desktop::{frame::Damage, lock_frame, Rect, Surface};
 
 // shortcut: legacy bitmap updates lack a frame boundary; use the server's frame
 // boundary when the negotiated graphics path exposes one.
@@ -23,14 +23,14 @@ struct PendingUpdate {
 }
 
 impl FrameUpdates {
-    pub(super) async fn resize(
+    pub(super) fn resize(
         &mut self,
         surface: &Surface,
         width: u16,
         height: u16,
     ) -> Result<(), String> {
         self.pending = None;
-        surface.lock().await.resize(width, height)
+        lock_frame(surface).resize(width, height)
     }
 
     pub(super) fn queue(&mut self, rect: InclusiveRectangle, image: &DecodedImage, now: Instant) {
@@ -61,19 +61,19 @@ impl FrameUpdates {
             .map(|batch| (batch.last_update + QUIET_PERIOD).min(batch.started + MAX_BATCH_DELAY))
     }
 
-    pub(super) async fn publish_due(
+    pub(super) fn publish_due(
         &mut self,
         now: Instant,
         surface: &Surface,
         image: &DecodedImage,
     ) -> Result<bool, String> {
         if self.deadline().is_some_and(|deadline| now >= deadline) {
-            return self.publish(surface, image).await;
+            return self.publish(surface, image);
         }
         Ok(false)
     }
 
-    pub(super) async fn publish(
+    pub(super) fn publish(
         &mut self,
         surface: &Surface,
         image: &DecodedImage,
@@ -81,7 +81,7 @@ impl FrameUpdates {
         let Some(mut batch) = self.pending.take() else {
             return Ok(false);
         };
-        let mut frame = surface.lock().await;
+        let mut frame = lock_frame(surface);
         for rect in batch.damage.take() {
             let source = InclusiveRectangle {
                 left: rect.x,
@@ -97,7 +97,7 @@ impl FrameUpdates {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use ironrdp_core::encode_vec;
     use ironrdp_graphics::image_processing::PixelFormat;
@@ -109,13 +109,12 @@ mod tests {
         Action,
     };
     use ironrdp_session::{ActiveStageBuilder, ActiveStageOutput};
-    use tokio::sync::Mutex;
 
     use super::*;
     use crate::sessions::desktop::Frame;
 
-    #[tokio::test]
-    async fn separate_graphics_updates_publish_together_after_last_strip() {
+    #[test]
+    fn separate_graphics_updates_publish_together_after_last_strip() {
         let mut image = DecodedImage::new(PixelFormat::RgbA32, 8, 6);
         let mut stage = ActiveStageBuilder {
             static_channels: Default::default(),
@@ -130,7 +129,7 @@ mod tests {
         .build();
         let surface = Arc::new(Mutex::new(Frame::default()));
         let original = {
-            let mut frame = surface.lock().await;
+            let mut frame = lock_frame(&surface);
             frame.resize(8, 6).unwrap();
             frame
                 .patch(
@@ -189,19 +188,18 @@ mod tests {
         };
 
         receive_strip(&mut updates, 1, [0, 0, 255, 0], start);
-        assert_eq!(surface.lock().await.packet(0, true), original);
+        assert_eq!(lock_frame(&surface).packet(0, true), original);
 
         let second = start + Duration::from_millis(10);
         receive_strip(&mut updates, 3, [255, 0, 0, 0], second);
         let poll = start + QUIET_PERIOD;
-        assert!(!updates.publish_due(poll, &surface, &image).await.unwrap());
-        assert!(surface.lock().await.packet(0, false).is_empty());
+        assert!(!updates.publish_due(poll, &surface, &image).unwrap());
+        assert!(lock_frame(&surface).packet(0, false).is_empty());
 
         assert!(updates
             .publish_due(second + QUIET_PERIOD, &surface, &image)
-            .await
             .unwrap());
-        let packet = surface.lock().await.packet(0, false);
+        let packet = lock_frame(&surface).packet(0, false);
         assert_eq!(
             &packet[4..20],
             &[8, 0, 6, 0, 1, 0, 0, 0, 2, 0, 1, 0, 4, 0, 4, 0]
@@ -209,14 +207,14 @@ mod tests {
         assert_eq!(&packet[20..52], &[255, 0, 0, 255].repeat(8));
         assert_eq!(&packet[52..], &[0, 0, 255, 255].repeat(8));
         assert!(updates.deadline().is_none());
-        assert!(surface.lock().await.packet(0, false).is_empty());
+        assert!(lock_frame(&surface).packet(0, false).is_empty());
     }
 
-    #[tokio::test]
-    async fn desktop_resize_discards_pending_damage_from_the_old_image() {
+    #[test]
+    fn desktop_resize_discards_pending_damage_from_the_old_image() {
         let mut updates = FrameUpdates::default();
         let surface = Arc::new(Mutex::new(Frame::default()));
-        updates.resize(&surface, 8, 6).await.unwrap();
+        updates.resize(&surface, 8, 6).unwrap();
         let old_image = DecodedImage::new(PixelFormat::RgbA32, 8, 6);
         updates.queue(
             InclusiveRectangle {
@@ -229,11 +227,11 @@ mod tests {
             Instant::now(),
         );
 
-        updates.resize(&surface, 4, 3).await.unwrap();
+        updates.resize(&surface, 4, 3).unwrap();
         assert!(updates.deadline().is_none());
         let image = DecodedImage::new(PixelFormat::RgbA32, 4, 3);
-        assert!(!updates.publish(&surface, &image).await.unwrap());
-        assert!(surface.lock().await.packet(0, true).is_empty());
+        assert!(!updates.publish(&surface, &image).unwrap());
+        assert!(lock_frame(&surface).packet(0, true).is_empty());
 
         updates.queue(
             InclusiveRectangle {
@@ -245,15 +243,15 @@ mod tests {
             &image,
             Instant::now(),
         );
-        assert!(updates.publish(&surface, &image).await.unwrap());
-        assert_eq!(&surface.lock().await.packet(0, false)[4..8], &[4, 0, 3, 0]);
+        assert!(updates.publish(&surface, &image).unwrap());
+        assert_eq!(&lock_frame(&surface).packet(0, false)[4..8], &[4, 0, 3, 0]);
     }
 
-    #[tokio::test]
-    async fn continuous_updates_publish_at_the_maximum_delay() {
+    #[test]
+    fn continuous_updates_publish_at_the_maximum_delay() {
         let image = DecodedImage::new(PixelFormat::RgbA32, 8, 6);
         let surface = Arc::new(Mutex::new(Frame::default()));
-        surface.lock().await.resize(8, 6).unwrap();
+        lock_frame(&surface).resize(8, 6).unwrap();
         let mut updates = FrameUpdates::default();
         let start = Instant::now();
         for row in 0..4_u16 {
@@ -268,16 +266,13 @@ mod tests {
                 &image,
                 now,
             );
-            assert!(!updates.publish_due(now, &surface, &image).await.unwrap());
+            assert!(!updates.publish_due(now, &surface, &image).unwrap());
         }
         let deadline = start + MAX_BATCH_DELAY;
         assert_eq!(updates.deadline(), Some(deadline));
-        assert!(updates
-            .publish_due(deadline, &surface, &image)
-            .await
-            .unwrap());
+        assert!(updates.publish_due(deadline, &surface, &image).unwrap());
         assert_eq!(
-            &surface.lock().await.packet(0, false)[4..20],
+            &lock_frame(&surface).packet(0, false)[4..20],
             &[8, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 8, 0, 4, 0]
         );
     }

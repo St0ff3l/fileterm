@@ -2,6 +2,11 @@
   background: var(--surface-sidebar);
 }
 
+.fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand > strong,
+.fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand .titlebar-home-brand {
+  display: none;
+}
+
 :root:not([data-theme*='light']) .fs-tabbar .window-tools > button:hover:not(:disabled) {
   background-color: var(--toolbar-control-hover);
   color: var(--text-primary);

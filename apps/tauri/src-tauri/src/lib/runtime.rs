@@ -635,6 +635,8 @@ pub fn run() {
             // Phase 3 commands
             crate::commands::tauri_ipc::app_open_profile,
             crate::commands::tauri_ipc::app_read_desktop_frame,
+            crate::commands::tauri_ipc::app_wait_desktop_frame,
+            crate::commands::tauri_ipc::app_set_desktop_capabilities,
             crate::commands::tauri_ipc::app_set_desktop_display,
             crate::commands::tauri_ipc::app_apply_rdp_scale,
             crate::commands::tauri_ipc::app_read_desktop_clipboard,

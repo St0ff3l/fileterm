@@ -734,6 +734,7 @@ export type DesktopInput =
   | { kind: 'pointer'; x: number; y: number; buttons: number }
   | { kind: 'scroll'; x: number; y: number; delta: number; horizontal: boolean }
   | { kind: 'resize'; width: number; height: number }
+  | { kind: 'refresh' }
   | { kind: 'text'; text: string }
   | { kind: 'clipboard'; text: string }
 

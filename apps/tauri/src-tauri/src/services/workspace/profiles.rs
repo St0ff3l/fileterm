@@ -150,6 +150,8 @@ pub struct WorkspaceState {
     pub sessions: Arc<RwLock<HashMap<String, SessionSnapshot>>>,
     #[cfg(feature = "desktop")]
     pub(crate) desktop_frames: RwLock<HashMap<String, crate::sessions::desktop::DesktopHandle>>,
+    #[cfg(feature = "desktop")]
+    pub(crate) webcodecs_h264: AtomicBool,
     pub workers: Arc<RwLock<HashMap<String, tokio::sync::mpsc::Sender<WorkerCmd>>>>,
     /// Async writers for opt-in per-device terminal output logs.
     pub session_log_writers:

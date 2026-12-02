@@ -9,12 +9,45 @@ use std::{
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf},
     sync::mpsc,
-    time::{interval, timeout, MissedTickBehavior},
+    time::{sleep_until, timeout, Instant},
 };
 use vnc::{PixelFormat, VncClient, VncConnector, VncEncoding, VncEvent, VncVersion, X11Event};
 
 use super::DesktopStream;
-use super::{field, DesktopInput, Rect, Session};
+use super::{field, lock_frame, DesktopInput, Rect, Session};
+
+const MIN_REFRESH_INTERVAL: Duration = Duration::from_millis(16);
+const IDLE_REFRESH_INTERVAL: Duration = Duration::from_millis(500);
+const VNC_PUBLISH_QUIET: Duration = Duration::from_millis(4);
+const VNC_MAX_PUBLISH_DELAY: Duration = Duration::from_millis(16);
+const MAX_JPEG_SCRATCH_BYTES: usize = 4 * 1024 * 1024;
+const TIGHT_JPEG_QUALITY_7: i32 = -25;
+const TIGHT_COMPRESS_LEVEL_1: i32 = -255;
+
+const VNC_ENCODINGS: &[VncEncoding] = &[
+    VncEncoding::Tight,
+    VncEncoding::Zrle,
+    VncEncoding::Trle,
+    VncEncoding::CopyRect,
+    VncEncoding::Raw,
+    VncEncoding::DesktopSizePseudo,
+    VncEncoding::ExtendedDesktopSizePseudo,
+    VncEncoding::LastRectPseudo,
+];
+
+fn build_set_encodings(encodings: &[VncEncoding], extra: &[i32]) -> Vec<u8> {
+    let total = encodings.len() + extra.len();
+    let mut payload = Vec::with_capacity(4 + total * 4);
+    payload.extend_from_slice(&[2, 0]);
+    payload.extend_from_slice(&(total as u16).to_be_bytes());
+    for &encoding in encodings {
+        payload.extend_from_slice(&u32::from(encoding).to_be_bytes());
+    }
+    for &pseudo in extra {
+        payload.extend_from_slice(&(pseudo as u32).to_be_bytes());
+    }
+    payload
+}
 
 pub(super) async fn probe(mut stream: DesktopStream) -> Result<(), String> {
     let mut banner = [0; 12];
@@ -52,16 +85,14 @@ where
         return Err("Classic VNC passwords are limited to eight bytes".into());
     }
     let stream = select_auth(stream, !password.is_empty()).await?;
-    VncConnector::new(stream)
+    let mut connector = VncConnector::new(stream)
         .set_auth_method(async move { Ok(password) })
         .allow_shared(true)
-        .set_pixel_format(PixelFormat::rgba())
-        .add_encoding(VncEncoding::Tight)
-        .add_encoding(VncEncoding::Zrle)
-        .add_encoding(VncEncoding::CopyRect)
-        .add_encoding(VncEncoding::Raw)
-        .add_encoding(VncEncoding::DesktopSizePseudo)
-        .add_encoding(VncEncoding::ExtendedDesktopSizePseudo)
+        .set_pixel_format(PixelFormat::rgba());
+    for &encoding in VNC_ENCODINGS {
+        connector = connector.add_encoding(encoding);
+    }
+    connector
         .build()
         .map_err(|error| error.to_string())?
         .try_start()
@@ -118,6 +149,13 @@ where
         stream,
         replay: Cursor::new(replay),
         version_bytes: response.len(),
+        expected_encodings: build_set_encodings(VNC_ENCODINGS, &[]),
+        patched_encodings: build_set_encodings(
+            VNC_ENCODINGS,
+            &[TIGHT_JPEG_QUALITY_7, TIGHT_COMPRESS_LEVEL_1],
+        ),
+        patched_pos: 0,
+        encodings_patched: false,
     })
 }
 
@@ -125,6 +163,10 @@ struct SelectedAuth<S> {
     stream: S,
     replay: Cursor<Vec<u8>>,
     version_bytes: usize,
+    expected_encodings: Vec<u8>,
+    patched_encodings: Vec<u8>,
+    patched_pos: usize,
+    encodings_patched: bool,
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for SelectedAuth<S> {
@@ -151,6 +193,30 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for SelectedAuth<S> {
             self.version_bytes -= len;
             return Poll::Ready(Ok(len));
         }
+        if !self.encodings_patched && buffer == self.expected_encodings.as_slice() {
+            while self.patched_pos < self.patched_encodings.len() {
+                let this = &mut *self;
+                let remaining = &this.patched_encodings[this.patched_pos..];
+                match Pin::new(&mut this.stream).poll_write(cx, remaining) {
+                    Poll::Ready(Ok(0)) => {
+                        return Poll::Ready(Err(io::Error::new(
+                            io::ErrorKind::WriteZero,
+                            "failed to write patched VNC SetEncodings",
+                        )));
+                    }
+                    Poll::Ready(Ok(written)) => {
+                        this.patched_pos += written;
+                    }
+                    Poll::Ready(Err(err)) => return Poll::Ready(Err(err)),
+                    Poll::Pending => return Poll::Pending,
+                }
+            }
+            self.encodings_patched = true;
+            let expected_len = buffer.len();
+            self.expected_encodings = Vec::new();
+            self.patched_encodings = Vec::new();
+            return Poll::Ready(Ok(expected_len));
+        }
         Pin::new(&mut self.stream).poll_write(cx, buffer)
     }
 
@@ -168,13 +234,23 @@ async fn pump(
     client: &VncClient,
     commands: &mut mpsc::Receiver<DesktopInput>,
 ) -> Result<(), String> {
-    let mut refresh = interval(Duration::from_millis(50));
-    refresh.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut buttons = 0;
-    let mut send = false;
+    let mut deferred_input = None;
+    let mut dirty_since_refresh = false;
+    let mut last_refresh_sent = Instant::now();
+    let mut pending_publish: Option<(Instant, Instant)> = None;
+    let mut jpeg_scratch = Vec::new();
     type ResizeRequest<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
     let mut resize: Option<ResizeRequest<'_>> = None;
     loop {
+        let refresh_deadline = last_refresh_sent
+            + if dirty_since_refresh {
+                MIN_REFRESH_INTERVAL
+            } else {
+                IDLE_REFRESH_INTERVAL
+            };
+        let publish_deadline = pending_publish
+            .map(|(started, last)| (last + VNC_PUBLISH_QUIET).min(started + VNC_MAX_PUBLISH_DELAY));
         tokio::select! {
             // The resize request completes while the event branch consumes server updates.
             _ = std::future::poll_fn(|cx| match &mut resize {
@@ -183,75 +259,214 @@ async fn pump(
             }) => {
                 resize = None;
             }
+            () = async {
+                if let Some(deadline) = publish_deadline {
+                    sleep_until(deadline).await;
+                }
+            }, if publish_deadline.is_some() => {
+                pending_publish = None;
+                session.notify_frame();
+            }
             event = client.recv_event() => {
-                let event = event.map_err(|error| error.to_string())?;
-                match event {
-                    VncEvent::SetResolution(s) => session.frame.lock().await.resize(s.width, s.height)?,
-                    VncEvent::RawImage(r, data) => {
-                        let stride = usize::from(r.width) * 4;
-                        session.frame.lock().await.patch(rect(r), &data, stride)?;
+                let first = event.map_err(|error| error.to_string())?;
+                let mut batch = Vec::with_capacity(8);
+                batch.push(first);
+                while batch.len() < 64 {
+                    match client.poll_event().await.map_err(|error| error.to_string())? {
+                        Some(next) => batch.push(next),
+                        None => break,
                     }
-                    VncEvent::Copy(dst, src) => session.frame.lock().await.copy(rect(dst), rect(src))?,
-                    VncEvent::DesktopUpdate(update) => {
-                        if let Some(layout) = update.layout { session.frame.lock().await.resize(layout.width, layout.height)?; }
-                    }
-                    VncEvent::JpegImage(r, bytes) => {
-                        let rgba = decode_jpeg(r, &bytes)?;
-                        session.frame.lock().await.patch(rect(r), &rgba, usize::from(r.width) * 4)?;
-                    }
-                    VncEvent::Text(text) if text.len() <= super::clipboard::LIMIT => {
-                        if let Some(clipboard) = session.clipboard {
-                            if let Ok(mut value) = clipboard.lock() { *value = Some(text); }
+                }
+
+                // Decode JPEGs outside the shared frame lock into a reused scratch buffer,
+                // then patch the framebuffer immediately and coalesce frame wakeup notifications.
+                let mut resized = false;
+                let mut visual_updated = false;
+                for item in batch {
+                    match item {
+                        VncEvent::SetResolution(s) => {
+                            lock_frame(session.frame).resize(s.width, s.height)?;
+                            resized = true;
                         }
+                        VncEvent::RawImage(r, data) => {
+                            let target = rect(r);
+                            let stride = usize::from(target.w) * 4;
+                            lock_frame(session.frame).patch(target, &data, stride)?;
+                            visual_updated = true;
+                        }
+                        VncEvent::Copy(dst, src) => {
+                            lock_frame(session.frame).copy(rect(dst), rect(src))?;
+                            visual_updated = true;
+                        }
+                        VncEvent::DesktopUpdate(update) => {
+                            if let Some(layout) = update.layout {
+                                lock_frame(session.frame).resize(layout.width, layout.height)?;
+                                resized = true;
+                            }
+                        }
+                        VncEvent::JpegImage(r, bytes) => {
+                            let needed = decode_jpeg_into(r, &bytes, &mut jpeg_scratch)?;
+                            let target = rect(r);
+                            let stride = usize::from(target.w) * 4;
+                            lock_frame(session.frame).patch(target, &jpeg_scratch[..needed], stride)?;
+                            visual_updated = true;
+                        }
+                        VncEvent::Text(text) if text.len() <= super::clipboard::LIMIT => {
+                            if let Some(clipboard) = session.clipboard {
+                                if let Ok(mut value) = clipboard.lock() { *value = Some(text); }
+                            }
+                        }
+                        VncEvent::Error(error) => return Err(error),
+                        _ => {}
                     }
-                    VncEvent::Error(error) => return Err(error),
-                    _ => {}
+                }
+                if jpeg_scratch.capacity() > MAX_JPEG_SCRATCH_BYTES {
+                    jpeg_scratch.clear();
+                    jpeg_scratch.shrink_to(MAX_JPEG_SCRATCH_BYTES);
+                }
+
+                if resized {
+                    pending_publish = None;
+                    session.notify_frame();
+                } else if visual_updated {
+                    let now = Instant::now();
+                    let (started, last) = pending_publish.get_or_insert((now, now));
+                    *last = now;
+                    if now >= *started + VNC_MAX_PUBLISH_DELAY {
+                        pending_publish = None;
+                        session.notify_frame();
+                    }
+                }
+                if resized || visual_updated {
+                    dirty_since_refresh = true;
+                    if last_refresh_sent.elapsed() >= MIN_REFRESH_INTERVAL {
+                        input(client, X11Event::Refresh).await?;
+                        dirty_since_refresh = false;
+                        last_refresh_sent = Instant::now();
+                    }
                 }
             }
-            _ = refresh.tick() => {
-                if send { input(client, X11Event::Refresh).await?; }
-                send = true;
+            () = sleep_until(refresh_deadline) => {
+                input(client, X11Event::Refresh).await?;
+                dirty_since_refresh = false;
+                last_refresh_sent = Instant::now();
             }
-            command = commands.recv() => match command {
-                Some(event) => match event {
-                    DesktopInput::Key { keysym, down, .. } if keysym != 0 => {
-                        input(client, X11Event::KeyEvent((keysym, down).into())).await?;
+            command = async {
+                match deferred_input.take() {
+                    Some(cmd) => Some(cmd),
+                    None => commands.recv().await,
+                }
+            } => match command {
+                Some(DesktopInput::Clipboard { text }) if session.clipboard.is_some() => {
+                    input(client, X11Event::CopyText(text)).await?;
+                }
+                Some(DesktopInput::Resize { width, height }) if resize.is_none() => {
+                    resize = Some(Box::pin(async move {
+                        let applied = client.resize_desktop(width, height).await.is_ok();
+                        crate::services::logging::session(
+                            session.app, "INFO", "vnc", session.tab_id,
+                            format!("display-size requested={width}x{height} applied={applied}"),
+                        );
+                    }));
+                }
+                Some(first) => {
+                    let events = batch_vnc_input(first, commands, &mut deferred_input, &mut buttons);
+                    for event in events {
+                        input(client, event).await?;
                     }
-                    DesktopInput::Pointer { x, y, buttons: next } => {
-                        buttons = next;
-                        input(client, X11Event::PointerEvent((x, y, buttons).into())).await?;
-                    }
-                    DesktopInput::Scroll { x, y, delta, horizontal } => {
-                        let bit = match (horizontal, delta > 0) {
-                            (false, true) => 8, (false, false) => 16,
-                            (true, true) => 32, (true, false) => 64,
-                        };
-                        input(client, X11Event::PointerEvent((x, y, buttons | bit).into())).await?;
-                        input(client, X11Event::PointerEvent((x, y, buttons).into())).await?;
-                    }
-                    DesktopInput::Clipboard { text } if session.clipboard.is_some() => {
-                        input(client, X11Event::CopyText(text)).await?;
-                    }
-                    DesktopInput::Resize { width, height } if resize.is_none() => {
-                        resize = Some(Box::pin(async move {
-                            let applied = client.resize_desktop(width, height).await.is_ok();
-                            crate::services::logging::session(
-                                session.app, "INFO", "vnc", session.tab_id,
-                                format!("display-size requested={width}x{height} applied={applied}"),
-                            );
-                        }));
-                    }
-                    DesktopInput::Text { text } => for c in text.chars() {
-                        let value = u32::from(c);
-                        let key = if c == '\n' { 0xff0d } else if value > 255 { 0x01000000 | value } else { value };
-                        input(client, X11Event::KeyEvent((key, true).into())).await?;
-                        input(client, X11Event::KeyEvent((key, false).into())).await?;
-                    },
-                    _ => {}
-                },
+                }
                 None => return Ok(()),
             }
         }
+    }
+}
+
+fn batch_vnc_input(
+    first: DesktopInput,
+    commands: &mut mpsc::Receiver<DesktopInput>,
+    deferred: &mut Option<DesktopInput>,
+    buttons: &mut u8,
+) -> Vec<X11Event> {
+    let is_discrete_text = matches!(first, DesktopInput::Text { .. });
+    let mut events = map_vnc_input(first, buttons);
+    if is_discrete_text {
+        return events;
+    }
+    for _ in 1..64 {
+        match commands.try_recv() {
+            Ok(
+                next @ (DesktopInput::Key { .. }
+                | DesktopInput::Pointer { .. }
+                | DesktopInput::Scroll { .. }),
+            ) => {
+                let mut mapped = map_vnc_input(next, buttons);
+                if let (
+                    Some(X11Event::PointerEvent(prev)),
+                    [X11Event::PointerEvent(curr)],
+                ) = (events.last_mut(), mapped.as_slice())
+                {
+                    if prev.bottons == curr.bottons {
+                        prev.position_x = curr.position_x;
+                        prev.position_y = curr.position_y;
+                        continue;
+                    }
+                }
+                events.append(&mut mapped);
+            }
+            Ok(control) => {
+                *deferred = Some(control);
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+    events
+}
+
+fn map_vnc_input(command: DesktopInput, buttons: &mut u8) -> Vec<X11Event> {
+    match command {
+        DesktopInput::Key { keysym, down, .. } if keysym != 0 => {
+            vec![X11Event::KeyEvent((keysym, down).into())]
+        }
+        DesktopInput::Pointer { x, y, buttons: next } => {
+            *buttons = next;
+            vec![X11Event::PointerEvent((x, y, next).into())]
+        }
+        DesktopInput::Scroll {
+            x,
+            y,
+            delta,
+            horizontal,
+        } => {
+            let bit = match (horizontal, delta > 0) {
+                (false, true) => 8,
+                (false, false) => 16,
+                (true, true) => 32,
+                (true, false) => 64,
+            };
+            vec![
+                X11Event::PointerEvent((x, y, *buttons | bit).into()),
+                X11Event::PointerEvent((x, y, *buttons).into()),
+            ]
+        }
+        DesktopInput::Text { text } => text
+            .chars()
+            .flat_map(|c| {
+                let value = u32::from(c);
+                let key = if c == '\n' {
+                    0xff0d
+                } else if value > 255 {
+                    0x01000000 | value
+                } else {
+                    value
+                };
+                [
+                    X11Event::KeyEvent((key, true).into()),
+                    X11Event::KeyEvent((key, false).into()),
+                ]
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -271,7 +486,11 @@ fn rect(r: vnc::Rect) -> Rect {
     }
 }
 
-fn decode_jpeg(rect: vnc::Rect, bytes: &[u8]) -> Result<Vec<u8>, String> {
+fn decode_jpeg_into(
+    rect: vnc::Rect,
+    bytes: &[u8],
+    scratch: &mut Vec<u8>,
+) -> Result<usize, String> {
     use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
     let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
@@ -280,7 +499,16 @@ fn decode_jpeg(rect: vnc::Rect, bytes: &[u8]) -> Result<Vec<u8>, String> {
     if info.width != rect.width || info.height != rect.height {
         return Err("VNC JPEG dimensions do not match the rectangle".into());
     }
-    decoder.decode().map_err(|e| e.to_string())
+    let needed = decoder
+        .output_buffer_size()
+        .ok_or("VNC JPEG output buffer size overflow")?;
+    if scratch.len() < needed {
+        scratch.resize(needed, 0);
+    }
+    decoder
+        .decode_into(&mut scratch[..needed])
+        .map_err(|e| e.to_string())?;
+    Ok(needed)
 }
 
 #[cfg(test)]
@@ -318,9 +546,13 @@ mod tests {
             assert_eq!(format[0], 0);
             assert_eq!(server.read_u16().await.unwrap(), 0x0200);
             let encodings = server.read_u16().await.unwrap();
+            assert_eq!(usize::from(encodings), VNC_ENCODINGS.len() + 2);
+            let mut negotiated_encodings = Vec::with_capacity(usize::from(encodings));
             for _ in 0..encodings {
-                server.read_i32().await.unwrap();
+                negotiated_encodings.push(server.read_i32().await.unwrap());
             }
+            assert!(negotiated_encodings.contains(&TIGHT_JPEG_QUALITY_7));
+            assert!(negotiated_encodings.contains(&TIGHT_COMPRESS_LEVEL_1));
             let mut request = [0; 10];
             server.read_exact(&mut request).await.unwrap();
             assert_eq!(request[0], 3);
@@ -380,5 +612,41 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    #[test]
+    fn vnc_input_batch_coalesces_pointer_motion_and_defers_control_commands() {
+        let (sender, mut commands) = mpsc::channel(8);
+        let pointer = |x, y, buttons| DesktopInput::Pointer { x, y, buttons };
+        sender.try_send(pointer(15, 20, 0)).unwrap();
+        sender.try_send(pointer(30, 40, 0)).unwrap();
+        sender.try_send(pointer(30, 40, 1)).unwrap();
+        sender
+            .try_send(DesktopInput::Resize {
+                width: 1280,
+                height: 800,
+            })
+            .unwrap();
+        sender.try_send(pointer(50, 60, 1)).unwrap();
+
+        let mut buttons = 0;
+        let mut deferred = None;
+        let events = batch_vnc_input(pointer(10, 10, 0), &mut commands, &mut deferred, &mut buttons);
+        assert!(matches!(
+            &events[..],
+            [
+                X11Event::PointerEvent(move_evt),
+                X11Event::PointerEvent(down_evt),
+            ] if move_evt.position_x == 30
+                && move_evt.position_y == 40
+                && move_evt.bottons == 0
+                && down_evt.bottons == 1
+        ));
+        assert!(matches!(deferred, Some(DesktopInput::Resize { .. })));
+        assert_eq!(buttons, 1);
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(DesktopInput::Pointer { x: 50, y: 60, buttons: 1 })
+        ));
     }
 }

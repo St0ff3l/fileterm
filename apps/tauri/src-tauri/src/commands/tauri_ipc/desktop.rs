@@ -91,6 +91,26 @@ pub async fn app_apply_rdp_scale(
 }
 
 #[tauri::command]
+pub async fn app_set_desktop_capabilities(
+    app: AppHandle,
+    window: WebviewWindow,
+    webcodecs_h264: bool,
+) -> Result<(), AppError> {
+    check_window(&window)?;
+    let app = crate::runtime_app(&app);
+    let state = app.state::<WorkspaceState>();
+    state
+        .webcodecs_h264
+        .store(webcodecs_h264, std::sync::atomic::Ordering::Release);
+    crate::services::logging::info(
+        &app,
+        "desktop",
+        format!("renderer capabilities webcodecs_h264={webcodecs_h264}"),
+    );
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn app_read_desktop_frame(
     app: AppHandle,
     window: WebviewWindow,
@@ -105,12 +125,61 @@ pub async fn app_read_desktop_frame(
     let Some(session) = session else {
         return Ok(Response::new(Vec::<u8>::new()));
     };
-    let packet = session
-        .frame
-        .lock()
-        .await
+    let (gpu_active, gpu_packet) = {
+        let mut queue = crate::sessions::desktop::lock_gpu_queue(&session.gpu_queue);
+        (queue.is_active(), queue.take_packet(session.generation))
+    };
+    if !gpu_packet.is_empty() {
+        session.gpu_drained.notify_one();
+        return Ok(Response::new(gpu_packet));
+    }
+    if gpu_active {
+        return Ok(Response::new(Vec::new()));
+    }
+    let packet = crate::sessions::desktop::lock_frame(&session.frame)
         .packet(session.generation, full || generation != session.generation);
     Ok(Response::new(packet))
+}
+
+#[tauri::command]
+pub async fn app_wait_desktop_frame(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab_id: String,
+    generation: u32,
+    timeout_ms: Option<u64>,
+) -> Result<bool, AppError> {
+    check_window(&window)?;
+    let app = crate::runtime_app(&app);
+    let state = app.state::<WorkspaceState>();
+    let session = state.desktop_frames.read().await.get(&tab_id).cloned();
+    let Some(session) = session else {
+        return Ok(false);
+    };
+    if session.closed.load(std::sync::atomic::Ordering::Acquire) {
+        return Ok(false);
+    }
+    let has_pending = || {
+        let gpu_queue = crate::sessions::desktop::lock_gpu_queue(&session.gpu_queue);
+        if gpu_queue.is_active() {
+            return gpu_queue.has_pending();
+        }
+        drop(gpu_queue);
+        session.generation != generation
+            || crate::sessions::desktop::lock_frame(&session.frame).has_pending_packet(false)
+    };
+    let notified = session.frame_ready.notified();
+    tokio::pin!(notified);
+    notified.as_mut().enable();
+    if has_pending() {
+        return Ok(true);
+    }
+    if session.closed.load(std::sync::atomic::Ordering::Acquire) {
+        return Ok(false);
+    }
+    let wait = std::time::Duration::from_millis(timeout_ms.unwrap_or(250).min(1000));
+    let _ = tokio::time::timeout(wait, notified).await;
+    Ok(!session.closed.load(std::sync::atomic::Ordering::Acquire) && has_pending())
 }
 
 #[tauri::command]

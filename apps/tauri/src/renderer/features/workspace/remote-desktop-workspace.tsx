@@ -9,13 +9,7 @@ import {
   type SessionSnapshot,
   type WorkspaceTab
 } from '@fileterm/core'
-import {
-  applyRdpScale,
-  readDesktopClipboard,
-  readDesktopFrame,
-  saveDesktopDisplay,
-  sendDesktopInput
-} from '../../../bridge/tauri-api'
+import { applyRdpScale, readDesktopClipboard, saveDesktopDisplay, sendDesktopInput } from '../../../bridge/tauri-api'
 import { Button } from '../../components/common/button/button'
 import { DropdownSelect } from '../../components/common/dropdown-select/dropdown-select'
 import { Input } from '../../components/common/input/input'
@@ -23,8 +17,9 @@ import { MaterialIcon } from '../../components/common/material-icon/material-ico
 import { formatMessage, localizeRemoteDesktopErrorText, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
-import { coalesceDesktopInput, desktopKey, desktopWheelDelta, drawDesktopFrame } from './desktop-input'
+import { coalesceDesktopInput, desktopKey, desktopWheelDelta } from './desktop-input'
 import { DesktopSessionStats, DesktopToolbarPopover, type DesktopFrameCounters } from './remote-desktop-toolbar-popover'
+import { useDesktopFrameLoop } from './use-desktop-frame-loop'
 
 type KeyInput = Extract<DesktopInput, { kind: 'key' }>
 type ResizeFeedback = { previousSize: string; status: 'waiting' | 'unchanged' }
@@ -66,7 +61,13 @@ export function RemoteDesktopWorkspace({
   const textInput = useRef<HTMLInputElement>(null)
   const textFormId = useId()
   const generation = useRef(0)
-  const counters = useRef<DesktopFrameCounters>({ generation: 0, frames: 0, bytes: 0, readMs: null })
+  const counters = useRef<DesktopFrameCounters>({
+    generation: 0,
+    frames: 0,
+    bytes: 0,
+    readMs: null,
+    drawMs: null
+  })
   const keys = useRef(new Map<string, KeyInput>())
   const pointer = useRef({ x: 0, y: 0, buttons: 0 })
   const queue = useRef<Array<{ generation: number; input: DesktopInput; continuous: boolean }>>([])
@@ -292,54 +293,21 @@ export function RemoteDesktopWorkspace({
     }
   }, [active, session.connected])
 
-  const frameInterval = useEffectEvent(() => 1000 / frameRate)
-  useEffect(() => {
-    if (!active || !session.connected) return
-    let stopped = false
-    let timer = 0
-    let full = true
-    setError('')
-    const update = async () => {
-      const started = performance.now()
-      try {
-        const data = await readDesktopFrame(tab.id, generation.current, full)
-        if (stopped) return
-        const readMs = performance.now() - started
-        if (canvas.current && data.byteLength) {
-          const next = drawDesktopFrame(canvas.current, data)
-          if (next !== generation.current) {
-            keys.current.clear()
-            pointer.current.buttons = 0
-          }
-          if (counters.current.generation !== next) counters.current = { generation: next, frames: 0, bytes: 0, readMs }
-          counters.current.frames += 1
-          counters.current.bytes += data.byteLength
-          counters.current.readMs = readMs
-          const { width, height } = canvas.current
-          setRemote((previous) =>
-            previous.width === width && previous.height === height ? previous : { width, height }
-          )
-          generation.current = next
-          full = false
-          setReady(true)
-        }
-      } catch (error) {
-        if (!stopped) setError(String(error))
-        return
-      }
-      if (!stopped) {
-        timer = window.setTimeout(
-          () => void update(),
-          Math.max(0, Math.ceil(frameInterval() - (performance.now() - started)))
-        )
-      }
-    }
-    void update()
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-    }
-  }, [active, session.connected, tab.id])
+  useDesktopFrameLoop({
+    active,
+    connected: Boolean(session.connected),
+    tabId: tab.id,
+    actual,
+    frameRate,
+    canvas,
+    generation,
+    counters,
+    keys,
+    pointer,
+    setRemote,
+    setReady,
+    setError
+  })
 
   async function action(run: () => Promise<void>) {
     if (pending) return

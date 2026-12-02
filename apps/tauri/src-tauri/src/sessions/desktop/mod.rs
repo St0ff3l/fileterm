@@ -1,9 +1,15 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard,
+    },
+    time::Duration,
+};
 
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::{
-    sync::{mpsc, Mutex},
+    sync::{mpsc, Notify},
     time::timeout,
 };
 use tokio_util::sync::CancellationToken;
@@ -17,16 +23,26 @@ use super::{reconnect::port_from_profile, terminal::set_terminal_state};
 
 mod clipboard;
 mod frame;
+mod gpu_queue;
 mod rdp;
 mod vnc;
 
 pub(crate) use frame::Frame;
+pub(crate) use gpu_queue::{lock_gpu_queue, GpuQueue, SharedGpuQueue};
 
-type Surface = Arc<Mutex<Frame>>;
+pub(crate) type Surface = Arc<Mutex<Frame>>;
+
+pub(crate) fn lock_frame(surface: &Surface) -> MutexGuard<'_, Frame> {
+    surface.lock().unwrap_or_else(|poison| poison.into_inner())
+}
 
 #[derive(Clone)]
 pub(crate) struct DesktopHandle {
     pub frame: Surface,
+    pub gpu_queue: SharedGpuQueue,
+    pub frame_ready: Arc<Notify>,
+    pub gpu_drained: Arc<Notify>,
+    pub closed: Arc<AtomicBool>,
     pub input: mpsc::Sender<DesktopInput>,
     pub generation: u32,
     pub clipboard: Option<clipboard::RemoteClipboard>,
@@ -66,6 +82,7 @@ pub enum DesktopInput {
         width: u16,
         height: u16,
     },
+    Refresh,
     #[serde(skip)]
     ApplyRdpScale {
         scale: u32,
@@ -86,6 +103,7 @@ impl DesktopInput {
             Self::Pointer { buttons, .. } => *buttons <= 7,
             Self::Scroll { delta, .. } => (-240..=240).contains(delta) && *delta != 0,
             Self::Resize { width, height } => valid_size(*width, *height),
+            Self::Refresh => true,
             Self::ApplyRdpScale { .. } => false,
             Self::Text { text } => text.len() <= 256,
             Self::Clipboard { text } => text.len() <= clipboard::LIMIT,
@@ -172,9 +190,14 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
     crate::runtime::spawn(async move {
         let state = app.state::<WorkspaceState>();
         let frame = Arc::new(Mutex::new(Frame::default()));
+        let gpu_queue = Arc::new(Mutex::new(GpuQueue::default()));
+        let frame_ready = Arc::new(Notify::new());
+        let gpu_drained = Arc::new(Notify::new());
+        let closed = Arc::new(AtomicBool::new(false));
+        let webcodecs_h264 = state.webcodecs_h264.load(Ordering::Acquire);
         let clipboard = (profile.get("desktopClipboard").and_then(Value::as_bool) == Some(true))
             .then(clipboard::RemoteClipboard::default);
-        let (input, mut commands) = mpsc::channel(64);
+        let (input, mut commands) = mpsc::channel(256);
         {
             let mut frames = state.desktop_frames.write().await;
             if cancel.is_cancelled() {
@@ -195,6 +218,10 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
                 tab_id.clone(),
                 DesktopHandle {
                     frame: frame.clone(),
+                    gpu_queue: gpu_queue.clone(),
+                    frame_ready: frame_ready.clone(),
+                    gpu_drained: gpu_drained.clone(),
+                    closed: closed.clone(),
                     input,
                     clipboard: clipboard.clone(),
                     generation: NEXT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -207,19 +234,25 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
             tab_id: &tab_id,
             profile: &profile,
             frame: &frame,
+            gpu_queue: &gpu_queue,
+            frame_ready: &frame_ready,
+            gpu_drained: &gpu_drained,
             clipboard: clipboard.as_ref(),
         };
         let result = tokio::select! {
             _ = cancel.cancelled() => None,
             result = async {
                 if field(&profile, "type") == "rdp" {
-                    rdp::run(session, &mut commands).await
+                    rdp::run(session, webcodecs_h264, &mut commands).await
                 } else {
                     let stream = connect(&app, &profile, &tab_id, "main".into()).await?;
                     vnc::run(session, stream, &mut commands).await
                 }
             } => Some(result),
         };
+        closed.store(true, Ordering::Release);
+        frame_ready.notify_waiters();
+        gpu_drained.notify_waiters();
         {
             let mut frames = state.desktop_frames.write().await;
             if !frames
@@ -262,6 +295,9 @@ struct Session<'a> {
     tab_id: &'a str,
     profile: &'a Value,
     frame: &'a Surface,
+    gpu_queue: &'a SharedGpuQueue,
+    frame_ready: &'a Arc<Notify>,
+    gpu_drained: &'a Notify,
     clipboard: Option<&'a clipboard::RemoteClipboard>,
 }
 
@@ -274,5 +310,9 @@ impl Session<'_> {
             WorkspaceTabStatus::Connected,
         )
         .await;
+    }
+
+    fn notify_frame(&self) {
+        self.frame_ready.notify_one();
     }
 }

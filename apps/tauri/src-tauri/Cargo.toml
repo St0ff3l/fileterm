@@ -259,6 +259,21 @@ opt-level = 3
 [profile.dev.package.ironrdp-bulk]
 opt-level = 3
 
+[profile.dev.package.ironrdp-dvc]
+opt-level = 3
+
+[profile.dev.package.ironrdp-core]
+opt-level = 3
+
+[profile.dev.package.ironrdp-async]
+opt-level = 3
+
+[profile.dev.package.ironrdp-tokio]
+opt-level = 3
+
+[profile.dev.package.bytes]
+opt-level = 3
+
 [profile.dev.package.yuv]
 opt-level = 3
 

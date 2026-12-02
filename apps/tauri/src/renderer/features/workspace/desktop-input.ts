@@ -176,17 +176,32 @@ export function desktopWheelDelta(delta: number, mode: number, rdp: boolean): nu
   return Math.sign(delta) * Math.min(240, Math.max(1, Math.round(Math.abs(delta) * multiplier)))
 }
 
-export function drawDesktopFrame(canvas: HTMLCanvasElement, bytes: ArrayBuffer): number {
+export type DesktopFramePatch = {
+  x: number
+  y: number
+  w: number
+  h: number
+  pixels: Uint8Array<ArrayBuffer>
+}
+
+export type ParsedDesktopFrame = {
+  generation: number
+  width: number
+  height: number
+  patches: DesktopFramePatch[]
+}
+
+export function parseDesktopFrame(bytes: ArrayBuffer): ParsedDesktopFrame {
   if (bytes.byteLength < 12) throw new Error('Invalid desktop frame')
   const header = new DataView(bytes)
   const generation = header.getUint32(0, true)
   const width = header.getUint16(4, true)
   const height = header.getUint16(6, true)
   const count = header.getUint32(8, true)
-  if (!width || !height || width * height > 3840 * 2160 || !count || count > 32) {
+  if (!width || !height || width * height > 3840 * 2160 || !count || count > 64) {
     throw new Error('Invalid desktop frame bounds')
   }
-  const patches: Array<{ x: number; y: number; w: number; h: number; pixels: Uint8ClampedArray<ArrayBuffer> }> = []
+  const patches: DesktopFramePatch[] = []
   let offset = 12
   for (let i = 0; i < count; i++) {
     if (offset + 8 > bytes.byteLength) throw new Error('Invalid desktop frame bounds')
@@ -199,10 +214,15 @@ export function drawDesktopFrame(canvas: HTMLCanvasElement, bytes: ArrayBuffer):
     if (!w || !h || x + w > width || y + h > height || offset + size > bytes.byteLength) {
       throw new Error('Invalid desktop frame bounds')
     }
-    patches.push({ x, y, w, h, pixels: new Uint8ClampedArray(bytes, offset, size) })
+    patches.push({ x, y, w, h, pixels: new Uint8Array(bytes, offset, size) })
     offset += size
   }
   if (offset !== bytes.byteLength) throw new Error('Invalid desktop frame bounds')
+  return { generation, width, height, patches }
+}
+
+export function drawDesktopFrame(canvas: HTMLCanvasElement, bytes: ArrayBuffer): number {
+  const { generation, width, height, patches } = parseDesktopFrame(bytes)
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width
     canvas.height = height
@@ -210,9 +230,10 @@ export function drawDesktopFrame(canvas: HTMLCanvasElement, bytes: ArrayBuffer):
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) throw new Error('Canvas unavailable')
   for (const { x, y, w, h, pixels } of patches) {
+    const clamped = new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength)
     // Desktop pixels are opaque even when a protocol leaves the alpha byte unused.
-    for (let alpha = 3; alpha < pixels.length; alpha += 4) pixels[alpha] = 255
-    ctx.putImageData(new ImageData(pixels, w, h), x, y)
+    for (let alpha = 3; alpha < clamped.length; alpha += 4) clamped[alpha] = 255
+    ctx.putImageData(new ImageData(clamped, w, h), x, y)
   }
   return generation
 }

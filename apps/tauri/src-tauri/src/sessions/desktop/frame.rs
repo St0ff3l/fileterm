@@ -1,7 +1,7 @@
 use super::Rect;
 
 const MAX_PIXELS: usize = 3840 * 2160;
-const MAX_DAMAGE_REGIONS: usize = 32;
+const MAX_DAMAGE_REGIONS: usize = 64;
 
 impl Rect {
     fn area(self) -> usize {
@@ -38,10 +38,36 @@ impl Damage {
                 index += 1;
             }
         }
-        if self.0.len() == MAX_DAMAGE_REGIONS {
-            rect = self.0.drain(..).fold(rect, Rect::bounds);
-        }
         self.0.push(rect);
+        if self.0.len() > MAX_DAMAGE_REGIONS {
+            // Collapse only the pair whose bounding box introduces the fewest extra pixels,
+            // avoiding catastrophic full-screen expansion when many sparse tiles arrive.
+            let mut best_pair = (0, 1);
+            let mut best_waste = usize::MAX;
+            let mut best_merged = self.0[0].bounds(self.0[1]);
+            for i in 0..self.0.len() {
+                let a = self.0[i];
+                let a_area = a.area();
+                for j in (i + 1)..self.0.len() {
+                    let b = self.0[j];
+                    let merged = a.bounds(b);
+                    let waste = merged.area().saturating_sub(a_area + b.area());
+                    if waste < best_waste {
+                        best_waste = waste;
+                        best_pair = (i, j);
+                        best_merged = merged;
+                        if waste == 0 {
+                            break;
+                        }
+                    }
+                }
+                if best_waste == 0 {
+                    break;
+                }
+            }
+            self.0[best_pair.0] = best_merged;
+            self.0.swap_remove(best_pair.1);
+        }
     }
 
     pub(super) fn take(&mut self) -> Vec<Rect> {
@@ -90,15 +116,25 @@ impl Frame {
         self.dirty.add(r);
     }
 
+    pub(crate) fn has_pending_packet(&self, full: bool) -> bool {
+        self.has_image && (full || !self.dirty.0.is_empty())
+    }
+
     pub(super) fn patch(&mut self, r: Rect, rgba: &[u8], stride: usize) -> Result<(), String> {
         let len = usize::from(r.w) * 4;
         if !self.valid(r) || stride < len || rgba.len() < stride * (usize::from(r.h) - 1) + len {
             return Err("Invalid remote desktop rectangle".into());
         }
-        for row in 0..r.h {
-            let from = usize::from(row) * stride;
-            let to = self.offset(r.x, r.y + row);
-            self.rgba[to..to + len].copy_from_slice(&rgba[from..from + len]);
+        if r.x == 0 && r.w == self.width && stride == len {
+            let total = usize::from(r.h) * len;
+            let to = self.offset(0, r.y);
+            self.rgba[to..to + total].copy_from_slice(&rgba[..total]);
+        } else {
+            for row in 0..r.h {
+                let from = usize::from(row) * stride;
+                let to = self.offset(r.x, r.y + row);
+                self.rgba[to..to + len].copy_from_slice(&rgba[from..from + len]);
+            }
         }
         self.damage(r);
         Ok(())
@@ -109,11 +145,18 @@ impl Frame {
             return Err("Invalid remote desktop copy rectangle".into());
         }
         let len = usize::from(src.w) * 4;
-        for i in 0..src.h {
-            let row = if dst.y > src.y { src.h - i - 1 } else { i };
-            let from = self.offset(src.x, src.y + row);
-            let to = self.offset(dst.x, dst.y + row);
-            self.rgba.copy_within(from..from + len, to);
+        if src.x == 0 && dst.x == 0 && src.w == self.width {
+            let from = self.offset(0, src.y);
+            let to = self.offset(0, dst.y);
+            let total = usize::from(src.h) * len;
+            self.rgba.copy_within(from..from + total, to);
+        } else {
+            for i in 0..src.h {
+                let row = if dst.y > src.y { src.h - i - 1 } else { i };
+                let from = self.offset(src.x, src.y + row);
+                let to = self.offset(dst.x, dst.y + row);
+                self.rgba.copy_within(from..from + len, to);
+            }
         }
         self.damage(dst);
         Ok(())
@@ -147,9 +190,15 @@ impl Frame {
                 bytes.extend_from_slice(&word.to_le_bytes());
             }
             let len = usize::from(rect.w) * 4;
-            for row in 0..rect.h {
-                let offset = self.offset(rect.x, rect.y + row);
-                bytes.extend_from_slice(&self.rgba[offset..offset + len]);
+            if rect.x == 0 && rect.w == self.width {
+                let offset = self.offset(0, rect.y);
+                let total = usize::from(rect.h) * len;
+                bytes.extend_from_slice(&self.rgba[offset..offset + total]);
+            } else {
+                for row in 0..rect.h {
+                    let offset = self.offset(rect.x, rect.y + row);
+                    bytes.extend_from_slice(&self.rgba[offset..offset + len]);
+                }
             }
         }
         bytes
@@ -226,5 +275,42 @@ mod tests {
 
         frame.resize(4, 1).unwrap();
         assert!(frame.packet(0, true).is_empty());
+    }
+
+    #[test]
+    fn sparse_updates_past_region_limit_merge_nearest_pair_instead_of_full_screen() {
+        let mut frame = Frame::default();
+        frame.resize(2560, 1440).unwrap();
+        for i in 0..64_u16 {
+            frame
+                .patch(
+                    Rect {
+                        x: i * 3,
+                        y: (i % 4) * 3,
+                        w: 1,
+                        h: 1,
+                    },
+                    &[9, 8, 7, 0],
+                    4,
+                )
+                .unwrap();
+        }
+        frame
+            .patch(
+                Rect {
+                    x: 2559,
+                    y: 1439,
+                    w: 1,
+                    h: 1,
+                },
+                &[1, 2, 3, 0],
+                4,
+            )
+            .unwrap();
+        assert!(frame.has_pending_packet(false));
+        let packet = frame.packet(7, false);
+        let region_count = u32::from_le_bytes(packet[8..12].try_into().unwrap());
+        assert!(region_count <= 64);
+        assert!(packet.len() < 4096);
     }
 }

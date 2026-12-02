@@ -38,6 +38,12 @@ export const resizeHostTools = (width: number) =>
 export const readDesktopFrame = (tabId: string, generation: number, full: boolean) =>
   invoke<ArrayBuffer>('app_read_desktop_frame', { tabId, generation, full })
 
+export const waitDesktopFrame = (tabId: string, generation: number, timeoutMs?: number) =>
+  invoke<boolean>('app_wait_desktop_frame', { tabId, generation, timeoutMs })
+
+export const setDesktopCapabilities = (webcodecsH264: boolean) =>
+  isTauri() ? invoke<void>('app_set_desktop_capabilities', { webcodecsH264 }) : Promise.resolve()
+
 export const readDesktopClipboard = (tabId: string, generation: number) =>
   invoke<string | null>('app_read_desktop_clipboard', { tabId, generation })
 
