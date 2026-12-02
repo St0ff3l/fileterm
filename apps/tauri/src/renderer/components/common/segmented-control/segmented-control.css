@@ -64,6 +64,16 @@
   font-weight: 600;
 }
 
+.ft-segmented-control--full-width {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ft-segmented-control--full-width > label.ft-segmented-control__option {
+  flex: 1;
+  padding-inline: 4px;
+}
+
 .ft-segmented-control--neutral .ft-segmented-control__label {
   display: inline-flex;
   align-items: center;

@@ -166,7 +166,7 @@
 :root:not([data-theme]) .connection-summary,
 :root:not([data-theme*='light']) .connection-summary,
 :root[data-theme='default'] .connection-summary {
-  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 18%, transparent);
+  border-bottom: 1px solid var(--border-default);
   background: transparent;
 }
 

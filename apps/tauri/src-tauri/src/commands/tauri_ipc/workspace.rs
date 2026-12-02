@@ -81,6 +81,16 @@ pub async fn app_get_network_connections(
 }
 
 #[tauri::command]
+pub async fn app_query_host_tool(
+    app: AppHandle,
+    tab_id: String,
+    revision: String,
+    query: shared::HostToolQuery,
+) -> Result<serde_json::Value, AppError> {
+    shared::app_query_host_tool(crate::runtime_app(&app), tab_id, revision, query).await
+}
+
+#[tauri::command]
 pub async fn app_probe_topology_services(
     targets: Vec<shared::TopologyTcpProbeTarget>,
 ) -> Result<Vec<shared::TopologyTcpProbeResult>, AppError> {

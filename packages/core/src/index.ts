@@ -1902,6 +1902,17 @@ export type ConnectionFormMode = 'create' | 'edit'
 export type AppWindowMode =
   'main' | 'connection-manager' | 'connection-form' | 'command-manager' | 'command-form' | 'proxy-form' | 'tunnel-form'
 
+export type HostToolQuery =
+  | { kind: 'services' | 'containers' | 'containerStats' | 'processes' | 'tmux' }
+  | { kind: 'containerDetails' | 'containerLogs'; id: string }
+
+export interface HostToolResult {
+  output: string
+  exitCode: number | null
+  timedOut: boolean
+  outputTruncated: boolean
+}
+
 export interface CommandExecutionResult {
   renderedCommand: string
 }
@@ -3252,6 +3263,7 @@ export interface FileTermDesktopApi {
   detachSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   hideSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   setMonitoringEnabled(tabId: string, generation: number, enabled: boolean): Promise<WorkspaceSnapshot>
+  queryHostTool(tabId: string, revision: string, query: HostToolQuery): Promise<HostToolResult>
   getNetworkConnections(tabId: string): Promise<NetworkConnectionsSnapshot>
   probeTopologyServices(targets: TopologyTcpProbeTarget[]): Promise<TopologyTcpProbeResult[]>
   retryMonitoring(tabId: string, generation: number): Promise<void>

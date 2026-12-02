@@ -179,10 +179,19 @@ function renderWorkspace({
   copilot = false,
   transfers = false,
   width = 214,
-  viewportWidth = 1280
+  viewportWidth = 1280,
+  hostTools = {},
+  closeActiveWorkspaceItem,
+  closeActiveRequestVersion = 0
 } = {}) {
   const { AppMainWorkspace } = load('../../src/renderer/features/layout/app-main-workspace.tsx', {
-    window: { matchMedia: () => ({ matches: viewportWidth <= 760 }) },
+    window: {
+      matchMedia: () => ({
+        matches: viewportWidth <= 760,
+        addEventListener() {},
+        removeEventListener() {}
+      })
+    },
     require(name) {
       if (name.endsWith('.css')) return {}
       if (name === 'react/jsx-runtime') {
@@ -192,14 +201,16 @@ function renderWorkspace({
       if (name === 'react') {
         return {
           useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
-          useEffect() {},
+          useEffect: (effect) => effect(),
+          useEffectEvent: (callback) => callback,
+          useRef: (current) => ({ current }),
           useCallback: (callback) => callback,
           useMemo: (factory) => factory()
         }
       }
       if (name.endsWith('/use-host-navigation')) return { useHostNavigation: () => ({ groups: [] }) }
       if (name.endsWith('/use-workspace-tab-shortcuts')) return { useWorkspaceTabShortcuts() {} }
-      if (name === './host-tools-wing') return { useHostToolsWing: () => ({}) }
+      if (name === './host-tools-wing') return { useHostToolsWing: () => hostTools }
       if (name.endsWith('/shared-monitoring')) return { resolveMonitoringSource: () => ({ peers: [] }) }
       if (name.endsWith('/app-shell-utils')) return utils
       if (name.endsWith('/i18n')) return { t: {} }
@@ -211,11 +222,13 @@ function renderWorkspace({
       shell: {
         workspace: { profiles: [], sessions: {} },
         sessionSecurity: {},
+        closeActiveRequestVersion,
         sidebarWidth: 320,
         workspaceMode: management ? 'server-management' : 'standard'
       },
       workspace: {
         isHomeWorkspaceVisible: home,
+        closeActiveWorkspaceItem,
         isLocalTerminalWorkspace: local,
         shouldShowAiCopilot: copilot,
         activeLocalTab: transfers ? { kind: 'transfers' } : home ? { kind: 'home' } : null,
@@ -232,6 +245,21 @@ function renderWorkspace({
     }
   }).children[0]
 }
+
+test('the workspace close shortcut dismisses host tools before closing a tab', () => {
+  const actions = []
+  const shortcut = {
+    closeActiveRequestVersion: 1,
+    closeActiveWorkspaceItem: () => actions.push('tab')
+  }
+  renderWorkspace({
+    ...shortcut,
+    hostTools: { open: true, toggle: () => actions.push('host tools') }
+  })
+  renderWorkspace({ ...shortcut, hostTools: { pending: true } })
+  renderWorkspace(shortcut)
+  assert.deepEqual(actions, ['host tools', 'tab'])
+})
 
 test('home and session titlebars and sidebars start at the same default width', () => {
   for (const home of [false, true]) {

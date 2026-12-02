@@ -53,6 +53,15 @@ pub(super) async fn dispatch(
             Ok(tab_id) => serialize(shared::app_get_network_connections(app.clone(), tab_id).await),
             Err(e) => Err(e),
         },
+        "app_query_host_tool" => {
+            async {
+                let tab_id = required_arg(args, "tabId")?;
+                let revision = required_arg(args, "revision")?;
+                let query = required_arg(args, "query")?;
+                shared::app_query_host_tool(app.clone(), tab_id, revision, query).await
+            }
+            .await
+        }
         "app_probe_topology_services" => match required_arg(args, "targets") {
             Ok(targets) => serialize(shared::app_probe_topology_services(targets).await),
             Err(e) => Err(e),

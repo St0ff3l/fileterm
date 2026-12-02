@@ -71,6 +71,10 @@ fn compute_host_tools_expand_plan(
     })
 }
 
+fn host_tools_drag_reservation(requested: u32, reserved: u32, right_room: i64) -> u32 {
+    requested.min(reserved.saturating_add(u32::try_from(right_room.max(0)).unwrap_or(u32::MAX)))
+}
+
 fn compute_host_tools_restore_x(
     outer_pos_x: i32,
     outer_width: u32,
@@ -96,6 +100,7 @@ pub(crate) fn resize_host_tools(
     app: &AppHandle<Wry>,
     window: &WebviewWindow<Wry>,
     width: u32,
+    dragging: bool,
 ) -> tauri::Result<bool> {
     use std::sync::atomic::Ordering::Relaxed;
 
@@ -142,47 +147,27 @@ pub(crate) fn resize_host_tools(
     if fixed || cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() {
         return Ok(false);
     }
-    if reserved != 0 {
+    if reserved != 0 || dragging {
         state.tools_close_pending.store(false, Relaxed);
-        if width == reserved {
-            return Ok(true);
-        }
-        if width < reserved {
-            let shrink = reserved - width;
-            let size = window.inner_size()?;
-            window.set_size(PhysicalSize::new(
-                size.width.saturating_sub(shrink).max(1),
-                size.height,
-            ))?;
-            state.tools_width.store(width, Relaxed);
-            return Ok(true);
-        }
-        let grow_delta = width - reserved;
-        let Some(monitor) = window.current_monitor()? else {
-            return Ok(true);
+        let next_reserved = if width <= reserved {
+            width
+        } else if let Some(monitor) = window.current_monitor()? {
+            let (area_pos, area_size) = monitor_work_area(&monitor);
+            let right =
+                i64::from(window.outer_position()?.x) + i64::from(window.outer_size()?.width);
+            let area_right = i64::from(area_pos.x) + i64::from(area_size.width);
+            host_tools_drag_reservation(width, reserved, area_right - right)
+        } else {
+            reserved
         };
-        let (area_position, area_size) = monitor_work_area(&monitor);
-        let outer_pos = window.outer_position()?;
-        let outer_size = window.outer_size()?;
-        if let Some(plan) = compute_host_tools_expand_plan(
-            outer_pos,
-            outer_size,
-            area_position,
-            area_size,
-            grow_delta,
-        ) {
-            if plan.shift_x > 0 {
-                let shifted_x = outer_pos.x - plan.shift_x;
-                window.set_position(PhysicalPosition::new(shifted_x, outer_pos.y))?;
-                let prev_shift = state.tools_shift_x.load(Relaxed);
-                state.tools_shift_x.store(prev_shift + plan.shift_x, Relaxed);
-                state.tools_shifted_to_x.store(shifted_x, Relaxed);
-            }
-            if plan.grow_width > 0 {
-                let size = window.inner_size()?;
-                window.set_size(PhysicalSize::new(size.width + plan.grow_width, size.height))?;
-                state.tools_width.store(reserved + plan.grow_width, Relaxed);
-            }
+        if next_reserved != reserved {
+            let size = window.inner_size()?;
+            let new_width = size
+                .width
+                .saturating_sub(reserved)
+                .saturating_add(next_reserved);
+            window.set_size(PhysicalSize::new(new_width.max(1), size.height))?;
+            state.tools_width.store(next_reserved, Relaxed);
         }
         return Ok(true);
     }
@@ -192,13 +177,9 @@ pub(crate) fn resize_host_tools(
     let (area_position, area_size) = monitor_work_area(&monitor);
     let outer_pos = window.outer_position()?;
     let outer_size = window.outer_size()?;
-    let Some(plan) = compute_host_tools_expand_plan(
-        outer_pos,
-        outer_size,
-        area_position,
-        area_size,
-        width,
-    ) else {
+    let Some(plan) =
+        compute_host_tools_expand_plan(outer_pos, outer_size, area_position, area_size, width)
+    else {
         return Ok(false);
     };
     if plan.shift_x > 0 {

@@ -86,7 +86,6 @@ export type AppWorkspaceOptions = {
   setLocalPath: import('react').Dispatch<import('react').SetStateAction<string>>
   setLocalItems: import('react').Dispatch<import('react').SetStateAction<import('@fileterm/core').LocalFileItem[]>>
   setIsLocalDirectoryLoading: import('react').Dispatch<import('react').SetStateAction<boolean>>
-  closeActiveRequestVersion: number
   newTabRequestVersion: number
   splitPaneRequest: WorkspaceSplitPaneRequest | null
   paneFocusRequest: WorkspacePaneFocusRequest | null
@@ -144,7 +143,6 @@ export function useAppWorkspace({
   setLocalPath,
   setLocalItems,
   setIsLocalDirectoryLoading,
-  closeActiveRequestVersion,
   newTabRequestVersion,
   splitPaneRequest,
   paneFocusRequest,
@@ -227,7 +225,6 @@ export function useAppWorkspace({
     locale,
     transferSidebarCollapsedByDefault,
     isBusy,
-    closeActiveRequestVersion,
     newTabRequestVersion,
     splitPaneRequest,
     paneFocusRequest,

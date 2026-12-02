@@ -125,7 +125,7 @@ export function NetworkConnectionsWorkspace({
 
   return (
     <section
-      className="network-connections-workspace selectable-text"
+      className="network-connections-workspace"
       onDoubleClick={(event) => {
         const target = event.target as HTMLElement
         if (
@@ -186,7 +186,9 @@ export function NetworkConnectionsWorkspace({
           icon={<MaterialIcon name="admin_panel_settings" className="network-connections-access-icon" />}
           onClick={onToggleAccessMode}
         >
-          {accessMode === 'root' ? accessUser || 'root' : 'user'}
+          <span className="network-connections-access-user">
+            {accessMode === 'root' ? accessUser || 'root' : 'user'}
+          </span>
         </Button>
         <Button
           className="network-connections-refresh"
@@ -201,7 +203,7 @@ export function NetworkConnectionsWorkspace({
           {t.refresh}
         </Button>
       </div>
-      <div className="network-connections-status" role="status">
+      <p className="network-connections-status" role="status">
         {!connected
           ? t.networkDisconnected
           : error ||
@@ -209,7 +211,7 @@ export function NetworkConnectionsWorkspace({
               ? `${listeners.length} ${t.networkListeners} · ${sockets.length} ${t.networkAllSockets} · ${updatedAt}`
               : t.networkLoading)}
         {snapshot?.truncated ? ` · ${t.networkTruncated}` : ''}
-      </div>
+      </p>
       {snapshot?.source === 'netstat' ? <p className="network-connections-note">{t.networkInstallSsHint}</p> : null}
       <NetworkSocketTable
         layoutId="network-sockets"

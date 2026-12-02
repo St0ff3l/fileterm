@@ -97,7 +97,7 @@ export function ConnectionProtocolSection({
       <legend>{t.connectionPortsAndCredentials}</legend>
       <div className="connection-protocol__body">
         <SegmentedControl
-          className="connection-protocol-picker"
+          fullWidth
           variant="neutral"
           ariaLabel={t.connectionType}
           value={otherProtocol ? 'other' : selected}

@@ -1,13 +1,14 @@
 import './host-tools-wing.css'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { resizeHostTools } from '../../../bridge/tauri-api'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
+import { HostToolsContent, type HostToolsTarget } from '../host-tools/host-tools-content'
 
-const WING_STORAGE_KEY = 'fileterm.hostToolsWingWidth'
-const DEFAULT_WING_WIDTH = 360
+const WING_STORAGE_KEY = 'fileterm.hostToolsWingWidth.v2'
 const MIN_WING_WIDTH = 320
+const DEFAULT_WING_WIDTH = MIN_WING_WIDTH
 const MAX_WING_WIDTH = 480
 const WING_GAP = 8
 
@@ -25,14 +26,15 @@ function readSavedWingWidth(): number {
   }
 }
 
-export function useHostToolsWing(onError: (error: unknown) => void) {
+export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => void) {
   const [mode, setMode] = useState<'closed' | 'expanded' | 'overlay'>('closed')
   const [pending, setPending] = useState(false)
   const [width, setWidth] = useState(readSavedWingWidth)
   const [isResizing, setIsResizing] = useState(false)
+  const [workspaceWidthLimit, setWorkspaceWidthLimit] = useState<number>()
   const inFlight = useRef(false)
+  const dragCleanup = useRef<(() => void) | null>(null)
   const widthRef = useRef(width)
-  widthRef.current = width
   const open = mode !== 'closed'
 
   useEffect(() => {
@@ -44,7 +46,7 @@ export function useHostToolsWing(onError: (error: unknown) => void) {
   }, [width])
 
   async function toggle() {
-    if (inFlight.current) return
+    if (inFlight.current || dragCleanup.current) return
     inFlight.current = true
     setPending(true)
     try {
@@ -70,48 +72,117 @@ export function useHostToolsWing(onError: (error: unknown) => void) {
     }
   }
 
+  const closeOnHome = useEffectEvent(() => void toggle())
+  useEffect(() => {
+    if (isHome && open && !isResizing) closeOnHome()
+  }, [isHome, isResizing, open])
+
+  useEffect(() => () => dragCleanup.current?.(), [])
+
   function startResize(event: React.MouseEvent<HTMLDivElement>) {
-    if (event.button !== 0) return
+    if (event.button !== 0 || inFlight.current || dragCleanup.current) return
     event.preventDefault()
-    const startX = event.clientX
+    const startX = event.screenX
     const startWidth = widthRef.current
-    let latestWidth = startWidth
+    let requested = startWidth
+    let processed = startWidth
+    let frame = 0
+    let resizing = false
+    let released = false
+    let disposed = false
     setIsResizing(true)
     document.body.classList.add('is-resizing-sidebar')
 
-    function handleMouseMove(moveEvent: MouseEvent) {
-      latestWidth = clampWingWidth(startWidth + (startX - moveEvent.clientX))
-      widthRef.current = latestWidth
-      setWidth(latestWidth)
+    function applyWidth(next: number) {
+      widthRef.current = next
+      setWidth(next)
     }
 
-    function handleMouseUp() {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', handleMouseUp)
-      document.body.classList.remove('is-resizing-sidebar')
-      setIsResizing(false)
-      if (mode === 'expanded') {
-        void resizeHostTools(Math.round((latestWidth + WING_GAP) * window.devicePixelRatio)).catch(() => false)
+    async function flushWidth() {
+      frame = 0
+      const next = requested
+      if (next === processed) return
+      processed = next
+      if (mode !== 'expanded') {
+        applyWidth(next)
+        scheduleWidth()
+        return
+      }
+
+      resizing = true
+      const previous = widthRef.current
+      // Hold the workspace steady while the OS applies the new window width.
+      setWorkspaceWidthLimit(window.innerWidth - previous - WING_GAP)
+      if (next < previous) applyWidth(next)
+      try {
+        await resizeHostTools(Math.round((next + WING_GAP) * window.devicePixelRatio), true)
+        if (!disposed) applyWidth(next)
+      } catch (error) {
+        if (!disposed) {
+          applyWidth(previous)
+          onError(error)
+        }
+      } finally {
+        resizing = false
+        if (!disposed) {
+          setWorkspaceWidthLimit(undefined)
+          scheduleWidth()
+        }
       }
     }
 
+    function scheduleWidth() {
+      if (resizing || frame) return
+      if (requested !== processed) {
+        frame = requestAnimationFrame(() => void flushWidth())
+      } else if (released) {
+        cleanup()
+        setIsResizing(false)
+      }
+    }
+
+    function handleMouseMove(moveEvent: MouseEvent) {
+      requested = clampWingWidth(startWidth + startX - moveEvent.screenX)
+      scheduleWidth()
+    }
+
+    function handleMouseUp() {
+      released = true
+      window.removeEventListener('mousemove', handleMouseMove)
+      scheduleWidth()
+    }
+
+    function cleanup() {
+      disposed = true
+      cancelAnimationFrame(frame)
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+      window.removeEventListener('blur', handleMouseUp)
+      document.body.classList.remove('is-resizing-sidebar')
+      dragCleanup.current = null
+    }
+
+    dragCleanup.current = cleanup
     window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('mouseup', handleMouseUp)
+    window.addEventListener('mouseup', handleMouseUp, { once: true })
+    window.addEventListener('blur', handleMouseUp, { once: true })
   }
 
-  return { open, expanded: mode === 'expanded', pending, width, isResizing, startResize, toggle }
+  return { open, expanded: mode === 'expanded', pending, width, workspaceWidthLimit, isResizing, startResize, toggle }
 }
 
 export function HostToolsWing({
   width,
   isResizing,
   onResizeStart,
-  onClose
+  onClose,
+  target
 }: {
   width: number
   isResizing: boolean
   onResizeStart(event: React.MouseEvent<HTMLDivElement>): void
   onClose(): void
+  target: HostToolsTarget | null
 }) {
   return (
     <aside
@@ -128,11 +199,13 @@ export function HostToolsWing({
         <AppIcon name="chevron-right" size={12} />
       </button>
       <header className="host-tools-wing-header">
-        <AppIcon name="server" size={16} />
-        <strong>{t.hostToolsTitle}</strong>
+        <span className="host-tools-wing-title">
+          <AppIcon name="server" size={16} />
+          <span>{t.hostToolsTitle}</span>
+        </span>
         <CloseButton size="compact" aria-label={t.hostToolsClose} onClick={onClose} />
       </header>
-      <div className="host-tools-wing-preview">{t.hostToolsPreview}</div>
+      <HostToolsContent target={target} />
     </aside>
   )
 }

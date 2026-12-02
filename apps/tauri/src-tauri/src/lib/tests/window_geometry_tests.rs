@@ -299,3 +299,17 @@ fn host_tools_restore_skips_if_user_moved_window() {
     );
     assert_eq!(restored, None);
 }
+
+#[test]
+fn host_tools_drag_grows_only_into_space_on_the_right() {
+    assert_eq!(host_tools_drag_reservation(440, 368, 100), 440);
+    assert_eq!(host_tools_drag_reservation(440, 368, 30), 398);
+    assert_eq!(host_tools_drag_reservation(440, 368, 0), 368);
+    assert_eq!(host_tools_drag_reservation(440, 368, -10), 368);
+}
+
+#[test]
+fn host_tools_drag_releases_workspace_compression_before_shrinking_window() {
+    assert_eq!(host_tools_drag_reservation(420, 398, 0), 398);
+    assert_eq!(host_tools_drag_reservation(380, 398, 0), 380);
+}

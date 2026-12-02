@@ -7,6 +7,10 @@
   gap: 12px;
   overflow: hidden;
   min-height: 0;
+  min-width: 0;
+  container: network-workspace / inline-size;
+  isolation: isolate;
+  background: var(--surface-canvas);
 }
 
 /* The page gap supplies 12px of the shared 18px header-to-content spacing. */
@@ -16,13 +20,15 @@
 
 .network-connections-toolbar {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 140px 150px max-content max-content;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 140px) minmax(0, 150px) max-content max-content;
   align-items: center;
   gap: 8px;
+  overflow: clip;
+  overflow-clip-margin: 2px;
 }
 
-.network-connections-toolbar .ft-input-wrapper {
-  min-width: 180px;
+.network-connections-toolbar > * {
+  min-width: 0;
 }
 
 .network-connections-toolbar > :is(.ft-input-wrapper, .ft-select-shell, .dropdown-select-trigger, .ft-btn) {
@@ -44,11 +50,6 @@
 
 .network-connections-toolbar .ft-input {
   height: 100%;
-}
-
-.network-connections-toolbar .network-connections-refresh {
-  min-width: 82px;
-  padding-inline: 16px;
 }
 
 .network-connections-toolbar .network-connections-refresh.ft-btn--loading {
@@ -190,12 +191,37 @@
   background: var(--surface-hover);
 }
 
-@media (max-width: 1050px) {
+@container network-workspace (width < 640px) {
   .network-connections-toolbar {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content max-content;
   }
+
   .network-connections-toolbar .ft-input-wrapper {
     grid-column: 1 / -1;
+  }
+
+  .network-connections-toolbar > .ft-btn {
+    padding-inline: var(--control-padding-x-sm);
+  }
+
+  .network-connections-toolbar .network-connections-access {
+    max-inline-size: 104px;
+  }
+}
+
+@container network-workspace (width < 320px) {
+  .network-connections-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .network-connections-toolbar .network-connections-access {
+    max-inline-size: none;
+  }
+}
+
+@container network-workspace (width < 200px) {
+  .network-connections-toolbar {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -247,10 +273,6 @@
   color: var(--text-primary);
 }
 
-.network-connections-access {
-  min-width: 82px;
-}
-
 .network-connections-toolbar :is(.network-connections-access, .network-connections-refresh) {
   --action-secondary-bg: var(--surface-input);
 }
@@ -259,6 +281,12 @@
   display: flex;
   font-size: var(--ui-font-size-14px, 14px);
   line-height: 1;
+}
+
+.network-connections-access-user {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Keep native WebKit tap-drag selection enabled throughout the table. */

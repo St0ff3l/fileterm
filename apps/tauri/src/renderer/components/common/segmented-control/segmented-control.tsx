@@ -8,6 +8,7 @@ export function SegmentedControl<Value extends string>({
   ariaLabel,
   className,
   variant = 'primary',
+  fullWidth = false,
   value,
   options,
   onChange
@@ -15,6 +16,7 @@ export function SegmentedControl<Value extends string>({
   ariaLabel: string
   className?: string
   variant?: 'primary' | 'neutral'
+  fullWidth?: boolean
   value: Value
   options: readonly { value: Value; label: ReactNode; disabled?: boolean }[]
   onChange(value: Value): void
@@ -24,7 +26,7 @@ export function SegmentedControl<Value extends string>({
   return (
     <div
       ref={rootRef}
-      className={`ft-segmented-control${variant === 'neutral' ? ' ft-segmented-control--neutral' : ''}${className ? ` ${className}` : ''}`}
+      className={`ft-segmented-control${variant === 'neutral' ? ' ft-segmented-control--neutral' : ''}${fullWidth ? ' ft-segmented-control--full-width' : ''}${className ? ` ${className}` : ''}`}
       role="radiogroup"
       aria-label={ariaLabel}
     >

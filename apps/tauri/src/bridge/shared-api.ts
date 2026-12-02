@@ -26,6 +26,7 @@ import type {
   DeleteAiMessageInput,
   FilePaneMode,
   FileTermDesktopApi,
+  HostToolResult,
   ImportedFont,
   ImportSshKeyInput,
   ListAiModelsInput,
@@ -481,6 +482,8 @@ export function createSharedDesktopApi(
     hideSessionToBackground: (tabId: string) => invoke<WorkspaceSnapshot>('app_hide_session_to_background', { tabId }),
     setMonitoringEnabled: (tabId, generation, enabled) =>
       invoke<WorkspaceSnapshot>('app_set_monitoring_enabled', { tabId, generation, enabled }),
+    queryHostTool: (tabId, revision, query) =>
+      invoke<HostToolResult>('app_query_host_tool', { tabId, revision, query }),
     getNetworkConnections: (tabId: string) =>
       invoke<NetworkConnectionsSnapshot>('app_get_network_connections', { tabId }),
     probeTopologyServices: (targets: TopologyTcpProbeTarget[]) =>

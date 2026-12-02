@@ -62,7 +62,6 @@ export type UseWorkspaceTabsOptions = {
   locale: AppLocale
   transferSidebarCollapsedByDefault: boolean
   isBusy: boolean
-  closeActiveRequestVersion: number
   newTabRequestVersion: number
   splitPaneRequest: { id: number; direction: 'row' | 'column' } | null
   paneFocusRequest: { id: number; direction: PaneFocusDirection } | null
@@ -105,7 +104,6 @@ export type WorkspaceTabsActionContext = Pick<
   | 'hasLoadedInitialSnapshot'
   | 'serverManagementMode'
   | 'isBusy'
-  | 'closeActiveRequestVersion'
   | 'newTabRequestVersion'
   | 'splitPaneRequest'
   | 'paneFocusRequest'

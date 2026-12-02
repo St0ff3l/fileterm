@@ -1,5 +1,14 @@
 import './app-main-workspace.css'
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent
+} from 'react'
 import { DEFAULT_UI_ZOOM_PERCENT, MAX_UI_ZOOM_PERCENT, MIN_UI_ZOOM_PERCENT, UI_ZOOM_PERCENT_STEP } from '@fileterm/core'
 import { AiCopilotPanel } from '../ai/ai-copilot-panel'
 import { CloseButton } from '../common/close-button'
@@ -35,7 +44,6 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     null
   )
   const { shell, workspace: workspaceState, data, resize, usesCustomWindowChrome } = model
-  const hostTools = useHostToolsWing((error) => shell.reportError('host-tools', error))
   const {
     workspace,
     desktopApi,
@@ -226,6 +234,22 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setDismissedInteractiveGatewayNoticeTabId((current) => (current === activeTab.id ? null : current))
   }, [activeTab?.id, interactiveGatewayNoticeTabId])
 
+  const hostTools = useHostToolsWing(isHomeWorkspaceVisible, (error) => shell.reportError('host-tools', error))
+  const { closeActiveRequestVersion } = shell
+  const handledCloseActiveRequestVersion = useRef(0)
+  const closeActiveItemFromShortcut = useEffectEvent(() => {
+    if (showHostTools && hostTools.open) {
+      void hostTools.toggle()
+      return
+    }
+    if (showHostTools && hostTools.pending) return
+    void closeActiveWorkspaceItem()
+  })
+  useEffect(() => {
+    if (closeActiveRequestVersion === handledCloseActiveRequestVersion.current) return
+    handledCloseActiveRequestVersion.current = closeActiveRequestVersion
+    closeActiveItemFromShortcut()
+  }, [closeActiveRequestVersion])
   const isServerManagementMode = workspaceMode === 'server-management'
   const managementHomeBrandContent =
     isServerManagementMode && usesCustomWindowChrome
@@ -241,6 +265,17 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   const showTerminalRightFrame = !isHomeWorkspaceVisible && !isServerManagementMode && !shouldShowAiCopilot
   const activeJumpHosts =
     activeProfile?.type === 'ssh' ? resolveSshJumpRoute(activeProfile, workspace.profiles).jumpHosts : []
+  const hostToolTab = activePaneTab ?? activeTab
+  const hostToolSession = activePaneSession ?? activeSession
+  const hostToolTarget =
+    !isHomeWorkspaceVisible &&
+    hostToolTab?.sessionType === 'ssh' &&
+    hostToolSession?.connected &&
+    hostToolSession.deviceMode !== 'network-device' &&
+    hostToolSession.capabilities?.shellIntegration &&
+    hostToolSession.aiSessionRevision
+      ? { tabId: hostToolTab.id, revision: hostToolSession.aiSessionRevision, title: hostToolTab.title }
+      : null
   const activeRouteTarget = activeJumpHosts.length && activeProfile?.type === 'ssh' ? activeProfile : undefined
   // Home and session titlebars share the expanded sidebar's live width.
   // A collapsed sidebar keeps enough titlebar space for the native window controls.
@@ -345,7 +380,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
         onClick={() => setIsSystemSidebarCollapsed(!isSystemSidebarCollapsed)}
       />
     ) : undefined,
-    hostTools: showHostTools ? hostTools : undefined,
+    hostTools: showHostTools && !isHomeWorkspaceVisible ? hostTools : undefined,
     onToggleWindowMaximize: () => {
       void desktopApi?.toggleMaximizeCurrentWindow()
     },
@@ -384,7 +419,9 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
             '--brand-width': `${brandWidth}px`,
             '--host-rail-width': `${isHostRailCollapsed ? 44 : sidebarWidth}px`,
             '--ai-copilot-panel-width': `${aiCopilotWidth}px`,
-            '--host-tools-wing-width': `${hostTools.width}px`
+            '--host-tools-wing-width': `${hostTools.width}px`,
+            '--host-tools-workspace-limit':
+              hostTools.workspaceWidthLimit === undefined ? undefined : `${hostTools.workspaceWidthLimit}px`
           } as CSSProperties
         }
       >
@@ -702,6 +739,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
       </div>
       {showHostTools && hostTools.open && (
         <HostToolsWing
+          target={hostToolTarget}
           width={hostTools.width}
           isResizing={hostTools.isResizing}
           onResizeStart={hostTools.startResize}

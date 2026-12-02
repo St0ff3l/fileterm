@@ -168,7 +168,7 @@ pub fn run() {
                         if !window.is_maximized().unwrap_or(true)
                             && !window.is_fullscreen().unwrap_or(true)
                             && geometry.tools_close_pending.swap(false, std::sync::atomic::Ordering::Relaxed)
-                            && resize_host_tools(&app_handle, &window, 0).is_err()
+                            && resize_host_tools(&app_handle, &window, 0, false).is_err()
                         {
                             geometry.tools_close_pending.store(true, std::sync::atomic::Ordering::Relaxed);
                         }
@@ -663,6 +663,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_reconnect_tab,
             crate::commands::tauri_ipc::app_retry_monitoring,
             crate::commands::tauri_ipc::app_get_network_connections,
+            crate::commands::tauri_ipc::app_query_host_tool,
             crate::commands::tauri_ipc::app_probe_topology_services,
             crate::commands::tauri_ipc::app_set_monitoring_enabled,
             crate::commands::tauri_ipc::app_disconnect_tab,

@@ -49,7 +49,6 @@ export function useWorkspaceTabs({
   locale,
   transferSidebarCollapsedByDefault,
   isBusy,
-  closeActiveRequestVersion,
   newTabRequestVersion,
   splitPaneRequest,
   paneFocusRequest,
@@ -88,7 +87,6 @@ export function useWorkspaceTabs({
   const pendingHomeReplacementKeyRef = useRef<string | null>(null)
   const pendingProfileOpenIdRef = useRef<string | null>(null)
   const hasSanitizedStoredPlaceholderRef = useRef(false)
-  const handledCloseActiveRequestVersionRef = useRef(0)
   const handledNewTabRequestVersionRef = useRef(0)
   const handledSplitPaneRequestIdRef = useRef(0)
   const handledPaneFocusRequestIdRef = useRef(0)
@@ -544,7 +542,6 @@ export function useWorkspaceTabs({
     hasLoadedInitialSnapshot,
     serverManagementMode,
     isBusy,
-    closeActiveRequestVersion,
     newTabRequestVersion,
     splitPaneRequest,
     paneFocusRequest,
@@ -722,19 +719,6 @@ export function useWorkspaceTabs({
   useEffect(() => {
     focusAdjacentPaneRef.current = focusAdjacentPane
   })
-
-  useEffect(() => {
-    if (
-      !isMainWorkspaceWindow ||
-      closeActiveRequestVersion === 0 ||
-      closeActiveRequestVersion === handledCloseActiveRequestVersionRef.current
-    ) {
-      return
-    }
-
-    handledCloseActiveRequestVersionRef.current = closeActiveRequestVersion
-    void closeActiveWorkspaceItem()
-  }, [closeActiveRequestVersion, isMainWorkspaceWindow])
 
   useEffect(() => {
     if (!isMainWorkspaceWindow || !splitPaneRequest || splitPaneRequest.id === handledSplitPaneRequestIdRef.current) {
