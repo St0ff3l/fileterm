@@ -14,12 +14,9 @@ use tokio::{
 use vnc::{PixelFormat, VncClient, VncConnector, VncEncoding, VncEvent, VncVersion, X11Event};
 
 use super::DesktopStream;
-use super::{field, lock_frame, DesktopInput, Rect, Session};
+use super::{field, lock_frame, DesktopInput, Frame, Rect, Session, Surface};
 
 const MIN_REFRESH_INTERVAL: Duration = Duration::from_millis(16);
-const IDLE_REFRESH_INTERVAL: Duration = Duration::from_millis(500);
-const VNC_PUBLISH_QUIET: Duration = Duration::from_millis(4);
-const VNC_MAX_PUBLISH_DELAY: Duration = Duration::from_millis(16);
 const MAX_JPEG_SCRATCH_BYTES: usize = 4 * 1024 * 1024;
 const TIGHT_JPEG_QUALITY_7: i32 = -25;
 const TIGHT_COMPRESS_LEVEL_1: i32 = -255;
@@ -236,21 +233,14 @@ async fn pump(
 ) -> Result<(), String> {
     let mut buttons = 0;
     let mut deferred_input = None;
-    let mut dirty_since_refresh = false;
+    let mut framebuffer = VncFramebuffer::default();
+    // The connector sends the initial full request. Incremental requests can
+    // remain outstanding while the desktop is idle.
+    let mut refresh_due = false;
     let mut last_refresh_sent = Instant::now();
-    let mut pending_publish: Option<(Instant, Instant)> = None;
-    let mut jpeg_scratch = Vec::new();
     type ResizeRequest<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
     let mut resize: Option<ResizeRequest<'_>> = None;
     loop {
-        let refresh_deadline = last_refresh_sent
-            + if dirty_since_refresh {
-                MIN_REFRESH_INTERVAL
-            } else {
-                IDLE_REFRESH_INTERVAL
-            };
-        let publish_deadline = pending_publish
-            .map(|(started, last)| (last + VNC_PUBLISH_QUIET).min(started + VNC_MAX_PUBLISH_DELAY));
         tokio::select! {
             // The resize request completes while the event branch consumes server updates.
             _ = std::future::poll_fn(|cx| match &mut resize {
@@ -259,57 +249,15 @@ async fn pump(
             }) => {
                 resize = None;
             }
-            () = async {
-                if let Some(deadline) = publish_deadline {
-                    sleep_until(deadline).await;
-                }
-            }, if publish_deadline.is_some() => {
-                pending_publish = None;
-                session.notify_frame();
-            }
             event = client.recv_event() => {
-                let first = event.map_err(|error| error.to_string())?;
-                let mut batch = Vec::with_capacity(8);
-                batch.push(first);
-                while batch.len() < 64 {
-                    match client.poll_event().await.map_err(|error| error.to_string())? {
-                        Some(next) => batch.push(next),
-                        None => break,
-                    }
-                }
-
-                // Decode JPEGs outside the shared frame lock into a reused scratch buffer,
-                // then patch the framebuffer immediately and coalesce frame wakeup notifications.
-                let mut resized = false;
-                let mut visual_updated = false;
-                for item in batch {
-                    match item {
-                        VncEvent::SetResolution(s) => {
-                            lock_frame(session.frame).resize(s.width, s.height)?;
-                            resized = true;
-                        }
-                        VncEvent::RawImage(r, data) => {
-                            let target = rect(r);
-                            let stride = usize::from(target.w) * 4;
-                            lock_frame(session.frame).patch(target, &data, stride)?;
-                            visual_updated = true;
-                        }
-                        VncEvent::Copy(dst, src) => {
-                            lock_frame(session.frame).copy(rect(dst), rect(src))?;
-                            visual_updated = true;
-                        }
-                        VncEvent::DesktopUpdate(update) => {
-                            if let Some(layout) = update.layout {
-                                lock_frame(session.frame).resize(layout.width, layout.height)?;
-                                resized = true;
+                let mut event = event.map_err(|error| error.to_string())?;
+                for index in 0..64 {
+                    match event {
+                        VncEvent::FramebufferUpdateEnd => {
+                            if framebuffer.publish(session.frame)? {
+                                session.notify_frame();
                             }
-                        }
-                        VncEvent::JpegImage(r, bytes) => {
-                            let needed = decode_jpeg_into(r, &bytes, &mut jpeg_scratch)?;
-                            let target = rect(r);
-                            let stride = usize::from(target.w) * 4;
-                            lock_frame(session.frame).patch(target, &jpeg_scratch[..needed], stride)?;
-                            visual_updated = true;
+                            refresh_due = true;
                         }
                         VncEvent::Text(text) if text.len() <= super::clipboard::LIMIT => {
                             if let Some(clipboard) = session.clipboard {
@@ -320,38 +268,20 @@ async fn pump(
                             }
                         }
                         VncEvent::Error(error) => return Err(error),
-                        _ => {}
+                        other => framebuffer.stage(other)?,
                     }
-                }
-                if jpeg_scratch.capacity() > MAX_JPEG_SCRATCH_BYTES {
-                    jpeg_scratch.clear();
-                    jpeg_scratch.shrink_to(MAX_JPEG_SCRATCH_BYTES);
-                }
-
-                if resized {
-                    pending_publish = None;
-                    session.notify_frame();
-                } else if visual_updated {
-                    let now = Instant::now();
-                    let (started, last) = pending_publish.get_or_insert((now, now));
-                    *last = now;
-                    if now >= *started + VNC_MAX_PUBLISH_DELAY {
-                        pending_publish = None;
-                        session.notify_frame();
+                    if index == 63 {
+                        break;
                     }
-                }
-                if resized || visual_updated {
-                    dirty_since_refresh = true;
-                    if last_refresh_sent.elapsed() >= MIN_REFRESH_INTERVAL {
-                        input(client, X11Event::Refresh).await?;
-                        dirty_since_refresh = false;
-                        last_refresh_sent = Instant::now();
-                    }
+                    let Some(next) = client.poll_event().await.map_err(|error| error.to_string())? else {
+                        break;
+                    };
+                    event = next;
                 }
             }
-            () = sleep_until(refresh_deadline) => {
+            () = sleep_until(last_refresh_sent + MIN_REFRESH_INTERVAL), if refresh_due => {
                 input(client, X11Event::Refresh).await?;
-                dirty_since_refresh = false;
+                refresh_due = false;
                 last_refresh_sent = Instant::now();
             }
             command = async {
@@ -394,6 +324,62 @@ async fn pump(
     }
 }
 
+#[derive(Default)]
+struct VncFramebuffer {
+    staged: Frame,
+    resized: bool,
+    jpeg_scratch: Vec<u8>,
+}
+
+impl VncFramebuffer {
+    fn resize(&mut self, width: u16, height: u16) -> Result<(), String> {
+        self.resized |= self.staged.dimensions() != (width, height);
+        self.staged.resize(width, height)
+    }
+
+    fn stage(&mut self, event: VncEvent) -> Result<(), String> {
+        match event {
+            VncEvent::SetResolution(size) => self.resize(size.width, size.height)?,
+            VncEvent::DesktopUpdate(update) => {
+                if let Some(layout) = update.layout {
+                    self.resize(layout.width, layout.height)?;
+                }
+            }
+            VncEvent::RawImage(region, pixels) => {
+                self.staged
+                    .patch(rect(region), &pixels, usize::from(region.width) * 4)?;
+            }
+            VncEvent::Copy(dst, src) => self.staged.copy(rect(dst), rect(src))?,
+            VncEvent::JpegImage(region, bytes) => {
+                let needed = decode_jpeg_into(region, &bytes, &mut self.jpeg_scratch)?;
+                self.staged.patch(
+                    rect(region),
+                    &self.jpeg_scratch[..needed],
+                    usize::from(region.width) * 4,
+                )?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn publish(&mut self, surface: &Surface) -> Result<bool, String> {
+        if self.jpeg_scratch.capacity() > MAX_JPEG_SCRATCH_BYTES {
+            self.jpeg_scratch.clear();
+            self.jpeg_scratch.shrink_to(MAX_JPEG_SCRATCH_BYTES);
+        }
+        if !self.staged.has_pending_packet(false) {
+            // A resize announcement can arrive alone. Keep the old frame until
+            // the server sends pixels in the new geometry.
+            return Ok(false);
+        }
+        self.staged
+            .publish_to(&mut lock_frame(surface), self.resized)?;
+        self.resized = false;
+        Ok(true)
+    }
+}
+
 fn batch_vnc_input(
     first: DesktopInput,
     commands: &mut mpsc::Receiver<DesktopInput>,
@@ -413,10 +399,8 @@ fn batch_vnc_input(
                 | DesktopInput::Scroll { .. }),
             ) => {
                 let mut mapped = map_vnc_input(next, buttons);
-                if let (
-                    Some(X11Event::PointerEvent(prev)),
-                    [X11Event::PointerEvent(curr)],
-                ) = (events.last_mut(), mapped.as_slice())
+                if let (Some(X11Event::PointerEvent(prev)), [X11Event::PointerEvent(curr)]) =
+                    (events.last_mut(), mapped.as_slice())
                 {
                     if prev.bottons == curr.bottons {
                         prev.position_x = curr.position_x;
@@ -441,7 +425,11 @@ fn map_vnc_input(command: DesktopInput, buttons: &mut u8) -> Vec<X11Event> {
         DesktopInput::Key { keysym, down, .. } if keysym != 0 => {
             vec![X11Event::KeyEvent((keysym, down).into())]
         }
-        DesktopInput::Pointer { x, y, buttons: next } => {
+        DesktopInput::Pointer {
+            x,
+            y,
+            buttons: next,
+        } => {
             *buttons = next;
             vec![X11Event::PointerEvent((x, y, next).into())]
         }
@@ -499,11 +487,7 @@ fn rect(r: vnc::Rect) -> Rect {
     }
 }
 
-fn decode_jpeg_into(
-    rect: vnc::Rect,
-    bytes: &[u8],
-    scratch: &mut Vec<u8>,
-) -> Result<usize, String> {
+fn decode_jpeg_into(rect: vnc::Rect, bytes: &[u8], scratch: &mut Vec<u8>) -> Result<usize, String> {
     use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
     let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
@@ -605,6 +589,142 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn fragmented_updates_leave_the_previous_frame_readable_until_the_boundary() {
+        for last_rect in [false, true] {
+            let (stream, mut server) = tokio::io::duplex(4096);
+            let (resume, paused) = tokio::sync::oneshot::channel();
+            let fixture = async {
+                server.write_all(b"RFB 003.008\n").await.unwrap();
+                server.read_exact(&mut [0; 12]).await.unwrap();
+                server.write_all(&[1, 1]).await.unwrap();
+                assert_eq!(server.read_u8().await.unwrap(), 1);
+                server.write_u32(0).await.unwrap();
+                assert_eq!(server.read_u8().await.unwrap(), 1);
+                server.write_u16(1).await.unwrap();
+                server.write_u16(2).await.unwrap();
+                server
+                    .write_all(&Vec::<u8>::from(PixelFormat::rgba()))
+                    .await
+                    .unwrap();
+                server.write_u32(0).await.unwrap();
+                server.read_exact(&mut [0; 22]).await.unwrap();
+                let encodings = usize::from(server.read_u16().await.unwrap());
+                server
+                    .read_exact(&mut vec![0; encodings * 4])
+                    .await
+                    .unwrap();
+                server.read_exact(&mut [0; 10]).await.unwrap();
+
+                let rect = |y: u16, height: u16, encoding: i32| {
+                    let mut header = Vec::new();
+                    for value in [0, y, 1, height] {
+                        header.extend(value.to_be_bytes());
+                    }
+                    header.extend(encoding.to_be_bytes());
+                    header
+                };
+                server.write_all(&[0, 0, 0, 1]).await.unwrap();
+                server.write_all(&rect(0, 2, 0)).await.unwrap();
+                server.write_all(&[1, 2, 3, 0].repeat(2)).await.unwrap();
+                server
+                    .write_all(&[
+                        0,
+                        0,
+                        if last_rect { 255 } else { 0 },
+                        if last_rect { 255 } else { 2 },
+                    ])
+                    .await
+                    .unwrap();
+                server.write_all(&rect(0, 1, 0)).await.unwrap();
+                server.write_all(&[4, 5, 6, 0]).await.unwrap();
+                paused.await.unwrap();
+                server.write_all(&rect(1, 1, 1)).await.unwrap();
+                server.write_all(&[0; 4]).await.unwrap();
+                if last_rect {
+                    server.write_all(&[0; 8]).await.unwrap();
+                    server.write_i32(-224).await.unwrap();
+                }
+            };
+            let fileterm = async {
+                let client = connect(stream, String::new()).await.unwrap();
+                let mut framebuffer = VncFramebuffer::default();
+                let surface = Surface::default();
+                framebuffer
+                    .stage(client.recv_event().await.unwrap())
+                    .unwrap();
+                framebuffer
+                    .stage(client.recv_event().await.unwrap())
+                    .unwrap();
+                assert!(matches!(
+                    client.recv_event().await.unwrap(),
+                    VncEvent::FramebufferUpdateEnd
+                ));
+                assert!(framebuffer.publish(&surface).unwrap());
+                let previous = lock_frame(&surface).packet(42, true);
+                assert_eq!(&previous[20..], [1, 2, 3, 0].repeat(2));
+
+                let top = client.recv_event().await.unwrap();
+                assert!(matches!(top, VncEvent::RawImage(..)));
+                framebuffer.stage(top).unwrap();
+                tokio::time::sleep(Duration::from_millis(25)).await;
+                assert!(client.poll_event().await.unwrap().is_none());
+                assert!(lock_frame(&surface).packet(42, false).is_empty());
+                assert_eq!(lock_frame(&surface).packet(42, true), previous);
+                resume.send(()).unwrap();
+
+                let bottom = client.recv_event().await.unwrap();
+                assert!(matches!(bottom, VncEvent::Copy(..)));
+                framebuffer.stage(bottom).unwrap();
+                assert!(matches!(
+                    client.recv_event().await.unwrap(),
+                    VncEvent::FramebufferUpdateEnd
+                ));
+                assert!(framebuffer.publish(&surface).unwrap());
+                assert_eq!(
+                    &lock_frame(&surface).packet(42, false)[20..],
+                    [4, 5, 6, 0].repeat(2)
+                );
+                assert!(!framebuffer.publish(&surface).unwrap());
+            };
+            timeout(Duration::from_secs(5), async {
+                tokio::join!(fixture, fileterm)
+            })
+            .await
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn resize_without_pixels_preserves_the_last_committed_frame() {
+        let mut framebuffer = VncFramebuffer::default();
+        let surface = Surface::default();
+        let pixel = vnc::Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        framebuffer.resize(1, 1).unwrap();
+        framebuffer
+            .stage(VncEvent::RawImage(pixel, vec![1, 2, 3, 0]))
+            .unwrap();
+        assert!(framebuffer.publish(&surface).unwrap());
+        let original = lock_frame(&surface).packet(42, true);
+
+        framebuffer.resize(2, 1).unwrap();
+        assert!(!framebuffer.publish(&surface).unwrap());
+        assert_eq!(lock_frame(&surface).packet(42, true), original);
+
+        framebuffer
+            .stage(VncEvent::RawImage(pixel, vec![4, 5, 6, 0]))
+            .unwrap();
+        assert!(framebuffer.publish(&surface).unwrap());
+        let resized = lock_frame(&surface).packet(42, false);
+        assert_eq!(&resized[4..8], &[2, 0, 1, 0]);
+        assert_eq!(&resized[20..], &[4, 5, 6, 0, 0, 0, 0, 0]);
+    }
+
+    #[tokio::test]
     async fn rejects_an_offered_mode_when_it_does_not_match_the_profile() {
         let (client, mut server) = tokio::io::duplex(64);
         let fixture = async {
@@ -645,7 +765,12 @@ mod tests {
 
         let mut buttons = 0;
         let mut deferred = None;
-        let events = batch_vnc_input(pointer(10, 10, 0), &mut commands, &mut deferred, &mut buttons);
+        let events = batch_vnc_input(
+            pointer(10, 10, 0),
+            &mut commands,
+            &mut deferred,
+            &mut buttons,
+        );
         assert!(matches!(
             &events[..],
             [
@@ -660,7 +785,11 @@ mod tests {
         assert_eq!(buttons, 1);
         assert!(matches!(
             commands.try_recv(),
-            Ok(DesktopInput::Pointer { x: 50, y: 60, buttons: 1 })
+            Ok(DesktopInput::Pointer {
+                x: 50,
+                y: 60,
+                buttons: 1
+            })
         ));
     }
 }

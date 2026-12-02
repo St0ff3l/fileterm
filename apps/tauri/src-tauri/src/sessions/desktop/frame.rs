@@ -85,6 +85,10 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
+    pub(super) fn dimensions(&self) -> (u16, u16) {
+        (self.width, self.height)
+    }
+
     pub(crate) fn resize(&mut self, width: u16, height: u16) -> Result<(), String> {
         let pixels = usize::from(width) * usize::from(height);
         if pixels == 0 || pixels > MAX_PIXELS || width > 8192 || height > 8192 {
@@ -159,6 +163,32 @@ impl Frame {
             }
         }
         self.damage(dst);
+        Ok(())
+    }
+
+    pub(super) fn publish_to(&mut self, published: &mut Self, resized: bool) -> Result<(), String> {
+        let regions = self.dirty.take();
+        if resized {
+            published.width = self.width;
+            published.height = self.height;
+            published.rgba.clone_from(&self.rgba);
+            published.dirty.0.clear();
+            published.damage(Rect {
+                x: 0,
+                y: 0,
+                w: self.width,
+                h: self.height,
+            });
+        } else {
+            let stride = usize::from(self.width) * 4;
+            for region in regions {
+                published.patch(
+                    region,
+                    &self.rgba[self.offset(region.x, region.y)..],
+                    stride,
+                )?;
+            }
+        }
         Ok(())
     }
 

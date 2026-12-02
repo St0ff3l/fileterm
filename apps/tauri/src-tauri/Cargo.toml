@@ -242,6 +242,7 @@ tower = { version = "0.5", features = ["util"] }
 russh = { path = "../../../vendor/russh" }
 russh-sftp = { path = "../../../vendor/russh-sftp" }
 suppaftp = { path = "../../../vendor/suppaftp" }
+vnc-rs = { path = "../../../vendor/vnc-rs" }
 
 # Optimize hot RDP/VNC decoder crates in dev builds so software pixel decoding
 # (wavelet, ZGFX, color conversion, JPEG/zlib) runs at release speed without

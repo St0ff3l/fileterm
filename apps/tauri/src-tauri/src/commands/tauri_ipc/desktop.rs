@@ -216,8 +216,8 @@ pub async fn app_wait_desktop_frame(
             return gpu_queue.has_pending();
         }
         drop(gpu_queue);
-        session.generation != generation
-            || crate::sessions::desktop::lock_frame(&session.frame).has_pending_packet(false)
+        crate::sessions::desktop::lock_frame(&session.frame)
+            .has_pending_packet(session.generation != generation)
     };
     let notified = session.frame_ready.notified();
     tokio::pin!(notified);

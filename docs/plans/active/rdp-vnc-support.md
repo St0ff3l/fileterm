@@ -53,6 +53,7 @@ renderer remote-desktop workspace（WebGL2 + WebCodecs GPU 合成 / Canvas 回�
 - **图像通道与流控**：
   - 渲染端支持 WebGL2 与 WebCodecs H.264 时，RDP 启用 EGFX GPU 指令透传，通过有界 `GpuQueue` 与动态 `QueueDepth::Suspend` / `AvailableBytes` 背压向前端按序交付 H.264 码流与 Surface 合成指令；浅队列下逐帧派发并标记后续待取标志，避免空取帧往返与突发合帧掉帧。
   - 当宿主 WebView 不满足 WebCodecs H.264 或 WebGL2 条件时，自动回退到 Rust 侧解码（macOS 支持 VideoToolbox H.264 硬解）+ 有界 RGBA 脏矩形/完整帧传输，最终由 WebGL2 或 Canvas 2D 绘制。
+  - VNC 按 RFB FramebufferUpdate 提交，支持矩形计数及 LastRect 结束标记。解码时先在独立缓冲区按协议顺序应用矩形，更新结束后一次发布脏区域。收到尺寸变更但尚无新像素时保留上一帧。后续增量请求由更新结束事件驱动，空闲时等待服务端响应。
   - 标签页隐藏时保留 GPU 上下文与解码状态、暂停取帧读取；重新激活或触发恢复请求时请求服务端重绘并立刻重画当前表面。
 
 ## 3. 产品交互与协议边界
