@@ -719,6 +719,7 @@ export interface RemoteDesktopProfile extends NetworkProfile {
   rdpDomain?: string
   rdpFingerprint?: string
   rdpTlsOnly?: boolean
+  rdpPromptForLogin?: boolean
   desktopClipboard?: boolean
   desktopSshProfileId?: string
   desktopViewMode?: DesktopViewMode
@@ -1284,6 +1285,7 @@ export interface SessionSnapshot {
   /** 登录用户（首次 OSC 1337 RemoteUser= 观察值或 profile.username） */
   loginUser?: string
   connected?: boolean
+  rdpResizeOnReconnect?: boolean
   monitoring?: ResourceMonitoringState
   systemMetrics?: SystemMetrics
   /** Explains a runtime capability downgrade without exposing remote output. */
@@ -1515,6 +1517,7 @@ export interface CreateProfileInput {
   rdpDomain?: string
   rdpFingerprint?: string
   rdpTlsOnly?: boolean
+  rdpPromptForLogin?: boolean
   desktopClipboard?: boolean
   desktopSshProfileId?: string
   type: SessionType

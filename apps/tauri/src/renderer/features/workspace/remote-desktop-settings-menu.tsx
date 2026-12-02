@@ -101,18 +101,18 @@ export function SettingsMenu({
       <div className="remote-desktop-display-controls">
         {isRdp && (
           <>
-            <span>{t.desktopWindowsScale}</span>
+            <span>{t.desktopRemoteScale}</span>
             <DropdownSelect
-              ariaLabel={t.desktopWindowsScale}
+              ariaLabel={t.desktopRemoteScale}
               portalContainer={portalContainer}
               menuWidth="auto"
               disabled={!hasDisplaySettings || rdpScaleBusy || readOnly || resizeWaiting || (connected && !ready)}
               value={String(rdpScale)}
               options={[
-                { value: '0', label: t.desktopWindowsScaleDefault },
+                { value: '0', label: t.desktopRemoteScaleDefault },
                 ...RDP_DESKTOP_SCALES.map((scale) => ({
                   value: String(scale),
-                  label: formatMessage(t.desktopWindowsScalePercent, { scale: String(scale) })
+                  label: formatMessage(t.desktopRemoteScalePercent, { scale: String(scale) })
                 }))
               ]}
               onChange={(value) => onSelectRdpScale(Number(value))}

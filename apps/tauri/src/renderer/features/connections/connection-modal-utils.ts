@@ -67,6 +67,7 @@ export function changeConnectionProtocol(
           rdpDomain: undefined,
           rdpFingerprint: undefined,
           rdpTlsOnly: undefined,
+          rdpPromptForLogin: undefined,
           desktopClipboard: undefined,
           desktopSshProfileId: undefined,
           sshNetworkInterface: null,

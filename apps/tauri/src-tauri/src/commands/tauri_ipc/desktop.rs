@@ -57,7 +57,7 @@ pub async fn app_apply_rdp_scale(
 ) -> Result<bool, AppError> {
     check_window(&window)?;
     if !crate::sessions::desktop::valid_rdp_scale(scale) {
-        return Err(AppError::Command("Invalid Windows display scaling".into()));
+        return Err(AppError::Command("Invalid remote desktop scaling".into()));
     }
     let app = crate::runtime_app(&app);
     let trace = |level: &str, scope: &str, stage: &str| {

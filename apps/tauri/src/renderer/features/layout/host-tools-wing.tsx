@@ -79,8 +79,12 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
     selfResizeUntil.current = Date.now() + 400
     try {
       if (open) {
-        if (mode === 'expanded') await resizeHostTools(0)
+        // Collapse the renderer layout before the native window shrinks. Keeping
+        // the rounded expanded shell while the window gets smaller paints that
+        // outline past the new right edge, next to the titlebar tools.
+        const wasExpanded = mode === 'expanded'
         setMode('closed')
+        if (wasExpanded) await resizeHostTools(0)
         requestAnimationFrame(() => {
           Array.from(document.querySelectorAll<HTMLButtonElement>('[data-host-tools-toggle]'))
             .find((button) => button.getClientRects().length > 0)

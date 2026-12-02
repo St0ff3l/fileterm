@@ -154,8 +154,16 @@ pub(super) fn desktop_scale(profile: &Value) -> Option<u32> {
         .filter(|&value| value != 0 && valid_rdp_scale(value))
 }
 
-fn config(profile: &Value) -> Config {
-    let tls_only = profile.get("rdpTlsOnly").and_then(Value::as_bool) == Some(true);
+fn prompts_for_remote_login(profile: &Value, tls_only: bool) -> bool {
+    tls_only && profile["rdpPromptForLogin"].as_bool() == Some(true)
+}
+
+fn config(profile: &Value, tls_only: bool) -> Config {
+    let password = if prompts_for_remote_login(profile, tls_only) {
+        ""
+    } else {
+        field(profile, "password")
+    };
     let username = field(profile, "username").trim();
     let explicit_domain = field(profile, "rdpDomain").trim();
     let (domain, username) = username
@@ -180,7 +188,7 @@ fn config(profile: &Value) -> Config {
         enable_standard_rdp_security: false,
         credentials: Credentials::UsernamePassword {
             username: username.to_owned(),
-            password: field(profile, "password").to_owned(),
+            password: password.to_owned(),
         },
         domain: (!domain.is_empty() && !username.contains('@')).then(|| domain.to_owned()),
         client_build: 0,
@@ -207,7 +215,7 @@ fn config(profile: &Value) -> Config {
         },
         hardware_id: None,
         request_data: None,
-        autologon: tls_only && !username.is_empty() && !field(profile, "password").is_empty(),
+        autologon: tls_only && !username.is_empty() && !password.is_empty(),
         enable_audio_playback: true,
         enable_audio_capture: false,
         performance_flags: Default::default(),
@@ -221,8 +229,15 @@ fn config(profile: &Value) -> Config {
     }
 }
 
+pub(super) fn uses_compatible_graphics(profile: &Value, tls_only: bool) -> bool {
+    tls_only
+        && (profile["rdpTlsOnly"].as_bool().is_none()
+            || prompts_for_remote_login(profile, tls_only))
+}
+
 fn client_connector(
     profile: &Value,
+    tls_only: bool,
     gpu_pipeline: Option<(SharedGpuQueue, Arc<Notify>)>,
     audio_pipeline: Option<(SharedAudioQueue, Arc<Notify>)>,
     shared_folders: Vec<RdpSharedFolder>,
@@ -231,8 +246,8 @@ fn client_connector(
     let hw_accelerated = Arc::new(AtomicU8::new(HW_UNKNOWN));
     // The connector only uses this address for client metadata, not for dialing.
     let client_address = SocketAddr::from(([127, 0, 0, 1], 0));
-    let mut drdynvc = DrdynvcClient::new()
-        .with_dynamic_channel(DisplayControlClient::new(|_| Ok(Vec::new())));
+    let mut drdynvc =
+        DrdynvcClient::new().with_dynamic_channel(DisplayControlClient::new(|_| Ok(Vec::new())));
     if let Some((audio_queue, audio_ready)) = audio_pipeline.as_ref() {
         drdynvc = drdynvc.with_dynamic_channel(AudioPlaybackDvcClient::new(
             audio_queue.clone(),
@@ -240,44 +255,80 @@ fn client_connector(
         ));
     }
     let prefer_smooth_avc = field(profile, "rdpGraphicsMode") == "smooth";
-    drdynvc = match gpu_pipeline {
-        Some((gpu_queue, frame_ready)) => drdynvc.with_dynamic_channel(
-            EgfxPassthroughClient::new(gpu_queue, frame_ready, seen_codecs.clone(), prefer_smooth_avc),
-        ),
+    // Peers that need the TLS fallback also use the browser client's non-AVC graphics path.
+    let compatibility = uses_compatible_graphics(profile, tls_only);
+    drdynvc = match gpu_pipeline.filter(|_| !compatibility) {
+        Some((gpu_queue, frame_ready)) => drdynvc.with_dynamic_channel(EgfxPassthroughClient::new(
+            gpu_queue,
+            frame_ready,
+            seen_codecs.clone(),
+            prefer_smooth_avc,
+        )),
         None => {
             let handler = GraphicsHandler {
                 seen_codecs: seen_codecs.clone(),
                 prefer_smooth_avc,
             };
-            drdynvc.with_dynamic_channel(GraphicsPipelineClient::new(
-                Box::new(handler),
-                h264::create_decoder(hw_accelerated.clone()),
-            ))
+            let decoder = if compatibility {
+                None
+            } else {
+                h264::create_decoder(hw_accelerated.clone())
+            };
+            drdynvc.with_dynamic_channel(GraphicsPipelineClient::new(Box::new(handler), decoder))
         }
     };
     let (rdpdr_client, rdpdr_handle) = RdpdrClient::new(shared_folders);
-    let mut connector = ClientConnector::new(config(profile), client_address)
+    let mut connector = ClientConnector::new(config(profile, tls_only), client_address)
         .with_static_channel(drdynvc)
         .with_static_channel(rdpdr_client);
     if let Some((audio_queue, audio_ready)) = audio_pipeline {
-        connector =
-            connector.with_static_channel(RdpsndSvcClient::new(audio_queue, audio_ready));
+        connector = connector.with_static_channel(RdpsndSvcClient::new(audio_queue, audio_ready));
     }
     (connector, seen_codecs, hw_accelerated, rdpdr_handle)
 }
 
+#[derive(Debug, thiserror::Error)]
+enum WireError {
+    #[error("RDP negotiation failed: {0}")]
+    Negotiation(ConnectorError),
+    #[error("RDP TLS failed: {0}")]
+    Tls(native_tls::Error),
+    #[error("{0}")]
+    Other(String),
+}
+
+fn can_retry_with_tls(error: &ConnectorError) -> bool {
+    match error.kind() {
+        ConnectorErrorKind::Negotiation(failure) => {
+            failure.code() == ironrdp_pdu::nego::FailureCode::SSL_REQUIRED_BY_SERVER
+        }
+        ConnectorErrorKind::Reason(reason) => {
+            reason
+                == "client advertised HYBRID | HYBRID_EX, but server selected STANDARD_RDP_SECURITY"
+        }
+        _ => false,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn open_wire(
     profile: &Value,
     stream: DesktopStream,
     allow_unverified_tls: bool,
+    tls_only: bool,
     clipboard: Option<crate::sessions::desktop::clipboard::Clipboard>,
     gpu_pipeline: Option<(SharedGpuQueue, Arc<Notify>)>,
     audio_pipeline: Option<(SharedAudioQueue, Arc<Notify>)>,
     shared_folders: Vec<RdpSharedFolder>,
-) -> Result<WireOpen, String> {
+) -> Result<WireOpen, WireError> {
     let host = field(profile, "host").trim();
-    let (mut connector, seen_codecs, hw_accelerated, rdpdr) =
-        client_connector(profile, gpu_pipeline, audio_pipeline, shared_folders);
+    let (mut connector, seen_codecs, hw_accelerated, rdpdr) = client_connector(
+        profile,
+        tls_only,
+        gpu_pipeline,
+        audio_pipeline,
+        shared_folders,
+    );
     if let Some(clipboard) = clipboard {
         connector =
             connector.with_static_channel(ironrdp_cliprdr::CliprdrClient::new(Box::new(clipboard)));
@@ -285,35 +336,39 @@ async fn open_wire(
     let mut framed = TokioFramed::new(stream);
     let upgrade = ironrdp_tokio::connect_begin(&mut framed, &mut connector)
         .await
-        .map_err(|e| format!("RDP negotiation failed: {e}"))?;
+        .map_err(WireError::Negotiation)?;
     let (stream, leftover) = framed.into_inner();
     if !leftover.is_empty() {
-        return Err("Unexpected data before RDP TLS handshake".into());
+        return Err(WireError::Other(
+            "Unexpected data before RDP TLS handshake".into(),
+        ));
     }
 
     let tls = native_tls::TlsConnector::builder()
         .danger_accept_invalid_certs(allow_unverified_tls)
         .danger_accept_invalid_hostnames(allow_unverified_tls)
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| WireError::Other(e.to_string()))?;
     let stream = tokio_native_tls::TlsConnector::from(tls)
         .connect(host, stream)
         .await
-        .map_err(|e| format!("RDP TLS failed: {e}"))?;
+        .map_err(WireError::Tls)?;
     let cert = stream
         .get_ref()
         .peer_certificate()
-        .map_err(|e| e.to_string())?
-        .ok_or("RDP server did not provide a certificate")?
+        .map_err(|e| WireError::Other(e.to_string()))?
+        .ok_or_else(|| WireError::Other("RDP server did not provide a certificate".into()))?
         .to_der()
-        .map_err(|e| e.to_string())?;
-    let certificate = Certificate::from_der(&cert).map_err(|e| e.to_string())?;
+        .map_err(|e| WireError::Other(e.to_string()))?;
+    let certificate = Certificate::from_der(&cert).map_err(|e| WireError::Other(e.to_string()))?;
     let public_key = certificate
         .tbs_certificate
         .subject_public_key_info
         .subject_public_key
         .as_bytes()
-        .ok_or("RDP server certificate contains an invalid public key")?
+        .ok_or_else(|| {
+            WireError::Other("RDP server certificate contains an invalid public key".into())
+        })?
         .to_vec();
     let upgraded = ironrdp_tokio::mark_as_upgraded(upgrade, &mut connector);
     Ok(WireOpen {
@@ -348,21 +403,23 @@ pub(super) async fn negotiate(
         return Err("RDP certificate fingerprint must be a SHA-256 hex digest".into());
     }
 
-    let dial = |allow_unverified_tls| {
+    let dial = |allow_unverified_tls, tls_only| {
         let window_label = window_label.clone();
         let clipboard = clipboard.clone();
         let gpu_pipeline = gpu_pipeline.clone();
         let audio_pipeline = audio_pipeline.clone();
         let shared_folders = shared_folders.clone();
         async move {
-            let stream =
-                crate::sessions::desktop::connect(app, profile, tab_id, window_label).await?;
+            let stream = crate::sessions::desktop::connect(app, profile, tab_id, window_label)
+                .await
+                .map_err(WireError::Other)?;
             timeout(
                 Duration::from_secs(30),
                 open_wire(
                     profile,
                     stream,
                     allow_unverified_tls,
+                    tls_only,
                     clipboard,
                     gpu_pipeline,
                     audio_pipeline,
@@ -370,12 +427,30 @@ pub(super) async fn negotiate(
                 ),
             )
             .await
-            .map_err(|_| "RDP handshake timed out".to_string())?
+            .map_err(|_| WireError::Other("RDP handshake timed out".into()))?
         }
     };
 
+    let explicit_mode = profile["rdpTlsOnly"].as_bool();
+    let mut tls_only = explicit_mode == Some(true);
+    let allow_unverified_tls = !pin.is_empty();
+    let mut opened = dial(allow_unverified_tls, tls_only).await;
+    if explicit_mode.is_none()
+        && matches!(&opened, Err(WireError::Negotiation(error)) if can_retry_with_tls(error))
+    {
+        crate::services::logging::session(
+            app,
+            "INFO",
+            "rdp",
+            tab_id,
+            "RDP auto security retrying with TLS after negotiation mismatch",
+        );
+        tls_only = true;
+        opened = dial(allow_unverified_tls, tls_only).await;
+    }
+
     if !pin.is_empty() {
-        let opened = dial(true).await?;
+        let opened = opened.map_err(|error| error.to_string())?;
         if !pin.eq_ignore_ascii_case(&opened.fingerprint) {
             return Err(format!(
                 "RDP certificate changed. Presented SHA-256: {}",
@@ -385,12 +460,12 @@ pub(super) async fn negotiate(
         return Ok(opened.into_negotiated());
     }
 
-    let opened = match dial(false).await {
+    let opened = match opened {
         Ok(opened) => return Ok(opened.into_negotiated()),
-        Err(error) if error.starts_with("RDP TLS failed:") => {
-            dial(true).await.map_err(|_| error)?
+        Err(error @ WireError::Tls(_)) => {
+            dial(true, tls_only).await.map_err(|_| error.to_string())?
         }
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.to_string()),
     };
 
     // Continue on the exact TLS stream whose certificate the user reviewed.
@@ -487,7 +562,7 @@ mod tests {
 
     #[test]
     fn connector_advertises_egfx_full_cache_and_h264_on_macos() {
-        let (mut connector, _, hw, _) = client_connector(&json!({}), None, None, Vec::new());
+        let (mut connector, _, hw, _) = client_connector(&json!({}), false, None, None, Vec::new());
         assert!(connector.config.support_dyn_vc_gfx_protocol);
         assert!(connector.config.bitmap.is_none());
         let channels = connector
@@ -531,6 +606,7 @@ mod tests {
         let notify = Arc::new(Notify::new());
         let (mut connector, _, _, _) = client_connector(
             &json!({"rdpGraphicsMode": "smooth"}),
+            false,
             Some((queue.clone(), notify.clone())),
             None,
             Vec::new(),
@@ -564,7 +640,7 @@ mod tests {
         ));
         let notify = Arc::new(Notify::new());
         let (mut connector, _, _, _) =
-            client_connector(&json!({}), Some((queue, notify)), None, Vec::new());
+            client_connector(&json!({}), false, Some((queue, notify)), None, Vec::new());
         let channels = connector
             .get_static_channel_processor::<DrdynvcClient>()
             .unwrap();
@@ -574,7 +650,10 @@ mod tests {
 
     #[test]
     fn initial_display_keeps_resolution_and_windows_scale_independent() {
-        let selected = config(&json!({"desktopResolution": "2560x1440", "rdpDesktopScale": 150}));
+        let selected = config(
+            &json!({"desktopResolution": "2560x1440", "rdpDesktopScale": 150}),
+            false,
+        );
         assert_eq!(
             (selected.desktop_size.width, selected.desktop_size.height),
             (2560, 1440)
@@ -583,9 +662,153 @@ mod tests {
         assert_eq!(selected.device_scale_factor, Some(140));
 
         for value in [json!(0), json!(42), json!(null)] {
-            let fallback = config(&json!({"rdpDesktopScale": value}));
+            let fallback = config(&json!({"rdpDesktopScale": value}), false);
             assert_eq!(fallback.desktop_scale_factor, 0);
             assert_eq!(fallback.device_scale_factor, None);
+        }
+    }
+
+    #[test]
+    fn remote_login_window_does_not_send_the_saved_password_or_set_autologon() {
+        let mut profile = json!({"username": "rdp-user", "password": "stored-password"});
+        let normal = config(&profile, true);
+        assert!(normal.autologon);
+        assert!(matches!(
+            normal.credentials,
+            Credentials::UsernamePassword { password, .. } if password == "stored-password"
+        ));
+
+        profile["rdpPromptForLogin"] = json!(true);
+        let manual = config(&profile, true);
+        assert!(manual.enable_tls);
+        assert!(!manual.enable_credssp);
+        assert!(!manual.autologon);
+        assert!(matches!(
+            manual.credentials,
+            Credentials::UsernamePassword { username, password } if username == "rdp-user" && password.is_empty()
+        ));
+
+        let nla = config(&profile, false);
+        assert!(nla.enable_credssp);
+        assert!(matches!(
+            nla.credentials,
+            Credentials::UsernamePassword { password, .. } if password == "stored-password"
+        ));
+    }
+
+    #[test]
+    fn tls_fallback_and_remote_login_use_software_egfx() {
+        use ironrdp_dvc::{
+            pdu::{CreateRequestPdu, DrdynvcServerPdu},
+            DvcProcessor as _,
+        };
+        use ironrdp_egfx::{pdu::GfxPdu, CHANNEL_NAME};
+        use ironrdp_svc::SvcProcessor as _;
+
+        for profile in [
+            json!({}),
+            json!({"rdpTlsOnly": true, "rdpPromptForLogin": true}),
+        ] {
+            let mut connector = client_connector(
+                &profile,
+                true,
+                Some((Default::default(), Arc::new(Notify::new()))),
+                None,
+                Vec::new(),
+            )
+            .0;
+            let channels = connector
+                .get_static_channel_processor_mut::<DrdynvcClient>()
+                .unwrap();
+            assert!(!channels.has_registered_dvc::<EgfxPassthroughClient>());
+            let create = DrdynvcServerPdu::Create(CreateRequestPdu::new(1, CHANNEL_NAME.into()));
+            channels
+                .process(&ironrdp_core::encode_vec(&create).unwrap())
+                .unwrap();
+            let mut channel = channels.get_dvc_mut::<GraphicsPipelineClient>().unwrap();
+            let advertisement = channel.processor_mut().start(1).unwrap();
+            let pdu = ironrdp_core::decode::<GfxPdu>(
+                &ironrdp_core::encode_vec(advertisement[0].as_ref()).unwrap(),
+            )
+            .unwrap();
+            let GfxPdu::CapabilitiesAdvertise(caps) = pdu else {
+                panic!("expected graphics capabilities")
+            };
+            assert!(
+                matches!(caps.0.as_slice(), [cap] if matches!(cap.parsed().unwrap(), Some(CapabilitySet::V8 { .. })))
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn auto_retries_a_protocol_mismatch_with_tls_but_explicit_nla_does_not() {
+        use ironrdp_pdu::{
+            nego::{ConnectionConfirm, ConnectionRequest, ResponseFlags, SecurityProtocol},
+            x224::X224,
+        };
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+
+        for auto in [true, false] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut profile = json!({
+                "type": "rdp",
+                "host": "127.0.0.1",
+                "port": listener.local_addr().unwrap().port(),
+                "rdpFingerprint": "00".repeat(32),
+            });
+            if !auto {
+                profile["rdpTlsOnly"] = json!(false);
+            }
+            let root = std::env::temp_dir();
+            let app = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root));
+            let fixture = async {
+                let protocols = [
+                    (
+                        SecurityProtocol::HYBRID | SecurityProtocol::HYBRID_EX,
+                        SecurityProtocol::empty(),
+                    ),
+                    (SecurityProtocol::SSL, SecurityProtocol::SSL),
+                ];
+                for &(offered, selected) in &protocols[..if auto { 2 } else { 1 }] {
+                    let (mut stream, _) = listener.accept().await.unwrap();
+                    let mut tpkt = vec![0; 4];
+                    stream.read_exact(&mut tpkt).await.unwrap();
+                    let len = usize::from(u16::from_be_bytes([tpkt[2], tpkt[3]]));
+                    tpkt.resize(len, 0);
+                    stream.read_exact(&mut tpkt[4..]).await.unwrap();
+                    let request = ironrdp_core::decode::<X224<ConnectionRequest>>(&tpkt).unwrap();
+                    assert_eq!(request.0.protocol, offered);
+                    let response = X224(ConnectionConfirm::Response {
+                        flags: ResponseFlags::empty(),
+                        protocol: selected,
+                    });
+                    stream
+                        .write_all(&ironrdp_core::encode_vec(&response).unwrap())
+                        .await
+                        .unwrap();
+                    if selected == SecurityProtocol::SSL {
+                        assert_eq!(stream.read_u8().await.unwrap(), 22); // TLS ClientHello
+                    }
+                }
+            };
+            let check = probe(&app, &profile, "rdp-security-fixture", "main".into());
+            let ((), result) = timeout(Duration::from_secs(5), async {
+                tokio::join!(fixture, check)
+            })
+            .await
+            .unwrap();
+            let error = result.unwrap_err();
+            assert!(
+                error.starts_with(if auto {
+                    "RDP TLS failed:"
+                } else {
+                    "RDP negotiation failed:"
+                }),
+                "{error}"
+            );
         }
     }
 

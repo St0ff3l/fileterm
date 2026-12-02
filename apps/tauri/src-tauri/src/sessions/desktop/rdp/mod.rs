@@ -29,8 +29,8 @@ use frame_updates::FrameUpdates;
 use h264::{HW_ACCELERATED, HW_UNKNOWN};
 use handshake::{codec_label, connection_failure, desktop_scale, negotiate, NegotiatedRdp, Wire};
 use input::{batch_input, InputPath};
-pub(crate) use rdpdr::{RdpShareStatus, RdpdrHandle};
 pub use monitors::LocalMonitorSpec;
+pub(crate) use rdpdr::{RdpShareStatus, RdpdrHandle};
 
 pub(super) use handshake::probe;
 
@@ -70,6 +70,8 @@ pub(super) async fn run(
         initial_folders,
     )
     .await?;
+    let resize_on_reconnect =
+        handshake::uses_compatible_graphics(session.profile, connector.config.enable_tls);
     let result = timeout(Duration::from_secs(30), async {
         let result = ironrdp_tokio::connect_finalize(
             upgraded,
@@ -134,10 +136,24 @@ pub(super) async fn run(
         *shares = Some(rdpdr.clone());
     }
     // Changes saved during the connection handshake must also reach this session.
-    if let Ok(folders) = crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id) {
+    if let Ok(folders) =
+        crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id)
+    {
         rdpdr.update_folders(folders);
     }
-    session.connected().await;
+    if resize_on_reconnect {
+        crate::services::logging::session(
+            session.app,
+            "INFO",
+            "rdp",
+            session.tab_id,
+            format!(
+                "display-size negotiated={}x{} resize=on-reconnect",
+                size.width, size.height
+            ),
+        );
+    }
+    session.connected(resize_on_reconnect).await;
     let mut buttons = 0;
     let mut deferred_input = None;
     let mut deferred_responses: VecDeque<Vec<u8>> = VecDeque::new();
@@ -184,10 +200,14 @@ pub(super) async fn run(
                 continue;
             }
             received = framed.read_pdu() => {
-                let (action, bytes) = received.map_err(|e| e.to_string())?;
+                let (action, bytes) = received.map_err(|error| format!("RDP packet read failed: {error}"))?;
                 let received_at = framed.last_read_at();
                 let started = Instant::now();
-                let outputs = stage.process(&mut image, action, &bytes, received_at).map_err(|e| e.to_string())?;
+                let outputs = stage.process(&mut image, action, &bytes, received_at).map_err(|error| {
+                    let detail = format!("RDP session update failed: {}", error.report());
+                    crate::services::logging::session(session.app, "WARN", "rdp", session.tab_id, &detail);
+                    detail
+                })?;
                 let elapsed = started.elapsed();
                 window_max_pdu_ms = window_max_pdu_ms.max(elapsed.as_millis());
                 let queued = commands.len();
@@ -210,6 +230,10 @@ pub(super) async fn run(
             } => {
                 match cmd {
                     Some(DesktopInput::ApplyRdpScale { scale: requested, completion }) => {
+                        if resize_on_reconnect {
+                            let _ = completion.send(false);
+                            continue;
+                        }
                         if completion.is_closed() {
                             continue;
                         }
@@ -259,6 +283,10 @@ pub(super) async fn run(
                         height,
                         completion,
                     }) => {
+                        if resize_on_reconnect {
+                            let _ = completion.send(false);
+                            continue;
+                        }
                         let applied = match monitors::build_monitor_layout(
                             &mode,
                             u32::from(width),
@@ -289,6 +317,9 @@ pub(super) async fn run(
                         height,
                         scale: requested_scale,
                     }) => {
+                        if resize_on_reconnect {
+                            continue;
+                        }
                         let (width, height) = MonitorLayoutEntry::adjust_display_size(
                             u32::from(width),
                             u32::from(height),
@@ -296,8 +327,21 @@ pub(super) async fn run(
                         let effective_scale = requested_scale
                             .filter(|&value| super::valid_rdp_scale(value))
                             .or(scale);
-                        if let Some(frame) = stage.encode_resize(width, height, effective_scale, None) {
-                            write(&mut framed, &frame.map_err(|e| e.to_string())?).await?;
+                        match stage.encode_resize(width, height, effective_scale, None) {
+                            Some(Ok(frame)) => {
+                                crate::services::logging::session(
+                                    session.app, "INFO", "rdp", session.tab_id,
+                                    format!("display-size requested={width}x{height}"),
+                                );
+                                write(&mut framed, &frame).await?;
+                            }
+                            Some(Err(error)) => {
+                                crate::services::logging::session(
+                                    session.app, "WARN", "rdp", session.tab_id,
+                                    format!("display-size request rejected: {}", error.report()),
+                                );
+                            }
+                            None => {}
                         }
                         continue;
                     }
@@ -367,7 +411,9 @@ pub(super) async fn run(
                     frame_updates = FrameUpdates::default();
                     last_egfx_stats = Instant::now();
                     let status = match proc.negotiated_capabilities() {
-                        Some(caps) => format!("graphics pipeline EGFX passthrough active ({caps:?})"),
+                        Some(caps) => {
+                            format!("graphics pipeline EGFX passthrough active ({caps:?})")
+                        }
                         None => "graphics pipeline EGFX passthrough active".to_string(),
                     };
                     crate::services::logging::session(
@@ -549,7 +595,9 @@ pub(super) async fn run(
                                 &mut buf,
                             )
                             .await
-                            .map_err(|e| e.to_string())?;
+                            .map_err(|error| {
+                                format!("RDP desktop reactivation failed: {}", error.report())
+                            })?;
                             if let ConnectionActivationState::Finalized {
                                 desktop_size,
                                 share_id,

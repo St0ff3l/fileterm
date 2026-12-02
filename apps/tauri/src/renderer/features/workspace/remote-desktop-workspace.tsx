@@ -28,7 +28,13 @@ import { MaterialIcon } from '../../components/common/material-icon/material-ico
 import { localizeRemoteDesktopErrorText, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
-import { computeDesktopCanvasMetrics, resolveEffectiveRdpScale, useDesktopHostLatency } from './desktop-display'
+import {
+  computeDesktopCanvasMetrics,
+  resolutionForDesktopViewport,
+  resolveDesktopResolutionMode,
+  resolveEffectiveRdpScale,
+  useDesktopHostLatency
+} from './desktop-display'
 import { desktopWheelDelta } from './desktop-input'
 import {
   RemoteDesktopToolbar,
@@ -120,12 +126,8 @@ export function RemoteDesktopWorkspace({
   const customResolution: [number, number] | undefined = customSaved
     ? [Number(customSaved[1]), Number(customSaved[2])]
     : undefined
-  const resolutionMode =
-    savedResolution && (preset || customResolution || savedResolution === 'follow')
-      ? savedResolution
-      : isRdp
-        ? 'follow'
-        : 'keep'
+  const resizeOnReconnect = isRdp && Boolean(session.rdpResizeOnReconnect)
+  const resolutionMode = resolveDesktopResolutionMode(savedResolution, isRdp, resizeOnReconnect)
   const actual = displayMode === 'actual'
   const [expanded, setExpanded] = useState(false)
   const [nativeFullscreen, setNativeFullscreen] = useState(false)
@@ -272,6 +274,27 @@ export function RemoteDesktopWorkspace({
     action
   })
 
+  async function reconnectForDisplayChange() {
+    releaseInput()
+    setReady(false)
+    await reconnect()
+  }
+
+  function selectResolution(value: string) {
+    lastAutomaticResize.current = ''
+    const resolution =
+      resizeOnReconnect && value === 'follow'
+        ? resolutionForDesktopViewport(view, retinaScale, window.devicePixelRatio)
+        : value
+    if (!resolution) return
+    void queueAction('display-resolution', async () => {
+      await saveDesktopDisplay(tab.profileId, { resolution })
+      if (resizeOnReconnect && resolution !== 'keep' && session.connected) {
+        await reconnectForDisplayChange()
+      }
+    })
+  }
+
   function requestResolution(width: number, height: number, scalePercent?: number) {
     const scaleChanged = scalePercent !== undefined && displaySettings?.rdpDesktopScale !== scalePercent
     if (resizeFeedback?.status === 'waiting' || (remote.width === width && remote.height === height && !scaleChanged)) {
@@ -306,7 +329,7 @@ export function RemoteDesktopWorkspace({
     busyActions.has('monitor-layout') ||
     busyActions.has('rdp-scale')
   useEffect(() => {
-    if (resolutionMode === 'keep') {
+    if (resizeOnReconnect || resolutionMode === 'keep') {
       lastAutomaticResize.current = ''
       return
     }
@@ -314,6 +337,7 @@ export function RemoteDesktopWorkspace({
     const timer = window.setTimeout(() => resizeAutomatically(), 250)
     return () => window.clearTimeout(timer)
   }, [
+    resizeOnReconnect,
     resolutionMode,
     retinaScale,
     active,
@@ -515,15 +539,8 @@ export function RemoteDesktopWorkspace({
         onSelectDisplayMode={(value) => {
           void queueAction('display-mode', () => saveDesktopDisplay(tab.profileId, { viewMode: value }))
         }}
-        onSelectResolution={(value) => {
-          lastAutomaticResize.current = ''
-          void queueAction('display-resolution', () => saveDesktopDisplay(tab.profileId, { resolution: value }))
-        }}
-        onApplyCustomResolution={(width, height) => {
-          const value = `${width}x${height}`
-          lastAutomaticResize.current = ''
-          void queueAction('display-resolution', () => saveDesktopDisplay(tab.profileId, { resolution: value }))
-        }}
+        onSelectResolution={selectResolution}
+        onApplyCustomResolution={(width, height) => selectResolution(`${width}x${height}`)}
         onToggleRetina={(next) => {
           lastAutomaticResize.current = ''
           void queueAction('retina-scale', () => saveDesktopDisplay(tab.profileId, { retinaScale: next }))
@@ -533,6 +550,10 @@ export function RemoteDesktopWorkspace({
           void queueAction('monitor-layout', async () => {
             await saveDesktopDisplay(tab.profileId, { monitorLayout: mode })
             if (!isRdp || !session.connected || !ready) return
+            if (resizeOnReconnect) {
+              await reconnectForDisplayChange()
+              return
+            }
             const baseMonitorWidth = monitorLayout === 'dual' ? Math.floor(remote.width / 2) : remote.width
             const targetW = baseMonitorWidth || 1920
             const targetH = remote.height || 1080
@@ -546,6 +567,10 @@ export function RemoteDesktopWorkspace({
             setScaleSavedForReconnect(false)
             await saveDesktopDisplay(tab.profileId, { rdpScale: scale })
             if (!session.connected || generation.current !== sessionGeneration) return
+            if (resizeOnReconnect) {
+              await reconnectForDisplayChange()
+              return
+            }
             const applied = await applyRdpScale(tab.id, sessionGeneration, scale).catch(() => false)
             if (generation.current === sessionGeneration) setScaleSavedForReconnect(!applied)
           })
@@ -555,9 +580,7 @@ export function RemoteDesktopWorkspace({
           void queueAction('graphics-mode', async () => {
             await saveDesktopDisplay(tab.profileId, { graphicsMode: mode })
             if (!isRdp || !session.connected) return
-            releaseInput()
-            setReady(false)
-            await reconnect()
+            await reconnectForDisplayChange()
           })
         }}
         onSelectFrameRate={(rate) => {
@@ -663,7 +686,7 @@ export function RemoteDesktopWorkspace({
         )}
         {scaleSavedForReconnect && session.connected && (
           <span className="remote-desktop-resize-feedback remote-desktop-scale-feedback" role="status">
-            {t.desktopWindowsScaleReconnect}
+            {t.desktopRemoteScaleReconnect}
           </span>
         )}
         {resizeFeedback && (

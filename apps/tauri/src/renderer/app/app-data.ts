@@ -215,6 +215,7 @@ export function profileToForm(
           rdpDomain: profile.rdpDomain,
           rdpFingerprint: profile.rdpFingerprint,
           rdpTlsOnly: profile.rdpTlsOnly,
+          rdpPromptForLogin: profile.rdpPromptForLogin,
           desktopClipboard: profile.desktopClipboard,
           desktopSshProfileId: profile.desktopSshProfileId
         }

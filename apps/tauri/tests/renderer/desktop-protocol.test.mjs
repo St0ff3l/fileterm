@@ -472,7 +472,12 @@ test('PrintScreen mapping, Cmd-to-Ctrl remapping, and UTF-8 clipboard chunking w
 })
 
 test('Retina HiDPI canvas metrics and automatic Windows DPI scale map 1:1 physical pixels cleanly', () => {
-  const { resolveEffectiveRdpScale, computeDesktopCanvasMetrics } = load('workspace/desktop-display.ts', {
+  const {
+    resolutionForDesktopViewport,
+    resolveDesktopResolutionMode,
+    resolveEffectiveRdpScale,
+    computeDesktopCanvasMetrics
+  } = load('workspace/desktop-display.ts', {
     require(name) {
       if (name === 'react') return React
       if (name === '@fileterm/core') return filetermCore
@@ -480,6 +485,18 @@ test('Retina HiDPI canvas metrics and automatic Windows DPI scale map 1:1 physic
       throw new Error(`Unexpected module: ${name}`)
     }
   })
+
+  assert.equal(resolveDesktopResolutionMode('keep', true), 'keep')
+  assert.equal(resolveDesktopResolutionMode('follow', true), 'follow')
+  assert.equal(resolveDesktopResolutionMode('1600x900', true), '1600x900')
+  assert.equal(resolveDesktopResolutionMode(undefined, true), 'follow')
+  assert.equal(resolveDesktopResolutionMode(undefined, false), 'keep')
+  assert.equal(resolveDesktopResolutionMode('follow', true, true), 'keep')
+  assert.equal(resolveDesktopResolutionMode('1920x1080', true, true), '1920x1080')
+  assert.equal(resolutionForDesktopViewport({ width: 1065, height: 727 }, true, 2), '2130x1454')
+  assert.equal(resolutionForDesktopViewport({ width: 1065, height: 727 }, false, 2), '1064x726')
+  assert.equal(resolutionForDesktopViewport({ width: 2130, height: 1454 }, true, 3), '3840x2160')
+  assert.equal(resolutionForDesktopViewport({ width: 0, height: 0 }, true, 2), undefined)
 
   assert.equal(resolveEffectiveRdpScale(undefined, true, 2), 200)
   assert.equal(resolveEffectiveRdpScale(150, true, 2), 150)

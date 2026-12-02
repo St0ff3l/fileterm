@@ -70,9 +70,9 @@ const i18nStub = {
     desktopRemoteResolution: '远端分辨率',
     desktopKeepResolution: '保持当前分辨率',
     desktopFollowWindow: '随窗口改分辨率',
-    desktopWindowsScale: 'Windows 缩放',
-    desktopWindowsScaleDefault: 'Windows 默认缩放',
-    desktopWindowsScalePercent: 'Windows {scale}%',
+    desktopRemoteScale: '远端界面缩放',
+    desktopRemoteScaleDefault: '自动',
+    desktopRemoteScalePercent: '{scale}%',
     desktopFrameRate: '画面刷新上限',
     desktopFrameRateLimit: '最多 {rate} FPS',
     desktopGraphicsMode: '画质与帧率',
@@ -100,9 +100,11 @@ const i18nStub = {
     desktopTypeClipboard: '将剪贴板按键输入',
     desktopSendKeysReservedHint: '系统保留组合键会被本机拦截。',
     desktopDynamicResize: '动态自适应',
+    desktopFitResolutionOnReconnect: '按窗口分辨率重连',
     desktopActual1to1: '1:1 原始尺寸',
     desktopStretchFill: '拉伸填充',
     desktopResolutionPresets: '分辨率预设',
+    desktopResolutionPresetsOnReconnect: '分辨率预设（重连应用）',
     desktopApply: '应用',
     desktopRetinaScale: 'Retina 高清缩放',
     desktopMultiMonitorLayout: '多显示器布局',
@@ -282,7 +284,7 @@ test('an in-flight toolbar action disables only its own control and keeps peer b
   assert.equal(isDisabled(namedButton(controlsHtml, 'Cmd 映射为 Ctrl')), false)
   assert.equal(isDisabled(namedButton(controlsHtml, '重连')), false)
   assert.equal(isDisabled(namedButton(controlsHtml, '断开')), false)
-  assert.match(controlsHtml, /data-dropdown="Windows 缩放" data-disabled="false"/)
+  assert.match(controlsHtml, /data-dropdown="远端界面缩放" data-disabled="false"/)
   assert.match(controlsHtml, /data-dropdown="画质与帧率" data-disabled="false"/)
   assert.match(controlsHtml, /data-dropdown="画面刷新上限" data-disabled="false"/)
 
@@ -301,7 +303,7 @@ test('an in-flight toolbar action disables only its own control and keeps peer b
       createProps({ openPanel: 'controls', busyActions: new Set(['rdp-scale']) })
     )
   )
-  assert.match(scaleHtml, /data-dropdown="Windows 缩放" data-disabled="true"/)
+  assert.match(scaleHtml, /data-dropdown="远端界面缩放" data-disabled="true"/)
   assert.match(scaleHtml, /data-dropdown="画面刷新上限" data-disabled="false"/)
   assert.equal(isDisabled(namedButton(scaleHtml, '重连')), false)
 
@@ -311,7 +313,7 @@ test('an in-flight toolbar action disables only its own control and keeps peer b
       createProps({ openPanel: 'controls', busyActions: new Set(['frame-rate']) })
     )
   )
-  assert.match(frameRateHtml, /data-dropdown="Windows 缩放" data-disabled="false"/)
+  assert.match(frameRateHtml, /data-dropdown="远端界面缩放" data-disabled="false"/)
   assert.match(frameRateHtml, /data-dropdown="画面刷新上限" data-disabled="true"/)
   assert.equal(isDisabled(namedButton(frameRateHtml, '重连')), false)
 
@@ -522,6 +524,22 @@ test('all toolbar popovers render their expected controls and menus when opened'
   )
   assert.match(screenshotHtml, /复制 PNG 到剪贴板/)
   assert.match(screenshotHtml, /保存 PNG 截图/)
+})
+
+test('TLS compatibility shows that resolution is applied by reconnecting', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      RemoteDesktopToolbar,
+      createProps({
+        openPanel: 'display',
+        resolutionMode: 'keep',
+        session: { connected: true, rdpResizeOnReconnect: true }
+      })
+    )
+  )
+  assert.match(html, /按窗口分辨率重连/)
+  assert.match(html, /分辨率预设（重连应用）/)
+  assert.doesNotMatch(html, /动态自适应/)
 })
 
 test('disconnected toolbar renders standalone ghost reconnect icon button without disconnect power trigger', () => {

@@ -68,7 +68,7 @@ pub(super) async fn run(
         .await
         .map_err(|_| "VNC handshake timed out".to_string())??;
 
-    session.connected().await;
+    session.connected(false).await;
     let result = pump(&session, &client, commands).await;
     let _ = client.close().await;
     result

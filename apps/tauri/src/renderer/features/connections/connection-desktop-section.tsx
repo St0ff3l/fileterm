@@ -46,7 +46,7 @@ export function ConnectionDesktopSection({
         value={form.password}
         hasSavedValue={hasSavedPassword}
         canClear
-        optional={!rdp}
+        optional={!rdp || Boolean(form.rdpTlsOnly && form.rdpPromptForLogin)}
         onChange={(password) => setForm((prev) => ({ ...prev, password }))}
         onClear={() => setForm((prev) => ({ ...prev, password: null }))}
         onUndo={() => setForm((prev) => ({ ...prev, password: '' }))}
@@ -71,18 +71,33 @@ export function ConnectionRdpAdvancedSection({
   form: CreateProfileInput
   setForm: ConnectionFormSetter
 }) {
+  const mode = form.rdpTlsOnly
+    ? form.rdpPromptForLogin
+      ? 'tls-prompt'
+      : 'tls'
+    : form.rdpTlsOnly === false
+      ? 'nla'
+      : 'auto'
   return (
     <div className="ssh-form-page">
       <fieldset className="ssh-fieldset">
         <legend>{t.desktopRdpSecurity}</legend>
         <DropdownSelect
           ariaLabel={t.desktopRdpSecurity}
-          value={form.rdpTlsOnly ? 'tls' : 'nla'}
+          value={mode}
           options={[
+            { value: 'auto', label: t.desktopRdpSecurityAuto },
             { value: 'nla', label: 'NLA (CredSSP)' },
-            { value: 'tls', label: 'TLS' }
+            { value: 'tls', label: 'TLS' },
+            { value: 'tls-prompt', label: t.desktopRdpTlsPromptForLogin }
           ]}
-          onChange={(value) => setForm((prev) => ({ ...prev, rdpTlsOnly: value === 'tls' }))}
+          onChange={(value) =>
+            setForm((prev) => ({
+              ...prev,
+              rdpTlsOnly: value === 'auto' ? undefined : value !== 'nla',
+              rdpPromptForLogin: value === 'tls-prompt' ? true : undefined
+            }))
+          }
         />
       </fieldset>
       <fieldset className="ssh-fieldset ssh-verification-fieldset">

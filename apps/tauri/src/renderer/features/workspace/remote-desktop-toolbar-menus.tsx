@@ -180,6 +180,7 @@ export function DisplayMenu({
   resizeDisabled,
   displayMode,
   resolutionMode,
+  resizeOnReconnect,
   remote,
   retinaScale,
   retinaBusy,
@@ -198,6 +199,7 @@ export function DisplayMenu({
   resizeDisabled: boolean
   displayMode: DesktopViewMode
   resolutionMode: string
+  resizeOnReconnect: boolean
   remote: { width: number; height: number }
   retinaScale: boolean
   retinaBusy: boolean
@@ -235,7 +237,9 @@ export function DisplayMenu({
           <span className="remote-desktop-menu-item-icon">
             <AppIcon name="display-adapt" size={14} />
           </span>
-          <span className="remote-desktop-menu-item-label">{t.desktopDynamicResize}</span>
+          <span className="remote-desktop-menu-item-label">
+            {resizeOnReconnect ? t.desktopFitResolutionOnReconnect : t.desktopDynamicResize}
+          </span>
           {isFollow && <AppIcon name="check" size={13} className="remote-desktop-menu-check" />}
         </button>
         {(
@@ -269,7 +273,7 @@ export function DisplayMenu({
 
       <div className="remote-desktop-menu-divider" />
       <div className="remote-desktop-section-header">
-        <span>{t.desktopResolutionPresets}</span>
+        <span>{resizeOnReconnect ? t.desktopResolutionPresetsOnReconnect : t.desktopResolutionPresets}</span>
         <span className="remote-desktop-section-meta">{currentResLabel}</span>
       </div>
       <div className="remote-desktop-preset-grid">
@@ -323,7 +327,7 @@ export function DisplayMenu({
           onChange={(event) => setCustomHeight(event.target.value)}
         />
         <Button size="sm" variant="secondary" type="submit" disabled={resizeDisabled || resolutionBusy}>
-          {t.desktopApply}
+          {resizeOnReconnect ? t.desktopReconnect : t.desktopApply}
         </Button>
       </form>
 

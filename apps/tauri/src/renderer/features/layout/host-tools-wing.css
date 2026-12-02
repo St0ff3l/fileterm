@@ -9,7 +9,9 @@
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 1002;
+  /* Stays above shell content but below the wing, so the outline never draws
+   * across the wing's edge handle and make it look see-through. */
+  z-index: 19;
   border: 1px solid var(--border-default);
   border-radius: inherit;
   pointer-events: none;

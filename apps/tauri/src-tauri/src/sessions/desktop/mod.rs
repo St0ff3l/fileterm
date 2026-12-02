@@ -361,7 +361,17 @@ struct Session<'a> {
 }
 
 impl Session<'_> {
-    async fn connected(&self) {
+    async fn connected(&self, rdp_resize_on_reconnect: bool) {
+        if let Some(snapshot) = self
+            .app
+            .state::<WorkspaceState>()
+            .sessions
+            .write()
+            .await
+            .get_mut(self.tab_id)
+        {
+            snapshot.rdp_resize_on_reconnect = rdp_resize_on_reconnect.then_some(true);
+        }
         set_terminal_state(
             self.app,
             self.tab_id,

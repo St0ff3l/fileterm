@@ -15,8 +15,30 @@ export type DesktopCanvasMetrics = {
   displayScale: string
 }
 
+export function resolveDesktopResolutionMode(
+  savedResolution: string | undefined,
+  isRdp: boolean,
+  resizeOnReconnect = false
+): string {
+  if (savedResolution === 'keep' || (savedResolution && /^\d+x\d+$/.test(savedResolution))) return savedResolution
+  if (resizeOnReconnect) return 'keep'
+  return savedResolution === 'follow' || isRdp ? 'follow' : 'keep'
+}
+
+export function resolutionForDesktopViewport(
+  view: { width: number; height: number },
+  retinaScale: boolean,
+  dpr: number
+): string | undefined {
+  if (view.width <= 0 || view.height <= 0) return undefined
+  const factor = retinaScale ? Math.max(1, Math.min(2, dpr || 1)) : 1
+  const width = Math.floor(Math.min(3840, Math.max(320, view.width * factor)) / 2) * 2
+  const height = Math.floor(Math.min(2160, Math.max(240, view.height * factor)) / 2) * 2
+  return `${width}x${height}`
+}
+
 /**
- * Picks the Windows desktop DPI scale percentage to send with an automatic resize.
+ * Picks the remote desktop DPI scale percentage to send with an automatic resize.
  * Uses any explicit profile override first, otherwise snaps the macOS/host DPR when Retina scaling is enabled.
  */
 export function resolveEffectiveRdpScale(

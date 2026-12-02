@@ -391,6 +391,8 @@ pub struct SessionSnapshot {
     pub shell_user: Option<String>,
     pub connected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub rdp_resize_on_reconnect: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub monitoring: Option<MonitoringState>,
     pub system_metrics: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]

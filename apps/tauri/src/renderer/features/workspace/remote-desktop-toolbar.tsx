@@ -339,6 +339,7 @@ export function RemoteDesktopToolbar({
               resizeDisabled={!displaySettings || readOnly || resizeWaiting}
               displayMode={displayMode}
               resolutionMode={resolutionMode}
+              resizeOnReconnect={Boolean(session.rdpResizeOnReconnect)}
               remote={remote}
               retinaScale={retinaScale}
               retinaBusy={busyActions.has('retina-scale')}
