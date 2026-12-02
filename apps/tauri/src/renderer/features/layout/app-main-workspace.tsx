@@ -22,6 +22,11 @@ import { HostToolsWing, useHostToolsWing } from './host-tools-wing'
 
 const HOST_RAIL_COLLAPSE_QUERY = '(max-width: 760px)'
 
+// Keep the host-tools entry available while the host panel is being previewed.
+function isHostToolsEntryVisible(): boolean {
+  return true
+}
+
 export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   const [isHostRailCollapsed, setIsHostRailCollapsed] = useState(
     () => typeof window !== 'undefined' && window.matchMedia(HOST_RAIL_COLLAPSE_QUERY).matches
@@ -63,6 +68,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setSettingsInitialTab,
     sessionSecurity
   } = shell
+  const showHostTools = isHostToolsEntryVisible() && !sessionSecurity.isLocked
   const [serverManagementPage, setServerManagementPage] = useState<ServerManagementPage>('overview')
   const [serverManagementFolderId, setServerManagementFolderId] = useState<string | null>(null)
   useEffect(() => {
@@ -339,7 +345,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
         onClick={() => setIsSystemSidebarCollapsed(!isSystemSidebarCollapsed)}
       />
     ) : undefined,
-    hostTools: sessionSecurity.isLocked ? undefined : hostTools,
+    hostTools: showHostTools ? hostTools : undefined,
     onToggleWindowMaximize: () => {
       void desktopApi?.toggleMaximizeCurrentWindow()
     },
@@ -371,7 +377,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     <>
       <div
         className={`fs-shell ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${compactTabBar ? 'is-compact-tabbar' : ''} ${isMaximized ? 'is-window-maximized' : ''} ${isHomeWorkspaceVisible && !isServerManagementMode ? 'is-home-active' : ''} ${isLocalTerminalWorkspace ? 'is-local-terminal' : ''} ${isSystemSidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${showHostRail ? 'has-host-rail' : ''} ${showWorkspaceLeftFrame ? 'has-workspace-left-frame' : ''} ${shouldShowSystemSidebar ? 'has-system-sidebar' : ''} ${isResizingSidebar || isResizingHostRail ? 'is-resizing-sidebar' : ''} ${isResizingAiCopilot ? 'is-resizing-copilot' : ''} ${shouldShowAiCopilot ? 'has-ai-copilot' : ''} ${usesCustomWindowChrome && sessionSecurity.isLocked ? 'is-session-locked' : ''}`}
-        data-host-tools-expanded={hostTools.expanded && !isMaximized ? '' : undefined}
+        data-host-tools-expanded={showHostTools && hostTools.expanded && !isMaximized ? '' : undefined}
         style={
           {
             '--sidebar-width': `${resolvedSidebarWidth}px`,
@@ -694,7 +700,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
           visible={!isHomeWorkspaceVisible && !isLocalTerminalWorkspace}
         />
       </div>
-      {hostTools.open && !sessionSecurity.isLocked && (
+      {showHostTools && hostTools.open && (
         <HostToolsWing
           width={hostTools.width}
           isResizing={hostTools.isResizing}

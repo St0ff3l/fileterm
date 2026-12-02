@@ -25,6 +25,6 @@
 
 ### 4. 主机工具侧边栏入口（Host Tools）
 
-- **隐藏位置**：`apps/tauri/src/renderer/features/layout/app-main-workspace.tsx` 与 `TabBar` 右上角 `.window-tools`
-- **保留代码**：`apps/tauri/src/renderer/features/layout/host-tools-wing.tsx`、`host-tools-wing.css` 及 `TabBar` 的 `hostTools` 属性保持完整，预留给后续 Docker 等主机级工具使用
-- **恢复方式**：将 `app-main-workspace.tsx` 中 `isHostToolsEntryVisible()` 的返回值改为 `true` 即可恢复入口按钮与右侧扩展栏
+- **当前状态**：入口已恢复，供主机工具侧栏预览
+- **相关代码**：`apps/tauri/src/renderer/features/layout/host-tools-wing.tsx`、`host-tools-wing.css` 与 `TabBar` 的 `hostTools` 属性
+- **重新隐藏**：将 `app-main-workspace.tsx` 中 `isHostToolsEntryVisible()` 的返回值改为 `false`
