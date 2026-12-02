@@ -823,7 +823,10 @@ function buildThemeVariables(
     '--theme-semantic-ftp': theme.semanticColors.ftp,
     '--theme-semantic-network-rx': theme.semanticColors.networkRx,
     '--theme-semantic-network-tx': theme.semanticColors.networkTx,
-    '--terminal-background': theme.terminal.background,
+    '--terminal-background':
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
+        ? 'var(--ref-terminal-background, var(--ref-surface-terminal))'
+        : theme.terminal.background,
     '--terminal-foreground': theme.terminal.foreground,
     '--terminal-cursor': theme.terminal.cursor,
     '--terminal-cursor-accent': theme.terminal.cursorAccent,
@@ -836,13 +839,22 @@ function buildThemeVariables(
     '--terminal-search-active-border': theme.terminal.search.activeMatchBorder,
     '--terminal-search-active-ruler': theme.terminal.search.activeMatchRuler,
     // Compatibility aliases used by the existing terminal and editor skins.
-    '--terminal-bg': theme.terminal.background,
+    '--terminal-bg':
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
+        ? 'var(--ref-terminal-background, var(--ref-surface-terminal))'
+        : theme.terminal.background,
     '--terminal-text': theme.terminal.foreground,
     '--terminal-selection-bg': theme.terminal.selectionBackground,
     '--terminal-search-match-bg': theme.terminal.search.matchBackground,
     '--terminal-search-active-bg': theme.terminal.search.activeMatchBackground,
     // Monaco editor concrete tokens for all themes
-    '--ref-monaco-editor-bg': isLight ? '#ffffff' : isCodex ? '#111111' : theme.terminal.background,
+    '--ref-monaco-editor-bg': isLight
+      ? normalized.baseThemeId === 'fileterm'
+        ? theme.surfaceSecondary
+        : '#ffffff'
+      : isCodex
+        ? '#111111'
+        : theme.terminal.background,
     '--ref-monaco-editor-foreground': isLight ? '#1a1c1f' : isCodex ? '#fcfcfc' : theme.terminal.foreground,
     '--ref-monaco-line-number': isLight ? '#8e9197' : isCodex ? '#7a7a7a' : '#5f6875',
     '--ref-monaco-line-number-active': isLight ? '#64676c' : isCodex ? '#a6a6a6' : '#9faab8',
@@ -852,7 +864,13 @@ function buildThemeVariables(
     '--ref-monaco-line-highlight': isLight ? '#f5f5f5' : isCodex ? '#171717' : '#161b22',
     '--ref-monaco-indent-guide': isLight ? '#e0e0e0' : isCodex ? '#242424' : '#1f2630',
     '--ref-monaco-indent-guide-active': isLight ? '#c0c0c0' : isCodex ? '#383838' : '#344150',
-    '--monaco-editor-bg': isLight ? '#ffffff' : isCodex ? '#111111' : theme.terminal.background,
+    '--monaco-editor-bg': isLight
+      ? normalized.baseThemeId === 'fileterm'
+        ? theme.surfaceSecondary
+        : '#ffffff'
+      : isCodex
+        ? '#111111'
+        : theme.terminal.background,
     '--monaco-editor-foreground': isLight ? '#1a1c1f' : isCodex ? '#fcfcfc' : theme.terminal.foreground,
     '--monaco-line-number': isLight ? '#8e9197' : isCodex ? '#7a7a7a' : '#5f6875',
     '--monaco-line-number-active': isLight ? '#64676c' : isCodex ? '#a6a6a6' : '#9faab8',

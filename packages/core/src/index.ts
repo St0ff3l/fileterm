@@ -2111,7 +2111,7 @@ const DEFAULT_LIGHT_ANSI: TerminalAnsiPalette = {
 function defaultTerminalThemeConfig(variant: ThemeVariant): TerminalThemeConfig {
   const isLight = variant === 'light'
   return {
-    background: isLight ? '#f4f4f6' : '#181818',
+    background: isLight ? '#fafafa' : '#181818',
     foreground: isLight ? '#111827' : '#e0e0e0',
     cursor: isLight ? '#3b82f6' : '#ffffff',
     cursorAccent: isLight ? '#ffffff' : '#181818',
@@ -2220,12 +2220,12 @@ export function createDefaultThemeConfig(variant: ThemeVariant = 'dark'): ThemeC
         primaryAction: isLight ? '#165ec2' : '#276bcc',
         dangerAction: isLight ? '#d32f2f' : '#c93b3b'
       },
-      surface: isLight ? '#F4F4F6' : '#151515',
-      surfaceSecondary: isLight ? '#ffffff' : '#1e1e1e',
-      surfaceElevated: isLight ? '#ffffff' : '#303030',
-      surfaceSidebar: isLight ? '#ffffff' : '#242424',
-      surfaceInput: isLight ? '#ffffff' : '#1a1a1a',
-      surfaceContextMenu: isLight ? '#ffffff' : '#1e2024',
+      surface: isLight ? '#FAFAFA' : '#151515',
+      surfaceSecondary: isLight ? '#FAFAFA' : '#1e1e1e',
+      surfaceElevated: isLight ? '#FAFAFA' : '#303030',
+      surfaceSidebar: isLight ? '#F0F0F2' : '#242424',
+      surfaceInput: isLight ? '#FAFAFA' : '#1a1a1a',
+      surfaceContextMenu: isLight ? '#FAFAFA' : '#1e2024',
       terminal: defaultTerminalThemeConfig(variant)
     }
   }

@@ -142,7 +142,7 @@
 
 :root[data-theme*='light'] .fs-tabbar {
   border-bottom: 1px solid var(--border-light) !important;
-  background: var(--bg-main);
+  background: var(--titlebar-background);
 }
 
 :root[data-theme*='light'] .fs-tabbar::after {
@@ -364,9 +364,9 @@
   color: var(--text-main);
 }
 
-/* Active Tab styling in Light Mode: White background + top indicator strip */
+/* Active Tab styling in Light Mode: Tinted tab background + top indicator strip */
 :root[data-theme*='light'] .fs-tab.active {
-  background: var(--surface-card) !important;
+  background: color-mix(in srgb, var(--surface-titlebar) 40%, var(--surface-active)) !important;
   color: var(--text-main) !important;
   box-shadow: inset 0 3px 0 0 var(--primary) !important;
   height: calc(var(--window-tabbar-height) - 1px) !important;
@@ -538,7 +538,7 @@
 }
 
 :root[data-theme*='light'] .file-tabs {
-  background: var(--surface-canvas);
+  background: var(--surface-toolbar);
   border-top: 1px solid var(--border-light);
   border-bottom-color: var(--border-light);
 }
@@ -623,7 +623,7 @@
 
 :root[data-theme*='light'] .pane-title {
   border-bottom-color: var(--border-light);
-  background: var(--surface-card);
+  background: var(--surface-toolbar);
   color: var(--text-main);
 }
 
@@ -632,7 +632,7 @@
 }
 
 :root[data-theme*='light'] .pane-path-bar {
-  background: var(--surface-card);
+  background: var(--surface-toolbar);
   color: var(--text-main);
 }
 
