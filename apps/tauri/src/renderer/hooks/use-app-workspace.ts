@@ -296,9 +296,9 @@ export function useAppWorkspace({
       : resourceMonitoringMetricOrder
   // Monitoring availability controls the meters, not whether the user can open the sidebar.
   const isSystemSidebarCollapsed = isSystemSidebarUserCollapsed || isWorkspaceFocusMode
-  const hasDesktopSystemSidebar = showSidebar && (activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc')
-  const shouldShowSystemSidebar =
-    showSidebar && !isLocalTerminalWorkspace && (!hasDesktopSystemSidebar || !isSystemSidebarCollapsed)
+  const isRemoteDesktopWorkspace = activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
+  const hasDesktopSystemSidebar = false
+  const shouldShowSystemSidebar = showSidebar && !isLocalTerminalWorkspace && !isRemoteDesktopWorkspace
   const activeTabId = activeTab?.id ?? null
   const aiCopilotTargetTab = activePaneTab ?? activeTab
   const aiCopilotTargetSession = activePaneSession ?? activeSession

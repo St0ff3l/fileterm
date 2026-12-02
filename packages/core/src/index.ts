@@ -701,6 +701,7 @@ export interface SerialTransferProgress {
 }
 
 export type DesktopViewMode = 'fit' | 'actual' | 'stretch'
+export type RdpMonitorLayoutMode = 'single' | 'dual' | 'match-local'
 export const RDP_DESKTOP_SCALES = [100, 125, 150, 175, 200, 250, 300, 400, 500] as const
 export const DESKTOP_FRAME_RATES = [10, 15, 25, 30, 60] as const
 export const DEFAULT_DESKTOP_FRAME_RATE = 25
@@ -722,6 +723,30 @@ export interface RemoteDesktopProfile extends NetworkProfile {
   desktopResolution?: string
   desktopFrameRate?: DesktopFrameRate
   rdpDesktopScale?: number
+  desktopRetinaScale?: boolean
+  desktopMapCmdToCtrl?: boolean
+  rdpMonitorLayout?: RdpMonitorLayoutMode
+}
+
+export type DesktopClipboardFile = {
+  index: number
+  name: string
+  size: number
+  isDirectory: boolean
+}
+
+export type DesktopClipboardState = {
+  version: number
+  text: string | null
+  files: DesktopClipboardFile[]
+  offeredLocalFiles: number
+  syncSupported: boolean
+}
+
+export type RdpSharedFolder = {
+  id: string
+  name: string
+  path: string
 }
 
 export type ConnectionProfile =

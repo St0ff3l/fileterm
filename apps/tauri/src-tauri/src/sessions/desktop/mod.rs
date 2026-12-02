@@ -29,6 +29,7 @@ mod vnc;
 
 pub(crate) use frame::Frame;
 pub(crate) use gpu_queue::{lock_gpu_queue, GpuQueue, SharedGpuQueue};
+pub(crate) use rdp::{lock_audio_queue, LocalMonitorSpec};
 
 pub(crate) type Surface = Arc<Mutex<Frame>>;
 
@@ -40,8 +41,10 @@ pub(crate) fn lock_frame(surface: &Surface) -> MutexGuard<'_, Frame> {
 pub(crate) struct DesktopHandle {
     pub frame: Surface,
     pub gpu_queue: SharedGpuQueue,
+    pub audio: rdp::SharedAudioQueue,
     pub frame_ready: Arc<Notify>,
     pub gpu_drained: Arc<Notify>,
+    pub audio_ready: Arc<Notify>,
     pub closed: Arc<AtomicBool>,
     pub input: mpsc::Sender<DesktopInput>,
     pub generation: u32,
@@ -88,6 +91,29 @@ pub enum DesktopInput {
         scale: u32,
         completion: tokio::sync::oneshot::Sender<bool>,
     },
+    #[serde(skip)]
+    SetMonitorLayout {
+        mode: String,
+        monitors: Vec<rdp::LocalMonitorSpec>,
+        width: u16,
+        height: u16,
+        completion: tokio::sync::oneshot::Sender<bool>,
+    },
+    #[serde(skip)]
+    OfferClipboardFiles {
+        paths: Vec<std::path::PathBuf>,
+        completion: tokio::sync::oneshot::Sender<Result<usize, String>>,
+    },
+    #[serde(skip)]
+    DownloadClipboardFile {
+        index: u32,
+        target_path: std::path::PathBuf,
+        completion: tokio::sync::oneshot::Sender<Result<String, String>>,
+    },
+    #[serde(skip)]
+    UpdateSharedFolders {
+        folders: Vec<crate::services::rdp_shared_folders::RdpSharedFolder>,
+    },
     Text {
         text: String,
     },
@@ -104,7 +130,11 @@ impl DesktopInput {
             Self::Scroll { delta, .. } => (-240..=240).contains(delta) && *delta != 0,
             Self::Resize { width, height } => valid_size(*width, *height),
             Self::Refresh => true,
-            Self::ApplyRdpScale { .. } => false,
+            Self::ApplyRdpScale { .. }
+            | Self::SetMonitorLayout { .. }
+            | Self::OfferClipboardFiles { .. }
+            | Self::DownloadClipboardFile { .. }
+            | Self::UpdateSharedFolders { .. } => false,
             Self::Text { text } => text.len() <= 256,
             Self::Clipboard { text } => text.len() <= clipboard::LIMIT,
         }
@@ -112,7 +142,9 @@ impl DesktopInput {
 }
 
 fn valid_size(width: u16, height: u16) -> bool {
-    (320..=3840).contains(&width) && (200..=2160).contains(&height)
+    (320..=8192).contains(&width)
+        && (200..=4320).contains(&height)
+        && u64::from(width) * u64::from(height) <= 8192 * 4320
 }
 
 pub(crate) fn parse_resolution(value: &str) -> Option<(u16, u16)> {
@@ -191,12 +223,13 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         let state = app.state::<WorkspaceState>();
         let frame = Arc::new(Mutex::new(Frame::default()));
         let gpu_queue = Arc::new(Mutex::new(GpuQueue::default()));
+        let audio = rdp::SharedAudioQueue::default();
         let frame_ready = Arc::new(Notify::new());
         let gpu_drained = Arc::new(Notify::new());
+        let audio_ready = Arc::new(Notify::new());
         let closed = Arc::new(AtomicBool::new(false));
         let webcodecs_h264 = state.webcodecs_h264.load(Ordering::Acquire);
-        let clipboard = (profile.get("desktopClipboard").and_then(Value::as_bool) == Some(true))
-            .then(clipboard::RemoteClipboard::default);
+        let clipboard = Some(clipboard::RemoteClipboard::default());
         let (input, mut commands) = mpsc::channel(256);
         {
             let mut frames = state.desktop_frames.write().await;
@@ -219,8 +252,10 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
                 DesktopHandle {
                     frame: frame.clone(),
                     gpu_queue: gpu_queue.clone(),
+                    audio: audio.clone(),
                     frame_ready: frame_ready.clone(),
                     gpu_drained: gpu_drained.clone(),
+                    audio_ready: audio_ready.clone(),
                     closed: closed.clone(),
                     input,
                     clipboard: clipboard.clone(),
@@ -235,8 +270,10 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
             profile: &profile,
             frame: &frame,
             gpu_queue: &gpu_queue,
+            audio: &audio,
             frame_ready: &frame_ready,
             gpu_drained: &gpu_drained,
+            audio_ready: &audio_ready,
             clipboard: clipboard.as_ref(),
         };
         let result = tokio::select! {
@@ -253,6 +290,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         closed.store(true, Ordering::Release);
         frame_ready.notify_waiters();
         gpu_drained.notify_waiters();
+        audio_ready.notify_waiters();
         {
             let mut frames = state.desktop_frames.write().await;
             if !frames
@@ -296,8 +334,10 @@ struct Session<'a> {
     profile: &'a Value,
     frame: &'a Surface,
     gpu_queue: &'a SharedGpuQueue,
+    audio: &'a rdp::SharedAudioQueue,
     frame_ready: &'a Arc<Notify>,
     gpu_drained: &'a Notify,
+    audio_ready: &'a Arc<Notify>,
     clipboard: Option<&'a clipboard::RemoteClipboard>,
 }
 

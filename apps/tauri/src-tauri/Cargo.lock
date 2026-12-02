@@ -1883,6 +1883,7 @@ dependencies = [
  "ironrdp-graphics",
  "ironrdp-pdu",
  "ironrdp-session",
+ "ironrdp-svc",
  "ironrdp-tokio",
  "keepawake",
  "libc",

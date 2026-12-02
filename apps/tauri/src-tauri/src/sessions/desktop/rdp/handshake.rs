@@ -31,11 +31,15 @@ use tokio_native_tls::TlsStream;
 use x509_cert::{der::Decode, Certificate};
 
 use super::{
+    audio::{AudioPlaybackDvcClient, RdpsndSvcClient, SharedAudioQueue},
     egfx_passthrough::EgfxPassthroughClient,
     h264::{self, HW_UNKNOWN},
+    monitors,
+    rdpdr::{RdpdrClient, RdpdrHandle},
 };
 use crate::{
     runtime::AppHandle,
+    services::rdp_shared_folders::RdpSharedFolder,
     sessions::{
         desktop::{field, valid_rdp_scale, DesktopStream, SharedGpuQueue},
         reconnect::port_from_profile,
@@ -148,6 +152,7 @@ pub(super) struct NegotiatedRdp {
     pub key: Vec<u8>,
     pub seen_codecs: Arc<AtomicU16>,
     pub hw_accelerated: Arc<AtomicU8>,
+    pub rdpdr: RdpdrHandle,
 }
 
 struct WireOpen {
@@ -158,6 +163,7 @@ struct WireOpen {
     fingerprint: String,
     seen_codecs: Arc<AtomicU16>,
     hw_accelerated: Arc<AtomicU8>,
+    rdpdr: RdpdrHandle,
 }
 
 impl WireOpen {
@@ -169,6 +175,7 @@ impl WireOpen {
             key: self.key,
             seen_codecs: self.seen_codecs,
             hw_accelerated: self.hw_accelerated,
+            rdpdr: self.rdpdr,
         }
     }
 }
@@ -193,7 +200,7 @@ fn config(profile: &Value) -> Config {
     let scale = desktop_scale(profile);
     Config {
         desktop_size: DesktopSize { width, height },
-        monitor_layout: None,
+        monitor_layout: monitors::initial_gcc_monitor_layout(profile, width, height),
         desktop_scale_factor: scale.unwrap_or(0),
         desktop_physical_size: None,
         desktop_orientation: None,
@@ -234,7 +241,7 @@ fn config(profile: &Value) -> Config {
         hardware_id: None,
         request_data: None,
         autologon: tls_only && !username.is_empty() && !field(profile, "password").is_empty(),
-        enable_audio_playback: false,
+        enable_audio_playback: true,
         enable_audio_capture: false,
         performance_flags: Default::default(),
         license_cache: None,
@@ -250,13 +257,21 @@ fn config(profile: &Value) -> Config {
 fn client_connector(
     profile: &Value,
     gpu_pipeline: Option<(SharedGpuQueue, Arc<Notify>)>,
-) -> (ClientConnector, Arc<AtomicU16>, Arc<AtomicU8>) {
+    audio_pipeline: Option<(SharedAudioQueue, Arc<Notify>)>,
+    shared_folders: Vec<RdpSharedFolder>,
+) -> (ClientConnector, Arc<AtomicU16>, Arc<AtomicU8>, RdpdrHandle) {
     let seen_codecs = Arc::new(AtomicU16::new(0));
     let hw_accelerated = Arc::new(AtomicU8::new(HW_UNKNOWN));
     // The connector only uses this address for client metadata, not for dialing.
     let client_address = SocketAddr::from(([127, 0, 0, 1], 0));
     let mut drdynvc = DrdynvcClient::new()
         .with_dynamic_channel(DisplayControlClient::new(|_| Ok(Vec::new())));
+    if let Some((audio_queue, audio_ready)) = audio_pipeline.as_ref() {
+        drdynvc = drdynvc.with_dynamic_channel(AudioPlaybackDvcClient::new(
+            audio_queue.clone(),
+            audio_ready.clone(),
+        ));
+    }
     drdynvc = match gpu_pipeline {
         Some((gpu_queue, frame_ready)) => drdynvc.with_dynamic_channel(
             EgfxPassthroughClient::new(gpu_queue, frame_ready, seen_codecs.clone()),
@@ -271,8 +286,15 @@ fn client_connector(
             ))
         }
     };
-    let connector = ClientConnector::new(config(profile), client_address).with_static_channel(drdynvc);
-    (connector, seen_codecs, hw_accelerated)
+    let (rdpdr_client, rdpdr_handle) = RdpdrClient::new(shared_folders);
+    let mut connector = ClientConnector::new(config(profile), client_address)
+        .with_static_channel(drdynvc)
+        .with_static_channel(rdpdr_client);
+    if let Some((audio_queue, audio_ready)) = audio_pipeline {
+        connector =
+            connector.with_static_channel(RdpsndSvcClient::new(audio_queue, audio_ready));
+    }
+    (connector, seen_codecs, hw_accelerated, rdpdr_handle)
 }
 
 async fn open_wire(
@@ -281,9 +303,12 @@ async fn open_wire(
     allow_unverified_tls: bool,
     clipboard: Option<crate::sessions::desktop::clipboard::Clipboard>,
     gpu_pipeline: Option<(SharedGpuQueue, Arc<Notify>)>,
+    audio_pipeline: Option<(SharedAudioQueue, Arc<Notify>)>,
+    shared_folders: Vec<RdpSharedFolder>,
 ) -> Result<WireOpen, String> {
     let host = field(profile, "host").trim();
-    let (mut connector, seen_codecs, hw_accelerated) = client_connector(profile, gpu_pipeline);
+    let (mut connector, seen_codecs, hw_accelerated, rdpdr) =
+        client_connector(profile, gpu_pipeline, audio_pipeline, shared_folders);
     if let Some(clipboard) = clipboard {
         connector =
             connector.with_static_channel(ironrdp_cliprdr::CliprdrClient::new(Box::new(clipboard)));
@@ -330,9 +355,11 @@ async fn open_wire(
         fingerprint: format!("{:x}", Sha256::digest(&cert)),
         seen_codecs,
         hw_accelerated,
+        rdpdr,
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn negotiate(
     app: &AppHandle,
     profile: &Value,
@@ -341,6 +368,8 @@ pub(super) async fn negotiate(
     probe: bool,
     clipboard: Option<crate::sessions::desktop::clipboard::Clipboard>,
     gpu_pipeline: Option<(SharedGpuQueue, Arc<Notify>)>,
+    audio_pipeline: Option<(SharedAudioQueue, Arc<Notify>)>,
+    shared_folders: Vec<RdpSharedFolder>,
 ) -> Result<NegotiatedRdp, String> {
     let pin: String = field(profile, "rdpFingerprint")
         .chars()
@@ -354,12 +383,22 @@ pub(super) async fn negotiate(
         let window_label = window_label.clone();
         let clipboard = clipboard.clone();
         let gpu_pipeline = gpu_pipeline.clone();
+        let audio_pipeline = audio_pipeline.clone();
+        let shared_folders = shared_folders.clone();
         async move {
             let stream =
                 crate::sessions::desktop::connect(app, profile, tab_id, window_label).await?;
             timeout(
                 Duration::from_secs(30),
-                open_wire(profile, stream, allow_unverified_tls, clipboard, gpu_pipeline),
+                open_wire(
+                    profile,
+                    stream,
+                    allow_unverified_tls,
+                    clipboard,
+                    gpu_pipeline,
+                    audio_pipeline,
+                    shared_folders,
+                ),
             )
             .await
             .map_err(|_| "RDP handshake timed out".to_string())?
@@ -445,9 +484,19 @@ pub(crate) async fn probe(
     tab_id: &str,
     window_label: String,
 ) -> Result<(), String> {
-    negotiate(app, profile, tab_id, window_label, true, None, None)
-        .await
-        .map(|_| ())
+    negotiate(
+        app,
+        profile,
+        tab_id,
+        window_label,
+        true,
+        None,
+        None,
+        None,
+        Vec::new(),
+    )
+    .await
+    .map(|_| ())
 }
 
 pub(super) fn connection_failure(error: &ConnectorError) -> String {
@@ -469,7 +518,7 @@ mod tests {
 
     #[test]
     fn connector_advertises_egfx_full_cache_and_h264_on_macos() {
-        let (mut connector, _, hw) = client_connector(&json!({}), None);
+        let (mut connector, _, hw, _) = client_connector(&json!({}), None, None, Vec::new());
         assert!(connector.config.support_dyn_vc_gfx_protocol);
         assert!(connector.config.bitmap.is_none());
         let channels = connector
@@ -500,7 +549,8 @@ mod tests {
             crate::sessions::desktop::GpuQueue::default(),
         ));
         let notify = Arc::new(Notify::new());
-        let (mut connector, _, _) = client_connector(&json!({}), Some((queue, notify)));
+        let (mut connector, _, _, _) =
+            client_connector(&json!({}), Some((queue, notify)), None, Vec::new());
         let channels = connector
             .get_static_channel_processor::<DrdynvcClient>()
             .unwrap();

@@ -125,14 +125,12 @@ test('expanding the sidebar exits focus mode only for the active workspace', () 
   assert.equal(view.focusModes().other, true)
 })
 
-test('collapsed remote desktop sidebars use the whole workspace and can be reopened', () => {
+test('remote desktop sessions completely disable the system sidebar and its toggle', () => {
   for (const sessionType of ['rdp', 'vnc']) {
-    const view = fixture({ sessionType, collapsed: true })
-    assert.equal(view.render().hasDesktopSystemSidebar, true)
+    const view = fixture({ sessionType, collapsed: false })
+    assert.equal(view.render().hasDesktopSystemSidebar, false)
     assert.equal(view.render().shouldShowSystemSidebar, false)
     view.render().setIsSystemSidebarCollapsed(false)
-    assert.equal(view.render().shouldShowSystemSidebar, true)
-    view.render().setIsSystemSidebarCollapsed(true)
     assert.equal(view.render().shouldShowSystemSidebar, false)
   }
   assert.equal(fixture({ collapsed: true }).render().shouldShowSystemSidebar, true)

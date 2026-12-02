@@ -15,13 +15,18 @@ import type {
   AppUpdateStatus,
   ConnectionExportFormat,
   ConnectionImportPlan,
+  DesktopClipboardState,
   DesktopInput,
   DesktopFrameRate,
   DesktopViewMode,
   FileTermDesktopApi,
   ImportedFont,
+  RdpMonitorLayoutMode,
+  RdpSharedFolder,
   SshKeyFileSelection,
   TerminalZoomOperation,
+  TopologyTcpProbeResult,
+  TopologyTcpProbeTarget,
   TunnelProfileType
 } from '@fileterm/core'
 import { APP_EVENT, dispatchAppEvent } from '../renderer/lib/app-events'
@@ -52,11 +57,71 @@ export const sendDesktopInput = (tabId: string, generation: number, input: Deskt
 
 export const saveDesktopDisplay = (
   profileId: string,
-  settings: { viewMode?: DesktopViewMode; resolution?: string; rdpScale?: number; frameRate?: DesktopFrameRate }
+  settings: {
+    viewMode?: DesktopViewMode
+    resolution?: string
+    rdpScale?: number
+    frameRate?: DesktopFrameRate
+    retinaScale?: boolean
+    mapCmdToCtrl?: boolean
+    monitorLayout?: RdpMonitorLayoutMode
+  }
 ) => invoke<void>('app_set_desktop_display', { profileId, ...settings })
 
 export const applyRdpScale = (tabId: string, generation: number, scale: number) =>
   invoke<boolean>('app_apply_rdp_scale', { tabId, generation, scale })
+
+export const probeTopologyServices = (targets: TopologyTcpProbeTarget[]) =>
+  invoke<TopologyTcpProbeResult[]>('app_probe_topology_services', { targets })
+
+export const applyRdpMonitorLayout = (
+  tabId: string,
+  generation: number,
+  mode: RdpMonitorLayoutMode,
+  width: number,
+  height: number
+) => invoke<boolean>('app_apply_rdp_monitor_layout', { tabId, generation, mode, width, height })
+
+export const readDesktopAudio = (tabId: string, generation: number) =>
+  invoke<ArrayBuffer>('app_read_desktop_audio', { tabId, generation })
+
+export const waitDesktopAudio = (tabId: string, generation: number, timeoutMs?: number) =>
+  invoke<boolean>('app_wait_desktop_audio', { tabId, generation, timeoutMs })
+
+export const getDesktopClipboardState = (tabId: string, generation: number) =>
+  invoke<DesktopClipboardState>('app_get_desktop_clipboard_state', { tabId, generation })
+
+export const pickAndSendDesktopClipboardFiles = (tabId: string, generation: number) =>
+  invoke<number>('app_pick_and_send_desktop_clipboard_files', { tabId, generation })
+
+export const sendDesktopClipboardFiles = (tabId: string, generation: number, paths: string[]) =>
+  invoke<number>('app_send_desktop_clipboard_files', { tabId, generation, paths })
+
+export const downloadDesktopClipboardFile = (tabId: string, generation: number, index: number) =>
+  invoke<string | null>('app_download_desktop_clipboard_file', { tabId, generation, index })
+
+export const copyDesktopScreenshot = (width: number, height: number, rgba: Uint8Array) => {
+  const payload = new Uint8Array(8 + rgba.byteLength)
+  const view = new DataView(payload.buffer)
+  view.setUint32(0, width, true)
+  view.setUint32(4, height, true)
+  payload.set(rgba, 8)
+  return invoke<void>('app_copy_desktop_screenshot', payload)
+}
+
+export const saveDesktopScreenshot = (fileName: string, pngBytes: Uint8Array) =>
+  invoke<string | null>('app_save_desktop_screenshot', pngBytes, {
+    headers: { 'x-file-name': fileName }
+  })
+
+export const listRdpSharedFolders = (profileId: string) =>
+  invoke<RdpSharedFolder[]>('app_list_rdp_shared_folders', { profileId })
+
+export const addRdpSharedFolder = (profileId: string, tabId?: string, generation?: number) =>
+  invoke<RdpSharedFolder[]>('app_add_rdp_shared_folder', { profileId, tabId, generation })
+
+export const removeRdpSharedFolder = (profileId: string, folderId: string, tabId?: string, generation?: number) =>
+  invoke<RdpSharedFolder[]>('app_remove_rdp_shared_folder', { profileId, folderId, tabId, generation })
 
 const terminalDataListeners = new Set<TerminalOutputListener>()
 let terminalDataChannel: Channel<TerminalOutputDelivery> | null = null

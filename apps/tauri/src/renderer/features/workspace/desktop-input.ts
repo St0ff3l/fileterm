@@ -98,6 +98,7 @@ const extended: Record<string, number> = {
   MetaLeft: 91,
   MetaRight: 92,
   ContextMenu: 93,
+  PrintScreen: 55,
   NumpadEnter: 28,
   NumpadDivide: 53,
   Delete: 83,
@@ -123,6 +124,7 @@ const symbols: Record<string, number> = {
   PageUp: 0xff55,
   PageDown: 0xff56,
   Insert: 0xff63,
+  PrintScreen: 0xff61,
   ArrowLeft: 0xff51,
   ArrowUp: 0xff52,
   ArrowRight: 0xff53,
@@ -139,6 +141,35 @@ const symbols: Record<string, number> = {
   MetaRight: 0xffec
 }
 for (let i = 1; i <= 12; i++) symbols[`F${i}`] = 0xffbd + i
+
+export function mapRemoteKeyboardEvent(code: string, key: string, mapCmdToCtrl: boolean) {
+  if (!mapCmdToCtrl) return { code, key }
+  if (code === 'MetaLeft') return { code: 'ControlLeft', key: 'Control' }
+  if (code === 'MetaRight') return { code: 'ControlRight', key: 'Control' }
+  return { code, key }
+}
+
+export function chunkDesktopText(text: string, maxBytes = 256): string[] {
+  if (!text) return []
+  const encoder = new TextEncoder()
+  const chunks: string[] = []
+  let current = ''
+  let currentBytes = 0
+  for (const char of text) {
+    const byteLength = encoder.encode(char).length
+    if (byteLength > maxBytes) continue
+    if (currentBytes + byteLength > maxBytes && current) {
+      chunks.push(current)
+      current = char
+      currentBytes = byteLength
+    } else {
+      current += char
+      currentBytes += byteLength
+    }
+  }
+  if (current) chunks.push(current)
+  return chunks
+}
 
 export function desktopKey(code: string, key: string, down: boolean): Extract<DesktopInput, { kind: 'key' }> {
   const point = [...key].length === 1 ? (key.codePointAt(0) ?? 0) : 0
@@ -198,7 +229,7 @@ export function parseDesktopFrame(bytes: ArrayBuffer): ParsedDesktopFrame {
   const width = header.getUint16(4, true)
   const height = header.getUint16(6, true)
   const count = header.getUint32(8, true)
-  if (!width || !height || width * height > 3840 * 2160 || !count || count > 64) {
+  if (!width || !height || width * height > 8192 * 4320 || !count || count > 64) {
     throw new Error('Invalid desktop frame bounds')
   }
   const patches: DesktopFramePatch[] = []

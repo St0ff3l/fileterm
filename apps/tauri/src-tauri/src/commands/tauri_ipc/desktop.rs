@@ -12,6 +12,7 @@ fn check_window(window: &WebviewWindow) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn app_set_desktop_display(
     app: AppHandle,
     window: WebviewWindow,
@@ -20,6 +21,9 @@ pub async fn app_set_desktop_display(
     resolution: Option<String>,
     rdp_scale: Option<u32>,
     frame_rate: Option<u32>,
+    retina_scale: Option<bool>,
+    map_cmd_to_ctrl: Option<bool>,
+    monitor_layout: Option<String>,
 ) -> Result<(), AppError> {
     check_window(&window)?;
     let app = crate::runtime_app(&app);
@@ -31,6 +35,9 @@ pub async fn app_set_desktop_display(
         resolution,
         rdp_scale,
         frame_rate,
+        retina_scale,
+        map_cmd_to_ctrl,
+        monitor_layout,
     )?;
     super::super::get_workspace_snapshot_and_emit(&app).await?;
     Ok(())
@@ -234,6 +241,7 @@ pub async fn app_read_desktop_clipboard(
     let text = clipboard
         .lock()
         .map_err(|_| AppError::Command("Remote clipboard is unavailable".into()))?
+        .text
         .clone();
     Ok(text)
 }

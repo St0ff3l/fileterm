@@ -1,16 +1,100 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '../../components/common/button/button'
 import { t } from '../../i18n'
+import { AppIcon } from '../common/app-icon'
+
+export type DesktopFrameCounters = {
+  generation: number
+  frames: number
+  bytes: number
+  readMs: number | null
+  drawMs: number | null
+}
+
+export type DesktopLiveStatsSample = {
+  fps: number
+  kibPerSecond: number
+  readMs: number | null
+  drawMs: number | null
+}
+
+/**
+ * Samples remote desktop frame throughput and latency once per second while active.
+ */
+export function useDesktopLiveStats(
+  counters: RefObject<DesktopFrameCounters>,
+  active: boolean
+): DesktopLiveStatsSample | null {
+  const [sample, setSample] = useState<DesktopLiveStatsSample | null>(null)
+
+  useEffect(() => {
+    if (!active) return
+    let previous = { ...counters.current }
+    let sampledAt = performance.now()
+    const timer = window.setInterval(() => {
+      const now = performance.now()
+      const current = counters.current
+      const seconds = Math.max(0.001, (now - sampledAt) / 1000)
+      setSample(
+        !current.generation || current.generation !== previous.generation
+          ? null
+          : {
+              fps: (current.frames - previous.frames) / seconds,
+              kibPerSecond: (current.bytes - previous.bytes) / 1024 / seconds,
+              readMs: current.readMs,
+              drawMs: current.drawMs
+            }
+      )
+      previous = { ...current }
+      sampledAt = now
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [active, counters])
+
+  return active ? sample : null
+}
+
+/** Formats per-second KiB throughput using KiB/s or MiB/s units. */
+export function formatDesktopDataRate(kibPerSecond: number): string {
+  if (kibPerSecond >= 1024) return `${(kibPerSecond / 1024).toFixed(1)} MiB/s`
+  return `${kibPerSecond.toFixed(1)} KiB/s`
+}
+
+/** Pure-CSS four-bar signal indicator for session telemetry status. */
+export function DesktopSignalBars({ className }: { className?: string }) {
+  return (
+    <span className={['remote-desktop-signal', className].filter(Boolean).join(' ')} aria-hidden="true">
+      <span />
+      <span />
+      <span />
+      <span />
+    </span>
+  )
+}
 
 export function DesktopToolbarPopover({
   label,
   icon,
+  triggerContent,
+  iconOnly = false,
+  align = 'start',
+  disabled = false,
+  title,
+  triggerClassName,
+  panelClassName,
   open,
   setOpen,
   children
 }: {
   label: string
-  icon: ReactNode
+  icon?: ReactNode
+  triggerContent?: ReactNode
+  iconOnly?: boolean
+  align?: 'start' | 'end'
+  disabled?: boolean
+  title?: string
+  triggerClassName?: string
+  panelClassName?: string
   open: boolean
   setOpen(open: boolean): void
   children(portalContainer: HTMLElement | null): ReactNode
@@ -20,6 +104,7 @@ export function DesktopToolbarPopover({
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const close = useEffectEvent(() => setOpen(false))
+
   useEffect(() => {
     if (!open) return
     panel.current?.focus()
@@ -29,24 +114,31 @@ export function DesktopToolbarPopover({
     document.addEventListener('pointerdown', closeOutside, true)
     return () => document.removeEventListener('pointerdown', closeOutside, true)
   }, [open])
+
   return (
     <div ref={root} className="remote-desktop-popover-anchor">
       <Button
         ref={trigger}
         size="sm"
         variant="ghost"
+        className={triggerClassName}
+        disabled={disabled}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
+        aria-label={iconOnly || triggerContent !== undefined ? label : undefined}
+        title={title ?? (iconOnly ? label : undefined)}
         icon={icon}
         onClick={() => setOpen(!open)}
       >
-        {label}
+        {iconOnly ? undefined : (triggerContent ?? label)}
       </Button>
       {open && (
         <div
           ref={panel}
           id={id}
-          className="remote-desktop-popover"
+          className={['remote-desktop-popover', align === 'end' ? 'is-align-end' : '', panelClassName]
+            .filter(Boolean)
+            .join(' ')}
           role="region"
           aria-label={label}
           tabIndex={-1}
@@ -65,73 +157,77 @@ export function DesktopToolbarPopover({
   )
 }
 
-export type DesktopFrameCounters = {
-  generation: number
-  frames: number
-  bytes: number
-  readMs: number | null
-  drawMs: number | null
-}
-
 export function DesktopSessionStats({
-  counters,
+  sample,
   connected,
+  protocol,
   resolution,
   scale,
   limit
 }: {
-  counters: RefObject<DesktopFrameCounters>
+  sample: DesktopLiveStatsSample | null
   connected: boolean
+  protocol: 'rdp' | 'vnc'
   resolution: string
   scale: string
   limit: number
 }) {
-  const [sample, setSample] = useState<{
-    fps: number
-    kibPerSecond: number
-    readMs: number | null
-    drawMs: number | null
-  } | null>(null)
-  useEffect(() => {
-    if (!connected) return
-    let previous = { ...counters.current }
-    let sampledAt = performance.now()
-    const timer = window.setInterval(() => {
-      const now = performance.now()
-      const current = counters.current
-      const seconds = (now - sampledAt) / 1000
-      setSample(
-        !current.generation || current.generation !== previous.generation
-          ? null
-          : {
-              fps: (current.frames - previous.frames) / seconds,
-              kibPerSecond: (current.bytes - previous.bytes) / 1024 / seconds,
-              readMs: current.readMs,
-              drawMs: current.drawMs
-            }
-      )
-      previous = { ...current }
-      sampledAt = now
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [connected, counters])
   const current = connected ? sample : null
+
   return (
-    <dl className="remote-desktop-stats">
-      <dt>{t.desktopRemoteResolution}</dt>
-      <dd>{connected ? resolution : '—'}</dd>
-      <dt>{t.desktopDisplayMode}</dt>
-      <dd>{connected ? scale : '—'}</dd>
-      <dt>{t.desktopFrameRate}</dt>
-      <dd>{limit} FPS</dd>
-      <dt>{t.desktopStatsFrameRate}</dt>
-      <dd>{current ? `${current.fps.toFixed(1)} FPS` : '—'}</dd>
-      <dt>{t.desktopStatsFrameData}</dt>
-      <dd>{current ? `${current.kibPerSecond.toFixed(1)} KiB/s` : '—'}</dd>
-      <dt>{t.desktopStatsFrameRead}</dt>
-      <dd>{current?.readMs != null ? `${current.readMs.toFixed(1)} ms` : '—'}</dd>
-      <dt>{t.desktopStatsFrameDraw}</dt>
-      <dd>{current?.drawMs != null ? `${current.drawMs.toFixed(1)} ms` : '—'}</dd>
-    </dl>
+    <div className="remote-desktop-stats-card">
+      <div className="remote-desktop-stats-header">
+        <span className="remote-desktop-stats-title">
+          <DesktopSignalBars className={connected ? 'is-live' : 'is-offline'} />
+          <strong>{t.desktopSessionStats}</strong>
+        </span>
+        <span className={`remote-desktop-stats-badge${connected ? ' is-live' : ''}`}>
+          {connected ? `${limit} FPS` : t.desktopDisconnectedBadge}
+        </span>
+      </div>
+      <dl className="remote-desktop-stats-grid">
+        <div className="remote-desktop-stats-item">
+          <dt>{t.desktopStatsFrameRate}</dt>
+          <dd className={current ? 'is-accent-success' : undefined}>
+            {current ? `${current.fps.toFixed(1)} FPS` : '—'}
+          </dd>
+        </div>
+        <div className="remote-desktop-stats-item">
+          <dt>{t.desktopRemoteResolution}</dt>
+          <dd>{connected ? resolution : '—'}</dd>
+        </div>
+        <div className="remote-desktop-stats-item">
+          <dt>{t.desktopStatsFrameData}</dt>
+          <dd className={current ? 'is-accent-info' : undefined}>
+            {current ? formatDesktopDataRate(current.kibPerSecond) : '—'}
+          </dd>
+        </div>
+        <div className="remote-desktop-stats-item">
+          <dt>{t.desktopDisplayMode}</dt>
+          <dd>{connected ? scale : '—'}</dd>
+        </div>
+        <div className="remote-desktop-stats-item">
+          <dt>{t.desktopStatsFrameRead}</dt>
+          <dd>{current?.readMs != null ? `${current.readMs.toFixed(1)} ms` : '—'}</dd>
+        </div>
+        <div className="remote-desktop-stats-item">
+          <dt>{t.desktopStatsFrameDraw}</dt>
+          <dd>{current?.drawMs != null ? `${current.drawMs.toFixed(1)} ms` : '—'}</dd>
+        </div>
+      </dl>
+      <div className="remote-desktop-stats-footer">
+        <span>
+          {protocol.toUpperCase()} · {limit} FPS
+        </span>
+        {protocol === 'rdp' ? (
+          <span className="remote-desktop-stats-security">
+            <AppIcon name="lock" size={12} />
+            TLS
+          </span>
+        ) : (
+          <span>VNC</span>
+        )}
+      </div>
+    </div>
   )
 }

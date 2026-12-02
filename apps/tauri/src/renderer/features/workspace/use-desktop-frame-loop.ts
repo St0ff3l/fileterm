@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { DesktopInput } from '@fileterm/core'
 import { readDesktopFrame, sendDesktopInput, waitDesktopFrame } from '../../../bridge/tauri-api'
-import { createDesktopCanvasRenderer, type DesktopCanvasRenderer } from './desktop-renderer'
+import { createDesktopCanvasRenderer, type DesktopCanvasRenderer, type DesktopFrameCapture } from './desktop-renderer'
 import type { DesktopFrameCounters } from './remote-desktop-toolbar-popover'
 
 type KeyInput = Extract<DesktopInput, { kind: 'key' }>
@@ -163,4 +163,10 @@ export function useDesktopFrameLoop({
       window.clearTimeout(timer)
     }
   }, [active, connected, tabId])
+
+  return {
+    captureFrame(): Promise<DesktopFrameCapture | null> {
+      return renderer.current ? renderer.current.captureFrame() : Promise.resolve(null)
+    }
+  }
 }

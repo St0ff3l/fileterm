@@ -1,6 +1,6 @@
 use super::Rect;
 
-const MAX_PIXELS: usize = 3840 * 2160;
+const MAX_PIXELS: usize = 8192 * 4320;
 const MAX_DAMAGE_REGIONS: usize = 64;
 
 impl Rect {

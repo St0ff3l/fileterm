@@ -38,8 +38,8 @@ use crate::sessions::desktop::{lock_gpu_queue, SharedGpuQueue};
 mod fallback;
 
 const MAX_DECOMPRESSED_BUFFER_CAPACITY: usize = 512 * 1024;
-const MAX_OUTPUT_WIDTH: u32 = 3840;
-const MAX_OUTPUT_HEIGHT: u32 = 2160;
+const MAX_OUTPUT_WIDTH: u32 = 8192;
+const MAX_OUTPUT_HEIGHT: u32 = 4320;
 
 #[derive(Default)]
 pub(super) struct EgfxStats {

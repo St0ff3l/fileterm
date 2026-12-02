@@ -65,6 +65,30 @@ import windowMinimizeIcon from '../../assets/icons/navigation/app-window-minimiz
 import windowMaximizeIcon from '../../assets/icons/navigation/app-window-maximize.svg?raw'
 import windowRestoreIcon from '../../assets/icons/navigation/app-window-restore.svg?raw'
 import workspaceModeIcon from '../../assets/icons/navigation/app-workspace-mode.svg?raw'
+import powerIcon from '../../assets/icons/system/power.svg?raw'
+import commandIcon from '../../assets/icons/actions/app-command.svg?raw'
+import cameraIcon from '../../assets/icons/actions/app-camera.svg?raw'
+import keyboardIcon from '../../assets/icons/system/app-keyboard.svg?raw'
+import volumeUpIcon from '../../assets/icons/system/app-volume-up.svg?raw'
+import volumeOffIcon from '../../assets/icons/system/app-volume-off.svg?raw'
+import monitorIcon from '../../assets/icons/system/app-monitor.svg?raw'
+import hardDriveIcon from '../../assets/icons/system/app-hard-drive.svg?raw'
+import clipboardIcon from '../../assets/icons/actions/app-clipboard.svg?raw'
+import displayAdaptIcon from '../../assets/icons/actions/app-display-adapt.svg?raw'
+import winKeyIcon from '../../assets/icons/actions/app-win-key.svg?raw'
+import layersIcon from '../../assets/icons/actions/app-layers.svg?raw'
+import circleXIcon from '../../assets/icons/actions/app-circle-x.svg?raw'
+import activityIcon from '../../assets/icons/system/app-activity.svg?raw'
+import terminalBoxIcon from '../../assets/icons/actions/app-terminal-box.svg?raw'
+import fitWindowIcon from '../../assets/icons/actions/app-fit-window.svg?raw'
+import actualSizeIcon from '../../assets/icons/actions/app-actual-size.svg?raw'
+import stretchFillIcon from '../../assets/icons/actions/app-stretch-fill.svg?raw'
+import dualMonitorsIcon from '../../assets/icons/system/app-dual-monitors.svg?raw'
+import matchMonitorsIcon from '../../assets/icons/system/app-match-monitors.svg?raw'
+import slidersIcon from '../../assets/icons/actions/app-sliders.svg?raw'
+import squarePenIcon from '../../assets/icons/actions/app-square-pen.svg?raw'
+import minimizeIcon from '../../assets/icons/actions/app-minimize.svg?raw'
+import rotateCcwIcon from '../../assets/icons/actions/app-rotate-ccw.svg?raw'
 
 import { parseSvgIconAsset } from './svg-icon-asset'
 
@@ -136,7 +160,31 @@ const sources = {
   'window-minimize': windowMinimizeIcon,
   'window-maximize': windowMaximizeIcon,
   'window-restore': windowRestoreIcon,
-  'workspace-mode': workspaceModeIcon
+  'workspace-mode': workspaceModeIcon,
+  power: powerIcon,
+  command: commandIcon,
+  camera: cameraIcon,
+  keyboard: keyboardIcon,
+  'volume-up': volumeUpIcon,
+  'volume-off': volumeOffIcon,
+  monitor: monitorIcon,
+  'hard-drive': hardDriveIcon,
+  clipboard: clipboardIcon,
+  'display-adapt': displayAdaptIcon,
+  'win-key': winKeyIcon,
+  layers: layersIcon,
+  'circle-x': circleXIcon,
+  activity: activityIcon,
+  'terminal-box': terminalBoxIcon,
+  'fit-window': fitWindowIcon,
+  'actual-size': actualSizeIcon,
+  'stretch-fill': stretchFillIcon,
+  'dual-monitors': dualMonitorsIcon,
+  'match-monitors': matchMonitorsIcon,
+  sliders: slidersIcon,
+  'square-pen': squarePenIcon,
+  minimize: minimizeIcon,
+  'rotate-ccw': rotateCcwIcon
 } as const
 
 export type AppIconName = keyof typeof sources

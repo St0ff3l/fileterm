@@ -426,7 +426,12 @@ export function useWorkspaceTabs({
   const isHomeWorkspaceVisible = workspaceStageKind === 'home'
   const isActiveRemoteSessionConnected = Boolean(activeTab && activeSession?.connected)
   const showSidebar =
-    activeLocalTab?.kind !== 'transfers' && activeTab !== null && activeSession !== null && !isHomeWorkspaceVisible
+    activeLocalTab?.kind !== 'transfers' &&
+    activeTab !== null &&
+    activeSession !== null &&
+    !isHomeWorkspaceVisible &&
+    activeTab.sessionType !== 'rdp' &&
+    activeTab.sessionType !== 'vnc'
   const effectiveActiveLocalTabId =
     activeLocalTab?.id ?? (isHomeWorkspaceVisible ? resolveFallbackHomeTabId(localTabs, tabOrder) : null)
   const activePaneProfile = activePaneTab

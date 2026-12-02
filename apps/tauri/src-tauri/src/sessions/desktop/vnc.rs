@@ -313,7 +313,10 @@ async fn pump(
                         }
                         VncEvent::Text(text) if text.len() <= super::clipboard::LIMIT => {
                             if let Some(clipboard) = session.clipboard {
-                                if let Ok(mut value) = clipboard.lock() { *value = Some(text); }
+                                if let Ok(mut snapshot) = clipboard.lock() {
+                                    snapshot.text = Some(text);
+                                    snapshot.version = snapshot.version.saturating_add(1);
+                                }
                             }
                         }
                         VncEvent::Error(error) => return Err(error),
@@ -360,6 +363,16 @@ async fn pump(
                 Some(DesktopInput::Clipboard { text }) if session.clipboard.is_some() => {
                     input(client, X11Event::CopyText(text)).await?;
                 }
+                Some(DesktopInput::SetMonitorLayout { completion, .. }) => {
+                    let _ = completion.send(false);
+                }
+                Some(DesktopInput::OfferClipboardFiles { completion, .. }) => {
+                    let _ = completion.send(Err("Clipboard file transfer requires RDP".into()));
+                }
+                Some(DesktopInput::DownloadClipboardFile { completion, .. }) => {
+                    let _ = completion.send(Err("Clipboard file transfer requires RDP".into()));
+                }
+                Some(DesktopInput::UpdateSharedFolders { .. }) => {}
                 Some(DesktopInput::Resize { width, height }) if resize.is_none() => {
                     resize = Some(Box::pin(async move {
                         let applied = client.resize_desktop(width, height).await.is_ok();

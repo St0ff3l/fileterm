@@ -32,12 +32,41 @@ export type DesktopDrawResult = {
   hasMore?: boolean
 }
 
+export type DesktopFrameCapture = {
+  width: number
+  height: number
+  rgba: Uint8Array
+  png: Uint8Array
+}
+
 export type DesktopCanvasRenderer = {
   mode: 'webgl2' | '2d'
   draw(bytes: ArrayBuffer): Promise<DesktopDrawResult>
   present(): void
+  captureFrame(): Promise<DesktopFrameCapture | null>
   setActualSize(actual: boolean): void
   dispose(): void
+}
+
+async function captureCanvasElement(canvas: HTMLCanvasElement): Promise<DesktopFrameCapture | null> {
+  const { width, height } = canvas
+  if (!width || !height) return null
+  const offscreen = document.createElement('canvas')
+  offscreen.width = width
+  offscreen.height = height
+  const ctx = offscreen.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.drawImage(canvas, 0, 0)
+  const imageData = ctx.getImageData(0, 0, width, height)
+  const blob = await new Promise<Blob | null>((resolve) => offscreen.toBlob(resolve, 'image/png'))
+  if (!blob) return null
+  const png = new Uint8Array(await blob.arrayBuffer())
+  return {
+    width,
+    height,
+    rgba: new Uint8Array(imageData.data.buffer),
+    png
+  }
 }
 
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
@@ -139,6 +168,9 @@ export function createDesktopCanvasRenderer(
         return { generation, width: canvas.width, height: canvas.height }
       },
       present() {},
+      captureFrame() {
+        return captureCanvasElement(canvas)
+      },
       setActualSize(actual: boolean) {
         nearest = actual
       },
@@ -245,6 +277,10 @@ export function createDesktopCanvasRenderer(
       return { generation, width, height }
     },
     present,
+    captureFrame() {
+      present()
+      return captureCanvasElement(canvas)
+    },
     setActualSize(actual: boolean) {
       if (nearest === actual) return
       nearest = actual

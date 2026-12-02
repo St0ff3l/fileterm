@@ -192,6 +192,9 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
         "desktopResolution",
         "rdpDesktopScale",
         "desktopFrameRate",
+        "desktopRetinaScale",
+        "desktopMapCmdToCtrl",
+        "rdpMonitorLayout",
     ] {
         profile.remove(key);
         if !changes_desktop_protocol {
@@ -247,6 +250,7 @@ pub fn set_file_pane_mode(app: &AppHandle, profile_id: &str, mode: &str) -> Resu
     persist_profiles(app, &profiles)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn set_desktop_display(
     app: &AppHandle,
     profile_id: &str,
@@ -254,6 +258,9 @@ pub(crate) fn set_desktop_display(
     resolution: Option<String>,
     rdp_scale: Option<u32>,
     frame_rate: Option<u32>,
+    retina_scale: Option<bool>,
+    map_cmd_to_ctrl: Option<bool>,
+    monitor_layout: Option<String>,
 ) -> Result<(), AppError> {
     if view_mode
         .as_deref()
@@ -264,6 +271,9 @@ pub(crate) fn set_desktop_display(
         })
         || rdp_scale.is_some_and(|scale| !crate::sessions::desktop::valid_rdp_scale(scale))
         || frame_rate.is_some_and(|rate| !matches!(rate, 10 | 15 | 25 | 30 | 60))
+        || monitor_layout
+            .as_deref()
+            .is_some_and(|layout| !matches!(layout, "single" | "dual" | "match-local"))
     {
         return Err(AppError::Command(
             "Invalid remote desktop display setting".into(),
@@ -277,9 +287,9 @@ pub(crate) fn set_desktop_display(
                 && matches!(profile["type"].as_str(), Some("rdp" | "vnc"))
         })
         .ok_or_else(|| AppError::Storage("Desktop connection not found".into()))?;
-    if rdp_scale.is_some() && profile["type"] != "rdp" {
+    if (rdp_scale.is_some() || monitor_layout.is_some()) && profile["type"] != "rdp" {
         return Err(AppError::Command(
-            "Windows display scaling requires RDP".into(),
+            "Windows display scaling and multi-monitor layout require RDP".into(),
         ));
     }
     if let Some(mode) = view_mode {
@@ -293,6 +303,15 @@ pub(crate) fn set_desktop_display(
     }
     if let Some(rate) = frame_rate {
         profile["desktopFrameRate"] = Value::from(rate);
+    }
+    if let Some(retina) = retina_scale {
+        profile["desktopRetinaScale"] = Value::Bool(retina);
+    }
+    if let Some(map_cmd) = map_cmd_to_ctrl {
+        profile["desktopMapCmdToCtrl"] = Value::Bool(map_cmd);
+    }
+    if let Some(layout) = monitor_layout {
+        profile["rdpMonitorLayout"] = Value::String(layout);
     }
     persist_profiles(app, &profiles)
 }

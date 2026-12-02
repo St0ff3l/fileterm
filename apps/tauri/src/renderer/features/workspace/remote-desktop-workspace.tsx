@@ -1,38 +1,46 @@
 import './remote-desktop-workspace.css'
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import {
-  RDP_DESKTOP_SCALES,
   DEFAULT_DESKTOP_FRAME_RATE,
   DESKTOP_FRAME_RATES,
-  type DesktopInput,
+  type RdpMonitorLayoutMode,
+  type RdpSharedFolder,
   type RemoteDesktopProfile,
   type SessionSnapshot,
   type WorkspaceTab
 } from '@fileterm/core'
-import { applyRdpScale, readDesktopClipboard, saveDesktopDisplay, sendDesktopInput } from '../../../bridge/tauri-api'
+import {
+  addRdpSharedFolder,
+  applyRdpMonitorLayout,
+  applyRdpScale,
+  copyDesktopScreenshot,
+  listRdpSharedFolders,
+  probeTopologyServices,
+  removeRdpSharedFolder,
+  saveDesktopDisplay,
+  saveDesktopScreenshot
+} from '../../../bridge/tauri-api'
 import { Button } from '../../components/common/button/button'
-import { DropdownSelect } from '../../components/common/dropdown-select/dropdown-select'
 import { Input } from '../../components/common/input/input'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
-import { formatMessage, localizeRemoteDesktopErrorText, t } from '../../i18n'
+import { localizeRemoteDesktopErrorText, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
-import { coalesceDesktopInput, desktopKey, desktopWheelDelta } from './desktop-input'
-import { DesktopSessionStats, DesktopToolbarPopover, type DesktopFrameCounters } from './remote-desktop-toolbar-popover'
+import { desktopWheelDelta } from './desktop-input'
+import {
+  RemoteDesktopToolbar,
+  type DesktopMonitorView,
+  type DesktopToolbarPanel,
+  type RemoteDesktopToolbarAction
+} from './remote-desktop-toolbar'
+import { DESKTOP_DISPLAY_PRESETS } from './remote-desktop-toolbar-menus'
+import type { DesktopFrameCounters } from './remote-desktop-toolbar-popover'
+import { useDesktopAudio } from './use-desktop-audio'
+import { useDesktopClipboard } from './use-desktop-clipboard'
 import { useDesktopFrameLoop } from './use-desktop-frame-loop'
-
-type KeyInput = Extract<DesktopInput, { kind: 'key' }>
-type ResizeFeedback = { previousSize: string; status: 'waiting' | 'unchanged' }
+import { useDesktopInput, type DesktopKeyInput, type DesktopResizeFeedback } from './use-desktop-input'
 
 const RESIZE_FEEDBACK_TIMEOUT_MS = 10_000
-const RESOLUTION_PRESETS = [
-  [1280, 800],
-  [1600, 900],
-  [1920, 1080],
-  [1920, 1200],
-  [2560, 1440],
-  [3840, 2160]
-] as const
 
 export function RemoteDesktopWorkspace({
   tab,
@@ -48,7 +56,15 @@ export function RemoteDesktopWorkspace({
   active: boolean
   displaySettings: Pick<
     RemoteDesktopProfile,
-    'desktopViewMode' | 'desktopResolution' | 'rdpDesktopScale' | 'desktopFrameRate'
+    | 'host'
+    | 'port'
+    | 'desktopViewMode'
+    | 'desktopResolution'
+    | 'rdpDesktopScale'
+    | 'desktopFrameRate'
+    | 'desktopRetinaScale'
+    | 'desktopMapCmdToCtrl'
+    | 'rdpMonitorLayout'
   > | null
   clipboardEnabled: boolean
   reconnect(): Promise<void>
@@ -68,21 +84,38 @@ export function RemoteDesktopWorkspace({
     readMs: null,
     drawMs: null
   })
-  const keys = useRef(new Map<string, KeyInput>())
+  const keys = useRef(new Map<string, DesktopKeyInput>())
   const pointer = useRef({ x: 0, y: 0, buttons: 0 })
-  const queue = useRef<Array<{ generation: number; input: DesktopInput; continuous: boolean }>>([])
-  const inputFrame = useRef<number | null>(null)
-  const sending = useRef(false)
   const lastAutomaticResize = useRef('')
   const [readOnly, setReadOnly] = useState(false)
-  const [openPanel, setOpenPanel] = useState<'controls' | 'stats' | null>(null)
+  const [selectedMonitor, setSelectedMonitor] = useState<DesktopMonitorView>('all')
+  const [openPanel, setOpenPanel] = useState<DesktopToolbarPanel>(null)
   const [scaleSavedForReconnect, setScaleSavedForReconnect] = useState(false)
+  const [captureShortcuts, setCaptureShortcuts] = useState(false)
+  const [showShortcutHint, setShowShortcutHint] = useState(false)
+  const [hostLatencyMs, setHostLatencyMs] = useState<number | null>(null)
+  const [audioVolume, setAudioVolume] = useState(100)
+  const [audioMuted, setAudioMuted] = useState(false)
+  const [syncClipboard, setSyncClipboard] = useState(clipboardEnabled)
+  const [sharedFolders, setSharedFolders] = useState<RdpSharedFolder[]>([])
+  const [toastMessage, setToastMessage] = useState('')
+  const [busyActions, setBusyActions] = useState<ReadonlySet<RemoteDesktopToolbarAction>>(() => new Set())
+  const busyActionsRef = useRef(new Set<RemoteDesktopToolbarAction>())
+  const actionQueue = useRef(Promise.resolve())
   const displayMode = displaySettings?.desktopViewMode ?? 'fit'
   const frameRate =
     DESKTOP_FRAME_RATES.find((rate) => rate === displaySettings?.desktopFrameRate) ?? DEFAULT_DESKTOP_FRAME_RATE
+  const retinaScale = Boolean(displaySettings?.desktopRetinaScale)
+  const mapCmdToCtrl = Boolean(displaySettings?.desktopMapCmdToCtrl)
+  const monitorLayout: RdpMonitorLayoutMode = displaySettings?.rdpMonitorLayout ?? 'single'
   const savedResolution = displaySettings?.desktopResolution
-  const preset = RESOLUTION_PRESETS.find(([width, height]) => savedResolution === `${width}x${height}`)
-  const resolutionMode = savedResolution && (preset || savedResolution === 'follow') ? savedResolution : 'keep'
+  const preset = DESKTOP_DISPLAY_PRESETS.find(([width, height]) => savedResolution === `${width}x${height}`)
+  const customSaved = savedResolution?.match(/^(\d+)x(\d+)$/)
+  const customResolution: [number, number] | undefined = customSaved
+    ? [Number(customSaved[1]), Number(customSaved[2])]
+    : undefined
+  const resolutionMode =
+    savedResolution && (preset || customResolution || savedResolution === 'follow') ? savedResolution : 'keep'
   const actual = displayMode === 'actual'
   const [expanded, setExpanded] = useState(false)
   const [nativeFullscreen, setNativeFullscreen] = useState(false)
@@ -91,17 +124,23 @@ export function RemoteDesktopWorkspace({
   const textTooLarge = new TextEncoder().encode(text).length > 256
   const [remote, setRemote] = useState({ width: 0, height: 0 })
   const [view, setView] = useState({ width: 0, height: 0 })
-  const horizontalScale = remote.width ? view.width / remote.width : 1
+  const activeMonitor = tab.sessionType === 'rdp' && monitorLayout === 'dual' ? selectedMonitor : 'all'
+  const monitorWidth = activeMonitor === 'all' ? remote.width : Math.max(1, Math.floor(remote.width / 2))
+  const horizontalScale = monitorWidth ? view.width / monitorWidth : 1
   const verticalScale = remote.height ? view.height / remote.height : 1
   const scale = actual || !remote.width || !remote.height ? 1 : Math.min(1, horizontalScale, verticalScale)
   const stretch = displayMode === 'stretch'
+  const renderedMonitorWidth = stretch ? view.width : Math.floor(monitorWidth * scale)
+  const renderedCanvasWidth = stretch
+    ? view.width * (activeMonitor === 'all' ? 1 : 2)
+    : Math.floor(remote.width * scale)
+  const renderedCanvasHeight = stretch ? view.height : Math.floor(remote.height * scale)
   const displayScale = stretch
     ? `${Math.round(horizontalScale * 100)}% × ${Math.round(verticalScale * 100)}%`
     : `${Math.round(scale * 100)}%`
   const [ready, setReady] = useState(false)
-  const [resizeFeedback, setResizeFeedback] = useState<ResizeFeedback | null>(null)
+  const [resizeFeedback, setResizeFeedback] = useState<DesktopResizeFeedback | null>(null)
   const [error, setError] = useState('')
-  const [pending, setPending] = useState(false)
   const isRdp = tab.sessionType === 'rdp'
   const remoteSize = `${remote.width} × ${remote.height}`
   const disconnectSummary = session.summary.trim()
@@ -167,83 +206,59 @@ export function RemoteDesktopWorkspace({
     if (showTextInput) textInput.current?.focus()
   }, [showTextInput])
 
-  function flushInput() {
-    if (inputFrame.current !== null) {
-      window.cancelAnimationFrame(inputFrame.current)
-      inputFrame.current = null
-    }
-    if (sending.current) return
-    const buffered = queue.current
-    sending.current = true
-    void (async () => {
+  const queueAction = useCallback((actionKey: RemoteDesktopToolbarAction, run: () => Promise<void>) => {
+    if (busyActionsRef.current.has(actionKey)) return Promise.resolve()
+    busyActionsRef.current.add(actionKey)
+    setBusyActions(new Set(busyActionsRef.current))
+
+    const queuedAction = actionQueue.current.then(async () => {
+      setError('')
       try {
-        while (buffered.length && inputFrame.current === null) {
-          const next = buffered.shift()
-          if (!next || next.generation !== generation.current) continue
-          try {
-            await sendDesktopInput(tab.id, next.generation, next.input)
-          } catch (error) {
-            if (String(error).includes('Remote desktop input busy')) {
-              // A timed-out input never reached Rust. Still attempt the rest, including releases.
-              setError(t.desktopInputBusy)
-              continue
-            }
-            throw error
-          }
-        }
+        await run()
       } catch (error) {
-        buffered.length = 0
-        setResizeFeedback(null)
         setError(String(error))
-      } finally {
-        sending.current = false
       }
-    })()
-  }
+    })
+    actionQueue.current = queuedAction.then(() => {
+      busyActionsRef.current.delete(actionKey)
+      setBusyActions(new Set(busyActionsRef.current))
+    })
+    return actionQueue.current
+  }, [])
 
-  function send(input: DesktopInput, release = false, continuous = false) {
-    const id = generation.current
-    if (!id || (!release && (!active || readOnly || !session.connected))) return false
-    const buffered = queue.current
-    const previous = buffered.at(-1)
-    const merged =
-      continuous && previous?.continuous && previous.generation === id
-        ? coalesceDesktopInput(previous.input, input, isRdp)
-        : undefined
-    if (merged && previous) {
-      previous.input = merged
-    } else {
-      if (!release && buffered.length >= 64) {
-        if (continuous) return false
-        const olderMotion = buffered.findIndex((item) => item.continuous)
-        if (olderMotion === -1) {
-          setError(t.desktopInputBusy)
-          return false
-        }
-        buffered.splice(olderMotion, 1)
-      }
-      buffered.push({ generation: id, input, continuous })
-    }
-    if (!continuous) flushInput()
-    else if (inputFrame.current === null) {
-      inputFrame.current = window.requestAnimationFrame(flushInput)
-    }
-    return true
-  }
+  const action = useCallback(
+    (run: () => Promise<void>, actionKey: RemoteDesktopToolbarAction) => queueAction(actionKey, run),
+    [queueAction]
+  )
 
-  function releaseInput() {
-    // Discard queued motion when focus leaves, then send releases in order.
-    for (let i = queue.current.length - 1; i >= 0; i--) {
-      if (queue.current[i].continuous) queue.current.splice(i, 1)
-    }
-    for (const key of keys.current.values()) send({ ...key, down: false }, true)
-    keys.current.clear()
-    if (pointer.current.buttons) {
-      pointer.current.buttons = 0
-      send({ kind: 'pointer', ...pointer.current }, true)
-    }
-    if (inputFrame.current !== null) flushInput()
-  }
+  const { send, releaseInput, key, coords, mouse, sendCombo, typeClipboard } = useDesktopInput({
+    tabId: tab.id,
+    isRdp,
+    active,
+    ready,
+    connected: Boolean(session.connected),
+    readOnly,
+    captureShortcuts,
+    mapCmdToCtrl,
+    generation,
+    canvas,
+    keys,
+    pointer,
+    coordinateBounds:
+      activeMonitor === 'all' || remote.width < 2
+        ? null
+        : activeMonitor === '1'
+          ? { minX: 0, maxX: Math.floor(remote.width / 2) - 1 }
+          : { minX: Math.floor(remote.width / 2), maxX: remote.width - 1 },
+    setError,
+    setResizeFeedback,
+    setExpanded,
+    onReleaseShortcutCapture: () => {
+      setCaptureShortcuts(false)
+      setShowShortcutHint(false)
+    },
+    action
+  })
 
   function requestResolution(width: number, height: number) {
     if (resizeFeedback?.status === 'waiting' || (remote.width === width && remote.height === height)) return
@@ -251,10 +266,12 @@ export function RemoteDesktopWorkspace({
   }
 
   const resizeAutomatically = useEffectEvent(() => {
-    if (!preset && (!view.width || !view.height)) return
-    const [width, height] = preset ?? [
-      Math.floor(Math.min(3840, Math.max(320, viewport.current?.offsetWidth ?? view.width)) / 2) * 2,
-      Math.min(2160, Math.max(200, Math.round(viewport.current?.offsetHeight ?? view.height)))
+    const resolved = preset ?? customResolution
+    if (!resolved && (!view.width || !view.height)) return
+    const factor = retinaScale ? Math.min(3, window.devicePixelRatio || 1) : 1
+    const [width, height] = resolved ?? [
+      Math.floor(Math.min(8192, Math.max(320, (viewport.current?.offsetWidth ?? view.width) * factor)) / 2) * 2,
+      Math.min(4320, Math.max(200, Math.round((viewport.current?.offsetHeight ?? view.height) * factor)))
     ]
     const requestKey = `${generation.current}:${width}:${height}`
     if (lastAutomaticResize.current === requestKey) return
@@ -262,15 +279,31 @@ export function RemoteDesktopWorkspace({
     requestResolution(width, height)
   })
   const resizeWaiting = resizeFeedback?.status === 'waiting'
+  const resizeActionPending =
+    busyActions.has('display-resolution') ||
+    busyActions.has('retina-scale') ||
+    busyActions.has('monitor-layout') ||
+    busyActions.has('rdp-scale')
   useEffect(() => {
     if (resolutionMode === 'keep') {
       lastAutomaticResize.current = ''
       return
     }
-    if (!active || !session.connected || !ready || readOnly || pending || resizeWaiting) return
+    if (!active || !session.connected || !ready || readOnly || resizeActionPending || resizeWaiting) return
     const timer = window.setTimeout(() => resizeAutomatically(), 250)
     return () => window.clearTimeout(timer)
-  }, [resolutionMode, active, session.connected, ready, readOnly, pending, resizeWaiting, view.width, view.height])
+  }, [
+    resolutionMode,
+    retinaScale,
+    active,
+    session.connected,
+    ready,
+    readOnly,
+    resizeActionPending,
+    resizeWaiting,
+    view.width,
+    view.height
+  ])
 
   const onRelease = useRef(releaseInput)
   onRelease.current = releaseInput
@@ -284,16 +317,77 @@ export function RemoteDesktopWorkspace({
   }, [])
   useEffect(() => {
     if (!active || !session.connected) onRelease.current()
-    if (!active) setOpenPanel(null)
+    if (!active) {
+      setOpenPanel(null)
+      setCaptureShortcuts(false)
+    }
     if (!session.connected) {
       setScaleSavedForReconnect(false)
+      setCaptureShortcuts(false)
       setReady(false)
       setShowTextInput(false)
       generation.current = 0
     }
   }, [active, session.connected])
 
-  useDesktopFrameLoop({
+  useEffect(() => {
+    if (!showShortcutHint) return
+    const timer = window.setTimeout(() => setShowShortcutHint(false), 4500)
+    return () => window.clearTimeout(timer)
+  }, [showShortcutHint])
+
+  useEffect(() => {
+    const host = displaySettings?.host?.trim()
+    const port = displaySettings?.port
+    if (!active || !session.connected || !ready || !host || !port) {
+      setHostLatencyMs(null)
+      return
+    }
+    let cancelled = false
+    const probe = async () => {
+      try {
+        const results = await probeTopologyServices([{ id: tab.id, host, port }])
+        const measured = results[0]?.latencyMs
+        if (!cancelled && typeof measured === 'number') {
+          setHostLatencyMs(measured)
+        }
+      } catch {
+        // Ignore transient probe errors and retain the previous sample while connected.
+      }
+    }
+    void probe()
+    const timer = window.setInterval(() => {
+      void probe()
+    }, 5000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [active, displaySettings?.host, displaySettings?.port, ready, session.connected, tab.id])
+
+  useEffect(() => {
+    if (!toastMessage) return
+    const timer = window.setTimeout(() => setToastMessage(''), 2800)
+    return () => window.clearTimeout(timer)
+  }, [toastMessage])
+
+  useEffect(() => {
+    if (!isRdp) {
+      setSharedFolders([])
+      return
+    }
+    let cancelled = false
+    void listRdpSharedFolders(tab.profileId)
+      .then((folders) => {
+        if (!cancelled) setSharedFolders(folders)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [isRdp, tab.profileId])
+
+  const { captureFrame } = useDesktopFrameLoop({
     active,
     connected: Boolean(session.connected),
     tabId: tab.id,
@@ -309,65 +403,29 @@ export function RemoteDesktopWorkspace({
     setError
   })
 
-  async function action(run: () => Promise<void>) {
-    if (pending) return
-    setPending(true)
-    setError('')
-    try {
-      await run()
-    } catch (error) {
-      setError(String(error))
-    } finally {
-      setPending(false)
-    }
-  }
+  useDesktopAudio({
+    enabled: isRdp && active,
+    connected: Boolean(session.connected && ready),
+    tabId: tab.id,
+    generation,
+    volume: audioVolume,
+    muted: audioMuted
+  })
 
-  function key(event: KeyboardEvent<HTMLCanvasElement>, down: boolean) {
-    if (readOnly || event.nativeEvent.isComposing || (event.metaKey && ['KeyQ', 'KeyW', 'KeyM'].includes(event.code)))
-      return
-    if (event.code === 'Escape' && event.shiftKey) {
-      if (down) {
-        event.currentTarget.blur()
-        setExpanded(false)
-      }
-      event.preventDefault()
-      return
-    }
-    const value = down ? desktopKey(event.code, event.key, true) : keys.current.get(event.code)
-    if (!value || (isRdp ? !value.code : !value.keysym)) return
-    event.preventDefault()
-    event.stopPropagation()
-    if (down) keys.current.set(event.code, value)
-    else keys.current.delete(event.code)
-    send({ ...value, down }, !down)
-  }
-
-  function coords(element: HTMLCanvasElement, clientX: number, clientY: number) {
-    const rect = element.getBoundingClientRect()
-    return {
-      x: Math.max(0, Math.min(element.width - 1, Math.floor(((clientX - rect.left) * element.width) / rect.width))),
-      y: Math.max(0, Math.min(element.height - 1, Math.floor(((clientY - rect.top) * element.height) / rect.height)))
-    }
-  }
-
-  function mouse(event: PointerEvent<HTMLCanvasElement>) {
-    if (readOnly || !ready) return
-    const { currentTarget: target } = event
-    if (event.type === 'pointerdown') {
-      target.focus()
-      target.setPointerCapture(event.pointerId)
-    }
-    const bits = event.buttons
-    const next = {
-      ...coords(target, event.clientX, event.clientY),
-      buttons: (bits & 1) | ((bits & 2) << 1) | ((bits & 4) >> 1)
-    }
-    const previous = pointer.current
-    const continuous = event.type === 'pointermove' && previous.buttons === next.buttons
-    if (continuous && previous.x === next.x && previous.y === next.y) return
-    pointer.current = next
-    send({ kind: 'pointer', ...next }, event.type === 'pointerup', continuous)
-  }
+  const clipboardControl = useDesktopClipboard({
+    tabId: tab.id,
+    isRdp,
+    active,
+    ready,
+    connected: Boolean(session.connected),
+    readOnly,
+    syncClipboard,
+    generation,
+    canvas,
+    send,
+    action,
+    onToast: setToastMessage
+  })
 
   function submitText() {
     if (!text || textTooLarge || !send({ kind: 'text', text })) return
@@ -382,245 +440,199 @@ export function RemoteDesktopWorkspace({
     textTrigger.current?.focus()
   }
 
-  function ctrlAltDelete() {
-    const combo = [
-      desktopKey('ControlLeft', 'Control', true),
-      desktopKey('AltLeft', 'Alt', true),
-      desktopKey('Delete', 'Delete', true)
-    ]
-    combo.forEach((input) => send(input))
-    combo.reverse().forEach((input) => send({ ...input, down: false }))
-    canvas.current?.focus()
-  }
-
   return (
-    <section ref={section} className={`remote-desktop${expanded ? ' is-expanded' : ''}`} aria-label={tab.title}>
-      <div className="remote-desktop-toolbar">
-        <strong>{tab.sessionType.toUpperCase()}</strong>
-        <DesktopToolbarPopover
-          label={t.desktopControlCenter}
-          icon={<MaterialIcon name="tune" />}
-          open={openPanel === 'controls'}
-          setOpen={(open) =>
-            setOpenPanel((previous) => (open ? 'controls' : previous === 'controls' ? null : previous))
+    <section
+      ref={section}
+      className={`remote-desktop${expanded ? ' is-expanded' : ''}`}
+      data-remote-shortcut-capture={captureShortcuts && active ? 'true' : undefined}
+      aria-label={tab.title}
+    >
+      <RemoteDesktopToolbar
+        tab={tab}
+        session={session}
+        active={active}
+        ready={ready}
+        busyActions={busyActions}
+        readOnly={readOnly}
+        displaySettings={displaySettings}
+        displayMode={displayMode}
+        resolutionMode={resolutionMode}
+        frameRate={frameRate}
+        retinaScale={retinaScale}
+        mapCmdToCtrl={mapCmdToCtrl}
+        monitorLayout={monitorLayout}
+        selectedMonitor={selectedMonitor}
+        resizeWaiting={resizeWaiting}
+        remote={remote}
+        remoteSize={remoteSize}
+        displayScale={displayScale}
+        fullscreenLabel={fullscreenLabel}
+        isFullscreen={expanded || nativeFullscreen}
+        captureShortcuts={captureShortcuts}
+        showShortcutHint={showShortcutHint}
+        hostLatencyMs={hostLatencyMs}
+        audioVolume={audioVolume}
+        audioMuted={audioMuted}
+        syncClipboard={syncClipboard}
+        clipboardState={clipboardControl.clipboardState}
+        sharedFolders={sharedFolders}
+        showTextInput={showTextInput}
+        textFormId={textFormId}
+        textTrigger={textTrigger}
+        counters={counters}
+        openPanel={openPanel}
+        setOpenPanel={setOpenPanel}
+        onToggleShortcutCapture={() => {
+          setCaptureShortcuts((current) => {
+            const next = !current
+            setShowShortcutHint(next)
+            return next
+          })
+          canvas.current?.focus()
+        }}
+        onDismissShortcutHint={() => setShowShortcutHint(false)}
+        onSendCombo={sendCombo}
+        onTypeClipboard={typeClipboard}
+        onSelectDisplayMode={(value) => {
+          void queueAction('display-mode', () => saveDesktopDisplay(tab.profileId, { viewMode: value }))
+        }}
+        onSelectResolution={(value) => {
+          lastAutomaticResize.current = ''
+          void queueAction('display-resolution', () => saveDesktopDisplay(tab.profileId, { resolution: value }))
+        }}
+        onApplyCustomResolution={(width, height) => {
+          const value = `${width}x${height}`
+          lastAutomaticResize.current = ''
+          void queueAction('display-resolution', () => saveDesktopDisplay(tab.profileId, { resolution: value }))
+        }}
+        onToggleRetina={(next) => {
+          lastAutomaticResize.current = ''
+          void queueAction('retina-scale', () => saveDesktopDisplay(tab.profileId, { retinaScale: next }))
+        }}
+        onSelectMonitorLayout={(mode) => {
+          if (mode !== 'dual') setSelectedMonitor('all')
+          void queueAction('monitor-layout', async () => {
+            await saveDesktopDisplay(tab.profileId, { monitorLayout: mode })
+            if (!isRdp || !session.connected || !ready) return
+            const baseMonitorWidth = monitorLayout === 'dual' ? Math.floor(remote.width / 2) : remote.width
+            const targetW = baseMonitorWidth || 1920
+            const targetH = remote.height || 1080
+            await applyRdpMonitorLayout(tab.id, generation.current, mode, targetW, targetH)
+          })
+        }}
+        onSelectMonitorView={setSelectedMonitor}
+        onSelectRdpScale={(scale) => {
+          void queueAction('rdp-scale', async () => {
+            const sessionGeneration = generation.current
+            setScaleSavedForReconnect(false)
+            await saveDesktopDisplay(tab.profileId, { rdpScale: scale })
+            if (!session.connected || generation.current !== sessionGeneration) return
+            const applied = await applyRdpScale(tab.id, sessionGeneration, scale).catch(() => false)
+            if (generation.current === sessionGeneration) setScaleSavedForReconnect(!applied)
+          })
+        }}
+        onSelectFrameRate={(rate) => {
+          void queueAction('frame-rate', () => saveDesktopDisplay(tab.profileId, { frameRate: rate }))
+        }}
+        onChangeAudioVolume={(value) => {
+          setAudioVolume(value)
+          if (value > 0 && audioMuted) setAudioMuted(false)
+        }}
+        onToggleAudioMute={() => setAudioMuted((current) => !current)}
+        onToggleSyncClipboard={(next) => setSyncClipboard(next)}
+        onSendClipboard={clipboardControl.pushClipboard}
+        onReceiveClipboard={clipboardControl.receiveClipboard}
+        onPickClipboardFiles={clipboardControl.pickAndSendFiles}
+        onDownloadClipboardFile={clipboardControl.downloadFile}
+        onAddSharedFolder={() =>
+          void queueAction('shared-folders', async () => {
+            const updated = await addRdpSharedFolder(tab.profileId, tab.id, generation.current || undefined)
+            setSharedFolders(updated)
+          })
+        }
+        onRemoveSharedFolder={(folderId) =>
+          void queueAction('shared-folders', async () => {
+            const updated = await removeRdpSharedFolder(
+              tab.profileId,
+              folderId,
+              tab.id,
+              generation.current || undefined
+            )
+            setSharedFolders(updated)
+          })
+        }
+        onCopyScreenshot={() =>
+          void queueAction('screenshot', async () => {
+            const frame = await captureFrame()
+            if (!frame) return
+            await copyDesktopScreenshot(frame.width, frame.height, frame.rgba)
+            setToastMessage(t.desktopScreenshotCopied)
+          })
+        }
+        onSaveScreenshot={() =>
+          void queueAction('screenshot', async () => {
+            const frame = await captureFrame()
+            if (!frame) return
+            const base = tab.title.replace(/[^a-zA-Z0-9_-]/g, '_') || 'remote-desktop'
+            const saved = await saveDesktopScreenshot(`${base}.png`, frame.png)
+            if (saved) setToastMessage(t.desktopScreenshotSaved)
+          })
+        }
+        onToggleFullscreen={() =>
+          void queueAction('fullscreen', async () => {
+            if (document.fullscreenElement) await document.exitFullscreen()
+            else if (expanded) setExpanded(false)
+            else {
+              try {
+                if (!section.current?.requestFullscreen) throw new Error()
+                await section.current.requestFullscreen()
+              } catch {
+                setExpanded(true)
+              }
+            }
+          })
+        }
+        onToggleReadOnly={(next) => {
+          releaseInput()
+          if (next) {
+            setShowTextInput(false)
+            setCaptureShortcuts(false)
           }
-        >
-          {(portalContainer) => (
-            <div className="remote-desktop-display-controls">
-              <span>{t.desktopDisplayMode}</span>
-              <DropdownSelect
-                ariaLabel={t.desktopDisplayMode}
-                portalContainer={portalContainer}
-                menuWidth="auto"
-                value={displayMode}
-                disabled={!displaySettings || pending}
-                options={[
-                  { value: 'fit', label: t.desktopFit },
-                  { value: 'actual', label: t.desktopActual },
-                  { value: 'stretch', label: t.desktopStretch }
-                ]}
-                onChange={(value) => {
-                  if (value === 'fit' || value === 'actual' || value === 'stretch') {
-                    void action(() => saveDesktopDisplay(tab.profileId, { viewMode: value }))
-                  }
-                }}
-              />
-              <span>{t.desktopRemoteResolution}</span>
-              <DropdownSelect
-                ariaLabel={t.desktopRemoteResolution}
-                portalContainer={portalContainer}
-                menuWidth="auto"
-                disabled={!displaySettings || pending || readOnly || resizeWaiting}
-                value={resolutionMode}
-                options={[
-                  { value: 'keep', label: t.desktopKeepResolution },
-                  { value: 'follow', label: t.desktopFollowWindow },
-                  ...RESOLUTION_PRESETS.map(([width, height]) => ({
-                    value: `${width}x${height}`,
-                    label: `${width} × ${height}`
-                  }))
-                ]}
-                onChange={(value) => {
-                  lastAutomaticResize.current = ''
-                  void action(() => saveDesktopDisplay(tab.profileId, { resolution: value }))
-                }}
-              />
-              {isRdp && (
-                <>
-                  <span>{t.desktopWindowsScale}</span>
-                  <DropdownSelect
-                    ariaLabel={t.desktopWindowsScale}
-                    portalContainer={portalContainer}
-                    menuWidth="auto"
-                    disabled={!displaySettings || pending || readOnly || resizeWaiting || (session.connected && !ready)}
-                    value={String(displaySettings?.rdpDesktopScale ?? 0)}
-                    options={[
-                      { value: '0', label: t.desktopWindowsScaleDefault },
-                      ...RDP_DESKTOP_SCALES.map((scale) => ({
-                        value: String(scale),
-                        label: formatMessage(t.desktopWindowsScalePercent, { scale: String(scale) })
-                      }))
-                    ]}
-                    onChange={(value) => {
-                      void action(async () => {
-                        const scale = Number(value)
-                        const sessionGeneration = generation.current
-                        setScaleSavedForReconnect(false)
-                        await saveDesktopDisplay(tab.profileId, { rdpScale: scale })
-                        if (!session.connected || generation.current !== sessionGeneration) return
-                        const applied = await applyRdpScale(tab.id, sessionGeneration, scale).catch(() => false)
-                        if (generation.current === sessionGeneration) setScaleSavedForReconnect(!applied)
-                      })
-                    }}
-                  />
-                </>
-              )}
-              <span>{t.desktopFrameRate}</span>
-              <DropdownSelect
-                ariaLabel={t.desktopFrameRate}
-                portalContainer={portalContainer}
-                menuWidth="auto"
-                disabled={!displaySettings || pending}
-                value={String(frameRate)}
-                options={DESKTOP_FRAME_RATES.map((rate) => ({
-                  value: String(rate),
-                  label: formatMessage(t.desktopFrameRateLimit, { rate: String(rate) })
-                }))}
-                onChange={(value) => {
-                  const rate = DESKTOP_FRAME_RATES.find((option) => String(option) === value)
-                  if (rate) void action(() => saveDesktopDisplay(tab.profileId, { frameRate: rate }))
-                }}
-              />
-            </div>
-          )}
-        </DesktopToolbarPopover>
-        <DesktopToolbarPopover
-          label={t.desktopSessionStats}
-          icon={<MaterialIcon name="dashboard" />}
-          open={openPanel === 'stats'}
-          setOpen={(open) => setOpenPanel((previous) => (open ? 'stats' : previous === 'stats' ? null : previous))}
-        >
-          {() => (
-            <DesktopSessionStats
-              counters={counters}
-              connected={Boolean(session.connected && ready)}
-              resolution={remoteSize}
-              scale={displayScale}
-              limit={frameRate}
-            />
-          )}
-        </DesktopToolbarPopover>
-        {ready && (
-          <span className="remote-desktop-display-status">
-            {formatMessage(t.desktopDisplayStatus, { size: remoteSize, scale: displayScale })}
-          </span>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          className="remote-desktop-tool"
-          aria-label={fullscreenLabel}
-          title={fullscreenLabel}
-          icon={<MaterialIcon name={expanded || nativeFullscreen ? 'close_fullscreen' : 'open_in_full'} />}
-          disabled={!ready}
-          onClick={() =>
-            void action(async () => {
-              if (document.fullscreenElement) await document.exitFullscreen()
-              else if (expanded) setExpanded(false)
-              else {
-                try {
-                  if (!section.current?.requestFullscreen) throw new Error()
-                  await section.current.requestFullscreen()
-                } catch {
-                  setExpanded(true)
-                }
-              }
-            })
-          }
-        />
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-pressed={readOnly}
-          icon={<AppIcon name="eye" />}
-          onClick={() => {
-            releaseInput()
-            if (!readOnly) setShowTextInput(false)
-            setReadOnly((value) => !value)
-          }}
-        >
-          {t.desktopViewOnly}
-        </Button>
-        <Button size="sm" type="button" disabled={!ready || !session.connected || readOnly} onClick={ctrlAltDelete}>
-          Ctrl+Alt+Del
-        </Button>
-        <Button
-          ref={textTrigger}
-          size="sm"
-          variant="ghost"
-          disabled={!ready || !session.connected || readOnly}
-          aria-expanded={showTextInput}
-          aria-controls={showTextInput ? textFormId : undefined}
-          onClick={() => setShowTextInput((value) => !value)}
-        >
-          {t.desktopTypeText}
-        </Button>
-        {clipboardEnabled && (
-          <>
-            <Button
-              size="sm"
-              type="button"
-              disabled={!ready || !session.connected || readOnly}
-              onClick={() =>
-                void action(async () => {
-                  const clipboard = await window.fileterm?.readClipboardText()
-                  if (!clipboard) return
-                  if (new TextEncoder().encode(clipboard).length > 16 * 1024)
-                    throw new Error(t.desktopClipboardTooLarge)
-                  send({ kind: 'clipboard', text: clipboard })
-                })
-              }
-            >
-              {t.desktopSendText}
-            </Button>
-            <Button
-              size="sm"
-              type="button"
-              disabled={!ready || !session.connected}
-              onClick={() =>
-                void action(async () => {
-                  const text = await readDesktopClipboard(tab.id, generation.current)
-                  if (text === null) throw new Error(t.desktopClipboardUnavailable)
-                  await window.fileterm?.writeClipboardText(text)
-                })
-              }
-            >
-              {t.desktopReceiveText}
-            </Button>
-          </>
-        )}
-        <span className="remote-desktop-toolbar-spacer" />
-        <Button
-          size="sm"
-          type="button"
-          disabled={pending || tab.status === 'connecting'}
-          onClick={() => {
-            releaseInput()
-            void action(async () => {
-              setReady(false)
-              await (session.connected ? disconnect() : reconnect())
-            })
-          }}
-        >
-          {session.connected ? t.desktopDisconnect : t.desktopReconnect}
-        </Button>
-      </div>
+          setReadOnly(next)
+        }}
+        onToggleMapCmdToCtrl={(next) => {
+          void queueAction('map-cmd-to-ctrl', () => saveDesktopDisplay(tab.profileId, { mapCmdToCtrl: next }))
+        }}
+        onToggleTextInput={() => setShowTextInput((value) => !value)}
+        onReconnect={() => {
+          releaseInput()
+          void queueAction('connection', async () => {
+            setReady(false)
+            await reconnect()
+          })
+        }}
+        onDisconnect={() => {
+          releaseInput()
+          void queueAction('connection', async () => {
+            setReady(false)
+            await disconnect()
+          })
+        }}
+      />
       {error && (
         <div className="remote-desktop-notice" role="alert">
           {error}
         </div>
       )}
-      <div ref={viewport} className={`remote-desktop-viewport ${actual ? 'is-actual' : ''}`}>
+      <div
+        ref={viewport}
+        className={`remote-desktop-viewport${actual ? ' is-actual' : ''}${activeMonitor !== 'all' ? ' has-monitor-view' : ''}`}
+      >
+        {toastMessage && (
+          <span className="remote-desktop-resize-feedback remote-desktop-scale-feedback" role="status">
+            {toastMessage}
+          </span>
+        )}
         {scaleSavedForReconnect && session.connected && (
           <span className="remote-desktop-resize-feedback remote-desktop-scale-feedback" role="status">
             {t.desktopWindowsScaleReconnect}
@@ -651,46 +663,55 @@ export function RemoteDesktopWorkspace({
             )}
           </div>
         )}
-        <canvas
-          ref={canvas}
-          style={{
-            width: stretch ? view.width : Math.floor(remote.width * scale),
-            height: stretch ? view.height : Math.floor(remote.height * scale)
-          }}
+        <div
+          className="remote-desktop-canvas-window"
           hidden={!ready || !session.connected}
-          tabIndex={readOnly ? -1 : 0}
-          aria-label={t.desktopCanvasLabel}
-          onKeyDown={(event) => key(event, true)}
-          onKeyUp={(event) => key(event, false)}
-          onBlur={releaseInput}
-          onLostPointerCapture={() => {
-            if (pointer.current.buttons) releaseInput()
+          style={{
+            width: activeMonitor === 'all' ? renderedCanvasWidth : renderedMonitorWidth,
+            height: renderedCanvasHeight
           }}
-          onPointerDown={mouse}
-          onPointerUp={mouse}
-          onPointerMove={mouse}
-          onPointerCancel={releaseInput}
-          onPaste={(event) => {
-            if (!clipboardEnabled || readOnly) return
-            const text = event.clipboardData.getData('text/plain')
-            if (new TextEncoder().encode(text).length <= 16 * 1024) send({ kind: 'clipboard', text })
-            else setError(t.desktopClipboardTooLarge)
-            event.preventDefault()
-          }}
-          onContextMenu={(event) => event.preventDefault()}
-          onWheel={(event) => {
-            if (readOnly || !ready || actual) return
-            const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-            const rawDelta = -(horizontal ? event.deltaX : event.deltaY)
-            const delta = desktopWheelDelta(rawDelta, event.deltaMode, isRdp)
-            if (delta)
-              send(
-                { kind: 'scroll', ...coords(event.currentTarget, event.clientX, event.clientY), delta, horizontal },
-                false,
-                isRdp
-              )
-          }}
-        />
+        >
+          <canvas
+            ref={canvas}
+            style={{
+              width: renderedCanvasWidth,
+              height: renderedCanvasHeight,
+              transform: activeMonitor === '2' ? `translateX(-${renderedMonitorWidth}px)` : undefined
+            }}
+            tabIndex={readOnly ? -1 : 0}
+            aria-label={t.desktopCanvasLabel}
+            onKeyDown={(event) => key(event, true)}
+            onKeyUp={(event) => key(event, false)}
+            onBlur={releaseInput}
+            onLostPointerCapture={() => {
+              if (pointer.current.buttons) releaseInput()
+            }}
+            onPointerDown={mouse}
+            onPointerUp={mouse}
+            onPointerMove={mouse}
+            onPointerCancel={releaseInput}
+            onPaste={(event) => {
+              if (!clipboardEnabled || readOnly) return
+              const text = event.clipboardData.getData('text/plain')
+              if (new TextEncoder().encode(text).length <= 16 * 1024) send({ kind: 'clipboard', text })
+              else setError(t.desktopClipboardTooLarge)
+              event.preventDefault()
+            }}
+            onContextMenu={(event) => event.preventDefault()}
+            onWheel={(event) => {
+              if (readOnly || !ready || actual) return
+              const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+              const rawDelta = -(horizontal ? event.deltaX : event.deltaY)
+              const delta = desktopWheelDelta(rawDelta, event.deltaMode, isRdp)
+              if (delta)
+                send(
+                  { kind: 'scroll', ...coords(event.currentTarget, event.clientX, event.clientY), delta, horizontal },
+                  false,
+                  isRdp
+                )
+            }}
+          />
+        </div>
       </div>
       {showTextInput && ready && session.connected && !readOnly && (
         <form
@@ -723,9 +744,16 @@ export function RemoteDesktopWorkspace({
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
-            <Button size="sm" type="submit" variant="primary" disabled={!text || textTooLarge}>
-              {t.desktopTypeSend}
-            </Button>
+            <Button
+              size="sm"
+              type="submit"
+              variant="primary"
+              className="remote-desktop-text-send"
+              aria-label={t.desktopTypeSend}
+              title={t.desktopTypeSend}
+              disabled={!text || textTooLarge}
+              icon={<AppIcon name="arrow-up" size={16} />}
+            />
             <CloseButton size="compact" onClick={closeTextInput} />
           </div>
           {textTooLarge && (

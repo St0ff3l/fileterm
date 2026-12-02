@@ -13,18 +13,23 @@ use tokio::{
 
 use super::{field, lock_frame, lock_gpu_queue, DesktopInput, Session};
 
+pub(super) mod audio;
 mod egfx_passthrough;
 mod egfx_wire;
 mod frame_updates;
 mod h264;
 mod handshake;
 mod input;
+pub(super) mod monitors;
+mod rdpdr;
 
+pub(crate) use audio::{lock_audio_queue, SharedAudioQueue};
 use egfx_passthrough::EgfxPassthroughClient;
 use frame_updates::FrameUpdates;
 use h264::{HW_ACCELERATED, HW_UNKNOWN};
 use handshake::{codec_label, connection_failure, desktop_scale, negotiate, NegotiatedRdp, Wire};
 use input::{batch_input, InputPath};
+pub use monitors::LocalMonitorSpec;
 
 pub(super) use handshake::probe;
 
@@ -37,6 +42,13 @@ pub(super) async fn run(
         .clipboard
         .cloned()
         .map(super::clipboard::Clipboard::new);
+    let profile_id = field(session.profile, "id");
+    let initial_folders = if profile_id.is_empty() {
+        Vec::new()
+    } else {
+        crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id)
+            .unwrap_or_default()
+    };
     let NegotiatedRdp {
         mut framed,
         connector,
@@ -44,6 +56,7 @@ pub(super) async fn run(
         key,
         seen_codecs,
         hw_accelerated,
+        rdpdr,
     } = negotiate(
         session.app,
         session.profile,
@@ -52,6 +65,8 @@ pub(super) async fn run(
         false,
         clipboard.clone(),
         webcodecs_h264.then(|| (session.gpu_queue.clone(), session.frame_ready.clone())),
+        Some((session.audio.clone(), session.audio_ready.clone())),
+        initial_folders,
     )
     .await?;
     let result = timeout(Duration::from_secs(30), async {
@@ -228,6 +243,38 @@ pub(super) async fn run(
                         }
                         continue;
                     }
+                    Some(DesktopInput::SetMonitorLayout {
+                        mode,
+                        monitors,
+                        width,
+                        height,
+                        completion,
+                    }) => {
+                        let applied = match monitors::build_monitor_layout(
+                            &mode,
+                            u32::from(width),
+                            u32::from(height),
+                            scale,
+                            &monitors,
+                        ) {
+                            Ok(layout) => {
+                                let fitted = match stage.display_control_capabilities() {
+                                    Some(caps) => layout.fit_to_capabilities(&caps).ok(),
+                                    None => Some(layout),
+                                };
+                                match fitted.and_then(|item| stage.encode_monitor_layout(&item)) {
+                                    Some(Ok(frame)) => {
+                                        write(&mut framed, &frame).await?;
+                                        true
+                                    }
+                                    _ => false,
+                                }
+                            }
+                            Err(_) => false,
+                        };
+                        let _ = completion.send(applied);
+                        continue;
+                    }
                     Some(DesktopInput::Resize { width, height }) => {
                         let (width, height) = MonitorLayoutEntry::adjust_display_size(u32::from(width), u32::from(height));
                         if let Some(frame) = stage.encode_resize(width, height, scale, None) {
@@ -251,6 +298,31 @@ pub(super) async fn run(
                     }
                     Some(DesktopInput::Clipboard { text }) => {
                         if let Some(clipboard) = &clipboard { clipboard.send_text(text); }
+                        Vec::new()
+                    }
+                    Some(DesktopInput::OfferClipboardFiles { paths, completion }) => {
+                        let result = match &clipboard {
+                            Some(clipboard) => clipboard.send_files(paths),
+                            None => Err("Remote clipboard is unavailable".into()),
+                        };
+                        let _ = completion.send(result);
+                        Vec::new()
+                    }
+                    Some(DesktopInput::DownloadClipboardFile {
+                        index,
+                        target_path,
+                        completion,
+                    }) => {
+                        match &clipboard {
+                            Some(clipboard) => clipboard.start_download(index, target_path, completion),
+                            None => {
+                                let _ = completion.send(Err("Remote clipboard is unavailable".into()));
+                            }
+                        }
+                        Vec::new()
+                    }
+                    Some(DesktopInput::UpdateSharedFolders { folders }) => {
+                        rdpdr.update_folders(folders);
                         Vec::new()
                     }
                     Some(input) => {
@@ -552,6 +624,9 @@ pub(super) async fn run(
             for frame in clipboard.take_messages(&mut stage)? {
                 write(&mut framed, &frame).await?;
             }
+        }
+        for frame in rdpdr.take_messages(&mut stage)? {
+            write(&mut framed, &frame).await?;
         }
     }
 }

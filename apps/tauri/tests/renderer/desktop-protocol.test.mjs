@@ -445,3 +445,23 @@ test('WebCodecsH264Decoder pipelines FIFO frames and discards non-blocking aux f
   assert.equal(closedCount, 2)
   decoder.dispose()
 })
+
+test('PrintScreen mapping, Cmd-to-Ctrl remapping, and UTF-8 clipboard chunking work safely', () => {
+  const { desktopKey, mapRemoteKeyboardEvent, chunkDesktopText } = load('workspace/desktop-input.ts', { TextEncoder })
+  const prt = desktopKey('PrintScreen', 'PrintScreen', true)
+  assert.equal(prt.code, 55)
+  assert.equal(prt.extended, true)
+  assert.equal(prt.keysym, 0xff61)
+
+  assert.deepEqual({ ...mapRemoteKeyboardEvent('MetaLeft', 'Meta', true) }, { code: 'ControlLeft', key: 'Control' })
+  assert.deepEqual({ ...mapRemoteKeyboardEvent('MetaRight', 'Meta', true) }, { code: 'ControlRight', key: 'Control' })
+  assert.deepEqual({ ...mapRemoteKeyboardEvent('MetaLeft', 'Meta', false) }, { code: 'MetaLeft', key: 'Meta' })
+
+  const repeated = '中文'.repeat(60) // 360 UTF-8 bytes (> 256)
+  const chunks = chunkDesktopText(repeated, 256)
+  assert.ok(chunks.length >= 2)
+  assert.equal(chunks.join(''), repeated)
+  for (const chunk of chunks) {
+    assert.ok(new TextEncoder().encode(chunk).length <= 256)
+  }
+})

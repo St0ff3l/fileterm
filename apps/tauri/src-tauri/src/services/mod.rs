@@ -11,6 +11,7 @@ pub mod logging;
 pub mod mcp;
 pub mod profile_ops;
 pub mod proxies;
+pub mod rdp_shared_folders;
 pub mod s3_backup;
 pub mod secret_crypto;
 pub mod security;

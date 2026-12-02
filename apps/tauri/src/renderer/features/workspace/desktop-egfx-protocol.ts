@@ -73,7 +73,7 @@ export function parseGpuCommandPacket(bytes: ArrayBuffer): ParsedGpuCommandPacke
   const width = view.getUint16(4, true)
   const height = view.getUint16(6, true)
   const rawCount = view.getUint32(8, true)
-  if ((rawCount & GPU_PACKET_FLAG) === 0 || !width || !height || width * height > 3840 * 2160) {
+  if ((rawCount & GPU_PACKET_FLAG) === 0 || !width || !height || width * height > 8192 * 4320) {
     throw new Error('Invalid GPU desktop frame bounds')
   }
   const hasMore = (rawCount & GPU_MORE_PENDING_FLAG) !== 0
