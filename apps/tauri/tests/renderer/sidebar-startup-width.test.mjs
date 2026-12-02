@@ -261,6 +261,108 @@ test('the workspace close shortcut dismisses host tools before closing a tab', (
   assert.deepEqual(actions, ['host tools', 'tab'])
 })
 
+test('dragging host tools keeps the workspace width and grows the window instead', async () => {
+  const nativeWidths = []
+  const listeners = new Map()
+  const hooks = []
+  let hookIndex = 0
+  let frame
+  let viewportWidth = 1224
+  let reservedWidth = 0
+  let reservationLimit = Number.POSITIVE_INFINITY
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  const runFrame = () => {
+    const callback = frame
+    frame = undefined
+    callback?.()
+  }
+  const fakeWindow = {
+    devicePixelRatio: 2,
+    get innerWidth() {
+      return viewportWidth
+    },
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    removeEventListener: (type) => listeners.delete(type)
+  }
+  const { useHostToolsWing } = load('../../src/renderer/features/layout/host-tools-wing.tsx', {
+    window: fakeWindow,
+    document: { body: { classList: { add() {}, remove() {} } } },
+    requestAnimationFrame(callback) {
+      frame = callback
+      return 1
+    },
+    cancelAnimationFrame() {
+      frame = undefined
+    },
+    require(name) {
+      if (name.endsWith('/tauri-api')) {
+        return {
+          resizeHostTools: async (width) => {
+            const applied = Math.min(width, reservationLimit)
+            nativeWidths.push(applied)
+            viewportWidth += (applied - reservedWidth) / fakeWindow.devicePixelRatio
+            reservedWidth = applied
+            return applied
+          }
+        }
+      }
+      if (name !== 'react') return {}
+      return {
+        useEffect() {},
+        useEffectEvent: (callback) => callback,
+        useRef: (current) => (hooks[hookIndex++] ??= { current }),
+        useState(initial) {
+          const slot = hookIndex++
+          hooks[slot] ??= typeof initial === 'function' ? initial() : initial
+          return [hooks[slot], (value) => (hooks[slot] = value)]
+        }
+      }
+    }
+  })
+  const render = () => {
+    hookIndex = 0
+    return useHostToolsWing(false, assert.fail)
+  }
+
+  await render().toggle()
+  assert.equal(render().expanded, true)
+  assert.equal(viewportWidth, 1552)
+  assert.equal(render().pinnedWorkspaceWidth, null)
+  render().startResize({ button: 0, screenX: 800, preventDefault() {} })
+  assert.equal(render().pinnedWorkspaceWidth, 1224)
+  listeners.get('mousemove')({ screenX: 690 })
+  runFrame()
+  await flush()
+  assert.equal(render().width, 430)
+  assert.equal(render().pinnedWorkspaceWidth, 1224, 'dragging the divider must not squeeze the workspace')
+  assert.equal(viewportWidth, 1662)
+  listeners.get('mousemove')({ screenX: 760 })
+  listeners.get('mouseup')()
+  await flush()
+  runFrame()
+  assert.equal(render().width, 360)
+  assert.equal(render().isResizing, false)
+  assert.equal(render().pinnedWorkspaceWidth, null)
+  assert.deepEqual(nativeWidths, [656, 876, 736])
+
+  // 屏幕左边界挡住窗口后，多出来的宽度改由主区让出，分隔线仍跟手
+  reservationLimit = 700
+  render().startResize({ button: 0, screenX: 800, preventDefault() {} })
+  assert.equal(render().pinnedWorkspaceWidth, 1224)
+  listeners.get('mousemove')({ screenX: 690 })
+  runFrame()
+  await flush()
+  assert.equal(render().width, 470)
+  assert.equal(render().pinnedWorkspaceWidth, null, 'window stopped at the screen edge so the workspace yields')
+  listeners.get('mouseup')()
+  await flush()
+  runFrame()
+  assert.equal(render().width, 470)
+  assert.deepEqual(nativeWidths, [656, 876, 736, 700])
+  await render().toggle()
+  assert.deepEqual(nativeWidths, [656, 876, 736, 700, 0])
+})
+
 test('home and session titlebars and sidebars start at the same default width', () => {
   for (const home of [false, true]) {
     const shell = renderWorkspace({ home })

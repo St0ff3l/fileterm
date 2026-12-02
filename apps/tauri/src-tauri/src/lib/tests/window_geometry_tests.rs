@@ -287,6 +287,16 @@ fn host_tools_expand_clamps_to_work_area_when_screen_is_narrower_than_full_expan
 }
 
 #[test]
+fn host_tools_drag_growth_stops_at_the_work_area_edge() {
+    // The third argument is the room left of the window, so growth keeps the
+    // right edge in place and moves the left edge outwards.
+    assert_eq!(host_tools_drag_reservation(488, 328, 160), 488);
+    assert_eq!(host_tools_drag_reservation(488, 328, 60), 388);
+    assert_eq!(host_tools_drag_reservation(488, 328, -40), 328);
+    assert_eq!(host_tools_drag_reservation(200, 328, 0), 200);
+}
+
+#[test]
 fn host_tools_restore_skips_if_user_moved_window() {
     let restored = compute_host_tools_restore_x(
         180,
@@ -298,18 +308,4 @@ fn host_tools_restore_skips_if_user_moved_window() {
         272,
     );
     assert_eq!(restored, None);
-}
-
-#[test]
-fn host_tools_drag_grows_only_into_space_on_the_right() {
-    assert_eq!(host_tools_drag_reservation(440, 368, 100), 440);
-    assert_eq!(host_tools_drag_reservation(440, 368, 30), 398);
-    assert_eq!(host_tools_drag_reservation(440, 368, 0), 368);
-    assert_eq!(host_tools_drag_reservation(440, 368, -10), 368);
-}
-
-#[test]
-fn host_tools_drag_releases_workspace_compression_before_shrinking_window() {
-    assert_eq!(host_tools_drag_reservation(420, 398, 0), 398);
-    assert_eq!(host_tools_drag_reservation(380, 398, 0), 380);
 }

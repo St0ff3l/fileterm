@@ -466,14 +466,14 @@ pub async fn app_resize_host_tools(
     app: AppHandle,
     window: WebviewWindow,
     width: u32,
-    dragging: Option<bool>,
-) -> Result<bool, AppError> {
+    sync: Option<bool>,
+) -> Result<u32, AppError> {
     if window.label() != "main" || width > 4096 {
         return Err(AppError::Window(
             "Invalid host tools window or width".into(),
         ));
     }
-    crate::resize_host_tools(&app, &window, width, dragging.unwrap_or(false))
+    crate::resize_host_tools(&app, &window, width, sync.unwrap_or(false))
         .map_err(|error| AppError::Window(error.to_string()))
 }
 

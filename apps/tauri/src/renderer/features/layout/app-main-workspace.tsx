@@ -420,8 +420,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
             '--host-rail-width': `${isHostRailCollapsed ? 44 : sidebarWidth}px`,
             '--ai-copilot-panel-width': `${aiCopilotWidth}px`,
             '--host-tools-wing-width': `${hostTools.width}px`,
-            '--host-tools-workspace-limit':
-              hostTools.workspaceWidthLimit === undefined ? undefined : `${hostTools.workspaceWidthLimit}px`
+            '--host-tools-workspace-width':
+              hostTools.pinnedWorkspaceWidth === null ? undefined : `${hostTools.pinnedWorkspaceWidth}px`
           } as CSSProperties
         }
       >

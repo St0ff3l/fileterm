@@ -100,11 +100,17 @@ pub(crate) fn resize_host_tools(
     app: &AppHandle<Wry>,
     window: &WebviewWindow<Wry>,
     width: u32,
-    dragging: bool,
-) -> tauri::Result<bool> {
+    sync: bool,
+) -> tauri::Result<u32> {
     use std::sync::atomic::Ordering::Relaxed;
 
     let state = app.state::<MainWindowGeometryPersistence>();
+    if sync {
+        // The renderer already absorbed the new width, only the reservation
+        // has to follow so closing restores the right workspace width.
+        state.tools_width.store(width, Relaxed);
+        return Ok(width);
+    }
     let reserved = state.tools_width.load(Relaxed);
     let fixed = window.is_maximized()? || window.is_fullscreen()?;
     if width == 0 {
@@ -141,38 +147,47 @@ pub(crate) fn resize_host_tools(
                 }
             }
         }
-        return Ok(false);
+        return Ok(0);
     }
 
     if fixed || cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        return Ok(false);
+        return Ok(0);
     }
-    if reserved != 0 || dragging {
+    if reserved != 0 {
+        // Dragging the wing divider re-allocates window width between the
+        // workspace and the tool sidebar: the divider follows the pointer, the
+        // window right edge stays and the left edge moves.
         state.tools_close_pending.store(false, Relaxed);
         let next_reserved = if width <= reserved {
             width
         } else if let Some(monitor) = window.current_monitor()? {
-            let (area_pos, area_size) = monitor_work_area(&monitor);
-            let right =
-                i64::from(window.outer_position()?.x) + i64::from(window.outer_size()?.width);
-            let area_right = i64::from(area_pos.x) + i64::from(area_size.width);
-            host_tools_drag_reservation(width, reserved, area_right - right)
+            let (area_position, _) = monitor_work_area(&monitor);
+            let left_room =
+                i64::from(window.outer_position()?.x) - i64::from(area_position.x);
+            host_tools_drag_reservation(width, reserved, left_room)
         } else {
             reserved
         };
         if next_reserved != reserved {
             let size = window.inner_size()?;
-            let new_width = size
-                .width
-                .saturating_sub(reserved)
-                .saturating_add(next_reserved);
-            window.set_size(PhysicalSize::new(new_width.max(1), size.height))?;
+            let outer_pos = window.outer_position()?;
+            let outer_size = window.outer_size()?;
+            let delta = i64::from(next_reserved) - i64::from(reserved);
+            let next_inner_width = (i64::from(size.width) + delta).max(1);
+            let right = i64::from(outer_pos.x) + i64::from(outer_size.width);
+            window.set_size(PhysicalSize::new(
+                u32::try_from(next_inner_width).unwrap_or(u32::MAX),
+                size.height,
+            ))?;
+            if let Ok(next_x) = i32::try_from(right - (i64::from(outer_size.width) + delta)) {
+                window.set_position(PhysicalPosition::new(next_x, outer_pos.y))?;
+            }
             state.tools_width.store(next_reserved, Relaxed);
         }
-        return Ok(true);
+        return Ok(next_reserved);
     }
     let Some(monitor) = window.current_monitor()? else {
-        return Ok(false);
+        return Ok(0);
     };
     let (area_position, area_size) = monitor_work_area(&monitor);
     let outer_pos = window.outer_position()?;
@@ -180,8 +195,11 @@ pub(crate) fn resize_host_tools(
     let Some(plan) =
         compute_host_tools_expand_plan(outer_pos, outer_size, area_position, area_size, width)
     else {
-        return Ok(false);
+        return Ok(0);
     };
+    if plan.grow_width == 0 {
+        return Ok(0);
+    }
     if plan.shift_x > 0 {
         let shifted_x = outer_pos.x - plan.shift_x;
         window.set_position(PhysicalPosition::new(shifted_x, outer_pos.y))?;
@@ -195,8 +213,10 @@ pub(crate) fn resize_host_tools(
         let size = window.inner_size()?;
         window.set_size(PhysicalSize::new(size.width + plan.grow_width, size.height))?;
     }
-    state.tools_width.store(plan.grow_width, Relaxed);
-    Ok(true)
+    // The renderer always lays the wing out at the requested width, so the
+    // reservation has to match the request even when the window grew less.
+    state.tools_width.store(width, Relaxed);
+    Ok(plan.grow_width)
 }
 
 fn read_main_window_geometry(

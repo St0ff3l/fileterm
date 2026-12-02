@@ -1,7 +1,7 @@
 .fs-shell[data-host-tools-expanded] {
   position: relative;
-  width: calc(100vw - var(--host-tools-wing-width, 320px) - 8px);
-  max-width: var(--host-tools-workspace-limit, none);
+  /* Dragging the divider pins the workspace width so only the wing grows. */
+  width: var(--host-tools-workspace-width, calc(100vw - var(--host-tools-wing-width, 320px) - 8px));
   border-radius: var(--window-corner-radius, 10px);
 }
 

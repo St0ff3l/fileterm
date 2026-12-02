@@ -39,8 +39,8 @@ let dragDropRegistered = false
 export const showCurrentWindow = () =>
   isTauri() ? invoke<void>('app_window_action', { action: 'show' }) : Promise.resolve()
 
-export const resizeHostTools = (width: number, dragging = false) =>
-  isTauri() ? invoke<boolean>('app_resize_host_tools', { width, dragging }) : Promise.resolve(false)
+export const resizeHostTools = (width: number, sync = false) =>
+  isTauri() ? invoke<number>('app_resize_host_tools', { width, sync }) : Promise.resolve(0)
 
 export const readDesktopFrame = (tabId: string, generation: number, full: boolean) =>
   invoke<ArrayBuffer>('app_read_desktop_frame', { tabId, generation, full })
