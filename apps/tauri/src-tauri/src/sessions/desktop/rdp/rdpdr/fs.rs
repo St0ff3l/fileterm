@@ -16,6 +16,7 @@ pub(super) const STATUS_END_OF_FILE: u32 = 0xC000_0011;
 pub(super) const STATUS_ACCESS_DENIED: u32 = 0xC000_0022;
 pub(super) const STATUS_OBJECT_NAME_COLLISION: u32 = 0xC000_0035;
 pub(super) const STATUS_NOT_A_DIRECTORY: u32 = 0xC000_0103;
+const STATUS_MEDIA_WRITE_PROTECTED: u32 = 0xC000_00A2;
 pub(super) const STATUS_NOT_SUPPORTED: u32 = 0xC000_00BB;
 
 const IRP_MJ_CREATE: u32 = 0x0000_0000;
@@ -25,6 +26,9 @@ const IRP_MJ_WRITE: u32 = 0x0000_0004;
 const IRP_MJ_QUERY_INFORMATION: u32 = 0x0000_0005;
 const IRP_MJ_SET_INFORMATION: u32 = 0x0000_0006;
 const IRP_MJ_QUERY_VOLUME_INFORMATION: u32 = 0x0000_000A;
+const IRP_MJ_DEVICE_CONTROL: u32 = 0x0000_000E;
+const IRP_MJ_QUERY_SECURITY: u32 = 0x0000_0014;
+const IRP_MJ_SET_SECURITY: u32 = 0x0000_0015;
 const IRP_MJ_DIRECTORY_CONTROL: u32 = 0x0000_000C;
 const IRP_MJ_LOCK_CONTROL: u32 = 0x0000_0011;
 
@@ -36,6 +40,7 @@ const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
 const FILE_DELETE_ON_CLOSE: u32 = 0x0000_1000;
 
 const FILE_SUPERSEDE: u32 = 0;
+const FILE_OPEN: u32 = 1;
 const FILE_CREATE: u32 = 2;
 const FILE_OPEN_IF: u32 = 3;
 const FILE_OVERWRITE: u32 = 4;
@@ -87,7 +92,8 @@ impl FsTable {
     }
 
     pub(super) fn remove_device_handles(&mut self, device_id: u32) {
-        self.handles.retain(|_, handle| handle.device_id != device_id);
+        self.handles
+            .retain(|_, handle| handle.device_id != device_id);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -96,34 +102,68 @@ impl FsTable {
         device_id: u32,
         share_name: &str,
         root: &Path,
+        read_only: bool,
         file_id: u32,
         major: u32,
         minor: u32,
         body: &[u8],
     ) -> (u32, Vec<u8>) {
+        if !matches!(major, IRP_MJ_CREATE | IRP_MJ_QUERY_VOLUME_INFORMATION)
+            && !self
+                .handles
+                .get(&file_id)
+                .is_some_and(|handle| handle.device_id == device_id)
+        {
+            return (STATUS_INVALID_HANDLE, Vec::new());
+        }
+        if read_only && matches!(major, IRP_MJ_WRITE | IRP_MJ_SET_INFORMATION) {
+            return (STATUS_MEDIA_WRITE_PROTECTED, Vec::new());
+        }
         match major {
-            IRP_MJ_CREATE => self.irp_create(device_id, root, body),
+            IRP_MJ_CREATE => self.irp_create(device_id, root, read_only, body),
             IRP_MJ_CLOSE => self.irp_close(file_id),
             IRP_MJ_READ => self.irp_read(file_id, body),
             IRP_MJ_WRITE => self.irp_write(file_id, body),
             IRP_MJ_QUERY_INFORMATION => self.irp_query_info(file_id, body),
             IRP_MJ_SET_INFORMATION => self.irp_set_info(root, file_id, body),
-            IRP_MJ_QUERY_VOLUME_INFORMATION => irp_query_volume(share_name, body),
+            IRP_MJ_QUERY_VOLUME_INFORMATION => irp_query_volume(share_name, read_only, body),
             IRP_MJ_DIRECTORY_CONTROL => self.irp_directory(file_id, minor, body),
             IRP_MJ_LOCK_CONTROL => (STATUS_SUCCESS, vec![0_u8; 5]),
+            IRP_MJ_DEVICE_CONTROL | IRP_MJ_QUERY_SECURITY | IRP_MJ_SET_SECURITY => {
+                (STATUS_NOT_SUPPORTED, Vec::new())
+            }
             _ => (STATUS_NOT_IMPLEMENTED, Vec::new()),
         }
     }
 
-    fn irp_create(&mut self, device_id: u32, root: &Path, body: &[u8]) -> (u32, Vec<u8>) {
+    fn irp_create(
+        &mut self,
+        device_id: u32,
+        root: &Path,
+        read_only: bool,
+        body: &[u8],
+    ) -> (u32, Vec<u8>) {
         if body.len() < 32 {
             return (STATUS_INVALID_PARAMETER, Vec::new());
         }
         let desired_access = u32::from_le_bytes(body[0..4].try_into().unwrap());
         let create_disposition = u32::from_le_bytes(body[20..24].try_into().unwrap());
         let create_options = u32::from_le_bytes(body[24..28].try_into().unwrap());
-        let path_len = usize::from(u32::from_le_bytes(body[28..32].try_into().unwrap()) as u16);
-        let path_bytes = body.get(32..32 + path_len).unwrap_or(&[]);
+        const WRITE_ACCESS: u32 = 0x500D_0116;
+        if read_only
+            && (desired_access & WRITE_ACCESS != 0
+                || create_disposition != FILE_OPEN
+                || create_options & FILE_DELETE_ON_CLOSE != 0)
+        {
+            return (STATUS_MEDIA_WRITE_PROTECTED, Vec::new());
+        }
+        let path_len = u32::from_le_bytes(body[28..32].try_into().unwrap()) as usize;
+        let Some(path_bytes) = body.get(32..).and_then(|bytes| bytes.get(..path_len)) else {
+            return (STATUS_INVALID_PARAMETER, Vec::new());
+        };
+        if !path_len.is_multiple_of(2) {
+            return (STATUS_INVALID_PARAMETER, Vec::new());
+        }
         let win_path = decode_utf16le_string(path_bytes);
 
         let Ok(target) = resolve_jailed_path(root, &win_path) else {
@@ -134,7 +174,6 @@ impl FsTable {
         let wants_non_dir = (create_options & FILE_NON_DIRECTORY_FILE) != 0;
         let delete_on_close = (create_options & FILE_DELETE_ON_CLOSE) != 0;
 
-        let info_code: u8;
         let mut opened_file: Option<File> = None;
 
         if wants_dir {
@@ -146,19 +185,10 @@ impl FsTable {
                     if fs::create_dir(&target).is_err() {
                         return (STATUS_ACCESS_DENIED, Vec::new());
                     }
-                    info_code = 2; // FILE_CREATED
                 }
-                FILE_OPEN_IF => {
-                    if exists {
-                        if !target.is_dir() {
-                            return (STATUS_NOT_A_DIRECTORY, Vec::new());
-                        }
-                        info_code = 1; // FILE_OPENED
-                    } else {
-                        if fs::create_dir(&target).is_err() {
-                            return (STATUS_ACCESS_DENIED, Vec::new());
-                        }
-                        info_code = 2;
+                FILE_OPEN_IF if !exists => {
+                    if fs::create_dir(&target).is_err() {
+                        return (STATUS_ACCESS_DENIED, Vec::new());
                     }
                 }
                 _ => {
@@ -168,44 +198,41 @@ impl FsTable {
                     if !target.is_dir() {
                         return (STATUS_NOT_A_DIRECTORY, Vec::new());
                     }
-                    info_code = 1;
                 }
             }
-        } else if exists && target.is_dir() && !wants_non_dir {
-            info_code = 1;
-        } else {
+        } else if !exists || !target.is_dir() || wants_non_dir {
             if exists && target.is_dir() && wants_non_dir {
                 return (STATUS_ACCESS_DENIED, Vec::new());
             }
-            let write_intent = (desired_access & 0x4016_0116) != 0
+            let write_intent = (desired_access & WRITE_ACCESS) != 0
                 || matches!(
                     create_disposition,
-                    FILE_CREATE | FILE_SUPERSEDE | FILE_OVERWRITE | FILE_OVERWRITE_IF | FILE_OPEN_IF
+                    FILE_CREATE
+                        | FILE_SUPERSEDE
+                        | FILE_OVERWRITE
+                        | FILE_OVERWRITE_IF
+                        | FILE_OPEN_IF
                 );
             let mut opts = OpenOptions::new();
             opts.read(true);
             match create_disposition {
                 FILE_SUPERSEDE | FILE_OVERWRITE_IF => {
                     opts.write(true).create(true).truncate(true);
-                    info_code = if exists { 3 } else { 2 };
                 }
                 FILE_CREATE => {
                     if exists {
                         return (STATUS_OBJECT_NAME_COLLISION, Vec::new());
                     }
                     opts.write(true).create_new(true);
-                    info_code = 2;
                 }
                 FILE_OPEN_IF => {
                     opts.write(write_intent).create(true);
-                    info_code = if exists { 1 } else { 2 };
                 }
                 FILE_OVERWRITE => {
                     if !exists {
                         return (STATUS_NO_SUCH_FILE, Vec::new());
                     }
                     opts.write(true).truncate(true);
-                    info_code = 3;
                 }
                 _ => {
                     if !exists {
@@ -214,7 +241,6 @@ impl FsTable {
                     if write_intent {
                         opts.write(true);
                     }
-                    info_code = 1;
                 }
             }
             match opts.open(&target) {
@@ -245,7 +271,12 @@ impl FsTable {
         );
         let mut out = Vec::with_capacity(5);
         out.extend_from_slice(&file_id.to_le_bytes());
-        out.push(info_code);
+        // MS-RDPEFS assigns a response value by create disposition.
+        out.push(match create_disposition {
+            FILE_OPEN_IF => 1,
+            FILE_OVERWRITE_IF => 3,
+            _ => 0,
+        });
         (STATUS_SUCCESS, out)
     }
 
@@ -260,7 +291,7 @@ impl FsTable {
                 }
             }
         }
-        (STATUS_SUCCESS, vec![0_u8; 5])
+        (STATUS_SUCCESS, vec![0_u8; 4])
     }
 
     fn irp_read(&mut self, file_id: u32, body: &[u8]) -> (u32, Vec<u8>) {
@@ -309,10 +340,13 @@ impl FsTable {
         let Some(file) = handle.file.as_mut() else {
             return (STATUS_INVALID_HANDLE, Vec::new());
         };
-        let length = usize::try_from(u32::from_le_bytes(body[0..4].try_into().unwrap())).unwrap_or(0);
+        let length =
+            usize::try_from(u32::from_le_bytes(body[0..4].try_into().unwrap())).unwrap_or(0);
         let offset = u64::from_le_bytes(body[4..12].try_into().unwrap());
         let data_start: usize = if body.len() >= 32 + length { 32 } else { 12 };
-        let payload = body.get(data_start..data_start.saturating_add(length)).unwrap_or(&[]);
+        let payload = body
+            .get(data_start..data_start.saturating_add(length))
+            .unwrap_or(&[]);
         if file.seek(SeekFrom::Start(offset)).is_err() || file.write_all(payload).is_err() {
             return (STATUS_ACCESS_DENIED, Vec::new());
         }
@@ -374,14 +408,18 @@ impl FsTable {
             return (STATUS_INVALID_PARAMETER, Vec::new());
         }
         let info_class = u32::from_le_bytes(body[0..4].try_into().unwrap());
-        let buf_len = usize::try_from(u32::from_le_bytes(body[4..8].try_into().unwrap())).unwrap_or(0);
+        let buf_len =
+            usize::try_from(u32::from_le_bytes(body[4..8].try_into().unwrap())).unwrap_or(0);
         let data_start: usize = if body.len() >= 32 + buf_len { 32 } else { 8 };
-        let data = body.get(data_start..data_start.saturating_add(buf_len)).unwrap_or(&[]);
+        let data = body
+            .get(data_start..data_start.saturating_add(buf_len))
+            .unwrap_or(&[]);
         let Some(handle) = self.handles.get_mut(&file_id) else {
             return (STATUS_INVALID_HANDLE, Vec::new());
         };
+        let response_length = (buf_len as u32).to_le_bytes();
         match info_class {
-            4 => (STATUS_SUCCESS, vec![0_u8; 4]),
+            4 => (STATUS_SUCCESS, response_length.to_vec()),
             10 => {
                 // MS-RDPEFS 2.2.3.4.3 RDP_FILE_RENAME_INFORMATION:
                 // [ReplaceIfExists: u8 (0)][RootDirectory: u8 (1)][FileNameLength: u32 (2..6)][FileName (6..)]
@@ -389,7 +427,8 @@ impl FsTable {
                     return (STATUS_INVALID_PARAMETER, Vec::new());
                 }
                 let replace = data[0] != 0;
-                let name_len = usize::from(u32::from_le_bytes(data[2..6].try_into().unwrap()) as u16);
+                let name_len =
+                    usize::from(u32::from_le_bytes(data[2..6].try_into().unwrap()) as u16);
                 let raw_name = decode_utf16le_string(data.get(6..6 + name_len).unwrap_or(&[]));
                 let Ok(dest) = resolve_jailed_path(root, &raw_name) else {
                     return (STATUS_ACCESS_DENIED, Vec::new());
@@ -401,12 +440,12 @@ impl FsTable {
                     return (STATUS_ACCESS_DENIED, Vec::new());
                 }
                 handle.path = dest;
-                (STATUS_SUCCESS, vec![0_u8; 4])
+                (STATUS_SUCCESS, response_length.to_vec())
             }
             13 => {
                 // FileDispositionInformation
                 handle.delete_on_close = data.first().copied().unwrap_or(1) != 0;
-                (STATUS_SUCCESS, vec![0_u8; 4])
+                (STATUS_SUCCESS, response_length.to_vec())
             }
             19 | 20 => {
                 if data.len() < 8 {
@@ -418,7 +457,7 @@ impl FsTable {
                         return (STATUS_ACCESS_DENIED, Vec::new());
                     }
                 }
-                (STATUS_SUCCESS, vec![0_u8; 4])
+                (STATUS_SUCCESS, response_length.to_vec())
             }
             _ => (STATUS_NOT_SUPPORTED, Vec::new()),
         }
@@ -439,21 +478,29 @@ impl FsTable {
         }
         let info_class = u32::from_le_bytes(body[0..4].try_into().unwrap());
         let initial_query = body[4] != 0;
-        let path_len = usize::from(u32::from_le_bytes(body[5..9].try_into().unwrap()) as u16);
-        let pattern_raw = decode_utf16le_string(body.get(32..32 + path_len).unwrap_or(&[]));
-        let pattern = Path::new(&pattern_raw)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("*");
+        if initial_query {
+            handle.dir_listing = None;
+            let path_len = u32::from_le_bytes(body[5..9].try_into().unwrap()) as usize;
+            let Some(path_bytes) = body.get(32..).and_then(|bytes| bytes.get(..path_len)) else {
+                return (STATUS_INVALID_PARAMETER, Vec::new());
+            };
+            if !path_len.is_multiple_of(2) {
+                return (STATUS_INVALID_PARAMETER, Vec::new());
+            }
+            let pattern_raw = decode_utf16le_string(path_bytes);
+            let pattern = pattern_raw.rsplit(['\\', '/']).next().unwrap_or("*");
 
-        if initial_query || handle.dir_listing.is_none() {
+            let read_dir = match fs::read_dir(&handle.path) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    return (STATUS_NO_SUCH_FILE, Vec::new());
+                }
+                Err(_) => return (STATUS_ACCESS_DENIED, Vec::new()),
+            };
             let mut items = Vec::new();
-            if let Ok(read_dir) = fs::read_dir(&handle.path) {
-                for entry in read_dir.flatten() {
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    if !glob_matches(pattern, &name) {
-                        continue;
-                    }
+            for entry in read_dir.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if glob_matches(pattern, &name) {
                     if let Ok(mut meta) = entry_meta(&entry.path()) {
                         meta.name = name;
                         items.push(meta);
@@ -464,26 +511,41 @@ impl FsTable {
         }
 
         let Some((items, cursor)) = handle.dir_listing.as_mut() else {
-            return (STATUS_NO_MORE_FILES, vec![0_u8; 4]);
+            return (STATUS_NO_MORE_FILES, Vec::new());
         };
         let Some(entry) = items.get(*cursor) else {
-            return (STATUS_NO_MORE_FILES, vec![0_u8; 4]);
+            let status = if initial_query {
+                STATUS_NO_SUCH_FILE
+            } else {
+                STATUS_NO_MORE_FILES
+            };
+            return (status, Vec::new());
         };
-        *cursor += 1;
-
         let encoded = match encode_dir_entry(info_class, entry) {
             Some(bytes) => bytes,
             None => return (STATUS_NOT_SUPPORTED, Vec::new()),
         };
-        let mut out = Vec::with_capacity(5 + encoded.len());
+        *cursor += 1;
+        let mut out = Vec::with_capacity(4 + encoded.len());
         out.extend_from_slice(&(encoded.len() as u32).to_le_bytes());
         out.extend_from_slice(&encoded);
-        out.push(0);
         (STATUS_SUCCESS, out)
     }
 }
 
-fn irp_query_volume(share_name: &str, body: &[u8]) -> (u32, Vec<u8>) {
+/// An unsuccessful request still carries the fields required by its response PDU.
+pub(super) fn empty_io_reply(major: u32, minor: u32, request: &[u8]) -> Vec<u8> {
+    match major {
+        IRP_MJ_CREATE | IRP_MJ_WRITE | IRP_MJ_LOCK_CONTROL => vec![0; 5],
+        IRP_MJ_DIRECTORY_CONTROL if minor == IRP_MN_QUERY_DIRECTORY => vec![0; 5],
+        IRP_MJ_SET_INFORMATION | IRP_MJ_SET_SECURITY => {
+            request.get(4..8).unwrap_or(&[0; 4]).to_vec()
+        }
+        _ => vec![0; 4],
+    }
+}
+
+fn irp_query_volume(share_name: &str, read_only: bool, body: &[u8]) -> (u32, Vec<u8>) {
     if body.len() < 4 {
         return (STATUS_INVALID_PARAMETER, Vec::new());
     }
@@ -491,12 +553,13 @@ fn irp_query_volume(share_name: &str, body: &[u8]) -> (u32, Vec<u8>) {
     let payload = match info_class {
         1 => {
             // FileFsVolumeInformation
-            let label = encode_utf16le(share_name);
-            let mut b = Vec::with_capacity(18 + label.len());
+            let mut label = encode_utf16le(share_name);
+            label.extend_from_slice(&[0, 0]);
+            let mut b = Vec::with_capacity(17 + label.len());
             b.extend_from_slice(&0_u64.to_le_bytes());
             b.extend_from_slice(&0x1234_5678_u32.to_le_bytes());
             b.extend_from_slice(&(label.len() as u32).to_le_bytes());
-            b.push(0);
+            // SupportsObjects is followed directly by the label in MS-RDPEFS.
             b.push(0);
             b.extend_from_slice(&label);
             b
@@ -510,11 +573,17 @@ fn irp_query_volume(share_name: &str, body: &[u8]) -> (u32, Vec<u8>) {
             b.extend_from_slice(&512_u32.to_le_bytes());
             b
         }
+        4 => {
+            // FileFsDeviceInformation: FILE_DEVICE_DISK and FILE_REMOTE_DEVICE.
+            let characteristics = 0x10_u32 | if read_only { 0x02 } else { 0 };
+            [7_u32.to_le_bytes(), characteristics.to_le_bytes()].concat()
+        }
         5 => {
             // FileFsAttributeInformation
             let fs_name = encode_utf16le("FAT32");
             let mut b = Vec::with_capacity(12 + fs_name.len());
-            b.extend_from_slice(&0x0000_000F_u32.to_le_bytes());
+            let attributes = 0x0000_0007_u32 | if read_only { 0x0008_0000 } else { 0 };
+            b.extend_from_slice(&attributes.to_le_bytes());
             b.extend_from_slice(&255_u32.to_le_bytes());
             b.extend_from_slice(&(fs_name.len() as u32).to_le_bytes());
             b.extend_from_slice(&fs_name);
@@ -583,7 +652,7 @@ fn encode_dir_entry(info_class: u32, entry: &DirEntryMeta) -> Option<Vec<u8>> {
             b.extend_from_slice(&entry.attrs.to_le_bytes());
             b.extend_from_slice(&(name_bytes.len() as u32).to_le_bytes());
             b.extend_from_slice(&0_u32.to_le_bytes());
-            b.push(0);
+            // MS-RDPEFS omits the reserved byte after ShortNameLength.
             b.push(0);
             b.extend_from_slice(&[0_u8; 24]);
             b.extend_from_slice(&name_bytes);
@@ -605,6 +674,9 @@ pub(super) fn resolve_jailed_path(root: &Path, win_rel_path: &str) -> Result<Pat
         return Err(STATUS_ACCESS_DENIED);
     }
     let canonical_root = fs::canonicalize(root).map_err(|_| STATUS_ACCESS_DENIED)?;
+    if canonical_root != root {
+        return Err(STATUS_ACCESS_DENIED);
+    }
     let mut current = canonical_root.clone();
     for segment in win_rel_path.split(['\\', '/']) {
         if segment.is_empty() || segment == "." {
@@ -620,7 +692,7 @@ pub(super) fn resolve_jailed_path(root: &Path, win_rel_path: &str) -> Result<Pat
             _ => return Err(STATUS_ACCESS_DENIED),
         }
     }
-    if current.exists() {
+    if fs::symlink_metadata(&current).is_ok() {
         let canonical = fs::canonicalize(&current).map_err(|_| STATUS_ACCESS_DENIED)?;
         if !canonical.starts_with(&canonical_root) {
             return Err(STATUS_ACCESS_DENIED);
@@ -668,7 +740,8 @@ fn to_filetime(time: std::time::SystemTime) -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    secs.saturating_mul(10_000_000).saturating_add(EPOCH_DIFF_100NS)
+    secs.saturating_mul(10_000_000)
+        .saturating_add(EPOCH_DIFF_100NS)
 }
 
 pub(super) fn encode_utf16le(value: &str) -> Vec<u8> {

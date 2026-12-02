@@ -1,4 +1,14 @@
-import type { GpuOp, ParsedGpuCommandPacket } from './desktop-egfx-protocol'
+import {
+  EGFX_AVC_MODE_420,
+  EGFX_AVC_MODE_444_V1_AUX,
+  EGFX_AVC_MODE_444_V1_MAIN,
+  EGFX_AVC_MODE_444_V2_AUX,
+  EGFX_AVC_MODE_444_V2_MAIN,
+  type AvcBlitRect,
+  type GpuOp,
+  type ParsedGpuCommandPacket
+} from './desktop-egfx-protocol'
+import { createAvc444GpuCombiner } from './desktop-egfx-avc444'
 import { WebCodecsH264Decoder } from './desktop-h264'
 
 const BLIT_VERTEX_SHADER = `#version 300 es
@@ -150,12 +160,13 @@ export function createDesktopEgfxRenderer(
 ): DesktopEgfxRenderer {
   let gl = initialGl
   let blitProg = createBlitProgram(gl)
+  const avc444 = createAvc444GpuCombiner(gl)
   let videoTex: WebGLTexture | null = gl.createTexture()
-  let uploadTex: WebGLTexture | null = gl.createTexture()
   let vao: WebGLVertexArrayObject | null = gl.createVertexArray?.() ?? null
   const surfaces = new Map<number, GpuSurface>()
   const cacheSlots = new Map<number, GpuSurface>()
   const decoders = new Map<number, WebCodecsH264Decoder>()
+  const deferredAvcBlits = new Map<number, AvcBlitRect[]>()
   let lostSurfaceSpecs: LostSurfaceSpec[] = []
   let scratch: GpuSurface | null = null
   const texFilters = new WeakMap<WebGLTexture, number>()
@@ -182,14 +193,13 @@ export function createDesktopEgfxRenderer(
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
-    for (const tex of [videoTex, uploadTex]) {
-      if (!tex) continue
-      gl.bindTexture(gl.TEXTURE_2D, tex)
+    if (videoTex) {
+      gl.bindTexture(gl.TEXTURE_2D, videoTex)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      texFilters.set(tex, gl.LINEAR)
+      texFilters.set(videoTex, gl.LINEAR)
     }
   }
   initStaticTextures()
@@ -197,6 +207,8 @@ export function createDesktopEgfxRenderer(
   const clearSurfaces = () => {
     for (const surface of surfaces.values()) deleteSurfaceTarget(gl, surface)
     surfaces.clear()
+    deferredAvcBlits.clear()
+    avc444.clearSurfaces()
     disposeDecoders()
   }
 
@@ -253,7 +265,11 @@ export function createDesktopEgfxRenderer(
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
 
-  const applyOp = async (op: GpuOp, prefetchedFrame?: Promise<VideoFrame | null> | null): Promise<boolean> => {
+  const applyOp = async (
+    op: GpuOp,
+    prefetchedFrame?: Promise<VideoFrame | null> | null,
+    deferComposite = false
+  ): Promise<boolean> => {
     switch (op.kind) {
       case 'resetGraphics':
         outputWidth = op.width
@@ -273,6 +289,8 @@ export function createDesktopEgfxRenderer(
           deleteSurfaceTarget(gl, existing)
           surfaces.delete(op.surfaceId)
         }
+        deferredAvcBlits.delete(op.surfaceId)
+        avc444.deleteSurface(op.surfaceId)
         const decoder = decoders.get(op.surfaceId)
         if (decoder) {
           decoder.dispose()
@@ -305,6 +323,31 @@ export function createDesktopEgfxRenderer(
         try {
           const surface = surfaces.get(op.surfaceId)
           if (!surface || !videoTex || !op.blits.length) return false
+          const isAux = op.avcMode === EGFX_AVC_MODE_444_V1_AUX || op.avcMode === EGFX_AVC_MODE_444_V2_AUX
+          if (op.avcMode !== EGFX_AVC_MODE_420) {
+            const gpuState = await avc444.applyFrame(
+              op.surfaceId,
+              surface.width,
+              surface.height,
+              surface.fbo,
+              op.avcMode,
+              op.blits,
+              frame,
+              true
+            )
+            if (gpuState !== 'unsupported') {
+              const queued = deferredAvcBlits.get(op.surfaceId)
+              const combined = queued ? [...queued, ...op.blits] : op.blits
+              if (deferComposite) {
+                deferredAvcBlits.set(op.surfaceId, combined)
+                return false
+              }
+              deferredAvcBlits.delete(op.surfaceId)
+              avc444.compositeRects(op.surfaceId, surface.width, surface.height, surface.fbo, combined)
+              return true
+            }
+            if (isAux) return false
+          }
           const srcW = frame.visibleRect?.width ?? (frame.displayWidth || frame.codedWidth)
           const srcH = frame.visibleRect?.height ?? (frame.displayHeight || frame.codedHeight)
           gl.bindTexture(gl.TEXTURE_2D, videoTex)
@@ -345,30 +388,14 @@ export function createDesktopEgfxRenderer(
       }
       case 'bitmapRgba': {
         const surface = surfaces.get(op.surfaceId)
-        if (!surface || !uploadTex) return false
-        gl.bindTexture(gl.TEXTURE_2D, uploadTex)
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, op.w, op.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, op.rgba)
-        blitRect(
-          surface.fbo,
-          surface.width,
-          surface.height,
-          uploadTex,
-          op.w,
-          op.h,
-          0,
-          0,
-          op.x,
-          op.y,
-          op.w,
-          op.h,
-          op.w,
-          op.h,
-          gl.NEAREST,
-          false
-        )
+        if (!surface || op.w <= 0 || op.h <= 0 || op.x >= surface.width || op.y >= surface.height) return false
+        const w = Math.min(op.w, surface.width - op.x)
+        const h = Math.min(op.h, surface.height - op.y)
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, surface.texture)
+        if (w !== op.w) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, op.w)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, op.x, op.y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, op.rgba)
+        if (w !== op.w) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0)
         return true
       }
       case 'solidFill': {
@@ -592,7 +619,11 @@ export function createDesktopEgfxRenderer(
 
   return {
     async execute(packet, canvas, nearest) {
-      if (!blitProg || !videoTex || !uploadTex) return
+      if (!blitProg || !videoTex) return
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0)
       outputWidth = packet.width
       outputHeight = packet.height
       if (canvas.width !== outputWidth || canvas.height !== outputHeight) {
@@ -618,8 +649,47 @@ export function createDesktopEgfxRenderer(
           }
         }
         for (let i = segmentStart; i < segmentEnd; i++) {
-          if (await applyOp(packet.ops[i], prefetched.get(i))) needsPresent = true
+          const op = packet.ops[i]
+          let deferComposite = false
+          if (
+            op.kind === 'avc420Frame' &&
+            (op.avcMode === EGFX_AVC_MODE_444_V1_MAIN || op.avcMode === EGFX_AVC_MODE_444_V2_MAIN)
+          ) {
+            for (let j = i + 1; j < segmentEnd; j++) {
+              const nextOp = packet.ops[j]
+              if (nextOp.kind === 'avc420Frame' && nextOp.surfaceId === op.surfaceId) {
+                if (nextOp.avcMode === EGFX_AVC_MODE_444_V1_AUX || nextOp.avcMode === EGFX_AVC_MODE_444_V2_AUX) {
+                  deferComposite = true
+                }
+                break
+              }
+              if (
+                (nextOp.kind === 'bitmapRgba' ||
+                  nextOp.kind === 'solidFill' ||
+                  nextOp.kind === 'surfaceToCache' ||
+                  nextOp.kind === 'cacheToSurface') &&
+                nextOp.surfaceId === op.surfaceId
+              ) {
+                break
+              }
+              if (
+                nextOp.kind === 'surfaceToSurface' &&
+                (nextOp.srcSurfaceId === op.surfaceId || nextOp.dstSurfaceId === op.surfaceId)
+              ) {
+                break
+              }
+            }
+          }
+          if (await applyOp(op, prefetched.get(i), deferComposite)) needsPresent = true
         }
+        for (const [surfaceId, leftoverBlits] of deferredAvcBlits) {
+          const surface = surfaces.get(surfaceId)
+          if (surface && leftoverBlits.length) {
+            avc444.compositeRects(surfaceId, surface.width, surface.height, surface.fbo, leftoverBlits)
+            needsPresent = true
+          }
+        }
+        deferredAvcBlits.clear()
         segmentStart = segmentEnd
       }
       let hasMappedSurface = false
@@ -649,10 +719,11 @@ export function createDesktopEgfxRenderer(
       )
       surfaces.clear()
       cacheSlots.clear()
+      deferredAvcBlits.clear()
+      avc444.handleContextLost()
       scratch = null
       blitProg = null
       videoTex = null
-      uploadTex = null
       vao = null
       videoTexW = 0
       videoTexH = 0
@@ -661,8 +732,8 @@ export function createDesktopEgfxRenderer(
     handleContextRestored(restoredGl) {
       gl = restoredGl
       blitProg = createBlitProgram(gl)
+      avc444.handleContextRestored(gl)
       videoTex = gl.createTexture()
-      uploadTex = gl.createTexture()
       vao = gl.createVertexArray?.() ?? null
       videoTexW = 0
       videoTexH = 0
@@ -686,12 +757,11 @@ export function createDesktopEgfxRenderer(
       videoTexW = 0
       videoTexH = 0
       clearAllGpuTargets()
+      avc444.dispose()
       if (videoTex) gl.deleteTexture(videoTex)
-      if (uploadTex) gl.deleteTexture(uploadTex)
       if (blitProg) gl.deleteProgram(blitProg.program)
       if (vao) gl.deleteVertexArray?.(vao)
       videoTex = null
-      uploadTex = null
       blitProg = null
       vao = null
     }

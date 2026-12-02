@@ -248,6 +248,7 @@ mod tests {
             .try_send(DesktopInput::Resize {
                 width: 1280,
                 height: 800,
+                scale: None,
             })
             .unwrap();
         sender.try_send(pointer(0)).unwrap();

@@ -29,6 +29,7 @@ use frame_updates::FrameUpdates;
 use h264::{HW_ACCELERATED, HW_UNKNOWN};
 use handshake::{codec_label, connection_failure, desktop_scale, negotiate, NegotiatedRdp, Wire};
 use input::{batch_input, InputPath};
+pub(crate) use rdpdr::{RdpShareStatus, RdpdrHandle};
 pub use monitors::LocalMonitorSpec;
 
 pub(super) use handshake::probe;
@@ -128,6 +129,14 @@ pub(super) async fn run(
         pointer_software_rendering: result.pointer_software_rendering,
     }
     .build();
+    rdpdr.connected();
+    if let Ok(mut shares) = session.rdp_shares.lock() {
+        *shares = Some(rdpdr.clone());
+    }
+    // Changes saved during the connection handshake must also reach this session.
+    if let Ok(folders) = crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id) {
+        rdpdr.update_folders(folders);
+    }
     session.connected().await;
     let mut buttons = 0;
     let mut deferred_input = None;
@@ -275,9 +284,19 @@ pub(super) async fn run(
                         let _ = completion.send(applied);
                         continue;
                     }
-                    Some(DesktopInput::Resize { width, height }) => {
-                        let (width, height) = MonitorLayoutEntry::adjust_display_size(u32::from(width), u32::from(height));
-                        if let Some(frame) = stage.encode_resize(width, height, scale, None) {
+                    Some(DesktopInput::Resize {
+                        width,
+                        height,
+                        scale: requested_scale,
+                    }) => {
+                        let (width, height) = MonitorLayoutEntry::adjust_display_size(
+                            u32::from(width),
+                            u32::from(height),
+                        );
+                        let effective_scale = requested_scale
+                            .filter(|&value| super::valid_rdp_scale(value))
+                            .or(scale);
+                        if let Some(frame) = stage.encode_resize(width, height, effective_scale, None) {
                             write(&mut framed, &frame.map_err(|e| e.to_string())?).await?;
                         }
                         continue;
@@ -321,8 +340,10 @@ pub(super) async fn run(
                         }
                         Vec::new()
                     }
-                    Some(DesktopInput::UpdateSharedFolders { folders }) => {
-                        rdpdr.update_folders(folders);
+                    Some(DesktopInput::ReloadSharedFolders) => {
+                        if let Ok(folders) = crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id) {
+                            rdpdr.update_folders(folders);
+                        }
                         Vec::new()
                     }
                     Some(input) => {
@@ -336,7 +357,6 @@ pub(super) async fn run(
         };
 
         let mut passthrough_committed = false;
-        let mut must_send_ack = false;
         let mut drops_now = observed_drops;
         if let Some(mut channel) = stage.get_dvc_mut::<EgfxPassthroughClient>() {
             let proc = channel.processor_mut();
@@ -370,7 +390,6 @@ pub(super) async fn run(
                     complete_scale(requested, completion);
                 }
             }
-            must_send_ack = proc.take_must_send_ack();
             drops_now = proc.dropped_updates();
             if passthrough_active && last_egfx_stats.elapsed() >= Duration::from_secs(5) {
                 let elapsed_stats = last_egfx_stats.elapsed().as_secs_f64();
@@ -473,9 +492,8 @@ pub(super) async fn run(
             );
         }
 
-        let gpu_backpressured = passthrough_committed
-            && !must_send_ack
-            && lock_gpu_queue(session.gpu_queue).is_backpressured();
+        let gpu_backpressured =
+            passthrough_committed && lock_gpu_queue(session.gpu_queue).is_backpressured();
         let regions = stage.take_damage_regions();
         let now = Instant::now();
         let has_exact_regions = !regions.is_empty();

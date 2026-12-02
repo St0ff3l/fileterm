@@ -261,6 +261,7 @@ pub(crate) fn set_desktop_display(
     retina_scale: Option<bool>,
     map_cmd_to_ctrl: Option<bool>,
     monitor_layout: Option<String>,
+    graphics_mode: Option<String>,
 ) -> Result<(), AppError> {
     if view_mode
         .as_deref()
@@ -274,6 +275,9 @@ pub(crate) fn set_desktop_display(
         || monitor_layout
             .as_deref()
             .is_some_and(|layout| !matches!(layout, "single" | "dual" | "match-local"))
+        || graphics_mode
+            .as_deref()
+            .is_some_and(|mode| !matches!(mode, "quality" | "smooth"))
     {
         return Err(AppError::Command(
             "Invalid remote desktop display setting".into(),
@@ -287,9 +291,11 @@ pub(crate) fn set_desktop_display(
                 && matches!(profile["type"].as_str(), Some("rdp" | "vnc"))
         })
         .ok_or_else(|| AppError::Storage("Desktop connection not found".into()))?;
-    if (rdp_scale.is_some() || monitor_layout.is_some()) && profile["type"] != "rdp" {
+    if (rdp_scale.is_some() || monitor_layout.is_some() || graphics_mode.is_some())
+        && profile["type"] != "rdp"
+    {
         return Err(AppError::Command(
-            "Windows display scaling and multi-monitor layout require RDP".into(),
+            "Windows display scaling, graphics mode, and multi-monitor layout require RDP".into(),
         ));
     }
     if let Some(mode) = view_mode {
@@ -312,6 +318,9 @@ pub(crate) fn set_desktop_display(
     }
     if let Some(layout) = monitor_layout {
         profile["rdpMonitorLayout"] = Value::String(layout);
+    }
+    if let Some(mode) = graphics_mode {
+        profile["rdpGraphicsMode"] = Value::String(mode);
     }
     persist_profiles(app, &profiles)
 }

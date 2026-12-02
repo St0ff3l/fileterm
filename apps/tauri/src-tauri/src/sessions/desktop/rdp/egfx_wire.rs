@@ -13,6 +13,12 @@ pub(super) const OP_CACHE_TO_SURFACE: u8 = 10;
 pub(super) const OP_EVICT_CACHE: u8 = 11;
 pub(super) const OP_END_FRAME: u8 = 12;
 
+pub(super) const AVC_MODE_420: u16 = 0;
+pub(super) const AVC_MODE_444_V1_MAIN: u16 = 1;
+pub(super) const AVC_MODE_444_V1_AUX: u16 = 2;
+pub(super) const AVC_MODE_444_V2_MAIN: u16 = 3;
+pub(super) const AVC_MODE_444_V2_AUX: u16 = 4;
+
 #[derive(Clone, Copy)]
 pub(super) struct AvcBlitRect {
     pub src_x: u16,
@@ -70,13 +76,23 @@ impl EgfxOpBuffer {
         blits: &[AvcBlitRect],
         h264: &[u8],
     ) {
+        self.push_avc_frame(surface_id, AVC_MODE_420, blits, h264);
+    }
+
+    pub(super) fn push_avc_frame(
+        &mut self,
+        surface_id: u16,
+        avc_mode: u16,
+        blits: &[AvcBlitRect],
+        h264: &[u8],
+    ) {
         let Ok(blit_count) = u16::try_from(blits.len()) else {
             return;
         };
         let payload_len = 4 + blits.len() * 12 + h264.len();
         self.write_op(OP_AVC420_FRAME, surface_id, payload_len, |buf| {
             buf.extend_from_slice(&blit_count.to_le_bytes());
-            buf.extend_from_slice(&0_u16.to_le_bytes());
+            buf.extend_from_slice(&avc_mode.to_le_bytes());
             for blit in blits {
                 for word in [
                     blit.src_x, blit.src_y, blit.dst_x, blit.dst_y, blit.w, blit.h,
@@ -102,6 +118,100 @@ impl EgfxOpBuffer {
                 buf.extend_from_slice(&word.to_le_bytes());
             }
             buf.extend_from_slice(rgba);
+        });
+    }
+
+    pub(super) fn push_bitmap_rgba_strided(
+        &mut self,
+        surface_id: u16,
+        (x, y, w, h): (u16, u16, u16, u16),
+        src: &[u8],
+        src_width_px: usize,
+        src_origin_px: (usize, usize),
+    ) {
+        let (src_left_px, src_top_px) = src_origin_px;
+        let width = usize::from(w);
+        let height = usize::from(h);
+        if width == 0 || height == 0 || src_width_px < src_left_px + width {
+            return;
+        }
+        let row_bytes = width * 4;
+        let src_stride = src_width_px * 4;
+        let last_end = (src_top_px + height - 1) * src_stride + src_left_px * 4 + row_bytes;
+        if src.len() < last_end {
+            return;
+        }
+        self.write_op(OP_BITMAP_RGBA, surface_id, 8 + row_bytes * height, |buf| {
+            for word in [x, y, w, h] {
+                buf.extend_from_slice(&word.to_le_bytes());
+            }
+            for row in 0..height {
+                let offset = (src_top_px + row) * src_stride + src_left_px * 4;
+                buf.extend_from_slice(&src[offset..offset + row_bytes]);
+            }
+        });
+    }
+
+    pub(super) fn push_bitmap_bgra_cropped(
+        &mut self,
+        surface_id: u16,
+        (x, y, w, h): (u16, u16, u16, u16),
+        src_bgra: &[u8],
+        src_width_px: usize,
+    ) {
+        let width = usize::from(w);
+        let height = usize::from(h);
+        if width == 0 || height == 0 || src_width_px < width {
+            return;
+        }
+        let row_bytes = width * 4;
+        let src_stride = src_width_px * 4;
+        let last_end = (height - 1) * src_stride + row_bytes;
+        if src_bgra.len() < last_end {
+            return;
+        }
+        self.write_op(OP_BITMAP_RGBA, surface_id, 8 + row_bytes * height, |buf| {
+            for word in [x, y, w, h] {
+                buf.extend_from_slice(&word.to_le_bytes());
+            }
+            for row in 0..height {
+                let offset = row * src_stride;
+                for px in src_bgra[offset..offset + row_bytes].chunks_exact(4) {
+                    buf.extend_from_slice(&[px[2], px[1], px[0], 0xFF]);
+                }
+            }
+        });
+    }
+
+    pub(super) fn push_bitmap_rgb24_cropped(
+        &mut self,
+        surface_id: u16,
+        (x, y, w, h): (u16, u16, u16, u16),
+        src_rgb24: &[u8],
+        src_width_px: usize,
+    ) {
+        let width = usize::from(w);
+        let height = usize::from(h);
+        if width == 0 || height == 0 || src_width_px < width {
+            return;
+        }
+        let src_row_bytes = width * 3;
+        let dst_row_bytes = width * 4;
+        let src_stride = src_width_px * 3;
+        let last_end = (height - 1) * src_stride + src_row_bytes;
+        if src_rgb24.len() < last_end {
+            return;
+        }
+        self.write_op(OP_BITMAP_RGBA, surface_id, 8 + dst_row_bytes * height, |buf| {
+            for word in [x, y, w, h] {
+                buf.extend_from_slice(&word.to_le_bytes());
+            }
+            for row in 0..height {
+                let offset = row * src_stride;
+                for px in src_rgb24[offset..offset + src_row_bytes].chunks_exact(3) {
+                    buf.extend_from_slice(&[px[0], px[1], px[2], 0xFF]);
+                }
+            }
         });
     }
 
@@ -225,49 +335,6 @@ impl EgfxOpBuffer {
         debug_assert_eq!(self.bytes.len() - start, payload_len);
         self.op_count = self.op_count.saturating_add(1);
     }
-}
-
-pub(super) fn bgra_to_rgba(src: &[u8]) -> Vec<u8> {
-    let mut dst = vec![0u8; src.len() & !3];
-    for (dst_px, src_px) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-        dst_px[0] = src_px[2];
-        dst_px[1] = src_px[1];
-        dst_px[2] = src_px[0];
-        dst_px[3] = 0xFF;
-    }
-    dst
-}
-
-pub(super) fn rgb24_to_rgba(src: &[u8]) -> Vec<u8> {
-    let pixels = src.len() / 3;
-    let mut dst = vec![0u8; pixels * 4];
-    for (dst_px, src_px) in dst.chunks_exact_mut(4).zip(src.chunks_exact(3)) {
-        dst_px[0] = src_px[0];
-        dst_px[1] = src_px[1];
-        dst_px[2] = src_px[2];
-        dst_px[3] = 0xFF;
-    }
-    dst
-}
-
-pub(super) fn crop_rgba_rect(
-    src: &[u8],
-    src_width: usize,
-    left: usize,
-    top: usize,
-    width: usize,
-    height: usize,
-) -> Vec<u8> {
-    let row_bytes = width * 4;
-    let src_stride = src_width * 4;
-    let mut dst = Vec::with_capacity(row_bytes * height);
-    for row in 0..height {
-        let offset = (top + row) * src_stride + left * 4;
-        if let Some(slice) = src.get(offset..offset + row_bytes) {
-            dst.extend_from_slice(slice);
-        }
-    }
-    dst
 }
 
 #[cfg(test)]

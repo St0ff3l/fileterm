@@ -1,4 +1,4 @@
-import { isGpuCommandPacket, parseGpuCommandPacket } from './desktop-egfx-protocol'
+import { isGpuCommandPacket, parseGpuCommandPacketAsync } from './desktop-egfx-protocol'
 import { createDesktopEgfxRenderer, type DesktopEgfxRenderer } from './desktop-egfx-renderer'
 import { drawDesktopFrame, parseDesktopFrame } from './desktop-input'
 
@@ -227,7 +227,7 @@ export function createDesktopCanvasRenderer(
     mode: 'webgl2',
     async draw(bytes: ArrayBuffer) {
       if (isGpuCommandPacket(bytes)) {
-        const packet = parseGpuCommandPacket(bytes)
+        const packet = await parseGpuCommandPacketAsync(bytes)
         if (contextLost || !resources) {
           return { generation: packet.generation, width: packet.width, height: packet.height }
         }

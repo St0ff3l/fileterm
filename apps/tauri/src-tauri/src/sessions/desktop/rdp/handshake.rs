@@ -14,10 +14,7 @@ use ironrdp_displaycontrol::{client::DisplayControlClient, pdu::DeviceScaleFacto
 use ironrdp_dvc::DrdynvcClient;
 use ironrdp_egfx::{
     client::{BitmapUpdate, GraphicsPipelineClient, GraphicsPipelineHandler},
-    pdu::{
-        CapabilitiesV103Flags, CapabilitiesV104Flags, CapabilitiesV107Flags, CapabilitiesV10Flags,
-        CapabilitiesV81Flags, CapabilitiesV8Flags, CapabilitySet, Codec1Type, WireToSurface2Pdu,
-    },
+    pdu::{CapabilitySet, Codec1Type, WireToSurface2Pdu},
 };
 use ironrdp_pdu::{
     gcc::{ConnectionType, KeyboardType},
@@ -96,42 +93,12 @@ pub(super) fn codec_label(code: u8) -> Option<&'static str> {
 
 struct GraphicsHandler {
     seen_codecs: Arc<AtomicU16>,
+    prefer_smooth_avc: bool,
 }
 
 impl GraphicsPipelineHandler for GraphicsHandler {
     fn capabilities(&self) -> Vec<CapabilitySet> {
-        // Advertise full-cache AVC_THIN_CLIENT on desktop clients so Windows
-        // favors H.264 AVC420 across scrolling/motion over heavy mixed soft-codecs.
-        vec![
-            CapabilitySet::V10_7 {
-                flags: CapabilitiesV107Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_6 {
-                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_5 {
-                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_4 {
-                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_3 {
-                flags: CapabilitiesV103Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_2 {
-                flags: CapabilitiesV10Flags::empty(),
-            },
-            CapabilitySet::V10_1,
-            CapabilitySet::V10 {
-                flags: CapabilitiesV10Flags::empty(),
-            },
-            CapabilitySet::V8_1 {
-                flags: CapabilitiesV81Flags::AVC420_ENABLED | CapabilitiesV81Flags::THIN_CLIENT,
-            },
-            CapabilitySet::V8 {
-                flags: CapabilitiesV8Flags::empty(),
-            },
-        ]
+        super::egfx_passthrough::egfx_capability_sets(self.prefer_smooth_avc)
     }
 
     fn on_bitmap_updated(&mut self, update: &BitmapUpdate) {
@@ -272,13 +239,15 @@ fn client_connector(
             audio_ready.clone(),
         ));
     }
+    let prefer_smooth_avc = field(profile, "rdpGraphicsMode") == "smooth";
     drdynvc = match gpu_pipeline {
         Some((gpu_queue, frame_ready)) => drdynvc.with_dynamic_channel(
-            EgfxPassthroughClient::new(gpu_queue, frame_ready, seen_codecs.clone()),
+            EgfxPassthroughClient::new(gpu_queue, frame_ready, seen_codecs.clone(), prefer_smooth_avc),
         ),
         None => {
             let handler = GraphicsHandler {
                 seen_codecs: seen_codecs.clone(),
+                prefer_smooth_avc,
             };
             drdynvc.with_dynamic_channel(GraphicsPipelineClient::new(
                 Box::new(handler),
@@ -529,18 +498,63 @@ mod tests {
 
         let handler = GraphicsHandler {
             seen_codecs: Arc::new(AtomicU16::new(0)),
+            prefer_smooth_avc: false,
         };
         let caps = handler.capabilities();
         assert!(matches!(
             caps.first(),
             Some(CapabilitySet::V10_7 { flags })
-                if !flags.contains(CapabilitiesV107Flags::SMALL_CACHE)
-                    && flags.contains(CapabilitiesV107Flags::AVC_THIN_CLIENT)
+                if !flags.contains(ironrdp_egfx::pdu::CapabilitiesV107Flags::SMALL_CACHE)
+                    && !flags.contains(ironrdp_egfx::pdu::CapabilitiesV107Flags::AVC_THIN_CLIENT)
+        ));
+        let smooth_handler = GraphicsHandler {
+            seen_codecs: Arc::new(AtomicU16::new(0)),
+            prefer_smooth_avc: true,
+        };
+        assert!(matches!(
+            smooth_handler.capabilities().first(),
+            Some(CapabilitySet::V10_7 { flags })
+                if flags.contains(ironrdp_egfx::pdu::CapabilitiesV107Flags::AVC_THIN_CLIENT)
         ));
         #[cfg(target_os = "macos")]
         assert!(h264::create_decoder(hw).is_some());
         #[cfg(not(target_os = "macos"))]
         let _ = hw;
+    }
+
+    #[test]
+    fn smooth_graphics_mode_profile_enables_avc_thin_client_passthrough() {
+        use ironrdp_dvc::DvcProcessor as _;
+        let queue = Arc::new(std::sync::Mutex::new(
+            crate::sessions::desktop::GpuQueue::default(),
+        ));
+        let notify = Arc::new(Notify::new());
+        let (mut connector, _, _, _) = client_connector(
+            &json!({"rdpGraphicsMode": "smooth"}),
+            Some((queue.clone(), notify.clone())),
+            None,
+            Vec::new(),
+        );
+        let channels = connector
+            .get_static_channel_processor::<DrdynvcClient>()
+            .unwrap();
+        assert!(channels.has_registered_dvc::<EgfxPassthroughClient>());
+
+        let mut client =
+            EgfxPassthroughClient::new(queue, notify, Arc::new(AtomicU16::new(0)), true);
+        let start = client.start(1).unwrap();
+        let advertised = ironrdp_core::decode::<ironrdp_egfx::pdu::GfxPdu>(
+            &ironrdp_core::encode_vec(start[0].as_ref()).unwrap(),
+        )
+        .unwrap();
+        let ironrdp_egfx::pdu::GfxPdu::CapabilitiesAdvertise(adv) = advertised else {
+            panic!("expected CapabilitiesAdvertise");
+        };
+        assert!(matches!(
+            adv.0.first().and_then(|c| c.parsed().ok().flatten()),
+            Some(CapabilitySet::V10_7 { flags })
+                if flags.contains(ironrdp_egfx::pdu::CapabilitiesV107Flags::AVC_THIN_CLIENT)
+        ));
     }
 
     #[test]

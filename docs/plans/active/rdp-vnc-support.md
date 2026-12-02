@@ -23,6 +23,12 @@
 - 支持通过 `RDPDR` 虚拟通道挂载本机共享文件夹至 Windows `\\tsclient\<名称>`，共享配置仅存本机而不参与云同步。
 - 重点面向 Windows 11 / Windows Server 原生 RDP 服务与 xrdp；RD Gateway、Kerberos/SSO 等企业场景暂未纳入当前交付范围。
 
+### 共享目录验收
+
+- 文件选择器支持批量添加。Windows 使用完整共享名访问 `\\tsclient\<名称>`，xrdp 使用独立短名并从 `thinclient_drives` 或配置的 FUSE 挂载点访问。短名、目录列表和单目录只读设置仅保存在本机。
+- “服务端已接受”表示收到设备公告成功回执，仍需确认服务器创建了挂载点。无回执时检查 Windows 的驱动器重定向组策略，或 xrdp 的 `rdpdr` 通道与 chansrv 的 FUSE 配置。
+- 真机待验收：Windows 11 / Server 与 Linux xrdp 各验证两个长名同前缀的目录、Unicode 名称、读写、只读拒绝写入、在线移除和重连恢复。GNOME Remote Desktop 与 KRdp 按服务端版本单独验收；共享目录不可用时可通过同主机的 SFTP 连接传输文件。
+
 ### VNC
 
 - 支持主机/显式端口、经典密码与无认证模式、共享会话、只读以及 `Raw`、`CopyRect`、`Tight`、`ZRLE` 编码与 `ExtendedDesktopSize` 尺寸协商。

@@ -2,13 +2,12 @@ use std::collections::BTreeSet;
 
 use ironrdp_egfx::pdu::WireToSurface2Pdu;
 use ironrdp_graphics::{
-    progressive::{TILE_BYTES_PER_PIXEL, TILE_DIM},
+    progressive::TILE_DIM,
     rectangle_processing::Region,
     rfx,
 };
 use ironrdp_pdu::{geometry::InclusiveRectangle, pdu_other_err, PduResult};
 
-use super::super::egfx_wire::crop_rgba_rect;
 use super::EgfxPassthroughClient;
 
 const MAX_RFX_CLIPPING_WORK: usize = 1 << 20;
@@ -106,16 +105,16 @@ impl EgfxPassthroughClient {
                 for r in visible {
                     let w = r.right - r.left + 1;
                     let h = r.bottom - r.top + 1;
-                    let cropped = crop_rgba_rect(
+                    self.ops.push_bitmap_rgba_strided(
+                        surface_id,
+                        (r.left, r.top, w, h),
                         pixels,
                         tile_size as usize,
-                        usize::from(r.left) - tile_left as usize,
-                        usize::from(r.top) - tile_top as usize,
-                        usize::from(w),
-                        usize::from(h),
+                        (
+                            usize::from(r.left) - tile_left as usize,
+                            usize::from(r.top) - tile_top as usize,
+                        ),
                     );
-                    self.ops
-                        .push_bitmap_rgba(surface_id, r.left, r.top, w, h, &cropped);
                 }
             }
         }
@@ -156,22 +155,18 @@ impl EgfxPassthroughClient {
                 let h = bottom - rect.top;
                 let local_x = usize::from(rect.left - tile_left);
                 let local_y = usize::from(rect.top - tile_top);
-                let rgba = if w == TILE_DIM && h == TILE_DIM && local_x == 0 && local_y == 0 {
-                    tile.pixels.clone()
+                if w == TILE_DIM && h == TILE_DIM && local_x == 0 && local_y == 0 {
+                    self.ops
+                        .push_bitmap_rgba(pdu.surface_id, rect.left, rect.top, w, h, &tile.pixels);
                 } else {
-                    let row_bytes = usize::from(w) * TILE_BYTES_PER_PIXEL;
-                    let src_stride = usize::from(TILE_DIM) * TILE_BYTES_PER_PIXEL;
-                    let mut out = Vec::with_capacity(row_bytes * usize::from(h));
-                    for row in 0..usize::from(h) {
-                        let start = (local_y + row) * src_stride + local_x * TILE_BYTES_PER_PIXEL;
-                        if let Some(slice) = tile.pixels.get(start..start + row_bytes) {
-                            out.extend_from_slice(slice);
-                        }
-                    }
-                    out
-                };
-                self.ops
-                    .push_bitmap_rgba(pdu.surface_id, rect.left, rect.top, w, h, &rgba);
+                    self.ops.push_bitmap_rgba_strided(
+                        pdu.surface_id,
+                        (rect.left, rect.top, w, h),
+                        &tile.pixels,
+                        usize::from(TILE_DIM),
+                        (local_x, local_y),
+                    );
+                }
             }
         }
         Ok(())

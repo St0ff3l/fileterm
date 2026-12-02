@@ -2,6 +2,7 @@ use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use ironrdp_core::impl_as_any;
@@ -9,8 +10,11 @@ use ironrdp_pdu::{gcc::ChannelName, pdu_other_err, PduResult};
 use ironrdp_session::ActiveStage;
 use ironrdp_svc::{SvcClientProcessor, SvcMessage, SvcProcessor};
 
-use crate::services::rdp_shared_folders::RdpSharedFolder;
+use crate::services::rdp_shared_folders::{assign_short_names, RdpSharedFolder};
+use serde::Serialize;
 
+#[cfg(test)]
+mod filesystem_tests;
 mod fs;
 use fs::FsTable;
 
@@ -38,11 +42,15 @@ struct DriveEntry {
     device_id: u32,
     folder: RdpSharedFolder,
     root: PathBuf,
+    announced_at: Option<Instant>,
+    result: Option<u32>,
 }
 
 #[derive(Debug, Default)]
 struct RdpdrState {
     next_device_id: u32,
+    started_at: Option<Instant>,
+    unavailable: Vec<String>,
     drives: Vec<DriveEntry>,
     announced_once: bool,
     ready_for_devices: bool,
@@ -52,24 +60,77 @@ struct RdpdrState {
 }
 
 #[derive(Debug, Clone)]
-pub(in crate::sessions::desktop::rdp) struct RdpdrHandle {
+pub(crate) struct RdpdrHandle {
     state: Arc<Mutex<RdpdrState>>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RdpShareStatus {
+    pub folder_id: String,
+    pub state: &'static str,
+    pub code: Option<u32>,
+}
+
 impl RdpdrHandle {
+    pub(crate) fn statuses(&self) -> Vec<RdpShareStatus> {
+        let Ok(state) = self.state.lock() else {
+            return Vec::new();
+        };
+        state
+            .drives
+            .iter()
+            .map(|drive| {
+                let since = drive.announced_at.or(state.started_at);
+                let status = match drive.result {
+                    Some(0) => "accepted",
+                    Some(_) => "rejected",
+                    None if since.is_some_and(|at| at.elapsed() >= Duration::from_secs(10)) => {
+                        "unconfirmed"
+                    }
+                    None => "pending",
+                };
+                RdpShareStatus {
+                    folder_id: drive.folder.id.clone(),
+                    state: status,
+                    code: drive.result.filter(|&code| code != 0),
+                }
+            })
+            .chain(state.unavailable.iter().map(|id| RdpShareStatus {
+                folder_id: id.clone(),
+                state: "unavailable",
+                code: None,
+            }))
+            .collect()
+    }
+
+    pub(super) fn connected(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.started_at = Some(Instant::now());
+        }
+    }
+
     pub(in crate::sessions::desktop::rdp) fn update_folders(
         &self,
-        folders: Vec<RdpSharedFolder>,
+        mut folders: Vec<RdpSharedFolder>,
     ) {
         let Ok(mut state) = self.state.lock() else {
             return;
         };
-        let desired_by_id: HashMap<&str, &RdpSharedFolder> =
-            folders.iter().map(|item| (item.id.as_str(), item)).collect();
+        assign_short_names(&mut folders);
+        state.unavailable.clear();
+        let desired_by_id: HashMap<&str, &RdpSharedFolder> = folders
+            .iter()
+            .map(|item| (item.id.as_str(), item))
+            .collect();
 
         let mut removed_ids = Vec::new();
         state.drives.retain(|entry| {
-            let keep = desired_by_id.contains_key(entry.folder.id.as_str());
+            let keep = desired_by_id
+                .get(entry.folder.id.as_str())
+                .is_some_and(|folder| {
+                    folder.path == entry.folder.path && folder.short_name == entry.folder.short_name
+                });
             if !keep {
                 removed_ids.push(entry.device_id);
             }
@@ -78,16 +139,34 @@ impl RdpdrHandle {
         for device_id in &removed_ids {
             state.fs.remove_device_handles(*device_id);
         }
-        if state.ready_for_devices {
-            state.pending_remove.extend(removed_ids);
+        for id in removed_ids {
+            if let Some(index) = state
+                .pending_add
+                .iter()
+                .position(|entry| entry.device_id == id)
+            {
+                state.pending_add.remove(index);
+            } else if state.ready_for_devices {
+                state.pending_remove.push(id);
+            }
         }
 
         for folder in folders {
-            if state.drives.iter().any(|entry| entry.folder.id == folder.id) {
+            if let Some(entry) = state
+                .drives
+                .iter_mut()
+                .find(|entry| entry.folder.id == folder.id)
+            {
+                if entry.folder.read_only != folder.read_only {
+                    entry.folder.read_only = folder.read_only;
+                    let id = entry.device_id;
+                    state.fs.remove_device_handles(id);
+                }
                 continue;
             }
             let root = PathBuf::from(&folder.path);
-            if !root.is_dir() {
+            if !root.is_dir() || !std::fs::canonicalize(&root).is_ok_and(|target| target == root) {
+                state.unavailable.push(folder.id);
                 continue;
             }
             state.next_device_id = state.next_device_id.wrapping_add(1).max(1);
@@ -95,6 +174,8 @@ impl RdpdrHandle {
                 device_id: state.next_device_id,
                 folder,
                 root,
+                announced_at: None,
+                result: None,
             };
             if state.ready_for_devices && state.announced_once {
                 state.pending_add.push(entry.clone());
@@ -124,6 +205,12 @@ impl RdpdrHandle {
             }
             if !state.pending_add.is_empty() {
                 let added: Vec<DriveEntry> = state.pending_add.drain(..).collect();
+                let now = Instant::now();
+                for drive in &mut state.drives {
+                    if added.iter().any(|entry| entry.device_id == drive.device_id) {
+                        drive.announced_at = Some(now);
+                    }
+                }
                 messages.push(SvcMessage::from(encode_devicelist_announce(&added)));
             }
         }
@@ -168,6 +255,20 @@ impl RdpdrClient {
                 if body.len() < 8 {
                     return Vec::new();
                 }
+                if let Ok(mut state) = self.state.lock() {
+                    state.ready_for_devices = false;
+                    state.announced_once = false;
+                    state.pending_add.clear();
+                    state.pending_remove.clear();
+                    state.fs = FsTable::default();
+                    if state.started_at.is_some() {
+                        state.started_at = Some(Instant::now());
+                    }
+                    for drive in &mut state.drives {
+                        drive.announced_at = None;
+                        drive.result = None;
+                    }
+                }
                 let major = u16::from_le_bytes([body[0], body[1]]);
                 let minor = u16::from_le_bytes([body[2], body[3]]);
                 let client_id = u32::from_le_bytes([body[4], body[5], body[6], body[7]]);
@@ -191,9 +292,31 @@ impl RdpdrClient {
                 if state.drives.is_empty() {
                     return Vec::new();
                 }
+                let now = Instant::now();
+                for drive in &mut state.drives {
+                    drive.announced_at = Some(now);
+                }
                 vec![encode_devicelist_announce(&state.drives)]
             }
-            PAKID_CORE_DEVICE_REPLY => Vec::new(),
+            PAKID_CORE_DEVICE_REPLY => {
+                if let (Some(id), Some(code), Ok(mut state)) =
+                    (body.get(..4), body.get(4..8), self.state.lock())
+                {
+                    let id = u32::from_le_bytes(id.try_into().unwrap());
+                    let code = u32::from_le_bytes(code.try_into().unwrap());
+                    if let Some(drive) = state
+                        .drives
+                        .iter_mut()
+                        .find(|drive| drive.device_id == id && drive.announced_at.is_some())
+                    {
+                        drive.result = Some(code);
+                        if code != 0 {
+                            state.fs.remove_device_handles(id);
+                        }
+                    }
+                }
+                Vec::new()
+            }
             PAKID_CORE_DEVICE_IOREQUEST => self.handle_io_request(body),
             _ => Vec::new(),
         }
@@ -213,23 +336,48 @@ impl RdpdrClient {
         let Ok(mut state) = self.state.lock() else {
             return Vec::new();
         };
-        let Some((share_name, root)) = state
+        let Some((share_name, root, read_only)) = state
             .drives
             .iter()
-            .find(|drive| drive.device_id == device_id)
-            .map(|drive| (drive.folder.name.clone(), drive.root.clone()))
+            .find(|drive| {
+                drive.device_id == device_id
+                    && drive.announced_at.is_some()
+                    && drive.result.is_none_or(|code| code == 0)
+            })
+            .map(|drive| {
+                (
+                    drive.folder.name.clone(),
+                    drive.root.clone(),
+                    drive.folder.read_only,
+                )
+            })
         else {
             return vec![encode_io_completion(
                 device_id,
                 completion_id,
                 fs::STATUS_INVALID_HANDLE,
-                &[],
+                &fs::empty_io_reply(major, minor, irp_body),
             )];
         };
-        let (status, payload) = state
-            .fs
-            .handle_irp(device_id, &share_name, &root, file_id, major, minor, irp_body);
-        vec![encode_io_completion(device_id, completion_id, status, &payload)]
+        let (status, mut payload) = state.fs.handle_irp(
+            device_id,
+            &share_name,
+            &root,
+            read_only,
+            file_id,
+            major,
+            minor,
+            irp_body,
+        );
+        if payload.is_empty() && status != fs::STATUS_SUCCESS {
+            payload = fs::empty_io_reply(major, minor, irp_body);
+        }
+        vec![encode_io_completion(
+            device_id,
+            completion_id,
+            status,
+            &payload,
+        )]
     }
 }
 
@@ -314,19 +462,7 @@ fn encode_client_capability() -> Vec<u8> {
 
 fn encode_dos_name(name: &str) -> [u8; 8] {
     let mut out = [0_u8; 8];
-    let mut i = 0;
-    for ch in name.chars() {
-        if i >= 7 {
-            break;
-        }
-        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
-            out[i] = ch.to_ascii_uppercase() as u8;
-            i += 1;
-        }
-    }
-    if i == 0 {
-        out[..5].copy_from_slice(b"SHARE");
-    }
+    out[..name.len()].copy_from_slice(name.as_bytes());
     out
 }
 
@@ -338,7 +474,7 @@ fn encode_devicelist_announce(drives: &[DriveEntry]) -> Vec<u8> {
         device_data.extend_from_slice(&[0, 0]);
         out.extend_from_slice(&RDPDR_DTYP_FILESYSTEM.to_le_bytes());
         out.extend_from_slice(&drive.device_id.to_le_bytes());
-        out.extend_from_slice(&encode_dos_name(&drive.folder.name));
+        out.extend_from_slice(&encode_dos_name(&drive.folder.short_name));
         out.extend_from_slice(&(device_data.len() as u32).to_le_bytes());
         out.extend_from_slice(&device_data);
     }
@@ -374,8 +510,10 @@ mod tests {
 
     #[test]
     fn rejects_path_traversal_outside_shared_folder_jail() {
-        let root = std::env::temp_dir().join(format!("fileterm-rdpdr-jail-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("fileterm-rdpdr-jail-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(root.join("sub")).unwrap();
+        let root = std::fs::canonicalize(root).unwrap();
         assert!(fs::resolve_jailed_path(&root, "\\..\\etc\\passwd").is_err());
         assert!(fs::resolve_jailed_path(&root, "sub\\..\\..\\secret").is_err());
         assert!(fs::resolve_jailed_path(&root, "C:\\Windows").is_err());
@@ -393,12 +531,22 @@ mod tests {
             RdpSharedFolder {
                 id: "f1".into(),
                 name: "Work".into(),
-                path: root.to_string_lossy().into_owned(),
+                path: std::fs::canonicalize(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+                read_only: false,
+                short_name: String::new(),
             },
             RdpSharedFolder {
                 id: "f2".into(),
                 name: "Notes".into(),
-                path: second_root.to_string_lossy().into_owned(),
+                path: std::fs::canonicalize(&second_root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+                read_only: false,
+                short_name: String::new(),
             },
         ]);
 
@@ -426,9 +574,32 @@ mod tests {
             u16::from_le_bytes(announce_pdu[2..4].try_into().unwrap()),
             PAKID_CORE_DEVICELIST_ANNOUNCE
         );
-        assert_eq!(u32::from_le_bytes(announce_pdu[4..8].try_into().unwrap()), 2);
+        assert_eq!(
+            u32::from_le_bytes(announce_pdu[4..8].try_into().unwrap()),
+            2
+        );
         let first_data_len = u32::from_le_bytes(announce_pdu[24..28].try_into().unwrap()) as usize;
         let second_id_offset = 32 + first_data_len;
+        assert_eq!(handle.statuses()[0].state, "pending");
+        let device_reply = |device_id: u32, status: u32| {
+            let mut reply = header(PAKID_CORE_DEVICE_REPLY, 8);
+            reply.extend_from_slice(&device_id.to_le_bytes());
+            reply.extend_from_slice(&status.to_le_bytes());
+            reply
+        };
+        let first_id = u32::from_le_bytes(announce_pdu[12..16].try_into().unwrap());
+        let second_id = u32::from_le_bytes(
+            announce_pdu[second_id_offset..second_id_offset + 4]
+                .try_into()
+                .unwrap(),
+        );
+        client.process(&device_reply(first_id, 0)).unwrap();
+        client
+            .process(&device_reply(second_id, fs::STATUS_ACCESS_DENIED))
+            .unwrap();
+        assert_eq!(handle.statuses()[0].state, "accepted");
+        assert_eq!(handle.statuses()[1].state, "rejected");
+        assert_eq!(handle.statuses()[1].code, Some(fs::STATUS_ACCESS_DENIED));
         assert_ne!(
             &announce_pdu[12..16],
             &announce_pdu[second_id_offset..second_id_offset + 4]
@@ -458,8 +629,13 @@ mod tests {
         irp.extend_from_slice(&0_u32.to_le_bytes()); // IRP_MJ_CREATE
         irp.extend_from_slice(&0_u32.to_le_bytes());
         irp.extend_from_slice(&create_body);
-        let resp = client.process(&irp).unwrap()[0].encode_unframed_pdu().unwrap();
-        assert_eq!(u32::from_le_bytes(resp[12..16].try_into().unwrap()), fs::STATUS_SUCCESS);
+        let resp = client.process(&irp).unwrap()[0]
+            .encode_unframed_pdu()
+            .unwrap();
+        assert_eq!(
+            u32::from_le_bytes(resp[12..16].try_into().unwrap()),
+            fs::STATUS_SUCCESS
+        );
         let file_id = u32::from_le_bytes(resp[16..20].try_into().unwrap());
 
         // Write "hello"
@@ -473,8 +649,13 @@ mod tests {
         write_irp.extend_from_slice(&0_u64.to_le_bytes()); // offset
         write_irp.extend_from_slice(&[0_u8; 20]); // padding
         write_irp.extend_from_slice(b"hello");
-        let wresp = client.process(&write_irp).unwrap()[0].encode_unframed_pdu().unwrap();
-        assert_eq!(u32::from_le_bytes(wresp[12..16].try_into().unwrap()), fs::STATUS_SUCCESS);
+        let wresp = client.process(&write_irp).unwrap()[0]
+            .encode_unframed_pdu()
+            .unwrap();
+        assert_eq!(
+            u32::from_le_bytes(wresp[12..16].try_into().unwrap()),
+            fs::STATUS_SUCCESS
+        );
 
         // Close & verify file contents on disk
         let mut close_irp = header(PAKID_CORE_DEVICE_IOREQUEST, 20);
@@ -484,6 +665,36 @@ mod tests {
         close_irp.extend_from_slice(&2_u32.to_le_bytes()); // IRP_MJ_CLOSE
         close_irp.extend_from_slice(&0_u32.to_le_bytes());
         assert_eq!(client.process(&close_irp).unwrap().len(), 1);
+        assert_eq!(std::fs::read(root.join("note.txt")).unwrap(), b"hello");
+
+        // Changing the live share to read only applies to subsequent remote requests.
+        let mut folders: Vec<_> = client
+            .state
+            .lock()
+            .unwrap()
+            .drives
+            .iter()
+            .map(|drive| drive.folder.clone())
+            .collect();
+        folders[0].read_only = true;
+        handle.update_folders(folders);
+        let denied = client.process(&irp).unwrap()[0]
+            .encode_unframed_pdu()
+            .unwrap();
+        assert_eq!(&denied[12..16], &0xC000_00A2_u32.to_le_bytes());
+        let mut read_open = irp.clone();
+        read_open[24..28].copy_from_slice(&0x8000_0000_u32.to_le_bytes());
+        read_open[44..48].copy_from_slice(&1_u32.to_le_bytes());
+        let opened = client.process(&read_open).unwrap()[0]
+            .encode_unframed_pdu()
+            .unwrap();
+        assert_eq!(&opened[12..16], &[0; 4]);
+        let mut blocked_write = write_irp.clone();
+        blocked_write[8..12].copy_from_slice(&opened[16..20]);
+        let denied = client.process(&blocked_write).unwrap()[0]
+            .encode_unframed_pdu()
+            .unwrap();
+        assert_eq!(&denied[12..16], &0xC000_00A2_u32.to_le_bytes());
         assert_eq!(std::fs::read(root.join("note.txt")).unwrap(), b"hello");
 
         // Removing one drive leaves the other registered.

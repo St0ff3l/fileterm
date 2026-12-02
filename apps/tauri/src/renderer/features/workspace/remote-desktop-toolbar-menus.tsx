@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react'
-import {
-  DESKTOP_FRAME_RATES,
-  RDP_DESKTOP_SCALES,
-  type DesktopClipboardState,
-  type DesktopFrameRate,
-  type DesktopViewMode,
-  type RdpMonitorLayoutMode,
-  type RdpSharedFolder
+import type {
+  DesktopClipboardState,
+  DesktopViewMode,
+  RdpMonitorLayoutMode,
+  RdpShareStatus,
+  RdpSharedFolder
 } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
-import { DropdownSelect } from '../../components/common/dropdown-select/dropdown-select'
 import { Input } from '../../components/common/input/input'
 import { ToggleSwitch } from '../../components/common/toggle-switch/toggle-switch'
 import { formatMessage, t } from '../../i18n'
 import { AppIcon, type AppIconName } from '../common/app-icon'
+export { SettingsMenu } from './remote-desktop-settings-menu'
 
 export type DesktopComboSpec = {
   id: string
@@ -551,15 +549,28 @@ export function ClipboardMenu({
 
 export function SharedFoldersMenu({
   folders,
+  statuses,
+  connected,
   busy,
   onAddFolder,
-  onRemoveFolder
+  onRemoveFolder,
+  onSetReadOnly
 }: {
   folders: RdpSharedFolder[]
+  statuses: RdpShareStatus[]
+  connected: boolean
   busy: boolean
   onAddFolder: () => void
   onRemoveFolder: (folderId: string) => void
+  onSetReadOnly: (folderId: string, next: boolean) => void
 }) {
+  const byId = new Map(statuses.map((status) => [status.folderId, status]))
+  const labels = {
+    pending: t.desktopSharePending,
+    accepted: t.desktopShareAccepted,
+    unavailable: t.desktopShareUnavailable,
+    unconfirmed: t.desktopShareUnconfirmed
+  }
   return (
     <div className="remote-desktop-menu-card remote-desktop-folders-card">
       <div className="remote-desktop-section-header">
@@ -581,23 +592,47 @@ export function SharedFoldersMenu({
         <div className="remote-desktop-folders-empty">{t.desktopSharedFoldersEmpty}</div>
       ) : (
         <div className="remote-desktop-folder-list">
-          {folders.map((folder) => (
-            <div key={folder.id} className="remote-desktop-folder-row">
-              <div className="remote-desktop-folder-copy">
-                <strong>{folder.name}</strong>
-                <span title={folder.path}>{folder.path}</span>
+          {folders.map((folder) => {
+            const status = connected ? byId.get(folder.id) : undefined
+            const message =
+              status?.state === 'rejected'
+                ? formatMessage(t.desktopShareRejected, {
+                    code: (status.code ?? 0).toString(16).toUpperCase().padStart(8, '0')
+                  })
+                : status
+                  ? labels[status.state]
+                  : connected
+                    ? t.desktopSharePending
+                    : t.desktopShareSaved
+            return (
+              <div key={folder.id} className="remote-desktop-folder-row">
+                <div className="remote-desktop-folder-copy">
+                  <strong>{folder.name}</strong>
+                  <span title={folder.path}>{folder.path}</span>
+                  <span title={message}>{message}</span>
+                  <span title={folder.shortName}>xrdp: {folder.shortName}</span>
+                </div>
+                <div className="remote-desktop-folder-access">
+                  <span>{t.desktopShareReadOnly}</span>
+                  <ToggleSwitch
+                    label={`${t.desktopShareReadOnly}: ${folder.name}`}
+                    checked={folder.readOnly}
+                    disabled={busy}
+                    onChange={(next) => onSetReadOnly(folder.id, next)}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={t.desktopRemoveFolder}
+                  title={t.desktopRemoveFolder}
+                  icon={<AppIcon name="trash" size={13} />}
+                  disabled={busy}
+                  onClick={() => onRemoveFolder(folder.id)}
+                />
               </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={t.desktopRemoveFolder}
-                title={t.desktopRemoveFolder}
-                icon={<AppIcon name="trash" size={13} />}
-                disabled={busy}
-                onClick={() => onRemoveFolder(folder.id)}
-              />
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
       <div className="remote-desktop-menu-divider" />
@@ -630,127 +665,6 @@ export function ScreenshotMenu({
           </span>
           <span className="remote-desktop-menu-item-label">{t.desktopSaveScreenshotPng}</span>
         </button>
-      </div>
-    </div>
-  )
-}
-
-export function SettingsMenu({
-  portalContainer,
-  isRdp,
-  connected,
-  ready,
-  readOnly,
-  retinaScale,
-  mapCmdToCtrl,
-  retinaBusy,
-  mapCmdToCtrlBusy,
-  rdpScaleBusy,
-  frameRateBusy,
-  rdpScale,
-  frameRate,
-  resizeWaiting,
-  hasDisplaySettings,
-  onToggleReadOnly,
-  onToggleRetina,
-  onToggleMapCmdToCtrl,
-  onSelectRdpScale,
-  onSelectFrameRate
-}: {
-  portalContainer: HTMLElement | null
-  isRdp: boolean
-  connected: boolean
-  ready: boolean
-  readOnly: boolean
-  retinaScale: boolean
-  mapCmdToCtrl: boolean
-  retinaBusy: boolean
-  mapCmdToCtrlBusy: boolean
-  rdpScaleBusy: boolean
-  frameRateBusy: boolean
-  rdpScale: number
-  frameRate: DesktopFrameRate
-  resizeWaiting: boolean
-  hasDisplaySettings: boolean
-  onToggleReadOnly: (next: boolean) => void
-  onToggleRetina: (next: boolean) => void
-  onToggleMapCmdToCtrl: (next: boolean) => void
-  onSelectRdpScale: (scale: number) => void
-  onSelectFrameRate: (rate: DesktopFrameRate) => void
-}) {
-  return (
-    <div className="remote-desktop-menu-card remote-desktop-settings-card">
-      <div className="remote-desktop-switch-row">
-        <span className="remote-desktop-switch-label-group">
-          <AppIcon name="eye" size={14} />
-          <span>{t.desktopReadOnlyMode}</span>
-        </span>
-        <ToggleSwitch checked={readOnly} label={t.desktopReadOnlyMode} onChange={onToggleReadOnly} />
-      </div>
-      <div className="remote-desktop-menu-divider" />
-      <div className="remote-desktop-switch-row">
-        <span className="remote-desktop-switch-label-group">
-          <AppIcon name="monitor" size={14} />
-          <span>{t.desktopRetinaScale}</span>
-        </span>
-        <ToggleSwitch
-          checked={retinaScale}
-          disabled={!hasDisplaySettings || retinaBusy}
-          label={t.desktopRetinaScale}
-          onChange={onToggleRetina}
-        />
-      </div>
-      <div className="remote-desktop-menu-divider" />
-      <div className="remote-desktop-switch-row">
-        <span className="remote-desktop-switch-label-group">
-          <AppIcon name="keyboard" size={14} />
-          <span>{t.desktopMapCmdToCtrl}</span>
-        </span>
-        <ToggleSwitch
-          checked={mapCmdToCtrl}
-          disabled={!hasDisplaySettings || mapCmdToCtrlBusy}
-          label={t.desktopMapCmdToCtrl}
-          onChange={onToggleMapCmdToCtrl}
-        />
-      </div>
-      <div className="remote-desktop-menu-divider" />
-      <div className="remote-desktop-display-controls">
-        {isRdp && (
-          <>
-            <span>{t.desktopWindowsScale}</span>
-            <DropdownSelect
-              ariaLabel={t.desktopWindowsScale}
-              portalContainer={portalContainer}
-              menuWidth="auto"
-              disabled={!hasDisplaySettings || rdpScaleBusy || readOnly || resizeWaiting || (connected && !ready)}
-              value={String(rdpScale)}
-              options={[
-                { value: '0', label: t.desktopWindowsScaleDefault },
-                ...RDP_DESKTOP_SCALES.map((scale) => ({
-                  value: String(scale),
-                  label: formatMessage(t.desktopWindowsScalePercent, { scale: String(scale) })
-                }))
-              ]}
-              onChange={(value) => onSelectRdpScale(Number(value))}
-            />
-          </>
-        )}
-        <span>{t.desktopFrameRate}</span>
-        <DropdownSelect
-          ariaLabel={t.desktopFrameRate}
-          portalContainer={portalContainer}
-          menuWidth="auto"
-          disabled={!hasDisplaySettings || frameRateBusy}
-          value={String(frameRate)}
-          options={DESKTOP_FRAME_RATES.map((rate) => ({
-            value: String(rate),
-            label: formatMessage(t.desktopFrameRateLimit, { rate: String(rate) })
-          }))}
-          onChange={(value) => {
-            const rate = DESKTOP_FRAME_RATES.find((option) => String(option) === value)
-            if (rate) onSelectFrameRate(rate)
-          }}
-        />
       </div>
     </div>
   )

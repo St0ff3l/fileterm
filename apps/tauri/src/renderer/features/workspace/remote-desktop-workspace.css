@@ -706,6 +706,15 @@
   line-height: 1.45;
 }
 
+.remote-desktop-folder-access {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
 .remote-desktop-folder-copy {
   display: flex;
   flex: 1;

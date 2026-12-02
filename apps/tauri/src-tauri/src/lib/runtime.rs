@@ -650,6 +650,8 @@ pub fn run() {
             crate::commands::tauri_ipc::app_copy_desktop_screenshot,
             crate::commands::tauri_ipc::app_save_desktop_screenshot,
             crate::commands::tauri_ipc::app_list_rdp_shared_folders,
+            crate::commands::tauri_ipc::app_get_rdp_share_status,
+            crate::commands::tauri_ipc::app_set_rdp_shared_folder_read_only,
             crate::commands::tauri_ipc::app_add_rdp_shared_folder,
             crate::commands::tauri_ipc::app_remove_rdp_shared_folder,
             crate::commands::tauri_ipc::app_apply_rdp_monitor_layout,

@@ -107,7 +107,7 @@
 
 .host-tools-wing-handle:hover {
   background: var(--surface-hover);
-  color: var(--text-main);
+  color: var(--text-primary);
 }
 
 .host-tools-wing-preview {

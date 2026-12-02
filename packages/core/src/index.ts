@@ -702,9 +702,11 @@ export interface SerialTransferProgress {
 
 export type DesktopViewMode = 'fit' | 'actual' | 'stretch'
 export type RdpMonitorLayoutMode = 'single' | 'dual' | 'match-local'
+export type RdpGraphicsMode = 'quality' | 'smooth'
+export const RDP_GRAPHICS_MODES: readonly RdpGraphicsMode[] = ['quality', 'smooth']
 export const RDP_DESKTOP_SCALES = [100, 125, 150, 175, 200, 250, 300, 400, 500] as const
 export const DESKTOP_FRAME_RATES = [10, 15, 25, 30, 60] as const
-export const DEFAULT_DESKTOP_FRAME_RATE = 25
+export const DEFAULT_DESKTOP_FRAME_RATE = 60
 export type DesktopFrameRate = (typeof DESKTOP_FRAME_RATES)[number]
 
 export interface RemoteDesktopProfile extends NetworkProfile {
@@ -726,6 +728,7 @@ export interface RemoteDesktopProfile extends NetworkProfile {
   desktopRetinaScale?: boolean
   desktopMapCmdToCtrl?: boolean
   rdpMonitorLayout?: RdpMonitorLayoutMode
+  rdpGraphicsMode?: RdpGraphicsMode
 }
 
 export type DesktopClipboardFile = {
@@ -747,6 +750,14 @@ export type RdpSharedFolder = {
   id: string
   name: string
   path: string
+  shortName: string
+  readOnly: boolean
+}
+
+export type RdpShareStatus = {
+  folderId: string
+  state: 'pending' | 'accepted' | 'rejected' | 'unavailable' | 'unconfirmed'
+  code: number | null
 }
 
 export type ConnectionProfile =
@@ -758,7 +769,7 @@ export type DesktopInput =
   | { kind: 'key'; code: number; extended: boolean; keysym: number; down: boolean }
   | { kind: 'pointer'; x: number; y: number; buttons: number }
   | { kind: 'scroll'; x: number; y: number; delta: number; horizontal: boolean }
-  | { kind: 'resize'; width: number; height: number }
+  | { kind: 'resize'; width: number; height: number; scale?: number }
   | { kind: 'refresh' }
   | { kind: 'text'; text: string }
   | { kind: 'clipboard'; text: string }

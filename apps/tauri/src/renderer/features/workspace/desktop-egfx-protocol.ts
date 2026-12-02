@@ -1,6 +1,7 @@
 export const GPU_PACKET_FLAG = 0x8000_0000
 export const GPU_MORE_PENDING_FLAG = 0x4000_0000
-const GPU_OP_COUNT_MASK = 0x3fff_ffff
+export const GPU_DEFLATE_FLAG = 0x2000_0000
+const GPU_OP_COUNT_MASK = 0x1fff_ffff
 
 export const EGFX_OP_RESET_GRAPHICS = 1
 export const EGFX_OP_CREATE_SURFACE = 2
@@ -14,6 +15,13 @@ export const EGFX_OP_SURFACE_TO_CACHE = 9
 export const EGFX_OP_CACHE_TO_SURFACE = 10
 export const EGFX_OP_EVICT_CACHE = 11
 export const EGFX_OP_END_FRAME = 12
+
+export const EGFX_AVC_MODE_420 = 0
+export const EGFX_AVC_MODE_444_V1_MAIN = 1
+export const EGFX_AVC_MODE_444_V1_AUX = 2
+export const EGFX_AVC_MODE_444_V2_MAIN = 3
+export const EGFX_AVC_MODE_444_V2_AUX = 4
+export type AvcFrameMode = 0 | 1 | 2 | 3 | 4
 
 export type AvcBlitRect = {
   srcX: number
@@ -29,7 +37,7 @@ export type GpuOp =
   | { kind: 'createSurface'; surfaceId: number; width: number; height: number }
   | { kind: 'deleteSurface'; surfaceId: number }
   | { kind: 'mapSurface'; surfaceId: number; originX: number; originY: number; targetW: number; targetH: number }
-  | { kind: 'avc420Frame'; surfaceId: number; blits: AvcBlitRect[]; h264: Uint8Array }
+  | { kind: 'avc420Frame'; surfaceId: number; avcMode: AvcFrameMode; blits: AvcBlitRect[]; h264: Uint8Array }
   | { kind: 'bitmapRgba'; surfaceId: number; x: number; y: number; w: number; h: number; rgba: Uint8Array }
   | {
       kind: 'solidFill'
@@ -66,7 +74,19 @@ export function isGpuCommandPacket(bytes: ArrayBuffer): boolean {
   return (flags & GPU_PACKET_FLAG) !== 0
 }
 
-export function parseGpuCommandPacket(bytes: ArrayBuffer): ParsedGpuCommandPacket {
+export function detectDeflateRawSupport(): boolean {
+  if (typeof DecompressionStream !== 'function' || typeof Blob !== 'function' || typeof Response !== 'function') {
+    return false
+  }
+  try {
+    new DecompressionStream('deflate-raw')
+    return true
+  } catch {
+    return false
+  }
+}
+
+function parseGpuPacketHeader(bytes: ArrayBuffer) {
   if (bytes.byteLength < 12) throw new Error('Invalid GPU desktop frame')
   const view = new DataView(bytes)
   const generation = view.getUint32(0, true)
@@ -77,9 +97,31 @@ export function parseGpuCommandPacket(bytes: ArrayBuffer): ParsedGpuCommandPacke
     throw new Error('Invalid GPU desktop frame bounds')
   }
   const hasMore = (rawCount & GPU_MORE_PENDING_FLAG) !== 0
+  const compressed = (rawCount & GPU_DEFLATE_FLAG) !== 0
   const opCount = (rawCount & GPU_OP_COUNT_MASK) >>> 0
+  return { generation, width, height, hasMore, compressed, opCount }
+}
+
+export function parseGpuCommandPacket(bytes: ArrayBuffer): ParsedGpuCommandPacket {
+  const { generation, width, height, hasMore, compressed, opCount } = parseGpuPacketHeader(bytes)
+  if (compressed) throw new Error('Compressed GPU desktop frame requires async parser')
+  return { generation, width, height, hasMore, ops: parseGpuOps(bytes, 12, opCount) }
+}
+
+export async function parseGpuCommandPacketAsync(bytes: ArrayBuffer): Promise<ParsedGpuCommandPacket> {
+  const { generation, width, height, hasMore, compressed, opCount } = parseGpuPacketHeader(bytes)
+  if (!compressed) {
+    return { generation, width, height, hasMore, ops: parseGpuOps(bytes, 12, opCount) }
+  }
+  const stream = new Blob([new Uint8Array(bytes, 12)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+  const inflated = await new Response(stream).arrayBuffer()
+  return { generation, width, height, hasMore, ops: parseGpuOps(inflated, 0, opCount) }
+}
+
+function parseGpuOps(bytes: ArrayBuffer, startOffset: number, opCount: number): GpuOp[] {
+  const view = new DataView(bytes)
   const ops: GpuOp[] = []
-  let offset = 12
+  let offset = startOffset
   for (let i = 0; i < opCount; i++) {
     if (offset + 8 > bytes.byteLength) throw new Error('Invalid GPU command header')
     const opcode = view.getUint8(offset)
@@ -123,6 +165,8 @@ export function parseGpuCommandPacket(bytes: ArrayBuffer): ParsedGpuCommandPacke
       case EGFX_OP_AVC420_FRAME: {
         if (payloadLen < 4) throw new Error('Invalid AVC420_FRAME op')
         const blitCount = view.getUint16(offset, true)
+        const rawMode = view.getUint16(offset + 2, true)
+        const avcMode: AvcFrameMode = rawMode >= 1 && rawMode <= 4 ? (rawMode as AvcFrameMode) : EGFX_AVC_MODE_420
         const tableBytes = 4 + blitCount * 12
         if (tableBytes > payloadLen) throw new Error('Invalid AVC420_FRAME blits')
         const blits: AvcBlitRect[] = []
@@ -141,6 +185,7 @@ export function parseGpuCommandPacket(bytes: ArrayBuffer): ParsedGpuCommandPacke
         ops.push({
           kind: 'avc420Frame',
           surfaceId,
+          avcMode,
           blits,
           h264: new Uint8Array(bytes, offset + tableBytes, payloadLen - tableBytes)
         })
@@ -239,5 +284,5 @@ export function parseGpuCommandPacket(bytes: ArrayBuffer): ParsedGpuCommandPacke
     offset = end
   }
   if (offset !== bytes.byteLength) throw new Error('Trailing bytes in GPU desktop frame')
-  return { generation, width, height, hasMore, ops }
+  return ops
 }

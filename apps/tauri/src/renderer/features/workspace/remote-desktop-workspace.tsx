@@ -5,6 +5,7 @@ import {
   DESKTOP_FRAME_RATES,
   type RdpMonitorLayoutMode,
   type RdpSharedFolder,
+  type RdpShareStatus,
   type RemoteDesktopProfile,
   type SessionSnapshot,
   type WorkspaceTab
@@ -14,11 +15,12 @@ import {
   applyRdpMonitorLayout,
   applyRdpScale,
   copyDesktopScreenshot,
+  getRdpShareStatus,
   listRdpSharedFolders,
-  probeTopologyServices,
   removeRdpSharedFolder,
   saveDesktopDisplay,
-  saveDesktopScreenshot
+  saveDesktopScreenshot,
+  setRdpSharedFolderReadOnly
 } from '../../../bridge/tauri-api'
 import { Button } from '../../components/common/button/button'
 import { Input } from '../../components/common/input/input'
@@ -26,6 +28,7 @@ import { MaterialIcon } from '../../components/common/material-icon/material-ico
 import { localizeRemoteDesktopErrorText, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
+import { computeDesktopCanvasMetrics, resolveEffectiveRdpScale, useDesktopHostLatency } from './desktop-display'
 import { desktopWheelDelta } from './desktop-input'
 import {
   RemoteDesktopToolbar,
@@ -65,6 +68,7 @@ export function RemoteDesktopWorkspace({
     | 'desktopRetinaScale'
     | 'desktopMapCmdToCtrl'
     | 'rdpMonitorLayout'
+    | 'rdpGraphicsMode'
   > | null
   clipboardEnabled: boolean
   reconnect(): Promise<void>
@@ -93,21 +97,23 @@ export function RemoteDesktopWorkspace({
   const [scaleSavedForReconnect, setScaleSavedForReconnect] = useState(false)
   const [captureShortcuts, setCaptureShortcuts] = useState(false)
   const [showShortcutHint, setShowShortcutHint] = useState(false)
-  const [hostLatencyMs, setHostLatencyMs] = useState<number | null>(null)
   const [audioVolume, setAudioVolume] = useState(100)
   const [audioMuted, setAudioMuted] = useState(false)
   const [syncClipboard, setSyncClipboard] = useState(clipboardEnabled)
   const [sharedFolders, setSharedFolders] = useState<RdpSharedFolder[]>([])
+  const [shareStatus, setShareStatus] = useState<RdpShareStatus[]>([])
   const [toastMessage, setToastMessage] = useState('')
   const [busyActions, setBusyActions] = useState<ReadonlySet<RemoteDesktopToolbarAction>>(() => new Set())
   const busyActionsRef = useRef(new Set<RemoteDesktopToolbarAction>())
   const actionQueue = useRef(Promise.resolve())
+  const isRdp = tab.sessionType === 'rdp'
   const displayMode = displaySettings?.desktopViewMode ?? 'fit'
   const frameRate =
     DESKTOP_FRAME_RATES.find((rate) => rate === displaySettings?.desktopFrameRate) ?? DEFAULT_DESKTOP_FRAME_RATE
-  const retinaScale = Boolean(displaySettings?.desktopRetinaScale)
+  const retinaScale = displaySettings?.desktopRetinaScale ?? true
   const mapCmdToCtrl = Boolean(displaySettings?.desktopMapCmdToCtrl)
   const monitorLayout: RdpMonitorLayoutMode = displaySettings?.rdpMonitorLayout ?? 'single'
+  const graphicsMode = displaySettings?.rdpGraphicsMode ?? 'quality'
   const savedResolution = displaySettings?.desktopResolution
   const preset = DESKTOP_DISPLAY_PRESETS.find(([width, height]) => savedResolution === `${width}x${height}`)
   const customSaved = savedResolution?.match(/^(\d+)x(\d+)$/)
@@ -115,7 +121,11 @@ export function RemoteDesktopWorkspace({
     ? [Number(customSaved[1]), Number(customSaved[2])]
     : undefined
   const resolutionMode =
-    savedResolution && (preset || customResolution || savedResolution === 'follow') ? savedResolution : 'keep'
+    savedResolution && (preset || customResolution || savedResolution === 'follow')
+      ? savedResolution
+      : isRdp
+        ? 'follow'
+        : 'keep'
   const actual = displayMode === 'actual'
   const [expanded, setExpanded] = useState(false)
   const [nativeFullscreen, setNativeFullscreen] = useState(false)
@@ -124,24 +134,26 @@ export function RemoteDesktopWorkspace({
   const textTooLarge = new TextEncoder().encode(text).length > 256
   const [remote, setRemote] = useState({ width: 0, height: 0 })
   const [view, setView] = useState({ width: 0, height: 0 })
-  const activeMonitor = tab.sessionType === 'rdp' && monitorLayout === 'dual' ? selectedMonitor : 'all'
-  const monitorWidth = activeMonitor === 'all' ? remote.width : Math.max(1, Math.floor(remote.width / 2))
-  const horizontalScale = monitorWidth ? view.width / monitorWidth : 1
-  const verticalScale = remote.height ? view.height / remote.height : 1
-  const scale = actual || !remote.width || !remote.height ? 1 : Math.min(1, horizontalScale, verticalScale)
-  const stretch = displayMode === 'stretch'
-  const renderedMonitorWidth = stretch ? view.width : Math.floor(monitorWidth * scale)
-  const renderedCanvasWidth = stretch
-    ? view.width * (activeMonitor === 'all' ? 1 : 2)
-    : Math.floor(remote.width * scale)
-  const renderedCanvasHeight = stretch ? view.height : Math.floor(remote.height * scale)
-  const displayScale = stretch
-    ? `${Math.round(horizontalScale * 100)}% × ${Math.round(verticalScale * 100)}%`
-    : `${Math.round(scale * 100)}%`
+  const activeMonitor = isRdp && monitorLayout === 'dual' ? selectedMonitor : 'all'
   const [ready, setReady] = useState(false)
   const [resizeFeedback, setResizeFeedback] = useState<DesktopResizeFeedback | null>(null)
   const [error, setError] = useState('')
-  const isRdp = tab.sessionType === 'rdp'
+  const hostLatencyMs = useDesktopHostLatency(
+    active && Boolean(session.connected) && ready,
+    tab.id,
+    displaySettings?.host,
+    displaySettings?.port
+  )
+  const canvasMetrics = computeDesktopCanvasMetrics({
+    remote,
+    view,
+    displayMode,
+    retinaScale,
+    dpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+    activeMonitor
+  })
+  const { renderedMonitorWidth, renderedCanvasWidth, renderedCanvasHeight, useNearestFilter, displayScale } =
+    canvasMetrics
   const remoteSize = `${remote.width} × ${remote.height}`
   const disconnectSummary = session.summary.trim()
   const remoteHost = (session.accessHost ?? '').replace(/:\d+$/, '')
@@ -260,23 +272,32 @@ export function RemoteDesktopWorkspace({
     action
   })
 
-  function requestResolution(width: number, height: number) {
-    if (resizeFeedback?.status === 'waiting' || (remote.width === width && remote.height === height)) return
-    if (send({ kind: 'resize', width, height })) setResizeFeedback({ previousSize: remoteSize, status: 'waiting' })
+  function requestResolution(width: number, height: number, scalePercent?: number) {
+    const scaleChanged = scalePercent !== undefined && displaySettings?.rdpDesktopScale !== scalePercent
+    if (resizeFeedback?.status === 'waiting' || (remote.width === width && remote.height === height && !scaleChanged)) {
+      return
+    }
+    if (send({ kind: 'resize', width, height, scale: scalePercent })) {
+      setResizeFeedback({ previousSize: remoteSize, status: 'waiting' })
+    }
   }
 
   const resizeAutomatically = useEffectEvent(() => {
     const resolved = preset ?? customResolution
     if (!resolved && (!view.width || !view.height)) return
-    const factor = retinaScale ? Math.min(3, window.devicePixelRatio || 1) : 1
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+    const factor = retinaScale ? Math.min(3, dpr) : 1
     const [width, height] = resolved ?? [
       Math.floor(Math.min(8192, Math.max(320, (viewport.current?.offsetWidth ?? view.width) * factor)) / 2) * 2,
       Math.min(4320, Math.max(200, Math.round((viewport.current?.offsetHeight ?? view.height) * factor)))
     ]
-    const requestKey = `${generation.current}:${width}:${height}`
+    const effectiveScale = isRdp
+      ? resolveEffectiveRdpScale(displaySettings?.rdpDesktopScale, retinaScale, dpr)
+      : undefined
+    const requestKey = `${generation.current}:${width}:${height}:${effectiveScale ?? 0}`
     if (lastAutomaticResize.current === requestKey) return
     lastAutomaticResize.current = requestKey
-    requestResolution(width, height)
+    requestResolution(width, height, effectiveScale)
   })
   const resizeWaiting = resizeFeedback?.status === 'waiting'
   const resizeActionPending =
@@ -337,35 +358,6 @@ export function RemoteDesktopWorkspace({
   }, [showShortcutHint])
 
   useEffect(() => {
-    const host = displaySettings?.host?.trim()
-    const port = displaySettings?.port
-    if (!active || !session.connected || !ready || !host || !port) {
-      setHostLatencyMs(null)
-      return
-    }
-    let cancelled = false
-    const probe = async () => {
-      try {
-        const results = await probeTopologyServices([{ id: tab.id, host, port }])
-        const measured = results[0]?.latencyMs
-        if (!cancelled && typeof measured === 'number') {
-          setHostLatencyMs(measured)
-        }
-      } catch {
-        // Ignore transient probe errors and retain the previous sample while connected.
-      }
-    }
-    void probe()
-    const timer = window.setInterval(() => {
-      void probe()
-    }, 5000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [active, displaySettings?.host, displaySettings?.port, ready, session.connected, tab.id])
-
-  useEffect(() => {
     if (!toastMessage) return
     const timer = window.setTimeout(() => setToastMessage(''), 2800)
     return () => window.clearTimeout(timer)
@@ -387,11 +379,36 @@ export function RemoteDesktopWorkspace({
     }
   }, [isRdp, tab.profileId])
 
+  useEffect(() => {
+    setShareStatus([])
+    if (!isRdp || !active || !ready || !session.connected || openPanel !== 'folders') return
+    let cancelled = false
+    let timer: number | undefined
+    async function refresh() {
+      const currentGeneration = generation.current
+      try {
+        if (currentGeneration) {
+          const statuses = await getRdpShareStatus(tab.id, currentGeneration)
+          if (!cancelled && generation.current === currentGeneration) setShareStatus(statuses)
+        }
+      } catch {
+        if (!cancelled) setShareStatus([])
+      } finally {
+        if (!cancelled) timer = window.setTimeout(() => void refresh(), 1000)
+      }
+    }
+    void refresh()
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [active, isRdp, openPanel, ready, session.connected, tab.id])
+
   const { captureFrame } = useDesktopFrameLoop({
     active,
     connected: Boolean(session.connected),
     tabId: tab.id,
-    actual,
+    actual: useNearestFilter,
     frameRate,
     canvas,
     generation,
@@ -458,6 +475,7 @@ export function RemoteDesktopWorkspace({
         displayMode={displayMode}
         resolutionMode={resolutionMode}
         frameRate={frameRate}
+        graphicsMode={graphicsMode}
         retinaScale={retinaScale}
         mapCmdToCtrl={mapCmdToCtrl}
         monitorLayout={monitorLayout}
@@ -476,6 +494,7 @@ export function RemoteDesktopWorkspace({
         syncClipboard={syncClipboard}
         clipboardState={clipboardControl.clipboardState}
         sharedFolders={sharedFolders}
+        shareStatus={shareStatus}
         showTextInput={showTextInput}
         textFormId={textFormId}
         textTrigger={textTrigger}
@@ -531,6 +550,16 @@ export function RemoteDesktopWorkspace({
             if (generation.current === sessionGeneration) setScaleSavedForReconnect(!applied)
           })
         }}
+        onSelectGraphicsMode={(mode) => {
+          if (mode === graphicsMode) return
+          void queueAction('graphics-mode', async () => {
+            await saveDesktopDisplay(tab.profileId, { graphicsMode: mode })
+            if (!isRdp || !session.connected) return
+            releaseInput()
+            setReady(false)
+            await reconnect()
+          })
+        }}
         onSelectFrameRate={(rate) => {
           void queueAction('frame-rate', () => saveDesktopDisplay(tab.profileId, { frameRate: rate }))
         }}
@@ -546,19 +575,18 @@ export function RemoteDesktopWorkspace({
         onDownloadClipboardFile={clipboardControl.downloadFile}
         onAddSharedFolder={() =>
           void queueAction('shared-folders', async () => {
-            const updated = await addRdpSharedFolder(tab.profileId, tab.id, generation.current || undefined)
+            const updated = await addRdpSharedFolder(tab.profileId)
             setSharedFolders(updated)
           })
         }
         onRemoveSharedFolder={(folderId) =>
           void queueAction('shared-folders', async () => {
-            const updated = await removeRdpSharedFolder(
-              tab.profileId,
-              folderId,
-              tab.id,
-              generation.current || undefined
-            )
-            setSharedFolders(updated)
+            setSharedFolders(await removeRdpSharedFolder(tab.profileId, folderId))
+          })
+        }
+        onSetSharedFolderReadOnly={(folderId, next) =>
+          void queueAction('shared-folders', async () => {
+            setSharedFolders(await setRdpSharedFolderReadOnly(tab.profileId, folderId, next))
           })
         }
         onCopyScreenshot={() =>

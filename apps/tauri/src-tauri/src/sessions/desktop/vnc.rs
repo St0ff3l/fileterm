@@ -372,8 +372,8 @@ async fn pump(
                 Some(DesktopInput::DownloadClipboardFile { completion, .. }) => {
                     let _ = completion.send(Err("Clipboard file transfer requires RDP".into()));
                 }
-                Some(DesktopInput::UpdateSharedFolders { .. }) => {}
-                Some(DesktopInput::Resize { width, height }) if resize.is_none() => {
+                Some(DesktopInput::ReloadSharedFolders) => {}
+                Some(DesktopInput::Resize { width, height, .. }) if resize.is_none() => {
                     resize = Some(Box::pin(async move {
                         let applied = client.resize_desktop(width, height).await.is_ok();
                         crate::services::logging::session(
@@ -638,6 +638,7 @@ mod tests {
             .try_send(DesktopInput::Resize {
                 width: 1280,
                 height: 800,
+                scale: None,
             })
             .unwrap();
         sender.try_send(pointer(50, 60, 1)).unwrap();

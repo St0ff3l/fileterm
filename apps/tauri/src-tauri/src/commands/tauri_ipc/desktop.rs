@@ -24,6 +24,7 @@ pub async fn app_set_desktop_display(
     retina_scale: Option<bool>,
     map_cmd_to_ctrl: Option<bool>,
     monitor_layout: Option<String>,
+    graphics_mode: Option<String>,
 ) -> Result<(), AppError> {
     check_window(&window)?;
     let app = crate::runtime_app(&app);
@@ -38,6 +39,7 @@ pub async fn app_set_desktop_display(
         retina_scale,
         map_cmd_to_ctrl,
         monitor_layout,
+        graphics_mode,
     )?;
     super::super::get_workspace_snapshot_and_emit(&app).await?;
     Ok(())
@@ -102,17 +104,22 @@ pub async fn app_set_desktop_capabilities(
     app: AppHandle,
     window: WebviewWindow,
     webcodecs_h264: bool,
+    deflate_raw: Option<bool>,
 ) -> Result<(), AppError> {
     check_window(&window)?;
+    let deflate_raw = deflate_raw.unwrap_or(false);
     let app = crate::runtime_app(&app);
     let state = app.state::<WorkspaceState>();
     state
         .webcodecs_h264
         .store(webcodecs_h264, std::sync::atomic::Ordering::Release);
+    state
+        .desktop_deflate_raw
+        .store(deflate_raw, std::sync::atomic::Ordering::Release);
     crate::services::logging::info(
         &app,
         "desktop",
-        format!("renderer capabilities webcodecs_h264={webcodecs_h264}"),
+        format!("renderer capabilities webcodecs_h264={webcodecs_h264} deflate_raw={deflate_raw}"),
     );
     Ok(())
 }
@@ -132,13 +139,29 @@ pub async fn app_read_desktop_frame(
     let Some(session) = session else {
         return Ok(Response::new(Vec::<u8>::new()));
     };
-    let (gpu_active, gpu_packet) = {
+    let (gpu_active, gpu_packet, has_bitmap_rgba) = {
         let mut queue = crate::sessions::desktop::lock_gpu_queue(&session.gpu_queue);
-        (queue.is_active(), queue.take_packet(session.generation))
+        let active = queue.is_active();
+        let (packet, has_bitmap) = queue.take_packet_for_ipc(session.generation);
+        (active, packet, has_bitmap)
     };
     if !gpu_packet.is_empty() {
         session.gpu_drained.notify_one();
-        return Ok(Response::new(gpu_packet));
+        let packet = if has_bitmap_rgba
+            && state
+                .desktop_deflate_raw
+                .load(std::sync::atomic::Ordering::Acquire)
+            && gpu_packet.len() >= 12 + crate::sessions::desktop::MIN_COMPRESS_BODY_BYTES
+        {
+            tokio::task::spawn_blocking(move || {
+                crate::sessions::desktop::compress_gpu_packet_if_smaller(gpu_packet)
+            })
+            .await
+            .map_err(|_| AppError::Command("Failed to compress desktop frame".into()))?
+        } else {
+            gpu_packet
+        };
+        return Ok(Response::new(packet));
     }
     if gpu_active {
         return Ok(Response::new(Vec::new()));

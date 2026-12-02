@@ -28,8 +28,13 @@ mod rdp;
 mod vnc;
 
 pub(crate) use frame::Frame;
-pub(crate) use gpu_queue::{lock_gpu_queue, GpuQueue, SharedGpuQueue};
-pub(crate) use rdp::{lock_audio_queue, LocalMonitorSpec};
+pub(crate) use gpu_queue::{
+    compress_gpu_packet_if_smaller, lock_gpu_queue, GpuQueue, SharedGpuQueue,
+    MIN_COMPRESS_BODY_BYTES,
+};
+pub(crate) use rdp::{lock_audio_queue, LocalMonitorSpec, RdpShareStatus};
+
+type SharedRdpShares = Arc<Mutex<Option<rdp::RdpdrHandle>>>;
 
 pub(crate) type Surface = Arc<Mutex<Frame>>;
 
@@ -49,6 +54,8 @@ pub(crate) struct DesktopHandle {
     pub input: mpsc::Sender<DesktopInput>,
     pub generation: u32,
     pub clipboard: Option<clipboard::RemoteClipboard>,
+    pub rdp_profile_id: Option<String>,
+    pub rdp_shares: SharedRdpShares,
 }
 
 static NEXT_GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
@@ -84,6 +91,8 @@ pub enum DesktopInput {
     Resize {
         width: u16,
         height: u16,
+        #[serde(default)]
+        scale: Option<u32>,
     },
     Refresh,
     #[serde(skip)]
@@ -111,9 +120,7 @@ pub enum DesktopInput {
         completion: tokio::sync::oneshot::Sender<Result<String, String>>,
     },
     #[serde(skip)]
-    UpdateSharedFolders {
-        folders: Vec<crate::services::rdp_shared_folders::RdpSharedFolder>,
-    },
+    ReloadSharedFolders,
     Text {
         text: String,
     },
@@ -128,13 +135,17 @@ impl DesktopInput {
             Self::Key { code, keysym, .. } => *code <= 0x7f && *keysym <= 0x0110ffff,
             Self::Pointer { buttons, .. } => *buttons <= 7,
             Self::Scroll { delta, .. } => (-240..=240).contains(delta) && *delta != 0,
-            Self::Resize { width, height } => valid_size(*width, *height),
+            Self::Resize {
+                width,
+                height,
+                scale,
+            } => valid_size(*width, *height) && scale.is_none_or(valid_rdp_scale),
             Self::Refresh => true,
             Self::ApplyRdpScale { .. }
             | Self::SetMonitorLayout { .. }
             | Self::OfferClipboardFiles { .. }
             | Self::DownloadClipboardFile { .. }
-            | Self::UpdateSharedFolders { .. } => false,
+            | Self::ReloadSharedFolders => false,
             Self::Text { text } => text.len() <= 256,
             Self::Clipboard { text } => text.len() <= clipboard::LIMIT,
         }
@@ -230,6 +241,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         let closed = Arc::new(AtomicBool::new(false));
         let webcodecs_h264 = state.webcodecs_h264.load(Ordering::Acquire);
         let clipboard = Some(clipboard::RemoteClipboard::default());
+        let rdp_shares: SharedRdpShares = Arc::default();
         let (input, mut commands) = mpsc::channel(256);
         {
             let mut frames = state.desktop_frames.write().await;
@@ -259,6 +271,9 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
                     closed: closed.clone(),
                     input,
                     clipboard: clipboard.clone(),
+                    rdp_profile_id: (field(&profile, "type") == "rdp")
+                        .then(|| field(&profile, "id").to_owned()),
+                    rdp_shares: rdp_shares.clone(),
                     generation: NEXT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
                 },
             );
@@ -275,6 +290,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
             gpu_drained: &gpu_drained,
             audio_ready: &audio_ready,
             clipboard: clipboard.as_ref(),
+            rdp_shares: &rdp_shares,
         };
         let result = tokio::select! {
             _ = cancel.cancelled() => None,
@@ -339,6 +355,7 @@ struct Session<'a> {
     gpu_drained: &'a Notify,
     audio_ready: &'a Arc<Notify>,
     clipboard: Option<&'a clipboard::RemoteClipboard>,
+    rdp_shares: &'a SharedRdpShares,
 }
 
 impl Session<'_> {

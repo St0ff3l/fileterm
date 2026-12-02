@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
+import * as filetermCore from '@fileterm/core'
+import * as React from 'react'
 import ts from 'typescript'
 
 function load(path, globals = {}) {
@@ -149,7 +151,7 @@ test('desktop renderer uses WebGL2 texSubImage2D without mutating pixels and fal
     new URL('../../src/renderer/features/workspace/desktop-renderer.ts', import.meta.url),
     'utf8'
   )
-    .replace("import { isGpuCommandPacket, parseGpuCommandPacket } from './desktop-egfx-protocol'", '')
+    .replace("import { isGpuCommandPacket, parseGpuCommandPacketAsync } from './desktop-egfx-protocol'", '')
     .replace("import { createDesktopEgfxRenderer, type DesktopEgfxRenderer } from './desktop-egfx-renderer'", '')
     .replace("import { drawDesktopFrame, parseDesktopFrame } from './desktop-input'", '')
   vm.runInNewContext(
@@ -159,7 +161,7 @@ test('desktop renderer uses WebGL2 texSubImage2D without mutating pixels and fal
     {
       exports: rendererExports,
       isGpuCommandPacket: egfxProtoModule.isGpuCommandPacket,
-      parseGpuCommandPacket: egfxProtoModule.parseGpuCommandPacket,
+      parseGpuCommandPacketAsync: egfxProtoModule.parseGpuCommandPacketAsync,
       createDesktopEgfxRenderer: () => ({
         execute: async () => {},
         handleContextLost: () => {},
@@ -340,6 +342,7 @@ test('GPU EGFX packet parser decodes ordered compositor and AVC420 commands', ()
     GPU_MORE_PENDING_FLAG,
     EGFX_OP_RESET_GRAPHICS,
     EGFX_OP_AVC420_FRAME,
+    EGFX_AVC_MODE_444_V2_AUX,
     isGpuCommandPacket,
     parseGpuCommandPacket
   } = load('workspace/desktop-egfx-protocol.ts')
@@ -357,11 +360,12 @@ test('GPU EGFX packet parser decodes ordered compositor and AVC420 commands', ()
   view.setUint16(20, 1920, true)
   view.setUint16(22, 1080, true)
 
-  // Op 2: AVC420_FRAME on surface 5 with 1 blit and 3-byte H.264 payload
+  // Op 2: AVC420_FRAME on surface 5 with avcMode=4 (AVC444v2 aux), 1 blit, and 3-byte H.264 payload
   view.setUint8(24, EGFX_OP_AVC420_FRAME)
   view.setUint16(26, 5, true)
   view.setUint32(28, 19, true)
   view.setUint16(32, 1, true)
+  view.setUint16(34, EGFX_AVC_MODE_444_V2_AUX, true)
   view.setUint16(36, 10, true)
   view.setUint16(38, 20, true)
   view.setUint16(40, 10, true)
@@ -378,6 +382,7 @@ test('GPU EGFX packet parser decodes ordered compositor and AVC420 commands', ()
   assert.equal(parsed.ops[0].kind, 'resetGraphics')
   assert.equal(parsed.ops[1].kind, 'avc420Frame')
   assert.equal(parsed.ops[1].surfaceId, 5)
+  assert.equal(parsed.ops[1].avcMode, EGFX_AVC_MODE_444_V2_AUX)
   assert.deepEqual([...parsed.ops[1].h264], [0x65, 0x88, 0x84])
 
   view.setUint32(8, (GPU_PACKET_FLAG | 2) >>> 0, true)
@@ -464,4 +469,254 @@ test('PrintScreen mapping, Cmd-to-Ctrl remapping, and UTF-8 clipboard chunking w
   for (const chunk of chunks) {
     assert.ok(new TextEncoder().encode(chunk).length <= 256)
   }
+})
+
+test('Retina HiDPI canvas metrics and automatic Windows DPI scale map 1:1 physical pixels cleanly', () => {
+  const { resolveEffectiveRdpScale, computeDesktopCanvasMetrics } = load('workspace/desktop-display.ts', {
+    require(name) {
+      if (name === 'react') return React
+      if (name === '@fileterm/core') return filetermCore
+      if (name === '../../../bridge/tauri-api') return { probeTopologyServices: async () => [] }
+      throw new Error(`Unexpected module: ${name}`)
+    }
+  })
+
+  assert.equal(resolveEffectiveRdpScale(undefined, true, 2), 200)
+  assert.equal(resolveEffectiveRdpScale(150, true, 2), 150)
+  assert.equal(resolveEffectiveRdpScale(undefined, false, 2), undefined)
+
+  const retinaActual = computeDesktopCanvasMetrics({
+    remote: { width: 2360, height: 1656 },
+    view: { width: 1180, height: 828 },
+    displayMode: 'actual',
+    retinaScale: true,
+    dpr: 2,
+    activeMonitor: 'all'
+  })
+  assert.equal(retinaActual.renderedCanvasWidth, 1180)
+  assert.equal(retinaActual.renderedCanvasHeight, 828)
+  assert.equal(retinaActual.pixelExact, true)
+  assert.equal(retinaActual.useNearestFilter, true)
+  assert.equal(retinaActual.displayScale, '100%')
+
+  const retinaFit = computeDesktopCanvasMetrics({
+    remote: { width: 2360, height: 1656 },
+    view: { width: 1180, height: 828 },
+    displayMode: 'fit',
+    retinaScale: true,
+    dpr: 2,
+    activeMonitor: 'all'
+  })
+  assert.equal(retinaFit.renderedCanvasWidth, 1180)
+  assert.equal(retinaFit.renderedCanvasHeight, 828)
+  assert.equal(retinaFit.pixelExact, true)
+  assert.equal(retinaFit.useNearestFilter, true)
+  assert.equal(retinaFit.displayScale, '100%')
+
+  const fractionalFit = computeDesktopCanvasMetrics({
+    remote: { width: 2560, height: 1440 },
+    view: { width: 1000, height: 700 },
+    displayMode: 'fit',
+    retinaScale: false,
+    dpr: 2,
+    activeMonitor: 'all'
+  })
+  assert.equal(fractionalFit.pixelExact, false)
+  assert.equal(fractionalFit.useNearestFilter, false)
+  assert.equal(fractionalFit.displayScale, '39%')
+})
+
+test('parseGpuCommandPacketAsync inflates deflate-raw GPU packets accurately', async () => {
+  const {
+    GPU_PACKET_FLAG,
+    GPU_DEFLATE_FLAG,
+    EGFX_OP_RESET_GRAPHICS,
+    EGFX_OP_BITMAP_RGBA,
+    parseGpuCommandPacket,
+    parseGpuCommandPacketAsync
+  } = load('workspace/desktop-egfx-protocol.ts', {
+    Blob,
+    Response,
+    DecompressionStream
+  })
+
+  const pixels = new Uint8Array(4 * 4 * 4).fill(0x5a)
+  const body = new Uint8Array(8 + 4 + (8 + 8 + pixels.byteLength))
+  const bodyView = new DataView(body.buffer)
+  bodyView.setUint8(0, EGFX_OP_RESET_GRAPHICS)
+  bodyView.setUint32(4, 4, true)
+  bodyView.setUint16(8, 640, true)
+  bodyView.setUint16(10, 480, true)
+  const op2 = 12
+  bodyView.setUint8(op2, EGFX_OP_BITMAP_RGBA)
+  bodyView.setUint16(op2 + 2, 1, true)
+  bodyView.setUint32(op2 + 4, 8 + pixels.byteLength, true)
+  bodyView.setUint16(op2 + 8, 12, true)
+  bodyView.setUint16(op2 + 10, 20, true)
+  bodyView.setUint16(op2 + 12, 4, true)
+  bodyView.setUint16(op2 + 14, 4, true)
+  body.set(pixels, op2 + 16)
+
+  const compressedStream = new Blob([body]).stream().pipeThrough(new CompressionStream('deflate-raw'))
+  const compressed = new Uint8Array(await new Response(compressedStream).arrayBuffer())
+  const packet = new Uint8Array(12 + compressed.byteLength)
+  const headerView = new DataView(packet.buffer)
+  headerView.setUint32(0, 15, true)
+  headerView.setUint16(4, 640, true)
+  headerView.setUint16(6, 480, true)
+  headerView.setUint32(8, (GPU_PACKET_FLAG | GPU_DEFLATE_FLAG | 2) >>> 0, true)
+  packet.set(compressed, 12)
+
+  assert.throws(() => parseGpuCommandPacket(packet.buffer), /requires async parser/)
+  const parsed = await parseGpuCommandPacketAsync(packet.buffer)
+  assert.equal(parsed.generation, 15)
+  assert.equal(parsed.width, 640)
+  assert.equal(parsed.height, 480)
+  assert.equal(parsed.ops.length, 2)
+  assert.equal(parsed.ops[0].kind, 'resetGraphics')
+  assert.equal(parsed.ops[1].kind, 'bitmapRgba')
+  assert.equal(parsed.ops[1].surfaceId, 1)
+  assert.equal(parsed.ops[1].x, 12)
+  assert.equal(parsed.ops[1].y, 20)
+  assert.deepEqual([...parsed.ops[1].rgba], [...pixels])
+})
+
+test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D without reallocating textures', async () => {
+  const protoModule = load('workspace/desktop-egfx-protocol.ts')
+  const rendererExports = {}
+  const src = readFileSync(
+    new URL('../../src/renderer/features/workspace/desktop-egfx-renderer.ts', import.meta.url),
+    'utf8'
+  )
+  const rewritten = src
+    .replace(/import\s*\{[\s\S]*?\}\s*from\s*'\.\/desktop-egfx-protocol'/, '')
+    .replace("import { createAvc444GpuCombiner } from './desktop-egfx-avc444'", '')
+    .replace("import { WebCodecsH264Decoder } from './desktop-h264'", '')
+  vm.runInNewContext(
+    ts.transpileModule(rewritten, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+    }).outputText,
+    {
+      exports: rendererExports,
+      ...protoModule,
+      createAvc444GpuCombiner: () => ({
+        applyFrame: async () => 'unsupported',
+        compositeRects: () => {},
+        deleteSurface: () => {},
+        clearSurfaces: () => {},
+        handleContextLost: () => {},
+        handleContextRestored: () => {},
+        dispose: () => {}
+      }),
+      WebCodecsH264Decoder: class {
+        submit() {
+          return null
+        }
+        dispose() {}
+      }
+    }
+  )
+
+  const texImages = []
+  const subUploads = []
+  let drawArraysCount = 0
+  let nextTexId = 1
+  let boundTex = null
+  const glMock = {
+    VERTEX_SHADER: 1,
+    FRAGMENT_SHADER: 2,
+    COMPILE_STATUS: 3,
+    LINK_STATUS: 4,
+    TEXTURE0: 5,
+    TEXTURE_2D: 6,
+    TEXTURE_WRAP_S: 7,
+    TEXTURE_WRAP_T: 8,
+    CLAMP_TO_EDGE: 9,
+    TEXTURE_MIN_FILTER: 10,
+    TEXTURE_MAG_FILTER: 11,
+    LINEAR: 12,
+    NEAREST: 13,
+    RGBA8: 14,
+    RGBA: 15,
+    UNSIGNED_BYTE: 16,
+    FRAMEBUFFER: 17,
+    COLOR_ATTACHMENT0: 18,
+    COLOR_BUFFER_BIT: 19,
+    UNPACK_ALIGNMENT: 20,
+    UNPACK_PREMULTIPLY_ALPHA_WEBGL: 21,
+    UNPACK_FLIP_Y_WEBGL: 22,
+    UNPACK_ROW_LENGTH: 23,
+    TRIANGLE_STRIP: 24,
+    createShader: () => ({}),
+    shaderSource: () => {},
+    compileShader: () => {},
+    getShaderParameter: () => true,
+    deleteShader: () => {},
+    createProgram: () => ({}),
+    attachShader: () => {},
+    linkProgram: () => {},
+    getProgramParameter: () => true,
+    deleteProgram: () => {},
+    getUniformLocation: () => ({}),
+    uniform1i: () => {},
+    uniform1f: () => {},
+    uniform4f: () => {},
+    useProgram: () => {},
+    createTexture: () => ({ id: nextTexId++ }),
+    deleteTexture: () => {},
+    createFramebuffer: () => ({}),
+    deleteFramebuffer: () => {},
+    framebufferTexture2D: () => {},
+    bindFramebuffer: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    createVertexArray: () => ({}),
+    deleteVertexArray: () => {},
+    bindVertexArray: () => {},
+    activeTexture: () => {},
+    bindTexture: (_target, tex) => {
+      boundTex = tex
+    },
+    texParameteri: () => {},
+    pixelStorei: () => {},
+    texImage2D: (_t, _l, _if, w, h, _b, _f, _ty, pixels) => texImages.push({ tex: boundTex, w, h, pixels }),
+    texSubImage2D: (_t, _l, x, y, w, h, _f, _ty, pixels) =>
+      subUploads.push({ tex: boundTex, x, y, w, h, len: pixels.byteLength }),
+    viewport: () => {},
+    drawArrays: () => {
+      drawArraysCount += 1
+    }
+  }
+
+  const renderer = rendererExports.createDesktopEgfxRenderer(glMock)
+  const canvas = { width: 0, height: 0 }
+  const rgba = new Uint8Array(8 * 8 * 4).fill(0x7f)
+  await renderer.execute(
+    {
+      generation: 1,
+      width: 100,
+      height: 100,
+      hasMore: false,
+      ops: [
+        { kind: 'createSurface', surfaceId: 3, width: 100, height: 100 },
+        { kind: 'mapSurface', surfaceId: 3, originX: 0, originY: 0, targetW: 0, targetH: 0 },
+        { kind: 'bitmapRgba', surfaceId: 3, x: 10, y: 12, w: 8, h: 8, rgba }
+      ]
+    },
+    canvas,
+    false
+  )
+
+  // Only createSurface allocates a surface texture; bitmapRgba uploads directly via texSubImage2D.
+  assert.equal(texImages.length, 1)
+  assert.equal(subUploads.length, 1)
+  assert.equal(subUploads[0].tex, texImages[0].tex)
+  assert.equal(subUploads[0].x, 10)
+  assert.equal(subUploads[0].y, 12)
+  assert.equal(subUploads[0].w, 8)
+  assert.equal(subUploads[0].h, 8)
+  assert.equal(subUploads[0].len, rgba.byteLength)
+  // Only the final present() blit calls drawArrays; bitmapRgba itself does zero FBO shader blits.
+  assert.equal(drawArraysCount, 1)
+  renderer.dispose()
 })

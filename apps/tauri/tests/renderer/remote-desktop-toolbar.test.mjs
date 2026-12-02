@@ -75,6 +75,9 @@ const i18nStub = {
     desktopWindowsScalePercent: 'Windows {scale}%',
     desktopFrameRate: '画面刷新上限',
     desktopFrameRateLimit: '最多 {rate} FPS',
+    desktopGraphicsMode: '画质与帧率',
+    desktopGraphicsModeQuality: '高清画质（清晰文字）',
+    desktopGraphicsModeSmooth: '流畅优先（H.264 高帧率）',
     desktopControlCenter: '控制中心',
     desktopSessionStats: '会话统计',
     desktopStatsFrameRate: '画面更新帧率',
@@ -117,6 +120,9 @@ const i18nStub = {
     desktopClipboardFilesReady: '已准备 {count} 个文件',
     desktopDownloadFile: '下载',
     desktopSharedFolders: '共享文件夹 (RDPDR)',
+    desktopShareReadOnly: '只读',
+    desktopShareAccepted: '服务端已接受',
+    desktopShareRejected: '服务端拒绝 (0x{code})',
     desktopAddFolder: '添加文件夹',
     desktopRemoveFolder: '移除文件夹',
     desktopSharedFoldersEmpty: '将本机文件夹挂载为远程 Windows 桌面上的虚拟磁盘。',
@@ -175,11 +181,13 @@ function createProps(overrides = {}) {
       desktopFrameRate: 60,
       desktopRetinaScale: true,
       desktopMapCmdToCtrl: true,
-      rdpMonitorLayout: 'single'
+      rdpMonitorLayout: 'single',
+      rdpGraphicsMode: 'quality'
     },
     displayMode: 'fit',
     resolutionMode: 'keep',
     frameRate: 60,
+    graphicsMode: 'quality',
     retinaScale: true,
     mapCmdToCtrl: true,
     monitorLayout: 'single',
@@ -197,6 +205,7 @@ function createProps(overrides = {}) {
     syncClipboard: true,
     clipboardState: null,
     sharedFolders: [],
+    shareStatus: [],
     showTextInput: false,
     textFormId: 'text-form-1',
     textTrigger: { current: null },
@@ -213,6 +222,7 @@ function createProps(overrides = {}) {
     onToggleRetina: () => {},
     onSelectMonitorLayout: () => {},
     onSelectRdpScale: () => {},
+    onSelectGraphicsMode: () => {},
     onSelectFrameRate: () => {},
     onChangeAudioVolume: () => {},
     onToggleAudioMute: () => {},
@@ -223,6 +233,7 @@ function createProps(overrides = {}) {
     onDownloadClipboardFile: () => {},
     onAddSharedFolder: () => {},
     onRemoveSharedFolder: () => {},
+    onSetSharedFolderReadOnly: () => {},
     onCopyScreenshot: () => {},
     onSaveScreenshot: () => {},
     onToggleFullscreen: () => {},
@@ -272,7 +283,17 @@ test('an in-flight toolbar action disables only its own control and keeps peer b
   assert.equal(isDisabled(namedButton(controlsHtml, '重连')), false)
   assert.equal(isDisabled(namedButton(controlsHtml, '断开')), false)
   assert.match(controlsHtml, /data-dropdown="Windows 缩放" data-disabled="false"/)
+  assert.match(controlsHtml, /data-dropdown="画质与帧率" data-disabled="false"/)
   assert.match(controlsHtml, /data-dropdown="画面刷新上限" data-disabled="false"/)
+
+  const graphicsModeHtml = renderToStaticMarkup(
+    React.createElement(
+      RemoteDesktopToolbar,
+      createProps({ openPanel: 'controls', busyActions: new Set(['graphics-mode']) })
+    )
+  )
+  assert.match(graphicsModeHtml, /data-dropdown="画质与帧率" data-disabled="true"/)
+  assert.match(graphicsModeHtml, /data-dropdown="画面刷新上限" data-disabled="false"/)
 
   const scaleHtml = renderToStaticMarkup(
     React.createElement(
@@ -387,6 +408,31 @@ test('an in-flight toolbar action disables only its own control and keeps peer b
   assert.equal(isDisabled(namedButton(connectionHtml, '重连')), true)
   assert.equal(isDisabled(namedButton(connectionHtml, '断开')), true)
   assert.equal(isDisabled(namedButton(connectionHtml, '剪贴板')), false)
+})
+
+test('shared folders show separate server replies, xrdp aliases, and per-folder read-only switches', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      RemoteDesktopToolbar,
+      createProps({
+        openPanel: 'folders',
+        sharedFolders: [
+          { id: '1', name: 'Projects', shortName: 'PROJECT', path: '/a/Projects', readOnly: true },
+          { id: '2', name: 'Projects_2', shortName: 'S000001', path: '/b/Projects', readOnly: false }
+        ],
+        shareStatus: [
+          { folderId: '1', state: 'accepted', code: null },
+          { folderId: '2', state: 'rejected', code: 0xc0000022 }
+        ]
+      })
+    )
+  )
+  assert.match(html, /服务端已接受/)
+  assert.match(html, /服务端拒绝 \(0xC0000022\)/)
+  assert.match(html, /xrdp: PROJECT/)
+  assert.match(html, /xrdp: S000001/)
+  assert.match(namedButton(html, '只读: Projects'), /aria-checked="true"/)
+  assert.match(namedButton(html, '只读: Projects_2'), /aria-checked="false"/)
 })
 
 test('connected RDP toolbar renders grouped identity, shortcut capture, menus, and right utility icons', () => {

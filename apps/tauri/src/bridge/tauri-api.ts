@@ -21,8 +21,10 @@ import type {
   DesktopViewMode,
   FileTermDesktopApi,
   ImportedFont,
+  RdpGraphicsMode,
   RdpMonitorLayoutMode,
   RdpSharedFolder,
+  RdpShareStatus,
   SshKeyFileSelection,
   TerminalZoomOperation,
   TopologyTcpProbeResult,
@@ -46,8 +48,8 @@ export const readDesktopFrame = (tabId: string, generation: number, full: boolea
 export const waitDesktopFrame = (tabId: string, generation: number, timeoutMs?: number) =>
   invoke<boolean>('app_wait_desktop_frame', { tabId, generation, timeoutMs })
 
-export const setDesktopCapabilities = (webcodecsH264: boolean) =>
-  isTauri() ? invoke<void>('app_set_desktop_capabilities', { webcodecsH264 }) : Promise.resolve()
+export const setDesktopCapabilities = (webcodecsH264: boolean, deflateRaw = false) =>
+  isTauri() ? invoke<void>('app_set_desktop_capabilities', { webcodecsH264, deflateRaw }) : Promise.resolve()
 
 export const readDesktopClipboard = (tabId: string, generation: number) =>
   invoke<string | null>('app_read_desktop_clipboard', { tabId, generation })
@@ -65,6 +67,7 @@ export const saveDesktopDisplay = (
     retinaScale?: boolean
     mapCmdToCtrl?: boolean
     monitorLayout?: RdpMonitorLayoutMode
+    graphicsMode?: RdpGraphicsMode
   }
 ) => invoke<void>('app_set_desktop_display', { profileId, ...settings })
 
@@ -117,11 +120,17 @@ export const saveDesktopScreenshot = (fileName: string, pngBytes: Uint8Array) =>
 export const listRdpSharedFolders = (profileId: string) =>
   invoke<RdpSharedFolder[]>('app_list_rdp_shared_folders', { profileId })
 
-export const addRdpSharedFolder = (profileId: string, tabId?: string, generation?: number) =>
-  invoke<RdpSharedFolder[]>('app_add_rdp_shared_folder', { profileId, tabId, generation })
+export const addRdpSharedFolder = (profileId: string) =>
+  invoke<RdpSharedFolder[]>('app_add_rdp_shared_folder', { profileId })
 
-export const removeRdpSharedFolder = (profileId: string, folderId: string, tabId?: string, generation?: number) =>
-  invoke<RdpSharedFolder[]>('app_remove_rdp_shared_folder', { profileId, folderId, tabId, generation })
+export const removeRdpSharedFolder = (profileId: string, folderId: string) =>
+  invoke<RdpSharedFolder[]>('app_remove_rdp_shared_folder', { profileId, folderId })
+
+export const setRdpSharedFolderReadOnly = (profileId: string, folderId: string, readOnly: boolean) =>
+  invoke<RdpSharedFolder[]>('app_set_rdp_shared_folder_read_only', { profileId, folderId, readOnly })
+
+export const getRdpShareStatus = (tabId: string, generation: number) =>
+  invoke<RdpShareStatus[]>('app_get_rdp_share_status', { tabId, generation })
 
 const terminalDataListeners = new Set<TerminalOutputListener>()
 let terminalDataChannel: Channel<TerminalOutputDelivery> | null = null

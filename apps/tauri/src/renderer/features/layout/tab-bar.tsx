@@ -3,6 +3,7 @@ import { useRef, type MouseEvent, type ReactNode } from 'react'
 import type { WorkspaceTab } from '@fileterm/core'
 import { tabStatusClass } from '../../app/app-utils'
 import { t } from '../../i18n'
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { handleHorizontalWheelScroll } from '../common/horizontal-scroll'
 import { CloseButton } from '../common/close-button'
 import { AppIcon } from '../common/app-icon'
@@ -314,12 +315,12 @@ export function TabBar({
               type="button"
               onClick={onToggleAiCopilot}
             >
-              <span aria-hidden="true" className="window-tool-icon window-tool-icon--auto-awesome" />
+              <MaterialIcon name="auto_awesome" />
             </button>
           ) : null}
           {canLockNow && onLockNow ? (
             <button aria-label={t.securityLockNow} title={t.securityLockNow} type="button" onClick={onLockNow}>
-              <span aria-hidden="true" className="window-tool-icon window-tool-icon--lock" />
+              <MaterialIcon name="lock" />
             </button>
           ) : null}
           <button aria-label={t.settings} title={t.settings} type="button" onClick={onOpenSettings}>

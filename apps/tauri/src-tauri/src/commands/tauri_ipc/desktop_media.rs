@@ -8,7 +8,7 @@ use tauri::{
 
 use crate::{
     services::{rdp_shared_folders, workspace::WorkspaceState},
-    sessions::desktop::{lock_audio_queue, DesktopInput, LocalMonitorSpec},
+    sessions::desktop::{lock_audio_queue, DesktopInput, LocalMonitorSpec, RdpShareStatus},
     AppError,
 };
 
@@ -192,7 +192,10 @@ pub async fn app_pick_and_send_desktop_clipboard_files(
     let Some(selected) = rfd::AsyncFileDialog::new().pick_files().await else {
         return Ok(0);
     };
-    let paths: Vec<PathBuf> = selected.into_iter().map(|item| item.path().to_path_buf()).collect();
+    let paths: Vec<PathBuf> = selected
+        .into_iter()
+        .map(|item| item.path().to_path_buf())
+        .collect();
     let app = crate::runtime_app(&app);
     offer_clipboard_paths(&app, &tab_id, generation, paths).await
 }
@@ -345,29 +348,38 @@ pub async fn app_list_rdp_shared_folders(
     rdp_shared_folders::list_for_profile(&app, &profile_id)
 }
 
-async fn notify_session_shared_folders(
-    app: &crate::runtime::AppHandle,
-    tab_id: Option<String>,
-    generation: Option<u32>,
-    folders: Vec<rdp_shared_folders::RdpSharedFolder>,
-) {
-    let (Some(tab_id), Some(generation)) = (tab_id, generation) else {
-        return;
-    };
+async fn notify_session_shared_folders(app: &crate::runtime::AppHandle, profile_id: &str) {
     let state = app.state::<WorkspaceState>();
-    let session = state
+    let sessions: Vec<_> = state
         .desktop_frames
         .read()
         .await
+        .values()
+        .filter(|entry| entry.rdp_profile_id.as_deref() == Some(profile_id))
+        .map(|entry| entry.input.clone())
+        .collect();
+    for input in sessions {
+        let _ = input.send(DesktopInput::ReloadSharedFolders).await;
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn app_get_rdp_share_status(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab_id: String,
+    generation: u32,
+) -> Result<Vec<RdpShareStatus>, AppError> {
+    check_window(&window)?;
+    let app = crate::runtime_app(&app);
+    let state = app.state::<WorkspaceState>();
+    let frames = state.desktop_frames.read().await;
+    Ok(frames
         .get(&tab_id)
         .filter(|entry| entry.generation == generation)
-        .cloned();
-    if let Some(session) = session {
-        let _ = session
-            .input
-            .send(DesktopInput::UpdateSharedFolders { folders })
-            .await;
-    }
+        .and_then(|entry| entry.rdp_shares.lock().ok()?.clone())
+        .map(|handle| handle.statuses())
+        .unwrap_or_default())
 }
 
 #[tauri::command]
@@ -375,17 +387,22 @@ pub async fn app_add_rdp_shared_folder(
     app: AppHandle,
     window: WebviewWindow,
     profile_id: String,
-    tab_id: Option<String>,
-    generation: Option<u32>,
 ) -> Result<Vec<rdp_shared_folders::RdpSharedFolder>, AppError> {
     check_window(&window)?;
-    let Some(selected) = rfd::AsyncFileDialog::new().pick_folder().await else {
-        let app = crate::runtime_app(&app);
+    let selected = rfd::AsyncFileDialog::new().pick_folders().await;
+    let app = crate::runtime_app(&app);
+    let Some(selected) = selected else {
         return rdp_shared_folders::list_for_profile(&app, &profile_id);
     };
-    let app = crate::runtime_app(&app);
-    let folders = rdp_shared_folders::add_folder(&app, &profile_id, selected.path().to_path_buf())?;
-    notify_session_shared_folders(&app, tab_id, generation, folders.clone()).await;
+    let folders = rdp_shared_folders::add_folders(
+        &app,
+        &profile_id,
+        selected
+            .into_iter()
+            .map(|folder| folder.path().to_path_buf())
+            .collect(),
+    )?;
+    notify_session_shared_folders(&app, &profile_id).await;
     Ok(folders)
 }
 
@@ -395,13 +412,26 @@ pub async fn app_remove_rdp_shared_folder(
     window: WebviewWindow,
     profile_id: String,
     folder_id: String,
-    tab_id: Option<String>,
-    generation: Option<u32>,
 ) -> Result<Vec<rdp_shared_folders::RdpSharedFolder>, AppError> {
     check_window(&window)?;
     let app = crate::runtime_app(&app);
     let folders = rdp_shared_folders::remove_folder(&app, &profile_id, &folder_id)?;
-    notify_session_shared_folders(&app, tab_id, generation, folders.clone()).await;
+    notify_session_shared_folders(&app, &profile_id).await;
+    Ok(folders)
+}
+
+#[tauri::command]
+pub async fn app_set_rdp_shared_folder_read_only(
+    app: AppHandle,
+    window: WebviewWindow,
+    profile_id: String,
+    folder_id: String,
+    read_only: bool,
+) -> Result<Vec<rdp_shared_folders::RdpSharedFolder>, AppError> {
+    check_window(&window)?;
+    let app = crate::runtime_app(&app);
+    let folders = rdp_shared_folders::set_read_only(&app, &profile_id, &folder_id, read_only)?;
+    notify_session_shared_folders(&app, &profile_id).await;
     Ok(folders)
 }
 

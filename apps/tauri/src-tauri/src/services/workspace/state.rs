@@ -11,6 +11,8 @@ impl Default for WorkspaceState {
             desktop_frames: RwLock::new(HashMap::new()),
             #[cfg(feature = "desktop")]
             webcodecs_h264: AtomicBool::new(false),
+            #[cfg(feature = "desktop")]
+            desktop_deflate_raw: AtomicBool::new(false),
             workers: Arc::new(RwLock::new(HashMap::new())),
             session_log_writers: Arc::new(RwLock::new(HashMap::new())),
             terminal_inputs: Arc::new(RwLock::new(HashMap::new())),

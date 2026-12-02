@@ -3,8 +3,10 @@ import type {
   DesktopClipboardState,
   DesktopFrameRate,
   DesktopViewMode,
+  RdpGraphicsMode,
   RdpMonitorLayoutMode,
   RdpSharedFolder,
+  RdpShareStatus,
   RemoteDesktopProfile,
   SessionSnapshot,
   WorkspaceTab
@@ -41,6 +43,7 @@ export type RemoteDesktopToolbarAction =
   | 'retina-scale'
   | 'monitor-layout'
   | 'rdp-scale'
+  | 'graphics-mode'
   | 'frame-rate'
   | 'map-cmd-to-ctrl'
   | 'clipboard-text'
@@ -69,10 +72,12 @@ export type RemoteDesktopToolbarProps = {
     | 'desktopRetinaScale'
     | 'desktopMapCmdToCtrl'
     | 'rdpMonitorLayout'
+    | 'rdpGraphicsMode'
   > | null
   displayMode: DesktopViewMode
   resolutionMode: string
   frameRate: DesktopFrameRate
+  graphicsMode: RdpGraphicsMode
   retinaScale: boolean
   mapCmdToCtrl: boolean
   monitorLayout: RdpMonitorLayoutMode
@@ -91,6 +96,7 @@ export type RemoteDesktopToolbarProps = {
   syncClipboard: boolean
   clipboardState: DesktopClipboardState | null
   sharedFolders: RdpSharedFolder[]
+  shareStatus: RdpShareStatus[]
   showTextInput: boolean
   textFormId: string
   textTrigger: RefObject<HTMLButtonElement | null>
@@ -108,6 +114,7 @@ export type RemoteDesktopToolbarProps = {
   onSelectMonitorLayout: (mode: RdpMonitorLayoutMode) => void
   onSelectMonitorView: (view: DesktopMonitorView) => void
   onSelectRdpScale: (scale: number) => void
+  onSelectGraphicsMode: (mode: RdpGraphicsMode) => void
   onSelectFrameRate: (rate: DesktopFrameRate) => void
   onChangeAudioVolume: (value: number) => void
   onToggleAudioMute: () => void
@@ -118,6 +125,7 @@ export type RemoteDesktopToolbarProps = {
   onDownloadClipboardFile: (index: number) => void
   onAddSharedFolder: () => void
   onRemoveSharedFolder: (folderId: string) => void
+  onSetSharedFolderReadOnly: (folderId: string, next: boolean) => void
   onCopyScreenshot: () => void
   onSaveScreenshot: () => void
   onToggleFullscreen: () => void
@@ -142,6 +150,7 @@ export function RemoteDesktopToolbar({
   displayMode,
   resolutionMode,
   frameRate,
+  graphicsMode,
   retinaScale,
   mapCmdToCtrl,
   monitorLayout,
@@ -160,6 +169,7 @@ export function RemoteDesktopToolbar({
   syncClipboard,
   clipboardState,
   sharedFolders,
+  shareStatus,
   showTextInput,
   textFormId,
   textTrigger,
@@ -177,6 +187,7 @@ export function RemoteDesktopToolbar({
   onSelectMonitorLayout,
   onSelectMonitorView,
   onSelectRdpScale,
+  onSelectGraphicsMode,
   onSelectFrameRate,
   onChangeAudioVolume,
   onToggleAudioMute,
@@ -187,6 +198,7 @@ export function RemoteDesktopToolbar({
   onDownloadClipboardFile,
   onAddSharedFolder,
   onRemoveSharedFolder,
+  onSetSharedFolderReadOnly,
   onCopyScreenshot,
   onSaveScreenshot,
   onToggleFullscreen,
@@ -428,9 +440,12 @@ export function RemoteDesktopToolbar({
             {() => (
               <SharedFoldersMenu
                 folders={sharedFolders}
+                statuses={shareStatus}
+                connected={Boolean(session.connected)}
                 busy={busyActions.has('shared-folders')}
                 onAddFolder={onAddSharedFolder}
                 onRemoveFolder={onRemoveSharedFolder}
+                onSetReadOnly={onSetSharedFolderReadOnly}
               />
             )}
           </DesktopToolbarPopover>
@@ -505,11 +520,13 @@ export function RemoteDesktopToolbar({
               retinaBusy={busyActions.has('retina-scale')}
               mapCmdToCtrlBusy={busyActions.has('map-cmd-to-ctrl')}
               rdpScaleBusy={busyActions.has('rdp-scale')}
+              graphicsModeBusy={busyActions.has('graphics-mode')}
               frameRateBusy={busyActions.has('frame-rate')}
               readOnly={readOnly}
               retinaScale={retinaScale}
               mapCmdToCtrl={mapCmdToCtrl}
               rdpScale={displaySettings?.rdpDesktopScale ?? 0}
+              graphicsMode={graphicsMode}
               frameRate={frameRate}
               resizeWaiting={resizeWaiting}
               hasDisplaySettings={Boolean(displaySettings)}
@@ -517,6 +534,7 @@ export function RemoteDesktopToolbar({
               onToggleRetina={onToggleRetina}
               onToggleMapCmdToCtrl={onToggleMapCmdToCtrl}
               onSelectRdpScale={onSelectRdpScale}
+              onSelectGraphicsMode={onSelectGraphicsMode}
               onSelectFrameRate={onSelectFrameRate}
             />
           )}

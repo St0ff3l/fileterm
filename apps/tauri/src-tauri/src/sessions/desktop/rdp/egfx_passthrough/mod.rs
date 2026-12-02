@@ -11,8 +11,9 @@ use ironrdp_dvc::{DvcClientProcessor, DvcMessage, DvcProcessor};
 use ironrdp_egfx::{
     pdu::{
         Avc420BitmapStream, Avc444BitmapStream, CapabilitiesV103Flags, CapabilitiesV104Flags,
-        CapabilitiesV107Flags, CapabilitiesV81Flags, CapabilitiesV8Flags, CapabilitySet, Codec1Type,
-        Encoding, FrameAcknowledgePdu, GfxPdu, QueueDepth, WireToSurface1Pdu,
+        CapabilitiesV107Flags, CapabilitiesV10Flags, CapabilitiesV81Flags, CapabilitiesV8Flags,
+        CapabilitySet, Codec1Type, Encoding, FrameAcknowledgePdu, GfxPdu, QueueDepth,
+        WireToSurface1Pdu,
     },
     CHANNEL_NAME,
 };
@@ -27,7 +28,10 @@ use ironrdp_pdu::{decode_cursor, pdu_other_err, PduResult};
 use tokio::sync::Notify;
 
 use super::{
-    egfx_wire::{bgra_to_rgba, crop_rgba_rect, rgb24_to_rgba, AvcBlitRect, EgfxOpBuffer},
+    egfx_wire::{
+        AvcBlitRect, EgfxOpBuffer, AVC_MODE_444_V1_AUX, AVC_MODE_444_V1_MAIN,
+        AVC_MODE_444_V2_AUX, AVC_MODE_444_V2_MAIN,
+    },
     handshake::{
         codec_bit, CODEC_AVC420, CODEC_AVC444, CODEC_AVC444V2, CODEC_CLEARCODEC, CODEC_PLANAR,
         CODEC_PROGRESSIVE, CODEC_REMOTEFX, CODEC_UNCOMPRESSED,
@@ -52,12 +56,78 @@ pub(super) struct EgfxStats {
     pub backpressure: u32,
 }
 
+pub(super) fn egfx_capability_sets(prefer_smooth_avc: bool) -> Vec<CapabilitySet> {
+    if prefer_smooth_avc {
+        return vec![
+            CapabilitySet::V10_7 {
+                flags: CapabilitiesV107Flags::AVC_THIN_CLIENT,
+            },
+            CapabilitySet::V10_6 {
+                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
+            },
+            CapabilitySet::V10_5 {
+                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
+            },
+            CapabilitySet::V10_4 {
+                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
+            },
+            CapabilitySet::V10_3 {
+                flags: CapabilitiesV103Flags::AVC_THIN_CLIENT,
+            },
+            CapabilitySet::V10_2 {
+                flags: CapabilitiesV10Flags::empty(),
+            },
+            CapabilitySet::V10_1,
+            CapabilitySet::V10 {
+                flags: CapabilitiesV10Flags::empty(),
+            },
+            CapabilitySet::V8_1 {
+                flags: CapabilitiesV81Flags::AVC420_ENABLED,
+            },
+            CapabilitySet::V8 {
+                flags: CapabilitiesV8Flags::empty(),
+            },
+        ];
+    }
+    vec![
+        CapabilitySet::V10_7 {
+            flags: CapabilitiesV107Flags::empty(),
+        },
+        CapabilitySet::V10_6 {
+            flags: CapabilitiesV104Flags::empty(),
+        },
+        CapabilitySet::V10_5 {
+            flags: CapabilitiesV104Flags::empty(),
+        },
+        CapabilitySet::V10_4 {
+            flags: CapabilitiesV104Flags::empty(),
+        },
+        CapabilitySet::V10_3 {
+            flags: CapabilitiesV103Flags::empty(),
+        },
+        CapabilitySet::V10_2 {
+            flags: CapabilitiesV10Flags::empty(),
+        },
+        CapabilitySet::V10_1,
+        CapabilitySet::V10 {
+            flags: CapabilitiesV10Flags::empty(),
+        },
+        CapabilitySet::V8_1 {
+            flags: CapabilitiesV81Flags::AVC420_ENABLED,
+        },
+        CapabilitySet::V8 {
+            flags: CapabilitiesV8Flags::empty(),
+        },
+    ]
+}
+
 /// EGFX virtual channel processor that forwards compressed H.264 streams and GPU
 /// compositor commands directly to the renderer's WebCodecs + WebGL2 pipeline.
 pub(super) struct EgfxPassthroughClient {
     gpu_queue: SharedGpuQueue,
     frame_ready: Arc<Notify>,
     seen_codecs: Arc<AtomicU16>,
+    prefer_smooth_avc: bool,
     decompressor: zgfx::Decompressor,
     decompressed_buffer: Vec<u8>,
     clearcodec_decoder: Option<ClearCodecDecoder>,
@@ -73,8 +143,6 @@ pub(super) struct EgfxPassthroughClient {
     total_frames_decoded: u32,
     dropped_updates: u64,
     frame_committed: bool,
-    acks_suspended: bool,
-    must_send_ack: bool,
     stats: EgfxStats,
     ops: EgfxOpBuffer,
 }
@@ -84,11 +152,13 @@ impl EgfxPassthroughClient {
         gpu_queue: SharedGpuQueue,
         frame_ready: Arc<Notify>,
         seen_codecs: Arc<AtomicU16>,
+        prefer_smooth_avc: bool,
     ) -> Self {
         Self {
             gpu_queue,
             frame_ready,
             seen_codecs,
+            prefer_smooth_avc,
             decompressor: zgfx::Decompressor::new(),
             decompressed_buffer: Vec::new(),
             clearcodec_decoder: None,
@@ -104,8 +174,6 @@ impl EgfxPassthroughClient {
             total_frames_decoded: 0,
             dropped_updates: 0,
             frame_committed: false,
-            acks_suspended: false,
-            must_send_ack: false,
             stats: EgfxStats::default(),
             ops: EgfxOpBuffer::default(),
         }
@@ -125,10 +193,6 @@ impl EgfxPassthroughClient {
 
     pub(super) fn take_frame_committed(&mut self) -> bool {
         std::mem::take(&mut self.frame_committed)
-    }
-
-    pub(super) fn take_must_send_ack(&mut self) -> bool {
-        std::mem::take(&mut self.must_send_ack)
     }
 
     pub(super) fn take_stats(&mut self) -> EgfxStats {
@@ -327,73 +391,46 @@ impl EgfxPassthroughClient {
                 }
             }
             Codec1Type::Avc444 | Codec1Type::Avc444v2 => {
-                self.record_codec(if pdu.codec_id == Codec1Type::Avc444 {
-                    CODEC_AVC444
+                let (code, main_mode, aux_mode) = if pdu.codec_id == Codec1Type::Avc444 {
+                    (CODEC_AVC444, AVC_MODE_444_V1_MAIN, AVC_MODE_444_V1_AUX)
                 } else {
-                    CODEC_AVC444V2
-                });
+                    (CODEC_AVC444V2, AVC_MODE_444_V2_MAIN, AVC_MODE_444_V2_AUX)
+                };
+                self.record_codec(code);
                 let mut cursor = ReadCursor::new(pdu.bitmap_data.as_slice());
                 let stream = Avc444BitmapStream::decode(&mut cursor)
                     .map_err(|e| ironrdp_pdu::decode_err!(e))?;
+                let mut push_substream = |substream: &Avc420BitmapStream<'_>, mode: u16, is_aux: bool| {
+                    if substream.data.is_empty() {
+                        return;
+                    }
+                    if is_aux {
+                        self.stats.avc444_aux = self.stats.avc444_aux.saturating_add(1);
+                    } else {
+                        self.stats.avc444_luma = self.stats.avc444_luma.saturating_add(1);
+                    }
+                    self.stats.h264_bytes = self
+                        .stats
+                        .h264_bytes
+                        .saturating_add(substream.data.len() as u64);
+                    let blits = collect_avc_blits(
+                        substream,
+                        rect.left,
+                        rect.top,
+                        clipped_w,
+                        clipped_h,
+                        surface_w,
+                        surface_h,
+                    );
+                    self.ops.push_avc_frame(pdu.surface_id, mode, &blits, substream.data);
+                };
                 match stream.encoding {
-                    Encoding::LUMA => {
-                        if !stream.stream1.data.is_empty() {
-                            self.stats.avc444_luma = self.stats.avc444_luma.saturating_add(1);
-                            self.stats.h264_bytes = self
-                                .stats
-                                .h264_bytes
-                                .saturating_add(stream.stream1.data.len() as u64);
-                            let blits = collect_avc_blits(
-                                &stream.stream1,
-                                rect.left,
-                                rect.top,
-                                clipped_w,
-                                clipped_h,
-                                surface_w,
-                                surface_h,
-                            );
-                            self.ops
-                                .push_avc420_frame(pdu.surface_id, &blits, stream.stream1.data);
-                        }
-                    }
-                    Encoding::CHROMA => {
-                        if !stream.stream1.data.is_empty() {
-                            self.stats.avc444_aux = self.stats.avc444_aux.saturating_add(1);
-                            self.stats.h264_bytes = self
-                                .stats
-                                .h264_bytes
-                                .saturating_add(stream.stream1.data.len() as u64);
-                            self.ops
-                                .push_avc420_frame(pdu.surface_id, &[], stream.stream1.data);
-                        }
-                    }
+                    Encoding::LUMA => push_substream(&stream.stream1, main_mode, false),
+                    Encoding::CHROMA => push_substream(&stream.stream1, aux_mode, true),
                     _ => {
-                        if !stream.stream1.data.is_empty() {
-                            self.stats.avc444_luma = self.stats.avc444_luma.saturating_add(1);
-                            self.stats.h264_bytes = self
-                                .stats
-                                .h264_bytes
-                                .saturating_add(stream.stream1.data.len() as u64);
-                            let blits = collect_avc_blits(
-                                &stream.stream1,
-                                rect.left,
-                                rect.top,
-                                clipped_w,
-                                clipped_h,
-                                surface_w,
-                                surface_h,
-                            );
-                            self.ops
-                                .push_avc420_frame(pdu.surface_id, &blits, stream.stream1.data);
-                        }
+                        push_substream(&stream.stream1, main_mode, false);
                         if let Some(stream2) = &stream.stream2 {
-                            if !stream2.data.is_empty() {
-                                self.stats.avc444_aux = self.stats.avc444_aux.saturating_add(1);
-                                self.stats.h264_bytes =
-                                    self.stats.h264_bytes.saturating_add(stream2.data.len() as u64);
-                                self.ops
-                                    .push_avc420_frame(pdu.surface_id, &[], stream2.data);
-                            }
+                            push_substream(stream2, aux_mode, true);
                         }
                     }
                 }
@@ -402,23 +439,12 @@ impl EgfxPassthroughClient {
                 self.stats.other = self.stats.other.saturating_add(1);
                 self.record_codec(CODEC_UNCOMPRESSED);
                 let w = rect.right - rect.left;
-                let h = rect.bottom - rect.top;
-                let rgba = bgra_to_rgba(&pdu.bitmap_data);
-                if rgba.len() >= usize::from(w) * usize::from(h) * 4 {
-                    let cropped = if w == clipped_w && h == clipped_h {
-                        rgba
-                    } else {
-                        crop_rgba_rect(&rgba, usize::from(w), 0, 0, clipped_w.into(), clipped_h.into())
-                    };
-                    self.ops.push_bitmap_rgba(
-                        pdu.surface_id,
-                        rect.left,
-                        rect.top,
-                        clipped_w,
-                        clipped_h,
-                        &cropped,
-                    );
-                }
+                self.ops.push_bitmap_bgra_cropped(
+                    pdu.surface_id,
+                    (rect.left, rect.top, clipped_w, clipped_h),
+                    &pdu.bitmap_data,
+                    usize::from(w),
+                );
             }
             Codec1Type::ClearCodec => {
                 self.stats.other = self.stats.other.saturating_add(1);
@@ -430,19 +456,11 @@ impl EgfxPassthroughClient {
                     .get_or_insert_with(ClearCodecDecoder::new)
                     .decode(&pdu.bitmap_data, w, h)
                     .map_err(|e| pdu_other_err!("ClearCodec decode", source: e))?;
-                let rgba = bgra_to_rgba(&bgra);
-                let cropped = if w == clipped_w && h == clipped_h {
-                    rgba
-                } else {
-                    crop_rgba_rect(&rgba, usize::from(w), 0, 0, clipped_w.into(), clipped_h.into())
-                };
-                self.ops.push_bitmap_rgba(
+                self.ops.push_bitmap_bgra_cropped(
                     pdu.surface_id,
-                    rect.left,
-                    rect.top,
-                    clipped_w,
-                    clipped_h,
-                    &cropped,
+                    (rect.left, rect.top, clipped_w, clipped_h),
+                    &bgra,
+                    usize::from(w),
                 );
             }
             Codec1Type::Planar => {
@@ -459,19 +477,11 @@ impl EgfxPassthroughClient {
                         usize::from(h),
                     )
                     .map_err(|e| pdu_other_err!("Planar decode", source: e))?;
-                let rgba = rgb24_to_rgba(&rgb24);
-                let cropped = if w == clipped_w && h == clipped_h {
-                    rgba
-                } else {
-                    crop_rgba_rect(&rgba, usize::from(w), 0, 0, clipped_w.into(), clipped_h.into())
-                };
-                self.ops.push_bitmap_rgba(
+                self.ops.push_bitmap_rgb24_cropped(
                     pdu.surface_id,
-                    rect.left,
-                    rect.top,
-                    clipped_w,
-                    clipped_h,
-                    &cropped,
+                    (rect.left, rect.top, clipped_w, clipped_h),
+                    &rgb24,
+                    usize::from(w),
                 );
             }
             Codec1Type::RemoteFx => {
@@ -491,44 +501,25 @@ impl EgfxPassthroughClient {
         self.ops.push_end_frame(frame_id);
 
         let (op_count, bytes) = self.ops.take();
-        let (backpressured, queued_bytes) =
+        let backpressured =
             if self.output_size.0 > 0 && self.output_size.1 > 0 && op_count > 0 {
                 let mut queue = lock_gpu_queue(&self.gpu_queue);
                 queue.push_frame(self.output_size.0, self.output_size.1, op_count, bytes);
-                let status = (queue.is_backpressured(), queue.queued_bytes());
+                let is_backpressured = queue.is_backpressured();
                 drop(queue);
                 self.frame_ready.notify_one();
                 self.frame_committed = true;
                 self.stats.frames = self.stats.frames.saturating_add(1);
-                status
+                is_backpressured
             } else {
-                let queue = lock_gpu_queue(&self.gpu_queue);
-                (queue.is_backpressured(), queue.queued_bytes())
+                lock_gpu_queue(&self.gpu_queue).is_backpressured()
             };
 
-        if !backpressured {
-            if !self.acks_suspended {
-                self.acks_suspended = true;
-                let ack = GfxPdu::FrameAcknowledge(FrameAcknowledgePdu {
-                    queue_depth: QueueDepth::Suspend,
-                    frame_id,
-                    total_frames_decoded: self.total_frames_decoded,
-                });
-                return Ok(vec![Box::new(ack) as DvcMessage]);
-            }
-            return Ok(Vec::new());
+        if backpressured {
+            self.stats.backpressure = self.stats.backpressure.saturating_add(1);
         }
-
-        self.stats.backpressure = self.stats.backpressure.saturating_add(1);
-        let queue_depth = if self.acks_suspended {
-            self.acks_suspended = false;
-            self.must_send_ack = true;
-            QueueDepth::AvailableBytes(u32::try_from(queued_bytes.max(1)).unwrap_or(u32::MAX - 1))
-        } else {
-            QueueDepth::Unavailable
-        };
         let ack = GfxPdu::FrameAcknowledge(FrameAcknowledgePdu {
-            queue_depth,
+            queue_depth: QueueDepth::Unavailable,
             frame_id,
             total_frames_decoded: self.total_frames_decoded,
         });
@@ -582,29 +573,7 @@ impl DvcProcessor for EgfxPassthroughClient {
 
     #[expect(clippy::as_conversions, reason = "Box<GfxPdu> to Box<dyn DvcEncode> coercion")]
     fn start(&mut self, _channel_id: u32) -> PduResult<Vec<DvcMessage>> {
-        let caps = vec![
-            CapabilitySet::V10_7 {
-                flags: CapabilitiesV107Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_6 {
-                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_5 {
-                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_4 {
-                flags: CapabilitiesV104Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V10_3 {
-                flags: CapabilitiesV103Flags::AVC_THIN_CLIENT,
-            },
-            CapabilitySet::V8_1 {
-                flags: CapabilitiesV81Flags::AVC420_ENABLED | CapabilitiesV81Flags::THIN_CLIENT,
-            },
-            CapabilitySet::V8 {
-                flags: CapabilitiesV8Flags::empty(),
-            },
-        ];
+        let caps = egfx_capability_sets(self.prefer_smooth_avc);
         let pdu = GfxPdu::CapabilitiesAdvertise(
             ironrdp_egfx::pdu::CapabilitiesAdvertisePdu::from_typed(&caps),
         );

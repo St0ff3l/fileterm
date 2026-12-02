@@ -114,7 +114,7 @@ export function useDesktopFrameLoop({
       lastFrameAt = performance.now()
       setReady(true)
       const rate = currentFrameRate()
-      const remaining = rate < 60 ? Math.ceil(1000 / rate - (lastFrameAt - readStarted)) : 0
+      const remaining = rate < 60 && !expectMore ? Math.ceil(1000 / rate - (lastFrameAt - readStarted)) : 0
       if (remaining > 0) {
         scheduleNext(remaining)
         return 'scheduled'
