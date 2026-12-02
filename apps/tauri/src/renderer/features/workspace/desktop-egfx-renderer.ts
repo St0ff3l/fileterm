@@ -9,127 +9,15 @@ import {
   type ParsedGpuCommandPacket
 } from './desktop-egfx-protocol'
 import { createAvc444GpuCombiner } from './desktop-egfx-avc444'
+import {
+  BGRA_BLIT_FRAGMENT_SHADER,
+  createBlitProgram,
+  createSurfaceTarget,
+  deleteSurfaceTarget,
+  type BlitProgram,
+  type GpuSurface
+} from './desktop-egfx-shaders'
 import { WebCodecsH264Decoder } from './desktop-h264'
-
-const BLIT_VERTEX_SHADER = `#version 300 es
-uniform vec4 uSrcRect;
-uniform vec4 uDstRect;
-uniform float uFlipY;
-out vec2 vUv;
-void main() {
-  vec2 unit = vec2(
-    (gl_VertexID == 1 || gl_VertexID == 3) ? 1.0 : 0.0,
-    (gl_VertexID == 2 || gl_VertexID == 3) ? 1.0 : 0.0
-  );
-  vUv = uSrcRect.xy + unit * uSrcRect.zw;
-  vec2 ndc = uDstRect.xy + unit * uDstRect.zw;
-  float y = uFlipY > 0.5 ? (1.0 - ndc.y * 2.0) : (ndc.y * 2.0 - 1.0);
-  gl_Position = vec4(ndc.x * 2.0 - 1.0, y, 0.0, 1.0);
-}
-`
-
-const BLIT_FRAGMENT_SHADER = `#version 300 es
-precision mediump float;
-uniform sampler2D uTex;
-in vec2 vUv;
-out vec4 outColor;
-void main() {
-  outColor = vec4(texture(uTex, vUv).rgb, 1.0);
-}
-`
-
-type GpuSurface = {
-  id: number
-  width: number
-  height: number
-  texture: WebGLTexture
-  fbo: WebGLFramebuffer
-  mapped: boolean
-  originX: number
-  originY: number
-  targetW: number
-  targetH: number
-}
-
-type BlitProgram = {
-  program: WebGLProgram
-  srcRect: WebGLUniformLocation | null
-  dstRect: WebGLUniformLocation | null
-  flipY: WebGLUniformLocation | null
-}
-
-function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
-  const shader = gl.createShader(type)
-  if (!shader) return null
-  gl.shaderSource(shader, source)
-  gl.compileShader(shader)
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    gl.deleteShader(shader)
-    return null
-  }
-  return shader
-}
-
-function createBlitProgram(gl: WebGL2RenderingContext): BlitProgram | null {
-  const vs = compileShader(gl, gl.VERTEX_SHADER, BLIT_VERTEX_SHADER)
-  const fs = compileShader(gl, gl.FRAGMENT_SHADER, BLIT_FRAGMENT_SHADER)
-  if (!vs || !fs) {
-    if (vs) gl.deleteShader(vs)
-    if (fs) gl.deleteShader(fs)
-    return null
-  }
-  const program = gl.createProgram()
-  if (!program) {
-    gl.deleteShader(vs)
-    gl.deleteShader(fs)
-    return null
-  }
-  gl.attachShader(program, vs)
-  gl.attachShader(program, fs)
-  gl.linkProgram(program)
-  gl.deleteShader(vs)
-  gl.deleteShader(fs)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    gl.deleteProgram(program)
-    return null
-  }
-  gl.useProgram(program)
-  const texLoc = gl.getUniformLocation(program, 'uTex')
-  if (texLoc !== null) gl.uniform1i(texLoc, 0)
-  return {
-    program,
-    srcRect: gl.getUniformLocation(program, 'uSrcRect'),
-    dstRect: gl.getUniformLocation(program, 'uDstRect'),
-    flipY: gl.getUniformLocation(program, 'uFlipY')
-  }
-}
-
-function createSurfaceTarget(gl: WebGL2RenderingContext, id: number, width: number, height: number): GpuSurface | null {
-  const texture = gl.createTexture()
-  const fbo = gl.createFramebuffer()
-  if (!texture || !fbo) {
-    if (texture) gl.deleteTexture(texture)
-    if (fbo) gl.deleteFramebuffer(fbo)
-    return null
-  }
-  gl.bindTexture(gl.TEXTURE_2D, texture)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
-  gl.clearColor(0, 0, 0, 1)
-  gl.clear(gl.COLOR_BUFFER_BIT)
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  return { id, width, height, texture, fbo, mapped: false, originX: 0, originY: 0, targetW: 0, targetH: 0 }
-}
-
-function deleteSurfaceTarget(gl: WebGL2RenderingContext, surface: GpuSurface) {
-  gl.deleteFramebuffer(surface.fbo)
-  gl.deleteTexture(surface.texture)
-}
 
 type LostSurfaceSpec = {
   id: number
@@ -160,8 +48,10 @@ export function createDesktopEgfxRenderer(
 ): DesktopEgfxRenderer {
   let gl = initialGl
   let blitProg = createBlitProgram(gl)
+  let bgraBlitProg = createBlitProgram(gl, BGRA_BLIT_FRAGMENT_SHADER)
   const avc444 = createAvc444GpuCombiner(gl)
   let videoTex: WebGLTexture | null = gl.createTexture()
+  let bgraTex: WebGLTexture | null = gl.createTexture()
   let vao: WebGLVertexArrayObject | null = gl.createVertexArray?.() ?? null
   const surfaces = new Map<number, GpuSurface>()
   const cacheSlots = new Map<number, GpuSurface>()
@@ -172,6 +62,8 @@ export function createDesktopEgfxRenderer(
   const texFilters = new WeakMap<WebGLTexture, number>()
   let videoTexW = 0
   let videoTexH = 0
+  let bgraTexW = 0
+  let bgraTexH = 0
   let outputWidth = 0
   let outputHeight = 0
 
@@ -193,13 +85,14 @@ export function createDesktopEgfxRenderer(
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
-    if (videoTex) {
-      gl.bindTexture(gl.TEXTURE_2D, videoTex)
+    for (const tex of [videoTex, bgraTex]) {
+      if (!tex) continue
+      gl.bindTexture(gl.TEXTURE_2D, tex)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      texFilters.set(videoTex, gl.LINEAR)
+      texFilters.set(tex, gl.LINEAR)
     }
   }
   initStaticTextures()
@@ -245,11 +138,12 @@ export function createDesktopEgfxRenderer(
     dstW: number,
     dstH: number,
     filter: number,
-    flipY: boolean
+    flipY: boolean,
+    prog: BlitProgram | null = blitProg
   ) => {
-    if (!blitProg || w <= 0 || h <= 0 || dstW <= 0 || dstH <= 0 || srcW <= 0 || srcH <= 0) return
+    if (!prog || w <= 0 || h <= 0 || dstW <= 0 || dstH <= 0 || srcW <= 0 || srcH <= 0) return
     if (vao) gl.bindVertexArray(vao)
-    gl.useProgram(blitProg.program)
+    gl.useProgram(prog.program)
     gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo)
     gl.viewport(0, 0, targetW, targetH)
     gl.activeTexture(gl.TEXTURE0)
@@ -259,16 +153,17 @@ export function createDesktopEgfxRenderer(
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
       texFilters.set(srcTex, filter)
     }
-    gl.uniform4f(blitProg.srcRect, sx / srcW, sy / srcH, w / srcW, h / srcH)
-    gl.uniform4f(blitProg.dstRect, dx / targetW, dy / targetH, dstW / targetW, dstH / targetH)
-    gl.uniform1f(blitProg.flipY, flipY ? 1.0 : 0.0)
+    gl.uniform4f(prog.srcRect, sx / srcW, sy / srcH, w / srcW, h / srcH)
+    gl.uniform4f(prog.dstRect, dx / targetW, dy / targetH, dstW / targetW, dstH / targetH)
+    gl.uniform1f(prog.flipY, flipY ? 1.0 : 0.0)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
 
   const applyOp = async (
     op: GpuOp,
     prefetchedFrame?: Promise<VideoFrame | null> | null,
-    deferComposite = false
+    deferComposite = false,
+    skipDraw = false
   ): Promise<boolean> => {
     switch (op.kind) {
       case 'resetGraphics':
@@ -313,8 +208,8 @@ export function createDesktopEgfxRenderer(
         const pending =
           prefetchedFrame !== undefined
             ? prefetchedFrame
-            : getDecoder(op.surfaceId).submit(op.h264, op.blits.length > 0)
-        if (!op.blits.length) {
+            : getDecoder(op.surfaceId).submit(op.h264, op.blits.length > 0 && !skipDraw)
+        if (!op.blits.length || skipDraw) {
           if (pending) await pending
           return false
         }
@@ -348,8 +243,9 @@ export function createDesktopEgfxRenderer(
             }
             if (isAux) return false
           }
-          const srcW = frame.visibleRect?.width ?? (frame.displayWidth || frame.codedWidth)
-          const srcH = frame.visibleRect?.height ?? (frame.displayHeight || frame.codedHeight)
+          const srcW = frame.displayWidth || frame.visibleRect?.width || frame.codedWidth
+          const srcH = frame.displayHeight || frame.visibleRect?.height || frame.codedHeight
+          gl.activeTexture(gl.TEXTURE0)
           gl.bindTexture(gl.TEXTURE_2D, videoTex)
           if (videoTexW !== srcW || videoTexH !== srcH) {
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame)
@@ -392,6 +288,38 @@ export function createDesktopEgfxRenderer(
         const w = Math.min(op.w, surface.width - op.x)
         const h = Math.min(op.h, surface.height - op.y)
         gl.activeTexture(gl.TEXTURE0)
+        if (op.bgra) {
+          if (!bgraTex || !bgraBlitProg) return false
+          gl.bindTexture(gl.TEXTURE_2D, bgraTex)
+          if (w > bgraTexW || h > bgraTexH) {
+            bgraTexW = Math.max(bgraTexW, w)
+            bgraTexH = Math.max(bgraTexH, h)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, bgraTexW, bgraTexH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+          }
+          if (w !== op.w) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, op.w)
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, op.rgba)
+          if (w !== op.w) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0)
+          blitRect(
+            surface.fbo,
+            surface.width,
+            surface.height,
+            bgraTex,
+            bgraTexW,
+            bgraTexH,
+            0,
+            0,
+            op.x,
+            op.y,
+            w,
+            h,
+            w,
+            h,
+            gl.NEAREST,
+            false,
+            bgraBlitProg
+          )
+          return true
+        }
         gl.bindTexture(gl.TEXTURE_2D, surface.texture)
         if (w !== op.w) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, op.w)
         gl.texSubImage2D(gl.TEXTURE_2D, 0, op.x, op.y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, op.rgba)
@@ -641,11 +569,53 @@ export function createDesktopEgfxRenderer(
           }
           segmentEnd += 1
         }
+        const supersededAvc = new Set<number>()
+        for (let i = segmentStart; i < segmentEnd; i++) {
+          const op = packet.ops[i]
+          if (op.kind !== 'avc420Frame' || op.avcMode !== EGFX_AVC_MODE_420 || !op.blits.length) continue
+          for (let j = i + 1; j < segmentEnd; j++) {
+            const nextOp = packet.ops[j]
+            if (nextOp.kind === 'avc420Frame' && nextOp.surfaceId === op.surfaceId) {
+              if (nextOp.avcMode !== EGFX_AVC_MODE_420) break
+              const coversAll =
+                nextOp.blits.length > 0 &&
+                op.blits.every((rect) =>
+                  nextOp.blits.some(
+                    (later) =>
+                      later.dstX <= rect.dstX &&
+                      later.dstY <= rect.dstY &&
+                      later.dstX + later.w >= rect.dstX + rect.w &&
+                      later.dstY + later.h >= rect.dstY + rect.h
+                  )
+                )
+              if (coversAll) {
+                supersededAvc.add(i)
+                break
+              }
+              continue
+            }
+            if (
+              (nextOp.kind === 'bitmapRgba' ||
+                nextOp.kind === 'solidFill' ||
+                nextOp.kind === 'surfaceToCache' ||
+                nextOp.kind === 'cacheToSurface') &&
+              nextOp.surfaceId === op.surfaceId
+            ) {
+              break
+            }
+            if (
+              nextOp.kind === 'surfaceToSurface' &&
+              (nextOp.srcSurfaceId === op.surfaceId || nextOp.dstSurfaceId === op.surfaceId)
+            ) {
+              break
+            }
+          }
+        }
         const prefetched = new Map<number, Promise<VideoFrame | null> | null>()
         for (let i = segmentStart; i < segmentEnd; i++) {
           const op = packet.ops[i]
           if (op.kind === 'avc420Frame') {
-            prefetched.set(i, getDecoder(op.surfaceId).submit(op.h264, op.blits.length > 0))
+            prefetched.set(i, getDecoder(op.surfaceId).submit(op.h264, op.blits.length > 0 && !supersededAvc.has(i)))
           }
         }
         for (let i = segmentStart; i < segmentEnd; i++) {
@@ -680,7 +650,7 @@ export function createDesktopEgfxRenderer(
               }
             }
           }
-          if (await applyOp(op, prefetched.get(i), deferComposite)) needsPresent = true
+          if (await applyOp(op, prefetched.get(i), deferComposite, supersededAvc.has(i))) needsPresent = true
         }
         for (const [surfaceId, leftoverBlits] of deferredAvcBlits) {
           const surface = surfaces.get(surfaceId)
@@ -723,20 +693,28 @@ export function createDesktopEgfxRenderer(
       avc444.handleContextLost()
       scratch = null
       blitProg = null
+      bgraBlitProg = null
       videoTex = null
+      bgraTex = null
       vao = null
       videoTexW = 0
       videoTexH = 0
+      bgraTexW = 0
+      bgraTexH = 0
       disposeDecoders()
     },
     handleContextRestored(restoredGl) {
       gl = restoredGl
       blitProg = createBlitProgram(gl)
+      bgraBlitProg = createBlitProgram(gl, BGRA_BLIT_FRAGMENT_SHADER)
       avc444.handleContextRestored(gl)
       videoTex = gl.createTexture()
+      bgraTex = gl.createTexture()
       vao = gl.createVertexArray?.() ?? null
       videoTexW = 0
       videoTexH = 0
+      bgraTexW = 0
+      bgraTexH = 0
       initStaticTextures()
       for (const spec of lostSurfaceSpecs) {
         const recreated = createSurfaceTarget(gl, spec.id, spec.width, spec.height)
@@ -756,13 +734,19 @@ export function createDesktopEgfxRenderer(
       lostSurfaceSpecs = []
       videoTexW = 0
       videoTexH = 0
+      bgraTexW = 0
+      bgraTexH = 0
       clearAllGpuTargets()
       avc444.dispose()
       if (videoTex) gl.deleteTexture(videoTex)
+      if (bgraTex) gl.deleteTexture(bgraTex)
       if (blitProg) gl.deleteProgram(blitProg.program)
+      if (bgraBlitProg) gl.deleteProgram(bgraBlitProg.program)
       if (vao) gl.deleteVertexArray?.(vao)
       videoTex = null
+      bgraTex = null
       blitProg = null
+      bgraBlitProg = null
       vao = null
     }
   }

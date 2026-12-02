@@ -23,6 +23,8 @@ export const EGFX_AVC_MODE_444_V2_MAIN = 3
 export const EGFX_AVC_MODE_444_V2_AUX = 4
 export type AvcFrameMode = 0 | 1 | 2 | 3 | 4
 
+export const EGFX_BITMAP_FLAG_BGRA = 1
+
 export type AvcBlitRect = {
   srcX: number
   srcY: number
@@ -38,7 +40,16 @@ export type GpuOp =
   | { kind: 'deleteSurface'; surfaceId: number }
   | { kind: 'mapSurface'; surfaceId: number; originX: number; originY: number; targetW: number; targetH: number }
   | { kind: 'avc420Frame'; surfaceId: number; avcMode: AvcFrameMode; blits: AvcBlitRect[]; h264: Uint8Array }
-  | { kind: 'bitmapRgba'; surfaceId: number; x: number; y: number; w: number; h: number; rgba: Uint8Array }
+  | {
+      kind: 'bitmapRgba'
+      surfaceId: number
+      x: number
+      y: number
+      w: number
+      h: number
+      rgba: Uint8Array
+      bgra?: boolean
+    }
   | {
       kind: 'solidFill'
       surfaceId: number
@@ -74,8 +85,20 @@ export function isGpuCommandPacket(bytes: ArrayBuffer): boolean {
   return (flags & GPU_PACKET_FLAG) !== 0
 }
 
+/** Reads the generation and `hasMore` flag from an un-inflated GPU packet header in constant time. */
+export function peekGpuPacketMeta(bytes: ArrayBuffer): { generation: number; hasMore: boolean } | null {
+  if (bytes.byteLength < 12) return null
+  const view = new DataView(bytes)
+  const flags = view.getUint32(8, true)
+  if ((flags & GPU_PACKET_FLAG) === 0) return null
+  return {
+    generation: view.getUint32(0, true),
+    hasMore: (flags & GPU_MORE_PENDING_FLAG) !== 0
+  }
+}
+
 export function detectDeflateRawSupport(): boolean {
-  if (typeof DecompressionStream !== 'function' || typeof Blob !== 'function' || typeof Response !== 'function') {
+  if (typeof DecompressionStream !== 'function' || typeof Response !== 'function') {
     return false
   }
   try {
@@ -113,8 +136,10 @@ export async function parseGpuCommandPacketAsync(bytes: ArrayBuffer): Promise<Pa
   if (!compressed) {
     return { generation, width, height, hasMore, ops: parseGpuOps(bytes, 12, opCount) }
   }
-  const stream = new Blob([new Uint8Array(bytes, 12)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-  const inflated = await new Response(stream).arrayBuffer()
+  const stream = new DecompressionStream('deflate-raw')
+  const writer = stream.writable.getWriter()
+  const writeDone = writer.write(new Uint8Array(bytes, 12)).then(() => writer.close())
+  const [inflated] = await Promise.all([new Response(stream.readable).arrayBuffer(), writeDone])
   return { generation, width, height, hasMore, ops: parseGpuOps(inflated, 0, opCount) }
 }
 
@@ -125,6 +150,7 @@ function parseGpuOps(bytes: ArrayBuffer, startOffset: number, opCount: number): 
   for (let i = 0; i < opCount; i++) {
     if (offset + 8 > bytes.byteLength) throw new Error('Invalid GPU command header')
     const opcode = view.getUint8(offset)
+    const opFlags = view.getUint8(offset + 1)
     const surfaceId = view.getUint16(offset + 2, true)
     const payloadLen = view.getUint32(offset + 4, true)
     offset += 8
@@ -199,7 +225,16 @@ function parseGpuOps(bytes: ArrayBuffer, startOffset: number, opCount: number): 
         const h = view.getUint16(offset + 6, true)
         const expected = w * h * 4
         if (8 + expected > payloadLen) throw new Error('Invalid BITMAP_RGBA pixels')
-        ops.push({ kind: 'bitmapRgba', surfaceId, x, y, w, h, rgba: new Uint8Array(bytes, offset + 8, expected) })
+        ops.push({
+          kind: 'bitmapRgba',
+          surfaceId,
+          x,
+          y,
+          w,
+          h,
+          rgba: new Uint8Array(bytes, offset + 8, expected),
+          bgra: (opFlags & EGFX_BITMAP_FLAG_BGRA) !== 0
+        })
         break
       }
       case EGFX_OP_SOLID_FILL: {

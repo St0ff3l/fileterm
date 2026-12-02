@@ -536,29 +536,37 @@ fn collect_avc_blits(
     surface_w: u16,
     surface_h: u16,
 ) -> Vec<AvcBlitRect> {
+    let dest_right = dest_left.saturating_add(clipped_w).min(surface_w);
+    let dest_bottom = dest_top.saturating_add(clipped_h).min(surface_h);
+    if dest_left >= dest_right || dest_top >= dest_bottom {
+        return Vec::new();
+    }
     if stream.rectangles.is_empty() {
         return vec![AvcBlitRect {
-            src_x: 0,
-            src_y: 0,
+            src_x: dest_left,
+            src_y: dest_top,
             dst_x: dest_left,
             dst_y: dest_top,
-            w: clipped_w,
-            h: clipped_h,
+            w: dest_right - dest_left,
+            h: dest_bottom - dest_top,
         }];
     }
     stream
         .rectangles
         .iter()
         .filter_map(|region| {
-            let right = region.right.min(surface_w);
-            let bottom = region.bottom.min(surface_h);
-            (region.left < right && region.top < bottom).then_some(AvcBlitRect {
-                src_x: region.left,
-                src_y: region.top,
-                dst_x: region.left,
-                dst_y: region.top,
-                w: right - region.left,
-                h: bottom - region.top,
+            // AVC stream regions are already in surface/H.264 frame coordinates; clamp directly against destination bounds.
+            let left = region.left.max(dest_left);
+            let top = region.top.max(dest_top);
+            let right = region.right.min(dest_right);
+            let bottom = region.bottom.min(dest_bottom);
+            (left < right && top < bottom).then_some(AvcBlitRect {
+                src_x: left,
+                src_y: top,
+                dst_x: left,
+                dst_y: top,
+                w: right - left,
+                h: bottom - top,
             })
         })
         .collect()

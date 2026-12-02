@@ -1,10 +1,21 @@
 import { useEffect, useEffectEvent, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { DesktopInput } from '@fileterm/core'
 import { readDesktopFrame, sendDesktopInput, waitDesktopFrame } from '../../../bridge/tauri-api'
+import {
+  isGpuCommandPacket,
+  parseGpuCommandPacketAsync,
+  peekGpuPacketMeta,
+  type ParsedGpuCommandPacket
+} from './desktop-egfx-protocol'
 import { createDesktopCanvasRenderer, type DesktopCanvasRenderer, type DesktopFrameCapture } from './desktop-renderer'
 import type { DesktopFrameCounters } from './remote-desktop-toolbar-popover'
 
 type KeyInput = Extract<DesktopInput, { kind: 'key' }>
+type PrefetchedFrame = {
+  data: ArrayBuffer
+  readMs: number
+  parsedPromise: Promise<ParsedGpuCommandPacket> | null
+}
 
 type UseDesktopFrameLoopParams = {
   active: boolean
@@ -79,6 +90,8 @@ export function useDesktopFrameLoop({
     let timer = 0
     let lastFrameAt = 0
     let expectMore = true
+    const loopRenderer = renderer.current
+    let prefetchedRead: Promise<PrefetchedFrame | null> | null = null
     setError('')
     forceFull.current = true
     renderer.current?.present()
@@ -88,18 +101,79 @@ export function useDesktopFrameLoop({
       timer = window.setTimeout(() => void update(), delayMs)
     }
 
-    const applyFrame = async (data: ArrayBuffer, readStarted: number): Promise<'skip' | 'scheduled' | 'continue'> => {
+    const startRead = (requestedFull: boolean): Promise<PrefetchedFrame> => {
+      const readStarted = performance.now()
+      return readDesktopFrame(tabId, generation.current, requestedFull).then((data) => {
+        const readMs = performance.now() - readStarted
+        const parsedPromise = data.byteLength > 0 && isGpuCommandPacket(data) ? parseGpuCommandPacketAsync(data) : null
+        if (parsedPromise) void parsedPromise.catch(() => undefined)
+        return { data, readMs, parsedPromise }
+      })
+    }
+
+    const applyDetachedFrame = async (target: DesktopCanvasRenderer, frame: PrefetchedFrame) => {
+      try {
+        const meta = peekGpuPacketMeta(frame.data)
+        if (meta && generation.current !== 0 && meta.generation !== generation.current) return
+        const parsed = frame.parsedPromise ? await frame.parsedPromise : undefined
+        if (renderer.current !== target) return
+        await target.draw(frame.data, parsed)
+      } catch {
+        // Ignore teardown/stale errors when applying a drained EGFX delta to a backgrounded surface.
+      }
+    }
+
+    const discardPrefetch = (pending: Promise<PrefetchedFrame | null>) => {
+      void pending
+        .then((fetched) => {
+          if (fetched && fetched.data.byteLength > 0 && renderer.current === loopRenderer && loopRenderer) {
+            return applyDetachedFrame(loopRenderer, fetched)
+          }
+          return undefined
+        })
+        .catch(() => undefined)
+    }
+
+    const applyFrame = async (
+      frame: PrefetchedFrame,
+      readStarted: number
+    ): Promise<'skip' | 'scheduled' | 'continue'> => {
       const activeRenderer = renderer.current
+      const { data, readMs, parsedPromise } = frame
       if (!activeRenderer || !data.byteLength) return 'skip'
-      const readMs = performance.now() - readStarted
+      const meta = peekGpuPacketMeta(data)
+      if (
+        meta &&
+        meta.generation === generation.current &&
+        currentFrameRate() >= 60 &&
+        !forceFull.current &&
+        !prefetchedRead
+      ) {
+        if (meta.hasMore) {
+          prefetchedRead = startRead(false)
+        } else {
+          const expectedGen = meta.generation
+          prefetchedRead = waitDesktopFrame(tabId, expectedGen, 250).then((hasFrame) => {
+            if (!hasFrame || stopped || forceFull.current || generation.current !== expectedGen) {
+              return null
+            }
+            return startRead(false)
+          })
+        }
+      }
       const drawStarted = performance.now()
-      const { generation: next, width, height, hasMore } = await activeRenderer.draw(data)
+      const parsed = parsedPromise ? await parsedPromise : undefined
+      const { generation: next, width, height, hasMore } = await activeRenderer.draw(data, parsed)
       if (stopped) return 'scheduled'
-      expectMore = Boolean(hasMore)
+      expectMore = Boolean(hasMore) || Boolean(prefetchedRead)
       const drawMs = performance.now() - drawStarted
       if (next !== generation.current) {
         keys.current.clear()
         pointer.current.buttons = 0
+        if (prefetchedRead) {
+          void prefetchedRead.catch(() => undefined)
+          prefetchedRead = null
+        }
       }
       if (counters.current.generation !== next) {
         counters.current = { generation: next, frames: 0, bytes: 0, readMs, drawMs }
@@ -125,14 +199,30 @@ export function useDesktopFrameLoop({
     const update = async () => {
       try {
         while (!stopped) {
-          if (expectMore || forceFull.current) {
+          if (expectMore || forceFull.current || prefetchedRead) {
             const readStarted = performance.now()
-            const requestedFull = forceFull.current
-            const data = await readDesktopFrame(tabId, generation.current, requestedFull)
-            if (stopped) return
-            const outcome = await applyFrame(data, readStarted)
-            if (outcome === 'scheduled') return
-            if (outcome === 'continue') continue
+            const pending = prefetchedRead
+            prefetchedRead = null
+            let fetched: PrefetchedFrame | null
+            if (forceFull.current) {
+              if (pending) discardPrefetch(pending)
+              fetched = await startRead(true)
+            } else if (pending) {
+              fetched = await pending
+            } else {
+              fetched = await startRead(false)
+            }
+            if (stopped) {
+              if (fetched && fetched.data.byteLength > 0 && renderer.current === loopRenderer && loopRenderer) {
+                void applyDetachedFrame(loopRenderer, fetched)
+              }
+              return
+            }
+            if (fetched) {
+              const outcome = await applyFrame(fetched, readStarted)
+              if (outcome === 'scheduled') return
+              if (outcome === 'continue') continue
+            }
             expectMore = false
           }
           const waitedWithFull = forceFull.current
@@ -153,6 +243,10 @@ export function useDesktopFrameLoop({
           }
         }
       } catch (error) {
+        if (prefetchedRead) {
+          void prefetchedRead.catch(() => undefined)
+          prefetchedRead = null
+        }
         if (!stopped) setError(String(error))
       }
     }
@@ -160,6 +254,9 @@ export function useDesktopFrameLoop({
     void update()
     return () => {
       stopped = true
+      const pending = prefetchedRead
+      prefetchedRead = null
+      if (pending) discardPrefetch(pending)
       window.clearTimeout(timer)
     }
   }, [active, connected, tabId])

@@ -331,3 +331,103 @@ fn forwards_avc444v2_main_and_aux_modes_with_blits() {
     assert_eq!(modes, vec![(1, AVC_MODE_444_V2_MAIN), (1, AVC_MODE_444_V2_AUX)]);
     assert_ne!(seen.load(Ordering::Relaxed) & codec_bit(CODEC_AVC444V2), 0);
 }
+
+#[test]
+fn clips_avc_blits_to_destination_rectangle_in_surface_coords() {
+    let queue = Arc::new(Mutex::new(GpuQueue::default()));
+    let notify = Arc::new(Notify::new());
+    let seen = Arc::new(AtomicU16::new(0));
+    let mut client = EgfxPassthroughClient::new(queue.clone(), notify, seen, false);
+
+    let confirm_raw = CapabilitiesAdvertisePdu::from_typed(&[CapabilitySet::V10_7 {
+        flags: CapabilitiesV107Flags::empty(),
+    }])
+    .0
+    .into_iter()
+    .next()
+    .unwrap();
+    let pdus = vec![
+        GfxPdu::CapabilitiesConfirm(CapabilitiesConfirmPdu(confirm_raw)),
+        GfxPdu::ResetGraphics(ResetGraphicsPdu {
+            width: 1280,
+            height: 800,
+            monitors: Vec::new(),
+        }),
+        GfxPdu::CreateSurface(CreateSurfacePdu {
+            surface_id: 1,
+            width: 1280,
+            height: 800,
+            pixel_format: PixelFormat::XRgb,
+        }),
+        GfxPdu::WireToSurface1(WireToSurface1Pdu {
+            surface_id: 1,
+            codec_id: Codec1Type::Avc420,
+            pixel_format: PixelFormat::XRgb,
+            destination_rectangle: ExclusiveRectangle {
+                left: 100,
+                top: 50,
+                right: 910,
+                bottom: 724,
+            },
+            bitmap_data: encode_vec(&Avc420BitmapStream {
+                // Surface-coordinate regions overlapping and macroblock-padded past destination bounds.
+                rectangles: vec![
+                    ExclusiveRectangle {
+                        left: 80,
+                        top: 30,
+                        right: 200,
+                        bottom: 150,
+                    },
+                    ExclusiveRectangle {
+                        left: 100,
+                        top: 50,
+                        right: 912,
+                        bottom: 736,
+                    },
+                ],
+                quant_qual_vals: vec![
+                    QuantQuality {
+                        quantization_parameter: 22,
+                        progressive: false,
+                        quality: 100,
+                    },
+                    QuantQuality {
+                        quantization_parameter: 22,
+                        progressive: false,
+                        quality: 100,
+                    },
+                ],
+                data: &[0, 0, 0, 1, 0x65, 0x88],
+            })
+            .unwrap(),
+        }),
+        GfxPdu::EndFrame(EndFramePdu { frame_id: 1 }),
+    ];
+
+    let mut raw = Vec::new();
+    for pdu in &pdus {
+        raw.extend(encode_vec(pdu).unwrap());
+    }
+    client.process(1, &zgfx::wrap_uncompressed(&raw)).unwrap();
+
+    let packet = lock_gpu_queue(&queue).take_packet(1);
+    let mut offset = 12;
+    let mut blits = Vec::new();
+    while offset + 8 <= packet.len() {
+        let opcode = packet[offset];
+        let payload_len = u32::from_le_bytes(packet[offset + 4..offset + 8].try_into().unwrap()) as usize;
+        let payload_start = offset + 8;
+        if opcode == OP_AVC420_FRAME {
+            let blit_count = u16::from_le_bytes(packet[payload_start..payload_start + 2].try_into().unwrap());
+            for b in 0..usize::from(blit_count) {
+                let off = payload_start + 4 + b * 12;
+                let words: Vec<u16> = (0..6)
+                    .map(|idx| u16::from_le_bytes(packet[off + idx * 2..off + idx * 2 + 2].try_into().unwrap()))
+                    .collect();
+                blits.push((words[0], words[1], words[2], words[3], words[4], words[5]));
+            }
+        }
+        offset = payload_start + payload_len;
+    }
+    assert_eq!(blits, vec![(100, 50, 100, 50, 100, 100), (100, 50, 100, 50, 810, 674)]);
+}

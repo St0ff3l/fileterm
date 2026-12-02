@@ -581,8 +581,60 @@ test('parseGpuCommandPacketAsync inflates deflate-raw GPU packets accurately', a
   assert.deepEqual([...parsed.ops[1].rgba], [...pixels])
 })
 
+test('parseGpuCommandPacket parses bitmap BGRA flag and peekGpuPacketMeta reads header state', () => {
+  const {
+    GPU_PACKET_FLAG,
+    GPU_MORE_PENDING_FLAG,
+    EGFX_OP_BITMAP_RGBA,
+    EGFX_BITMAP_FLAG_BGRA,
+    parseGpuCommandPacket,
+    peekGpuPacketMeta
+  } = load('workspace/desktop-egfx-protocol.ts')
+
+  assert.equal(peekGpuPacketMeta(new Uint8Array([1, 2, 3]).buffer), null)
+
+  const pixels = new Uint8Array(2 * 2 * 4).fill(0x22)
+  const opBytes = 8 + 8 + pixels.byteLength
+  const pkt = new Uint8Array(12 + opBytes * 2)
+  const view = new DataView(pkt.buffer)
+  view.setUint32(0, 19, true)
+  view.setUint16(4, 320, true)
+  view.setUint16(6, 240, true)
+  view.setUint32(8, (GPU_PACKET_FLAG | GPU_MORE_PENDING_FLAG | 2) >>> 0, true)
+
+  // Op 1: flags=0 (RGBA)
+  view.setUint8(12, EGFX_OP_BITMAP_RGBA)
+  view.setUint8(13, 0)
+  view.setUint16(14, 1, true)
+  view.setUint32(16, 8 + pixels.byteLength, true)
+  view.setUint16(20, 0, true)
+  view.setUint16(22, 0, true)
+  view.setUint16(24, 2, true)
+  view.setUint16(26, 2, true)
+  pkt.set(pixels, 28)
+
+  // Op 2: flags=1 (BGRA)
+  const off2 = 12 + opBytes
+  view.setUint8(off2, EGFX_OP_BITMAP_RGBA)
+  view.setUint8(off2 + 1, EGFX_BITMAP_FLAG_BGRA)
+  view.setUint16(off2 + 2, 1, true)
+  view.setUint32(off2 + 4, 8 + pixels.byteLength, true)
+  view.setUint16(off2 + 8, 4, true)
+  view.setUint16(off2 + 10, 6, true)
+  view.setUint16(off2 + 12, 2, true)
+  view.setUint16(off2 + 14, 2, true)
+  pkt.set(pixels, off2 + 16)
+
+  assert.deepEqual({ ...peekGpuPacketMeta(pkt.buffer) }, { generation: 19, hasMore: true })
+  const parsed = parseGpuCommandPacket(pkt.buffer)
+  assert.equal(parsed.ops.length, 2)
+  assert.equal(parsed.ops[0].bgra, false)
+  assert.equal(parsed.ops[1].bgra, true)
+})
+
 test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D without reallocating textures', async () => {
   const protoModule = load('workspace/desktop-egfx-protocol.ts')
+  const shadersModule = load('workspace/desktop-egfx-shaders.ts')
   const rendererExports = {}
   const src = readFileSync(
     new URL('../../src/renderer/features/workspace/desktop-egfx-renderer.ts', import.meta.url),
@@ -590,8 +642,10 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
   )
   const rewritten = src
     .replace(/import\s*\{[\s\S]*?\}\s*from\s*'\.\/desktop-egfx-protocol'/, '')
+    .replace(/import\s*\{[\s\S]*?\}\s*from\s*'\.\/desktop-egfx-shaders'/, '')
     .replace("import { createAvc444GpuCombiner } from './desktop-egfx-avc444'", '')
     .replace("import { WebCodecsH264Decoder } from './desktop-h264'", '')
+  const submitCalls = []
   vm.runInNewContext(
     ts.transpileModule(rewritten, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
@@ -599,6 +653,7 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
     {
       exports: rendererExports,
       ...protoModule,
+      ...shadersModule,
       createAvc444GpuCombiner: () => ({
         applyFrame: async () => 'unsupported',
         compositeRects: () => {},
@@ -609,8 +664,14 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
         dispose: () => {}
       }),
       WebCodecsH264Decoder: class {
-        submit() {
-          return null
+        submit(data, wantFrame) {
+          submitCalls.push({ len: data.byteLength, wantFrame })
+          if (!wantFrame) return null
+          return Promise.resolve({
+            displayWidth: 100,
+            displayHeight: 100,
+            close() {}
+          })
         }
         dispose() {}
       }
@@ -619,6 +680,8 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
 
   const texImages = []
   const subUploads = []
+  const shaderSources = []
+  const programUses = []
   let drawArraysCount = 0
   let nextTexId = 1
   let boundTex = null
@@ -647,12 +710,12 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
     UNPACK_FLIP_Y_WEBGL: 22,
     UNPACK_ROW_LENGTH: 23,
     TRIANGLE_STRIP: 24,
-    createShader: () => ({}),
-    shaderSource: () => {},
+    createShader: (type) => ({ type }),
+    shaderSource: (shader, source) => shaderSources.push({ type: shader.type, source }),
     compileShader: () => {},
     getShaderParameter: () => true,
     deleteShader: () => {},
-    createProgram: () => ({}),
+    createProgram: () => ({ id: shaderSources.length }),
     attachShader: () => {},
     linkProgram: () => {},
     getProgramParameter: () => true,
@@ -661,7 +724,7 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
     uniform1i: () => {},
     uniform1f: () => {},
     uniform4f: () => {},
-    useProgram: () => {},
+    useProgram: (program) => programUses.push(program.id),
     createTexture: () => ({ id: nextTexId++ }),
     deleteTexture: () => {},
     createFramebuffer: () => ({}),
@@ -681,7 +744,7 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
     pixelStorei: () => {},
     texImage2D: (_t, _l, _if, w, h, _b, _f, _ty, pixels) => texImages.push({ tex: boundTex, w, h, pixels }),
     texSubImage2D: (_t, _l, x, y, w, h, _f, _ty, pixels) =>
-      subUploads.push({ tex: boundTex, x, y, w, h, len: pixels.byteLength }),
+      subUploads.push({ tex: boundTex, x, y, w, h, len: pixels ? pixels.byteLength : null }),
     viewport: () => {},
     drawArrays: () => {
       drawArraysCount += 1
@@ -700,14 +763,14 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
       ops: [
         { kind: 'createSurface', surfaceId: 3, width: 100, height: 100 },
         { kind: 'mapSurface', surfaceId: 3, originX: 0, originY: 0, targetW: 0, targetH: 0 },
-        { kind: 'bitmapRgba', surfaceId: 3, x: 10, y: 12, w: 8, h: 8, rgba }
+        { kind: 'bitmapRgba', surfaceId: 3, x: 10, y: 12, w: 8, h: 8, rgba, bgra: false }
       ]
     },
     canvas,
     false
   )
 
-  // Only createSurface allocates a surface texture; bitmapRgba uploads directly via texSubImage2D.
+  // Only createSurface allocates a surface texture; RGBA bitmapRgba uploads directly via texSubImage2D.
   assert.equal(texImages.length, 1)
   assert.equal(subUploads.length, 1)
   assert.equal(subUploads[0].tex, texImages[0].tex)
@@ -718,5 +781,161 @@ test('createDesktopEgfxRenderer uploads bitmapRgba directly via texSubImage2D wi
   assert.equal(subUploads[0].len, rgba.byteLength)
   // Only the final present() blit calls drawArrays; bitmapRgba itself does zero FBO shader blits.
   assert.equal(drawArraysCount, 1)
+
+  // BGRA bitmap grows persistent bgraTex once and reuses it on smaller/same rects with GPU .bgr shader.
+  assert.ok(shaderSources.some((entry) => entry.source.includes('.bgr')))
+  const bgraLarge = new Uint8Array(12 * 10 * 4).fill(0x33)
+  const bgraSmall = new Uint8Array(6 * 6 * 4).fill(0x44)
+  await renderer.execute(
+    {
+      generation: 1,
+      width: 100,
+      height: 100,
+      hasMore: false,
+      ops: [
+        { kind: 'bitmapRgba', surfaceId: 3, x: 2, y: 4, w: 12, h: 10, rgba: bgraLarge, bgra: true },
+        { kind: 'bitmapRgba', surfaceId: 3, x: 20, y: 20, w: 6, h: 6, rgba: bgraSmall, bgra: true }
+      ]
+    },
+    canvas,
+    false
+  )
+  // bgraTex grew once to 12x10 (texImages.length goes from 1 -> 2), then reused without reallocation.
+  assert.equal(texImages.length, 2)
+  assert.equal(texImages[1].w, 12)
+  assert.equal(texImages[1].h, 10)
+  assert.equal(texImages[1].pixels, null)
+
+  // Coalesced packet with 2 identical-rect AVC420 frames skips VideoFrame retrieval on the superseded frame.
+  const avcBlits = [{ srcX: 0, srcY: 0, dstX: 0, dstY: 0, w: 100, h: 100 }]
+  const h264a = new Uint8Array([0, 0, 0, 1, 0x65])
+  const h264b = new Uint8Array([0, 0, 0, 1, 0x41])
+  await renderer.execute(
+    {
+      generation: 1,
+      width: 100,
+      height: 100,
+      hasMore: false,
+      ops: [
+        { kind: 'avc420Frame', surfaceId: 3, avcMode: protoModule.EGFX_AVC_MODE_420, blits: avcBlits, h264: h264a },
+        { kind: 'avc420Frame', surfaceId: 3, avcMode: protoModule.EGFX_AVC_MODE_420, blits: avcBlits, h264: h264b }
+      ]
+    },
+    canvas,
+    false
+  )
+  assert.deepEqual(submitCalls, [
+    { len: 5, wantFrame: false },
+    { len: 5, wantFrame: true }
+  ])
+  // videoTex was only uploaded once for the winning AVC frame.
+  assert.equal(texImages.length, 3)
+  renderer.dispose()
+})
+
+test('desktop renderer executes pre-parsed GPU packets without re-parsing', async () => {
+  const inputModule = load('workspace/desktop-input.ts', {
+    ImageData: class {}
+  })
+  const rendererExports = {}
+  const src = readFileSync(
+    new URL('../../src/renderer/features/workspace/desktop-renderer.ts', import.meta.url),
+    'utf8'
+  )
+    .replace("import { isGpuCommandPacket, parseGpuCommandPacketAsync } from './desktop-egfx-protocol'", '')
+    .replace("import { createDesktopEgfxRenderer, type DesktopEgfxRenderer } from './desktop-egfx-renderer'", '')
+    .replace("import { drawDesktopFrame, parseDesktopFrame } from './desktop-input'", '')
+  const executed = []
+  let asyncParseCalls = 0
+  let isGpuCalls = 0
+  vm.runInNewContext(
+    ts.transpileModule(src, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+    }).outputText,
+    {
+      exports: rendererExports,
+      isGpuCommandPacket: () => {
+        isGpuCalls += 1
+        return false
+      },
+      parseGpuCommandPacketAsync: async () => {
+        asyncParseCalls += 1
+        throw new Error('should not re-parse pre-parsed GPU packet')
+      },
+      createDesktopEgfxRenderer: () => ({
+        execute: async (packet) => {
+          executed.push(packet)
+        },
+        present: () => {},
+        handleContextLost: () => {},
+        handleContextRestored: () => {},
+        dispose: () => {}
+      }),
+      drawDesktopFrame: inputModule.drawDesktopFrame,
+      parseDesktopFrame: inputModule.parseDesktopFrame,
+      ImageData: class {}
+    }
+  )
+
+  const glMock = {
+    VERTEX_SHADER: 1,
+    FRAGMENT_SHADER: 2,
+    COMPILE_STATUS: 3,
+    LINK_STATUS: 4,
+    TEXTURE0: 5,
+    TEXTURE_2D: 6,
+    UNPACK_ALIGNMENT: 7,
+    TEXTURE_WRAP_S: 8,
+    TEXTURE_WRAP_T: 9,
+    CLAMP_TO_EDGE: 10,
+    TEXTURE_MIN_FILTER: 11,
+    TEXTURE_MAG_FILTER: 12,
+    LINEAR: 14,
+    UNPACK_PREMULTIPLY_ALPHA_WEBGL: 19,
+    UNPACK_FLIP_Y_WEBGL: 20,
+    createShader: () => ({}),
+    shaderSource: () => {},
+    compileShader: () => {},
+    getShaderParameter: () => true,
+    deleteShader: () => {},
+    createProgram: () => ({}),
+    attachShader: () => {},
+    linkProgram: () => {},
+    getProgramParameter: () => true,
+    deleteProgram: () => {},
+    createTexture: () => ({}),
+    deleteTexture: () => {},
+    createVertexArray: () => ({}),
+    deleteVertexArray: () => {},
+    bindVertexArray: () => {},
+    useProgram: () => {},
+    activeTexture: () => {},
+    bindTexture: () => {},
+    pixelStorei: () => {},
+    texParameteri: () => {},
+    getUniformLocation: () => ({}),
+    uniform1i: () => {}
+  }
+  const canvas = {
+    width: 0,
+    height: 0,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    getContext: (kind) => (kind === 'webgl2' ? glMock : null)
+  }
+  const renderer = rendererExports.createDesktopCanvasRenderer(canvas)
+  const preParsed = {
+    generation: 5,
+    width: 800,
+    height: 600,
+    hasMore: true,
+    ops: [{ kind: 'endFrame', frameId: 1 }]
+  }
+  const result = await renderer.draw(new ArrayBuffer(12), preParsed)
+  assert.equal(isGpuCalls, 0)
+  assert.equal(asyncParseCalls, 0)
+  assert.equal(executed.length, 1)
+  assert.equal(executed[0], preParsed)
+  assert.deepEqual({ ...result }, { generation: 5, width: 800, height: 600, hasMore: true })
   renderer.dispose()
 })

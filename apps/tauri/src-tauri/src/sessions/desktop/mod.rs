@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         Arc, Mutex, MutexGuard,
     },
     time::Duration,
@@ -29,7 +29,7 @@ mod vnc;
 
 pub(crate) use frame::Frame;
 pub(crate) use gpu_queue::{
-    compress_gpu_packet_if_smaller, lock_gpu_queue, GpuQueue, SharedGpuQueue,
+    compress_gpu_packet_with_result, lock_gpu_queue, GpuQueue, SharedGpuQueue,
     MIN_COMPRESS_BODY_BYTES,
 };
 pub(crate) use rdp::{lock_audio_queue, LocalMonitorSpec, RdpShareStatus};
@@ -51,6 +51,7 @@ pub(crate) struct DesktopHandle {
     pub gpu_drained: Arc<Notify>,
     pub audio_ready: Arc<Notify>,
     pub closed: Arc<AtomicBool>,
+    pub deflate_skip_remaining: Arc<AtomicU8>,
     pub input: mpsc::Sender<DesktopInput>,
     pub generation: u32,
     pub clipboard: Option<clipboard::RemoteClipboard>,
@@ -269,6 +270,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
                     gpu_drained: gpu_drained.clone(),
                     audio_ready: audio_ready.clone(),
                     closed: closed.clone(),
+                    deflate_skip_remaining: Arc::new(AtomicU8::new(0)),
                     input,
                     clipboard: clipboard.clone(),
                     rdp_profile_id: (field(&profile, "type") == "rdp")

@@ -2,6 +2,8 @@ use tauri::{ipc::Response, AppHandle, WebviewWindow};
 
 use crate::{services::workspace::WorkspaceState, sessions::desktop::DesktopInput, AppError};
 
+const INCOMPRESSIBLE_DEFLATE_COOLDOWN: u8 = 4;
+
 fn check_window(window: &WebviewWindow) -> Result<(), AppError> {
     if window.label() != "main" {
         return Err(AppError::Command(
@@ -153,11 +155,30 @@ pub async fn app_read_desktop_frame(
                 .load(std::sync::atomic::Ordering::Acquire)
             && gpu_packet.len() >= 12 + crate::sessions::desktop::MIN_COMPRESS_BODY_BYTES
         {
-            tokio::task::spawn_blocking(move || {
-                crate::sessions::desktop::compress_gpu_packet_if_smaller(gpu_packet)
-            })
-            .await
-            .map_err(|_| AppError::Command("Failed to compress desktop frame".into()))?
+            let skip_deflate = session
+                .deflate_skip_remaining
+                .fetch_update(
+                    std::sync::atomic::Ordering::AcqRel,
+                    std::sync::atomic::Ordering::Acquire,
+                    |remaining| remaining.checked_sub(1),
+                )
+                .is_ok();
+            if skip_deflate {
+                gpu_packet
+            } else {
+                let (packet, compressed) = tokio::task::spawn_blocking(move || {
+                    crate::sessions::desktop::compress_gpu_packet_with_result(gpu_packet)
+                })
+                .await
+                .map_err(|_| AppError::Command("Failed to compress desktop frame".into()))?;
+                if !compressed {
+                    session.deflate_skip_remaining.store(
+                        INCOMPRESSIBLE_DEFLATE_COOLDOWN,
+                        std::sync::atomic::Ordering::Release,
+                    );
+                }
+                packet
+            }
         } else {
             gpu_packet
         };

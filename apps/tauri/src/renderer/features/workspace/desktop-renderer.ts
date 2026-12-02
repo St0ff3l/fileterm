@@ -1,4 +1,5 @@
 import { isGpuCommandPacket, parseGpuCommandPacketAsync } from './desktop-egfx-protocol'
+import type { ParsedGpuCommandPacket } from './desktop-egfx-protocol'
 import { createDesktopEgfxRenderer, type DesktopEgfxRenderer } from './desktop-egfx-renderer'
 import { drawDesktopFrame, parseDesktopFrame } from './desktop-input'
 
@@ -41,7 +42,7 @@ export type DesktopFrameCapture = {
 
 export type DesktopCanvasRenderer = {
   mode: 'webgl2' | '2d'
-  draw(bytes: ArrayBuffer): Promise<DesktopDrawResult>
+  draw(bytes: ArrayBuffer, parsedGpuPacket?: ParsedGpuCommandPacket): Promise<DesktopDrawResult>
   present(): void
   captureFrame(): Promise<DesktopFrameCapture | null>
   setActualSize(actual: boolean): void
@@ -225,9 +226,9 @@ export function createDesktopCanvasRenderer(
 
   return {
     mode: 'webgl2',
-    async draw(bytes: ArrayBuffer) {
-      if (isGpuCommandPacket(bytes)) {
-        const packet = await parseGpuCommandPacketAsync(bytes)
+    async draw(bytes: ArrayBuffer, parsedGpuPacket?: ParsedGpuCommandPacket) {
+      if (parsedGpuPacket || isGpuCommandPacket(bytes)) {
+        const packet = parsedGpuPacket ?? (await parseGpuCommandPacketAsync(bytes))
         if (contextLost || !resources) {
           return { generation: packet.generation, width: packet.width, height: packet.height }
         }
