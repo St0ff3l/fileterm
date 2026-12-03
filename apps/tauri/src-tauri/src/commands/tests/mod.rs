@@ -688,7 +688,7 @@ mod ui_preferences_tests {
         assert_eq!(normalized.variant, "light");
         assert_eq!(normalized.theme.contrast, 100);
         assert_eq!(normalized.theme.accent, "#3B82F6");
-        assert_eq!(normalized.theme.surface_secondary, "#FFFFFF");
+        assert_eq!(normalized.theme.surface_secondary, "#FAFAFA");
         assert_eq!(normalized.theme.semantic_colors.text_secondary, "#5E5E61");
         assert_eq!(normalized.theme.terminal.ansi.red, "#ABC");
         assert_eq!(
