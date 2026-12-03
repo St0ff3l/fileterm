@@ -82,7 +82,11 @@ pub(crate) fn build_monitor_layout(
         }
         "match-local" if local_monitors.len() == 1 => {
             let m = &local_monitors[0];
-            let effective_scale = scale.or_else(|| (100..=500).contains(&m.scale_percent).then_some(m.scale_percent));
+            let effective_scale = scale.or_else(|| {
+                (100..=500)
+                    .contains(&m.scale_percent)
+                    .then_some(m.scale_percent)
+            });
             let primary = make_entry(true, 0, 0, m.width, m.height, effective_scale)?;
             DisplayControlMonitorLayout::new(&[primary]).map_err(|e| e.to_string())
         }
@@ -97,20 +101,28 @@ fn build_from_local_monitors(
     monitors: &[LocalMonitorSpec],
     override_scale: Option<u32>,
 ) -> Result<DisplayControlMonitorLayout, String> {
-    let primary_idx = monitors
-        .iter()
-        .position(|m| m.primary)
-        .unwrap_or(0);
+    let primary_idx = monitors.iter().position(|m| m.primary).unwrap_or(0);
     let origin_x = monitors[primary_idx].left;
     let origin_y = monitors[primary_idx].top;
 
     let mut normalized: Vec<(bool, i32, i32, u32, u32, Option<u32>)> = Vec::new();
     for (idx, m) in monitors.iter().take(16).enumerate() {
         let is_primary = idx == primary_idx;
-        let left = if is_primary { 0 } else { m.left.saturating_sub(origin_x) };
-        let top = if is_primary { 0 } else { m.top.saturating_sub(origin_y) };
-        let eff_scale = override_scale
-            .or_else(|| (100..=500).contains(&m.scale_percent).then_some(m.scale_percent));
+        let left = if is_primary {
+            0
+        } else {
+            m.left.saturating_sub(origin_x)
+        };
+        let top = if is_primary {
+            0
+        } else {
+            m.top.saturating_sub(origin_y)
+        };
+        let eff_scale = override_scale.or_else(|| {
+            (100..=500)
+                .contains(&m.scale_percent)
+                .then_some(m.scale_percent)
+        });
         normalized.push((
             is_primary,
             left,

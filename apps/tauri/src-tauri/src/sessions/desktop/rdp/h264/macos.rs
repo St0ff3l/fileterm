@@ -653,13 +653,7 @@ mod tests {
             encoder_specification: *const c_void,
             source_image_buffer_attributes: *const c_void,
             compressed_data_allocator: *const c_void,
-            output_callback: extern "C" fn(
-                *mut c_void,
-                *mut c_void,
-                i32,
-                u32,
-                *mut c_void,
-            ),
+            output_callback: extern "C" fn(*mut c_void, *mut c_void, i32, u32, *mut c_void),
             output_callback_ref_con: *mut c_void,
             compression_session_out: *mut *mut c_void,
         ) -> i32;

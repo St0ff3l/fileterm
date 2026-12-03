@@ -9,9 +9,7 @@ use ironrdp_graphics::zgfx;
 use ironrdp_pdu::geometry::ExclusiveRectangle;
 use std::sync::Mutex;
 
-use super::super::egfx_wire::{
-    AVC_MODE_444_V2_AUX, AVC_MODE_444_V2_MAIN, OP_AVC420_FRAME,
-};
+use super::super::egfx_wire::{AVC_MODE_444_V2_AUX, AVC_MODE_444_V2_MAIN, OP_AVC420_FRAME};
 use crate::sessions::desktop::gpu_queue::{GpuQueue, GPU_PACKET_FLAG};
 
 #[test]
@@ -23,7 +21,8 @@ fn advertises_full_desktop_caps_and_forwards_avc420_to_gpu_queue() {
 
     let start = client.start(1).unwrap();
     assert_eq!(start.len(), 1);
-    let advertised = ironrdp_core::decode::<GfxPdu>(&encode_vec(start[0].as_ref()).unwrap()).unwrap();
+    let advertised =
+        ironrdp_core::decode::<GfxPdu>(&encode_vec(start[0].as_ref()).unwrap()).unwrap();
     let GfxPdu::CapabilitiesAdvertise(adv) = advertised else {
         panic!("expected CapabilitiesAdvertise");
     };
@@ -195,15 +194,23 @@ fn emits_per_frame_acks_with_queue_bytes_and_tracks_backpressure() {
 
     let _ = lock_gpu_queue(&queue).take_packet(1);
     let _ = client.process(1, &frame_only(98)).unwrap();
-    let drained_ack = client.process(1, &wrap_pdus(&[GfxPdu::StartFrame(StartFramePdu {
-        timestamp: ironrdp_egfx::pdu::Timestamp {
-            milliseconds: 2,
-            seconds: 0,
-            minutes: 0,
-            hours: 0,
-        },
-        frame_id: 99,
-    }), GfxPdu::EndFrame(EndFramePdu { frame_id: 99 })])).unwrap();
+    let drained_ack = client
+        .process(
+            1,
+            &wrap_pdus(&[
+                GfxPdu::StartFrame(StartFramePdu {
+                    timestamp: ironrdp_egfx::pdu::Timestamp {
+                        milliseconds: 2,
+                        seconds: 0,
+                        minutes: 0,
+                        hours: 0,
+                    },
+                    frame_id: 99,
+                }),
+                GfxPdu::EndFrame(EndFramePdu { frame_id: 99 }),
+            ]),
+        )
+        .unwrap();
     let _ = lock_gpu_queue(&queue).take_packet(2);
     assert_eq!(drained_ack.len(), 1);
 
@@ -213,7 +220,10 @@ fn emits_per_frame_acks_with_queue_bytes_and_tracks_backpressure() {
     else {
         panic!("expected FrameAcknowledge");
     };
-    assert!(matches!(ack_post_drain.queue_depth, QueueDepth::Unavailable));
+    assert!(matches!(
+        ack_post_drain.queue_depth,
+        QueueDepth::Unavailable
+    ));
 
     let mut smooth_client = EgfxPassthroughClient::new(
         Arc::new(Mutex::new(GpuQueue::default())),
@@ -319,16 +329,25 @@ fn forwards_avc444v2_main_and_aux_modes_with_blits() {
     let mut modes = Vec::new();
     while offset + 8 <= packet.len() {
         let opcode = packet[offset];
-        let payload_len = u32::from_le_bytes(packet[offset + 4..offset + 8].try_into().unwrap()) as usize;
+        let payload_len =
+            u32::from_le_bytes(packet[offset + 4..offset + 8].try_into().unwrap()) as usize;
         let payload_start = offset + 8;
         if opcode == OP_AVC420_FRAME {
-            let blit_count = u16::from_le_bytes(packet[payload_start..payload_start + 2].try_into().unwrap());
-            let avc_mode = u16::from_le_bytes(packet[payload_start + 2..payload_start + 4].try_into().unwrap());
+            let blit_count =
+                u16::from_le_bytes(packet[payload_start..payload_start + 2].try_into().unwrap());
+            let avc_mode = u16::from_le_bytes(
+                packet[payload_start + 2..payload_start + 4]
+                    .try_into()
+                    .unwrap(),
+            );
             modes.push((blit_count, avc_mode));
         }
         offset = payload_start + payload_len;
     }
-    assert_eq!(modes, vec![(1, AVC_MODE_444_V2_MAIN), (1, AVC_MODE_444_V2_AUX)]);
+    assert_eq!(
+        modes,
+        vec![(1, AVC_MODE_444_V2_MAIN), (1, AVC_MODE_444_V2_AUX)]
+    );
     assert_ne!(seen.load(Ordering::Relaxed) & codec_bit(CODEC_AVC444V2), 0);
 }
 
@@ -415,19 +434,28 @@ fn clips_avc_blits_to_destination_rectangle_in_surface_coords() {
     let mut blits = Vec::new();
     while offset + 8 <= packet.len() {
         let opcode = packet[offset];
-        let payload_len = u32::from_le_bytes(packet[offset + 4..offset + 8].try_into().unwrap()) as usize;
+        let payload_len =
+            u32::from_le_bytes(packet[offset + 4..offset + 8].try_into().unwrap()) as usize;
         let payload_start = offset + 8;
         if opcode == OP_AVC420_FRAME {
-            let blit_count = u16::from_le_bytes(packet[payload_start..payload_start + 2].try_into().unwrap());
+            let blit_count =
+                u16::from_le_bytes(packet[payload_start..payload_start + 2].try_into().unwrap());
             for b in 0..usize::from(blit_count) {
                 let off = payload_start + 4 + b * 12;
                 let words: Vec<u16> = (0..6)
-                    .map(|idx| u16::from_le_bytes(packet[off + idx * 2..off + idx * 2 + 2].try_into().unwrap()))
+                    .map(|idx| {
+                        u16::from_le_bytes(
+                            packet[off + idx * 2..off + idx * 2 + 2].try_into().unwrap(),
+                        )
+                    })
                     .collect();
                 blits.push((words[0], words[1], words[2], words[3], words[4], words[5]));
             }
         }
         offset = payload_start + payload_len;
     }
-    assert_eq!(blits, vec![(100, 50, 100, 50, 100, 100), (100, 50, 100, 50, 810, 674)]);
+    assert_eq!(
+        blits,
+        vec![(100, 50, 100, 50, 100, 100), (100, 50, 100, 50, 810, 674)]
+    );
 }

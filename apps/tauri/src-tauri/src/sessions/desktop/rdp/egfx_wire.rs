@@ -212,26 +212,31 @@ impl EgfxOpBuffer {
         if src_rgb24.len() < last_end {
             return;
         }
-        self.write_op(OP_BITMAP_RGBA, surface_id, 8 + dst_row_bytes * height, |buf| {
-            for word in [x, y, w, h] {
-                buf.extend_from_slice(&word.to_le_bytes());
-            }
-            let dst_start = buf.len();
-            buf.resize(dst_start + dst_row_bytes * height, 0xFF);
-            let dst = &mut buf[dst_start..];
-            for row in 0..height {
-                let src_off = row * src_stride;
-                let dst_off = row * dst_row_bytes;
-                for (dst_px, src_px) in dst[dst_off..dst_off + dst_row_bytes]
-                    .chunks_exact_mut(4)
-                    .zip(src_rgb24[src_off..src_off + src_row_bytes].chunks_exact(3))
-                {
-                    dst_px[0] = src_px[0];
-                    dst_px[1] = src_px[1];
-                    dst_px[2] = src_px[2];
+        self.write_op(
+            OP_BITMAP_RGBA,
+            surface_id,
+            8 + dst_row_bytes * height,
+            |buf| {
+                for word in [x, y, w, h] {
+                    buf.extend_from_slice(&word.to_le_bytes());
                 }
-            }
-        });
+                let dst_start = buf.len();
+                buf.resize(dst_start + dst_row_bytes * height, 0xFF);
+                let dst = &mut buf[dst_start..];
+                for row in 0..height {
+                    let src_off = row * src_stride;
+                    let dst_off = row * dst_row_bytes;
+                    for (dst_px, src_px) in dst[dst_off..dst_off + dst_row_bytes]
+                        .chunks_exact_mut(4)
+                        .zip(src_rgb24[src_off..src_off + src_row_bytes].chunks_exact(3))
+                    {
+                        dst_px[0] = src_px[0];
+                        dst_px[1] = src_px[1];
+                        dst_px[2] = src_px[2];
+                    }
+                }
+            },
+        );
     }
 
     pub(super) fn push_solid_fill(
@@ -306,14 +311,19 @@ impl EgfxOpBuffer {
         let Ok(count) = u16::try_from(dst_points.len()) else {
             return;
         };
-        self.write_op(OP_CACHE_TO_SURFACE, surface_id, 4 + dst_points.len() * 4, |buf| {
-            buf.extend_from_slice(&cache_slot.to_le_bytes());
-            buf.extend_from_slice(&count.to_le_bytes());
-            for &(dx, dy) in dst_points {
-                buf.extend_from_slice(&dx.to_le_bytes());
-                buf.extend_from_slice(&dy.to_le_bytes());
-            }
-        });
+        self.write_op(
+            OP_CACHE_TO_SURFACE,
+            surface_id,
+            4 + dst_points.len() * 4,
+            |buf| {
+                buf.extend_from_slice(&cache_slot.to_le_bytes());
+                buf.extend_from_slice(&count.to_le_bytes());
+                for &(dx, dy) in dst_points {
+                    buf.extend_from_slice(&dx.to_le_bytes());
+                    buf.extend_from_slice(&dy.to_le_bytes());
+                }
+            },
+        );
     }
 
     pub(super) fn push_evict_cache(&mut self, cache_slot: u16) {
@@ -395,7 +405,10 @@ mod tests {
         assert_eq!(u16::from_le_bytes(bytes[10..12].try_into().unwrap()), 1080);
         assert_eq!(bytes[12], OP_AVC420_FRAME);
         assert_eq!(u16::from_le_bytes(bytes[14..16].try_into().unwrap()), 3);
-        assert_eq!(u32::from_le_bytes(bytes[16..20].try_into().unwrap()), 4 + 12 + 5);
+        assert_eq!(
+            u32::from_le_bytes(bytes[16..20].try_into().unwrap()),
+            4 + 12 + 5
+        );
     }
 
     #[test]
@@ -403,8 +416,8 @@ mod tests {
         let mut ops = EgfxOpBuffer::default();
         // 3px wide BGRA row, cropped to 2x2 starting at (0,0) on destination (4, 5).
         let src = [
-            10, 20, 30, 0, 11, 21, 31, 0, 99, 99, 99, 0,
-            40, 50, 60, 0, 41, 51, 61, 0, 88, 88, 88, 0,
+            10, 20, 30, 0, 11, 21, 31, 0, 99, 99, 99, 0, 40, 50, 60, 0, 41, 51, 61, 0, 88, 88, 88,
+            0,
         ];
         ops.push_bitmap_bgra_cropped(7, (4, 5, 2, 2), &src, 3);
         let (count, bytes) = ops.take();

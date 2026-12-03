@@ -242,8 +242,14 @@ mod tests {
 
         let mut avcc = Vec::new();
         let parsed = parse_h264_to_avcc(&annex_b, &mut avcc);
-        assert_eq!(parsed.sps.as_deref(), Some([0x67, 0x42, 0x00, 0x1e].as_slice()));
-        assert_eq!(parsed.pps.as_deref(), Some([0x68, 0xce, 0x3c, 0x80].as_slice()));
+        assert_eq!(
+            parsed.sps.as_deref(),
+            Some([0x67, 0x42, 0x00, 0x1e].as_slice())
+        );
+        assert_eq!(
+            parsed.pps.as_deref(),
+            Some([0x68, 0xce, 0x3c, 0x80].as_slice())
+        );
         assert!(parsed.has_vcl);
         assert_eq!(avcc, vec![0, 0, 0, 4, 0x65, 0x88, 0x84, 0x21]);
     }

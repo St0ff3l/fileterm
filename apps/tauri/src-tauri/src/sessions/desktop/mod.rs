@@ -14,6 +14,9 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+use crate::sessions::desktop_settings::valid_resolution_size;
+pub(crate) use crate::sessions::desktop_settings::{parse_resolution, valid_rdp_scale};
+
 use crate::{
     runtime::AppHandle,
     services::{workspace::WorkspaceState, WorkspaceTabStatus},
@@ -140,7 +143,7 @@ impl DesktopInput {
                 width,
                 height,
                 scale,
-            } => valid_size(*width, *height) && scale.is_none_or(valid_rdp_scale),
+            } => valid_resolution_size(*width, *height) && scale.is_none_or(valid_rdp_scale),
             Self::Refresh => true,
             Self::ApplyRdpScale { .. }
             | Self::SetMonitorLayout { .. }
@@ -151,25 +154,6 @@ impl DesktopInput {
             Self::Clipboard { text } => text.len() <= clipboard::LIMIT,
         }
     }
-}
-
-fn valid_size(width: u16, height: u16) -> bool {
-    (320..=8192).contains(&width)
-        && (200..=4320).contains(&height)
-        && u64::from(width) * u64::from(height) <= 8192 * 4320
-}
-
-pub(crate) fn parse_resolution(value: &str) -> Option<(u16, u16)> {
-    let (width, height) = value.split_once('x')?;
-    let (width, height) = (width.parse().ok()?, height.parse().ok()?);
-    (valid_size(width, height) && width.is_multiple_of(2)).then_some((width, height))
-}
-
-pub(crate) fn valid_rdp_scale(scale: u32) -> bool {
-    matches!(
-        scale,
-        0 | 100 | 125 | 150 | 175 | 200 | 250 | 300 | 400 | 500
-    )
 }
 
 fn field<'a>(profile: &'a Value, key: &str) -> &'a str {

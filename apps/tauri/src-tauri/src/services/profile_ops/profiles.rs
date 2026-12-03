@@ -268,9 +268,10 @@ pub(crate) fn set_desktop_display(
         .is_some_and(|mode| !matches!(mode, "fit" | "actual" | "stretch"))
         || resolution.as_deref().is_some_and(|mode| {
             !matches!(mode, "keep" | "follow")
-                && crate::sessions::desktop::parse_resolution(mode).is_none()
+                && crate::sessions::desktop_settings::parse_resolution(mode).is_none()
         })
-        || rdp_scale.is_some_and(|scale| !crate::sessions::desktop::valid_rdp_scale(scale))
+        || rdp_scale
+            .is_some_and(|scale| !crate::sessions::desktop_settings::valid_rdp_scale(scale))
         || frame_rate.is_some_and(|rate| !matches!(rate, 10 | 15 | 25 | 30 | 60))
         || monitor_layout
             .as_deref()

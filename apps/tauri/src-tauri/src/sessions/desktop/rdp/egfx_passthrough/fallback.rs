@@ -1,11 +1,7 @@
 use std::collections::BTreeSet;
 
 use ironrdp_egfx::pdu::WireToSurface2Pdu;
-use ironrdp_graphics::{
-    progressive::TILE_DIM,
-    rectangle_processing::Region,
-    rfx,
-};
+use ironrdp_graphics::{progressive::TILE_DIM, rectangle_processing::Region, rfx};
 use ironrdp_pdu::{geometry::InclusiveRectangle, pdu_other_err, PduResult};
 
 use super::EgfxPassthroughClient;
@@ -156,8 +152,14 @@ impl EgfxPassthroughClient {
                 let local_x = usize::from(rect.left - tile_left);
                 let local_y = usize::from(rect.top - tile_top);
                 if w == TILE_DIM && h == TILE_DIM && local_x == 0 && local_y == 0 {
-                    self.ops
-                        .push_bitmap_rgba(pdu.surface_id, rect.left, rect.top, w, h, &tile.pixels);
+                    self.ops.push_bitmap_rgba(
+                        pdu.surface_id,
+                        rect.left,
+                        rect.top,
+                        w,
+                        h,
+                        &tile.pixels,
+                    );
                 } else {
                     self.ops.push_bitmap_rgba_strided(
                         pdu.surface_id,

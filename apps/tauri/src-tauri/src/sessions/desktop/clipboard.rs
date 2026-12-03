@@ -176,7 +176,9 @@ impl Clipboard {
             return;
         };
         if state.active_download.is_some() {
-            let _ = completion.send(Err("Another clipboard file download is already active".into()));
+            let _ = completion.send(Err(
+                "Another clipboard file download is already active".into()
+            ));
             return;
         }
         state.next_stream_id = state.next_stream_id.wrapping_add(1);
@@ -265,7 +267,9 @@ impl Clipboard {
 
 fn sanitize_descriptor_name(name: &str) -> String {
     name.chars()
-        .filter(|ch| !matches!(ch, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !ch.is_control())
+        .filter(|ch| {
+            !matches!(ch, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !ch.is_control()
+        })
         .take(250)
         .collect::<String>()
         .trim()
@@ -335,9 +339,9 @@ impl CliprdrBackend for Clipboard {
             state.available_file_list = formats
                 .iter()
                 .find(|format| {
-                    format
-                        .name()
-                        .is_some_and(|name| name.value().eq_ignore_ascii_case("FileGroupDescriptorW"))
+                    format.name().is_some_and(|name| {
+                        name.value().eq_ignore_ascii_case("FileGroupDescriptorW")
+                    })
                 })
                 .map(|format| format.id);
             state.pending_paste_formats.clear();
@@ -492,7 +496,8 @@ impl CliprdrBackend for Clipboard {
                 finish_download(&mut state.active_download, Ok(path));
                 return;
             }
-            let chunk = u32::try_from(size.min(u64::from(FILE_CHUNK_SIZE))).unwrap_or(FILE_CHUNK_SIZE);
+            let chunk =
+                u32::try_from(size.min(u64::from(FILE_CHUNK_SIZE))).unwrap_or(FILE_CHUNK_SIZE);
             let file_index = active.file_index;
             let clip_data_id = active.clip_data_id;
             state.next_stream_id = state.next_stream_id.wrapping_add(1);
@@ -531,7 +536,8 @@ impl CliprdrBackend for Clipboard {
             return;
         }
         let remaining = total.saturating_sub(active.offset);
-        let chunk = u32::try_from(remaining.min(u64::from(FILE_CHUNK_SIZE))).unwrap_or(FILE_CHUNK_SIZE);
+        let chunk =
+            u32::try_from(remaining.min(u64::from(FILE_CHUNK_SIZE))).unwrap_or(FILE_CHUNK_SIZE);
         let offset = active.offset;
         let file_index = active.file_index;
         let clip_data_id = active.clip_data_id;
@@ -613,12 +619,27 @@ mod tests {
 
         let (tx, mut rx) = oneshot::channel();
         clip.start_download(0, out_path.clone(), tx);
-        let size_req = clip.state.lock().unwrap().pending_file_requests.pop_front().unwrap();
+        let size_req = clip
+            .state
+            .lock()
+            .unwrap()
+            .pending_file_requests
+            .pop_front()
+            .unwrap();
         assert!(size_req.flags.contains(FileContentsFlags::SIZE));
         assert_eq!(size_req.data_id, Some(99));
 
-        clip.on_file_contents_response(FileContentsResponse::new_size_response(size_req.stream_id, 11));
-        let range_req = clip.state.lock().unwrap().pending_file_requests.pop_front().unwrap();
+        clip.on_file_contents_response(FileContentsResponse::new_size_response(
+            size_req.stream_id,
+            11,
+        ));
+        let range_req = clip
+            .state
+            .lock()
+            .unwrap()
+            .pending_file_requests
+            .pop_front()
+            .unwrap();
         assert!(range_req.flags.contains(FileContentsFlags::RANGE));
 
         clip.on_file_contents_response(FileContentsResponse::new_data_response(

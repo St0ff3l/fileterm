@@ -29,8 +29,8 @@ use tokio::sync::Notify;
 
 use super::{
     egfx_wire::{
-        AvcBlitRect, EgfxOpBuffer, AVC_MODE_444_V1_AUX, AVC_MODE_444_V1_MAIN,
-        AVC_MODE_444_V2_AUX, AVC_MODE_444_V2_MAIN,
+        AvcBlitRect, EgfxOpBuffer, AVC_MODE_444_V1_AUX, AVC_MODE_444_V1_MAIN, AVC_MODE_444_V2_AUX,
+        AVC_MODE_444_V2_MAIN,
     },
     handshake::{
         codec_bit, CODEC_AVC420, CODEC_AVC444, CODEC_AVC444V2, CODEC_CLEARCODEC, CODEC_PLANAR,
@@ -204,7 +204,8 @@ impl EgfxPassthroughClient {
     }
 
     fn record_codec(&self, code: u8) {
-        self.seen_codecs.fetch_or(codec_bit(code), Ordering::Relaxed);
+        self.seen_codecs
+            .fetch_or(codec_bit(code), Ordering::Relaxed);
     }
 
     fn handle_pdu(&mut self, pdu: GfxPdu) -> PduResult<Vec<DvcMessage>> {
@@ -284,8 +285,11 @@ impl EgfxPassthroughClient {
             }
             GfxPdu::SolidFill(solid) => {
                 let c = solid.fill_pixel;
-                self.ops
-                    .push_solid_fill(solid.surface_id, [c.r, c.g, c.b, 0xFF], &solid.rectangles);
+                self.ops.push_solid_fill(
+                    solid.surface_id,
+                    [c.r, c.g, c.b, 0xFF],
+                    &solid.rectangles,
+                );
                 Ok(Vec::new())
             }
             GfxPdu::SurfaceToSurface(copy) => {
@@ -299,7 +303,12 @@ impl EgfxPassthroughClient {
                     self.ops.push_surface_to_surface(
                         copy.source_surface_id,
                         copy.destination_surface_id,
-                        (src.left, src.top, src.right - src.left, src.bottom - src.top),
+                        (
+                            src.left,
+                            src.top,
+                            src.right - src.left,
+                            src.bottom - src.top,
+                        ),
                         &points,
                     );
                 }
@@ -374,18 +383,14 @@ impl EgfxPassthroughClient {
                 let stream = Avc420BitmapStream::decode(&mut cursor)
                     .map_err(|e| ironrdp_pdu::decode_err!(e))?;
                 let blits = collect_avc_blits(
-                    &stream,
-                    rect.left,
-                    rect.top,
-                    clipped_w,
-                    clipped_h,
-                    surface_w,
-                    surface_h,
+                    &stream, rect.left, rect.top, clipped_w, clipped_h, surface_w, surface_h,
                 );
                 if !stream.data.is_empty() {
                     self.stats.avc420 = self.stats.avc420.saturating_add(1);
-                    self.stats.h264_bytes =
-                        self.stats.h264_bytes.saturating_add(stream.data.len() as u64);
+                    self.stats.h264_bytes = self
+                        .stats
+                        .h264_bytes
+                        .saturating_add(stream.data.len() as u64);
                     self.ops
                         .push_avc420_frame(pdu.surface_id, &blits, stream.data);
                 }
@@ -400,7 +405,9 @@ impl EgfxPassthroughClient {
                 let mut cursor = ReadCursor::new(pdu.bitmap_data.as_slice());
                 let stream = Avc444BitmapStream::decode(&mut cursor)
                     .map_err(|e| ironrdp_pdu::decode_err!(e))?;
-                let mut push_substream = |substream: &Avc420BitmapStream<'_>, mode: u16, is_aux: bool| {
+                let mut push_substream = |substream: &Avc420BitmapStream<'_>,
+                                          mode: u16,
+                                          is_aux: bool| {
                     if substream.data.is_empty() {
                         return;
                     }
@@ -414,15 +421,10 @@ impl EgfxPassthroughClient {
                         .h264_bytes
                         .saturating_add(substream.data.len() as u64);
                     let blits = collect_avc_blits(
-                        substream,
-                        rect.left,
-                        rect.top,
-                        clipped_w,
-                        clipped_h,
-                        surface_w,
-                        surface_h,
+                        substream, rect.left, rect.top, clipped_w, clipped_h, surface_w, surface_h,
                     );
-                    self.ops.push_avc_frame(pdu.surface_id, mode, &blits, substream.data);
+                    self.ops
+                        .push_avc_frame(pdu.surface_id, mode, &blits, substream.data);
                 };
                 match stream.encoding {
                     Encoding::LUMA => push_substream(&stream.stream1, main_mode, false),
@@ -494,26 +496,28 @@ impl EgfxPassthroughClient {
         Ok(())
     }
 
-    #[expect(clippy::as_conversions, reason = "Box<GfxPdu> to Box<dyn DvcEncode> coercion")]
+    #[expect(
+        clippy::as_conversions,
+        reason = "Box<GfxPdu> to Box<dyn DvcEncode> coercion"
+    )]
     fn handle_end_frame(&mut self, frame_id: u32) -> PduResult<Vec<DvcMessage>> {
         self.total_frames_decoded = self.total_frames_decoded.wrapping_add(1);
         self.progressive_decoder.end_frame();
         self.ops.push_end_frame(frame_id);
 
         let (op_count, bytes) = self.ops.take();
-        let backpressured =
-            if self.output_size.0 > 0 && self.output_size.1 > 0 && op_count > 0 {
-                let mut queue = lock_gpu_queue(&self.gpu_queue);
-                queue.push_frame(self.output_size.0, self.output_size.1, op_count, bytes);
-                let is_backpressured = queue.is_backpressured();
-                drop(queue);
-                self.frame_ready.notify_one();
-                self.frame_committed = true;
-                self.stats.frames = self.stats.frames.saturating_add(1);
-                is_backpressured
-            } else {
-                lock_gpu_queue(&self.gpu_queue).is_backpressured()
-            };
+        let backpressured = if self.output_size.0 > 0 && self.output_size.1 > 0 && op_count > 0 {
+            let mut queue = lock_gpu_queue(&self.gpu_queue);
+            queue.push_frame(self.output_size.0, self.output_size.1, op_count, bytes);
+            let is_backpressured = queue.is_backpressured();
+            drop(queue);
+            self.frame_ready.notify_one();
+            self.frame_committed = true;
+            self.stats.frames = self.stats.frames.saturating_add(1);
+            is_backpressured
+        } else {
+            lock_gpu_queue(&self.gpu_queue).is_backpressured()
+        };
 
         if backpressured {
             self.stats.backpressure = self.stats.backpressure.saturating_add(1);
@@ -579,7 +583,10 @@ impl DvcProcessor for EgfxPassthroughClient {
         CHANNEL_NAME
     }
 
-    #[expect(clippy::as_conversions, reason = "Box<GfxPdu> to Box<dyn DvcEncode> coercion")]
+    #[expect(
+        clippy::as_conversions,
+        reason = "Box<GfxPdu> to Box<dyn DvcEncode> coercion"
+    )]
     fn start(&mut self, _channel_id: u32) -> PduResult<Vec<DvcMessage>> {
         let caps = egfx_capability_sets(self.prefer_smooth_avc);
         let pdu = GfxPdu::CapabilitiesAdvertise(

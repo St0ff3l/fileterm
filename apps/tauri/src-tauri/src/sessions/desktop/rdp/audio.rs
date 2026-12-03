@@ -5,10 +5,7 @@ use std::{
 
 use ironrdp_core::{impl_as_any, WriteCursor};
 use ironrdp_dvc::{DvcClientProcessor, DvcEncode, DvcMessage, DvcProcessor};
-use ironrdp_pdu::{
-    gcc::ChannelName,
-    pdu_other_err, PduResult,
-};
+use ironrdp_pdu::{gcc::ChannelName, pdu_other_err, PduResult};
 use ironrdp_svc::{SvcClientProcessor, SvcMessage, SvcProcessor};
 use tokio::sync::Notify;
 
@@ -114,7 +111,10 @@ impl RdpsndCore {
     fn process(&mut self, payload: &[u8]) -> PduResult<Vec<Vec<u8>>> {
         if let Some(pending) = self.pending_wave.take() {
             self.push_wave_data(&pending, payload);
-            return Ok(vec![encode_wave_confirm(pending.timestamp, pending.block_no)]);
+            return Ok(vec![encode_wave_confirm(
+                pending.timestamp,
+                pending.block_no,
+            )]);
         }
         if payload.len() < HEADER_SIZE {
             return Err(pdu_other_err!("RDPSND PDU shorter than 4 bytes"));
@@ -165,7 +165,8 @@ impl RdpsndCore {
                 body[cursor + 7],
             ]);
             let bits_per_sample = u16::from_le_bytes([body[cursor + 14], body[cursor + 15]]);
-            let extra_size = usize::from(u16::from_le_bytes([body[cursor + 16], body[cursor + 17]]));
+            let extra_size =
+                usize::from(u16::from_le_bytes([body[cursor + 16], body[cursor + 17]]));
             let record_end = cursor.saturating_add(18).saturating_add(extra_size);
             if record_end > body.len() {
                 break;
@@ -410,7 +411,9 @@ mod tests {
         adpcm[0..2].copy_from_slice(&2_u16.to_le_bytes());
         server_formats.extend_from_slice(&adpcm);
 
-        let replies = core.process(&encode_pdu(SNDC_FORMATS, &server_formats)).unwrap();
+        let replies = core
+            .process(&encode_pdu(SNDC_FORMATS, &server_formats))
+            .unwrap();
         assert_eq!(replies.len(), 2);
         assert_eq!(replies[0][0], SNDC_FORMATS);
         assert_eq!(replies[1][0], SNDC_QUALITYMODE);
@@ -421,7 +424,10 @@ mod tests {
         wave_header[2..4].copy_from_slice(&0_u16.to_le_bytes());
         wave_header[4] = 7;
         wave_header[8..12].copy_from_slice(&[1, 2, 3, 4]);
-        assert!(core.process(&encode_pdu(SNDC_WAVE, &wave_header)).unwrap().is_empty());
+        assert!(core
+            .process(&encode_pdu(SNDC_WAVE, &wave_header))
+            .unwrap()
+            .is_empty());
 
         let confirm = core.process(&[0, 0, 0, 0, 5, 6, 7, 8]).unwrap();
         assert_eq!(confirm.len(), 1);

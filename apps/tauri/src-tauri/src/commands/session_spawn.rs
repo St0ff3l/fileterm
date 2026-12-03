@@ -26,7 +26,7 @@ async fn spawn_session_for_profile(
         .and_then(|t| t.as_str())
         .unwrap_or("ssh");
     if matches!(profile_type, "rdp" | "vnc")
-        && (options.is_background || options.source.is_some() || pane_root_tab_id.is_some() || app.tauri().is_none())
+        && (options.is_background || options.source.is_some() || pane_root_tab_id.is_some() || app.is_web())
     {
         return Err(AppError::Command("Remote desktops require a visible desktop tab".into()));
     }

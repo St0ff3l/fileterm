@@ -244,7 +244,8 @@ impl GpuQueue {
             .iter()
             .map(|(count, _)| *count)
             .fold(0_u32, |acc, c| acc.saturating_add(c).min(GPU_OP_COUNT_MASK));
-        if let Some((culled_ops, culled_body, _)) = cull_overwritten_bitmap_ops(&all_refs, all_ops) {
+        if let Some((culled_ops, culled_body, _)) = cull_overwritten_bitmap_ops(&all_refs, all_ops)
+        {
             if culled_body.len() < self.total_bytes {
                 self.total_bytes = culled_body.len();
                 self.frames.clear();
@@ -310,11 +311,13 @@ impl GpuQueue {
             let more = !self.frames.is_empty();
             let (op_count, body, has_bitmap_rgba) = match culled {
                 Some((kept_ops, kept_body, has_bitmap)) => (kept_ops, kept_body, has_bitmap),
-                None => (frame_ops.min(GPU_OP_COUNT_MASK), single_ref.into_iter().next().unwrap().1, false),
+                None => (
+                    frame_ops.min(GPU_OP_COUNT_MASK),
+                    single_ref.into_iter().next().unwrap().1,
+                    false,
+                ),
             };
-            let flags = GPU_PACKET_FLAG
-                | if more { GPU_MORE_PENDING_FLAG } else { 0 }
-                | op_count;
+            let flags = GPU_PACKET_FLAG | if more { GPU_MORE_PENDING_FLAG } else { 0 } | op_count;
             let mut packet = Vec::with_capacity(12 + body.len());
             packet.extend_from_slice(&generation.to_le_bytes());
             packet.extend_from_slice(&self.width.to_le_bytes());
@@ -359,9 +362,7 @@ impl GpuQueue {
             }
             selected += 1;
             selected_bytes += ops.len();
-            total_ops = total_ops
-                .saturating_add(*op_count)
-                .min(GPU_OP_COUNT_MASK);
+            total_ops = total_ops.saturating_add(*op_count).min(GPU_OP_COUNT_MASK);
         }
 
         let selected_refs: Vec<&(u32, Vec<u8>)> = self.frames.iter().take(selected).collect();
@@ -373,12 +374,8 @@ impl GpuQueue {
             None => (total_ops, None, false),
         };
 
-        let flags = GPU_PACKET_FLAG
-            | if more { GPU_MORE_PENDING_FLAG } else { 0 }
-            | op_count;
-        let mut packet = Vec::with_capacity(
-            12 + body.as_ref().map_or(selected_bytes, Vec::len),
-        );
+        let flags = GPU_PACKET_FLAG | if more { GPU_MORE_PENDING_FLAG } else { 0 } | op_count;
+        let mut packet = Vec::with_capacity(12 + body.as_ref().map_or(selected_bytes, Vec::len));
         packet.extend_from_slice(&generation.to_le_bytes());
         packet.extend_from_slice(&self.width.to_le_bytes());
         packet.extend_from_slice(&self.height.to_le_bytes());
@@ -407,7 +404,13 @@ mod tests {
 
     use super::*;
 
-    fn push_test_op(buf: &mut Vec<u8>, count: &mut u32, opcode: u8, surface_id: u16, payload: &[u8]) {
+    fn push_test_op(
+        buf: &mut Vec<u8>,
+        count: &mut u32,
+        opcode: u8,
+        surface_id: u16,
+        payload: &[u8],
+    ) {
         buf.push(opcode);
         buf.push(0);
         buf.extend_from_slice(&surface_id.to_le_bytes());
@@ -455,7 +458,10 @@ mod tests {
         let header_ops = u32::from_le_bytes(packet[8..12].try_into().unwrap());
         assert_ne!(header_ops & GPU_PACKET_FLAG, 0);
         assert_eq!(header_ops & GPU_MORE_PENDING_FLAG, 0);
-        assert_eq!(header_ops & GPU_OP_COUNT_MASK, (MAX_IN_FLIGHT_GPU_FRAMES as u32) * 2);
+        assert_eq!(
+            header_ops & GPU_OP_COUNT_MASK,
+            (MAX_IN_FLIGHT_GPU_FRAMES as u32) * 2
+        );
         assert_eq!(&packet[12..], &[0, 9, 1, 9, 2, 9, 3, 9, 4, 9, 5, 9]);
     }
 
@@ -518,7 +524,13 @@ mod tests {
         push_test_bitmap(&mut b1, &mut c1, 1, (500, 500, 32, 32), 2);
         push_test_op(&mut b1, &mut c1, OP_SURFACE_TO_SURFACE, 1, &[0u8; 16]);
         push_test_bitmap(&mut b1, &mut c1, 1, (100, 100, 32, 32), 3);
-        push_test_op(&mut b1, &mut c1, OP_AVC420_FRAME, 1, &[0, 0, 0, 0, 0, 0, 0, 1, 0x65]);
+        push_test_op(
+            &mut b1,
+            &mut c1,
+            OP_AVC420_FRAME,
+            1,
+            &[0, 0, 0, 0, 0, 0, 0, 1, 0x65],
+        );
         push_test_op(&mut b1, &mut c1, 12, 0, &1_u32.to_le_bytes());
         queue.push_frame(1920, 1080, c1, b1);
 
@@ -553,7 +565,13 @@ mod tests {
         let mut burst = GpuQueue::default();
         for frame_id in 1..=3_u32 {
             let (mut bytes, mut count) = (Vec::new(), 0_u32);
-            push_test_bitmap(&mut bytes, &mut count, 1, (0, 0, 1024, 1024), frame_id as u8);
+            push_test_bitmap(
+                &mut bytes,
+                &mut count,
+                1,
+                (0, 0, 1024, 1024),
+                frame_id as u8,
+            );
             push_test_op(&mut bytes, &mut count, 12, 0, &frame_id.to_le_bytes());
             burst.push_frame(1920, 1080, count, bytes);
         }
@@ -572,7 +590,13 @@ mod tests {
         let mut burst = GpuQueue::default();
         for frame_id in 1..=5_u32 {
             let (mut bytes, mut count) = (Vec::new(), 0_u32);
-            push_test_bitmap(&mut bytes, &mut count, 1, (0, 0, 1024, 1024), frame_id as u8);
+            push_test_bitmap(
+                &mut bytes,
+                &mut count,
+                1,
+                (0, 0, 1024, 1024),
+                frame_id as u8,
+            );
             push_test_op(&mut bytes, &mut count, 12, 0, &frame_id.to_le_bytes());
             burst.push_frame(1920, 1080, count, bytes);
         }
@@ -641,7 +665,8 @@ mod tests {
             state ^= state << 17;
             *byte = state as u8;
         }
-        let (low_gain_out, low_gain_compressed) = compress_gpu_packet_with_result(low_gain_pkt.clone());
+        let (low_gain_out, low_gain_compressed) =
+            compress_gpu_packet_with_result(low_gain_pkt.clone());
         assert!(!low_gain_compressed);
         assert_eq!(low_gain_out, low_gain_pkt);
     }
