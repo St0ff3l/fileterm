@@ -63,8 +63,9 @@ test('Linux package verification checks installed launchers and portable AppImag
     const appimageDesktop = readFileSync(join(fixture, 'usr/share/applications/FileTerm.desktop'))
     put('FileTerm.desktop', appimageDesktop)
     const rootIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/classic-1024.png'))
+    const dirIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/classic-256.png'))
     put('fileterm.png', rootIcon)
-    put('.DirIcon', rootIcon)
+    put('.DirIcon', dirIcon)
     for (const executable of ['AppRun', 'AppRun.wrapped', 'usr/bin/fileterm']) put(executable, 'fixture executable')
     assert.equal(run('--appimage').status, 0)
 
@@ -79,8 +80,8 @@ test('Linux package verification checks installed launchers and portable AppImag
     const appimageWithCompatibilityIcon = run('--appimage')
     assert.equal(appimageWithCompatibilityIcon.status, 0, appimageWithCompatibilityIcon.stderr)
     put('.DirIcon', lowResolutionIcon)
-    assert.match(run('--appimage').stderr, /AppDir icon must be 1024x1024px: \.DirIcon is 128x128/)
-    put('.DirIcon', rootIcon)
+    assert.match(run('--appimage').stderr, /AppDir icon must be 256x256px: \.DirIcon is 128x128/)
+    put('.DirIcon', dirIcon)
     rmSync(join(fixture, 'usr/bin/fileterm'))
     assert.match(run('--appimage').stderr, /AppDir executable is missing/)
   } finally {
