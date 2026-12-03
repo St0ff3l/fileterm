@@ -191,7 +191,9 @@ pub(super) fn nv12_to_yuv420_frame(
         let u_row = &mut u[dst_start..dst_start + chroma_w];
         let v_row = &mut v[dst_start..dst_start + chroma_w];
         for (col, pair) in uv_plane[start..start + uv_row_bytes]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .enumerate()
         {
             u_row[col] = pair[0];

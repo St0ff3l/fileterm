@@ -8,6 +8,7 @@ use std::sync::{atomic::AtomicU8, Arc};
 use ironrdp_egfx::decode::H264Decoder;
 
 pub(super) const HW_UNKNOWN: u8 = 0;
+#[cfg(target_os = "macos")]
 pub(super) const HW_SOFTWARE: u8 = 1;
 pub(super) const HW_ACCELERATED: u8 = 2;
 

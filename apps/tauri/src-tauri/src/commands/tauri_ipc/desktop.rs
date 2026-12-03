@@ -157,7 +157,7 @@ pub async fn app_read_desktop_frame(
         {
             let skip_deflate = session
                 .deflate_skip_remaining
-                .fetch_update(
+                .try_update(
                     std::sync::atomic::Ordering::AcqRel,
                     std::sync::atomic::Ordering::Acquire,
                     |remaining| remaining.checked_sub(1),

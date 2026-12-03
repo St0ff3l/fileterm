@@ -45,11 +45,9 @@ impl Damage {
             let mut best_pair = (0, 1);
             let mut best_waste = usize::MAX;
             let mut best_merged = self.0[0].bounds(self.0[1]);
-            for i in 0..self.0.len() {
-                let a = self.0[i];
+            for (i, a) in self.0.iter().copied().enumerate() {
                 let a_area = a.area();
-                for j in (i + 1)..self.0.len() {
-                    let b = self.0[j];
+                for (j, b) in self.0.iter().copied().enumerate().skip(i + 1) {
                     let merged = a.bounds(b);
                     let waste = merged.area().saturating_sub(a_area + b.area());
                     if waste < best_waste {

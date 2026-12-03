@@ -227,8 +227,15 @@ impl EgfxOpBuffer {
                     let src_off = row * src_stride;
                     let dst_off = row * dst_row_bytes;
                     for (dst_px, src_px) in dst[dst_off..dst_off + dst_row_bytes]
-                        .chunks_exact_mut(4)
-                        .zip(src_rgb24[src_off..src_off + src_row_bytes].chunks_exact(3))
+                        .as_chunks_mut::<4>()
+                        .0
+                        .iter_mut()
+                        .zip(
+                            src_rgb24[src_off..src_off + src_row_bytes]
+                                .as_chunks::<3>()
+                                .0
+                                .iter(),
+                        )
                     {
                         dst_px[0] = src_px[0];
                         dst_px[1] = src_px[1];

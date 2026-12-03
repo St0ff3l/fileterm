@@ -750,8 +750,10 @@ pub(super) fn encode_utf16le(value: &str) -> Vec<u8> {
 
 pub(super) fn decode_utf16le_string(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .take_while(|&ch| ch != 0)
         .collect();
     String::from_utf16_lossy(&units)

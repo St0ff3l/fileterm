@@ -200,11 +200,11 @@ impl RdpdrHandle {
                 return Ok(Vec::new());
             }
             if !state.pending_remove.is_empty() {
-                let ids: Vec<u32> = state.pending_remove.drain(..).collect();
+                let ids = std::mem::take(&mut state.pending_remove);
                 messages.push(SvcMessage::from(encode_devicelist_remove(&ids)));
             }
             if !state.pending_add.is_empty() {
-                let added: Vec<DriveEntry> = state.pending_add.drain(..).collect();
+                let added = std::mem::take(&mut state.pending_add);
                 let now = Instant::now();
                 for drive in &mut state.drives {
                     if added.iter().any(|entry| entry.device_id == drive.device_id) {
