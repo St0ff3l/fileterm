@@ -10,6 +10,7 @@ import { getLocale, setLocale, t } from './i18n'
 import { resolveRendererPlatform } from './lib/renderer-platform'
 import { applyThemeVariables, type ThemeMode } from './app/theme-config'
 import { applyButtonShapeAttribute, normalizePillButtons } from './features/layout/use-pill-buttons'
+import { dragMacWindow } from './features/layout/macos-window-drag'
 import { applyUiZoomPercent } from './app/ui-zoom'
 import { applyUiFontScalePercent } from './app/ui-font-scale'
 import { setTerminalFontWeight, setTerminalLineHeight } from './app/font-metrics'
@@ -73,8 +74,27 @@ if (isDesktop) {
         if (e.button !== 0) return
         const target = e.target instanceof Element ? e.target : null
         if (!target || target.closest(interactiveWindowSelector)) return
-        if (!target.closest('[data-tauri-drag-region]')) return
+        const region = target.closest('[data-tauri-drag-region]')
+        if (!region || region.getAttribute('data-tauri-drag-region') === 'false') return
 
+        const workspace = region.closest('.workspace-columns-viewport')
+        const trackPointer =
+          document.documentElement.dataset.platform === 'darwin' &&
+          workspace &&
+          !workspace.querySelector('.fs-shell.is-window-maximized')
+        if (!trackPointer && e.detail > 1) return
+
+        // Tauri also listens on the document. Dispatch a single native drag
+        // so a second request cannot interrupt the first one.
+        e.preventDefault()
+        e.stopImmediatePropagation()
+
+        if (trackPointer) {
+          // WebKit can deliver the drag command after AppKit has lost its
+          // initiating mouse event. Track the main window from the pointer.
+          dragMacWindow(currentWindow, e)
+          return
+        }
         void currentWindow.startDragging().catch((err) => console.error('Failed to start window dragging:', err))
       }
 

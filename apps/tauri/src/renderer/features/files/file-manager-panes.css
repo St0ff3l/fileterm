@@ -79,3 +79,23 @@
   :is(.local-pane, .remote-pane, .file-table-shell) {
   background: var(--surface-panel);
 }
+
+.file-manager .file-split {
+  grid-template-columns:
+    clamp(
+      var(--file-local-min-width),
+      var(--local-pane-width),
+      calc(100% - var(--file-remote-min-width) - var(--file-splitter-width))
+    )
+    var(--file-splitter-width)
+    minmax(var(--file-remote-min-width), 1fr);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+@container file-manager (max-width: 415px) {
+  .file-manager .file-split {
+    --file-local-min-width: var(--file-local-compact-min-width);
+    --file-remote-min-width: var(--file-remote-compact-min-width);
+  }
+}

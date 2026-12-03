@@ -16,7 +16,7 @@ export function AiCopilotHeader({
   openNewConversation(): void
 }) {
   return (
-    <header className="ai-copilot-header">
+    <header className="ai-copilot-header" data-tauri-drag-region="deep">
       <div className="ai-copilot-title">
         <MaterialIcon
           name="auto_awesome"

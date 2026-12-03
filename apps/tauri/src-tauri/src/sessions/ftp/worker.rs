@@ -593,6 +593,7 @@ async fn run_ftp_worker(
                 respond_ftp_result!(respond_to, result);
             }
             Some(WorkerCmd::ReadNetworkConnections { respond_to })
+            | Some(WorkerCmd::ReadRootHostTool { respond_to, .. })
             | Some(WorkerCmd::ExecuteRemoteCommand { respond_to, .. }) => {
                 let _ = respond_to.send(Err("FTP 不支持远程命令执行".to_string()));
             }

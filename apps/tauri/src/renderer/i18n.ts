@@ -1601,6 +1601,7 @@ const zhCN = {
   serverInspectorHistorySuccess: '成功',
   serverInspectorHistoryFailed: '连接失败',
   workspaceMode: '工作模式',
+  workspaceColumns: '工作区各列',
   workspaceModeHint: '选择 FileTerm 的工作空间。切换后立即生效。',
   workspaceModeServerManagement: '多服务器管理模式',
   workspaceModeServerManagementHint: '左侧导航管理页面和分组连接，顶部只显示已打开的连接会话。',
@@ -2090,6 +2091,14 @@ const zhCN = {
   hostToolsSelectSsh: '请选择已连接的 SSH 终端',
   hostToolsTimeout: '查询超时，请重试',
   hostToolsQueryFailed: '主机工具查询失败',
+  hostToolsDockerUnavailable:
+    'SSH 会话找不到 Docker。群晖 NAS 请在套件中心检查 Container Manager 或 Docker 是否已安装。',
+  hostToolsSudoTitle: '使用 sudo 查询容器',
+  hostToolsSudoDescription: '授权仅用于当前 SSH 会话的容器列表、统计、详情和日志。',
+  hostToolsSudoPasswordHint: '免密 sudo 可留空。本次输入的密码只在主机工具打开期间使用。',
+  hostToolsDockerPermission: '当前用户无权访问 Docker。点击 user 切换到拥有 Docker 权限的用户后重试。',
+  hostToolsDockerRootDenied: '当前提权用户仍无权访问 Docker。请检查该用户的 Docker 权限。',
+  hostToolsTmuxUnavailable: 'SSH 会话找不到 tmux。请确认远端已安装 tmux，且 SSH 会话的 PATH 包含其安装目录。',
   hostToolsTruncated: '输出已截断，部分内容未显示',
   hostToolsSearch: '搜索',
   hostToolsServiceName: '服务名称',
@@ -4420,6 +4429,7 @@ const enUS: typeof zhCN = {
   serverInspectorHistorySuccess: 'Success',
   serverInspectorHistoryFailed: 'Connection failed',
   workspaceMode: 'Workspace mode',
+  workspaceColumns: 'Workspace columns',
   workspaceModeHint: 'Choose the FileTerm workspace. Changes apply right away.',
   workspaceModeServerManagement: 'Multi-server management',
   workspaceModeServerManagementHint:
@@ -4938,6 +4948,17 @@ const enUS: typeof zhCN = {
   hostToolsSelectSsh: 'Select a connected SSH terminal',
   hostToolsTimeout: 'The query timed out. Try again.',
   hostToolsQueryFailed: 'Host tool query failed',
+  hostToolsDockerUnavailable:
+    'Docker was not found in the SSH session. On Synology NAS, check for Container Manager or Docker in Package Center.',
+  hostToolsSudoTitle: 'Query containers with sudo',
+  hostToolsSudoDescription: 'Authorization applies to container lists, stats, details, and logs for this SSH session.',
+  hostToolsSudoPasswordHint:
+    'Leave blank for passwordless sudo. An entered password is used only while Host tools is open.',
+  hostToolsDockerPermission:
+    'The current user cannot access Docker. Click user to switch to an account with Docker access.',
+  hostToolsDockerRootDenied: 'The elevated account cannot access Docker. Check its Docker permissions.',
+  hostToolsTmuxUnavailable:
+    'tmux was not found in the SSH session. Check that tmux is installed on the remote host and available on the SSH PATH.',
   hostToolsTruncated: 'Output was truncated',
   hostToolsSearch: 'Search',
   hostToolsServiceName: 'Service',

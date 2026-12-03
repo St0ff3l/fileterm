@@ -83,7 +83,7 @@
 
 .system-sidebar-layout:not(.is-collapsed) .sys-card {
   box-sizing: border-box;
-  width: calc(var(--sidebar-width, 214px) + var(--app-ui-layout-extra-md, 0px));
+  width: 100%;
 }
 
 .system-sidebar-layout .mini-tabs span {

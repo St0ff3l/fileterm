@@ -153,6 +153,30 @@ fn detect_remote_exec_input_kind(output: &str) -> Option<&'static str> {
     needs_input.then(|| remote_exec_input_kind(candidate))
 }
 
+fn spawn_root_host_tool(
+    handle: &Arc<Handle<ClientHandler>>,
+    command: String,
+    password: Option<String>,
+    respond_to: oneshot::Sender<Result<Value, String>>,
+) {
+    let handle = Arc::clone(handle);
+    tokio::spawn(async move {
+        const TIMEOUT: &str = "HOST_TOOLS_ROOT_TIMEOUT";
+        let result = match exec_root_shell_command_with_status(
+            &handle, &command, RootFileAccessMethod::Sudo, &None, &password, Duration::from_secs(10), TIMEOUT,
+        ).await {
+            Ok((output, status, truncated)) => {
+                Ok(serde_json::json!({ "output": output, "exitCode": status, "timedOut": false, "outputTruncated": truncated }))
+            }
+            Err(error) if error == TIMEOUT => Ok(serde_json::json!({
+                "output": "", "exitCode": null, "timedOut": true, "outputTruncated": false,
+            })),
+            Err(error) => Err(error),
+        };
+        let _ = respond_to.send(result);
+    });
+}
+
 /// Collect only the fixed socket command using an already active session privilege mode.
 /// This never elevates a user-mode session or prompts for credentials during polling.
 fn spawn_network_connections(

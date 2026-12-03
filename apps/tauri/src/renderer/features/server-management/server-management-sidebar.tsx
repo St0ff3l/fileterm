@@ -180,7 +180,9 @@ export function ServerManagementSidebar({
             type="button"
           >
             {icon === 'history' || icon === 'log' ? <AppIcon name={icon} size={18} /> : <MaterialIcon name={icon} />}
-            {!collapsed ? <SidebarAlignedLabel>{label}</SidebarAlignedLabel> : null}
+            {!collapsed ? (
+              <SidebarAlignedLabel className="server-management-nav-label">{label}</SidebarAlignedLabel>
+            ) : null}
           </button>
         ))}
       </nav>

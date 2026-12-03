@@ -1,19 +1,19 @@
 import './host-tools-wing.css'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { resizeHostTools } from '../../../bridge/tauri-api'
+import { HOST_TOOLS_MIN_WIDTH, WING_GAP, AI_COPILOT_MIN_WIDTH } from '../../app/app-shell-utils'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { CloseButton } from '../common/close-button'
 import { HostToolsContent, type HostToolsTarget } from '../host-tools/host-tools-content'
+import type { HostToolListCache } from '../host-tools/host-tools-model'
 
 const WING_STORAGE_KEY = 'fileterm.hostToolsWingWidth.v2'
-const MIN_WING_WIDTH = 320
-const DEFAULT_WING_WIDTH = MIN_WING_WIDTH
+const DEFAULT_WING_WIDTH = HOST_TOOLS_MIN_WIDTH
 const MAX_WING_WIDTH = 480
-const WING_GAP = 8
 
 function clampWingWidth(width: number): number {
-  return Math.round(Math.min(MAX_WING_WIDTH, Math.max(MIN_WING_WIDTH, width)))
+  return Math.round(Math.min(MAX_WING_WIDTH, Math.max(HOST_TOOLS_MIN_WIDTH, width)))
 }
 
 function readSavedWingWidth(): number {
@@ -26,11 +26,32 @@ function readSavedWingWidth(): number {
   }
 }
 
-export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => void) {
-  const [mode, setMode] = useState<'closed' | 'expanded' | 'overlay'>('closed')
+function waitForWindowExpansion(expectedWidth: number) {
+  if (window.innerWidth >= expectedWidth - 1) return
+  return new Promise<void>((resolve) => {
+    const timeout = window.setTimeout(finish, 250)
+    function finish() {
+      window.clearTimeout(timeout)
+      window.removeEventListener('resize', checkWidth)
+      resolve()
+    }
+    function checkWidth() {
+      if (window.innerWidth >= expectedWidth - 1) finish()
+    }
+    window.addEventListener('resize', checkWidth)
+  })
+}
+
+export function useHostToolsWing(
+  shouldClose: boolean,
+  onError: (error: unknown) => void,
+  neighbor?: { width: number; onResize: (nextWidth: number) => void }
+) {
+  const [listCache] = useState<HostToolListCache>(() => new Map())
+  const [mode, setMode] = useState<'closed' | 'expanded' | 'docked'>('closed')
   const [pending, setPending] = useState(false)
   const [width, setWidth] = useState(readSavedWingWidth)
-  const [pinnedWorkspaceWidth, setPinnedWorkspaceWidth] = useState<number | null>(null)
+  const [workspaceWidthBeforeExpansion, setWorkspaceWidthBeforeExpansion] = useState<number | null>(null)
   const [isResizing, setIsResizing] = useState(false)
   const inFlight = useRef(false)
   const dragCleanup = useRef<(() => void) | null>(null)
@@ -52,17 +73,25 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
   useEffect(() => {
     let lastViewportWidth = window.innerWidth
     function handleViewportResize() {
+      const previous = lastViewportWidth
       const next = window.innerWidth
-      const delta = next - lastViewportWidth
+      const delta = next - previous
       lastViewportWidth = next
       if (!delta || Math.abs(delta) > 100) return
       if (mode !== 'expanded' || dragCleanup.current || Date.now() < selfResizeUntil.current) return
+      if (
+        workspaceWidthBeforeExpansion !== null &&
+        previous - workspaceWidthBeforeExpansion < widthRef.current + WING_GAP - 1
+      )
+        return
       const nextWidth = clampWingWidth(widthRef.current + delta)
       widthRef.current = nextWidth
       setWidth(nextWidth)
       window.clearTimeout(syncTimer.current)
       syncTimer.current = window.setTimeout(() => {
-        void resizeHostTools(Math.round((nextWidth + WING_GAP) * window.devicePixelRatio), true).catch(() => 0)
+        void resizeHostTools(Math.round((nextWidth + WING_GAP) * window.devicePixelRatio), { sync: true }).catch(
+          () => 0
+        )
       }, 150)
     }
     window.addEventListener('resize', handleViewportResize)
@@ -70,7 +99,7 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
       window.removeEventListener('resize', handleViewportResize)
       window.clearTimeout(syncTimer.current)
     }
-  }, [mode])
+  }, [mode, workspaceWidthBeforeExpansion])
 
   async function toggle() {
     if (inFlight.current || dragCleanup.current) return
@@ -82,17 +111,25 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
         // Collapse the renderer layout before the native window shrinks. Keeping
         // the rounded expanded shell while the window gets smaller paints that
         // outline past the new right edge, next to the titlebar tools.
-        const wasExpanded = mode === 'expanded'
         setMode('closed')
-        if (wasExpanded) await resizeHostTools(0)
+        await resizeHostTools(0)
         requestAnimationFrame(() => {
           Array.from(document.querySelectorAll<HTMLButtonElement>('[data-host-tools-toggle]'))
             .find((button) => button.getClientRects().length > 0)
             ?.focus()
         })
       } else {
-        const reserved = await resizeHostTools(Math.round((width + WING_GAP) * window.devicePixelRatio)).catch(() => 0)
-        setMode(reserved > 0 ? 'expanded' : 'overlay')
+        const workspaceWidth = window.innerWidth
+        const scale = window.devicePixelRatio || 1
+        const reserved = await resizeHostTools(Math.round((width + WING_GAP) * scale), { opening: true }).catch(
+          (error) => {
+            onError(error)
+            return 0
+          }
+        )
+        if (reserved > 0) await waitForWindowExpansion(workspaceWidth + reserved / scale)
+        setWorkspaceWidthBeforeExpansion(reserved > 0 ? workspaceWidth : null)
+        setMode(reserved > 0 ? 'expanded' : 'docked')
       }
     } catch (error) {
       onError(error)
@@ -102,10 +139,10 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
     }
   }
 
-  const closeOnHome = useEffectEvent(() => void toggle())
+  const closeWing = useEffectEvent(() => void toggle())
   useEffect(() => {
-    if (isHome && open && !isResizing) closeOnHome()
-  }, [isHome, isResizing, open])
+    if (shouldClose && open && !isResizing) closeWing()
+  }, [shouldClose, isResizing, open])
 
   useEffect(() => () => dragCleanup.current?.(), [])
 
@@ -113,35 +150,24 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
     if (event.button !== 0 || inFlight.current || dragCleanup.current) return
     event.preventDefault()
     const startX = event.screenX
-    const startWidth = width
-    const scale = window.devicePixelRatio || 1
-    // An expanded wing owns real window width, so hold the workspace at its
-    // current width and let the native window follow the divider instead.
-    const pinnedWorkspaceWidth = mode === 'expanded' ? Math.max(0, window.innerWidth - startWidth - WING_GAP) : null
-    let pinned = pinnedWorkspaceWidth
+    const wing = event.currentTarget?.parentElement
+    const startWidth = wing?.getBoundingClientRect().width ?? width
+    // The divider only redistributes width between neighbouring columns; the
+    // native window is never resized while dragging it.
+    const startNeighborWidth = neighbor?.width ?? 0
     let requested = startWidth
-    let sentWidth: number | null = null
     let frame = 0
-    let released = false
-    let nativeResizing = pinnedWorkspaceWidth !== null
-    let nativeInFlight = false
     setIsResizing(true)
-    setPinnedWorkspaceWidth(pinnedWorkspaceWidth)
     document.body.classList.add('is-resizing-sidebar')
 
-    function releasePinnedWorkspace() {
-      const target = pinned
-      if (target === null) return
-      let attempts = 0
-      const check = () => {
-        attempts += 1
-        if (attempts > 30 || Math.abs(window.innerWidth - requested - WING_GAP - target) <= 1) {
-          setPinnedWorkspaceWidth(null)
-          return
-        }
-        requestAnimationFrame(check)
-      }
-      requestAnimationFrame(check)
+    // The wing's neighbour (the AI copilot when open) gives up the same width,
+    // so the terminal and the system monitor keep their size. Once it reaches
+    // its minimum the divider stops instead of squeezing the workspace.
+    function applyNeighbor(nextWidth: number) {
+      if (!neighbor || startNeighborWidth <= 0) return nextWidth
+      const clamped = Math.min(nextWidth, startWidth + startNeighborWidth - AI_COPILOT_MIN_WIDTH)
+      neighbor.onResize(Math.max(AI_COPILOT_MIN_WIDTH, startNeighborWidth - (clamped - startWidth)))
+      return clamped
     }
 
     function cleanup() {
@@ -154,67 +180,24 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
       dragCleanup.current = null
       setWidth(requested)
       setIsResizing(false)
-      releasePinnedWorkspace()
-    }
-
-    function settle() {
-      if (!released) return
-      if (nativeInFlight || (nativeResizing && sentWidth !== requested)) return
-      cleanup()
-    }
-
-    function syncNativeWidth() {
-      if (!nativeResizing || nativeInFlight || sentWidth === requested) {
-        settle()
-        return
-      }
-      const target = requested
-      sentWidth = target
-      nativeInFlight = true
-      selfResizeUntil.current = Date.now() + 400
-      resizeHostTools(Math.round((target + WING_GAP) * scale))
-        .then((reserved) => {
-          if (reserved <= 0) {
-            nativeResizing = false
-            return
-          }
-          const capacity = Math.round(reserved / scale) - WING_GAP
-          if (capacity < target - 1) {
-            // The screen edge stopped the window, so the remaining width comes
-            // out of the workspace and the stylesheet takes over the layout.
-            pinned = null
-            setPinnedWorkspaceWidth(null)
-          }
-        })
-        .catch((error) => {
-          nativeResizing = false
-          onError(error)
-        })
-        .finally(() => {
-          nativeInFlight = false
-          syncNativeWidth()
-        })
     }
 
     function flushWidth() {
       frame = 0
       setWidth(requested)
-      syncNativeWidth()
     }
 
     function handleMouseMove(moveEvent: MouseEvent) {
-      requested = clampWingWidth(startWidth + startX - moveEvent.screenX)
+      requested = applyNeighbor(clampWingWidth(startWidth + startX - moveEvent.screenX))
       if (!frame) frame = requestAnimationFrame(flushWidth)
     }
 
     function handleMouseUp() {
-      released = true
       cancelAnimationFrame(frame)
       frame = 0
       window.removeEventListener('mousemove', handleMouseMove)
       setWidth(requested)
-      syncNativeWidth()
-      settle()
+      cleanup()
     }
 
     dragCleanup.current = cleanup
@@ -224,11 +207,12 @@ export function useHostToolsWing(isHome: boolean, onError: (error: unknown) => v
   }
 
   return {
+    listCache,
     open,
     expanded: mode === 'expanded',
     pending,
     width,
-    pinnedWorkspaceWidth,
+    workspaceWidthBeforeExpansion,
     isResizing,
     startResize,
     toggle
@@ -240,13 +224,15 @@ export function HostToolsWing({
   isResizing,
   onResizeStart,
   onClose,
-  target
+  target,
+  listCache
 }: {
   width: number
   isResizing: boolean
   onResizeStart(event: React.MouseEvent<HTMLDivElement>): void
   onClose(): void
   target: HostToolsTarget | null
+  listCache: HostToolListCache
 }) {
   return (
     <aside
@@ -262,14 +248,14 @@ export function HostToolsWing({
       <button className="host-tools-wing-handle" type="button" aria-label={t.hostToolsClose} onClick={onClose}>
         <AppIcon name="chevron-right" size={12} />
       </button>
-      <header className="host-tools-wing-header">
+      <header className="host-tools-wing-header" data-tauri-drag-region="deep">
         <span className="host-tools-wing-title">
           <AppIcon name="server" size={16} />
           <span>{t.hostToolsTitle}</span>
         </span>
         <CloseButton size="compact" aria-label={t.hostToolsClose} onClick={onClose} />
       </header>
-      <HostToolsContent target={target} />
+      <HostToolsContent target={target} listCache={listCache} />
     </aside>
   )
 }

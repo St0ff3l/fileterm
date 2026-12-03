@@ -50,6 +50,12 @@ pub enum WorkerCmd {
     ReadNetworkConnections {
         respond_to: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
     },
+    ReadRootHostTool {
+        command: String,
+        revision: String,
+        password: Option<String>,
+        respond_to: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
+    },
     ExecuteRemoteCommand {
         command: String,
         cwd: Option<String>,

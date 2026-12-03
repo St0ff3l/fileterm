@@ -303,6 +303,8 @@ async fn wait_for_root_stream_exit(
 /// `su_exec_command` also gives passwordless/root callers a safe point at
 /// which to send payload data.
 #[allow(clippy::too_many_arguments)]
+const SU_EXEC_OUTPUT_CAP: usize = 64 * 1024;
+
 async fn exec_su_command_with_pty_input(
     handle: &Handle<ClientHandler>,
     command: &str,
@@ -356,8 +358,8 @@ async fn exec_su_command_with_pty_input(
         match message {
             ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } => {
                 let bytes = data.as_ref();
-                if output.len() < 64 * 1024 {
-                    let remaining = 64 * 1024 - output.len();
+                if output.len() < SU_EXEC_OUTPUT_CAP {
+                    let remaining = SU_EXEC_OUTPUT_CAP - output.len();
                     output.extend_from_slice(&bytes[..bytes.len().min(remaining)]);
                 }
                 if output.windows(marker.len()).any(|window| window == marker) {
@@ -445,6 +447,37 @@ async fn exec_shell_file_command_with_timeout(
     command_timeout: Duration,
     timeout_message: &str,
 ) -> Result<String, String> {
+    let (output, status, _) = exec_root_shell_command_with_status(
+        handle,
+        command,
+        access_method,
+        sudo_user,
+        sudo_password,
+        command_timeout,
+        timeout_message,
+    )
+    .await?;
+    if status != 0 {
+        let detail = output.trim();
+        let detail = if detail.is_empty() {
+            String::new()
+        } else {
+            format!("：{}", detail.chars().take(512).collect::<String>())
+        };
+        return Err(format!("root 文件命令失败（exit={status}）{detail}"));
+    }
+    Ok(output)
+}
+
+async fn exec_root_shell_command_with_status(
+    handle: &Handle<ClientHandler>,
+    command: &str,
+    access_method: RootFileAccessMethod,
+    sudo_user: &Option<String>,
+    sudo_password: &Option<String>,
+    command_timeout: Duration,
+    timeout_message: &str,
+) -> Result<(String, u32, bool), String> {
     let command = if access_method == RootFileAccessMethod::Su {
         su_exec_command(command)
     } else {
@@ -454,8 +487,8 @@ async fn exec_shell_file_command_with_timeout(
 
     // The whole command needs a deadline: a bad root credential may keep the
     // PTY open, while SHA-256 commands use a size-derived deadline.
-    let (output, exit_status) = if access_method == RootFileAccessMethod::Su {
-        match timeout(
+    let (output, exit_status, truncated) = if access_method == RootFileAccessMethod::Su {
+        let (output, status) = match timeout(
             command_timeout,
             exec_su_command_with_pty_input(
                 handle,
@@ -471,40 +504,34 @@ async fn exec_shell_file_command_with_timeout(
         {
             Ok(inner) => inner?,
             Err(_) => return Err(timeout_message.to_string()),
-        }
-    } else if let Some(pwd) = password {
-        let stdin = format!("{pwd}\n");
-        match timeout(
+        };
+        let truncated = output.len() >= SU_EXEC_OUTPUT_CAP;
+        (output, status, truncated)
+    } else {
+        let stdin = password.map(|password| format!("{password}\n")).unwrap_or_default();
+        let result = timeout(
             command_timeout,
-            crate::sessions::system_metrics::exec_command_with_stdin_status(
-                handle, &full_cmd, &stdin,
+            crate::sessions::system_metrics::exec_command_with_stdin_status_timeout_detailed(
+                handle, &full_cmd, &stdin, false, command_timeout,
             ),
         )
         .await
-        {
-            Ok(inner) => inner?,
-            Err(_) => return Err(timeout_message.to_string()),
+        .map_err(|_| timeout_message.to_string())??;
+        if result.timed_out {
+            return Err(timeout_message.to_string());
         }
-    } else {
-        match timeout(
-            command_timeout,
-            crate::sessions::system_metrics::exec_command_with_status(handle, &full_cmd),
-        )
-        .await
-        {
-            Ok(inner) => inner?,
-            Err(_) => return Err(timeout_message.to_string()),
-        }
+        (result.output, result.exit_code, result.output_truncated)
     };
 
     let lower = output.to_lowercase();
-    if root_access_auth_failed(&lower)
-        || lower.contains("a password is required")
-        || lower.contains("no password was provided")
-        || lower.contains("sudo: permission denied")
-        || (access_method == RootFileAccessMethod::Su
-            && (lower.contains("password") || output.contains("密码"))
-            && !output.contains(SU_EXEC_OUTPUT_MARKER))
+    if exit_status != Some(0)
+        && (root_access_auth_failed(&lower)
+            || lower.contains("a password is required")
+            || lower.contains("no password was provided")
+            || lower.contains("sudo: permission denied")
+            || (access_method == RootFileAccessMethod::Su
+                && (lower.contains("password") || output.contains("密码"))
+                && !output.contains(SU_EXEC_OUTPUT_MARKER)))
     {
         return Err(match access_method {
             RootFileAccessMethod::Sudo => "sudo 认证失败：密码错误或未授予 sudo 权限".to_string(),
@@ -512,26 +539,17 @@ async fn exec_shell_file_command_with_timeout(
         });
     }
 
-    let command_output = if access_method == RootFileAccessMethod::Su {
-        strip_su_exec_output(&output).unwrap_or_else(|_| output.clone())
-    } else {
-        output.clone()
-    };
     let status = exit_status.ok_or_else(|| "root 文件命令未返回退出状态".to_string())?;
-    if status != 0 {
-        let detail = command_output.trim();
-        let detail = if detail.is_empty() {
-            String::new()
-        } else {
-            format!("：{}", detail.chars().take(512).collect::<String>())
-        };
-        return Err(format!("root 文件命令失败（exit={status}）{detail}"));
-    }
-    if access_method == RootFileAccessMethod::Su {
-        strip_su_exec_output(&output)
+    let output = if access_method == RootFileAccessMethod::Su {
+        match strip_su_exec_output(&output) {
+            Ok(body) => body,
+            Err(error) if status == 0 => return Err(error),
+            Err(_) => output,
+        }
     } else {
-        Ok(output)
-    }
+        output
+    };
+    Ok((output, status, truncated))
 }
 
 pub(crate) fn effective_remote_file_type(

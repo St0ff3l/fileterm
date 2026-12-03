@@ -24,6 +24,13 @@
   min-height: 36px;
   padding: 6px 9px;
   color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.server-management-nav .server-management-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .server-management-nav .sidebar-nav-link:is(:hover, .active) {

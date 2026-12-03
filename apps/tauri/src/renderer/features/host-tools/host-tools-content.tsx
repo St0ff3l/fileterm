@@ -1,17 +1,37 @@
 import './host-tools-content.css'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { HostToolQuery, HostToolResult } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
 import { Input } from '../../components/common/input/input'
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
 import { AppIcon, type AppIconName } from '../common/app-icon'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { DropdownSelect } from '../common/dropdown-select'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
+import { RootAccessModal } from '../files/root-access-modal'
 import { getLocale, t } from '../../i18n'
-import { containerRecords, parseToolRows, type Module, type ToolRow } from './host-tools-model'
+import {
+  containerRecords,
+  parseToolRows,
+  rememberHostToolList,
+  type HostToolListCache,
+  type HostToolListSnapshot,
+  type Module,
+  type ToolRow
+} from './host-tools-model'
 
-export type HostToolsTarget = { tabId: string; revision: string; title: string }
+export type HostToolsTarget = {
+  tabId: string
+  revision: string
+  title: string
+  sshUser?: string
+  hasSavedSudoPassword?: boolean
+}
+
+const CONTAINER_POLL_MS = 5000
+const EMPTY_LIST: HostToolListSnapshot = { rows: [], stats: {}, error: '', statsError: '', truncated: false }
 
 const modules: Module[] = ['services', 'containers', 'processes', 'tmux']
 const moduleIcons: Record<Module, AppIconName> = {
@@ -21,22 +41,111 @@ const moduleIcons: Record<Module, AppIconName> = {
   tmux: 'terminal'
 }
 
-async function queryHost(target: HostToolsTarget, query: HostToolQuery): Promise<HostToolResult> {
+type ReadHostTool = (query: HostToolQuery) => Promise<HostToolResult>
+
+async function queryHost(
+  tabId: string,
+  revision: string,
+  query: HostToolQuery,
+  asRoot: boolean,
+  password?: string
+): Promise<HostToolResult> {
   const api = window.fileterm
   if (!api) throw new Error(t.hostToolsSelectSsh)
-  const result = await api.queryHostTool(target.tabId, target.revision, query)
+  const result = await api.queryHostTool(tabId, revision, query, asRoot, password)
   if (result.timedOut) throw new Error(t.hostToolsTimeout)
+  const output = result.output.trim()
+  if (result.exitCode === 127) {
+    if (output === 'HOST_TOOLS_DOCKER_UNAVAILABLE') throw new Error(t.hostToolsDockerUnavailable)
+    if (output === 'HOST_TOOLS_TMUX_UNAVAILABLE') throw new Error(t.hostToolsTmuxUnavailable)
+  }
   if (result.exitCode !== 0) {
-    throw new Error(result.output.trim().slice(0, 600) || t.hostToolsQueryFailed)
+    const lower = output.toLowerCase()
+    if (
+      query.kind.startsWith('container') &&
+      lower.includes('permission denied') &&
+      (lower.includes('docker.sock') || lower.includes('docker daemon socket'))
+    ) {
+      throw new Error(asRoot ? t.hostToolsDockerRootDenied : t.hostToolsDockerPermission)
+    }
+    throw new Error(output.slice(0, 600) || t.hostToolsQueryFailed)
   }
   return result
 }
 
-export function HostToolsContent({ target }: { target: HostToolsTarget | null }) {
+export function HostToolsContent({
+  target,
+  listCache
+}: {
+  target: HostToolsTarget | null
+  listCache: HostToolListCache
+}) {
   const [module, setModule] = useState<Module>('services')
+  if (!target) return <div className="host-tools-wing-preview">{t.hostToolsSelectSsh}</div>
+  return (
+    <HostToolSession
+      key={JSON.stringify([target.tabId, target.revision])}
+      target={target}
+      regularCache={listCache}
+      module={module}
+      onModuleChange={setModule}
+    />
+  )
+}
+
+function HostToolSession({
+  target,
+  regularCache,
+  module,
+  onModuleChange
+}: {
+  target: HostToolsTarget
+  regularCache: HostToolListCache
+  module: Module
+  onModuleChange(module: Module): void
+}) {
+  const { tabId, revision, hasSavedSudoPassword } = target
+  const passwordRef = useRef<string | undefined>(undefined)
+  const requestPending = useRef(false)
+  const mounted = useRef(false)
+  const [sudoCache, setSudoCache] = useState<HostToolListCache | null>(null)
+  const [showSudo, setShowSudo] = useState(false)
+  const [sudoBusy, setSudoBusy] = useState(false)
+  const [sudoError, setSudoError] = useState('')
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      passwordRef.current = undefined
+    }
+  }, [])
+  const elevated = module === 'containers' && sudoCache !== null
+  const readTool = useCallback<ReadHostTool>(
+    (query) => queryHost(tabId, revision, query, elevated, elevated ? passwordRef.current : undefined),
+    [tabId, revision, elevated]
+  )
+
+  async function authorize(sudoPassword: string, useSavedPassword: boolean) {
+    if (requestPending.current) return
+    requestPending.current = true
+    const password = useSavedPassword ? undefined : sudoPassword
+    setSudoBusy(true)
+    setSudoError('')
+    try {
+      await queryHost(tabId, revision, { kind: 'containers' }, true, password)
+      if (!mounted.current) return
+      passwordRef.current = password
+      setSudoCache(new Map())
+      setShowSudo(false)
+    } catch (error) {
+      if (mounted.current) setSudoError(error instanceof Error ? error.message : String(error))
+    } finally {
+      requestPending.current = false
+      if (mounted.current) setSudoBusy(false)
+    }
+  }
   const zh = getLocale() === 'zhCN'
   const labels = zh ? ['服务', '容器', '进程', 'tmux'] : ['Services', 'Containers', 'Processes', 'tmux']
-  if (!target) return <div className="host-tools-wing-preview">{t.hostToolsSelectSsh}</div>
   return (
     <div className="host-tools-content">
       <div className="host-tools-host" title={target.title}>
@@ -48,7 +157,7 @@ export function HostToolsContent({ target }: { target: HostToolsTarget | null })
         variant="neutral"
         ariaLabel={t.hostToolsTitle}
         value={module}
-        onChange={setModule}
+        onChange={onModuleChange}
         options={modules.map((value, index) => ({
           value,
           label: (
@@ -61,20 +170,60 @@ export function HostToolsContent({ target }: { target: HostToolsTarget | null })
           )
         }))}
       />
-      <HostToolList key={JSON.stringify([target.tabId, target.revision, module])} target={target} module={module} />
+      <HostToolList
+        key={JSON.stringify([module, elevated])}
+        target={target}
+        module={module}
+        asRoot={elevated}
+        cache={elevated && sudoCache ? sudoCache : regularCache}
+        readTool={readTool}
+        onToggleSudo={() => {
+          if (sudoCache) {
+            passwordRef.current = undefined
+            setSudoCache(null)
+          } else {
+            setSudoError('')
+            setShowSudo(true)
+          }
+        }}
+      />
+      {showSudo &&
+        createPortal(
+          <RootAccessModal
+            containerSudo
+            defaultSshUser={target.sshUser}
+            hasSavedSudoPassword={hasSavedSudoPassword}
+            errorMessage={sudoError}
+            isSubmitting={sudoBusy}
+            onClose={() => setShowSudo(false)}
+            onSubmit={({ sudoPassword }, useSavedPassword) => void authorize(sudoPassword, useSavedPassword)}
+          />,
+          document.body
+        )}
     </div>
   )
 }
 
-function HostToolList({ target, module }: { target: HostToolsTarget; module: Module }) {
-  const { tabId, revision } = target
-  const [rows, setRows] = useState<ToolRow[]>([])
-  const [stats, setStats] = useState<Record<string, Record<string, string>>>({})
-  const [error, setError] = useState('')
-  const [statsError, setStatsError] = useState('')
-  const [truncated, setTruncated] = useState(false)
+function HostToolList({
+  target,
+  module,
+  asRoot,
+  cache,
+  readTool,
+  onToggleSudo
+}: {
+  target: HostToolsTarget
+  module: Module
+  asRoot: boolean
+  cache: HostToolListCache
+  readTool: ReadHostTool
+  onToggleSudo(): void
+}) {
+  const cacheKey = JSON.stringify([target.tabId, target.revision, module])
+  const [list, setList] = useState(() => cache.get(cacheKey) ?? EMPTY_LIST)
+  const { rows, stats, error, statsError, truncated } = list
   const [refresh, setRefresh] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !cache.has(cacheKey))
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState('cpu')
   const [selected, setSelected] = useState('')
@@ -85,54 +234,73 @@ function HostToolList({ target, module }: { target: HostToolsTarget; module: Mod
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout>
-    const currentTarget = { tabId, revision, title: '' }
-    const load = async () => {
+    let current = cache.get(cacheKey) ?? EMPTY_LIST
+
+    function update(patch: Partial<HostToolListSnapshot>) {
+      current = { ...current, ...patch }
+      rememberHostToolList(cache, cacheKey, current)
+      setList(current)
+    }
+
+    function schedule() {
+      if (current.nextPollAt === undefined) return
+      timer = setTimeout(() => void load(), Math.max(0, current.nextPollAt - Date.now()))
+    }
+
+    async function load() {
       await requestRef.current
       if (cancelled) return
       const request = (async () => {
         try {
-          const result = await queryHost(currentTarget, { kind: module })
+          const result = await readTool({ kind: module })
           if (cancelled) return
           const output = result.outputTruncated
             ? result.output.slice(0, result.output.lastIndexOf('\n') + 1)
             : result.output
-          setRows(parseToolRows(module, output))
-          setTruncated(result.outputTruncated)
-          setError('')
+          update({
+            rows: parseToolRows(module, output),
+            truncated: result.outputTruncated,
+            error: '',
+            nextPollAt: module === 'containers' ? Date.now() + CONTAINER_POLL_MS : undefined
+          })
           if (module === 'containers') {
             try {
-              const sample = await queryHost(currentTarget, { kind: 'containerStats' })
+              const sample = await readTool({ kind: 'containerStats' })
               if (cancelled) return
               if (sample.outputTruncated) throw new Error(t.hostToolsTruncated)
-              setStats(Object.fromEntries(containerRecords(sample.output).map((row) => [row.ID, row])))
-              setStatsError('')
+              update({
+                stats: Object.fromEntries(containerRecords(sample.output).map((row) => [row.ID, row])),
+                statsError: ''
+              })
             } catch (cause) {
               if (cancelled) return
-              setStats({})
-              setStatsError(String(cause))
+              update({ statsError: cause instanceof Error ? cause.message : String(cause) })
             }
+            update({ nextPollAt: Date.now() + CONTAINER_POLL_MS })
           }
         } catch (cause) {
           if (cancelled) return
-          setRows([])
-          setStats({})
-          setStatsError('')
-          setTruncated(false)
-          setError(String(cause))
+          update({
+            statsError: '',
+            error: cause instanceof Error ? cause.message : String(cause),
+            nextPollAt: undefined
+          })
         } finally {
           if (!cancelled) setLoading(false)
         }
       })()
       requestRef.current = request
       await request
-      if (!cancelled && module === 'containers') timer = setTimeout(() => void load(), 5000)
+      if (!cancelled) schedule()
     }
-    void load()
+
+    if (refresh || !cache.has(cacheKey)) void load()
+    else schedule()
     return () => {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [module, refresh, revision, tabId])
+  }, [cache, cacheKey, module, readTool, refresh])
 
   const search = filter.trim().toLocaleLowerCase()
   const visible = rows.filter((row) =>
@@ -161,6 +329,19 @@ function HostToolList({ target, module }: { target: HostToolsTarget; module: Mod
             setLimit(100)
           }}
         />
+        {module === 'containers' && (
+          <Button
+            className="host-tools-filter-control host-tools-access"
+            size="compact"
+            aria-pressed={Boolean(asRoot)}
+            aria-label={asRoot ? t.networkExitPrivileged : t.hostToolsSudoTitle}
+            title={asRoot ? t.networkExitPrivileged : t.hostToolsSudoTitle}
+            icon={<MaterialIcon name="admin_panel_settings" className="host-tools-access-icon" />}
+            onClick={onToggleSudo}
+          >
+            <span className="host-tools-access-user">{asRoot ? 'sudo' : 'user'}</span>
+          </Button>
+        )}
         <Button
           className="host-tools-filter-control"
           size="compact"
@@ -177,7 +358,7 @@ function HostToolList({ target, module }: { target: HostToolsTarget; module: Mod
       </div>
       {module === 'processes' && (
         <DropdownSelect
-          className="host-tools-filter-control"
+          className="host-tools-filter-control host-tools-sort"
           value={sort}
           onChange={(value) => {
             setSort(value)
@@ -238,7 +419,9 @@ function HostToolList({ target, module }: { target: HostToolsTarget; module: Mod
                     <AppIcon name="chevron-right" size={12} />
                   </span>
                 </button>
-                {selected === row.id && <HostToolDetail row={row} module={module} target={target} stats={sample} />}
+                {selected === row.id && (
+                  <HostToolDetail row={row} module={module} target={target} stats={sample} readTool={readTool} />
+                )}
               </article>
             )
           })}
@@ -258,12 +441,14 @@ function HostToolDetail({
   row,
   module,
   target,
-  stats
+  stats,
+  readTool
 }: {
   row: ToolRow
   module: Module
   target: HostToolsTarget
   stats?: Record<string, string>
+  readTool: ReadHostTool
 }) {
   const [mode, setMode] = useState<'details' | 'logs' | null>(null)
   const [output, setOutput] = useState('')
@@ -333,7 +518,7 @@ function HostToolDetail({
     setMode(next)
     setOutput('')
     try {
-      const result = await queryHost(target, {
+      const result = await readTool({
         kind: next === 'details' ? 'containerDetails' : 'containerLogs',
         id: row.id
       })

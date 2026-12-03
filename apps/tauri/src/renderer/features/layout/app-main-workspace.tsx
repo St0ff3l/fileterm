@@ -10,6 +10,7 @@ import {
   type MouseEvent
 } from 'react'
 import { DEFAULT_UI_ZOOM_PERCENT, MAX_UI_ZOOM_PERCENT, MIN_UI_ZOOM_PERCENT, UI_ZOOM_PERCENT_STEP } from '@fileterm/core'
+import { setHostToolsMinimumWidth } from '../../../bridge/tauri-api'
 import { AiCopilotPanel } from '../ai/ai-copilot-panel'
 import { CloseButton } from '../common/close-button'
 import { SidebarToggle } from '../../components/common/sidebar-toggle/sidebar-toggle'
@@ -23,13 +24,17 @@ import { WindowMenubar } from './window-menubar'
 import { HostRail } from './host-rail'
 import { entryHostGroupKey, sessionHostGroupKey } from './host-groups'
 import { useWorkspaceTabShortcuts } from './use-workspace-tab-shortcuts'
-import { DEFAULT_SIDEBAR_WIDTH, STATUS_MESSAGE_TIMEOUT_MS } from '../../app/app-shell-utils'
+import {
+  COLLAPSED_SIDEBAR_WIDTH,
+  DEFAULT_SIDEBAR_WIDTH,
+  WING_GAP,
+  STATUS_MESSAGE_TIMEOUT_MS,
+  getWorkspacePaneWidths
+} from '../../app/app-shell-utils'
 import { t, setLocale } from '../../i18n'
 import { resolveSshJumpRoute } from '../../app/ssh-jump-route'
 import type { ServerManagementNavigation, ServerManagementPage } from '../server-management/server-management-types'
 import { HostToolsWing, useHostToolsWing } from './host-tools-wing'
-
-const HOST_RAIL_COLLAPSE_QUERY = '(max-width: 760px)'
 
 // Keep the host-tools entry available while the host panel is being previewed.
 function isHostToolsEntryVisible(): boolean {
@@ -37,9 +42,7 @@ function isHostToolsEntryVisible(): boolean {
 }
 
 export function AppMainWorkspace({ model }: { model: AppViewModel }) {
-  const [isHostRailCollapsed, setIsHostRailCollapsed] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia(HOST_RAIL_COLLAPSE_QUERY).matches
-  )
+  const [isHostRailCollapsed, setIsHostRailCollapsed] = useState(false)
   const [dismissedInteractiveGatewayNoticeTabId, setDismissedInteractiveGatewayNoticeTabId] = useState<string | null>(
     null
   )
@@ -76,15 +79,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setSettingsInitialTab,
     sessionSecurity
   } = shell
-  const showHostTools = isHostToolsEntryVisible() && !sessionSecurity.isLocked
   const [serverManagementPage, setServerManagementPage] = useState<ServerManagementPage>('overview')
   const [serverManagementFolderId, setServerManagementFolderId] = useState<string | null>(null)
-  useEffect(() => {
-    const narrowViewport = window.matchMedia(HOST_RAIL_COLLAPSE_QUERY)
-    const updateCollapsedState = (event: MediaQueryListEvent) => setIsHostRailCollapsed(event.matches)
-    narrowViewport.addEventListener('change', updateCollapsedState)
-    return () => narrowViewport.removeEventListener('change', updateCollapsedState)
-  }, [])
   const {
     isWorkspaceTransitionActive,
     isWorkspaceSwitching,
@@ -234,7 +230,15 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setDismissedInteractiveGatewayNoticeTabId((current) => (current === activeTab.id ? null : current))
   }, [activeTab?.id, interactiveGatewayNoticeTabId])
 
-  const hostTools = useHostToolsWing(isHomeWorkspaceVisible, (error) => shell.reportError('host-tools', error))
+  const isDesktopSessionWorkspace =
+    !isHomeWorkspaceVisible && (activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc')
+  const showHostTools = isHostToolsEntryVisible() && !sessionSecurity.isLocked && !isDesktopSessionWorkspace
+  const hostTools = useHostToolsWing(
+    isHomeWorkspaceVisible || isDesktopSessionWorkspace,
+    (error) => shell.reportError('host-tools', error),
+    // With the Copilot open the wing's divider resizes it, not the terminal.
+    shouldShowAiCopilot ? { width: aiCopilotWidth, onResize: shell.setAiCopilotWidth } : undefined
+  )
   const { closeActiveRequestVersion } = shell
   const handledCloseActiveRequestVersion = useRef(0)
   const closeActiveItemFromShortcut = useEffectEvent(() => {
@@ -255,13 +259,11 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     isServerManagementMode && usesCustomWindowChrome
       ? getHomeBrandContent(desktopApi?.appName, desktopApi?.appVersion)
       : undefined
-  const resolvedSidebarWidth = isSystemSidebarCollapsed
+  const preferredSidebarWidth = isSystemSidebarCollapsed
     ? 44
     : isServerManagementMode && !isHomeWorkspaceVisible
       ? activeSidebarWidth
       : resize.expandedSidebarWidth
-  const isDesktopSessionWorkspace =
-    !isHomeWorkspaceVisible && (activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc')
   const showWorkspaceLeftFrame =
     !isServerManagementMode &&
     (isLocalTerminalWorkspace || activeLocalTab?.kind === 'transfers' || isDesktopSessionWorkspace)
@@ -299,13 +301,36 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     hostToolSession.deviceMode !== 'network-device' &&
     hostToolSession.capabilities?.shellIntegration &&
     hostToolSession.aiSessionRevision
-      ? { tabId: hostToolTab.id, revision: hostToolSession.aiSessionRevision, title: hostToolTab.title }
+      ? {
+          tabId: hostToolTab.id,
+          revision: hostToolSession.aiSessionRevision,
+          title: hostToolTab.title,
+          sshUser: hostToolSession.loginUser,
+          hasSavedSudoPassword: workspace.profiles.some(
+            (profile) => profile.id === hostToolTab.profileId && profile.type === 'ssh' && profile.hasSavedSudoPassword
+          )
+        }
       : null
   const activeRouteTarget = activeJumpHosts.length && activeProfile?.type === 'ssh' ? activeProfile : undefined
   // Home and session titlebars share the expanded sidebar's live width.
   // A collapsed sidebar keeps enough titlebar space for the native window controls.
   // Management mode keeps the server navigator on the left and live system info on the right.
   const showHostRail = isServerManagementMode
+  const toolsOpen = showHostTools && hostTools.open
+  const activeWingWidth = toolsOpen ? hostTools.width : 0
+  const paneWidths = getWorkspacePaneWidths({
+    viewportWidth: resize.viewportWidth,
+    hostRailWidth: showHostRail ? (isHostRailCollapsed ? COLLAPSED_SIDEBAR_WIDTH : sidebarWidth) : 0,
+    systemSidebarWidth: shouldShowSystemSidebar ? preferredSidebarWidth : 0,
+    copilotWidth: shouldShowAiCopilot ? aiCopilotWidth : 0,
+    wingWidth: activeWingWidth,
+    workspaceWidthBeforeExpansion: toolsOpen && hostTools.expanded ? hostTools.workspaceWidthBeforeExpansion : null
+  })
+  const hostToolsMinimumWidth = toolsOpen ? Math.ceil(paneWidths.minimumWidth * (window.devicePixelRatio || 1)) : 0
+  useEffect(() => {
+    void setHostToolsMinimumWidth(hostToolsMinimumWidth).catch(() => undefined)
+  }, [hostToolsMinimumWidth])
+  const resolvedSidebarWidth = shouldShowSystemSidebar ? paneWidths.systemWidth : preferredSidebarWidth
   const activeLocalEntry =
     activeLocalTab && activeLocalTab.kind !== 'home'
       ? (orderedTabs.find((entry) => entry.kind === 'local' && entry.id === activeLocalTab.id) ?? null)
@@ -328,7 +353,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   const brandWidth = showHostRail
     ? isHostRailCollapsed
       ? DEFAULT_SIDEBAR_WIDTH
-      : sidebarWidth
+      : paneWidths.hostWidth
     : isSystemSidebarCollapsed
       ? DEFAULT_SIDEBAR_WIDTH
       : resolvedSidebarWidth
@@ -434,20 +459,24 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   }
 
   return (
-    <>
+    <div
+      className="workspace-columns-viewport"
+      style={{ '--workspace-wing-gap': `${WING_GAP}px` } as CSSProperties}
+      role={resize.viewportWidth < paneWidths.minimumWidth ? 'region' : undefined}
+      aria-label={resize.viewportWidth < paneWidths.minimumWidth ? t.workspaceColumns : undefined}
+      tabIndex={resize.viewportWidth < paneWidths.minimumWidth ? 0 : undefined}
+    >
       <div
         ref={shellRef}
         className={`fs-shell ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${compactTabBar ? 'is-compact-tabbar' : ''} ${isMaximized ? 'is-window-maximized' : ''} ${isHomeWorkspaceVisible && !isServerManagementMode ? 'is-home-active' : ''} ${enteringHomeFromFrame ? 'is-entering-home-from-frame' : ''} ${isLocalTerminalWorkspace ? 'is-local-terminal' : ''} ${isSystemSidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${showHostRail ? 'has-host-rail' : ''} ${showWorkspaceLeftFrame ? 'has-workspace-left-frame' : ''} ${shouldShowSystemSidebar ? 'has-system-sidebar' : ''} ${isResizingSidebar || isResizingHostRail ? 'is-resizing-sidebar' : ''} ${isResizingAiCopilot ? 'is-resizing-copilot' : ''} ${shouldShowAiCopilot ? 'has-ai-copilot' : ''} ${usesCustomWindowChrome && sessionSecurity.isLocked ? 'is-session-locked' : ''}`}
-        data-host-tools-expanded={showHostTools && hostTools.expanded && !isMaximized ? '' : undefined}
+        data-host-tools-expanded={toolsOpen ? '' : undefined}
         style={
           {
+            '--workspace-shell-width': `${paneWidths.workspaceWidth}px`,
             '--sidebar-width': `${resolvedSidebarWidth}px`,
             '--brand-width': `${brandWidth}px`,
-            '--host-rail-width': `${isHostRailCollapsed ? 44 : sidebarWidth}px`,
-            '--ai-copilot-panel-width': `${aiCopilotWidth}px`,
-            '--host-tools-wing-width': `${hostTools.width}px`,
-            '--host-tools-workspace-width':
-              hostTools.pinnedWorkspaceWidth === null ? undefined : `${hostTools.pinnedWorkspaceWidth}px`
+            '--host-rail-width': `${paneWidths.hostWidth}px`,
+            '--ai-copilot-panel-width': `${paneWidths.aiWidth}px`
           } as CSSProperties
         }
       >
@@ -763,15 +792,16 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
           visible={!isHomeWorkspaceVisible && !isLocalTerminalWorkspace}
         />
       </div>
-      {showHostTools && hostTools.open && (
+      {toolsOpen && (
         <HostToolsWing
           target={hostToolTarget}
-          width={hostTools.width}
+          listCache={hostTools.listCache}
+          width={paneWidths.toolsWidth}
           isResizing={hostTools.isResizing}
           onResizeStart={hostTools.startResize}
           onClose={hostTools.toggle}
         />
       )}
-    </>
+    </div>
   )
 }

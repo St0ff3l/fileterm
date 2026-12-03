@@ -276,6 +276,7 @@ pub(crate) fn reject_unsupported(command: WorkerCmd, message: &str) {
             let _ = respond_to.send(Err(message.to_string()));
         }
         WorkerCmd::ReadNetworkConnections { respond_to }
+        | WorkerCmd::ReadRootHostTool { respond_to, .. }
         | WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {
             let _ = respond_to.send(Err(message.to_string()));
         }

@@ -58,7 +58,17 @@ pub(super) async fn dispatch(
                 let tab_id = required_arg(args, "tabId")?;
                 let revision = required_arg(args, "revision")?;
                 let query = required_arg(args, "query")?;
-                shared::app_query_host_tool(app.clone(), tab_id, revision, query).await
+                let as_root: Option<bool> = optional_arg(args, "asRoot")?;
+                let sudo_password = optional_arg(args, "sudoPassword")?;
+                shared::app_query_host_tool(
+                    app.clone(),
+                    tab_id,
+                    revision,
+                    query,
+                    as_root.unwrap_or(false),
+                    sudo_password,
+                )
+                .await
             }
             .await
         }

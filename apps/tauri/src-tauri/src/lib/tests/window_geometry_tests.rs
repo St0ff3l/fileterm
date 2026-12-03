@@ -287,6 +287,31 @@ fn host_tools_expand_clamps_to_work_area_when_screen_is_narrower_than_full_expan
 }
 
 #[test]
+fn host_tools_expands_and_restores_a_centered_window_on_a_retina_display() {
+    let area_origin = PhysicalPosition::new(0, 68);
+    let area_size = PhysicalSize::new(3024, 1810);
+    let original = PhysicalPosition::new(278, 148);
+    let original_size = PhysicalSize::new(2300, 1640);
+    let plan = compute_host_tools_expand_plan(original, original_size, area_origin, area_size, 656)
+        .unwrap();
+    assert_eq!(plan.grow_width, 656);
+    let shifted_x = original.x - plan.shift_x;
+    assert_eq!(shifted_x, 68);
+    assert_eq!(
+        compute_host_tools_restore_x(
+            shifted_x,
+            original_size.width + plan.grow_width,
+            area_origin,
+            area_size,
+            plan.grow_width,
+            plan.shift_x,
+            shifted_x,
+        ),
+        Some(original.x)
+    );
+}
+
+#[test]
 fn host_tools_drag_growth_stops_at_the_work_area_edge() {
     // The third argument is the room left of the window, so growth keeps the
     // right edge in place and moves the left edge outwards.
@@ -294,6 +319,23 @@ fn host_tools_drag_growth_stops_at_the_work_area_edge() {
     assert_eq!(host_tools_drag_reservation(488, 328, 60), 388);
     assert_eq!(host_tools_drag_reservation(488, 328, -40), 328);
     assert_eq!(host_tools_drag_reservation(200, 328, 0), 200);
+}
+
+#[test]
+fn host_tools_window_minimum_fits_the_display_and_resets_on_close() {
+    let screen = LogicalSize::new(1512.0, 905.0);
+    let desired = LogicalSize::new(1291.0, 820.0);
+    let (size, minimum) = fit_window_size(desired, main_window_minimum_for_tools(1438), screen);
+    assert_eq!(size.width, 1438.0);
+    assert_eq!(minimum.width, 1438.0);
+    let (size, minimum) = fit_window_size(
+        desired,
+        main_window_minimum_for_tools(1438),
+        LogicalSize::new(1280.0, 800.0),
+    );
+    assert_eq!(size.width, 1256.0);
+    assert_eq!(minimum.width, 1256.0);
+    assert_eq!(main_window_minimum_for_tools(0).width, 1150.0);
 }
 
 #[test]

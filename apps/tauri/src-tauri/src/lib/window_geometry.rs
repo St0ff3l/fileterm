@@ -33,6 +33,7 @@ struct MainWindowGeometryPersistence {
     revision: std::sync::atomic::AtomicU64,
     write_lock: std::sync::Mutex<()>,
     tools_width: std::sync::atomic::AtomicU32,
+    tools_minimum_width: std::sync::atomic::AtomicU32,
     tools_shift_x: std::sync::atomic::AtomicI32,
     tools_shifted_to_x: std::sync::atomic::AtomicI32,
     tools_close_pending: std::sync::atomic::AtomicBool,
@@ -96,11 +97,30 @@ fn compute_host_tools_restore_x(
     i32::try_from(restored_x).ok()
 }
 
+fn host_tools_window_is_fixed(window: &WebviewWindow<Wry>) -> tauri::Result<bool> {
+    if window.is_fullscreen()? {
+        return Ok(true);
+    }
+    if !window.is_maximized()? {
+        return Ok(false);
+    }
+    if cfg!(target_os = "macos") {
+        if let Some(monitor) = window.current_monitor()? {
+            // AppKit can report a window as zoomed at its standard frame, even
+            // when the display still has horizontal space for the wing.
+            let (_, area) = monitor_work_area(&monitor);
+            return Ok(window.outer_size()?.width.saturating_add(2) >= area.width);
+        }
+    }
+    Ok(true)
+}
+
 pub(crate) fn resize_host_tools(
     app: &AppHandle<Wry>,
     window: &WebviewWindow<Wry>,
     width: u32,
     sync: bool,
+    opening: bool,
 ) -> tauri::Result<u32> {
     use std::sync::atomic::Ordering::Relaxed;
 
@@ -111,40 +131,60 @@ pub(crate) fn resize_host_tools(
         state.tools_width.store(width, Relaxed);
         return Ok(width);
     }
+    if opening {
+        // A newly mounted renderer has no open wing. Rebase on the current
+        // window even if native state survived a webview reload.
+        state.tools_width.store(0, Relaxed);
+        state.tools_shift_x.store(0, Relaxed);
+        state.tools_shifted_to_x.store(0, Relaxed);
+        state.tools_close_pending.store(false, Relaxed);
+    }
     let reserved = state.tools_width.load(Relaxed);
-    let fixed = window.is_maximized()? || window.is_fullscreen()?;
+    let fixed = host_tools_window_is_fixed(window)?;
     if width == 0 {
+        set_host_tools_minimum_width(window, 0)?;
         if fixed {
             state.tools_close_pending.store(reserved != 0, Relaxed);
         } else if reserved != 0 {
             let size = window.inner_size()?;
-            window.set_size(PhysicalSize::new(
-                size.width.saturating_sub(reserved).max(1),
-                size.height,
-            ))?;
-            state.tools_width.store(0, Relaxed);
-            state.tools_close_pending.store(false, Relaxed);
-            let shift_x = state.tools_shift_x.swap(0, Relaxed);
-            let shifted_to_x = state.tools_shifted_to_x.swap(0, Relaxed);
-            if shift_x > 0 {
-                if let (Ok(pos), Ok(outer_size), Ok(Some(monitor))) = (
-                    window.outer_position(),
-                    window.outer_size(),
-                    window.current_monitor(),
-                ) {
+            let scale = window.scale_factor()?;
+            let monitor = window.current_monitor()?;
+            let minimum = LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
+            let fitted_minimum = monitor
+                .as_ref()
+                .map(|monitor| {
+                    let (_, area) = monitor_work_area(monitor);
+                    fit_window_size(minimum, minimum, area.to_logical(monitor.scale_factor())).1
+                })
+                .unwrap_or(minimum);
+            let min_width = fitted_minimum.to_physical::<u32>(scale).width;
+            let next_width = size
+                .width
+                .saturating_sub(reserved)
+                .max(min_width.min(size.width));
+            let restore_position = match (window.outer_position(), window.outer_size(), monitor) {
+                (Ok(pos), Ok(outer), Some(monitor)) => {
                     let (area_pos, area_size) = monitor_work_area(&monitor);
-                    if let Some(restored_x) = compute_host_tools_restore_x(
+                    compute_host_tools_restore_x(
                         pos.x,
-                        outer_size.width,
+                        outer.width,
                         area_pos,
                         area_size,
-                        reserved,
-                        shift_x,
-                        shifted_to_x,
-                    ) {
-                        let _ = window.set_position(PhysicalPosition::new(restored_x, pos.y));
-                    }
+                        size.width - next_width,
+                        state.tools_shift_x.load(Relaxed),
+                        state.tools_shifted_to_x.load(Relaxed),
+                    )
+                    .map(|x| PhysicalPosition::new(x, pos.y))
                 }
+                _ => None,
+            };
+            window.set_size(PhysicalSize::new(next_width, size.height))?;
+            state.tools_width.store(0, Relaxed);
+            state.tools_close_pending.store(false, Relaxed);
+            state.tools_shift_x.store(0, Relaxed);
+            state.tools_shifted_to_x.store(0, Relaxed);
+            if let Some(pos) = restore_position {
+                window.set_position(pos)?;
             }
         }
         return Ok(0);
@@ -162,14 +202,21 @@ pub(crate) fn resize_host_tools(
             width
         } else if let Some(monitor) = window.current_monitor()? {
             let (area_position, _) = monitor_work_area(&monitor);
-            let left_room =
-                i64::from(window.outer_position()?.x) - i64::from(area_position.x);
+            let left_room = i64::from(window.outer_position()?.x) - i64::from(area_position.x);
             host_tools_drag_reservation(width, reserved, left_room)
         } else {
             reserved
         };
         if next_reserved != reserved {
             let size = window.inner_size()?;
+            let minimum = main_window_minimum_for_tools(state.tools_minimum_width.load(Relaxed))
+                .to_physical::<u32>(window.scale_factor()?)
+                .width
+                .min(size.width);
+            let next_reserved = next_reserved.max(reserved.saturating_sub(size.width - minimum));
+            if next_reserved == reserved {
+                return Ok(reserved);
+            }
             let outer_pos = window.outer_position()?;
             let outer_size = window.outer_size()?;
             let delta = i64::from(next_reserved) - i64::from(reserved);
@@ -183,6 +230,7 @@ pub(crate) fn resize_host_tools(
                 window.set_position(PhysicalPosition::new(next_x, outer_pos.y))?;
             }
             state.tools_width.store(next_reserved, Relaxed);
+            return Ok(next_reserved);
         }
         return Ok(next_reserved);
     }
@@ -200,6 +248,7 @@ pub(crate) fn resize_host_tools(
     if plan.grow_width == 0 {
         return Ok(0);
     }
+    let size = window.inner_size()?;
     if plan.shift_x > 0 {
         let shifted_x = outer_pos.x - plan.shift_x;
         window.set_position(PhysicalPosition::new(shifted_x, outer_pos.y))?;
@@ -209,14 +258,68 @@ pub(crate) fn resize_host_tools(
         state.tools_shift_x.store(0, Relaxed);
         state.tools_shifted_to_x.store(0, Relaxed);
     }
-    if plan.grow_width > 0 {
-        let size = window.inner_size()?;
-        window.set_size(PhysicalSize::new(size.width + plan.grow_width, size.height))?;
-    }
-    // The renderer always lays the wing out at the requested width, so the
-    // reservation has to match the request even when the window grew less.
-    state.tools_width.store(width, Relaxed);
+    window.set_size(PhysicalSize::new(size.width + plan.grow_width, size.height))?;
+    state.tools_width.store(plan.grow_width, Relaxed);
     Ok(plan.grow_width)
+}
+
+pub(crate) fn set_host_tools_minimum_width(
+    window: &WebviewWindow<Wry>,
+    physical_width: u32,
+) -> tauri::Result<()> {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let state = window.app_handle().state::<MainWindowGeometryPersistence>();
+    let scale = window.scale_factor()?;
+    let width = PhysicalSize::new(physical_width, 0)
+        .to_logical::<u32>(scale)
+        .width;
+    state.tools_minimum_width.store(width, Relaxed);
+    let requested = main_window_minimum_for_tools(width);
+    let Some(monitor) = window.current_monitor()? else {
+        return window.set_min_size(Some(requested));
+    };
+    let (area_position, area_size) = monitor_work_area(&monitor);
+    let (_, minimum) = fit_window_size(
+        requested,
+        requested,
+        area_size.to_logical(monitor.scale_factor()),
+    );
+    let size = window.inner_size()?;
+    let missing_width = minimum
+        .to_physical::<u32>(scale)
+        .width
+        .saturating_sub(size.width);
+    if physical_width > 0
+        && missing_width > 0
+        && !host_tools_window_is_fixed(window)?
+        && !(cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some())
+    {
+        let pos = window.outer_position()?;
+        if let Some(plan) = compute_host_tools_expand_plan(
+            pos,
+            window.outer_size()?,
+            area_position,
+            area_size,
+            missing_width,
+        ) {
+            if plan.shift_x > 0 {
+                window.set_position(PhysicalPosition::new(pos.x - plan.shift_x, pos.y))?;
+            }
+            if plan.grow_width > 0 {
+                window.set_size(PhysicalSize::new(size.width + plan.grow_width, size.height))?;
+                state.tools_width.fetch_add(plan.grow_width, Relaxed);
+            }
+        }
+    }
+    window.set_min_size(Some(minimum))
+}
+
+fn main_window_minimum_for_tools(width: u32) -> LogicalSize<f64> {
+    LogicalSize::new(
+        MAIN_WINDOW_MIN_WIDTH.max(f64::from(width)),
+        MAIN_WINDOW_MIN_HEIGHT,
+    )
 }
 
 fn read_main_window_geometry(
@@ -301,6 +404,16 @@ fn watch_window_display_changes(window: &WebviewWindow<Wry>, minimum: LogicalSiz
             // macOS scaled modes can change the work area while backingScaleFactor stays 2.
             *previous = Some(display);
         }
+        let tools_minimum_width = tracked
+            .app_handle()
+            .state::<MainWindowGeometryPersistence>()
+            .tools_minimum_width
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let minimum = if tools_minimum_width == 0 {
+            minimum
+        } else {
+            main_window_minimum_for_tools(tools_minimum_width)
+        };
         if let Err(error) = fit_existing_window_to_display(&tracked, minimum, display) {
             crate::services::logging::warn(
                 &crate::runtime_app(tracked.app_handle()),

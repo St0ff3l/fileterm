@@ -3266,7 +3266,13 @@ export interface FileTermDesktopApi {
   detachSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   hideSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   setMonitoringEnabled(tabId: string, generation: number, enabled: boolean): Promise<WorkspaceSnapshot>
-  queryHostTool(tabId: string, revision: string, query: HostToolQuery): Promise<HostToolResult>
+  queryHostTool(
+    tabId: string,
+    revision: string,
+    query: HostToolQuery,
+    asRoot?: boolean,
+    sudoPassword?: string
+  ): Promise<HostToolResult>
   getNetworkConnections(tabId: string): Promise<NetworkConnectionsSnapshot>
   probeTopologyServices(targets: TopologyTcpProbeTarget[]): Promise<TopologyTcpProbeResult[]>
   retryMonitoring(tabId: string, generation: number): Promise<void>

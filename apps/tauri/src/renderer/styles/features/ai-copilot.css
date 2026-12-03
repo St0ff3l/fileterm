@@ -34,7 +34,8 @@
   right: 0;
   bottom: 0;
   z-index: 10;
-  width: min(var(--ai-copilot-panel-width), calc(100vw - var(--sidebar-width, 256px)));
+  box-sizing: border-box;
+  width: min(var(--ai-copilot-panel-width), 100%);
   min-width: 0;
   min-height: 0;
   overflow: visible;
@@ -2318,7 +2319,7 @@
 .ai-copilot-composer-select.ai-copilot-mode-select.ft-select-shell {
   display: flex;
   align-items: center;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   width: max-content;
   min-width: 0;
   max-width: 84px;
