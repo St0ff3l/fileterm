@@ -2,8 +2,8 @@
   background: var(--surface-sidebar);
 }
 
-.fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand > strong,
-.fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand .titlebar-home-brand {
+:root[data-platform='darwin'] .fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand > strong,
+:root[data-platform='darwin'] .fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand .titlebar-home-brand {
   display: none;
 }
 

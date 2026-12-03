@@ -237,7 +237,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     isHomeWorkspaceVisible || isDesktopSessionWorkspace,
     (error) => shell.reportError('host-tools', error),
     // With the Copilot open the wing's divider resizes it, not the terminal.
-    shouldShowAiCopilot ? { width: aiCopilotWidth, onResize: shell.setAiCopilotWidth } : undefined
+    shouldShowAiCopilot ? { width: aiCopilotWidth, onResize: shell.setAiCopilotWidth } : undefined,
+    resize.syncViewportWidth
   )
   const { closeActiveRequestVersion } = shell
   const handledCloseActiveRequestVersion = useRef(0)
@@ -318,8 +319,12 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   const showHostRail = isServerManagementMode
   const toolsOpen = showHostTools && hostTools.open
   const activeWingWidth = toolsOpen ? hostTools.width : 0
+  const effectiveViewportWidth =
+    !toolsOpen && hostTools.lockedWorkspaceWidth != null
+      ? Math.min(resize.viewportWidth, hostTools.lockedWorkspaceWidth)
+      : resize.viewportWidth
   const paneWidths = getWorkspacePaneWidths({
-    viewportWidth: resize.viewportWidth,
+    viewportWidth: effectiveViewportWidth,
     hostRailWidth: showHostRail ? (isHostRailCollapsed ? COLLAPSED_SIDEBAR_WIDTH : sidebarWidth) : 0,
     systemSidebarWidth: shouldShowSystemSidebar ? preferredSidebarWidth : 0,
     copilotWidth: shouldShowAiCopilot ? aiCopilotWidth : 0,
@@ -798,6 +803,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
           listCache={hostTools.listCache}
           width={paneWidths.toolsWidth}
           isResizing={hostTools.isResizing}
+          usesCustomWindowChrome={usesCustomWindowChrome}
           onResizeStart={hostTools.startResize}
           onClose={hostTools.toggle}
         />

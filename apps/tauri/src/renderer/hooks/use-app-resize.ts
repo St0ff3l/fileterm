@@ -177,6 +177,10 @@ export function useAppResize({
     clearWindowCloseRequest()
   }, [windowCloseRequest, workspace.tabs, requestWindowCloseConfirmation, clearWindowCloseRequest])
 
+  const syncViewportWidth = useCallback((nextWidth = window.innerWidth) => {
+    setViewportWidth(nextWidth)
+  }, [])
+
   // A hidden WebView's temporary viewport must not overwrite the preferred sidebar width.
   const expandedSidebarWidth = Math.min(activeSidebarWidth, getSidebarMaxWidth(viewportWidth, isHomeWorkspaceVisible))
   return {
@@ -185,6 +189,7 @@ export function useAppResize({
     isResizingHostRail,
     startAiCopilotResize,
     expandedSidebarWidth,
-    viewportWidth
+    viewportWidth,
+    syncViewportWidth
   }
 }

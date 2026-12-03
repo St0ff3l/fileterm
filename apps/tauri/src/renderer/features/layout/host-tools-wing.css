@@ -40,25 +40,38 @@
   box-shadow: none;
 }
 
-/* Windows uses native corners, and Linux clips the outer #root using its
- * desktop policy. Paint the join inside that single window surface. */
+/* Windows uses native outer corners, and Linux clips the outer #root using its
+ * desktop policy. Keep the gutter between the shell and wing on the canvas
+ * background and round the gutter-facing corners using each platform's radius. */
 :root:is([data-platform='win32'], [data-platform='linux'])
   .workspace-columns-viewport:has(> .fs-shell[data-host-tools-expanded]) {
-  background: var(--surface-sidebar);
+  background: var(--bg-main);
 }
 
-:root:is([data-platform='win32'], [data-platform='linux']) .fs-shell[data-host-tools-expanded],
-:root:is([data-platform='win32'], [data-platform='linux']) .host-tools-wing {
-  border-radius: 0;
+:root:is([data-platform='win32'], [data-platform='linux']) .fs-shell[data-host-tools-expanded] {
+  border-radius: 0 var(--window-corner-radius) var(--window-corner-radius) 0;
 }
 
 :root:is([data-platform='win32'], [data-platform='linux']) .fs-shell[data-host-tools-expanded]::before {
-  content: none;
+  z-index: 1002;
+  border-width: 1px 1px 1px 0;
 }
 
 :root:is([data-platform='win32'], [data-platform='linux']) .host-tools-wing {
+  z-index: 1003;
   border-width: 0;
-  border-inline-start-width: 1px;
+  border-radius: var(--window-corner-radius) 0 0 var(--window-corner-radius);
+}
+
+:root:is([data-platform='win32'], [data-platform='linux']) .host-tools-wing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 1px solid var(--border-default);
+  border-inline-end-width: 0;
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .host-tools-wing-resizer {
@@ -89,6 +102,17 @@
   background: var(--focus-outline, var(--border-strong));
 }
 
+.host-tools-wing-menubar {
+  flex: 0 0 var(--window-menubar-height, 28px);
+  justify-content: flex-end;
+  border-top-left-radius: inherit;
+}
+
+.host-tools-wing > .host-tools-content,
+.host-tools-wing > .host-tools-wing-preview {
+  border-bottom-left-radius: inherit;
+}
+
 .host-tools-wing-header {
   display: flex;
   align-items: center;
@@ -98,6 +122,10 @@
   flex: 0 0 calc(var(--window-tabbar-height) - 1px);
   padding: 0 16px;
   border-bottom: 1px solid var(--border-default);
+}
+
+:root:is([data-platform='win32'], [data-platform='linux']) .host-tools-wing.has-window-menubar .host-tools-wing-header {
+  flex: 0 0 var(--window-tabbar-height);
 }
 
 .host-tools-wing-title {

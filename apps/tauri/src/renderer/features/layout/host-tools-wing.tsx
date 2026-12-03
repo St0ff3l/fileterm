@@ -26,17 +26,19 @@ function readSavedWingWidth(): number {
   }
 }
 
-function waitForWindowExpansion(expectedWidth: number) {
-  if (window.innerWidth >= expectedWidth - 1) return
+function waitForWindowWidth(expectedWidth: number, direction: 'expand' | 'shrink') {
+  const isReady = () =>
+    direction === 'expand' ? window.innerWidth >= expectedWidth - 1 : window.innerWidth <= expectedWidth + 1
+  if (isReady()) return
   return new Promise<void>((resolve) => {
-    const timeout = window.setTimeout(finish, 250)
+    const timeout = window.setTimeout(finish, direction === 'expand' ? 250 : 150)
     function finish() {
       window.clearTimeout(timeout)
       window.removeEventListener('resize', checkWidth)
       resolve()
     }
     function checkWidth() {
-      if (window.innerWidth >= expectedWidth - 1) finish()
+      if (isReady()) finish()
     }
     window.addEventListener('resize', checkWidth)
   })
@@ -45,13 +47,15 @@ function waitForWindowExpansion(expectedWidth: number) {
 export function useHostToolsWing(
   shouldClose: boolean,
   onError: (error: unknown) => void,
-  neighbor?: { width: number; onResize: (nextWidth: number) => void }
+  neighbor?: { width: number; onResize: (nextWidth: number) => void },
+  onSyncViewportWidth?: (nextWidth: number) => void
 ) {
   const [listCache] = useState<HostToolListCache>(() => new Map())
   const [mode, setMode] = useState<'closed' | 'expanded' | 'docked'>('closed')
   const [pending, setPending] = useState(false)
   const [width, setWidth] = useState(readSavedWingWidth)
   const [workspaceWidthBeforeExpansion, setWorkspaceWidthBeforeExpansion] = useState<number | null>(null)
+  const [lockedWorkspaceWidth, setLockedWorkspaceWidth] = useState<number | null>(null)
   const [isResizing, setIsResizing] = useState(false)
   const inFlight = useRef(false)
   const dragCleanup = useRef<(() => void) | null>(null)
@@ -108,11 +112,23 @@ export function useHostToolsWing(
     selfResizeUntil.current = Date.now() + 400
     try {
       if (open) {
+        const closingTargetWidth =
+          mode === 'expanded'
+            ? (workspaceWidthBeforeExpansion ?? Math.max(0, window.innerWidth - width - WING_GAP))
+            : null
+        if (closingTargetWidth !== null) {
+          setLockedWorkspaceWidth(closingTargetWidth)
+        }
         // Collapse the renderer layout before the native window shrinks. Keeping
         // the rounded expanded shell while the window gets smaller paints that
         // outline past the new right edge, next to the titlebar tools.
         setMode('closed')
         await resizeHostTools(0)
+        if (closingTargetWidth !== null) {
+          await waitForWindowWidth(closingTargetWidth, 'shrink')
+          onSyncViewportWidth?.(window.innerWidth)
+          setLockedWorkspaceWidth(null)
+        }
         requestAnimationFrame(() => {
           Array.from(document.querySelectorAll<HTMLButtonElement>('[data-host-tools-toggle]'))
             .find((button) => button.getClientRects().length > 0)
@@ -121,19 +137,26 @@ export function useHostToolsWing(
       } else {
         const workspaceWidth = window.innerWidth
         const scale = window.devicePixelRatio || 1
+        // Lock the workspace width before expanding the native window so the
+        // main shell never stretches wide and snaps back during the transition.
+        setLockedWorkspaceWidth(workspaceWidth)
         const reserved = await resizeHostTools(Math.round((width + WING_GAP) * scale), { opening: true }).catch(
           (error) => {
             onError(error)
             return 0
           }
         )
-        if (reserved > 0) await waitForWindowExpansion(workspaceWidth + reserved / scale)
+        if (reserved > 0) await waitForWindowWidth(workspaceWidth + reserved / scale, 'expand')
+        onSyncViewportWidth?.(window.innerWidth)
+        setLockedWorkspaceWidth(null)
         setWorkspaceWidthBeforeExpansion(reserved > 0 ? workspaceWidth : null)
         setMode(reserved > 0 ? 'expanded' : 'docked')
       }
     } catch (error) {
+      setLockedWorkspaceWidth(null)
       onError(error)
     } finally {
+      setLockedWorkspaceWidth(null)
       inFlight.current = false
       setPending(false)
     }
@@ -213,6 +236,7 @@ export function useHostToolsWing(
     pending,
     width,
     workspaceWidthBeforeExpansion,
+    lockedWorkspaceWidth,
     isResizing,
     startResize,
     toggle
@@ -222,6 +246,7 @@ export function useHostToolsWing(
 export function HostToolsWing({
   width,
   isResizing,
+  usesCustomWindowChrome = false,
   onResizeStart,
   onClose,
   target,
@@ -229,6 +254,7 @@ export function HostToolsWing({
 }: {
   width: number
   isResizing: boolean
+  usesCustomWindowChrome?: boolean
   onResizeStart(event: React.MouseEvent<HTMLDivElement>): void
   onClose(): void
   target: HostToolsTarget | null
@@ -236,7 +262,7 @@ export function HostToolsWing({
 }) {
   return (
     <aside
-      className={`host-tools-wing ${isResizing ? 'is-resizing' : ''}`}
+      className={`host-tools-wing ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${isResizing ? 'is-resizing' : ''}`}
       aria-label={t.hostToolsTitle}
       style={{ '--host-tools-wing-width': `${width}px` } as React.CSSProperties}
     >
@@ -248,12 +274,21 @@ export function HostToolsWing({
       <button className="host-tools-wing-handle" type="button" aria-label={t.hostToolsClose} onClick={onClose}>
         <AppIcon name="chevron-right" size={12} />
       </button>
+      {usesCustomWindowChrome ? (
+        <div className="window-menubar host-tools-wing-menubar" data-tauri-drag-region="deep">
+          <div className="window-control-buttons">
+            <CloseButton aria-label={t.hostToolsClose} iconStrokeWidth={2.4} size="window" onClick={onClose} />
+          </div>
+        </div>
+      ) : null}
       <header className="host-tools-wing-header" data-tauri-drag-region="deep">
         <span className="host-tools-wing-title">
           <AppIcon name="server" size={16} />
           <span>{t.hostToolsTitle}</span>
         </span>
-        <CloseButton size="compact" aria-label={t.hostToolsClose} onClick={onClose} />
+        {!usesCustomWindowChrome ? (
+          <CloseButton size="compact" aria-label={t.hostToolsClose} onClick={onClose} />
+        ) : null}
       </header>
       <HostToolsContent target={target} listCache={listCache} />
     </aside>

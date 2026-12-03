@@ -78,10 +78,15 @@
 :root[data-theme*='light'] .fs-sidebar,
 :root[data-theme*='light'] .titlebar-brand,
 :root[data-theme*='light'] .tabbar-folder-button,
-:root[data-theme*='light'] .window-menubar,
 :root[data-theme*='light'] .standalone-window-titlebar {
   background: var(--bg-sidebar);
   border-color: var(--border-light);
+  color: var(--text-main);
+}
+
+:root[data-theme*='light'] .window-menubar {
+  background: var(--bg-sidebar);
+  border-color: var(--border-default);
   color: var(--text-main);
 }
 
