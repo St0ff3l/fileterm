@@ -1,3 +1,4 @@
+import { RemoteDesktopWorkspace } from './remote-desktop-workspace'
 import type {
   CommandExecutionOptions,
   CommandFolder,
@@ -362,6 +363,33 @@ function WorkspaceStageContent({
         activeSession={resolveMonitoringSource(activeTab?.id ?? null, sessions).session ?? activeSession}
         connectionStatus={activeTab?.status ?? null}
         maskConnectionAddresses={maskConnectionAddresses}
+      />
+    )
+  }
+
+  if (
+    activeTab &&
+    activeSession &&
+    !activeLocalTab &&
+    (activeTab.sessionType === 'rdp' || activeTab.sessionType === 'vnc')
+  ) {
+    return (
+      <RemoteDesktopWorkspace
+        key={activeTab.id}
+        tab={activeTab}
+        session={activeSession}
+        active={Boolean(isWorkspaceActive)}
+        displaySettings={activeTabProfile?.type === 'rdp' || activeTabProfile?.type === 'vnc' ? activeTabProfile : null}
+        clipboardEnabled={
+          (activeTabProfile?.type === 'rdp' || activeTabProfile?.type === 'vnc') &&
+          Boolean(activeTabProfile.desktopClipboard)
+        }
+        reconnect={async () => {
+          if (desktopApi) onApplySnapshot?.(await desktopApi.reconnectTab(activeTab.id))
+        }}
+        disconnect={async () => {
+          if (desktopApi) onApplySnapshot?.(await desktopApi.disconnectTab(activeTab.id))
+        }}
       />
     )
   }

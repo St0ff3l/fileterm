@@ -40,7 +40,14 @@ export function useWorkspaceTabShortcuts({
     const isMac = window.fileterm?.platform === 'darwin'
     let activeIndex = tabs.findIndex((entry) => entry.key === activeKey)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || document.querySelector('[aria-modal="true"]')) return
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        document.querySelector('[aria-modal="true"]') ||
+        document.querySelector('[data-remote-shortcut-capture="true"]')
+      ) {
+        return
+      }
       const index = targetTabIndex(event, isMac, activeIndex, tabs.length)
       if (index === null) return
 

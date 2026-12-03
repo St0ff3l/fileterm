@@ -98,13 +98,20 @@ export function useAppDataOperations({
     const requiresRemotePath =
       form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
 
-    if (
-      (requireSaveFields && (!form.name || !form.group)) ||
-      (requiresHost && !normalizedHost) ||
-      (requireSaveFields && requiresRemotePath && !form.remotePath) ||
-      (form.type === 'serial' && !form.devicePath?.trim())
-    ) {
-      setFormError(requireSaveFields ? t.fillRequired : t.connectionTestFillRequired)
+    if (requiresHost && !normalizedHost) {
+      setFormError(t.connectionHostRequired)
+      return null
+    }
+    if (form.type === 'serial' && !form.devicePath?.trim()) {
+      setFormError(t.serialDevicePathRequired)
+      return null
+    }
+    if (requireSaveFields && (!form.name || !form.group)) {
+      setFormError(t.connectionNameAndGroupRequired)
+      return null
+    }
+    if (requireSaveFields && requiresRemotePath && !form.remotePath) {
+      setFormError(t.connectionRemotePathRequired)
       return null
     }
     if (requiresHost && !validateConnectionHost(normalizedHost).valid) {
@@ -121,7 +128,18 @@ export function useAppDataOperations({
       return null
     }
 
-    const defaultPort = form.type === 'ftp' ? 21 : form.type === 'telnet' ? 23 : form.type === 'serial' ? 0 : 22
+    const defaultPort =
+      form.type === 'ftp'
+        ? 21
+        : form.type === 'telnet'
+          ? 23
+          : form.type === 'serial'
+            ? 0
+            : form.type === 'rdp'
+              ? 3389
+              : form.type === 'vnc'
+                ? 5900
+                : 22
     const sshRouteRule =
       !editingProfileId &&
       form.type === 'ssh' &&
@@ -151,7 +169,7 @@ export function useAppDataOperations({
     }
   }
 
-  const handleSaveProfile = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveProfile = async (event: FormEvent<HTMLFormElement>, createAdditional = false) => {
     event.preventDefault()
     if (isBusy || profileSaveInFlightRef.current) return
     const payload = buildProfilePayload(true)
@@ -164,9 +182,10 @@ export function useAppDataOperations({
     try {
       profileSaveInFlightRef.current = true
       setIsBusy(true)
-      const snapshot = editingProfileId
-        ? await desktopApi.updateProfile(editingProfileId, payload)
-        : await desktopApi.createProfile(payload)
+      const snapshot =
+        editingProfileId && !createAdditional
+          ? await desktopApi.updateProfile(editingProfileId, payload)
+          : await desktopApi.createProfile(payload)
       applySnapshot(snapshot)
       if (isConnectionFormWindow) {
         closeCurrentWindow()
@@ -181,7 +200,7 @@ export function useAppDataOperations({
     }
   }
 
-  const handleTestConnection = async (): Promise<boolean> => {
+  const handleTestConnection = async (omitSaved = false): Promise<boolean> => {
     if (isBusy || profileTestInFlightRef.current) return false
     const payload = buildProfilePayload(false)
     if (!payload) return false
@@ -196,7 +215,7 @@ export function useAppDataOperations({
       // Wait until the standalone form has registered its SSH interaction
       // listener so a first-time host-key prompt cannot be emitted into void.
       await waitForSshInteractionListener()
-      await desktopApi.testConnection(payload, editingProfileId ?? undefined)
+      await desktopApi.testConnection(payload, omitSaved ? undefined : (editingProfileId ?? undefined))
       setFormError(null)
       return true
     } catch (error) {

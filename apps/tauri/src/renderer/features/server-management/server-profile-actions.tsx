@@ -1,6 +1,7 @@
 import type { ConnectionProfile, SessionSnapshot, WorkspaceTab } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
+import { AppIcon } from '../common/app-icon'
 import { t } from '../../i18n'
 import { lastSessionTabIdForProfile } from '../../hooks/session-tab-memory'
 import { statusForProfile } from './server-profile-status'
@@ -28,6 +29,7 @@ export function ServerProfileActions({
   const status = statusForProfile(profile.id, workspaceTabs, sessions)
   const sessionTab = status?.tab ?? null
   const sessionConnected = Boolean(sessionTab && sessions[sessionTab.id]?.connected)
+  const desktopProtocol = profile.type === 'rdp' || profile.type === 'vnc' ? profile.type : null
   const rememberedTab = [lastSessionTabIdForProfile(profile.id), focusedSessionTabId]
     .filter((tabId): tabId is string => Boolean(tabId))
     .map((tabId) => workspaceTabs.find((tab) => tab.id === tabId && tab.profileId === profile.id))
@@ -44,7 +46,7 @@ export function ServerProfileActions({
         >
           {t.disconnect}
         </Button>
-      ) : (
+      ) : desktopProtocol ? null : (
         <Button
           disabled={status?.status === 'connecting'}
           icon={<MaterialIcon name="cloud_sync" />}
@@ -57,15 +59,22 @@ export function ServerProfileActions({
         </Button>
       )}
       <Button
-        disabled={!sessionConnected || !sessionTab}
-        icon={<MaterialIcon name="terminal" />}
+        disabled={!desktopProtocol && (!sessionConnected || !sessionTab)}
+        icon={desktopProtocol ? <AppIcon name={desktopProtocol} /> : <MaterialIcon name="terminal" />}
         onClick={() => {
-          const target = rememberedTab ?? (sessionTab && sessions[sessionTab.id]?.connected ? sessionTab : null)
+          const target =
+            rememberedTab ??
+            (sessionTab && (sessionConnected || (desktopProtocol && status?.status === 'connecting'))
+              ? sessionTab
+              : null)
           if (target) onActivateSession(target.id)
+          else if (desktopProtocol) onConnectProfile(profile.id)
         }}
         size="panel"
       >
-        <span className="server-profile-actions__label">{t.serverInspectorTerminal}</span>
+        <span className="server-profile-actions__label">
+          {desktopProtocol ? t.serverInspectorDesktop : t.serverInspectorTerminal}
+        </span>
       </Button>
       <Button icon={<MaterialIcon name="edit" />} onClick={() => onEditConnection(profile)} size="panel">
         {t.edit}

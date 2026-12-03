@@ -124,15 +124,15 @@
 
   /* Static swatches used by the light/dark theme picker preview. */
   --ref-preview-dark-canvas: #141414;
-  --ref-preview-light-canvas: #f5f5f5;
+  --ref-preview-light-canvas: #fafafa;
   --ref-preview-dark-header: #1e1e1e;
   --ref-preview-dark-divider: #303030;
-  --ref-preview-light-header: #e8e8e8;
-  --ref-preview-light-divider: #dcdcdc;
+  --ref-preview-light-header: #f0f0f2;
+  --ref-preview-light-divider: #e2e2e6;
   --ref-preview-dark-sidebar: #1a1a1a;
-  --ref-preview-light-sidebar: #f0f0f0;
+  --ref-preview-light-sidebar: #f0f0f2;
   --ref-preview-dark-content: #303030;
-  --ref-preview-light-content: #dcdcdc;
+  --ref-preview-light-content: #ebebee;
 }
 
 :root:not([data-theme*='light']):not([data-theme-preset]) {

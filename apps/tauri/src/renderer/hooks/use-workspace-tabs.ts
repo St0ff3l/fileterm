@@ -49,7 +49,6 @@ export function useWorkspaceTabs({
   locale,
   transferSidebarCollapsedByDefault,
   isBusy,
-  closeActiveRequestVersion,
   newTabRequestVersion,
   splitPaneRequest,
   paneFocusRequest,
@@ -88,7 +87,6 @@ export function useWorkspaceTabs({
   const pendingHomeReplacementKeyRef = useRef<string | null>(null)
   const pendingProfileOpenIdRef = useRef<string | null>(null)
   const hasSanitizedStoredPlaceholderRef = useRef(false)
-  const handledCloseActiveRequestVersionRef = useRef(0)
   const handledNewTabRequestVersionRef = useRef(0)
   const handledSplitPaneRequestIdRef = useRef(0)
   const handledPaneFocusRequestIdRef = useRef(0)
@@ -385,7 +383,7 @@ export function useWorkspaceTabs({
     activeTab && supportsTransferSidebar
       ? (activeProfile?.transferSidebarCollapsedByDefault ??
         (transferSidebarCollapsedByDefault && (activeTab.sessionType === 'sftp' || activeTab.sessionType === 'ftp')))
-      : false
+      : activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
   const isSystemSidebarCollapsed = activeTab
     ? (systemSidebarCollapsedByTabId[activeTab.id] ?? defaultSidebarCollapsed)
     : false
@@ -426,7 +424,12 @@ export function useWorkspaceTabs({
   const isHomeWorkspaceVisible = workspaceStageKind === 'home'
   const isActiveRemoteSessionConnected = Boolean(activeTab && activeSession?.connected)
   const showSidebar =
-    activeLocalTab?.kind !== 'transfers' && activeTab !== null && activeSession !== null && !isHomeWorkspaceVisible
+    activeLocalTab?.kind !== 'transfers' &&
+    activeTab !== null &&
+    activeSession !== null &&
+    !isHomeWorkspaceVisible &&
+    activeTab.sessionType !== 'rdp' &&
+    activeTab.sessionType !== 'vnc'
   const effectiveActiveLocalTabId =
     activeLocalTab?.id ?? (isHomeWorkspaceVisible ? resolveFallbackHomeTabId(localTabs, tabOrder) : null)
   const activePaneProfile = activePaneTab
@@ -539,7 +542,6 @@ export function useWorkspaceTabs({
     hasLoadedInitialSnapshot,
     serverManagementMode,
     isBusy,
-    closeActiveRequestVersion,
     newTabRequestVersion,
     splitPaneRequest,
     paneFocusRequest,
@@ -717,19 +719,6 @@ export function useWorkspaceTabs({
   useEffect(() => {
     focusAdjacentPaneRef.current = focusAdjacentPane
   })
-
-  useEffect(() => {
-    if (
-      !isMainWorkspaceWindow ||
-      closeActiveRequestVersion === 0 ||
-      closeActiveRequestVersion === handledCloseActiveRequestVersionRef.current
-    ) {
-      return
-    }
-
-    handledCloseActiveRequestVersionRef.current = closeActiveRequestVersion
-    void closeActiveWorkspaceItem()
-  }, [closeActiveRequestVersion, isMainWorkspaceWindow])
 
   useEffect(() => {
     if (!isMainWorkspaceWindow || !splitPaneRequest || splitPaneRequest.id === handledSplitPaneRequestIdRef.current) {

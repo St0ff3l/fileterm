@@ -25,6 +25,11 @@ async fn spawn_session_for_profile(
         .get("type")
         .and_then(|t| t.as_str())
         .unwrap_or("ssh");
+    if matches!(profile_type, "rdp" | "vnc")
+        && (options.is_background || options.source.is_some() || pane_root_tab_id.is_some() || app.is_web())
+    {
+        return Err(AppError::Command("Remote desktops require a visible desktop tab".into()));
+    }
     let name = profile
         .get("name")
         .and_then(|n| n.as_str())
@@ -56,6 +61,8 @@ async fn spawn_session_for_profile(
             .map_err(AppError::Command)?,
         "ftp" => crate::sessions::reconnect::port_from_profile(profile, 21, "FTP")
             .map_err(AppError::Command)?,
+        "rdp" => crate::sessions::reconnect::port_from_profile(profile, 3389, "RDP").map_err(AppError::Command)?,
+        "vnc" => crate::sessions::reconnect::port_from_profile(profile, 5900, "VNC").map_err(AppError::Command)?,
         "telnet" => crate::sessions::reconnect::port_from_profile(profile, 23, "Telnet")
             .map_err(AppError::Command)?,
         // Serial profiles do not use the network port field. Keep the legacy
@@ -110,6 +117,7 @@ async fn spawn_session_for_profile(
                 login_user: None,
                 shell_user: None,
                 connected: false,
+                rdp_resize_on_reconnect: None,
                 monitoring: None,
                 system_metrics: None,
                 resource_monitoring_unavailable_reason: None,
@@ -237,6 +245,7 @@ async fn spawn_local_terminal_tab(
                 login_user: None,
                 shell_user: None,
                 connected: false,
+                rdp_resize_on_reconnect: None,
                 monitoring: None,
                 system_metrics: None,
                 resource_monitoring_unavailable_reason: None,

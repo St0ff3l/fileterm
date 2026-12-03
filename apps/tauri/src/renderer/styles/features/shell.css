@@ -1,5 +1,9 @@
-.fs-shell {
+.fs-shell,
+.fs-shell ~ .host-tools-wing {
   --window-tabbar-height: 48px;
+}
+
+.fs-shell {
   display: grid;
   grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 214px)) minmax(0, 1fr) var(
       --workspace-right-width,
@@ -11,7 +15,8 @@
   overflow: hidden;
 }
 
-.fs-shell.is-compact-tabbar {
+.fs-shell.is-compact-tabbar,
+.fs-shell.is-compact-tabbar ~ .host-tools-wing {
   --window-tabbar-height: 36px;
 }
 

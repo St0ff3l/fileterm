@@ -282,6 +282,35 @@ test('closing a managed terminal keeps the server connection in the background',
   assert.equal(state.activeLocalTabId, 'home-1')
 })
 
+for (const sessionType of ['rdp', 'vnc']) {
+  test(`closing the last managed ${sessionType} tab closes its session and returns to the overview`, async () => {
+    const tab = { ...tabs[0], sessionType, layout: 'desktop' }
+    const calls = []
+    const { state, actions } = fixture(
+      {
+        closeTab: async (id) => {
+          calls.push(id)
+          return { tabs: [], activeTabId: null }
+        },
+        hideSessionToBackground: async () => {
+          assert.fail('remote desktop sessions cannot be hidden')
+        }
+      },
+      null,
+      'home-1',
+      [tab],
+      {
+        serverManagementMode: true,
+        workspace: { tabs: [tab], activeTabId: tab.id },
+        visibleActiveSessionTabId: tab.id
+      }
+    )
+    await actions.closeSessionTabById(tab.id)
+    assert.deepEqual(calls, [tab.id])
+    assert.equal(state.activeLocalTabId, 'home-1')
+  })
+}
+
 test('closing one of several managed terminals still closes that session', async () => {
   const sessions = [
     { id: 'a1', profileId: 'alpha', sessionType: 'ssh', status: 'connected', title: 'a1' },
@@ -338,6 +367,34 @@ test('management connect runs the session in the background instead of opening a
   assert.deepEqual(calls, ['background:a'])
   assert.equal(state.activeLocalTabId, 'home-1')
 })
+
+for (const type of ['rdp', 'vnc']) {
+  test(`management connects ${type} in a visible desktop tab`, async () => {
+    const profile = { id: 'desktop', type }
+    const tab = { ...tabs[0], profileId: profile.id, sessionType: type, layout: 'desktop' }
+    const calls = []
+    const { state, actions } = fixture(
+      {
+        openProfile: async (id) => {
+          calls.push(id)
+          return { tabs: [tab], activeTabId: tab.id }
+        },
+        openProfileBackground: async () => {
+          assert.fail('remote desktop sessions need a visible tab')
+        }
+      },
+      'home-1',
+      'home-1',
+      [],
+      { serverManagementMode: true, workspace: { tabs: [], profiles: [profile], activeTabId: null } }
+    )
+    await actions.connectProfile(profile.id)
+    assert.deepEqual(calls, [profile.id])
+    assert.deepEqual(state.errors, [])
+    assert.equal(state.activeLocalTabId, null)
+    assert.equal(state.snapshots.at(-1).activeTabId, tab.id)
+  })
+}
 
 test('management terminal entry attaches a background session instead of activating it', async () => {
   const calls = []
@@ -402,7 +459,7 @@ function fixture(api, activeLocalTabId = null, homeTabId = null, sessionTabs = t
   }
   const context = {
     desktopApi: api,
-    workspace: { tabs: sessionTabs, activeTabId: 'b' },
+    workspace: { tabs: sessionTabs, profiles: [], activeTabId: 'b' },
     tabBarLayout: 'host-groups',
     localTabs: homeTabs,
     localTabsRef: { current: homeTabs },

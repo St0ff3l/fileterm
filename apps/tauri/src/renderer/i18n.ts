@@ -1062,10 +1062,12 @@ const zhCN = {
   saveConnection: '保存连接',
   testConnection: '测试连接',
   connectionTestSuccess: '连接测试成功，可以保存。',
+  desktopConnectionTestSuccess: '已通过连接检查。打开会话时将验证账号密码。',
+  saveAsNewConnection: '另存为新连接',
   sshAuthenticationTestSuccess: 'SSH 认证成功。终端将在打开连接时验证。',
   connectionTestCooldown: '测试连接过于频繁，请等待几秒后再试。',
   sshServerClosedDuringHandshake: 'SSH 服务器在握手阶段主动断开连接，请等待几秒后再试；若仍失败请检查服务器连接限制。',
-  connectionTestFillRequired: '请填写用于连接测试的主机或串口设备路径。',
+  connectionHostRequired: '请输入主机名或 IP 地址。',
   cancel: '取消',
   connectionType: '类型',
   sshDeviceMode: '连接对象',
@@ -1118,7 +1120,8 @@ const zhCN = {
   showPassword: '显示密码',
   hidePassword: '隐藏密码',
   privateKey: '私钥',
-  fillRequired: '请填写名称、主机、分组和远程路径。',
+  connectionNameAndGroupRequired: '请填写连接名称并选择分组。',
+  connectionRemotePathRequired: '请输入远程路径。',
   invalidHost: '请输入有效主机地址，支持域名、IPv4 或 IPv6；不要包含协议、端口或路径。',
   missingSshPassword: '请填写 SSH 密码。',
   missingPrivateKeyPath: '请选择或填写私钥路径。',
@@ -1127,7 +1130,7 @@ const zhCN = {
   clearSavedPassword: '清除已保存的密码',
   passwordMarkedForClear: '保存时将清除已保存的密码',
   undoClearSavedPassword: '撤销',
-  optionalField: '（可选填）',
+  optionalField: '(可选)',
   sudoPassword: 'sudo 密码',
   suPassword: 'su 密码',
   useEmptyPassword: '使用空密码认证',
@@ -1585,6 +1588,7 @@ const zhCN = {
   serverDashboardSystem: '系统信息',
   serverDashboardNoResults: '没有匹配的服务器',
   serverInspectorTerminal: '终端',
+  serverInspectorDesktop: '桌面',
   serverInspectorSystem: '系统',
   serverInspectorConfig: '服务器配置',
   serverInspectorHistory: '连接历史',
@@ -1943,6 +1947,161 @@ const zhCN = {
   terminalDockHideFilePanel: '隐藏文件面板',
   newCommand: '新建命令',
   settings: '设置',
+  desktopUsername: '用户名',
+  desktopDomain: '域（可选）',
+  desktopRdpSecurity: '安全模式',
+  desktopRdpSecurityAuto: '自动（NLA / TLS）',
+  desktopRdpTlsPromptForLogin: 'TLS（显示远端登录窗口）',
+  desktopFingerprint: '证书 SHA-256 指纹',
+  rdpCertificateObserved:
+    '已读取 RDP 服务器的 SHA-256 指纹：{fingerprint}。本次测试未验证账号密码。请在服务器端核对指纹，确认一致后再继续。',
+  rdpCertificateChanged:
+    'RDP 服务器证书与已配置的指纹不一致，连接已停止。服务器当前的 SHA-256 指纹：{fingerprint}。请核实证书是否更换后再更新配置。',
+  rdpTlsHint: 'RDP 的 TLS 握手未完成。请检查目标证书、主机名及系统信任设置。',
+  rdpNlaFailed: 'RDP 网络级别身份验证（NLA）失败。请核对 Windows 登录账户、账户密码和域。诊断：{detail}',
+  rdpNlaLogonDenied: 'Windows 拒绝了远程登录。请检查该账户的远程桌面登录权限。诊断：{detail}',
+  rdpCertificateRejected: '未信任 RDP 服务器证书，连接已取消。',
+  rdpCertificateConfirmationTimeout: '等待确认 RDP 服务器证书超时。',
+  desktopRdpTrustHint: '系统无法验证服务器证书时，FileTerm 会在连接时请你确认。',
+  rdpClearFingerprintHint: '保存此更改后，下次连接将重新验证服务器证书。',
+  rdpCertificateSettings: '服务器证书',
+  rdpCertificatePromptTitle: '确认 RDP 服务器证书',
+  rdpCertificatePromptDescription:
+    '系统无法验证这台 RDP 服务器的证书。请核对下方 SHA-256 指纹，确认服务器身份后再继续。',
+  connectionPortsAndCredentials: '端口与凭据',
+  connectionOtherProtocols: '其他协议',
+  connectionOtherProtocolMenu: '其他',
+  desktopSshForward: '通过 SSH 转发',
+  desktopDirectOrProxy: '直连或代理',
+  desktopVncTrustHint: '经典 VNC 不加密画面和输入，仅通过可信网络或加密隧道使用。',
+  desktopDisplayMode: '本地缩放',
+  desktopRemoteResolution: '远端分辨率',
+  desktopKeepResolution: '保持当前分辨率',
+  desktopFollowWindow: '随窗口改分辨率',
+  desktopFit: '适应窗口',
+  desktopActual: '原大小（100%）',
+  desktopActualShort: '原大小',
+  desktopStretch: '拉伸铺满窗口',
+  desktopStretchShort: '拉伸铺满',
+  desktopFullscreen: '全屏',
+  desktopExitFullscreen: '退出全屏',
+  desktopViewOnly: '只读',
+  desktopDisplayStatus: '远端 {size} · 窗口缩放 {scale}',
+  desktopRemoteScale: '远端界面缩放',
+  desktopRemoteScaleDefault: '自动',
+  desktopRemoteScalePercent: '{scale}%',
+  desktopFrameRate: '画面刷新上限',
+  desktopFrameRateLimit: '最多 {rate} FPS',
+  desktopGraphicsMode: '画质与帧率',
+  desktopGraphicsModeQuality: '高清画质（清晰文字）',
+  desktopGraphicsModeSmooth: '流畅优先（H.264 高帧率）',
+  desktopControlCenter: '控制中心',
+  desktopSessionStats: '会话统计',
+  desktopStatsFrameRate: '画面更新帧率',
+  desktopStatsFrameData: '本地画面数据量',
+  desktopStatsFrameRead: '本地取帧耗时',
+  desktopStatsFrameDraw: '本地绘制耗时',
+  desktopRemoteScaleReconnect: '远端界面缩放已保存。当前会话未确认更改，请重连。',
+  desktopResizeWaiting: '等待远端调整分辨率…',
+  desktopResizeUnchanged: '远端分辨率未变化',
+  desktopClipboardMenu: '剪贴板',
+  desktopSendText: '发送剪贴板文本',
+  desktopReceiveText: '接收远程文本',
+  desktopClipboard: '启用文本剪贴板',
+  desktopClipboardTooLarge: '剪贴板文本超过 16 KB。',
+  desktopClipboardUnavailable: '远端剪贴板暂无文本。',
+  desktopTlsEncrypted: 'TLS 加密连接',
+  desktopDisconnectedBadge: '未连接',
+  desktopDisconnect: '断开',
+  desktopReconnect: '重连',
+  desktopConnecting: '正在连接远程桌面…',
+  desktopWaitingFrame: '正在等待远端画面…',
+  desktopRemoteComputer: '远端电脑',
+  desktopConnectionFailedTitle: '远程桌面连接失败',
+  desktopConnectionFailedDescription: '请确认远端电脑已开机、已接入网络，并检查远程桌面服务、地址和端口。',
+  desktopDisconnectedTitle: '远程桌面已断开',
+  desktopDisconnectedDescription: '远端已断开连接。点击右上角“重连”可再次尝试。',
+  desktopHostUnreachableHint:
+    '无法连接远端电脑 {endpoint}。电脑可能已关机或当前网络无法到达它。请确认电脑已开机并接入网络，再检查 VPN 和路由。系统信息：{detail}',
+  desktopPortRefusedHint:
+    '远端电脑 {endpoint} 拒绝了连接。请确认远程桌面服务已启用，并检查端口和防火墙。系统信息：{detail}',
+  desktopConnectTimeoutHint:
+    '连接远端电脑 {endpoint} 超时。请确认电脑已开机并接入网络，再检查 VPN、路由、防火墙和远程桌面端口。系统信息：{detail}',
+  desktopCanvasLabel: '远程桌面，Shift+Esc 释放键盘焦点',
+  desktopTypeText: '输入文本',
+  desktopTypeTextPlaceholder: '输入要发到远端的文字',
+  desktopTypeSend: '发送',
+  desktopTextTooLarge: '每次可输入最多 256 字节。',
+  desktopInputBusy: '远程输入繁忙',
+  desktopShortcutsLocal: '快捷键：本地',
+  desktopShortcutsRemote: '快捷键：远端',
+  desktopShortcutsRemoteHint: '快捷键已转发至远程桌面。按 Ctrl+Alt+Shift 或双击右 Alt/Option 释放。',
+  desktopSendKeys: '发送按键',
+  desktopCommonCombos: '常用组合键',
+  desktopTypeClipboard: '将剪贴板按键输入',
+  desktopSendKeysReservedHint: '系统保留组合键（如 Alt+Tab、Cmd+Tab、Ctrl+Alt+Del）会被本机拦截，请通过此菜单发送。',
+  desktopDynamicResize: '动态自适应',
+  desktopFitResolutionOnReconnect: '按窗口分辨率重连',
+  desktopActual1to1: '1:1 原始尺寸',
+  desktopStretchFill: '拉伸填充',
+  desktopResolutionPresets: '分辨率预设',
+  desktopResolutionPresetsOnReconnect: '分辨率预设（重连应用）',
+  desktopApply: '应用',
+  desktopRetinaScale: 'Retina 高清缩放',
+  desktopMultiMonitorLayout: '多显示器布局',
+  desktopMonitorView: '显示器视图',
+  desktopMonitorAll: '全部',
+  desktopMonitorSingle: '单显示器',
+  desktopMonitorDual: '双屏并排',
+  desktopMonitorMatchLocal: '匹配本机显示器',
+  desktopRdpAudio: 'RDP 音频',
+  desktopMute: '静音',
+  desktopUnmute: '取消静音',
+  desktopSyncClipboard: '同步剪贴板',
+  desktopPushLocalClipboard: '推送本机剪贴板',
+  desktopRdpClipboardFiles: 'RDP 剪贴板文件',
+  desktopChooseLocalFiles: '发送本地文件...',
+  desktopClipboardFilesHint: '远程复制的文件可在此下载；本地文件可拖到画布发送。',
+  desktopClipboardFilesReady: '已准备 {count} 个文件，可在远端 Ctrl+V 粘贴',
+  desktopDownloadFile: '下载',
+  desktopSharedFolders: '共享文件夹 (RDPDR)',
+  desktopShareReadOnly: '只读',
+  desktopSharePending: '等待服务端确认',
+  desktopShareAccepted: '服务端已接受',
+  desktopShareRejected: '服务端拒绝 (0x{code})',
+  desktopShareUnavailable: '本机目录不可用',
+  desktopShareUnconfirmed: '未收到服务端确认，请检查重定向设置或重连',
+  desktopShareSaved: '已保存，下次连接时共享',
+  desktopAddFolder: '添加文件夹',
+  desktopRemoveFolder: '移除文件夹',
+  desktopSharedFoldersEmpty: '将本机文件夹挂载为支持驱动器重定向的远程桌面上的虚拟磁盘。',
+  desktopSharedFoldersFooter:
+    'Windows：在此电脑或 \\\\tsclient 查看。xrdp：在 thinclient_drives 或配置的挂载目录查看。共享配置仅存本机。',
+  desktopScreenshot: '截图',
+  desktopCopyScreenshotPng: '复制 PNG 到剪贴板',
+  desktopSaveScreenshotPng: '保存 PNG 截图',
+  desktopScreenshotCopied: '已复制截图到剪贴板',
+  desktopScreenshotSaved: '截图已保存',
+  desktopReadOnlyMode: '只读模式',
+  desktopMapCmdToCtrl: 'Cmd 映射为 Ctrl',
+  desktopSettingsMenu: '设置',
+  hostToolsTitle: '主机工具',
+  hostToolsClose: '收起主机工具',
+  hostToolsSelectSsh: '请选择已连接的 SSH 终端',
+  hostToolsTimeout: '查询超时，请重试',
+  hostToolsQueryFailed: '主机工具查询失败',
+  hostToolsTruncated: '输出已截断，部分内容未显示',
+  hostToolsSearch: '搜索',
+  hostToolsServiceName: '服务名称',
+  hostToolsServiceStatus: '状态',
+  hostToolsCommand: '命令',
+  hostToolsLoading: '正在读取…',
+  hostToolsEmpty: '没有匹配的记录',
+  hostToolsMore: '显示更多',
+  hostToolsDetails: '容器详情',
+  hostToolsLogs: '最近 200 行日志',
+  hostToolsAttach: '接入 tmux',
+  hostToolsAttachPrompt: '接入前请确认当前 SSH 终端在空白的 Shell 提示符处。',
   terminalSettings: '终端',
   localTerminalSettings: '本地 Shell',
   localTerminalSettingsHint:
@@ -2231,6 +2390,7 @@ const zhCN = {
   diagnosticLogCategory_app: '应用与窗口',
   diagnosticLogCategory_workspace: '工作区',
   diagnosticLogCategory_connection: '连接与协议',
+  diagnosticLogCategory_desktop: '远程桌面（RDP / VNC）',
   diagnosticLogCategory_terminal: '终端',
   diagnosticLogCategory_monitoring: '资源监控',
   diagnosticLogCategory_performance: '性能与卡顿',
@@ -2537,15 +2697,17 @@ const zhCN = {
   secretPlaceholder: '输入{label}',
   savedSecretPlaceholder: '留空保留已保存的{label}',
   clearSavedSecret: '清除已保存的{label}',
+  clearSavedSecretCompact: '清除已保存',
   secretMarkedForClear: '保存时将清除已保存的{label}',
+  secretMarkedForClearCompact: '保存时清除',
   showSecret: '显示{label}',
   hideSecret: '隐藏{label}',
-  sshCredentialAskAnnotation: '（可留空，连接时询问）',
-  sshCredentialRequiredAnnotation: '（必填）',
-  sshSavedPasswordAnnotation: '（留空保留）',
-  sshEmptyPasswordAnnotation: '（空密码）',
-  sshKeyboardPasswordAnnotation: '（仅验证码可留空）',
-  sshConfigUsernameAnnotation: '（留空用 SSH 配置）',
+  sshCredentialAskAnnotation: '(可留空)',
+  sshCredentialRequiredAnnotation: '(必填)',
+  sshSavedPasswordAnnotation: '(留空保留)',
+  sshEmptyPasswordAnnotation: '(空密码)',
+  sshKeyboardPasswordAnnotation: '(可留空)',
+  sshConfigUsernameAnnotation: '(留空用配置)',
   sshUsernameOnConnectHint: '可留空，连接时询问用户名。',
   sshUsernameRequiredHint: '填写远程登录用户名。',
   sshPasswordOnConnectHint: '未保存密码时可留空，连接时询问；留空不代表空密码登录。',
@@ -3694,11 +3856,13 @@ const enUS: typeof zhCN = {
   saveConnection: 'Save Connection',
   testConnection: 'Test Connection',
   connectionTestSuccess: 'Connection test succeeded. You can save it.',
+  desktopConnectionTestSuccess: 'Connection check passed. Credentials are verified when you open the session.',
+  saveAsNewConnection: 'Save as new connection',
   sshAuthenticationTestSuccess: 'SSH authentication succeeded. The terminal is checked when you connect.',
   connectionTestCooldown: 'Connection tests are cooling down. Wait a few seconds before retrying.',
   sshServerClosedDuringHandshake:
     'The SSH server closed the connection during the handshake. Wait a few seconds and retry; if it persists, check the server connection limits.',
-  connectionTestFillRequired: 'Enter a host or serial device path to test the connection.',
+  connectionHostRequired: 'Enter a host name or IP address.',
   cancel: 'Cancel',
   connectionType: 'Type',
   sshDeviceMode: 'Connection target',
@@ -3753,7 +3917,8 @@ const enUS: typeof zhCN = {
   showPassword: 'Show password',
   hidePassword: 'Hide password',
   privateKey: 'Private Key',
-  fillRequired: 'Please fill in name, host, group, and remote path.',
+  connectionNameAndGroupRequired: 'Enter a connection name and select a group.',
+  connectionRemotePathRequired: 'Enter a remote path.',
   invalidHost:
     'Enter a valid host address. Hostnames, IPv4, and IPv6 are supported, but do not include a protocol, port, or path.',
   missingSshPassword: 'Please enter the SSH password.',
@@ -4242,6 +4407,7 @@ const enUS: typeof zhCN = {
   serverDashboardSystem: 'System information',
   serverDashboardNoResults: 'No matching servers',
   serverInspectorTerminal: 'Terminal',
+  serverInspectorDesktop: 'Desktop',
   serverInspectorSystem: 'System',
   serverInspectorConfig: 'Server configuration',
   serverInspectorHistory: 'Connection history',
@@ -4620,6 +4786,170 @@ const enUS: typeof zhCN = {
   terminalDockHideFilePanel: 'Hide file panel',
   newCommand: 'New Command',
   settings: 'Settings',
+  desktopUsername: 'Username',
+  desktopDomain: 'Domain (optional)',
+  desktopRdpSecurity: 'Security mode',
+  desktopRdpSecurityAuto: 'Auto (NLA / TLS)',
+  desktopRdpTlsPromptForLogin: 'TLS (show remote sign-in)',
+  desktopFingerprint: 'Certificate SHA-256 fingerprint',
+  rdpCertificateObserved:
+    'Read the RDP server’s SHA-256 fingerprint: {fingerprint}. This test did not verify your credentials. Check the fingerprint on the server before continuing.',
+  rdpCertificateChanged:
+    'The RDP server certificate did not match the configured fingerprint, so the connection stopped. Presented SHA-256 fingerprint: {fingerprint}. Verify the certificate change before updating the connection.',
+  rdpTlsHint:
+    'The RDP TLS handshake did not complete. Check the server certificate, host name, and system trust settings.',
+  rdpNlaFailed:
+    'RDP Network Level Authentication (NLA) failed. Check the Windows account, password, and domain. Diagnostic: {detail}',
+  rdpNlaLogonDenied:
+    'Windows denied remote logon. Check the account’s Remote Desktop logon rights. Diagnostic: {detail}',
+  rdpCertificateRejected: 'The RDP server certificate was declined. The connection was canceled.',
+  rdpCertificateConfirmationTimeout: 'Timed out waiting for RDP server certificate confirmation.',
+  desktopRdpTrustHint:
+    'If the system cannot verify the server certificate, FileTerm will ask you to confirm it when connecting.',
+  rdpClearFingerprintHint: 'Save this change to verify the server certificate again the next time you connect.',
+  rdpCertificateSettings: 'Server certificate',
+  rdpCertificatePromptTitle: 'Verify RDP server certificate',
+  rdpCertificatePromptDescription:
+    'The system could not verify the RDP server certificate. Check the SHA-256 fingerprint below to confirm the server’s identity before continuing.',
+  connectionPortsAndCredentials: 'Ports and credentials',
+  connectionOtherProtocols: 'Other protocols',
+  connectionOtherProtocolMenu: 'Other',
+  desktopSshForward: 'Forward through SSH',
+  desktopDirectOrProxy: 'Direct or proxy',
+  desktopVncTrustHint: 'Classic VNC does not encrypt the screen or input. Use a trusted network or encrypted tunnel.',
+  desktopDisplayMode: 'Local scaling',
+  desktopRemoteResolution: 'Remote resolution',
+  desktopKeepResolution: 'Keep current resolution',
+  desktopFollowWindow: 'Resize with window',
+  desktopFit: 'Fit to window',
+  desktopActual: 'Actual size (100%)',
+  desktopActualShort: '100%',
+  desktopStretch: 'Stretch to fill window',
+  desktopStretchShort: 'Stretch',
+  desktopFullscreen: 'Fullscreen',
+  desktopExitFullscreen: 'Exit fullscreen',
+  desktopViewOnly: 'View only',
+  desktopDisplayStatus: 'Remote {size} · Window zoom {scale}',
+  desktopRemoteScale: 'Remote UI scaling',
+  desktopRemoteScaleDefault: 'Automatic',
+  desktopRemoteScalePercent: '{scale}%',
+  desktopFrameRate: 'Display refresh limit',
+  desktopFrameRateLimit: 'Up to {rate} FPS',
+  desktopGraphicsMode: 'Graphics mode',
+  desktopGraphicsModeQuality: 'Sharp quality (Clear text)',
+  desktopGraphicsModeSmooth: 'Smooth H.264 (High FPS)',
+  desktopControlCenter: 'Control center',
+  desktopSessionStats: 'Session stats',
+  desktopStatsFrameRate: 'Display update rate',
+  desktopStatsFrameData: 'Local frame data',
+  desktopStatsFrameRead: 'Local frame read time',
+  desktopStatsFrameDraw: 'Local frame draw time',
+  desktopRemoteScaleReconnect:
+    'Remote UI scaling saved. This session did not confirm the change. Reconnect to apply it.',
+  desktopResizeWaiting: 'Waiting for the remote desktop to resize…',
+  desktopResizeUnchanged: 'Remote resolution unchanged',
+  desktopClipboardMenu: 'Clipboard',
+  desktopSendText: 'Send clipboard text',
+  desktopReceiveText: 'Receive remote text',
+  desktopClipboard: 'Enable text clipboard',
+  desktopClipboardTooLarge: 'Clipboard text exceeds 16 KB.',
+  desktopClipboardUnavailable: 'The remote clipboard has no text.',
+  desktopTlsEncrypted: 'TLS encrypted',
+  desktopDisconnectedBadge: 'Offline',
+  desktopDisconnect: 'Disconnect',
+  desktopReconnect: 'Reconnect',
+  desktopConnecting: 'Connecting to the remote desktop…',
+  desktopWaitingFrame: 'Waiting for the remote display…',
+  desktopRemoteComputer: 'remote computer',
+  desktopConnectionFailedTitle: 'Remote desktop connection failed',
+  desktopConnectionFailedDescription:
+    'Check that the remote computer is powered on and connected to the network, and verify the Remote Desktop service, address, and port.',
+  desktopDisconnectedTitle: 'Remote desktop disconnected',
+  desktopDisconnectedDescription:
+    'The remote host closed the connection. Select “Reconnect” in the toolbar to try again.',
+  desktopHostUnreachableHint:
+    'Could not reach remote computer {endpoint}. It may be powered off or unavailable on the current network. Check that it is on and connected, then check the VPN and routing. System detail: {detail}',
+  desktopPortRefusedHint:
+    'Remote computer {endpoint} refused the connection. Check that its Remote Desktop service is enabled, and verify the port and firewall. System detail: {detail}',
+  desktopConnectTimeoutHint:
+    'Connection to remote computer {endpoint} timed out. Check that it is powered on and connected, then verify the VPN, routing, firewall, and Remote Desktop port. System detail: {detail}',
+  desktopCanvasLabel: 'Remote desktop. Press Shift+Esc to release keyboard focus.',
+  desktopTypeText: 'Type text',
+  desktopTypeTextPlaceholder: 'Enter text to send to the remote desktop',
+  desktopTypeSend: 'Send',
+  desktopTextTooLarge: 'Enter up to 256 bytes at a time.',
+  desktopInputBusy: 'Remote input busy',
+  desktopShortcutsLocal: 'Shortcuts: Local',
+  desktopShortcutsRemote: 'Shortcuts: Remote',
+  desktopShortcutsRemoteHint:
+    'Shortcuts are forwarded to the remote desktop. Press Ctrl+Alt+Shift or double-tap Right Alt/Option to release.',
+  desktopSendKeys: 'Send keys',
+  desktopCommonCombos: 'Common key combos',
+  desktopTypeClipboard: 'Type clipboard as keystrokes',
+  desktopSendKeysReservedHint:
+    'System-reserved combos (such as Alt+Tab, Cmd+Tab, Ctrl+Alt+Del) are intercepted locally. Send them from this menu.',
+  desktopDynamicResize: 'Dynamic resize',
+  desktopFitResolutionOnReconnect: 'Match window resolution and reconnect',
+  desktopActual1to1: '1:1 Actual size',
+  desktopStretchFill: 'Stretch to fill',
+  desktopResolutionPresets: 'Resolution presets',
+  desktopResolutionPresetsOnReconnect: 'Resolution presets (reconnect)',
+  desktopApply: 'Apply',
+  desktopRetinaScale: 'Retina HiDPI scaling',
+  desktopMultiMonitorLayout: 'Multi-monitor layout',
+  desktopMonitorView: 'Monitor view',
+  desktopMonitorAll: 'All',
+  desktopMonitorSingle: 'Single monitor',
+  desktopMonitorDual: 'Dual side-by-side',
+  desktopMonitorMatchLocal: 'Match local displays',
+  desktopRdpAudio: 'RDP Audio',
+  desktopMute: 'Mute',
+  desktopUnmute: 'Unmute',
+  desktopSyncClipboard: 'Sync clipboard',
+  desktopPushLocalClipboard: 'Push local clipboard',
+  desktopRdpClipboardFiles: 'RDP clipboard files',
+  desktopChooseLocalFiles: 'Send local files...',
+  desktopClipboardFilesHint: 'Download remote files here, or drag local files onto the canvas to send.',
+  desktopClipboardFilesReady: '{count} file(s) ready to paste on remote (Ctrl+V)',
+  desktopDownloadFile: 'Download',
+  desktopSharedFolders: 'Shared folders (RDPDR)',
+  desktopShareReadOnly: 'Read only',
+  desktopSharePending: 'Waiting for the server',
+  desktopShareAccepted: 'Accepted by the server',
+  desktopShareRejected: 'Rejected by the server (0x{code})',
+  desktopShareUnavailable: 'Local folder unavailable',
+  desktopShareUnconfirmed: 'No server confirmation. Check redirection settings or reconnect.',
+  desktopShareSaved: 'Saved for the next connection',
+  desktopAddFolder: 'Add folder',
+  desktopRemoveFolder: 'Remove folder',
+  desktopSharedFoldersEmpty: 'Mount local folders as virtual drives on remote desktops that support drive redirection.',
+  desktopSharedFoldersFooter:
+    'Windows: open This PC or \\\\tsclient. xrdp: open thinclient_drives or the configured mount directory. Settings stay on this device.',
+  desktopScreenshot: 'Screenshot',
+  desktopCopyScreenshotPng: 'Copy PNG to clipboard',
+  desktopSaveScreenshotPng: 'Save PNG screenshot',
+  desktopScreenshotCopied: 'Screenshot copied to clipboard',
+  desktopScreenshotSaved: 'Screenshot saved',
+  desktopReadOnlyMode: 'Read-only mode',
+  desktopMapCmdToCtrl: 'Map Cmd to Ctrl',
+  desktopSettingsMenu: 'Settings',
+  hostToolsTitle: 'Host tools',
+  hostToolsClose: 'Close host tools',
+  hostToolsSelectSsh: 'Select a connected SSH terminal',
+  hostToolsTimeout: 'The query timed out. Try again.',
+  hostToolsQueryFailed: 'Host tool query failed',
+  hostToolsTruncated: 'Output was truncated',
+  hostToolsSearch: 'Search',
+  hostToolsServiceName: 'Service',
+  hostToolsServiceStatus: 'Status',
+  hostToolsCommand: 'Command',
+  hostToolsLoading: 'Loading…',
+  hostToolsEmpty: 'No matching records',
+  hostToolsMore: 'Show more',
+  hostToolsDetails: 'Container details',
+  hostToolsLogs: 'Last 200 log lines',
+  hostToolsAttach: 'Attach to tmux',
+  hostToolsAttachPrompt: 'Make sure the current SSH terminal is at an empty shell prompt before attaching.',
   terminalSettings: 'Terminal',
   localTerminalSettings: 'Local Shell',
   localTerminalSettingsHint:
@@ -4938,6 +5268,7 @@ const enUS: typeof zhCN = {
   diagnosticLogCategory_app: 'App & windows',
   diagnosticLogCategory_workspace: 'Workspace',
   diagnosticLogCategory_connection: 'Connections & protocols',
+  diagnosticLogCategory_desktop: 'Remote desktop (RDP / VNC)',
   diagnosticLogCategory_terminal: 'Terminal',
   diagnosticLogCategory_monitoring: 'Resource monitoring',
   diagnosticLogCategory_performance: 'Performance & stalls',
@@ -5260,15 +5591,17 @@ const enUS: typeof zhCN = {
   secretPlaceholder: 'Enter {label}',
   savedSecretPlaceholder: 'Leave blank to keep the saved {label}',
   clearSavedSecret: 'Clear saved {label}',
+  clearSavedSecretCompact: 'Clear saved',
   secretMarkedForClear: 'The saved {label} will be cleared when you save',
+  secretMarkedForClearCompact: 'Clear on save',
   showSecret: 'Show {label}',
   hideSecret: 'Hide {label}',
-  sshCredentialAskAnnotation: '(Optional; ask on connect)',
+  sshCredentialAskAnnotation: '(Optional)',
   sshCredentialRequiredAnnotation: '(Required)',
   sshSavedPasswordAnnotation: '(Keep if blank)',
   sshEmptyPasswordAnnotation: '(Empty password)',
-  sshKeyboardPasswordAnnotation: '(Optional for OTP only)',
-  sshConfigUsernameAnnotation: '(SSH config if blank)',
+  sshKeyboardPasswordAnnotation: '(Optional)',
+  sshConfigUsernameAnnotation: '(SSH config)',
   sshUsernameOnConnectHint: 'Leave blank to enter the username when connecting.',
   sshUsernameRequiredHint: 'Enter the remote login username.',
   sshPasswordOnConnectHint:
@@ -5457,6 +5790,27 @@ export function localizeErrorScope(scope: string, locale: AppLocale = activeLoca
 }
 
 export function localizeConnectionErrorText(value: string) {
+  const rdpCertificate =
+    /^(?:command error:\s*)?RDP server certificate SHA-256: ([0-9a-f]{64})\. Verify it before adding a pin\.$/i.exec(
+      value
+    )
+  if (rdpCertificate) return formatMessage(t.rdpCertificateObserved, { fingerprint: rdpCertificate[1] })
+
+  const changedCertificate =
+    /^(?:command error:\s*)?RDP certificate changed\. Presented SHA-256: ([0-9a-f]{64})$/i.exec(value)
+  if (changedCertificate) return formatMessage(t.rdpCertificateChanged, { fingerprint: changedCertificate[1] })
+
+  if (/^(?:command error:\s*)?RDP certificate was not trusted$/i.test(value)) return t.rdpCertificateRejected
+  if (/^(?:command error:\s*)?RDP certificate confirmation timed out$/i.test(value))
+    return t.rdpCertificateConfirmationTimeout
+
+  const nla = /^RDP NLA failed: (.+)$/i.exec(value)
+  if (nla) {
+    const detail = nla[1]
+    const logonDenied = /^(?:access denied|Windows status 0x(?:C000015B|D000015B|80070005))$/i.test(detail)
+    return formatMessage(logonDenied ? t.rdpNlaLogonDenied : t.rdpNlaFailed, { detail })
+  }
+
   const detailedDhFailure = /DH prime size \(\d+ bits\) not within requested range \(\d+-\d+ bits\)/i.test(value)
   const sshHandshakeDisconnected = /SSH connect failed:\s*Disconnected$/i.test(value)
   const localized = value
@@ -5515,6 +5869,12 @@ export function localizeConnectionErrorText(value: string) {
     hint = t.connectionAuthenticationHint
   } else if (/no common (?:kex|key|cipher|compression|mac) algorithm/.test(lower)) {
     hint = t.sshAlgorithmMismatchHint
+  } else if (
+    /^(?:command error:\s*)?rdp (?:tls failed:|server did not provide a certificate|certificate fingerprint must be)/.test(
+      lower
+    )
+  ) {
+    hint = t.rdpTlsHint
   } else if (/certificate|unknown ca|certificate verify|bad certificate|证书/.test(lower)) {
     hint = t.connectionTlsHint
   } else if (
@@ -5558,6 +5918,33 @@ export function localizeConnectionErrorText(value: string) {
   }
 
   return hint ? formatMessage(t.connectionErrorDiagnostic, { hint, error: localized }) : localized
+}
+
+export function localizeRemoteDesktopErrorText(value: string, endpoint = '') {
+  const address = /\bhost="([^"]+)"\s+port=(\d+)\b/i.exec(value)
+  const target = address ? `${address[1]}:${address[2]}` : endpoint || t.desktopRemoteComputer
+  const detail = value.replace(/^(?:Telnet|Remote desktop) connect failed:\s*/i, '')
+  const lower = value.toLowerCase()
+
+  if (
+    /host is down|ehostdown|os error 64\b|network is unreachable|no route to host|host is unreachable|os error (?:10051|10065|65|101|113)\b|网络不可达|无法到达目标网络/.test(
+      lower
+    )
+  ) {
+    return formatMessage(t.desktopHostUnreachableHint, { endpoint: target, detail })
+  }
+  if (
+    /connection refused|actively refused|refused to connect|econnrefused|wsaeconnrefused|os error 10061|积极拒绝|拒绝连接/.test(
+      lower
+    )
+  ) {
+    return formatMessage(t.desktopPortRefusedHint, { endpoint: target, detail })
+  }
+  if (/timed out|timeout|etimedout|os error (?:10060|110)\b|超时/.test(lower)) {
+    return formatMessage(t.desktopConnectTimeoutHint, { endpoint: target, detail })
+  }
+
+  return localizeConnectionErrorText(value)
 }
 
 export const t = new Proxy({} as LocaleMessages, {

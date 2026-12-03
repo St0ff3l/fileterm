@@ -115,7 +115,6 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     setLocalPath: shell.setLocalPath,
     setLocalItems: shell.setLocalItems,
     setIsLocalDirectoryLoading: shell.setIsLocalDirectoryLoading,
-    closeActiveRequestVersion: shell.closeActiveRequestVersion,
     newTabRequestVersion: shell.newTabRequestVersion,
     splitPaneRequest: shell.splitPaneRequest,
     paneFocusRequest: shell.paneFocusRequest,

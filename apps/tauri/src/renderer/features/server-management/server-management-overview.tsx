@@ -758,76 +758,78 @@ export function ServerManagementOverview({
                   onEditConnection={onEditConnection}
                 />
 
-                <section className="server-inspector-card">
-                  <header className="server-inspector-card-header">
-                    <MaterialIcon name="dns" />
-                    <strong>{t.serverInspectorConfig}</strong>
-                    {isShowingCachedInsight && displayedInsight ? (
-                      <small>
-                        {t.serverInspectorLastUpdated.replace('{time}', formatClockTime(displayedInsight.updatedAt))}
-                      </small>
-                    ) : null}
-                  </header>
-                  {displayedInsight ? (
-                    <dl className="server-inspector-config">
-                      <div className="is-wide">
-                        <dt>
-                          <MaterialIcon name="dns" />
-                          {t.serverInspectorSystem}
-                        </dt>
-                        <dd className="server-inspector-system" title={insightSystem ?? undefined}>
-                          {insightSystem ?? '—'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>
-                          <MaterialIcon name="history" />
-                          {t.serverInspectorUptime}
-                        </dt>
-                        <dd title={insightUptime ?? undefined}>{insightUptime ?? '—'}</dd>
-                      </div>
-                      <div className="is-wide">
-                        <dt>
-                          <MaterialIcon name="tune" />
-                          {t.serverInspectorProcessor}
-                        </dt>
-                        <dd title={insightCpu ?? undefined}>{insightCpu ?? '—'}</dd>
-                      </div>
-                      <div>
-                        <dt>
-                          <MaterialIcon name="dashboard" />
-                          {t.memory}
-                        </dt>
-                        <dd>{displayedInsight.memoryTotal ?? '—'}</dd>
-                      </div>
-                      <div className="is-wide">
-                        <dt>
-                          <MaterialIcon name="folder" />
-                          {t.disk}
-                        </dt>
-                        <dd className="server-inspector-disk">
-                          <span>{insightDisk ?? '—'}</span>
-                          {insightDiskPercent === null ? null : (
-                            <>
-                              <span
-                                aria-valuemax={100}
-                                aria-valuemin={0}
-                                aria-valuenow={Math.round(insightDiskPercent)}
-                                className="server-inspector-disk-track"
-                                role="progressbar"
-                              >
-                                <span style={{ width: `${Math.round(insightDiskPercent)}%` }} />
-                              </span>
-                              <span className="server-inspector-disk-percent">{Math.round(insightDiskPercent)}%</span>
-                            </>
-                          )}
-                        </dd>
-                      </div>
-                    </dl>
-                  ) : (
-                    <p className="server-inspector-empty">{t.serverInspectorNoData}</p>
-                  )}
-                </section>
+                {selectedProfile.type !== 'rdp' && selectedProfile.type !== 'vnc' && (
+                  <section className="server-inspector-card">
+                    <header className="server-inspector-card-header">
+                      <MaterialIcon name="dns" />
+                      <strong>{t.serverInspectorConfig}</strong>
+                      {isShowingCachedInsight && displayedInsight ? (
+                        <small>
+                          {t.serverInspectorLastUpdated.replace('{time}', formatClockTime(displayedInsight.updatedAt))}
+                        </small>
+                      ) : null}
+                    </header>
+                    {displayedInsight ? (
+                      <dl className="server-inspector-config">
+                        <div className="is-wide">
+                          <dt>
+                            <MaterialIcon name="dns" />
+                            {t.serverInspectorSystem}
+                          </dt>
+                          <dd className="server-inspector-system" title={insightSystem ?? undefined}>
+                            {insightSystem ?? '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>
+                            <MaterialIcon name="history" />
+                            {t.serverInspectorUptime}
+                          </dt>
+                          <dd title={insightUptime ?? undefined}>{insightUptime ?? '—'}</dd>
+                        </div>
+                        <div className="is-wide">
+                          <dt>
+                            <MaterialIcon name="tune" />
+                            {t.serverInspectorProcessor}
+                          </dt>
+                          <dd title={insightCpu ?? undefined}>{insightCpu ?? '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>
+                            <MaterialIcon name="dashboard" />
+                            {t.memory}
+                          </dt>
+                          <dd>{displayedInsight.memoryTotal ?? '—'}</dd>
+                        </div>
+                        <div className="is-wide">
+                          <dt>
+                            <MaterialIcon name="folder" />
+                            {t.disk}
+                          </dt>
+                          <dd className="server-inspector-disk">
+                            <span>{insightDisk ?? '—'}</span>
+                            {insightDiskPercent === null ? null : (
+                              <>
+                                <span
+                                  aria-valuemax={100}
+                                  aria-valuemin={0}
+                                  aria-valuenow={Math.round(insightDiskPercent)}
+                                  className="server-inspector-disk-track"
+                                  role="progressbar"
+                                >
+                                  <span style={{ width: `${Math.round(insightDiskPercent)}%` }} />
+                                </span>
+                                <span className="server-inspector-disk-percent">{Math.round(insightDiskPercent)}%</span>
+                              </>
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="server-inspector-empty">{t.serverInspectorNoData}</p>
+                    )}
+                  </section>
+                )}
 
                 <section className="server-inspector-card">
                   <header className="server-inspector-card-header">

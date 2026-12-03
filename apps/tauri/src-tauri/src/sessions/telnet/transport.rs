@@ -23,11 +23,18 @@ where
         .map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "desktop")]
+pub(crate) async fn connect_network_stream(profile: &Value, host: &str, port: u16) -> Result<TcpStream, String> {
+    let stream = connect_transport(profile, host, port).await?;
+    let _ = stream.set_nodelay(true);
+    Ok(stream)
+}
+
 async fn connect_transport(
     profile: &Value,
     host: &str,
     port: u16,
-) -> Result<Box<dyn TelnetTransport>, String> {
+) -> Result<TcpStream, String> {
     let connect_timeout = seconds_from_profile(
         profile,
         "connectTimeoutSeconds",
@@ -50,8 +57,7 @@ async fn connect_transport(
                     "Telnet connect timed out: host={host:?} port={port} after {} seconds",
                     connect_timeout.as_secs()
                 )
-            })?
-            .map(|stream| Box::new(stream) as Box<dyn TelnetTransport>);
+            })?;
     }
     let proxy_host = proxy
         .and_then(|proxy| proxy.get("host"))
@@ -84,7 +90,7 @@ async fn connect_transport(
                 .await
                 .map_err(|_| "Telnet SOCKS5 proxy connect timed out".to_string())?
                 .map_err(|error| format!("Telnet SOCKS5 proxy connect failed: {error}"))?;
-                Ok(Box::new(stream) as Box<dyn TelnetTransport>)
+                Ok(stream.into_inner())
             }
             "socks5" => {
                 let stream = timeout(
@@ -99,11 +105,10 @@ async fn connect_transport(
                 .await
                 .map_err(|_| "Telnet SOCKS5 proxy authentication timed out".to_string())?
                 .map_err(|error| format!("Telnet SOCKS5 proxy authentication failed: {error}"))?;
-                Ok(Box::new(stream) as Box<dyn TelnetTransport>)
+                Ok(stream.into_inner())
             }
             "http" => connect_http_proxy(proxy_host, proxy_port, host, port, username, password)
-                .await
-                .map(|stream| Box::new(stream) as Box<dyn TelnetTransport>),
+                .await,
             other => Err(format!("Unsupported Telnet proxy type: {other}")),
         }
     })

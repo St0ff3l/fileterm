@@ -19,6 +19,7 @@ try {
     `
 import { createRoot } from 'react-dom/client'
 import { DiagnosticLogSettings } from ${JSON.stringify(join(root, 'apps/tauri/src/renderer/features/settings/settings-modal/panels/diagnostic-log-settings.tsx'))}
+import { FeedbackBubbleViewport } from ${JSON.stringify(join(root, 'apps/tauri/src/renderer/components/common/feedback-bubble/feedback-bubble.tsx'))}
 import { messages } from ${JSON.stringify(join(root, 'apps/tauri/src/renderer/i18n.ts'))}
 import { DIAGNOSTIC_LOG_CATEGORIES } from ${JSON.stringify(join(root, 'packages/core/src/index.ts'))}
 const listeners = new Set()
@@ -43,7 +44,7 @@ window.externalUpdate = () => {
 }
 const reactRoot = createRoot(document.getElementById('root'))
 window.resetPreferences = () => { preferences = { basicLoggingEnabled: true, diagnosticLogCategories: Object.fromEntries(DIAGNOSTIC_LOG_CATEGORIES.map(name => [name, false])) } }
-window.showLocale = locale => reactRoot.render(<DiagnosticLogSettings key={locale} desktopApi={desktopApi} t={messages[locale]} />)
+window.showLocale = locale => reactRoot.render(<><DiagnosticLogSettings key={locale} desktopApi={desktopApi} t={messages[locale]} /><FeedbackBubbleViewport /></>)
 window.showLocale('enUS')
 `
   )
@@ -84,10 +85,14 @@ window.showLocale('enUS')
   for (const file of readdirSync(join(directory, 'dist')).filter((file) => file.endsWith('.css'))) {
     await page.addStyleTag({ path: join(directory, 'dist', file) })
   }
+  await page.addStyleTag({
+    path: join(root, 'apps/tauri/src/renderer/features/settings/settings-modal/panels/diagnostic-log-settings.css')
+  })
   await page.addScriptTag({ content: readFileSync(join(directory, 'dist/bundle.js'), 'utf8') })
   await page.waitForSelector('input:not(:disabled)')
-  assert.equal(await page.getByRole('checkbox').count(), 15)
+  assert.equal(await page.getByRole('checkbox').count(), 16)
   const basic = page.getByRole('checkbox', { name: 'Basic logs', exact: true })
+  const feedbackAlert = page.locator('[data-feedback-notice-id][role="alert"]')
   assert.equal(await basic.isChecked(), true)
   await basic.click()
   await page.waitForFunction(() => !document.querySelector('input').disabled)
@@ -102,8 +107,10 @@ window.showLocale('enUS')
     window.rejectNext = true
   })
   await basic.click()
-  await page.getByRole('alert').waitFor()
+  await feedbackAlert.waitFor()
   assert.equal(await basic.isChecked(), false)
+  await feedbackAlert.getByRole('button').click()
+  await feedbackAlert.waitFor({ state: 'hidden' })
   await page.evaluate(() => {
     window.requests = []
   })
@@ -113,14 +120,24 @@ window.showLocale('enUS')
   await page.waitForFunction(() => !document.querySelector('input').disabled)
   assert.equal(await page.getByRole('checkbox', { name: 'Connections & protocols', exact: true }).isChecked(), true)
   assert.deepEqual(await page.evaluate(() => window.requests), [{ diagnosticLogCategories: { connection: true } }])
+  const desktop = page.getByRole('checkbox', { name: 'Remote desktop (RDP / VNC)', exact: true })
+  assert.equal(await desktop.isChecked(), false)
+  await desktop.click()
+  await page.waitForFunction(() => !document.querySelector('input').disabled)
+  assert.equal(await desktop.isChecked(), true)
+  assert.deepEqual((await page.evaluate(() => window.requests)).at(-1), { diagnosticLogCategories: { desktop: true } })
   await page.evaluate(() => {
     window.rejectNext = true
   })
   await page.getByRole('checkbox', { name: 'Performance & stalls', exact: true }).click()
-  await page.getByRole('alert').waitFor()
+  await feedbackAlert.waitFor()
   assert.equal(await page.getByRole('checkbox', { name: 'Performance & stalls', exact: true }).isChecked(), false)
   await page.evaluate(() => window.externalUpdate())
-  await page.waitForFunction(() => [...document.querySelectorAll('.diagnostic-log-grid input')][5].checked)
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.diagnostic-log-grid label')].some(
+      (label) => label.title === 'Performance & stalls' && label.querySelector('input').checked
+    )
+  )
   assert.equal(await basic.isChecked(), true)
   await page.evaluate(() => window.resetPreferences())
   for (const locale of ['zhCN', 'enUS']) {
@@ -163,7 +180,7 @@ window.showLocale('enUS')
   }
   assert.deepEqual(errors, [])
   console.log(
-    'Basic logs and 14 detail categories: defaults, saved toggle restore, independent partial saves, failure rollback, external update, and compact 3/2/1-column layout passed.'
+    'Basic logs and 15 detail categories: defaults, saved toggle restore, independent partial saves, failure rollback, external update, and compact 3/2/1-column layout passed.'
   )
 } finally {
   await browser?.close()

@@ -206,7 +206,20 @@ export function profileToForm(
     sessionLogDirectory: profile.sessionLogDirectory ?? '',
     otpSecret: '',
     otpPrompt: isSshTransport ? (profile.otpPrompt ?? '') : '',
-    password: isSshTransport || profile.type === 'ftp' ? (profile.password ?? '') : '',
+    password:
+      isSshTransport || profile.type === 'ftp' || profile.type === 'rdp' || profile.type === 'vnc'
+        ? (profile.password ?? '')
+        : '',
+    ...(profile.type === 'rdp' || profile.type === 'vnc'
+      ? {
+          rdpDomain: profile.rdpDomain,
+          rdpFingerprint: profile.rdpFingerprint,
+          rdpTlsOnly: profile.rdpTlsOnly,
+          rdpPromptForLogin: profile.rdpPromptForLogin,
+          desktopClipboard: profile.desktopClipboard,
+          desktopSshProfileId: profile.desktopSshProfileId
+        }
+      : {}),
     useEmptyPassword: isSshTransport ? sshConnectionSettings.useEmptyPassword : false,
     trustedHostFingerprint: isSshTransport ? (profile.trustedHostFingerprint ?? '') : '',
     authType: isSshTransport ? (profile.authType === 'system' ? 'password' : profile.authType) : 'password',
@@ -255,13 +268,29 @@ export function profileToForm(
     crNul: profile.type === 'telnet' ? (profile.crNul ?? true) : true,
     loginScript: profile.type === 'telnet' ? (profile.loginScript ?? '') : '',
     proxy:
-      isSshTransport || profile.type === 'telnet' || profile.type === 'ftp'
+      isSshTransport ||
+      profile.type === 'telnet' ||
+      profile.type === 'ftp' ||
+      profile.type === 'rdp' ||
+      profile.type === 'vnc'
         ? (profile.proxy ?? { type: 'none', host: '', port: 1080 })
         : { type: 'none', host: '', port: 1080 },
     proxyPassword:
-      isSshTransport || profile.type === 'telnet' || profile.type === 'ftp' ? (profile.proxy?.password ?? '') : '',
+      isSshTransport ||
+      profile.type === 'telnet' ||
+      profile.type === 'ftp' ||
+      profile.type === 'rdp' ||
+      profile.type === 'vnc'
+        ? (profile.proxy?.password ?? '')
+        : '',
     proxyProfileId:
-      isSshTransport || profile.type === 'telnet' || profile.type === 'ftp' ? profile.proxyProfileId : undefined,
+      isSshTransport ||
+      profile.type === 'telnet' ||
+      profile.type === 'ftp' ||
+      profile.type === 'rdp' ||
+      profile.type === 'vnc'
+        ? profile.proxyProfileId
+        : undefined,
     tunnelProfileId: profile.type === 'ssh' ? profile.tunnelProfileId : undefined,
     sshNetworkInterface: profile.type === 'ssh' ? profile.sshNetworkInterface : undefined,
     sudoPassword: '',

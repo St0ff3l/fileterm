@@ -85,6 +85,9 @@ pub async fn app_reconnect_tab(
         {
             let resolved_profile = resolve_profile_for_session(&app, profile, true)?;
             let profile = &resolved_profile;
+            if matches!(profile["type"].as_str(), Some("rdp" | "vnc")) && app.is_web() {
+                return Err(AppError::Command("Remote desktop requires FileTerm desktop".into()));
+            }
             // Claim the reconnect before awaiting worker shutdown. Tauri can
             // dispatch Enter/button/auto-reconnect commands concurrently; a
             // status check performed after an await lets each caller replace

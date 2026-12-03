@@ -3,6 +3,7 @@ import { useRef, type MouseEvent, type ReactNode } from 'react'
 import type { WorkspaceTab } from '@fileterm/core'
 import { tabStatusClass } from '../../app/app-utils'
 import { t } from '../../i18n'
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { handleHorizontalWheelScroll } from '../common/horizontal-scroll'
 import { CloseButton } from '../common/close-button'
 import { AppIcon } from '../common/app-icon'
@@ -50,6 +51,8 @@ export interface TabBarProps {
   isAiCopilotAvailable: boolean
   isAiCopilotOpen: boolean
   showAiCopilotToggle?: boolean
+  systemSidebarToggle?: ReactNode
+  hostTools?: { open: boolean; pending: boolean; toggle(): void }
   isWorkspaceFocusMode: boolean
   onAddTab(): void
   onActivateHome(id: string): void
@@ -92,6 +95,8 @@ export function TabBar({
   isAiCopilotAvailable,
   isAiCopilotOpen,
   showAiCopilotToggle = true,
+  systemSidebarToggle,
+  hostTools,
   isWorkspaceFocusMode,
   onAddTab,
   onActivateHome,
@@ -273,6 +278,20 @@ export function TabBar({
           )}
         </div>
         <div className="window-tools">
+          {systemSidebarToggle}
+          {hostTools && (
+            <button
+              type="button"
+              data-host-tools-toggle
+              aria-label={t.hostToolsTitle}
+              aria-expanded={hostTools.open}
+              title={t.hostToolsTitle}
+              disabled={hostTools.pending}
+              onClick={hostTools.toggle}
+            >
+              <AppIcon name="server" size={16} />
+            </button>
+          )}
           <button
             aria-label={focusModeLabel}
             aria-pressed={isWorkspaceFocusMode}
@@ -296,12 +315,12 @@ export function TabBar({
               type="button"
               onClick={onToggleAiCopilot}
             >
-              <span aria-hidden="true" className="window-tool-icon window-tool-icon--auto-awesome" />
+              <MaterialIcon name="auto_awesome" />
             </button>
           ) : null}
           {canLockNow && onLockNow ? (
             <button aria-label={t.securityLockNow} title={t.securityLockNow} type="button" onClick={onLockNow}>
-              <span aria-hidden="true" className="window-tool-icon window-tool-icon--lock" />
+              <MaterialIcon name="lock" />
             </button>
           ) : null}
           <button aria-label={t.settings} title={t.settings} type="button" onClick={onOpenSettings}>

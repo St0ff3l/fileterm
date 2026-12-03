@@ -912,6 +912,20 @@
   grid-template-rows: var(--window-menubar-height, 28px) 0px minmax(0, 1fr) 0px !important;
 }
 
+.fs-shell.is-home-active > .fs-main.full-width {
+  grid-column: 1 / -1;
+}
+
+.fs-shell.is-entering-home-from-frame .home-workspace {
+  grid-template-columns: var(--workspace-frame-size) minmax(0, 1fr);
+  transition: none;
+}
+
+.fs-shell.is-entering-home-from-frame .home-sidebar {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .fs-shell.has-window-menubar .home-workspace {
   grid-template-rows: var(--window-tabbar-height) minmax(0, 1fr);
 }

@@ -87,6 +87,7 @@ export function OverviewPage({
       <div className="recent-card-footer">
         <button
           className="recent-action"
+          aria-label={`${t.connect} ${profile.type.toUpperCase()}`}
           onClick={(event) => {
             event.stopPropagation()
             if (event.detail > 1) return
@@ -94,7 +95,11 @@ export function OverviewPage({
           }}
           type="button"
         >
-          <MaterialIcon name="terminal" className="material-symbols-outlined" />
+          {profile.type === 'rdp' || profile.type === 'vnc' ? (
+            <AppIcon name={profile.type} size={16} />
+          ) : (
+            <MaterialIcon name="terminal" className="material-symbols-outlined" />
+          )}
         </button>
       </div>
     </div>

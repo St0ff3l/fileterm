@@ -77,6 +77,7 @@ include!("tab_layout.rs");
 include!("tab_lifecycle.rs");
 include!("monitoring.rs");
 include!("network_connections.rs");
+include!("host_tools.rs");
 mod topology_probe;
 pub use topology_probe::*;
 include!("terminal_commands.rs");

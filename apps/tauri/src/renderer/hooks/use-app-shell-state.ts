@@ -27,6 +27,9 @@ import { formatAppError, reportError, type ErrorDetails } from '../app/app-error
 import { DEFAULT_SIDEBAR_WIDTH, FILE_PANEL_PREFERENCES_KEY, MAX_FILE_PANEL_RATIO } from '../app/app-shell-utils'
 import { getLocale, setLocale, type AppLocale } from '../i18n'
 import { resolveRendererPlatform } from '../lib/renderer-platform'
+import { detectDeflateRawSupport } from '../features/workspace/desktop-egfx-protocol'
+import { detectWebCodecsH264Support } from '../features/workspace/desktop-h264'
+import { setDesktopCapabilities } from '../../bridge/tauri-api'
 import { useWorkspaceIpcSync } from './use-workspace-ipc-sync'
 import { useSessionSecurity } from './use-session-security'
 import { useThemeMode, type ThemeMode } from './use-theme-mode'
@@ -307,6 +310,9 @@ export function useAppShellState({
     if (!desktopApi || !isMainWorkspaceWindow) {
       return
     }
+    void detectWebCodecsH264Support()
+      .then((supported) => setDesktopCapabilities(supported, detectDeflateRawSupport()))
+      .catch(() => undefined)
 
     return desktopApi.onActionApprovalRequest((request) => {
       // Copilot renders its approval inline beside the streamed tool call.

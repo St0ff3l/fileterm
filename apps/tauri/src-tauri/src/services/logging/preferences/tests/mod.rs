@@ -80,12 +80,13 @@ fn basic_logs_can_be_disabled_without_disabling_warnings_or_detail() {
 
 #[test]
 fn saved_previous_defaults_migrate_once_without_replacing_custom_choices() {
+    let legacy_categories = &CATEGORIES[..CATEGORIES.len() - 1];
     for mask in [
-        ((1 << CATEGORIES.len()) - 1) & !(1 << 2) & !(1 << 4),
+        ((1 << legacy_categories.len()) - 1) & !(1 << 2) & !(1 << 4),
         (1 << 0) | (1 << 9) | (1 << 10) | (1 << 12),
         1 << 5,
     ] {
-        let old = CATEGORIES
+        let old = legacy_categories
             .iter()
             .enumerate()
             .map(|(index, name)| ((*name).to_owned(), mask & (1 << index) != 0))
@@ -116,4 +117,21 @@ fn partial_and_legacy_settings_fill_defaults_and_drop_unknown_categories() {
     assert!(!normalized["monitoring"]);
     assert!(!normalized["terminal"]);
     assert!(!normalized["app"]);
+    assert!(!normalized["desktop"]);
+}
+
+#[test]
+fn remote_desktop_details_share_an_opt_in_category() {
+    let detail_only = 1
+        << CATEGORIES
+            .iter()
+            .position(|name| *name == "desktop")
+            .unwrap();
+    for scope in ["rdp:tab", "vnc:tab"] {
+        let category = LogCategory::from_scope(scope);
+        assert_eq!(category, LogCategory::Desktop);
+        assert!(!enabled_in(DEFAULT_MASK, LogLevel::Info, category));
+        assert!(enabled_in(detail_only, LogLevel::Info, category));
+        assert!(enabled_in(0, LogLevel::Warn, category));
+    }
 }

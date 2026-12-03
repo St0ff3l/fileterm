@@ -528,17 +528,6 @@
   flex: 0 0 auto;
 }
 
-/* A long history may absorb the leftover height so the panel does not end with
-   a large empty area; a short list keeps its compact, top-aligned card. */
-.server-dashboard-inspector:has(.server-inspector-history > li:nth-child(10)) > .server-inspector-card:last-child {
-  flex: 1 1 auto;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.server-dashboard-inspector:has(.server-inspector-history > li:nth-child(10)) .server-inspector-history {
-  align-content: space-between;
-}
-
 .server-inspector-hero {
   display: grid;
   gap: 7px;

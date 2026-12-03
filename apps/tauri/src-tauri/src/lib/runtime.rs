@@ -164,6 +164,14 @@ pub fn run() {
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     schedule_main_window_geometry_save(&app_handle);
                     if let Some(window) = app_handle.get_webview_window("main") {
+                        let geometry = app_handle.state::<MainWindowGeometryPersistence>();
+                        if !window.is_maximized().unwrap_or(true)
+                            && !window.is_fullscreen().unwrap_or(true)
+                            && geometry.tools_close_pending.swap(false, std::sync::atomic::Ordering::Relaxed)
+                            && resize_host_tools(&app_handle, &window, 0, false).is_err()
+                        {
+                            geometry.tools_close_pending.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
                         let _ = app_handle.emit(
                             "app:window-maximized-change",
                             window.is_maximized().unwrap_or(false),
@@ -268,6 +276,18 @@ pub fn run() {
                         }
                         TrayMenuAction::ShowMain => show_main_window(app),
                         TrayMenuAction::RequestQuit => request_main_window_close(app, true),
+                        TrayMenuAction::QuitDirectly => {
+                            let app = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                if let Err(error) = crate::commands::quit_application(&app).await {
+                                    crate::services::logging::error(
+                                        &crate::runtime_app(&app),
+                                        "tray",
+                                        format!("quit failed: {error}"),
+                                    );
+                                }
+                            });
+                        }
                     }
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -620,11 +640,33 @@ pub fn run() {
             crate::commands::tauri_ipc::app_workspace_mutation,
             crate::commands::tauri_ipc::app_open_window,
             crate::commands::tauri_ipc::app_window_action,
+            crate::commands::tauri_ipc::app_resize_host_tools,
             crate::commands::tauri_ipc::app_is_window_maximized,
             crate::commands::tauri_ipc::app_cancel_file_editor_close,
             crate::commands::tauri_ipc::app_show_window_menu,
             // Phase 3 commands
             crate::commands::tauri_ipc::app_open_profile,
+            crate::commands::tauri_ipc::app_read_desktop_frame,
+            crate::commands::tauri_ipc::app_wait_desktop_frame,
+            crate::commands::tauri_ipc::app_set_desktop_capabilities,
+            crate::commands::tauri_ipc::app_set_desktop_display,
+            crate::commands::tauri_ipc::app_apply_rdp_scale,
+            crate::commands::tauri_ipc::app_read_desktop_clipboard,
+            crate::commands::tauri_ipc::app_send_desktop_input,
+            crate::commands::tauri_ipc::app_read_desktop_audio,
+            crate::commands::tauri_ipc::app_wait_desktop_audio,
+            crate::commands::tauri_ipc::app_get_desktop_clipboard_state,
+            crate::commands::tauri_ipc::app_pick_and_send_desktop_clipboard_files,
+            crate::commands::tauri_ipc::app_send_desktop_clipboard_files,
+            crate::commands::tauri_ipc::app_download_desktop_clipboard_file,
+            crate::commands::tauri_ipc::app_copy_desktop_screenshot,
+            crate::commands::tauri_ipc::app_save_desktop_screenshot,
+            crate::commands::tauri_ipc::app_list_rdp_shared_folders,
+            crate::commands::tauri_ipc::app_get_rdp_share_status,
+            crate::commands::tauri_ipc::app_set_rdp_shared_folder_read_only,
+            crate::commands::tauri_ipc::app_add_rdp_shared_folder,
+            crate::commands::tauri_ipc::app_remove_rdp_shared_folder,
+            crate::commands::tauri_ipc::app_apply_rdp_monitor_layout,
             crate::commands::tauri_ipc::app_open_profile_background,
             crate::commands::tauri_ipc::app_activate_tab,
             crate::commands::tauri_ipc::app_attach_background_session,
@@ -633,6 +675,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_reconnect_tab,
             crate::commands::tauri_ipc::app_retry_monitoring,
             crate::commands::tauri_ipc::app_get_network_connections,
+            crate::commands::tauri_ipc::app_query_host_tool,
             crate::commands::tauri_ipc::app_probe_topology_services,
             crate::commands::tauri_ipc::app_set_monitoring_enabled,
             crate::commands::tauri_ipc::app_disconnect_tab,

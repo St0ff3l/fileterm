@@ -1,4 +1,4 @@
-export type SessionType = 'ssh' | 'sftp' | 'ftp' | 'telnet' | 'serial'
+export type SessionType = 'ssh' | 'sftp' | 'ftp' | 'telnet' | 'serial' | 'rdp' | 'vnc'
 
 /** Runtime workspace sessions may also be a local shell; connection profiles never are. */
 export type WorkspaceSessionType = SessionType | 'local'
@@ -28,7 +28,7 @@ export type SshTerminalType = 'auto' | 'xterm-256color' | 'xterm' | 'vt100' | 'v
 export type SshNetworkDeviceVendor = 'auto' | 'generic' | 'cisco' | 'huawei' | 'h3c-comware' | 'custom'
 export type TelnetNewlineMode = 'none' | 'lf' | 'cr' | 'crlf'
 
-export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only'
+export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only' | 'desktop'
 
 /** 分屏方向：row = 左右分（垂直分屏），column = 上下分（水平分屏） */
 export type SplitDirection = 'row' | 'column'
@@ -700,7 +700,80 @@ export interface SerialTransferProgress {
   message?: string
 }
 
-export type ConnectionProfile = SshProfile | SftpProfile | FtpProfile | TelnetProfile | SerialProfile
+export type DesktopViewMode = 'fit' | 'actual' | 'stretch'
+export type RdpMonitorLayoutMode = 'single' | 'dual' | 'match-local'
+export type RdpGraphicsMode = 'quality' | 'smooth'
+export const RDP_GRAPHICS_MODES: readonly RdpGraphicsMode[] = ['quality', 'smooth']
+export const RDP_DESKTOP_SCALES = [100, 125, 150, 175, 200, 250, 300, 400, 500] as const
+export const DESKTOP_FRAME_RATES = [10, 15, 25, 30, 60] as const
+export const DEFAULT_DESKTOP_FRAME_RATE = 60
+export type DesktopFrameRate = (typeof DESKTOP_FRAME_RATES)[number]
+
+export interface RemoteDesktopProfile extends NetworkProfile {
+  type: 'rdp' | 'vnc'
+  note?: string
+  encoding?: string
+  password?: string
+  proxy?: ProxyConfig
+  proxyProfileId?: string
+  rdpDomain?: string
+  rdpFingerprint?: string
+  rdpTlsOnly?: boolean
+  rdpPromptForLogin?: boolean
+  desktopClipboard?: boolean
+  desktopSshProfileId?: string
+  desktopViewMode?: DesktopViewMode
+  desktopResolution?: string
+  desktopFrameRate?: DesktopFrameRate
+  rdpDesktopScale?: number
+  desktopRetinaScale?: boolean
+  desktopMapCmdToCtrl?: boolean
+  rdpMonitorLayout?: RdpMonitorLayoutMode
+  rdpGraphicsMode?: RdpGraphicsMode
+}
+
+export type DesktopClipboardFile = {
+  index: number
+  name: string
+  size: number
+  isDirectory: boolean
+}
+
+export type DesktopClipboardState = {
+  version: number
+  text: string | null
+  files: DesktopClipboardFile[]
+  offeredLocalFiles: number
+  syncSupported: boolean
+}
+
+export type RdpSharedFolder = {
+  id: string
+  name: string
+  path: string
+  shortName: string
+  readOnly: boolean
+}
+
+export type RdpShareStatus = {
+  folderId: string
+  state: 'pending' | 'accepted' | 'rejected' | 'unavailable' | 'unconfirmed'
+  code: number | null
+}
+
+export type ConnectionProfile =
+  SshProfile | SftpProfile | FtpProfile | TelnetProfile | SerialProfile | RemoteDesktopProfile
+
+export const isRemoteDesktop = (type: string | undefined): type is 'rdp' | 'vnc' => type === 'rdp' || type === 'vnc'
+
+export type DesktopInput =
+  | { kind: 'key'; code: number; extended: boolean; keysym: number; down: boolean }
+  | { kind: 'pointer'; x: number; y: number; buttons: number }
+  | { kind: 'scroll'; x: number; y: number; delta: number; horizontal: boolean }
+  | { kind: 'resize'; width: number; height: number; scale?: number }
+  | { kind: 'refresh' }
+  | { kind: 'text'; text: string }
+  | { kind: 'clipboard'; text: string }
 
 export const getConnectionCapabilities = (profile: {
   type: SessionType
@@ -737,7 +810,7 @@ export const getConnectionCapabilities = (profile: {
     }
   }
   return {
-    terminal: true,
+    terminal: !isRemoteDesktop(profile.type),
     files: false,
     resourceMonitoring: false,
     shellIntegration: false,
@@ -1212,6 +1285,7 @@ export interface SessionSnapshot {
   /** 登录用户（首次 OSC 1337 RemoteUser= 观察值或 profile.username） */
   loginUser?: string
   connected?: boolean
+  rdpResizeOnReconnect?: boolean
   monitoring?: ResourceMonitoringState
   systemMetrics?: SystemMetrics
   /** Explains a runtime capability downgrade without exposing remote output. */
@@ -1440,6 +1514,12 @@ export interface SshKeyImportResult {
 }
 
 export interface CreateProfileInput {
+  rdpDomain?: string
+  rdpFingerprint?: string
+  rdpTlsOnly?: boolean
+  rdpPromptForLogin?: boolean
+  desktopClipboard?: boolean
+  desktopSshProfileId?: string
   type: SessionType
   deviceRole?: ConnectionDeviceRole
   tags?: string[]
@@ -1587,6 +1667,7 @@ interface SshInteractionEnvelope {
 
 export interface SshHostVerificationRequest extends SshInteractionEnvelope {
   kind: 'host-verification'
+  protocol?: 'rdp'
   host: string
   port: number
   fingerprint: string
@@ -1824,6 +1905,17 @@ export type ConnectionFormMode = 'create' | 'edit'
 export type AppWindowMode =
   'main' | 'connection-manager' | 'connection-form' | 'command-manager' | 'command-form' | 'proxy-form' | 'tunnel-form'
 
+export type HostToolQuery =
+  | { kind: 'services' | 'containers' | 'containerStats' | 'processes' | 'tmux' }
+  | { kind: 'containerDetails' | 'containerLogs'; id: string }
+
+export interface HostToolResult {
+  output: string
+  exitCode: number | null
+  timedOut: boolean
+  outputTruncated: boolean
+}
+
 export interface CommandExecutionResult {
   renderedCommand: string
 }
@@ -2022,7 +2114,7 @@ const DEFAULT_LIGHT_ANSI: TerminalAnsiPalette = {
 function defaultTerminalThemeConfig(variant: ThemeVariant): TerminalThemeConfig {
   const isLight = variant === 'light'
   return {
-    background: isLight ? '#f4f4f6' : '#181818',
+    background: isLight ? '#fafafa' : '#181818',
     foreground: isLight ? '#111827' : '#e0e0e0',
     cursor: isLight ? '#3b82f6' : '#ffffff',
     cursorAccent: isLight ? '#ffffff' : '#181818',
@@ -2131,12 +2223,12 @@ export function createDefaultThemeConfig(variant: ThemeVariant = 'dark'): ThemeC
         primaryAction: isLight ? '#165ec2' : '#276bcc',
         dangerAction: isLight ? '#d32f2f' : '#c93b3b'
       },
-      surface: isLight ? '#F4F4F6' : '#151515',
-      surfaceSecondary: isLight ? '#ffffff' : '#1e1e1e',
-      surfaceElevated: isLight ? '#ffffff' : '#303030',
-      surfaceSidebar: isLight ? '#ffffff' : '#242424',
-      surfaceInput: isLight ? '#ffffff' : '#1a1a1a',
-      surfaceContextMenu: isLight ? '#ffffff' : '#1e2024',
+      surface: isLight ? '#FAFAFA' : '#151515',
+      surfaceSecondary: isLight ? '#FAFAFA' : '#1e1e1e',
+      surfaceElevated: isLight ? '#FAFAFA' : '#303030',
+      surfaceSidebar: isLight ? '#F0F0F2' : '#242424',
+      surfaceInput: isLight ? '#FAFAFA' : '#1a1a1a',
+      surfaceContextMenu: isLight ? '#FAFAFA' : '#1e2024',
       terminal: defaultTerminalThemeConfig(variant)
     }
   }
@@ -2387,6 +2479,7 @@ export const DIAGNOSTIC_LOG_CATEGORIES = [
   'app',
   'workspace',
   'connection',
+  'desktop',
   'terminal',
   'monitoring',
   'performance',
@@ -3173,6 +3266,7 @@ export interface FileTermDesktopApi {
   detachSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   hideSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   setMonitoringEnabled(tabId: string, generation: number, enabled: boolean): Promise<WorkspaceSnapshot>
+  queryHostTool(tabId: string, revision: string, query: HostToolQuery): Promise<HostToolResult>
   getNetworkConnections(tabId: string): Promise<NetworkConnectionsSnapshot>
   probeTopologyServices(targets: TopologyTcpProbeTarget[]): Promise<TopologyTcpProbeResult[]>
   retryMonitoring(tabId: string, generation: number): Promise<void>
@@ -3394,6 +3488,7 @@ export interface FtpSessionController extends FileSessionController {
 }
 
 export const createTabLayout = (profile: ConnectionProfile): TabLayout => {
+  if (isRemoteDesktop(profile.type)) return 'desktop'
   return profile.type === 'ssh'
     ? 'terminal-file'
     : profile.type === 'ftp' || profile.type === 'sftp'

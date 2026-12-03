@@ -26,6 +26,7 @@ import { collectKnownConnectionTags } from '../../app/device-role'
 import { ConnectionSshAdvancedSection } from './connection-ssh-advanced-section'
 import { ConnectionTransferAdvancedSection } from './connection-transfer-advanced-section'
 import { ConnectionSshSection } from './connection-ssh-section'
+import { ConnectionRdpAdvancedSection } from './connection-desktop-section'
 import { ConnectionTerminalSection } from './connection-terminal-section'
 import { isValidFtpCertificateFingerprint, type SshConnectionSettingKey } from './connection-modal-utils'
 
@@ -70,8 +71,8 @@ export function ConnectionModal({
   hasSavedSuPassword?: boolean
   setForm(value: CreateProfileInput | ((prev: CreateProfileInput) => CreateProfileInput)): void
   onClearHostFingerprint?(): void
-  onTestConnection(): Promise<boolean>
-  onSubmit(event: FormEvent<HTMLFormElement>): void
+  onTestConnection(omitSaved?: boolean): Promise<boolean>
+  onSubmit(event: FormEvent<HTMLFormElement>, createAdditional?: boolean): void
   onClose(): void
   standalone?: boolean
   profiles?: import('@fileterm/core').ConnectionProfile[]
@@ -80,6 +81,10 @@ export function ConnectionModal({
   const [section, setSection] = useState<
     'ssh' | 'files' | 'network' | 'terminal' | 'advanced' | 'reliability' | 'session-log'
   >('ssh')
+  const [protocolDrafts] = useState(() => new Map<string, CreateProfileInput>())
+  const editingType = profiles.find((profile) => profile.id === editingProfileId)?.type
+  const createAdditional = Boolean(editingType && form.type !== editingType)
+  const usesSavedCredentials = !createAdditional
   const [isSelectingSessionLogDirectory, setIsSelectingSessionLogDirectory] = useState(false)
   const [serialPorts, setSerialPorts] = useState<SerialPortInfo[]>([])
   const [isLoadingSerialPorts, setIsLoadingSerialPorts] = useState(false)
@@ -90,12 +95,14 @@ export function ConnectionModal({
   const [connectionTestSucceeded, setConnectionTestSucceeded] = useState(false)
   const routingMode = getSshRoutingMode(form)
   const serialPortRefreshInFlightRef = useRef(false)
-  const supportsNetwork = form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
+  const graphical = form.type === 'rdp' || form.type === 'vnc'
+  const supportsNetwork =
+    graphical || form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
   const supportsFilePaneMode =
     form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
-  const supportsTerminal = form.type !== 'ftp' && form.type !== 'sftp'
-  const supportsSessionLogs = form.type !== 'ftp' && form.type !== 'sftp'
-  const supportsAdvanced = form.type === 'ssh' || form.type === 'ftp' || form.type === 'sftp'
+  const supportsTerminal = !graphical && form.type !== 'ftp' && form.type !== 'sftp'
+  const supportsSessionLogs = supportsTerminal
+  const supportsAdvanced = form.type === 'ssh' || form.type === 'ftp' || form.type === 'sftp' || form.type === 'rdp'
   const supportsReliability =
     form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
   const isNetworkDevice = form.type === 'ssh' && form.deviceMode === 'network-device'
@@ -156,8 +163,9 @@ export function ConnectionModal({
     supportsSessionLogs
   ])
 
-  const connectionTabTitle =
-    form.type === 'sftp'
+  const connectionTabTitle = graphical
+    ? form.type.toUpperCase()
+    : form.type === 'sftp'
       ? 'SFTP'
       : form.type === 'ftp'
         ? t.ftpConnection
@@ -179,7 +187,11 @@ export function ConnectionModal({
       ? { message: errorMessage, tone: 'error' as const }
       : connectionTestSucceeded
         ? {
-            message: form.type === 'ssh' ? t.sshAuthenticationTestSuccess : t.connectionTestSuccess,
+            message: graphical
+              ? t.desktopConnectionTestSuccess
+              : form.type === 'ssh'
+                ? t.sshAuthenticationTestSuccess
+                : t.connectionTestSuccess,
             tone: 'success' as const
           }
         : null
@@ -198,7 +210,7 @@ export function ConnectionModal({
     setConnectionTestSucceeded(false)
     setSerialValidationError(null)
     try {
-      setConnectionTestSucceeded(await onTestConnection())
+      setConnectionTestSucceeded(await onTestConnection(!usesSavedCredentials))
     } finally {
       setIsTestingConnection(false)
       setIsTestRetryCoolingDown(true)
@@ -325,7 +337,7 @@ export function ConnectionModal({
       }
     }
     setSerialValidationError(null)
-    onSubmit(event)
+    onSubmit(event, createAdditional)
   }
 
   const chooseSessionLogDirectory = async () => {
@@ -356,7 +368,7 @@ export function ConnectionModal({
       <div className="connection-manager-header" data-tauri-drag-region={standalone ? 'deep' : undefined}>
         <span className="connection-manager-title">
           <MaterialIcon name="settings_ethernet" className="material-symbols-outlined" />
-          <span>{mode === 'edit' ? t.editConnection : t.newConnection}</span>
+          <span>{mode === 'edit' && !createAdditional ? t.editConnection : t.newConnection}</span>
         </span>
         <div className="connection-manager-header-actions">
           <CloseButton disabled={isFormBusy} onClick={onClose} />
@@ -433,14 +445,16 @@ export function ConnectionModal({
                     form={form}
                     groupOptions={groupOptions}
                     tagSuggestions={collectKnownConnectionTags(profiles)}
-                    hasSavedPassword={hasSavedPassword}
-                    hasSavedOtpSecret={hasSavedOtpSecret}
-                    hasSavedSuPassword={hasSavedSuPassword}
-                    hasSavedSudoPassword={hasSavedSudoPassword}
+                    hasSavedPassword={usesSavedCredentials && hasSavedPassword}
+                    hasSavedOtpSecret={usesSavedCredentials && hasSavedOtpSecret}
+                    hasSavedSuPassword={usesSavedCredentials && hasSavedSuPassword}
+                    hasSavedSudoPassword={usesSavedCredentials && hasSavedSudoPassword}
                     isMacOs={isMacOs}
                     isLoadingSerialPorts={isLoadingSerialPorts}
                     isNetworkDevice={isNetworkDevice}
-                    mode={mode}
+                    mode={createAdditional ? 'create' : mode}
+                    editingType={editingType}
+                    protocolDrafts={protocolDrafts}
                     onClearHostFingerprint={onClearHostFingerprint}
                     refreshSerialPorts={refreshSerialPorts}
                     serialDevicePathPlaceholder={serialDevicePathPlaceholder}
@@ -471,6 +485,9 @@ export function ConnectionModal({
                 ) : null}
                 {section === 'terminal' && supportsTerminal ? (
                   <ConnectionTerminalSection form={form} setForm={setForm} />
+                ) : null}
+                {section === 'advanced' && form.type === 'rdp' ? (
+                  <ConnectionRdpAdvancedSection form={form} setForm={setForm} />
                 ) : null}
                 {section === 'advanced' && form.type === 'ssh' ? (
                   <ConnectionSshAdvancedSection
@@ -533,7 +550,7 @@ export function ConnectionModal({
                 <StableButtonContent busy={isTestingConnection} label={t.test} />
               </button>
               <button aria-busy={isSubmitting} className="primary-button" disabled={isFormBusy} type="submit">
-                <StableButtonContent busy={isSubmitting} label={t.save} />
+                <StableButtonContent busy={isSubmitting} label={createAdditional ? t.saveAsNewConnection : t.save} />
               </button>
             </div>
           </fieldset>

@@ -20,3 +20,11 @@
 
 - **隐藏位置**：`home-workspace.tsx` footer copyright 区域 `System: 0.1ms latency` 文本
 - **恢复方式**：在 footer copyright `<span>` 中恢复该文字即可
+
+## 隐藏时间：2026-12-02
+
+### 4. 主机工具侧边栏入口（Host Tools）
+
+- **当前状态**：入口已恢复，供主机工具侧栏预览
+- **相关代码**：`apps/tauri/src/renderer/features/layout/host-tools-wing.tsx`、`host-tools-wing.css` 与 `TabBar` 的 `hostTools` 属性
+- **重新隐藏**：将 `app-main-workspace.tsx` 中 `isHostToolsEntryVisible()` 的返回值改为 `false`

@@ -196,6 +196,9 @@ pub async fn app_test_connection(
             )
             .await
         }
+        #[cfg(feature = "desktop")]
+        "rdp" | "vnc" if app.tauri().is_some() => crate::sessions::desktop::test(&app, &resolved_profile, &test_tab_id, interaction_window_label).await,
+        "rdp" | "vnc" => Err("Remote desktop requires FileTerm desktop".into()),
         "ftp" => crate::sessions::ftp::test_connection(&resolved_profile).await,
         "telnet" => crate::sessions::telnet::test_connection(&resolved_profile).await,
         "serial" => {

@@ -1,0 +1,48 @@
+.ft-toggle-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  margin: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--surface-chip);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-normal),
+    border-color var(--transition-normal);
+}
+
+.ft-toggle-switch:hover:not(:disabled) {
+  border-color: var(--border-default);
+}
+
+.ft-toggle-switch.is-checked {
+  border-color: var(--action-primary-bg);
+  background: var(--action-primary-bg);
+}
+
+.ft-toggle-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ft-toggle-switch-thumb {
+  display: block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--text-primary);
+  transition: transform var(--transition-normal);
+}
+
+.ft-toggle-switch.is-checked .ft-toggle-switch-thumb {
+  transform: translateX(14px);
+  background: var(--action-primary-text);
+}

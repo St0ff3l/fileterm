@@ -6,9 +6,18 @@ import ts from 'typescript'
 
 // Exercise the workspace's public state/actions while isolating unrelated IPC hooks.
 function fixture(options = {}) {
-  const { monitoring, profile = {}, focus = false } = { monitoring: true, ...options }
-  const tab = { id: 'ssh-tab', profileId: 'profile', sessionType: 'ssh' }
-  let userCollapsed = false
+  const {
+    monitoring,
+    profile = {},
+    focus = false,
+    sessionType = 'ssh',
+    collapsed = false
+  } = {
+    monitoring: true,
+    ...options
+  }
+  const tab = { id: 'ssh-tab', profileId: 'profile', sessionType }
+  let userCollapsed = collapsed
   let focusModes = { [tab.id]: focus, other: true }
   const dependencies = {
     react: {
@@ -29,7 +38,7 @@ function fixture(options = {}) {
     './use-workspace-tabs': {
       useWorkspaceTabs: () => ({
         activeTab: tab,
-        activeProfile: { type: 'ssh', ...profile },
+        activeProfile: { type: sessionType, ...profile },
         activeSession: { connected: true, capabilities: { resourceMonitoring: monitoring } },
         isSystemSidebarCollapsed: userCollapsed,
         showSidebar: true,
@@ -114,4 +123,15 @@ test('expanding the sidebar exits focus mode only for the active workspace', () 
   assert.equal(view.render().isSystemSidebarCollapsed, false)
   assert.equal(view.focusModes()['ssh-tab'], false)
   assert.equal(view.focusModes().other, true)
+})
+
+test('remote desktop sessions completely disable the system sidebar and its toggle', () => {
+  for (const sessionType of ['rdp', 'vnc']) {
+    const view = fixture({ sessionType, collapsed: false })
+    assert.equal(view.render().hasDesktopSystemSidebar, false)
+    assert.equal(view.render().shouldShowSystemSidebar, false)
+    view.render().setIsSystemSidebarCollapsed(false)
+    assert.equal(view.render().shouldShowSystemSidebar, false)
+  }
+  assert.equal(fixture({ collapsed: true }).render().shouldShowSystemSidebar, true)
 })

@@ -95,6 +95,53 @@ test('adds actionable diagnostics for common connection failures and keeps raw d
   )
 })
 
+test('reports RDP certificate discovery and mismatch without FTP diagnostics', () => {
+  const fingerprint = 'a1'.repeat(32)
+  const probe = `command error: RDP server certificate SHA-256: ${fingerprint}. Verify it before adding a pin.`
+  const mismatch = `RDP certificate changed. Presented SHA-256: ${fingerprint}`
+
+  exports.setLocale('zhCN')
+  assert.match(exports.localizeConnectionErrorText(probe), /已读取 RDP.*本次测试未验证账号密码/)
+  assert.ok(exports.localizeConnectionErrorText(probe).includes(fingerprint))
+  assert.match(exports.localizeConnectionErrorText(mismatch), /指纹不一致，连接已停止/)
+  assert.match(
+    exports.localizeConnectionErrorText('RDP TLS failed: certificate verify failed'),
+    /RDP 的 TLS 握手未完成/
+  )
+  assert.doesNotMatch(exports.localizeConnectionErrorText(probe), /FTP/)
+  assert.equal(
+    exports.localizeConnectionErrorText('RDP certificate was not trusted'),
+    '未信任 RDP 服务器证书，连接已取消。'
+  )
+
+  exports.setLocale('enUS')
+  assert.match(exports.localizeConnectionErrorText(probe), /This test did not verify your credentials/)
+  assert.match(exports.localizeConnectionErrorText(mismatch), /did not match the configured fingerprint/)
+})
+
+test('explains remote desktop connection failures with the target and system detail', () => {
+  exports.setLocale('zhCN')
+  const hostDown = exports.localizeRemoteDesktopErrorText(
+    'Telnet connect failed: host="192.168.31.143" port=3389: Host is down (os error 64)',
+    '192.168.31.143:3389'
+  )
+  assert.match(hostDown, /192\.168\.31\.143:3389/)
+  assert.match(hostDown, /可能已关机/)
+  assert.match(hostDown, /Host is down \(os error 64\)/)
+
+  assert.match(
+    exports.localizeRemoteDesktopErrorText('connect failed: Connection refused (os error 10061)', 'pc:3389'),
+    /远程桌面服务已启用.*Connection refused/
+  )
+  assert.match(exports.localizeRemoteDesktopErrorText('connection timed out', 'pc:3389'), /连接远端电脑 pc:3389 超时/)
+
+  exports.setLocale('enUS')
+  assert.match(
+    exports.localizeRemoteDesktopErrorText('Host is down (os error 64)', 'pc:3389'),
+    /powered off.*Host is down/
+  )
+})
+
 test('connection test errors keep their diagnosis when the peer closed the connection', () => {
   const appErrorExports = {}
   const appErrorSource = readFileSync(new URL('../../src/renderer/app/app-error-utils.ts', import.meta.url), 'utf8')
@@ -170,4 +217,12 @@ test('localizes standalone SSH tunnel and credential cancellation errors', () =>
     exports.localizeConnectionErrorText('Tunnel listen failed on 127.0.0.1:8080: Address already in use'),
     '端口转发监听失败（127.0.0.1:8080）：Address already in use'
   )
+})
+
+test('RDP authentication keeps the Windows status code and distinguishes denied logon rights', () => {
+  exports.setLocale('zhCN')
+  const logonFailure = exports.localizeConnectionErrorText('RDP NLA failed: Windows status 0xC000006D')
+  assert.match(logonFailure, /NLA.*账户密码.*0xC000006D/)
+  const logonDenied = exports.localizeConnectionErrorText('RDP NLA failed: Windows status 0xC000015B')
+  assert.match(logonDenied, /远程桌面登录权限.*0xC000015B/)
 })

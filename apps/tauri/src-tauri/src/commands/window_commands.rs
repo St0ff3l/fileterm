@@ -88,7 +88,7 @@ pub async fn app_window_action(
     window: tauri::WebviewWindow,
     action: String,
 ) -> Result<(), AppError> {
-    use tauri::{Emitter, Manager};
+    use tauri::Emitter;
     match action.as_str() {
         "show" => {
             if let Err(error) = window.unminimize() {
@@ -162,47 +162,50 @@ pub async fn app_window_action(
             }
         }
         "request-close-window" => crate::request_close_focused_window(&app),
-        "quit" => {
-            let quit_registry = app.state::<crate::QuitPreparationRegistry>();
-            if !quit_registry.try_begin() {
-                return Ok(());
-            }
-            let editors_approved = match crate::request_file_editors_for_quit(&app).await {
-                Ok(approved) => approved,
-                Err(error) => {
-                    quit_registry.cancel();
-                    return Err(error);
-                }
-            };
-            if !editors_approved {
-                quit_registry.cancel();
-                return Ok(());
-            }
-            let runtime_app = crate::runtime_app(&app);
-            // Quit the entire app. Used by the renderer when the user
-            // confirms a Cmd+Q / tray-quit request. Persist paused transfer
-            // checkpoints before exiting so a restart never silently loses a
-            // resumable file.
-            if let Err(error) = crate::services::transfers::shutdown(&runtime_app).await {
-                quit_registry.cancel();
-                return Err(error);
-            }
-            shutdown_session_workers(&runtime_app).await;
-            // 清除持久化的 home tab UI 状态，确保下次启动只恢复一个默认新建标签页，
-            // 而不是上一次退出前残留的所有 home tab。失败仅记录警告，不阻断退出。
-            if let Err(error) =
-                app_remove_ui_state_item(runtime_app.clone(), "main.tab-ui".to_string())
-            {
-                crate::services::logging::warn(
-                    &runtime_app,
-                    "workspace",
-                    format!("failed to clear home tab ui state on quit: {error}"),
-                );
-            }
-            app.exit(0);
-        }
+        "quit" => quit_application(&app).await?,
         _ => {}
     }
+    Ok(())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn quit_application(app: &tauri::AppHandle) -> Result<(), AppError> {
+    use tauri::Manager;
+
+    let quit_registry = app.state::<crate::QuitPreparationRegistry>();
+    if !quit_registry.try_begin() {
+        return Ok(());
+    }
+    let editors_approved = match crate::request_file_editors_for_quit(app).await {
+        Ok(approved) => approved,
+        Err(error) => {
+            quit_registry.cancel();
+            return Err(error);
+        }
+    };
+    if !editors_approved {
+        quit_registry.cancel();
+        return Ok(());
+    }
+    let runtime_app = crate::runtime_app(app);
+    // Persist paused checkpoints so transfers remain resumable after exit.
+    if let Err(error) = crate::services::transfers::shutdown(&runtime_app).await {
+        quit_registry.cancel();
+        return Err(error);
+    }
+    shutdown_session_workers(&runtime_app).await;
+    // 清除持久化的 home tab UI 状态，确保下次启动只恢复一个默认新建标签页，
+    // 而不是上一次退出前残留的所有 home tab。失败仅记录警告，不阻断退出。
+    if let Err(error) =
+        app_remove_ui_state_item(runtime_app.clone(), "main.tab-ui".to_string())
+    {
+        crate::services::logging::warn(
+            &runtime_app,
+            "workspace",
+            format!("failed to clear home tab ui state on quit: {error}"),
+        );
+    }
+    app.exit(0);
     Ok(())
 }
 

@@ -61,6 +61,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 - Linux 的 deb、rpm、pacman 静态 PNG 使用经典银边；运行时由 `app_icon/linux.rs` 同步用户级 `FileTerm.desktop` 和匹配 Wayland app ID 的 `com.fileterm.desktop.desktop`，使用带内容指纹的变体路径刷新缓存，并更新启动命令指向 FileTerm、图标仍为默认值的桌面快捷方式。用户自定义图标和符号链接保持不变。开发版不写正式版启动器，deb/Arch 保留 `/usr/bin/fileterm` 包装入口。deb/rpm 显式使用同一桌面模板，CI 对实际解包后的图标内容与入口字段验收。
 - 单一连接导入入口同时支持 `~/.ssh/config`、SSH 配置文本和外部 JSON；导入统一采用 main-process preview plan，renderer 不接收导入 secret。
 - Telnet（RFC 854 基础协商）和 Serial（Rust device handle）终端会话；Serial 设备枚举通过 `app_list_serial_ports` 和 `serial:ports-changed` 经 Tauri bridge 暴露，连接表单同时保留手动设备路径。Serial 的换行、Text/Hex 收发、本地回显、调制解调器控制、X/Y/ZMODEM、Kermit 文件传输和断线策略随 profile/会话边界处理；两者不进入 SFTP、CWD、sudo 或系统指标链路。
+- 桌面端的 RDP 和 VNC 使用各自的连接配置和工作区标签。Rust 会话通过 IronRDP 或 vnc-rs 处理协议，直连、HTTP CONNECT、SOCKS5 和选定 SSH 连接的 TCP 转发均保留目标地址。Tauri 仅向主窗口提供会话代数、二进制画面/GPU 合成指令、输入和可选的文本剪贴板。React 工作区优先使用 WebGL2 渲染（支持 WebCodecs H.264 时 RDP 走 EGFX GPU 指令透传与前端硬解合成，否则自动回退至 Rust 侧解码与 RGBA 脏矩形更新），并可等比适应窗口或按原始尺寸显示。RDP 优先协商可用的 EGFX 图形能力，按协议帧提交更新，并保留传统位图路径。
 - Serial 普通发送等待期间继续接收，复用同一流式解码、日志和终端输出路径；文件传输仍独占协议流。设备打开在 blocking worker 中执行，连接和测试连接共用 15 秒打开等待上限，取消或超时后的迟到句柄负责线路清理。连接列表和首页显示设备、波特率及帧格式摘要。
 - 设置页的 WebDAV 手动配置同步：加密备份包包含连接密码、被引用的代理/隧道定义及其凭据、FileTerm SSH 密钥库中的私钥及已保存口令；上传使用 ETag 检测冲突，下载导入云端密钥但保留本机独有密钥。连接库快照与保存共用 Rust 锁，网络请求和密码等待不持有该锁；恢复及云端合并通过私有备份身份保持重复连接和重复导入的身份稳定，并重映射跳板引用；私有身份不进入对外快照。代理/隧道遇到本地冲突时创建新配置并重映射引用。renderer 仍不接触明文 payload，界面明确要求仅使用可信 HTTPS WebDAV。
 - 设置页的 S3 兼容配置备份：完整包复用 WebDAV 的密钥打包、安全导入、hash 校验和 ETag 冲突策略；S3 签名、Access Key、Secret Access Key 与含凭据 payload 全部停留在 Rust 服务层。Cloudflare R2 作为预设，固定使用 `region=auto` 与 path-style 地址。
@@ -787,8 +788,6 @@ tokens -> theme vars -> component skins -> terminal colors
 
 这些能力不进入当前远程工作区协议范围：
 
-- RDP
-- VNC
 - 自动化脚本
 - 团队同步
 - AI 助手

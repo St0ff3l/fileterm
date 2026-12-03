@@ -304,7 +304,7 @@ export function TopologyCanvasViewport({ width, height, ariaLabel, scrollRef, ch
         </Button>
         <Button
           aria-label={t.serverTopologyZoomOut}
-          className="server-topology__zoom-step"
+          className="server-topology__zoom-button"
           onClick={() => zoomAt(zoomRef.current / 1.2)}
           size="compact"
           title={t.serverTopologyZoomOut}
@@ -313,7 +313,7 @@ export function TopologyCanvasViewport({ width, height, ariaLabel, scrollRef, ch
         </Button>
         <Button
           aria-label={t.serverTopologyZoomIn}
-          className="server-topology__zoom-step"
+          className="server-topology__zoom-button"
           onClick={() => zoomAt(zoomRef.current * 1.2)}
           size="compact"
           title={t.serverTopologyZoomIn}
@@ -322,7 +322,7 @@ export function TopologyCanvasViewport({ width, height, ariaLabel, scrollRef, ch
         </Button>
         <Button
           aria-label={t.serverTopologyFitView}
-          className="server-topology__zoom-fit"
+          className="server-topology__zoom-button"
           onClick={fitView}
           size="compact"
           title={t.serverTopologyFitView}

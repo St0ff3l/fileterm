@@ -331,6 +331,10 @@ impl ConnectionCapabilities {
                 file_access: false,
                 tunnels: false,
             },
+            "rdp" | "vnc" => Self {
+                terminal: false, files: false, resource_monitoring: false,
+                shell_integration: false, file_access: false, tunnels: false,
+            },
             "local" => Self {
                 terminal: true,
                 files: false,
@@ -386,6 +390,8 @@ pub struct SessionSnapshot {
     /// sudo_user 是用户显式配置的 sudo 目标，shell_user 是终端实际运行用户。
     pub shell_user: Option<String>,
     pub connected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rdp_resize_on_reconnect: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub monitoring: Option<MonitoringState>,
     pub system_metrics: Option<serde_json::Value>,

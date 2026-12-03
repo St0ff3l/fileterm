@@ -86,7 +86,6 @@ export type AppWorkspaceOptions = {
   setLocalPath: import('react').Dispatch<import('react').SetStateAction<string>>
   setLocalItems: import('react').Dispatch<import('react').SetStateAction<import('@fileterm/core').LocalFileItem[]>>
   setIsLocalDirectoryLoading: import('react').Dispatch<import('react').SetStateAction<boolean>>
-  closeActiveRequestVersion: number
   newTabRequestVersion: number
   splitPaneRequest: WorkspaceSplitPaneRequest | null
   paneFocusRequest: WorkspacePaneFocusRequest | null
@@ -144,7 +143,6 @@ export function useAppWorkspace({
   setLocalPath,
   setLocalItems,
   setIsLocalDirectoryLoading,
-  closeActiveRequestVersion,
   newTabRequestVersion,
   splitPaneRequest,
   paneFocusRequest,
@@ -227,7 +225,6 @@ export function useAppWorkspace({
     locale,
     transferSidebarCollapsedByDefault,
     isBusy,
-    closeActiveRequestVersion,
     newTabRequestVersion,
     splitPaneRequest,
     paneFocusRequest,
@@ -294,9 +291,11 @@ export function useAppWorkspace({
     activeProfile?.type === 'ssh' && activeProfile.resourceMonitoringMetricOrder
       ? activeProfile.resourceMonitoringMetricOrder
       : resourceMonitoringMetricOrder
-  const shouldShowSystemSidebar = showSidebar && !isLocalTerminalWorkspace
   // Monitoring availability controls the meters, not whether the user can open the sidebar.
   const isSystemSidebarCollapsed = isSystemSidebarUserCollapsed || isWorkspaceFocusMode
+  const isRemoteDesktopWorkspace = activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
+  const hasDesktopSystemSidebar = false
+  const shouldShowSystemSidebar = showSidebar && !isLocalTerminalWorkspace && !isRemoteDesktopWorkspace
   const activeTabId = activeTab?.id ?? null
   const aiCopilotTargetTab = activePaneTab ?? activeTab
   const aiCopilotTargetSession = activePaneSession ?? activeSession
@@ -795,6 +794,7 @@ export function useAppWorkspace({
     activeSidebarMetricOrder,
     isResourceMonitoringAvailable,
     shouldShowSystemSidebar,
+    hasDesktopSystemSidebar,
     isSystemSidebarCollapsed,
     activeTabId,
     aiCopilotTargetTab,

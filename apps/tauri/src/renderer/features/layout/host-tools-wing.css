@@ -1,0 +1,133 @@
+.fs-shell[data-host-tools-expanded] {
+  position: relative;
+  /* Dragging the divider pins the workspace width so only the wing grows. */
+  width: var(--host-tools-workspace-width, calc(100vw - var(--host-tools-wing-width, 320px) - 8px));
+  border-radius: var(--window-corner-radius, 10px);
+}
+
+.fs-shell[data-host-tools-expanded]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* Stays above shell content but below the wing, so the outline never draws
+   * across the wing's edge handle and make it look see-through. */
+  z-index: 19;
+  border: 1px solid var(--border-default);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.host-tools-wing {
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--host-tools-wing-width, 320px), calc(100vw - 16px));
+  border: 1px solid var(--border-default);
+  border-radius: var(--window-corner-radius, 10px);
+  background: var(--surface-sidebar);
+  box-shadow: var(--floating-drawer-shadow);
+}
+
+.fs-shell[data-host-tools-expanded] ~ .host-tools-wing {
+  box-shadow: none;
+}
+
+.host-tools-wing-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -9px;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+}
+
+.host-tools-wing-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3.5px;
+  width: 1px;
+  height: min(642px, 100%);
+  transform: translateY(-50%);
+  background: transparent;
+  pointer-events: none;
+  transition: background var(--duration-hover, 150ms) var(--ease-out, ease-out);
+}
+
+.host-tools-wing-resizer:hover::after,
+.host-tools-wing-resizer:has(~ .host-tools-wing-handle:hover)::after {
+  background: var(--focus-outline, var(--border-strong));
+}
+
+.host-tools-wing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  flex: 0 0 calc(var(--window-tabbar-height) - 1px);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.host-tools-wing-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--dialog-header-font-size);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.host-tools-wing-title > .app-icon {
+  flex: 0 0 auto;
+  color: var(--dialog-header-icon);
+}
+
+.host-tools-wing-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-tools-wing-handle {
+  position: absolute;
+  inset: 50% auto auto 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 42px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--surface-toolbar);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.fs-shell[data-host-tools-expanded] ~ .host-tools-wing .host-tools-wing-handle {
+  left: -5px;
+  transform: translate(-50%, -50%);
+}
+
+.host-tools-wing-handle:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.host-tools-wing-preview {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: var(--text-muted);
+}

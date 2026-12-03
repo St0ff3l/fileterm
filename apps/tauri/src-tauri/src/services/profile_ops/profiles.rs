@@ -181,10 +181,32 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
     if profile.get("sshNetworkInterface") == Some(&Value::Null) {
         profile.remove("sshNetworkInterface");
     }
-    preserve_trusted_host_fingerprint(&mut profile, Some(&previous));
+    let changes_desktop_protocol = profile.get("type") != previous.get("type")
+        && (matches!(
+            profile.get("type").and_then(Value::as_str),
+            Some("rdp" | "vnc")
+        ) || matches!(previous["type"].as_str(), Some("rdp" | "vnc")));
+    let previous_credentials = (!changes_desktop_protocol).then_some(&previous);
+    for key in [
+        "desktopViewMode",
+        "desktopResolution",
+        "rdpDesktopScale",
+        "desktopFrameRate",
+        "desktopRetinaScale",
+        "desktopMapCmdToCtrl",
+        "rdpMonitorLayout",
+    ] {
+        profile.remove(key);
+        if !changes_desktop_protocol {
+            if let Some(value) = previous.get(key) {
+                profile.insert(key.to_string(), value.clone());
+            }
+        }
+    }
+    preserve_trusted_host_fingerprint(&mut profile, previous_credentials);
     profile.remove("sshRouteRule");
     crate::services::totp::validate_profile(&profile)?;
-    normalize_profile_secret_input(&mut profile, Some(&previous));
+    normalize_profile_secret_input(&mut profile, previous_credentials);
     normalize_profile_device_role(&mut profile);
     normalize_profile_tags(&mut profile);
     profile.insert("id".to_string(), Value::String(profile_id.to_string()));
@@ -225,6 +247,82 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
 pub fn set_file_pane_mode(app: &AppHandle, profile_id: &str, mode: &str) -> Result<(), AppError> {
     let (mut profiles, _) = read_and_heal_profiles(app)?;
     set_file_pane_mode_in_profiles(&mut profiles, profile_id, mode)?;
+    persist_profiles(app, &profiles)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn set_desktop_display(
+    app: &AppHandle,
+    profile_id: &str,
+    view_mode: Option<String>,
+    resolution: Option<String>,
+    rdp_scale: Option<u32>,
+    frame_rate: Option<u32>,
+    retina_scale: Option<bool>,
+    map_cmd_to_ctrl: Option<bool>,
+    monitor_layout: Option<String>,
+    graphics_mode: Option<String>,
+) -> Result<(), AppError> {
+    if view_mode
+        .as_deref()
+        .is_some_and(|mode| !matches!(mode, "fit" | "actual" | "stretch"))
+        || resolution.as_deref().is_some_and(|mode| {
+            !matches!(mode, "keep" | "follow")
+                && crate::sessions::desktop_settings::parse_resolution(mode).is_none()
+        })
+        || rdp_scale
+            .is_some_and(|scale| !crate::sessions::desktop_settings::valid_rdp_scale(scale))
+        || frame_rate.is_some_and(|rate| !matches!(rate, 10 | 15 | 25 | 30 | 60))
+        || monitor_layout
+            .as_deref()
+            .is_some_and(|layout| !matches!(layout, "single" | "dual" | "match-local"))
+        || graphics_mode
+            .as_deref()
+            .is_some_and(|mode| !matches!(mode, "quality" | "smooth"))
+    {
+        return Err(AppError::Command(
+            "Invalid remote desktop display setting".into(),
+        ));
+    }
+    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let profile = profiles
+        .iter_mut()
+        .find(|profile| {
+            profile["id"].as_str() == Some(profile_id)
+                && matches!(profile["type"].as_str(), Some("rdp" | "vnc"))
+        })
+        .ok_or_else(|| AppError::Storage("Desktop connection not found".into()))?;
+    if (rdp_scale.is_some() || monitor_layout.is_some() || graphics_mode.is_some())
+        && profile["type"] != "rdp"
+    {
+        return Err(AppError::Command(
+            "Windows display scaling, graphics mode, and multi-monitor layout require RDP".into(),
+        ));
+    }
+    if let Some(mode) = view_mode {
+        profile["desktopViewMode"] = Value::String(mode);
+    }
+    if let Some(resolution) = resolution {
+        profile["desktopResolution"] = Value::String(resolution);
+    }
+    if let Some(scale) = rdp_scale {
+        profile["rdpDesktopScale"] = Value::from(scale);
+    }
+    if let Some(rate) = frame_rate {
+        profile["desktopFrameRate"] = Value::from(rate);
+    }
+    if let Some(retina) = retina_scale {
+        profile["desktopRetinaScale"] = Value::Bool(retina);
+    }
+    if let Some(map_cmd) = map_cmd_to_ctrl {
+        profile["desktopMapCmdToCtrl"] = Value::Bool(map_cmd);
+    }
+    if let Some(layout) = monitor_layout {
+        profile["rdpMonitorLayout"] = Value::String(layout);
+    }
+    if let Some(mode) = graphics_mode {
+        profile["rdpGraphicsMode"] = Value::String(mode);
+    }
     persist_profiles(app, &profiles)
 }
 

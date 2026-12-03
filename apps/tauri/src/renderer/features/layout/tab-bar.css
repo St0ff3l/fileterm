@@ -2,6 +2,11 @@
   background: var(--surface-sidebar);
 }
 
+.fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand > strong,
+.fs-shell.is-compact-tabbar .fs-tabbar .titlebar-brand .titlebar-home-brand {
+  display: none;
+}
+
 :root:not([data-theme*='light']) .fs-tabbar .window-tools > button:hover:not(:disabled) {
   background-color: var(--toolbar-control-hover);
   color: var(--text-primary);
@@ -12,8 +17,8 @@
  * selectors above the generic `.window-tools span` skin rules. */
 :root .fs-tabbar .window-tools button .window-tool-icon {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   border-radius: 0;
   background-color: currentColor;
   color: inherit;
@@ -21,9 +26,53 @@
   transition: none;
 }
 
+:root .fs-tabbar .window-tools button .material-symbols-outlined,
+:root .fs-tabbar .window-tools button .app-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  pointer-events: none;
+}
+
 .window-tool-icon--open-in-full {
   mask: url('../../assets/icons/navigation/open_in_full.svg') center / contain no-repeat;
   -webkit-mask: url('../../assets/icons/navigation/open_in_full.svg') center / contain no-repeat;
+}
+
+:root .fs-tabbar .window-tools .sidebar-toggle.ft-btn {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: inherit;
+}
+
+:root .fs-tabbar .window-tools .sidebar-toggle.ft-btn:hover {
+  background-color: var(--toolbar-control-hover);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+:root .fs-tabbar .window-tools .sidebar-toggle .ft-btn__icon {
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
+
+:root .fs-tabbar .window-tools .sidebar-toggle .sidebar-toggle-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 0;
+  background-color: currentColor;
+  color: inherit;
+  pointer-events: none;
 }
 
 .window-tool-icon--close-fullscreen {
@@ -32,8 +81,8 @@
 }
 
 .window-tool-icon--auto-awesome {
-  mask: url('../../assets/icons/system/auto_awesome.svg') center / contain no-repeat;
-  -webkit-mask: url('../../assets/icons/system/auto_awesome.svg') center / contain no-repeat;
+  mask: url('../../assets/icons/system/material-auto_awesome.svg') center / contain no-repeat;
+  -webkit-mask: url('../../assets/icons/system/material-auto_awesome.svg') center / contain no-repeat;
 }
 
 .window-tool-icon--settings {
