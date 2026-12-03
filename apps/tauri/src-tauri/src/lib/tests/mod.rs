@@ -126,7 +126,13 @@ mod tests {
     fn localizes_every_tray_menu_entry() {
         assert_eq!(
             tray_menu_labels(false),
-            ["显示主窗口", "连接管理器", "命令管理器", "退出 FileTerm"]
+            [
+                "显示主窗口",
+                "连接管理器",
+                "命令管理器",
+                "退出 FileTerm",
+                "强制退出 FileTerm",
+            ]
         );
         assert_eq!(
             tray_menu_labels(true),
@@ -134,7 +140,8 @@ mod tests {
                 "Show Main Window",
                 "Connection Manager",
                 "Command Manager",
-                "Quit FileTerm"
+                "Quit FileTerm",
+                "Force Quit FileTerm",
             ]
         );
     }
@@ -156,6 +163,10 @@ mod tests {
         assert_eq!(
             tray_menu_action("tray-quit"),
             Some(TrayMenuAction::RequestQuit)
+        );
+        assert_eq!(
+            tray_menu_action("tray-quit-directly"),
+            Some(TrayMenuAction::QuitDirectly)
         );
         assert_eq!(tray_menu_action("unknown"), None);
     }

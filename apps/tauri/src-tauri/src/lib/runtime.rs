@@ -276,6 +276,18 @@ pub fn run() {
                         }
                         TrayMenuAction::ShowMain => show_main_window(app),
                         TrayMenuAction::RequestQuit => request_main_window_close(app, true),
+                        TrayMenuAction::QuitDirectly => {
+                            let app = app.clone();
+                            tauri::async_runtime::spawn(async move {
+                                if let Err(error) = crate::commands::quit_application(&app).await {
+                                    crate::services::logging::error(
+                                        &crate::runtime_app(&app),
+                                        "tray",
+                                        format!("quit failed: {error}"),
+                                    );
+                                }
+                            });
+                        }
                     }
                 })
                 .on_tray_icon_event(|tray, event| {
