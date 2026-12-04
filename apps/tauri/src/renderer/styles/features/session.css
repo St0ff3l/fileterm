@@ -3055,6 +3055,25 @@
   text-align: right;
 }
 
+.connection-profile-manager .manager-head,
+.connection-profile-manager .connection-manager-body {
+  /* Reserve the same column width on both sides of the scroll boundary. */
+  scrollbar-gutter: stable;
+}
+
+.connection-profile-manager .manager-head {
+  overflow: hidden;
+  text-align: left;
+}
+
+.connection-profile-manager .manager-head > span:last-child {
+  text-align: left;
+}
+
+.connection-profile-manager .manager-actions {
+  justify-content: flex-start;
+}
+
 .manager-head {
   height: 40px;
   position: sticky;
@@ -3134,12 +3153,22 @@
   opacity: 0.5;
 }
 
-.manager-row.drop-top {
-  border-top: 2px solid var(--primary);
+/* Paint the insertion line independently of the row's animated borders. */
+.manager-row:is(.drop-top, .drop-bottom)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background-color: var(--accent-secondary);
+  pointer-events: none;
 }
 
-.manager-row.drop-bottom {
-  border-bottom: 2px solid var(--primary);
+.manager-row.drop-top::after {
+  inset-block-start: 0;
+}
+
+.manager-row.drop-bottom::after {
+  inset-block-end: 0;
 }
 
 .folder-children {

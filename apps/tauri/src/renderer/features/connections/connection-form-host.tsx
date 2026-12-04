@@ -43,7 +43,7 @@ export function ConnectionFormHost({
   onClearHostFingerprint(profile: ConnectionProfile): void
   onClose(): void
   onTestConnection(omitSaved?: boolean): Promise<boolean>
-  onSubmit(event: FormEvent<HTMLFormElement>, createAdditional?: boolean): void
+  onSubmit(event: FormEvent<HTMLFormElement>, createAdditional?: boolean): void | Promise<boolean | void>
 }) {
   const editingProfile = editingProfileId ? (profiles.find((profile) => profile.id === editingProfileId) ?? null) : null
 

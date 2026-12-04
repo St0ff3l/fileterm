@@ -89,7 +89,15 @@ async fn client_noop(client: &mut FtpClient) -> Result<(), String> {
 async fn client_features(
     client: &mut FtpClient,
 ) -> Result<HashMap<String, Option<String>>, String> {
-    ftp_match!(client, ftp => ftp.feat()).map_err(|error| error.to_string())
+    match ftp_match!(client, ftp => ftp.feat()) {
+        // Legacy servers can transfer files without implementing optional FEAT.
+        Err(FtpError::UnexpectedResponse(response))
+            if matches!(response.status as u32, 500 | 502) =>
+        {
+            Ok(HashMap::new())
+        }
+        result => result.map_err(|error| error.to_string()),
+    }
 }
 
 async fn client_custom_command(client: &mut FtpClient, command: &str) -> Result<String, String> {

@@ -118,7 +118,7 @@ export function CommandPreviewPane({
                 <span>{t.edit}</span>
               </button>
               <button disabled={!temporaryCommand.trim()} type="button" onClick={onTemporarySave}>
-                <MaterialIcon name="save" className="material-symbols-outlined" aria-hidden="true" />
+                <AppIcon name="save" size={14} />
                 <span>{t.save}</span>
               </button>
               <button
@@ -183,7 +183,7 @@ export function CommandPreviewPane({
                 <span>{t.edit}</span>
               </button>
               <button type="button" onClick={onTemplateSave} disabled={!isEditingTemplate || isBusy}>
-                <MaterialIcon name="save" className="material-symbols-outlined" aria-hidden="true" />
+                <AppIcon name="save" size={14} />
                 <span>{t.save}</span>
               </button>
             </div>

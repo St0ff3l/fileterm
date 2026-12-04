@@ -30,7 +30,7 @@ vm.runInNewContext(
           DEFAULT_SSH_CONNECTION_DEFAULTS: defaults
         }
       }
-      if (name === '../i18n') return { t: { defaultGroup: 'Default' } }
+      if (name === '../i18n') return { t: { defaultGroup: 'Default', copy: 'Copy' } }
       throw new Error(`Unexpected import ${name}`)
     }
   }
@@ -80,4 +80,29 @@ test('terminal following restores explicit settings and preserves legacy path de
   assert.equal(exports.profileToForm({ ...profile, remotePath: '/' }).followShellCwd, true)
   assert.equal(exports.profileToForm({ ...profile, remotePath: '/', followShellCwd: false }).followShellCwd, false)
   assert.equal(exports.profileToForm({ ...profile, remotePath: '/srv', followShellCwd: true }).followShellCwd, true)
+})
+
+test('copying a connection prepares a new draft with settings and references the saved password without exposing it', () => {
+  const source = {
+    ...profile,
+    authType: 'privateKey',
+    privateKeyId: 'key-1',
+    tags: ['production'],
+    hasSavedPassword: true,
+    password: 'secret',
+    proxy: { type: 'socks5', host: 'proxy.example.com', port: 1080, password: 'proxy-secret' },
+    trustedHostFingerprint: 'SHA256:original'
+  }
+  const draft = exports.profileToCopyForm(source, defaults)
+  assert.equal(draft.name, 'Test server (Copy)')
+  assert.equal(draft.group, source.group)
+  assert.equal(draft.host, source.host)
+  assert.equal(draft.privateKeyId, source.privateKeyId)
+  assert.deepEqual(draft.tags, source.tags)
+  assert.equal(draft.id, undefined)
+  assert.equal(draft.password, '')
+  assert.equal(draft.copyPasswordFromProfileId, source.id)
+  assert.equal(draft.trustedHostFingerprint, '')
+  assert.equal(draft.proxy.password, undefined)
+  assert.equal(source.proxy.password, 'proxy-secret')
 })

@@ -32,6 +32,7 @@ import { SelectionControl } from '../common/selection-control'
 import { StatusIndicator, type StatusIndicatorStatus } from '../common/status-indicator'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { buildConnectionTree, connectionFolderOptions, flattenConnectionProfiles } from '../connections/connection-tree'
+import { useConnectionManagerSort } from '../connections/use-connection-manager-sort'
 import { managerDropClass, resolveManagerDropPosition, type ManagerDropPosition } from '../common/manager-drag'
 import { usePointerSortFallback, type PointerSortTarget } from '../../hooks/use-pointer-sort-fallback'
 import { resolveMonitoringSource } from '../system/shared-monitoring'
@@ -185,7 +186,8 @@ export function ServerManagementOverview({
   const [statusFilter, setStatusFilter] = useState<(typeof SERVER_STATUS_FILTERS)[number]>('all')
   const [selectedTag, setSelectedTag] = useState('')
   const [view, setView] = useState<'cards' | 'list'>('cards')
-  const [listSort, setListSort] = useState<ServerListSort | null>(null)
+  const { sort: connectionSort } = useConnectionManagerSort()
+  const [listSortOverride, setListSortOverride] = useState<{ sort: ServerListSort; sourceOrder: string } | null>(null)
   const [checkedProfiles, setCheckedProfiles] = useState<Set<string>>(() => new Set())
   const [batchDialog, setBatchDialog] = useState<ServerCommandBatchDialogMode | null>(null)
   const [selectedProfileId, setSelectedProfileId] = useState<string | null | undefined>(undefined)
@@ -205,9 +207,16 @@ export function ServerManagementOverview({
   const folderOptions = useMemo(() => connectionFolderOptions(tree.roots), [tree])
   const folderNode = selectedFolderId ? tree.map.get(selectedFolderId) : undefined
   const selectedFolder = folderNode?.type === 'folder' ? folderNode : undefined
-  const baseProfiles = selectedFolder
-    ? flattenConnectionProfiles([selectedFolder])
-    : flattenConnectionProfiles(tree.roots)
+  const baseProfiles = useMemo(
+    () => flattenConnectionProfiles(selectedFolder?.children ?? tree.roots, connectionSort),
+    [connectionSort, selectedFolder, tree]
+  )
+  const sourceOrder = JSON.stringify([connectionSort, baseProfiles.map(({ id }) => id)])
+  const listSort = listSortOverride?.sourceOrder === sourceOrder ? listSortOverride.sort : null
+  useEffect(() => {
+    // Drop a temporary column sort when the shared sort or its resulting order changes.
+    setListSortOverride((current) => (current?.sourceOrder === sourceOrder ? current : null))
+  }, [sourceOrder])
   const search = query.trim().toLocaleLowerCase()
   const tags = [...new Set(profiles.flatMap((profile) => profile.tags ?? []))].sort((first, second) =>
     first.localeCompare(second)
@@ -232,6 +241,7 @@ export function ServerManagementOverview({
     statusCounts[filterStatus(statusByProfile.get(profile.id)?.status)]++
   }
   const isFiltered = Boolean(search || tagFilter) || statusFilter !== 'all'
+  const canReorder = connectionSort === 'manual' && !isFiltered
   const visibleProfiles = matchingProfiles.filter(
     (profile) => statusFilter === 'all' || filterStatus(statusByProfile.get(profile.id)?.status) === statusFilter
   )
@@ -393,7 +403,7 @@ export function ServerManagementOverview({
     resolveManagerDropPosition(target.element, clientY, false)
 
   const applyDrop = (sourceId: string, targetId: string, position: ManagerDropPosition) => {
-    if (sourceId === targetId) return
+    if (!canReorder || sourceId === targetId) return
     const targetNode = tree.map.get(targetId)
     if (!targetNode) return
     const targetParent = targetNode.parentId ? tree.map.get(targetNode.parentId) : undefined
@@ -543,7 +553,7 @@ export function ServerManagementOverview({
               onCheck={checkBatchProfile}
               onClearSelection={clearSelection}
               onSelect={setSelectedProfileId}
-              onSortChange={setListSort}
+              onSortChange={(sort) => setListSortOverride(sort ? { sort, sourceOrder } : null)}
               onTagClick={(tag) => setSelectedTag((current) => (current === tag ? '' : tag))}
               rows={visibleProfiles.map((profile) => ({
                 id: profile.id,
@@ -568,13 +578,13 @@ export function ServerManagementOverview({
                 const checked = checkedProfiles.has(profile.id)
                 return (
                   <article
-                    className={`server-dashboard-card ${isSelected ? 'is-selected' : ''} ${isFiltered ? 'is-sort-disabled' : ''} ${dragState.draggingId === profile.id ? 'is-dragging' : ''} ${managerDropClass(dragState.targetId === profile.id, dragState.position)}`}
-                    data-fileterm-sort-id={isFiltered ? undefined : profile.id}
-                    data-fileterm-sort-kind={isFiltered ? undefined : 'profile'}
+                    className={`server-dashboard-card ${isSelected ? 'is-selected' : ''} ${canReorder ? '' : 'is-sort-disabled'} ${dragState.draggingId === profile.id ? 'is-dragging' : ''} ${managerDropClass(dragState.targetId === profile.id, dragState.position)}`}
+                    data-fileterm-sort-id={canReorder ? profile.id : undefined}
+                    data-fileterm-sort-kind={canReorder ? 'profile' : undefined}
                     key={profile.id}
                     onClick={() => setSelectedProfileId(profile.id)}
                     onPointerDown={(event) => {
-                      if (!isFiltered) handlePointerSort(event, profile.id)
+                      if (canReorder) handlePointerSort(event, profile.id)
                     }}
                   >
                     <span className="server-dashboard-card-heading">

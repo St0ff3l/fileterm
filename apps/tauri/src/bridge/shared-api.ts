@@ -383,7 +383,8 @@ export function createSharedDesktopApi(
     testS3Backup: (input: S3BackupConfigInput) => invoke<S3BackupResult>('app_test_s3_backup', { input }),
     uploadS3Backup: (mode: BackupUploadMode) => invoke<S3BackupResult>('app_upload_s3_backup', { mode }),
     downloadS3Backup: (mode: BackupDownloadMode) => invoke<S3BackupResult>('app_download_s3_backup', { mode }),
-    createProfile: (input: unknown) => invoke<WorkspaceSnapshot>('app_create_profile', { input }),
+    createProfile: (input: unknown) =>
+      invoke<WorkspaceSnapshot & { createdProfileId: string }>('app_create_profile', { input }),
     createFolder: (name: string, parentId?: string) =>
       invoke<WorkspaceSnapshot>('app_workspace_mutation', { operation: 'create-folder', payload: { name, parentId } }),
     createCommandFolder: (name: string, parentId?: string) =>

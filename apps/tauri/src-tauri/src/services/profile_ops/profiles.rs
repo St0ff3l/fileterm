@@ -63,6 +63,18 @@ pub fn create_command_template(app: &AppHandle, input: Value) -> Result<Value, A
 
 /// Create a new profile. `input` is the raw profile payload from the renderer.
 pub fn create_profile(app: &AppHandle, input: Value) -> Result<Value, AppError> {
+    create_profile_inner(app, input, false)
+}
+
+pub(crate) fn create_profile_from_form(app: &AppHandle, input: Value) -> Result<Value, AppError> {
+    create_profile_inner(app, input, true)
+}
+
+fn create_profile_inner(
+    app: &AppHandle,
+    input: Value,
+    allow_password_copy: bool,
+) -> Result<Value, AppError> {
     let (mut profiles, folders) = read_and_heal_profiles(app)?;
     let group = input
         .get("group")
@@ -82,6 +94,11 @@ pub fn create_profile(app: &AppHandle, input: Value) -> Result<Value, AppError> 
     let ssh_route_draft = profile.remove("sshRouteRule");
     if profile.get("sshNetworkInterface") == Some(&Value::Null) {
         profile.remove("sshNetworkInterface");
+    }
+    if allow_password_copy {
+        inherit_copied_login_password(&mut profile, &profiles)?;
+    } else {
+        profile.remove(COPY_LOGIN_PASSWORD_FIELD);
     }
     crate::services::totp::validate_profile(&profile)?;
     normalize_profile_secret_input(&mut profile, None);
@@ -131,6 +148,7 @@ pub fn replace_profiles(app: &AppHandle, inputs: Vec<Value>) -> Result<(), AppEr
             .map(|id| Value::String(id.to_string()))
             .unwrap_or(Value::Null);
         let mut profile = ensure_object(&input);
+        profile.remove(COPY_LOGIN_PASSWORD_FIELD);
         crate::services::totp::validate_profile(&profile)?;
         normalize_profile_secret_input(&mut profile, None);
         normalize_profile_tags(&mut profile);
@@ -178,6 +196,7 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
 
     let mut profile = ensure_object(&input);
     profile.remove(BACKUP_IDENTITY_FIELD);
+    profile.remove(COPY_LOGIN_PASSWORD_FIELD);
     if profile.get("sshNetworkInterface") == Some(&Value::Null) {
         profile.remove("sshNetworkInterface");
     }

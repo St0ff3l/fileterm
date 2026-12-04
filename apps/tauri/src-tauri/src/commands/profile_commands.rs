@@ -17,8 +17,10 @@ pub async fn app_create_profile(
     input: serde_json::Value,
 ) -> Result<serde_json::Value, AppError> {
     let _guard = lock_library_after_transfer_hydration(&app).await?;
-    crate::services::profile_ops::create_profile(&app, input)?;
-    get_workspace_snapshot_and_emit(&app).await
+    let profile = crate::services::profile_ops::create_profile_from_form(&app, input)?;
+    let mut snapshot = get_workspace_snapshot_and_emit(&app).await?;
+    snapshot["createdProfileId"] = profile["id"].clone();
+    Ok(snapshot)
 }
 
 pub async fn app_update_profile(

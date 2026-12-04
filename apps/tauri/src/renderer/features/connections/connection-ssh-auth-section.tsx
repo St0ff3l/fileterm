@@ -131,7 +131,7 @@ export function ConnectionSshAuthSection({
             label={t.password}
             value={form.password}
             hasSavedValue={hasSavedPassword}
-            canClear={mode === 'edit'}
+            canClear={mode === 'edit' || hasSavedPassword}
             disabled={
               isSshTransport &&
               isPasswordAuth &&

@@ -1514,6 +1514,8 @@ export interface SshKeyImportResult {
 }
 
 export interface CreateProfileInput {
+  /** Copy or test a saved login password in Rust without exposing it to the form. */
+  copyPasswordFromProfileId?: string
   rdpDomain?: string
   rdpFingerprint?: string
   rdpTlsOnly?: boolean
@@ -3249,7 +3251,7 @@ export interface FileTermDesktopApi {
   setTerminalCommandHistory(profileId: string, entries: TerminalCommandHistoryEntry[]): Promise<void>
   getCommandSendPreferences(): Promise<CommandSendPreferences>
   setCommandSendPreferences(preferences: CommandSendPreferences): Promise<void>
-  createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot>
+  createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot & { createdProfileId: string }>
   /** Returns whether the workspace snapshot refreshed after saving. */
   assignSshProxy(input: SshProxyAssignmentInput): Promise<boolean>
   updateProfile(profileId: string, input: CreateProfileInput): Promise<WorkspaceSnapshot>

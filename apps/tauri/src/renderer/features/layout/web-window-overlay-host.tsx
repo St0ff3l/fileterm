@@ -1,7 +1,7 @@
 import './web-window-overlay-host.css'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ConnectionProfile, CreateProfileInput, FileContentSnapshot, RemoteSystemPlatform } from '@fileterm/core'
-import { defaultForm, profileToForm } from '../../app/app-data'
+import { defaultForm, profileToCopyForm, profileToForm } from '../../app/app-data'
 import { isDarkTheme } from '../../app/theme-config'
 import { invalidateChangedConnectionHostTrust } from '../../hooks/connection-host-trust'
 import { t } from '../../i18n'
@@ -151,9 +151,7 @@ function WebOverlayContent({
           onClose={onClose}
           onCreate={() => void desktopApi?.openConnectionFormWindow('create')}
           onDeleteProfile={handleDeleteProfile}
-          onEditProfile={(profile) => {
-            void desktopApi?.openConnectionFormWindow('edit', profile.id)
-          }}
+          onEditProfile={(profile, copy) => desktopApi?.openConnectionFormWindow(copy ? 'create' : 'edit', profile.id)}
           onOpenProfile={(profileId) => {
             onCloseAll()
             void workspaceState.openProfile(profileId)
@@ -297,15 +295,17 @@ function WebConnectionFormOverlay({
   const { connectionGroupOptions, waitForSshInteractionListener } = workspaceState
   const { handleClearHostFingerprint } = data
 
-  const editingProfile: ConnectionProfile | null = useMemo(
-    () => (mode === 'edit' && profileId ? (workspace.profiles.find((p) => p.id === profileId) ?? null) : null),
-    [mode, profileId, workspace.profiles]
-  )
+  const sourceProfile: ConnectionProfile | undefined = workspace.profiles.find((profile) => profile.id === profileId)
+  const [editingProfileId, setEditingProfileId] = useState(mode === 'edit' ? profileId : undefined)
+  const editingProfile = workspace.profiles.find((profile) => profile.id === editingProfileId)
+  const sourceMissing = editingProfileId ? !editingProfile : Boolean(profileId && !sourceProfile)
 
   const [form, setFormState] = useState<CreateProfileInput>(() =>
     editingProfile
       ? profileToForm(editingProfile, connectionDefaults)
-      : { ...defaultForm, ...connectionDefaults, group: t.defaultGroup }
+      : sourceProfile
+        ? profileToCopyForm(sourceProfile, connectionDefaults)
+        : { ...defaultForm, ...connectionDefaults, group: t.defaultGroup }
   )
   const [formError, setFormError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -319,7 +319,7 @@ function WebConnectionFormOverlay({
 
   const handleTestConnection = useCallback(
     async (omitSaved = false) => {
-      if (!desktopApi) return false
+      if (!desktopApi || sourceMissing) return false
       setIsSubmitting(true)
       setFormError(null)
       try {
@@ -333,40 +333,44 @@ function WebConnectionFormOverlay({
         setIsSubmitting(false)
       }
     },
-    [desktopApi, editingProfile?.id, form, formatAppError, waitForSshInteractionListener]
+    [desktopApi, editingProfile?.id, form, formatAppError, sourceMissing, waitForSshInteractionListener]
   )
 
-  const handleSubmit = useCallback(
-    (event: FormEvent<HTMLFormElement>, createAdditional = false) => {
-      event.preventDefault()
-      if (!desktopApi || isSubmitting) return
-      setIsSubmitting(true)
-      setFormError(null)
-      const saveRequest =
-        editingProfile && !createAdditional
-          ? desktopApi.updateProfile(editingProfile.id, form)
-          : desktopApi.createProfile(form)
-      void saveRequest
-        .then((snapshot) => {
-          applySnapshot(snapshot)
-          onClose()
-        })
-        .catch((error) => {
-          setFormError(formatAppError(editingProfile ? '更新连接' : '创建连接', error))
-        })
-        .finally(() => {
-          setIsSubmitting(false)
-        })
-    },
-    [applySnapshot, desktopApi, editingProfile, form, formatAppError, isSubmitting, onClose]
-  )
+  const saveInFlight = useRef(false)
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>, createAdditional = false) => {
+    event.preventDefault()
+    if (!desktopApi || isSubmitting || sourceMissing || saveInFlight.current) return false
+    saveInFlight.current = true
+    setIsSubmitting(true)
+    setFormError(null)
+    try {
+      const result =
+        editingProfileId && !createAdditional
+          ? await desktopApi.updateProfile(editingProfileId, form)
+          : await desktopApi.createProfile(form)
+      const savedId = 'createdProfileId' in result ? result.createdProfileId : editingProfileId
+      applySnapshot(result)
+      const profile = result.profiles.find((item) => item.id === savedId)
+      if (profile) {
+        setEditingProfileId(profile.id)
+        setFormState(profileToForm(profile, connectionDefaults))
+      }
+      return true
+    } catch (error) {
+      setFormError(formatAppError(editingProfile && !createAdditional ? '更新连接' : '创建连接', error))
+      return false
+    } finally {
+      saveInFlight.current = false
+      setIsSubmitting(false)
+    }
+  }
 
   return (
     <ConnectionFormHost
       connectionDefaults={connectionDefaults}
       defaultTransferSidebarCollapsedByDefault={transferSidebarCollapsedByDefault}
       editingProfileId={editingProfile?.id ?? null}
-      errorMessage={formError}
+      errorMessage={sourceMissing ? t.profileNotFound : formError}
       fallbackResourceMonitoringMetrics={resourceMonitoringMetrics}
       fallbackResourceMonitoringMetricOrder={resourceMonitoringMetricOrder}
       groupOptions={connectionGroupOptions}

@@ -163,7 +163,7 @@ fn spawn_root_host_tool(
     tokio::spawn(async move {
         const TIMEOUT: &str = "HOST_TOOLS_ROOT_TIMEOUT";
         let result = match exec_root_shell_command_with_status(
-            &handle, &command, RootFileAccessMethod::Sudo, &None, &password, Duration::from_secs(10), TIMEOUT,
+            &handle, &command, RootFileAccessMethod::Sudo, &None, &password, Duration::from_secs(10), TIMEOUT, None,
         ).await {
             Ok((output, status, truncated)) => {
                 Ok(serde_json::json!({ "output": output, "exitCode": status, "timedOut": false, "outputTruncated": truncated }))

@@ -393,7 +393,7 @@ pub async fn exec_command_with_status_detailed<H: Handler>(
     handle: &Handle<H>,
     cmd: &str,
 ) -> Result<ExecCommandResult, String> {
-    exec_command_internal(handle, cmd, None, false, None, None).await
+    exec_command_internal(handle, cmd, None, false, None, None, EXEC_COMMAND_OUTPUT_CAP).await
 }
 
 /// Like [`exec_command_with_status_detailed`], but bounds the remote command
@@ -405,7 +405,7 @@ pub async fn exec_command_with_status_timeout_detailed<H: Handler>(
     cmd: &str,
     command_timeout: Duration,
 ) -> Result<ExecCommandResult, String> {
-    exec_command_internal(handle, cmd, None, false, Some(command_timeout), None).await
+    exec_command_internal(handle, cmd, None, false, Some(command_timeout), None, EXEC_COMMAND_OUTPUT_CAP).await
 }
 
 /// Run a command via the exec channel, write `stdin`, and retain the SSH
@@ -415,7 +415,7 @@ pub async fn exec_command_with_stdin_status<H: Handler>(
     cmd: &str,
     stdin: &str,
 ) -> Result<(String, Option<u32>), String> {
-    exec_command_internal(handle, cmd, Some(stdin.as_bytes()), false, None, None)
+    exec_command_internal(handle, cmd, Some(stdin.as_bytes()), false, None, None, EXEC_COMMAND_OUTPUT_CAP)
         .await
         .map(|result| (result.output, result.exit_code))
 }
@@ -439,7 +439,7 @@ pub(crate) async fn exec_command_with_status_pty_detailed<H: Handler>(
     handle: &Handle<H>,
     cmd: &str,
 ) -> Result<ExecCommandResult, String> {
-    exec_command_internal(handle, cmd, None, true, None, None).await
+    exec_command_internal(handle, cmd, None, true, None, None, EXEC_COMMAND_OUTPUT_CAP).await
 }
 
 /// Run an exec command with a requested PTY, write `stdin`, and retain the
@@ -451,7 +451,7 @@ pub async fn exec_command_with_stdin_status_pty<H: Handler>(
     cmd: &str,
     stdin: &str,
 ) -> Result<(String, Option<u32>), String> {
-    exec_command_internal(handle, cmd, Some(stdin.as_bytes()), true, None, None)
+    exec_command_internal(handle, cmd, Some(stdin.as_bytes()), true, None, None, EXEC_COMMAND_OUTPUT_CAP)
         .await
         .map(|result| (result.output, result.exit_code))
 }
@@ -466,6 +466,7 @@ pub async fn exec_command_with_stdin_status_timeout_detailed<H: Handler>(
     stdin: &str,
     request_pty: bool,
     command_timeout: Duration,
+    output_cap: Option<usize>,
 ) -> Result<ExecCommandResult, String> {
     exec_command_internal(
         handle,
@@ -474,6 +475,7 @@ pub async fn exec_command_with_stdin_status_timeout_detailed<H: Handler>(
         request_pty,
         Some(command_timeout),
         None,
+        output_cap.unwrap_or(EXEC_COMMAND_OUTPUT_CAP),
     )
     .await
 }
@@ -498,6 +500,7 @@ pub async fn exec_command_with_stdin_status_timeout_detailed_cancellable<H: Hand
         request_pty,
         Some(command_timeout),
         cancellation,
+        EXEC_COMMAND_OUTPUT_CAP,
     )
     .await
 }
@@ -583,6 +586,7 @@ async fn exec_command_internal<H: Handler>(
     request_pty: bool,
     command_timeout: Option<Duration>,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
+    output_cap: usize,
 ) -> Result<ExecCommandResult, String> {
     if cancellation.is_some_and(|token| token.is_cancelled()) {
         return Err("AI_REQUEST_CANCELLED".to_string());
@@ -704,7 +708,7 @@ async fn exec_command_internal<H: Handler>(
         match message {
             Some(ChannelMsg::Data { data }) => {
                 if !capped {
-                    extend_with_cap(&mut output, data.as_ref(), &mut capped);
+                    extend_with_cap(&mut output, data.as_ref(), &mut capped, output_cap);
                 }
                 append_pty_prompt_window(&mut pty_prompt_window, data.as_ref());
                 if pending_pty_stdin.is_some() && pty_password_prompt_detected(&pty_prompt_window) {
@@ -735,7 +739,7 @@ async fn exec_command_internal<H: Handler>(
             }
             Some(ChannelMsg::ExtendedData { data, .. }) => {
                 if !capped {
-                    extend_with_cap(&mut output, data.as_ref(), &mut capped);
+                    extend_with_cap(&mut output, data.as_ref(), &mut capped, output_cap);
                 }
                 append_pty_prompt_window(&mut pty_prompt_window, data.as_ref());
                 if pending_pty_stdin.is_some() && pty_password_prompt_detected(&pty_prompt_window) {
@@ -954,15 +958,15 @@ fn extract_probe_body(raw: &str) -> Option<String> {
     Some(raw[start + start_marker.len()..end].to_string())
 }
 
-/// Append `chunk` to `output` but stop growing once `EXEC_COMMAND_OUTPUT_CAP`
+/// Append `chunk` to `output` but stop growing once the configured cap
 /// is reached. Sets `capped` so the caller can skip future appends without
 /// re-checking the length each iteration. A malicious or misconfigured server
 /// that floods stdout must not be able to grow memory unbounded.
-fn extend_with_cap(output: &mut Vec<u8>, chunk: &[u8], capped: &mut bool) {
+fn extend_with_cap(output: &mut Vec<u8>, chunk: &[u8], capped: &mut bool, output_cap: usize) {
     if *capped {
         return;
     }
-    let remaining = EXEC_COMMAND_OUTPUT_CAP.saturating_sub(output.len());
+    let remaining = output_cap.saturating_sub(output.len());
     if remaining == 0 {
         *capped = true;
         return;

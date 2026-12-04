@@ -178,6 +178,25 @@ function connectionSettingsForProfile(
   }
 }
 
+export function profileToCopyForm(profile: ConnectionProfile, defaults: SshConnectionDefaults): CreateProfileInput {
+  const form = profileToForm(profile, defaults)
+  return {
+    ...form,
+    name: `${profile.name} (${t.copy})`,
+    copyPasswordFromProfileId: profile.hasSavedPassword ? profile.id : undefined,
+    password: '',
+    passphrase: '',
+    sudoPassword: '',
+    suPassword: '',
+    otpSecret: '',
+    proxyPassword: '',
+    proxy: form.proxy && { ...form.proxy, password: undefined },
+    trustedHostFingerprint: '',
+    certificateFingerprint: '',
+    rdpFingerprint: ''
+  }
+}
+
 export function profileToForm(
   profile: ConnectionProfile,
   connectionDefaults: SshConnectionDefaults = DEFAULT_SSH_CONNECTION_DEFAULTS

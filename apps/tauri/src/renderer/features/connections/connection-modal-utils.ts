@@ -165,6 +165,7 @@ export function switchConnectionProtocolDraft(
         ? `${original.name} · ${next.type.toUpperCase()}`
         : next.name,
     username: '',
+    copyPasswordFromProfileId: undefined,
     password: null,
     privateKeyId: undefined,
     privateKeyPath: undefined,

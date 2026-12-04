@@ -610,7 +610,7 @@ where
                 duration.as_secs()
             )
         })?
-        .map_err(|error| error.to_string())
+        .map_err(|error| format!("FTP {operation}: {error}"))
 }
 
 async fn configure_ftp_encoding<T: TokioTlsStream + Send>(
