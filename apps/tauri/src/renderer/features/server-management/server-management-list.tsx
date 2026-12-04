@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type MouseEvent } from 'react'
 import { deviceRoleIcon } from '../../app/device-role'
 import { Button } from '../../components/common/button/button'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
@@ -30,6 +30,7 @@ export function ServerManagementList({
   onSortChange,
   onCheck,
   onClearSelection,
+  onContextMenu,
   onSelect,
   onTagClick
 }: {
@@ -44,6 +45,7 @@ export function ServerManagementList({
   onSortChange(sort: ServerListSort | null): void
   onCheck(id: string, checked: boolean): void
   onClearSelection(): void
+  onContextMenu(id: string, event: MouseEvent<HTMLTableRowElement>): void
   onSelect(id: string): void
   onTagClick?(tag: string): void
 }) {
@@ -104,7 +106,12 @@ export function ServerManagementList({
               const selected = row.id === selectedId
               const checked = checkedProfiles.has(row.id)
               return (
-                <tr className={selected ? 'is-selected' : undefined} key={row.id} onClick={() => onSelect(row.id)}>
+                <tr
+                  className={selected ? 'is-selected' : undefined}
+                  key={row.id}
+                  onClick={() => onSelect(row.id)}
+                  onContextMenu={(event) => onContextMenu(row.id, event)}
+                >
                   {showCheckboxes && (
                     <td className="server-management-list-check" onClick={(event) => event.stopPropagation()}>
                       {batchEligible(row.id) && (

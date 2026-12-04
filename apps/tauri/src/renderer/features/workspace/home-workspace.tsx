@@ -475,6 +475,7 @@ export function HomeWorkspace({
                   onActivateSession={tabBarProps.onActivateSession}
                   onCreateConnection={onCreateConnection}
                   onEditConnection={onEditConnection}
+                  onDeleteConnection={onDeleteConnection}
                   onUpdateConnectionOrder={onUpdateConnectionOrder}
                 />
               ) : (

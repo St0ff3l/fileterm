@@ -38,6 +38,7 @@ import { usePointerSortFallback, type PointerSortTarget } from '../../hooks/use-
 import { resolveMonitoringSource } from '../system/shared-monitoring'
 import { statusForProfile, statusLabel } from './server-profile-status'
 import { ServerProfileActions } from './server-profile-actions'
+import { ServerProfileContextMenu } from './server-profile-context-menu'
 import { ServerManagementList } from './server-management-list'
 import type { ServerListSort } from './server-management-list-model'
 import { ServerCommandBatchDialog, type ServerCommandBatchDialogMode } from './server-command-batch-dialog'
@@ -154,6 +155,7 @@ export function ServerManagementOverview({
   onActivateSession,
   onCreateConnection,
   onEditConnection,
+  onDeleteConnection,
   onUpdateConnectionOrder,
   onToggleFocusMode
 }: {
@@ -175,6 +177,7 @@ export function ServerManagementOverview({
   onActivateSession(tabId: string): void
   onCreateConnection(): void
   onEditConnection(profile: ConnectionProfile): void
+  onDeleteConnection(profileId: string): Promise<boolean> | boolean | void
   onUpdateConnectionOrder(
     id: string,
     newParentId: string | undefined,
@@ -191,6 +194,11 @@ export function ServerManagementOverview({
   const [checkedProfiles, setCheckedProfiles] = useState<Set<string>>(() => new Set())
   const [batchDialog, setBatchDialog] = useState<ServerCommandBatchDialogMode | null>(null)
   const [selectedProfileId, setSelectedProfileId] = useState<string | null | undefined>(undefined)
+  const [contextMenu, setContextMenu] = useState<{
+    profileId: string
+    position: { x: number; y: number }
+  } | null>(null)
+  const [pendingDeleteProfile, setPendingDeleteProfile] = useState<ConnectionProfile | null>(null)
   const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false)
   // Focus mode owns the side panels, so the inspector folds away with it and the
   // expand affordance leaves focus mode instead of fighting the forced state.
@@ -364,6 +372,12 @@ export function ServerManagementOverview({
   const insightDiskPercent = displayedInsight?.diskPercent ?? null
   const title = selectedFolder ? selectedFolder.name : t.serverDashboardTitle
   const clearSelection = () => setSelectedProfileId(null)
+  const openProfileContextMenu = (profileId: string, event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setSelectedProfileId(profileId)
+    setContextMenu({ profileId, position: { x: event.clientX, y: event.clientY } })
+  }
   const clearOnBackgroundClick = (event: MouseEvent<HTMLElement>) => {
     if (event.target instanceof HTMLElement && event.target.hasAttribute('data-clear-selection')) clearSelection()
   }
@@ -552,6 +566,7 @@ export function ServerManagementOverview({
               label={title}
               onCheck={checkBatchProfile}
               onClearSelection={clearSelection}
+              onContextMenu={openProfileContextMenu}
               onSelect={setSelectedProfileId}
               onSortChange={(sort) => setListSortOverride(sort ? { sort, sourceOrder } : null)}
               onTagClick={(tag) => setSelectedTag((current) => (current === tag ? '' : tag))}
@@ -583,6 +598,7 @@ export function ServerManagementOverview({
                     data-fileterm-sort-kind={canReorder ? 'profile' : undefined}
                     key={profile.id}
                     onClick={() => setSelectedProfileId(profile.id)}
+                    onContextMenu={(event) => openProfileContextMenu(profile.id, event)}
                     onPointerDown={(event) => {
                       if (canReorder) handlePointerSort(event, profile.id)
                     }}
@@ -686,6 +702,22 @@ export function ServerManagementOverview({
           templates={commandTemplates}
         />
       )}
+
+      <ServerProfileContextMenu
+        pendingDeleteProfile={pendingDeleteProfile}
+        position={contextMenu?.position ?? null}
+        profile={profiles.find(({ id }) => id === contextMenu?.profileId) ?? null}
+        sessions={sessions}
+        workspaceTabs={workspaceTabs}
+        onActivateSession={onActivateSession}
+        onCloseDelete={() => setPendingDeleteProfile(null)}
+        onCloseMenu={() => setContextMenu(null)}
+        onConnectProfile={onConnectProfile}
+        onDeleteConnection={onDeleteConnection}
+        onDisconnectSession={onDisconnectSession}
+        onEditConnection={onEditConnection}
+        onRequestDelete={setPendingDeleteProfile}
+      />
 
       {selectedProfile ? (
         <section className="server-dashboard-inspector-region">
