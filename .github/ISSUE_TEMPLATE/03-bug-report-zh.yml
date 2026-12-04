@@ -1,7 +1,7 @@
 name: 问题反馈
 description: 报告 FileTerm 中遇到的问题。
 title: '[Bug] '
-labels: [bug, triage]
+labels: [bug, unseen]
 body:
   - type: dropdown
     id: operating-system

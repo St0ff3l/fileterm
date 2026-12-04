@@ -1,7 +1,7 @@
 name: Bug report
 description: Report a problem you encountered in FileTerm.
 title: '[Bug] '
-labels: [bug, triage]
+labels: [bug, unseen]
 body:
   - type: dropdown
     id: operating-system
