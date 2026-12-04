@@ -45,7 +45,7 @@
  * background and round the gutter-facing corners using each platform's radius. */
 :root:is([data-platform='win32'], [data-platform='linux'])
   .workspace-columns-viewport:has(> .fs-shell[data-host-tools-expanded]) {
-  background: var(--bg-main);
+  background: var(--surface-canvas);
 }
 
 :root:is([data-platform='win32'], [data-platform='linux']) .fs-shell[data-host-tools-expanded] {
