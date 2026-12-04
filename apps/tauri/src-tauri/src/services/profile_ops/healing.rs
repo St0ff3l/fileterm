@@ -192,6 +192,7 @@ fn strip_secret_fields(profile: &Value) -> Value {
     if let Some(obj) = clone.as_object_mut() {
         for key in [
             "password",
+            COPY_LOGIN_PASSWORD_FIELD,
             "passphrase",
             "privateKeyPath",
             "proxyPassword",
@@ -267,6 +268,37 @@ fn ensure_object(value: &Value) -> Map<String, Value> {
 /// for edits, retain stored credentials when the renderer only has the
 /// redacted empty placeholders. `null` remains an explicit clear operation
 /// for bridge/import callers that need one.
+const COPY_LOGIN_PASSWORD_FIELD: &str = "copyPasswordFromProfileId";
+
+fn inherit_copied_login_password(
+    profile: &mut Map<String, Value>,
+    profiles: &[Value],
+) -> Result<(), AppError> {
+    let source_id = profile.remove(COPY_LOGIN_PASSWORD_FIELD);
+    let Some(source_id) = source_id.as_ref().and_then(Value::as_str) else {
+        return Ok(());
+    };
+    if profile.get("useEmptyPassword") == Some(&Value::Bool(true)) {
+        return Ok(());
+    }
+    match profile.get("password") {
+        None => {}
+        Some(Value::String(password)) if password.is_empty() => {}
+        _ => return Ok(()),
+    }
+    let source = profiles
+        .iter()
+        .find(|source| source["id"].as_str() == Some(source_id))
+        .ok_or_else(|| AppError::Storage("Source connection for saved password not found".to_string()))?;
+    if source.get("type") != profile.get("type") || source["useEmptyPassword"] == Value::Bool(true) {
+        return Ok(());
+    }
+    if let Some(password) = source["password"].as_str().filter(|password| !password.is_empty()) {
+        profile.insert("password".to_string(), Value::String(password.to_string()));
+    }
+    Ok(())
+}
+
 pub(crate) fn normalize_profile_secret_input(
     profile: &mut Map<String, Value>,
     previous: Option<&Value>,
@@ -437,6 +469,11 @@ pub fn profile_for_connection_test(
     }
     if let Some(profile_id) = profile_id {
         object.insert("id".to_string(), Value::String(profile_id.to_string()));
+    }
+    if previous.is_none() {
+        inherit_copied_login_password(object, &profiles)?;
+    } else {
+        object.remove(COPY_LOGIN_PASSWORD_FIELD);
     }
     preserve_trusted_host_fingerprint(object, previous.as_ref());
     crate::services::totp::validate_profile(object)?;

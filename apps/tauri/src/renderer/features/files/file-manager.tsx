@@ -1,4 +1,11 @@
 import { TableColumnLayoutProvider } from '../common/table-column-layout/table-column-layout'
+import {
+  FILE_LOCAL_MIN_WIDTH,
+  FILE_REMOTE_MIN_WIDTH,
+  FILE_LOCAL_COMPACT_MIN_WIDTH,
+  FILE_REMOTE_COMPACT_MIN_WIDTH,
+  FILE_SPLITTER_WIDTH
+} from '../../app/app-shell-utils'
 import { PathBookmarkProvider } from './path-bookmark-provider'
 import {
   useEffect,
@@ -663,9 +670,11 @@ export function FileManager({
       if (!isResizingFileSplit.current || !splitRef.current) return
 
       const rect = splitRef.current.getBoundingClientRect()
-      const minLocalWidth = 180
-      const minRemoteWidth = 320
-      const maxLocalWidth = Math.max(minLocalWidth, rect.width - minRemoteWidth)
+      const style = getComputedStyle(splitRef.current)
+      const minLocalWidth = Number.parseFloat(style.getPropertyValue('--file-local-min-width')) || FILE_LOCAL_MIN_WIDTH
+      const minRemoteWidth =
+        Number.parseFloat(style.getPropertyValue('--file-remote-min-width')) || FILE_REMOTE_MIN_WIDTH
+      const maxLocalWidth = Math.max(minLocalWidth, rect.width - minRemoteWidth - FILE_SPLITTER_WIDTH)
       const nextWidth = Math.min(maxLocalWidth, Math.max(minLocalWidth, event.clientX - rect.left))
       onCommandPaneWidthChange(nextWidth)
     }
@@ -714,7 +723,16 @@ export function FileManager({
             })
           }
           tabIndex={0}
-          style={{ '--local-pane-width': `${commandPaneWidth}px` } as CSSProperties}
+          style={
+            {
+              '--local-pane-width': `${commandPaneWidth}px`,
+              '--file-local-min-width': `${FILE_LOCAL_MIN_WIDTH}px`,
+              '--file-remote-min-width': `${FILE_REMOTE_MIN_WIDTH}px`,
+              '--file-local-compact-min-width': `${FILE_LOCAL_COMPACT_MIN_WIDTH}px`,
+              '--file-remote-compact-min-width': `${FILE_REMOTE_COMPACT_MIN_WIDTH}px`,
+              '--file-splitter-width': `${FILE_SPLITTER_WIDTH}px`
+            } as CSSProperties
+          }
         >
           <FileManagerToolbar
             leftPaneMode={filePaneMode}

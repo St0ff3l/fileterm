@@ -413,6 +413,7 @@ export function useAppWorkspace({
     updateForm,
     windowCloseConfirm,
     openCommandManager,
+    setEditingProfileId,
     setForm,
     setFormError
   } = useWorkspaceModals({
@@ -825,6 +826,7 @@ export function useAppWorkspace({
     updateForm,
     windowCloseConfirm,
     openCommandManager,
+    setEditingProfileId,
     setForm,
     setFormError,
     closeFileEditor,

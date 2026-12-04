@@ -13,7 +13,7 @@ vm.runInNewContext(
   { exports }
 )
 
-const { parseToolRows, containerRecords } = exports
+const { parseToolRows, containerRecords, rememberHostToolList } = exports
 
 test('host tools preserve service descriptions and process command arguments', () => {
   const [service] = parseToolRows('services', 'sshd.service loaded active running OpenSSH server daemon\r\n')
@@ -46,4 +46,16 @@ test('tmux uses numeric session identifiers separately from display names', () =
   assert.equal(rows.length, 1)
   assert.equal(rows[0].id, '$12')
   assert.equal(rows[0].name, 'name with spaces')
+})
+
+test('the list cache retains recent results without accumulating old SSH revisions', () => {
+  const cache = new Map()
+  const snapshot = { rows: [], stats: {}, error: '', statsError: '', truncated: false }
+  for (let index = 0; index < 24; index++) rememberHostToolList(cache, `ssh:${index}:containers`, snapshot)
+  const updated = { ...snapshot, nextPollAt: 5000 }
+  rememberHostToolList(cache, 'ssh:0:containers', updated)
+  rememberHostToolList(cache, 'ssh:24:containers', snapshot)
+  assert.equal(cache.size, 24)
+  assert.equal(cache.get('ssh:0:containers'), updated)
+  assert.equal(cache.has('ssh:1:containers'), false)
 })

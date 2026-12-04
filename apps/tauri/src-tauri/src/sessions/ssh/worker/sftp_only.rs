@@ -130,7 +130,8 @@ async fn run_sftp_only_worker_loop(
                 match command {
                     WorkerCmd::Disconnect => return Ok(SshWorkerExit::explicit_disconnect()),
                     WorkerCmd::WriteTerminal(_) | WorkerCmd::ResizeTerminal { .. } => continue,
-                    WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {
+                    WorkerCmd::ReadRootHostTool { respond_to, .. }
+                    | WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {
                         let _ = respond_to.send(Err("独立 SFTP 会话不提供终端命令".to_string()));
                         continue;
                     }

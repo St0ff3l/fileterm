@@ -208,7 +208,7 @@ async fn dispatch_file_cmd(
                     match timeout(
                         operation_timeout,
                         exec_read_file_via_shell(
-                            &handle, &path, &encoding, max_bytes, method, &su, &sp,
+                            &handle, &path, &encoding, max_bytes, method, &su, &sp, operation_timeout,
                         ),
                     )
                     .await

@@ -47,9 +47,10 @@
   cursor: not-allowed;
 }
 
+/* Deduct 2px for .ft-input-wrapper top/bottom borders so total control height matches 36px/28px/32px/40px */
 .ft-input {
   width: 100%;
-  height: var(--control-height-md);
+  height: calc(var(--control-height-md) - 2px);
   padding: 0 var(--control-padding-x-sm);
   background: transparent;
   border: none;
@@ -69,12 +70,17 @@
 }
 
 .ft-input--sm {
-  height: var(--control-height-sm);
+  height: calc(var(--control-height-sm) - 2px);
   font-size: var(--font-size-xs);
 }
 
+/* 30px inner height + 2px wrapper border = 32px total panel height */
+.ft-input--panel {
+  height: 30px;
+}
+
 .ft-input--lg {
-  height: var(--control-height-lg);
+  height: calc(var(--control-height-lg) - 2px);
   font-size: var(--font-size-md);
 }
 

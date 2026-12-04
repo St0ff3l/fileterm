@@ -70,6 +70,23 @@ export function TerminalDock({
   const [preferences, setPreferences] = useState<DockPreferences>(DEFAULT_PREFERENCES)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const dock = rootRef.current
+    const terminal = dock?.parentElement
+    if (!dock || !terminal) return
+    const update = () => {
+      const reserved = Math.ceil(terminal.getBoundingClientRect().bottom - dock.getBoundingClientRect().top) + 4
+      terminal.style.setProperty('--terminal-dock-reserved-height', `${reserved}px`)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(dock)
+    return () => {
+      observer.disconnect()
+      terminal.style.removeProperty('--terminal-dock-reserved-height')
+    }
+  }, [])
+
   const isReconnectingRef = useRef(false)
   const reconnectFeedbackTimerRef = useRef<number | null>(null)
   const [reconnectFeedbackVisible, setReconnectFeedbackVisible] = useState(false)
@@ -604,6 +621,7 @@ export function TerminalDock({
             ref={inputRef}
             disabled={activeTab.sessionType !== 'ssh' || isConnecting}
             rows={1}
+            aria-label={placeholderText}
             title={placeholderText}
             wrap="off"
             value={command}

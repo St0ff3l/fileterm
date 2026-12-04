@@ -1,0 +1,23 @@
+.manager-head .manager-sort-header.dropdown-select-trigger {
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 0;
+  padding: 2px 4px;
+  margin-inline-start: -4px;
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.manager-head .manager-sort-header.dropdown-select-trigger:hover {
+  background: var(--surface-hover);
+}
+
+.manager-sort-header .dropdown-select-arrow {
+  width: 10px;
+  height: 10px;
+}

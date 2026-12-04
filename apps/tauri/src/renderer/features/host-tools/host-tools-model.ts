@@ -8,6 +8,26 @@ export type ToolRow = {
   memory?: number
 }
 
+export type HostToolListSnapshot = {
+  rows: ToolRow[]
+  stats: Record<string, Record<string, string>>
+  error: string
+  statsError: string
+  truncated: boolean
+  nextPollAt?: number
+}
+
+export type HostToolListCache = Map<string, HostToolListSnapshot>
+
+export function rememberHostToolList(cache: HostToolListCache, key: string, snapshot: HostToolListSnapshot) {
+  cache.delete(key)
+  cache.set(key, snapshot)
+  if (cache.size > 24) {
+    const oldest = cache.keys().next()
+    if (!oldest.done) cache.delete(oldest.value)
+  }
+}
+
 export function containerRecords(output: string) {
   return output
     .split(/\r?\n/)

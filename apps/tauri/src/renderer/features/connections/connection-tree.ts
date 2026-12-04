@@ -43,11 +43,11 @@ export function buildConnectionTree(profiles: ConnectionProfile[], folders: Conn
   return { roots, map }
 }
 
-export function flattenConnectionProfiles(nodes: ConnectionTreeNode[]) {
+export function flattenConnectionProfiles(nodes: ConnectionTreeNode[], sort = 'manual') {
   const profiles: ConnectionProfile[] = []
 
   const visit = (items: ConnectionTreeNode[]) => {
-    items.forEach((item) => {
+    sortConnectionNodes(items, sort).forEach((item) => {
       if (item.type === 'folder') {
         visit(item.children)
       } else {
@@ -74,4 +74,22 @@ export function connectionFolderOptions(nodes: ConnectionTreeNode[]) {
 
   visit(nodes, '')
   return options
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+export function sortConnectionNodes(nodes: ConnectionTreeNode[], sort: string) {
+  if (sort === 'manual') return nodes
+  const byHost = sort.startsWith('host')
+  const direction = sort.endsWith('desc') ? -1 : 1
+  return [...nodes].sort((left, right) => {
+    if (sort.startsWith('type-')) return direction * collator.compare(left.type, right.type)
+    if (left.type === 'folder') return right.type === 'folder' ? 0 : -1
+    if (right.type === 'folder') return 1
+    const leftValue = byHost ? left.host : left.name
+    const rightValue = byHost ? right.host : right.name
+    if (!leftValue) return rightValue ? 1 : 0
+    if (!rightValue) return -1
+    return direction * collator.compare(leftValue, rightValue)
+  })
 }

@@ -28,8 +28,12 @@
   border-radius: 0;
 }
 
-.fs-shell.has-window-menubar {
+.fs-shell.has-window-menubar,
+.fs-shell.has-window-menubar ~ .host-tools-wing {
   --window-menubar-height: 28px;
+}
+
+.fs-shell.has-window-menubar {
   grid-template-rows: var(--window-menubar-height) var(--window-tabbar-height) minmax(0, 1fr) 24px;
 }
 
@@ -59,7 +63,7 @@
   justify-content: space-between;
   min-width: 0;
   height: var(--window-menubar-height, 28px);
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-default);
   -webkit-app-region: drag;
 }
 

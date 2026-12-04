@@ -1121,12 +1121,13 @@ input:where(
 .file-manager {
   container-type: inline-size;
   container-name: file-manager;
-  grid-template-rows: 25px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .file-tabs {
   display: flex;
   align-items: center;
+  min-height: 25px;
   gap: 16px;
   min-width: 0;
   overflow: hidden;
@@ -1236,6 +1237,23 @@ input:where(
     max-width: 116px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+@container file-manager (max-width: 620px) {
+  .file-tabs {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-block: 2px;
+  }
+
+  .file-tabs-left {
+    width: auto;
+  }
+
+  .file-tab-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 }
 

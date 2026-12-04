@@ -21,8 +21,8 @@ mod tests {
         let mut output = vec![b'x'; EXEC_COMMAND_OUTPUT_CAP - 2];
         let mut capped = false;
 
-        extend_with_cap(&mut output, b"abcd", &mut capped);
-        extend_with_cap(&mut output, b"ignored", &mut capped);
+        extend_with_cap(&mut output, b"abcd", &mut capped, EXEC_COMMAND_OUTPUT_CAP);
+        extend_with_cap(&mut output, b"ignored", &mut capped, EXEC_COMMAND_OUTPUT_CAP);
 
         assert_eq!(output.len(), EXEC_COMMAND_OUTPUT_CAP);
         assert!(capped);

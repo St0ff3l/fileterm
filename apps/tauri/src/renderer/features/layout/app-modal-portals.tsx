@@ -252,9 +252,9 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
                   openCreateConnection()
                 },
                 onDeleteProfile: handleDeleteProfile,
-                onEditProfile: (profile) => {
+                onEditProfile: (profile, copy) => {
                   setShowConnectionManager(false)
-                  openEditConnection(profile)
+                  return openEditConnection(profile, copy)
                 },
                 onOpenProfile: (profileId) => {
                   setShowConnectionManager(false)

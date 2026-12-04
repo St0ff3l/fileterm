@@ -1,3 +1,18 @@
+.workspace-columns-viewport {
+  display: flex;
+  gap: var(--workspace-wing-gap);
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.workspace-columns-viewport > .fs-shell {
+  flex: 0 0 var(--workspace-shell-width);
+  width: var(--workspace-shell-width);
+  height: 100%;
+}
+
 .fs-shell {
   --workspace-left-width: var(--sidebar-width, 214px);
   --workspace-right-width: 0px;
@@ -120,7 +135,7 @@
 }
 
 :root .fs-shell.has-host-rail.has-system-sidebar {
-  --host-info-width: calc(var(--sidebar-width, 214px) + var(--app-ui-layout-extra-md, 0px));
+  --host-info-width: var(--sidebar-width, 214px);
 }
 
 :root .fs-shell.has-host-rail.has-ai-copilot {

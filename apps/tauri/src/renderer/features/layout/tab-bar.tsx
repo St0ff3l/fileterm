@@ -168,7 +168,7 @@ export function TabBar({
         className={`titlebar-brand ${homeBrandContent ? 'has-home-brand-content' : ''}`}
         data-tauri-drag-region="deep"
       >
-        <div className="window-controls-decorator" aria-hidden="true">
+        <div className="window-controls-decorator" aria-hidden="true" data-tauri-drag-region="false">
           <span className="dot dot-close" />
           <span className="dot dot-minimize" />
           <span className="dot dot-maximize" />
@@ -188,6 +188,7 @@ export function TabBar({
               <div
                 key={entry.key}
                 className={`fs-tab ${entry.tabKind === 'home' ? 'home-tab' : 'system-tab'} ${activeHomeTabId === entry.id ? 'active' : ''}`}
+                data-tauri-drag-region="false"
                 data-fileterm-sort-id={entry.key}
                 data-fileterm-sort-kind="tab"
                 onClick={() => {
@@ -229,6 +230,7 @@ export function TabBar({
               <div
                 key={entry.key}
                 className={`fs-tab session-tab ${entry.tab.id === activeSessionTabId && !activeHomeTabId ? 'active' : ''}`}
+                data-tauri-drag-region="false"
                 data-fileterm-sort-id={entry.key}
                 data-fileterm-sort-kind="tab"
                 onClick={() => {
@@ -277,7 +279,7 @@ export function TabBar({
             </button>
           )}
         </div>
-        <div className="window-tools">
+        <div className="window-tools" data-tauri-drag-region="false">
           {systemSidebarToggle}
           {hostTools && (
             <button

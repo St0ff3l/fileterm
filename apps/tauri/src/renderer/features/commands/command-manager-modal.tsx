@@ -1,3 +1,9 @@
+import {
+  ManagerSortHeader,
+  managerSortColumnLabel
+} from '../../components/common/manager-sort-header/manager-sort-header'
+import { useManagerSort } from '../../hooks/use-manager-sort'
+import { sortManagerTreeRows } from '../common/manager-sort-model'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useState, useMemo, useRef, useEffect, type DragEvent } from 'react'
 import type { CommandFolder, CommandTemplate, CommandTemplateInput } from '@fileterm/core'
@@ -46,6 +52,22 @@ export function CommandManagerModal({
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
   const [activeFolderId, setActiveFolderId] = useState<'all' | string>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const { sort, headerProps } = useManagerSort('fileterm.command-manager.sort', t.connectionManualSort, [
+    ['name', t.name],
+    ['command', t.commandTemplate],
+    ['type', t.type]
+  ])
+  const sortNodes = (nodes: CommandTreeNode[]) =>
+    sortManagerTreeRows(
+      nodes,
+      sort,
+      (node) => node.type === 'command-folder',
+      (node, column) => {
+        if (column === 'type') return node.type
+        if (column === 'command' && node.type === 'command-template') return node.command
+        return node.name
+      }
+    )
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
   const [dragPosition, setDragPosition] = useState<'top' | 'bottom' | 'inside' | null>(null)
@@ -240,12 +262,14 @@ export function CommandManagerModal({
   }
 
   const moveToRoot = (id: string) => {
+    if (sort !== 'manual') return
     const rootSiblings = tree.roots.filter((node) => node.id !== id)
     const lastRoot = rootSiblings[rootSiblings.length - 1]
     onUpdateOrder(id, undefined, (lastRoot?.order ?? 0) + 1000)
   }
 
   const applyDrop = (activeDraggingId: string, targetId: string, activePosition: 'top' | 'bottom' | 'inside') => {
+    if (sort !== 'manual') return
     if (targetId === 'all') {
       moveToRoot(activeDraggingId)
       return
@@ -421,7 +445,7 @@ export function CommandManagerModal({
           data-fileterm-sort-kind={isFolder ? 'folder' : 'command'}
           draggable={false}
           onPointerDown={(event) => {
-            if (!targetsNestedManagerControl(event)) {
+            if (sort === 'manual' && !targetsNestedManagerControl(event)) {
               handlePointerDown(event, node.id)
             }
           }}
@@ -570,7 +594,7 @@ export function CommandManagerModal({
         </div>
         {includeChildren && isFolder && isExpanded && node.children && (
           <div className="folder-children">
-            {node.children.map((child) => renderNode(child, depth + 1, options))}
+            {sortNodes(node.children).map((child) => renderNode(child, depth + 1, options))}
             {node.children.length === 0 && (
               <div className="manager-row empty-folder" style={{ paddingLeft: `${(depth + 1) * 18 + 18}px` }}>
                 <span>{t.emptyFolder}</span>
@@ -639,8 +663,8 @@ export function CommandManagerModal({
         <section className="connection-manager-main">
           <div className="manager-table connection-manager-table command-manager-table">
             <div className="manager-head">
-              <span>{t.name}</span>
-              <span>{t.commandTemplate}</span>
+              <ManagerSortHeader {...headerProps} />
+              <span>{managerSortColumnLabel(sort, 'command', t.commandTemplate)}</span>
               <span>{t.description}</span>
               <span>{t.actions}</span>
             </div>
@@ -658,7 +682,7 @@ export function CommandManagerModal({
                   }}
                 />
               )}
-              {visibleNodes.map((node) => renderNode(node, 0, { includeChildren: !isSearching }))}
+              {sortNodes(visibleNodes).map((node) => renderNode(node, 0, { includeChildren: !isSearching }))}
               {visibleNodes.length === 0 && !(isCreatingFolder && resolvedActiveFolderId === 'all') && (
                 <div className="connection-manager-empty">{emptyMessage}</div>
               )}

@@ -6,13 +6,13 @@ mod tests {
 
     #[cfg(unix)]
     use super::connect_ftp_with_tls_connector;
+    use std::time::Duration;
     use super::{
         client_list, client_quit, client_read, client_write, connect_ftp,
         ftp_capabilities_from_features, ftp_listing_permission, ftp_sha256_command,
         is_ftp_existing_path, is_ftp_file_not_found, join_remote_path,
         normalize_ftp_certificate_fingerprint, parent_remote_path, parse_ftp_listing_line,
         parse_ftp_sha256_response, upload_file, FtpClient, FtpListingState,
-        DEFAULT_FTP_OPERATION_TIMEOUT,
     };
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
@@ -221,12 +221,17 @@ mod tests {
         }
     }
 
+    const FTP_FEATURE_HASH: &[u8] = b"211-Features\r\n HASH SHA-256\r\n211 End\r\n";
+    const FTP_FEATURE_NONE: &[u8] = b"211 No features\r\n";
+    const FTP_FEATURE_UNSUPPORTED: &[u8] = b"502 FEAT not implemented\r\n";
+
     async fn run_resumable_upload_server(
         listener: TcpListener,
         supports_appe: bool,
         ignore_rest: bool,
         stored: Arc<Mutex<Vec<u8>>>,
         commands: Arc<Mutex<Vec<String>>>,
+        feat_reply: &'static [u8],
     ) {
         let (control, _) = listener.accept().await.unwrap();
         let (reader, mut writer) = control.into_split();
@@ -344,10 +349,7 @@ mod tests {
                         .await
                         .unwrap();
                 }
-                "FEAT" => writer
-                    .write_all(b"211-Features\r\n HASH SHA-256\r\n211 End\r\n")
-                    .await
-                    .unwrap(),
+                "FEAT" => writer.write_all(feat_reply).await.unwrap(),
                 "HASH" => {
                     let hash = format!(
                         "{:x}",
@@ -392,6 +394,7 @@ mod tests {
                 false,
                 stored.clone(),
                 commands,
+                FTP_FEATURE_HASH,
             ));
             let profile = serde_json::json!({"type":"ftp", "username":"test", "password":"test", "securityMode":"none"});
             let mut client = connect_ftp(&profile, "127.0.0.1", port).await.unwrap();
@@ -433,6 +436,7 @@ mod tests {
                 false,
                 stored,
                 Arc::new(Mutex::new(Vec::new())),
+                FTP_FEATURE_HASH,
             ));
             let profile = serde_json::json!({"type":"ftp", "username":"test", "password":"test", "securityMode":"none"});
             let mut client = connect_ftp(&profile, "127.0.0.1", port).await.unwrap();
@@ -472,6 +476,7 @@ mod tests {
         ignore_rest: bool,
         corrupted: bool,
         offset: u64,
+        feat_reply: &'static [u8],
     ) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -487,6 +492,7 @@ mod tests {
             ignore_rest,
             stored.clone(),
             commands.clone(),
+            feat_reply,
         ));
         let root =
             std::env::temp_dir().join(format!("fileterm-ftp-resume-{}", uuid::Uuid::new_v4()));
@@ -537,11 +543,14 @@ mod tests {
                 &mut client,
                 std::future::ready(Ok(hash)),
                 "/resume.bin",
-                DEFAULT_FTP_OPERATION_TIMEOUT,
+                Duration::from_secs(2),
             )
             .await
             .unwrap();
             assert_eq!(*stored.lock().await, b"ab\r\ncd");
+            let observed = commands.lock().await;
+            assert!(observed.iter().any(|command| command == "FEAT"));
+            assert_eq!(observed.iter().any(|command| command == "HASH"), feat_reply == FTP_FEATURE_HASH);
         }
         client_quit(&mut client).await.unwrap();
         server.await.unwrap();
@@ -595,33 +604,38 @@ mod tests {
 
     #[tokio::test]
     async fn resumable_upload_prefers_appe_and_verifies_size() {
-        assert_resumable_upload_strategy(true, false, false, 3).await;
+        assert_resumable_upload_strategy(true, false, false, 3, FTP_FEATURE_HASH).await;
     }
 
     #[tokio::test]
     async fn resumable_upload_falls_back_to_rest_and_stor() {
-        assert_resumable_upload_strategy(false, false, false, 3).await;
+        assert_resumable_upload_strategy(false, false, false, 3, FTP_FEATURE_UNSUPPORTED).await;
     }
 
     #[tokio::test]
     async fn resumable_upload_rebuilds_and_resets_hash_when_rest_is_ignored() {
-        assert_resumable_upload_strategy(false, true, false, 3).await;
+        assert_resumable_upload_strategy(false, true, false, 3, FTP_FEATURE_HASH).await;
     }
 
     #[tokio::test]
     async fn resumable_upload_rejects_same_size_corrupted_prefix_without_writing() {
-        assert_resumable_upload_strategy(true, false, true, 3).await;
+        assert_resumable_upload_strategy(true, false, true, 3, FTP_FEATURE_HASH).await;
     }
 
     #[tokio::test]
     async fn resumable_upload_checks_complete_checkpoint_without_writing() {
-        assert_resumable_upload_strategy(true, false, false, 6).await;
-        assert_resumable_upload_strategy(true, false, true, 6).await;
+        assert_resumable_upload_strategy(true, false, false, 6, FTP_FEATURE_HASH).await;
+        assert_resumable_upload_strategy(true, false, true, 6, FTP_FEATURE_HASH).await;
     }
 
     #[tokio::test]
     async fn fresh_upload_preserves_crlf_bytes_and_streamed_hash() {
-        assert_resumable_upload_strategy(true, false, false, 0).await;
+        assert_resumable_upload_strategy(true, false, false, 0, FTP_FEATURE_HASH).await;
+    }
+
+    #[tokio::test]
+    async fn fresh_ftp_upload_accepts_single_line_feat_without_waiting() {
+        assert_resumable_upload_strategy(true, false, false, 0, FTP_FEATURE_NONE).await;
     }
 
     #[cfg(unix)]
@@ -665,6 +679,7 @@ mod tests {
                 "PBSZ" | "PROT" | "TYPE" | "OPTS" => {
                     control.get_mut().write_all(b"200 OK\r\n").await.unwrap()
                 }
+                "FEAT" => control.get_mut().write_all(FTP_FEATURE_NONE).await.unwrap(),
                 "PASV" | "EPSV" => {
                     let data = TcpListener::bind("127.0.0.1:0").await.unwrap();
                     let port = data.local_addr().unwrap().port();
@@ -934,6 +949,34 @@ mod tests {
             )
             .await
             .unwrap();
+            let local_path = root.join("upload.txt");
+            tokio::fs::write(&local_path, b"Tauri FTPS").await.unwrap();
+            let FtpClient::Secure(ftp) = &mut client else {
+                panic!("FTPS fixture returned a plain client");
+            };
+            let hash = upload_file(
+                ftp,
+                local_path.to_str().unwrap(),
+                10,
+                "/roundtrip.txt",
+                0,
+                "ftps-test",
+                tokio_util::sync::CancellationToken::new(),
+                None,
+                Duration::from_secs(2),
+            )
+            .await
+            .unwrap();
+            super::verify_ftp_transfer_checksum(
+                &mut client,
+                std::future::ready(Ok(hash)),
+                "/roundtrip.txt",
+                Duration::from_secs(2),
+            )
+            .await
+            .unwrap();
+            assert_eq!(&*stored.lock().await, b"Tauri FTPS");
+
             client_write(
                 &mut client,
                 "/roundtrip.txt",

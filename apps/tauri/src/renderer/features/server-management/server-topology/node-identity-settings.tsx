@@ -30,6 +30,7 @@ export function NodeIdentitySettings({
         ariaLabel={t.serverTopologyNodeRole}
         onChange={(value) => onChange(value as TopologyNodeRole, label)}
         options={options}
+        size="panel"
         value={role}
       />
       <div className="server-topology__identity-label">
@@ -43,6 +44,7 @@ export function NodeIdentitySettings({
         maxLength={TOPOLOGY_NODE_LABEL_LIMIT}
         onChange={(event) => onChange(role, event.target.value)}
         placeholder={t.serverTopologyNodeLabelPlaceholder}
+        sizeVariant="panel"
         value={label}
       />
     </section>

@@ -1,4 +1,4 @@
-import type { KeyboardEvent, PointerEvent } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 import type { SystemMetrics, TopologyTcpProbeResult } from '@fileterm/core'
 import { deviceRoleIcon, deviceRoleLabel } from '../../../app/device-role'
 import { AppIcon } from '../../../features/common/app-icon'
@@ -64,6 +64,7 @@ export function TopologyNodeCard({
   selected,
   positionOffset,
   onClick,
+  onContextMenu,
   onKeyDown,
   onPointerDown,
   onPointerMove,
@@ -88,6 +89,7 @@ export function TopologyNodeCard({
   selected: boolean
   positionOffset?: { x: number; y: number }
   onClick(): void
+  onContextMenu(event: MouseEvent<HTMLButtonElement>): void
   onKeyDown(event: KeyboardEvent<HTMLButtonElement>): void
   onPointerDown(event: PointerEvent<HTMLButtonElement>): void
   onPointerMove(event: PointerEvent<HTMLButtonElement>): void
@@ -109,6 +111,7 @@ export function TopologyNodeCard({
       className={`server-topology__node is-${node.size}`}
       data-node-id={node.id}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
       onLostPointerCapture={onLostPointerCapture}
       onPointerCancel={onPointerCancel}

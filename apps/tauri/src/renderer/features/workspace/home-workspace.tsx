@@ -119,7 +119,7 @@ export function HomeWorkspace({
   onOpenFileTransfers(): void
   onOpenLocalTerminal(): void
   onCreateConnection(): void
-  onEditConnection(profile: ConnectionProfile): void
+  onEditConnection(profile: ConnectionProfile, copy?: boolean): Promise<unknown> | void
   onDeleteConnection(profileId: string): Promise<boolean> | boolean | void
   onCreateConnectionFolder(name: string): Promise<boolean> | boolean | void
   onDeleteConnectionFolder(folderId: string): Promise<boolean> | boolean | void
@@ -475,6 +475,7 @@ export function HomeWorkspace({
                   onActivateSession={tabBarProps.onActivateSession}
                   onCreateConnection={onCreateConnection}
                   onEditConnection={onEditConnection}
+                  onDeleteConnection={onDeleteConnection}
                   onUpdateConnectionOrder={onUpdateConnectionOrder}
                 />
               ) : (

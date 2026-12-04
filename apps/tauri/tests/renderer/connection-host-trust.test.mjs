@@ -188,38 +188,62 @@ test('SSH login rejects an empty username, password, or key selection before IPC
   assert.equal(fixture.responses.length, 0)
 })
 
-async function saveForm(form, editingProfileId = null) {
+async function saveForm(form, editingProfileId = null, saveAgain = false) {
   const saved = []
+  const requests = []
+  let currentId = editingProfileId
   const render = hookHarness('use-app-data-operations', {
     '../app/app-utils': {},
     '../features/common/session-send-targets': {},
     './use-workspace-data-ops': { useWorkspaceDataOps: () => ({}) }
   })
-  const hook = render('useAppDataOperations', {
+  const options = {
     form,
     editingProfileId,
     desktopApi: {
       createProfile: async (payload) => {
         saved.push(payload)
-        return {}
+        requests.push('create')
+        return { createdProfileId: 'created-profile', profiles: [{ id: 'other' }, { id: 'created-profile' }] }
       },
-      updateProfile: async (_id, payload) => {
+      updateProfile: async (id, payload) => {
         saved.push(payload)
-        return {}
+        requests.push(id)
+        return { profiles: [{ id }] }
       }
     },
     setIsBusy() {},
     applySnapshot() {},
-    closeConnectionForm() {},
+    closeConnectionForm() {
+      assert.fail('save must keep the form open')
+    },
+    closeCurrentWindow() {
+      assert.fail('save must keep the window open')
+    },
+    onProfileSaved(profile) {
+      currentId = profile.id
+    },
     setFormError(error) {
-      throw new Error(error)
+      if (error !== null) throw new Error(error)
     },
     formatError: (_scope, error) => String(error)
-  })
-  await hook.handleSaveProfile({ preventDefault() {} })
-  assert.equal(saved.length, 1)
+  }
+  const event = { preventDefault() {} }
+  assert.equal(await render('useAppDataOperations', options).handleSaveProfile(event), true)
+  if (saveAgain) {
+    assert.equal(
+      await render('useAppDataOperations', { ...options, editingProfileId: currentId }).handleSaveProfile(event),
+      true
+    )
+    assert.deepEqual(requests, ['create', 'created-profile'])
+  }
+  assert.equal(saved.length, saveAgain ? 2 : 1)
   return saved[0]
 }
+
+test('saving an open new connection twice creates once and updates the returned profile ID', async () => {
+  await saveForm(draft, null, true)
+})
 
 test('new connection: accept-and-save includes the tested key in the actual create payload', async () => {
   const fixture = await interactionFixture()

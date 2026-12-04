@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { ConnectionFormMode, FileContentSnapshot, TunnelProfileType } from '@fileterm/core'
+import { profileToForm } from './app/app-data'
 import { useAppDataOperations } from './hooks/use-app-data-operations'
 import { useAppResize } from './hooks/use-app-resize'
 import { useAppShellState, type InitialUiPreferences } from './hooks/use-app-shell-state'
@@ -135,9 +136,7 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     activeSidebarWidth: workspaceState.activeSidebarWidth,
     isResizingAiCopilot: shell.isResizingAiCopilot,
     setIsResizingAiCopilot: shell.setIsResizingAiCopilot,
-    isSystemSidebarCollapsed: workspaceState.isSystemSidebarCollapsed,
     setAiCopilotWidth: shell.setAiCopilotWidth,
-    shouldShowAiCopilot: workspaceState.shouldShowAiCopilot,
     error: shell.error,
     setError: shell.setError,
     windowCloseRequest: shell.windowCloseRequest,
@@ -149,7 +148,6 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
   const dataOperations = useAppDataOperations({
     desktopApi,
     isCommandFormWindow,
-    isConnectionFormWindow,
     form: workspaceState.form,
     setFormError: workspaceState.setFormError,
     editingProfileId: workspaceState.editingProfileId,
@@ -157,7 +155,10 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     setIsBusy: shell.setIsBusy,
     applySnapshot: shell.applySnapshot,
     closeCurrentWindow: shell.closeCurrentWindow,
-    closeConnectionForm: workspaceState.closeConnectionForm,
+    onProfileSaved: (profile) => {
+      workspaceState.setEditingProfileId(profile.id)
+      workspaceState.setForm(profileToForm(profile, shell.connectionDefaults))
+    },
     setError: shell.setError,
     formatError: shell.formatAppError,
     onError: shell.reportError,

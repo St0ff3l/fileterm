@@ -21,7 +21,6 @@ type ErrorReporter = (scope: string, error: unknown, details?: ErrorDetails) => 
 export type AppDataOperationsOptions = {
   desktopApi?: FileTermDesktopApi
   isCommandFormWindow: boolean
-  isConnectionFormWindow: boolean
   form: CreateProfileInput
   setFormError: Dispatch<SetStateAction<string | null>>
   editingProfileId: string | null
@@ -29,7 +28,7 @@ export type AppDataOperationsOptions = {
   setIsBusy(value: boolean): void
   applySnapshot(snapshot: WorkspaceSnapshot): void
   closeCurrentWindow(): void
-  closeConnectionForm(): void
+  onProfileSaved(profile: ConnectionProfile): void
   setError: Dispatch<SetStateAction<string | null>>
   formatError: ErrorFormatter
   onError: ErrorReporter
@@ -52,7 +51,6 @@ function reportFormError(
 export function useAppDataOperations({
   desktopApi,
   isCommandFormWindow,
-  isConnectionFormWindow,
   form,
   setFormError,
   editingProfileId,
@@ -60,7 +58,7 @@ export function useAppDataOperations({
   setIsBusy,
   applySnapshot,
   closeCurrentWindow,
-  closeConnectionForm,
+  onProfileSaved,
   setError,
   formatError,
   onError,
@@ -182,18 +180,19 @@ export function useAppDataOperations({
     try {
       profileSaveInFlightRef.current = true
       setIsBusy(true)
-      const snapshot =
+      const result =
         editingProfileId && !createAdditional
           ? await desktopApi.updateProfile(editingProfileId, payload)
           : await desktopApi.createProfile(payload)
-      applySnapshot(snapshot)
-      if (isConnectionFormWindow) {
-        closeCurrentWindow()
-        return
-      }
-      closeConnectionForm()
+      const savedId = 'createdProfileId' in result ? result.createdProfileId : editingProfileId
+      applySnapshot(result)
+      const profile = result.profiles.find((item) => item.id === savedId)
+      if (profile) onProfileSaved(profile)
+      setFormError(null)
+      return true
     } catch (error) {
       reportFormError(setFormError, formatError, '保存连接', error)
+      return false
     } finally {
       profileSaveInFlightRef.current = false
       setIsBusy(false)

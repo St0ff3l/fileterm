@@ -467,14 +467,27 @@ pub async fn app_resize_host_tools(
     window: WebviewWindow,
     width: u32,
     sync: Option<bool>,
+    opening: Option<bool>,
+    minimum_width: Option<u32>,
 ) -> Result<u32, AppError> {
-    if window.label() != "main" || width > 4096 {
+    if window.label() != "main" || width > 4096 || minimum_width.unwrap_or(0) > 16384 {
         return Err(AppError::Window(
             "Invalid host tools window or width".into(),
         ));
     }
-    crate::resize_host_tools(&app, &window, width, sync.unwrap_or(false))
-        .map_err(|error| AppError::Window(error.to_string()))
+    if let Some(minimum) = minimum_width {
+        crate::set_host_tools_minimum_width(&window, minimum)
+            .map_err(|error| AppError::Window(error.to_string()))?;
+        return Ok(0);
+    }
+    crate::resize_host_tools(
+        &app,
+        &window,
+        width,
+        sync.unwrap_or(false),
+        opening.unwrap_or(false),
+    )
+    .map_err(|error| AppError::Window(error.to_string()))
 }
 
 #[tauri::command]

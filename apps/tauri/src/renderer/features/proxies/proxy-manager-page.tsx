@@ -1,3 +1,10 @@
+import {
+  ManagerSortHeader,
+  managerSortColumnLabel
+} from '../../components/common/manager-sort-header/manager-sort-header'
+import { useManagerSort } from '../../hooks/use-manager-sort'
+import { applySavedManagerOrder, moveManagerRowInView, sortManagerRows } from '../common/manager-sort-model'
+import { useProxyManagerDrag } from './use-proxy-manager-drag'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ConnectionProfile,
@@ -26,6 +33,18 @@ type ProtocolFilter = 'ssh' | 'http-tunnel' | 'socks5' | 'http-connect'
 type ActiveFilter = 'all' | ProtocolFilter
 
 type ManagerEntry = { kind: 'proxy'; item: ProxyProfile } | { kind: 'tunnel'; item: TunnelProfile }
+
+const manualOrderKey = 'fileterm.proxy-manager.manual-order'
+const entryId = (entry: ManagerEntry) => `${entry.kind}:${entry.item.id}`
+
+function readManualOrder(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(manualOrderKey) ?? '[]')
+    return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string'))] : []
+  } catch {
+    return []
+  }
+}
 
 function tunnelIsActive(tunnel: TunnelProfile) {
   return ['starting', 'running', 'stopping'].includes(tunnel.standaloneStatus?.status ?? '')
@@ -73,6 +92,19 @@ export function ProxyManagerPage({
   const [showRoutes, setShowRoutes] = useState(false)
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const { sort, headerProps } = useManagerSort(
+    'fileterm.proxy-manager.sort',
+    t.managerProtocolOrder,
+    [
+      ['name', t.name],
+      ['type', t.type],
+      ['updated', t.managerUpdatedAt],
+      ['references', t.proxyBoundConnections]
+    ],
+    [{ value: 'custom', label: t.connectionManualSort }]
+  )
+  const [manualOrder, setManualOrder] = useState(readManualOrder)
+  const usesManualOrder = sort === 'custom'
   const [isActionsExpanded, setIsActionsExpanded] = useState(false)
   const [isProxyModalOpen, setIsProxyModalOpen] = useState(false)
   const [isTunnelModalOpen, setIsTunnelModalOpen] = useState(false)
@@ -106,6 +138,23 @@ export function ProxyManagerPage({
     [proxies, tunnels]
   )
 
+  const defaultEntries = useMemo<ManagerEntry[]>(
+    () =>
+      [
+        ...tunnels.map((item) => ({ kind: 'tunnel' as const, item })),
+        ...proxies.map((item) => ({ kind: 'proxy' as const, item }))
+      ].sort(
+        (left, right) =>
+          protocolOrder.indexOf(entryProtocol(left)) - protocolOrder.indexOf(entryProtocol(right)) ||
+          (right.item.updatedAt ?? right.item.createdAt ?? 0) - (left.item.updatedAt ?? left.item.createdAt ?? 0)
+      ),
+    [proxies, tunnels]
+  )
+  const manualEntries = useMemo(
+    () => applySavedManagerOrder(defaultEntries, manualOrder, entryId),
+    [defaultEntries, manualOrder]
+  )
+
   const entries = useMemo<ManagerEntry[]>(() => {
     const query = searchQuery.trim().toLowerCase()
     const matchesQuery = (entry: ManagerEntry) => {
@@ -130,17 +179,27 @@ export function ProxyManagerPage({
           .includes(query)
       )
     }
-    return [
-      ...tunnels.map((item) => ({ kind: 'tunnel' as const, item })),
-      ...proxies.map((item) => ({ kind: 'proxy' as const, item }))
-    ]
-      .filter((entry) => (activeFilter === 'all' || activeFilter === entryProtocol(entry)) && matchesQuery(entry))
-      .sort(
-        (left, right) =>
-          protocolOrder.indexOf(entryProtocol(left)) - protocolOrder.indexOf(entryProtocol(right)) ||
-          (right.item.updatedAt ?? right.item.createdAt ?? 0) - (left.item.updatedAt ?? left.item.createdAt ?? 0)
-      )
-  }, [activeFilter, proxies, searchQuery, tunnels])
+    const filtered = (usesManualOrder ? manualEntries : defaultEntries).filter(
+      (entry) => (activeFilter === 'all' || activeFilter === entryProtocol(entry)) && matchesQuery(entry)
+    )
+    if (usesManualOrder) return filtered
+    return sortManagerRows(filtered, sort, (entry, column) => {
+      const { kind, item } = entry
+      if (column === 'type') return protocolOrder.indexOf(entryProtocol(entry))
+      if (column === 'updated') return item.updatedAt ?? item.createdAt
+      if (column === 'references') {
+        const bound = item.boundConnectionNames?.length ?? 0
+        return kind === 'proxy' ? (item.usageCount ?? bound) : bound
+      }
+      return item.name
+    })
+  }, [activeFilter, defaultEntries, manualEntries, searchQuery, sort, usesManualOrder])
+
+  const drag = useProxyManagerDrag(usesManualOrder && !showRoutes, (source, target, position) => {
+    const next = moveManagerRowInView(manualEntries.map(entryId), entries.map(entryId), source, target, position)
+    setManualOrder(next)
+    localStorage.setItem(manualOrderKey, JSON.stringify(next))
+  })
 
   const filters = {
     all: { label: t.allProxiesAndTunnels, count: stats.totalCount, icon: 'shield' },
@@ -337,19 +396,20 @@ export function ProxyManagerPage({
           <section className="connection-manager-main">
             <div className="manager-table connection-manager-table proxy-manager-table">
               <div className="manager-head">
-                <span>{t.name}</span>
+                <ManagerSortHeader {...headerProps} />
                 <span>{t.host}</span>
                 <span>{t.proxyPortOrStatus}</span>
                 <span>{t.proxyAuthStatus}</span>
-                <span>{t.type}</span>
-                <span>{t.proxyBoundConnections}</span>
+                <span>{managerSortColumnLabel(sort, 'type', t.type)}</span>
+                <span>{managerSortColumnLabel(sort, 'references', t.proxyBoundConnections)}</span>
                 <span>{t.actions}</span>
               </div>
               <div className="manager-body connection-manager-body">
                 {entries.map((entry) => (
                   <ManagerRow
-                    key={`${entry.kind}:${entry.item.id}`}
+                    key={entryId(entry)}
                     entry={entry}
+                    drag={drag}
                     testState={entry.kind === 'proxy' ? testStates[entry.item.id] : undefined}
                     tunnelConnectionName={
                       entry.kind === 'tunnel'
@@ -569,6 +629,7 @@ function FilterButton({
 
 function ManagerRow({
   entry,
+  drag,
   testState,
   tunnelConnectionName,
   tunnelPending,
@@ -580,6 +641,7 @@ function ManagerRow({
   onTest
 }: {
   entry: ManagerEntry
+  drag: ReturnType<typeof useProxyManagerDrag>
   testState?: { testing: boolean; success?: boolean; latencyMs?: number }
   tunnelConnectionName?: string
   tunnelPending?: boolean
@@ -607,6 +669,7 @@ function ManagerRow({
           ? 'is-error'
           : ''
   const name = entry.item.name
+  const rowId = entryId(entry)
   let endpoint = '--'
   let portOrSetting = '--'
   let authConfigured = false
@@ -648,9 +711,10 @@ function ManagerRow({
 
   return (
     <div
-      className={`manager-row${standalone ? ' has-standalone-tunnel' : ''}${tunnelError ? ' has-tunnel-error' : ''}`}
+      {...drag.rowProps(rowId)}
+      className={`manager-row${standalone ? ' has-standalone-tunnel' : ''}${tunnelError ? ' has-tunnel-error' : ''} ${drag.rowClass(rowId)}`.trim()}
       onDoubleClick={(event) => {
-        if (!targetsNestedManagerControl(event)) onEdit()
+        if (!drag.suppressOpen.current && !targetsNestedManagerControl(event)) onEdit()
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || targetsNestedManagerControl(event)) return

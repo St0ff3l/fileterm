@@ -73,6 +73,14 @@ async fn dispatch_terminal_cmd(
             }
             Ok(false)
         }
+        WorkerCmd::ReadRootHostTool { command, revision, password, respond_to } => {
+            if exec_channel_enabled && state.ai_session_revision(tab_id).await.to_string() == revision {
+                spawn_root_host_tool(handle, command, password, respond_to);
+            } else {
+                let _ = respond_to.send(Err("HOST_TOOLS_ROOT_ACCESS_UNAVAILABLE".to_string()));
+            }
+            Ok(false)
+        }
         WorkerCmd::ExecuteRemoteCommand {
             command,
             cwd,

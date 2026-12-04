@@ -34,6 +34,9 @@
 
 .terminal-area {
   position: relative;
+  --file-panel-toggle-right: 20px;
+  --file-panel-toggle-size: 30px;
+  --terminal-dock-gap: 8px;
   grid-column: 1;
   grid-row: 1;
   min-height: 0;
@@ -278,8 +281,8 @@
   --terminal-dock-border: color-mix(in srgb, var(--border) 76%, transparent);
   --terminal-dock-text-muted: var(--text-muted);
   position: absolute;
-  left: 44px;
-  right: 60px;
+  left: clamp(12px, 8%, 44px);
+  right: calc(var(--file-panel-toggle-right) + var(--file-panel-toggle-size) + var(--terminal-dock-gap));
   bottom: 10px;
   z-index: 32;
   pointer-events: none;
@@ -289,7 +292,7 @@
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
-  width: min(320px, calc(100vw - 40px));
+  width: min(320px, 100%);
   border: 1px solid var(--terminal-dock-border);
   border-radius: 12px;
   padding: 10px 12px;
@@ -639,9 +642,9 @@
 }
 
 .terminal-dock-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   align-items: center;
   min-height: 30px;
   padding: 2px 2px 2px 10px;
@@ -662,8 +665,8 @@
   position: relative;
   display: flex;
   align-items: center;
+  flex: 1 0 min(100%, 144px);
   min-width: 0;
-  width: 100%;
 }
 
 .terminal-dock-placeholder {
@@ -709,14 +712,19 @@
   display: flex;
   align-items: center;
   align-self: center;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 4px;
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-inline-start: auto;
   white-space: nowrap;
 }
 
 .terminal-dock-actions button {
   min-width: 48px;
+  max-width: min(100%, 150px);
   height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 8px;
   border-radius: 6px;
   border: 1px solid transparent;
@@ -755,6 +763,7 @@
   width: 24px;
   height: 24px;
   min-width: 24px !important;
+  flex-shrink: 0;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -822,29 +831,6 @@
   flex: 0 0 auto;
 }
 
-@media (max-width: 980px) {
-  .terminal-dock {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
-  }
-
-  .terminal-dock-bar {
-    grid-template-columns: 1fr;
-    min-height: auto;
-    padding: 6px 2px 6px 10px;
-  }
-
-  .terminal-dock-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .terminal-dock-panel {
-    width: min(100%, calc(100vw - 56px));
-  }
-}
-
 .session-bottom-panel {
   min-height: 0;
   overflow: hidden;
@@ -897,16 +883,16 @@
 
 .file-panel-drawer-toggle {
   position: absolute;
-  right: 20px;
+  right: var(--file-panel-toggle-right);
   bottom: 10px;
   z-index: 34;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  min-width: 30px;
-  max-width: 30px;
-  height: 30px;
+  width: var(--file-panel-toggle-size);
+  min-width: var(--file-panel-toggle-size);
+  max-width: var(--file-panel-toggle-size);
+  height: var(--file-panel-toggle-size);
   padding: 0;
   border: 1px solid var(--border-light);
   border-radius: 10px;
@@ -928,10 +914,6 @@
   border-color: var(--border-dark);
   background: color-mix(in srgb, var(--bg-hover) 82%, transparent);
   color: var(--text-main);
-}
-
-.file-panel-drawer-toggle.is-collapsed {
-  right: 20px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3073,6 +3055,25 @@
   text-align: right;
 }
 
+.connection-profile-manager .manager-head,
+.connection-profile-manager .connection-manager-body {
+  /* Reserve the same column width on both sides of the scroll boundary. */
+  scrollbar-gutter: stable;
+}
+
+.connection-profile-manager .manager-head {
+  overflow: hidden;
+  text-align: left;
+}
+
+.connection-profile-manager .manager-head > span:last-child {
+  text-align: left;
+}
+
+.connection-profile-manager .manager-actions {
+  justify-content: flex-start;
+}
+
 .manager-head {
   height: 40px;
   position: sticky;
@@ -3152,12 +3153,22 @@
   opacity: 0.5;
 }
 
-.manager-row.drop-top {
-  border-top: 2px solid var(--primary);
+/* Paint the insertion line independently of the row's animated borders. */
+.manager-row:is(.drop-top, .drop-bottom)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background-color: var(--accent-secondary);
+  pointer-events: none;
 }
 
-.manager-row.drop-bottom {
-  border-bottom: 2px solid var(--primary);
+.manager-row.drop-top::after {
+  inset-block-start: 0;
+}
+
+.manager-row.drop-bottom::after {
+  inset-block-end: 0;
 }
 
 .folder-children {

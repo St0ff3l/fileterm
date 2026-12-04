@@ -306,6 +306,47 @@ mod tests {
     }
 
     #[test]
+    fn copying_a_connection_only_inherits_the_login_password() {
+        let source = json!({
+            "id": "source",
+            "type": "ssh",
+            "host": "old.example.com",
+            "password": "saved-login",
+            "sudoPassword": "privileged",
+            "otpSecret": "OTP",
+            "trustedHostFingerprint": "SHA256:old"
+        });
+        for (protocol, password, use_empty, expected) in [
+            ("ssh", json!(""), false, Some("saved-login")),
+            ("ssh", json!("replacement"), false, Some("replacement")),
+            ("ssh", Value::Null, false, None),
+            ("ssh", json!(""), true, None),
+            ("ftp", json!(""), false, None),
+        ] {
+            let mut input = json!({
+                "copyPasswordFromProfileId": "source",
+                "type": protocol,
+                "host": "new.example.com",
+                "password": password,
+                "useEmptyPassword": use_empty
+            })
+            .as_object()
+            .unwrap()
+            .clone();
+            inherit_copied_login_password(&mut input, std::slice::from_ref(&source)).unwrap();
+            normalize_profile_secret_input(&mut input, None);
+            assert_eq!(input.get("password").and_then(Value::as_str), expected);
+            for field in [COPY_LOGIN_PASSWORD_FIELD, "sudoPassword", "otpSecret", "trustedHostFingerprint"] {
+                assert!(!input.contains_key(field));
+            }
+            let public = strip_secret_fields_public(&Value::Object(input));
+            assert!(public.get("password").is_none());
+            assert_eq!(public["hasSavedPassword"], expected.is_some());
+        }
+        assert_eq!(source["password"], "saved-login");
+    }
+
+    #[test]
     fn empty_password_mode_discards_any_saved_password() {
         let previous = json!({
             "id": "profile-1",

@@ -1514,6 +1514,8 @@ export interface SshKeyImportResult {
 }
 
 export interface CreateProfileInput {
+  /** Copy or test a saved login password in Rust without exposing it to the form. */
+  copyPasswordFromProfileId?: string
   rdpDomain?: string
   rdpFingerprint?: string
   rdpTlsOnly?: boolean
@@ -3249,7 +3251,7 @@ export interface FileTermDesktopApi {
   setTerminalCommandHistory(profileId: string, entries: TerminalCommandHistoryEntry[]): Promise<void>
   getCommandSendPreferences(): Promise<CommandSendPreferences>
   setCommandSendPreferences(preferences: CommandSendPreferences): Promise<void>
-  createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot>
+  createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot & { createdProfileId: string }>
   /** Returns whether the workspace snapshot refreshed after saving. */
   assignSshProxy(input: SshProxyAssignmentInput): Promise<boolean>
   updateProfile(profileId: string, input: CreateProfileInput): Promise<WorkspaceSnapshot>
@@ -3266,7 +3268,13 @@ export interface FileTermDesktopApi {
   detachSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   hideSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   setMonitoringEnabled(tabId: string, generation: number, enabled: boolean): Promise<WorkspaceSnapshot>
-  queryHostTool(tabId: string, revision: string, query: HostToolQuery): Promise<HostToolResult>
+  queryHostTool(
+    tabId: string,
+    revision: string,
+    query: HostToolQuery,
+    asRoot?: boolean,
+    sudoPassword?: string
+  ): Promise<HostToolResult>
   getNetworkConnections(tabId: string): Promise<NetworkConnectionsSnapshot>
   probeTopologyServices(targets: TopologyTcpProbeTarget[]): Promise<TopologyTcpProbeResult[]>
   retryMonitoring(tabId: string, generation: number): Promise<void>

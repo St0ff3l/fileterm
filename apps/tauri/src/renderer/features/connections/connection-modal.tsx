@@ -72,7 +72,7 @@ export function ConnectionModal({
   setForm(value: CreateProfileInput | ((prev: CreateProfileInput) => CreateProfileInput)): void
   onClearHostFingerprint?(): void
   onTestConnection(omitSaved?: boolean): Promise<boolean>
-  onSubmit(event: FormEvent<HTMLFormElement>, createAdditional?: boolean): void
+  onSubmit(event: FormEvent<HTMLFormElement>, createAdditional?: boolean): void | Promise<boolean | void>
   onClose(): void
   standalone?: boolean
   profiles?: import('@fileterm/core').ConnectionProfile[]
@@ -85,6 +85,9 @@ export function ConnectionModal({
   const editingType = profiles.find((profile) => profile.id === editingProfileId)?.type
   const createAdditional = Boolean(editingType && form.type !== editingType)
   const usesSavedCredentials = !createAdditional
+  const hasCopiedPassword = profiles.some(
+    (profile) => profile.id === form.copyPasswordFromProfileId && profile.type === form.type && profile.hasSavedPassword
+  )
   const [isSelectingSessionLogDirectory, setIsSelectingSessionLogDirectory] = useState(false)
   const [serialPorts, setSerialPorts] = useState<SerialPortInfo[]>([])
   const [isLoadingSerialPorts, setIsLoadingSerialPorts] = useState(false)
@@ -92,6 +95,7 @@ export function ConnectionModal({
   const [serialValidationError, setSerialValidationError] = useState<string | null>(null)
   const [isTestingConnection, setIsTestingConnection] = useState(false)
   const [isTestRetryCoolingDown, setIsTestRetryCoolingDown] = useState(false)
+  const [saveConfirmation, setSaveConfirmation] = useState<number | null>(null)
   const [connectionTestSucceeded, setConnectionTestSucceeded] = useState(false)
   const routingMode = getSshRoutingMode(form)
   const serialPortRefreshInFlightRef = useRef(false)
@@ -290,7 +294,13 @@ export function ConnectionModal({
     }
   })
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (saveConfirmation === null) return
+    const timeout = window.setTimeout(() => setSaveConfirmation(null), 2500)
+    return () => window.clearTimeout(timeout)
+  }, [saveConfirmation])
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     if (form.type === 'ssh' && (jumpRouteError || (routingMode === 'jump' && !jumpRoute.jumpHosts.length))) {
       event.preventDefault()
       setSection('network')
@@ -337,7 +347,11 @@ export function ConnectionModal({
       }
     }
     setSerialValidationError(null)
-    onSubmit(event, createAdditional)
+    setSaveConfirmation(null)
+    if (await onSubmit(event, createAdditional)) {
+      protocolDrafts.clear()
+      setSaveConfirmation(Date.now())
+    }
   }
 
   const chooseSessionLogDirectory = async () => {
@@ -445,7 +459,7 @@ export function ConnectionModal({
                     form={form}
                     groupOptions={groupOptions}
                     tagSuggestions={collectKnownConnectionTags(profiles)}
-                    hasSavedPassword={usesSavedCredentials && hasSavedPassword}
+                    hasSavedPassword={usesSavedCredentials && (hasSavedPassword || hasCopiedPassword)}
                     hasSavedOtpSecret={usesSavedCredentials && hasSavedOtpSecret}
                     hasSavedSuPassword={usesSavedCredentials && hasSavedSuPassword}
                     hasSavedSudoPassword={usesSavedCredentials && hasSavedSudoPassword}
@@ -528,7 +542,9 @@ export function ConnectionModal({
               </div>
             </FormDialogBody>
             <div className="form-actions ssh-actions">
-              {connectionTestFeedback ? (
+              {saveConfirmation !== null ? (
+                <FeedbackText className="connection-test-feedback" message={t.connectionSaved} tone="success" />
+              ) : connectionTestFeedback ? (
                 <FeedbackText
                   className="connection-test-feedback"
                   message={connectionTestFeedback.message}

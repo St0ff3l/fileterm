@@ -32,11 +32,13 @@ import { SelectionControl } from '../common/selection-control'
 import { StatusIndicator, type StatusIndicatorStatus } from '../common/status-indicator'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { buildConnectionTree, connectionFolderOptions, flattenConnectionProfiles } from '../connections/connection-tree'
+import { useConnectionManagerSort } from '../connections/use-connection-manager-sort'
 import { managerDropClass, resolveManagerDropPosition, type ManagerDropPosition } from '../common/manager-drag'
 import { usePointerSortFallback, type PointerSortTarget } from '../../hooks/use-pointer-sort-fallback'
 import { resolveMonitoringSource } from '../system/shared-monitoring'
 import { statusForProfile, statusLabel } from './server-profile-status'
 import { ServerProfileActions } from './server-profile-actions'
+import { ServerProfileContextMenu } from './server-profile-context-menu'
 import { ServerManagementList } from './server-management-list'
 import type { ServerListSort } from './server-management-list-model'
 import { ServerCommandBatchDialog, type ServerCommandBatchDialogMode } from './server-command-batch-dialog'
@@ -153,6 +155,7 @@ export function ServerManagementOverview({
   onActivateSession,
   onCreateConnection,
   onEditConnection,
+  onDeleteConnection,
   onUpdateConnectionOrder,
   onToggleFocusMode
 }: {
@@ -174,6 +177,7 @@ export function ServerManagementOverview({
   onActivateSession(tabId: string): void
   onCreateConnection(): void
   onEditConnection(profile: ConnectionProfile): void
+  onDeleteConnection(profileId: string): Promise<boolean> | boolean | void
   onUpdateConnectionOrder(
     id: string,
     newParentId: string | undefined,
@@ -185,10 +189,16 @@ export function ServerManagementOverview({
   const [statusFilter, setStatusFilter] = useState<(typeof SERVER_STATUS_FILTERS)[number]>('all')
   const [selectedTag, setSelectedTag] = useState('')
   const [view, setView] = useState<'cards' | 'list'>('cards')
-  const [listSort, setListSort] = useState<ServerListSort | null>(null)
+  const { sort: connectionSort } = useConnectionManagerSort()
+  const [listSortOverride, setListSortOverride] = useState<{ sort: ServerListSort; sourceOrder: string } | null>(null)
   const [checkedProfiles, setCheckedProfiles] = useState<Set<string>>(() => new Set())
   const [batchDialog, setBatchDialog] = useState<ServerCommandBatchDialogMode | null>(null)
   const [selectedProfileId, setSelectedProfileId] = useState<string | null | undefined>(undefined)
+  const [contextMenu, setContextMenu] = useState<{
+    profileId: string
+    position: { x: number; y: number }
+  } | null>(null)
+  const [pendingDeleteProfile, setPendingDeleteProfile] = useState<ConnectionProfile | null>(null)
   const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false)
   // Focus mode owns the side panels, so the inspector folds away with it and the
   // expand affordance leaves focus mode instead of fighting the forced state.
@@ -205,9 +215,16 @@ export function ServerManagementOverview({
   const folderOptions = useMemo(() => connectionFolderOptions(tree.roots), [tree])
   const folderNode = selectedFolderId ? tree.map.get(selectedFolderId) : undefined
   const selectedFolder = folderNode?.type === 'folder' ? folderNode : undefined
-  const baseProfiles = selectedFolder
-    ? flattenConnectionProfiles([selectedFolder])
-    : flattenConnectionProfiles(tree.roots)
+  const baseProfiles = useMemo(
+    () => flattenConnectionProfiles(selectedFolder?.children ?? tree.roots, connectionSort),
+    [connectionSort, selectedFolder, tree]
+  )
+  const sourceOrder = JSON.stringify([connectionSort, baseProfiles.map(({ id }) => id)])
+  const listSort = listSortOverride?.sourceOrder === sourceOrder ? listSortOverride.sort : null
+  useEffect(() => {
+    // Drop a temporary column sort when the shared sort or its resulting order changes.
+    setListSortOverride((current) => (current?.sourceOrder === sourceOrder ? current : null))
+  }, [sourceOrder])
   const search = query.trim().toLocaleLowerCase()
   const tags = [...new Set(profiles.flatMap((profile) => profile.tags ?? []))].sort((first, second) =>
     first.localeCompare(second)
@@ -232,6 +249,7 @@ export function ServerManagementOverview({
     statusCounts[filterStatus(statusByProfile.get(profile.id)?.status)]++
   }
   const isFiltered = Boolean(search || tagFilter) || statusFilter !== 'all'
+  const canReorder = connectionSort === 'manual' && !isFiltered
   const visibleProfiles = matchingProfiles.filter(
     (profile) => statusFilter === 'all' || filterStatus(statusByProfile.get(profile.id)?.status) === statusFilter
   )
@@ -354,6 +372,12 @@ export function ServerManagementOverview({
   const insightDiskPercent = displayedInsight?.diskPercent ?? null
   const title = selectedFolder ? selectedFolder.name : t.serverDashboardTitle
   const clearSelection = () => setSelectedProfileId(null)
+  const openProfileContextMenu = (profileId: string, event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setSelectedProfileId(profileId)
+    setContextMenu({ profileId, position: { x: event.clientX, y: event.clientY } })
+  }
   const clearOnBackgroundClick = (event: MouseEvent<HTMLElement>) => {
     if (event.target instanceof HTMLElement && event.target.hasAttribute('data-clear-selection')) clearSelection()
   }
@@ -393,7 +417,7 @@ export function ServerManagementOverview({
     resolveManagerDropPosition(target.element, clientY, false)
 
   const applyDrop = (sourceId: string, targetId: string, position: ManagerDropPosition) => {
-    if (sourceId === targetId) return
+    if (!canReorder || sourceId === targetId) return
     const targetNode = tree.map.get(targetId)
     if (!targetNode) return
     const targetParent = targetNode.parentId ? tree.map.get(targetNode.parentId) : undefined
@@ -542,8 +566,9 @@ export function ServerManagementOverview({
               label={title}
               onCheck={checkBatchProfile}
               onClearSelection={clearSelection}
+              onContextMenu={openProfileContextMenu}
               onSelect={setSelectedProfileId}
-              onSortChange={setListSort}
+              onSortChange={(sort) => setListSortOverride(sort ? { sort, sourceOrder } : null)}
               onTagClick={(tag) => setSelectedTag((current) => (current === tag ? '' : tag))}
               rows={visibleProfiles.map((profile) => ({
                 id: profile.id,
@@ -568,13 +593,14 @@ export function ServerManagementOverview({
                 const checked = checkedProfiles.has(profile.id)
                 return (
                   <article
-                    className={`server-dashboard-card ${isSelected ? 'is-selected' : ''} ${isFiltered ? 'is-sort-disabled' : ''} ${dragState.draggingId === profile.id ? 'is-dragging' : ''} ${managerDropClass(dragState.targetId === profile.id, dragState.position)}`}
-                    data-fileterm-sort-id={isFiltered ? undefined : profile.id}
-                    data-fileterm-sort-kind={isFiltered ? undefined : 'profile'}
+                    className={`server-dashboard-card ${isSelected ? 'is-selected' : ''} ${canReorder ? '' : 'is-sort-disabled'} ${dragState.draggingId === profile.id ? 'is-dragging' : ''} ${managerDropClass(dragState.targetId === profile.id, dragState.position)}`}
+                    data-fileterm-sort-id={canReorder ? profile.id : undefined}
+                    data-fileterm-sort-kind={canReorder ? 'profile' : undefined}
                     key={profile.id}
                     onClick={() => setSelectedProfileId(profile.id)}
+                    onContextMenu={(event) => openProfileContextMenu(profile.id, event)}
                     onPointerDown={(event) => {
-                      if (!isFiltered) handlePointerSort(event, profile.id)
+                      if (canReorder) handlePointerSort(event, profile.id)
                     }}
                   >
                     <span className="server-dashboard-card-heading">
@@ -676,6 +702,22 @@ export function ServerManagementOverview({
           templates={commandTemplates}
         />
       )}
+
+      <ServerProfileContextMenu
+        pendingDeleteProfile={pendingDeleteProfile}
+        position={contextMenu?.position ?? null}
+        profile={profiles.find(({ id }) => id === contextMenu?.profileId) ?? null}
+        sessions={sessions}
+        workspaceTabs={workspaceTabs}
+        onActivateSession={onActivateSession}
+        onCloseDelete={() => setPendingDeleteProfile(null)}
+        onCloseMenu={() => setContextMenu(null)}
+        onConnectProfile={onConnectProfile}
+        onDeleteConnection={onDeleteConnection}
+        onDisconnectSession={onDisconnectSession}
+        onEditConnection={onEditConnection}
+        onRequestDelete={setPendingDeleteProfile}
+      />
 
       {selectedProfile ? (
         <section className="server-dashboard-inspector-region">

@@ -85,11 +85,15 @@
   flex: 0 1 auto;
 }
 
+.server-dashboard-toolbar .ft-segmented-control--neutral > .ft-segmented-control__option {
+  min-height: 28px;
+}
+
 .server-dashboard-filters .server-dashboard-folder-filter,
 .server-dashboard-filters .server-dashboard-tag-filter {
   width: auto;
   max-width: 100%;
-  height: 38px;
+  height: var(--control-height-md);
   background-color: var(--surface-canvas);
 }
 

@@ -24,6 +24,7 @@ import { t } from '../../i18n'
 import { useProxyLibrary } from '../../hooks/use-proxy-library'
 import { resolveMonitoringSource } from '../system/shared-monitoring'
 import { MaskedAddressText } from '../system/system-resource-meters'
+import { ContextMenu, type ContextMenuEntry } from '../common/context-menu'
 import { StatusIndicator } from '../common/status-indicator'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { NodeDisplaySettings } from './server-topology/node-display-settings'
@@ -143,6 +144,7 @@ export function ServerTopologyPage({
   const [serviceProbeResults, setServiceProbeResults] = useState<Record<string, TopologyTcpProbeResult>>({})
   const [showRoutes, setShowRoutes] = useState(true)
   const [pendingRemoval, setPendingRemoval] = useState<'node' | 'link' | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ nodeId: string; position: { x: number; y: number } } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const detailsScrollRef = useRef<HTMLDivElement>(null)
   const detailsResize = useTopologyDetailsResize()
@@ -438,6 +440,73 @@ export function ServerTopologyPage({
     }
   }
 
+  const contextMenuNode = contextMenu ? nodesById.get(contextMenu.nodeId) : undefined
+  const contextMenuItems: ContextMenuEntry[] = (() => {
+    if (!contextMenuNode) return []
+    const profile = profilesById.get(contextMenuNode.id)
+    const proxy = configured.proxyNodes.get(contextMenuNode.id)
+    const status = profile ? statuses.get(profile.id) : undefined
+    const sessionTab = status?.tab ?? null
+    const sessionConnected = Boolean(sessionTab && sessions[sessionTab.id]?.connected)
+    const desktopProtocol = profile && (profile.type === 'rdp' || profile.type === 'vnc') ? profile.type : null
+    const copyValue = profile ? connectionProfileSummary(profile) : proxy ? topologyProxyAddress(proxy) : ''
+    const items: ContextMenuEntry[] = []
+
+    if (profile) {
+      if (sessionConnected && sessionTab) {
+        items.push({
+          label: t.disconnect,
+          action: () => void onDisconnectSession(sessionTab.id)
+        })
+      } else if (!desktopProtocol) {
+        items.push({
+          label: status?.status === 'connecting' ? t.serverDashboardConnecting : t.connect,
+          disabled: status?.status === 'connecting',
+          action: () => onConnectProfile(profile.id)
+        })
+      }
+
+      items.push({
+        label: desktopProtocol ? t.serverInspectorDesktop : t.serverInspectorTerminal,
+        disabled: !desktopProtocol && (!sessionConnected || !sessionTab),
+        action: () => {
+          if (sessionTab && (sessionConnected || (desktopProtocol && status?.status === 'connecting'))) {
+            onActivateSession(sessionTab.id)
+          } else if (desktopProtocol) {
+            onConnectProfile(profile.id)
+          }
+        }
+      })
+
+      items.push({
+        label: t.edit,
+        action: () => onEditConnection(profile)
+      })
+    }
+
+    if (copyValue) {
+      if (items.length) items.push({ separator: true })
+      items.push({
+        label: t.serverTopologyCopyAddress,
+        action: () => void navigator.clipboard?.writeText(copyValue)
+      })
+    }
+
+    if (!routeNodeIds.has(contextMenuNode.id)) {
+      if (items.length) items.push({ separator: true })
+      items.push({
+        label: t.serverTopologyRemoveNode,
+        danger: true,
+        action: () => {
+          selectNode(contextMenuNode.id)
+          setPendingRemoval('node')
+        }
+      })
+    }
+
+    return items
+  })()
+
   return (
     <section
       className="server-topology"
@@ -638,6 +707,12 @@ export function ServerTopologyPage({
                       dragPreview?.nodeId === node.id ? { x: dragPreview.dx, y: dragPreview.dy } : undefined
                     }
                     onClick={() => selectNode(node.id)}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      selectNode(node.id)
+                      setContextMenu({ nodeId: node.id, position: { x: event.clientX, y: event.clientY } })
+                    }}
                     onKeyDown={(event) => handleNodeKeys(event, node)}
                     onPointerDown={(event) => startDrag(event, node, zoom)}
                     onPointerMove={(event) => updateDrag(event, node)}
@@ -915,6 +990,7 @@ export function ServerTopologyPage({
                             .filter((node) => node.id !== selectedId && !isTopologyProxyNode(node.id))
                             .map((node) => ({ value: node.id, label: nodeName(node.id) }))
                         ]}
+                        size="panel"
                         value={selectedTarget}
                       />
                       <Button
@@ -981,6 +1057,14 @@ export function ServerTopologyPage({
           onClose={() => setPendingRemoval(null)}
           onConfirm={confirmRemoval}
           title={pendingRemoval === 'node' ? t.serverTopologyRemoveNode : t.serverTopologyRemoveLink}
+        />
+      ) : null}
+      {contextMenu && contextMenuItems.length > 0 ? (
+        <ContextMenu
+          autoFocus={false}
+          items={contextMenuItems}
+          onClose={() => setContextMenu(null)}
+          position={contextMenu.position}
         />
       ) : null}
     </section>

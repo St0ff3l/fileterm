@@ -1,3 +1,9 @@
+import {
+  ManagerSortHeader,
+  managerSortColumnLabel
+} from '../../components/common/manager-sort-header/manager-sort-header'
+import { useManagerSort } from '../../hooks/use-manager-sort'
+import { sortManagerRows } from '../common/manager-sort-model'
 import type { ConnectionProfile, SessionSnapshot, WorkspaceTab } from '@fileterm/core'
 import { useMemo, useState } from 'react'
 import { t } from '../../i18n'
@@ -75,6 +81,13 @@ export function BackgroundSessionsPage({
   onClose(tabId: string): void | Promise<void>
 }) {
   const [searchQuery, setSearchQuery] = useState('')
+  const { sort, headerProps } = useManagerSort('fileterm.background-sessions.sort', t.managerDefaultOrder, [
+    ['name', t.name],
+    ['host', t.host],
+    ['type', t.type],
+    ['source', t.sessionSource],
+    ['status', t.backgroundSessionStatus]
+  ])
   const [pendingClose, setPendingClose] = useState<WorkspaceTab | null>(null)
   const profileById = useMemo(() => new Map(profiles.map((profile) => [profile.id, profile])), [profiles])
 
@@ -85,7 +98,7 @@ export function BackgroundSessionsPage({
 
   const visibleTabs = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase()
-    return tabs.filter((tab) => {
+    const filtered = tabs.filter((tab) => {
       if (!query) {
         return true
       }
@@ -96,7 +109,18 @@ export function BackgroundSessionsPage({
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase().includes(query))
     })
-  }, [profileById, searchQuery, sessions, tabs])
+    const statusOrder = { connected: 0, connecting: 1, error: 2, inactive: 3 }
+    return sortManagerRows(filtered, sort, (tab, column) => {
+      if (column === 'host') {
+        const address = resolveSessionAddress(profileById.get(tab.profileId), sessions[tab.id])
+        return address === '—' ? undefined : address
+      }
+      if (column === 'type') return profileById.get(tab.profileId)?.type ?? tab.sessionType
+      if (column === 'source') return tab.source
+      if (column === 'status') return statusOrder[stateByTabId.get(tab.id) ?? 'inactive']
+      return tab.title
+    })
+  }, [profileById, searchQuery, sessions, sort, stateByTabId, tabs])
 
   return (
     <section className="background-sessions-page manager-inline connection-manager-modal">
@@ -121,11 +145,11 @@ export function BackgroundSessionsPage({
         <section className="connection-manager-main">
           <div className="manager-table connection-manager-table background-sessions-table">
             <div className="manager-head">
-              <span>{t.name}</span>
-              <span>{t.host}</span>
-              <span>{t.type}</span>
-              <span>{t.sessionSource}</span>
-              <span>{t.backgroundSessionStatus}</span>
+              <ManagerSortHeader {...headerProps} />
+              <span>{managerSortColumnLabel(sort, 'host', t.host)}</span>
+              <span>{managerSortColumnLabel(sort, 'type', t.type)}</span>
+              <span>{managerSortColumnLabel(sort, 'source', t.sessionSource)}</span>
+              <span>{managerSortColumnLabel(sort, 'status', t.backgroundSessionStatus)}</span>
               <span>{t.sessionId}</span>
               <span>{t.actions}</span>
             </div>

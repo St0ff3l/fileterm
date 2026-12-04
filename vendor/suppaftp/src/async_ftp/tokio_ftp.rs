@@ -758,6 +758,10 @@ where
 
         let first_line = String::from_utf8_lossy(&response.body);
         debug!("FEAT response: {}", first_line);
+        if crate::command::feat::is_last_line(&first_line) {
+            // RFC 2389 uses a single 211 line when there are no extensions.
+            return Ok(Features::new());
+        }
         let mut feat_lines = vec![first_line.to_string()];
 
         loop {

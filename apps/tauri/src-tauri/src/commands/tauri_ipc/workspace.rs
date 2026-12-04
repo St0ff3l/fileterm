@@ -86,8 +86,18 @@ pub async fn app_query_host_tool(
     tab_id: String,
     revision: String,
     query: shared::HostToolQuery,
+    as_root: Option<bool>,
+    sudo_password: Option<String>,
 ) -> Result<serde_json::Value, AppError> {
-    shared::app_query_host_tool(crate::runtime_app(&app), tab_id, revision, query).await
+    shared::app_query_host_tool(
+        crate::runtime_app(&app),
+        tab_id,
+        revision,
+        query,
+        as_root.unwrap_or(false),
+        sudo_password,
+    )
+    .await
 }
 
 #[tauri::command]

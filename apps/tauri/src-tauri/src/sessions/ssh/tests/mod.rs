@@ -173,9 +173,9 @@ mod tests {
 
     #[test]
     fn root_file_reads_frame_base64_away_from_shell_diagnostics() {
-        let command = root_read_shell_command("/etc/issue");
+        let command = root_read_shell_command("/etc/issue", 4096);
         assert!(command.contains("set -e"));
-        assert!(command.contains("base64 '/etc/issue' 2>/dev/null"));
+        assert!(command.contains("base64 < '/etc/issue' 2>/dev/null"));
         assert!(command.contains("__FILETERM_READ_BASE64_START__"));
         assert!(command.contains("__FILETERM_READ_BASE64_END__"));
 
@@ -194,6 +194,31 @@ mod tests {
             ""
         );
         assert!(extract_root_read_base64("base64 output without framing").is_err());
+    }
+
+    #[cfg(unix)]
+    include!("root_editor.rs");
+
+    #[test]
+    fn root_editor_read_budget_handles_large_pty_frames_and_enforces_file_limit() {
+        use base64::Engine;
+        let contents = "x".repeat(300 * 1024);
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&contents);
+        let mut output = format!("{}\r\n", super::ROOT_READ_BASE64_START);
+        for line in encoded.as_bytes().chunks(76) {
+            output.push_str(std::str::from_utf8(line).unwrap());
+            output.push_str("\r\n");
+        }
+        output.push_str(super::ROOT_READ_BASE64_END);
+        assert!(output.len() > super::SU_EXEC_OUTPUT_CAP);
+        assert!(output.len() < super::root_read_output_cap(contents.len()));
+        assert_eq!(
+            super::decode_root_read_output(&output, "UTF-8", contents.len()).unwrap(),
+            contents
+        );
+        assert!(super::decode_root_read_output(&output, "UTF-8", contents.len() - 1)
+            .unwrap_err()
+            .contains("text read limit"));
     }
 
     #[test]

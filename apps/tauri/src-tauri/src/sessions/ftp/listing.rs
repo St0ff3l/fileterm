@@ -88,12 +88,20 @@ async fn read_ftp_listing_lines<T: TokioTlsStream + Send>(
     state: &mut FtpListingState,
 ) -> Result<Vec<String>, String> {
     let lines = if state.mlsd_disabled {
-        ftp.list(Some(path))
-            .await
-            .map_err(|error| error.to_string())?
+        read_classic_ftp_listing_lines(ftp, path).await?
     } else {
         match ftp.mlsd(Some(path)).await {
-            Ok(lines) if lines.iter().all(|line| looks_like_mlsd_line(line)) => lines,
+            Ok(lines)
+                if !lines.is_empty() && lines.iter().all(|line| looks_like_mlsd_line(line)) =>
+            {
+                lines
+            }
+            Ok(lines) if lines.is_empty() => {
+                // Some embedded servers acknowledge MLSD but return no rows even
+                // for populated folders. LIST remains the compatibility source.
+                state.mlsd_disabled = true;
+                read_classic_ftp_listing_lines(ftp, path).await?
+            }
             Ok(lines) => {
                 // A few embedded servers accept MLSD but return classic LIST
                 // rows. Keep those rows, but do not pay the failed capability
@@ -103,13 +111,37 @@ async fn read_ftp_listing_lines<T: TokioTlsStream + Send>(
             }
             Err(_) => {
                 state.mlsd_disabled = true;
-                ftp.list(Some(path))
-                    .await
-                    .map_err(|error| error.to_string())?
+                read_classic_ftp_listing_lines(ftp, path).await?
             }
         }
     };
     Ok(lines)
+}
+
+async fn read_classic_ftp_listing_lines<T: TokioTlsStream + Send>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    path: &str,
+) -> Result<Vec<String>, String> {
+    match ftp.list(Some(path)).await {
+        Ok(lines) => Ok(lines),
+        Err(error) if is_unsupported_ftp_command(&error.to_string()) => {
+            let previous = ftp
+                .pwd()
+                .await
+                .map_err(|probe| format!("FTP LIST path={path:?}: {error}; PWD: {probe}"))?;
+            ftp.cwd(path).await.map_err(|probe| {
+                format!("FTP LIST path={path:?}: {error}; CWD fallback: {probe}")
+            })?;
+            let listing = ftp.list(None).await;
+            ftp.cwd(&previous).await.map_err(|restore| {
+                format!("FTP LIST path={path:?}: failed to restore CWD {previous:?}: {restore}")
+            })?;
+            listing.map_err(|fallback| {
+                format!("FTP LIST path={path:?}: {error}; LIST after CWD: {fallback}")
+            })
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 fn is_ftp_navigation_entry(line: &str) -> bool {
@@ -139,6 +171,13 @@ async fn ftp_path_is_missing<T: TokioTlsStream + Send>(
         return Ok(false);
     }
     // Xlight uses generic 550 replies for missing files as well as denied access.
+    Ok(ftp_path_listing_entry(ftp, path).await?.is_none())
+}
+
+async fn ftp_path_listing_entry<T: TokioTlsStream + Send>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    path: &str,
+) -> Result<Option<ParsedFtpListing>, String> {
     let parent = parent_remote_path(path);
     let name = path.rsplit('/').next().unwrap_or(path);
     let lines = read_ftp_listing_lines(ftp, &parent, &mut FtpListingState::default())
@@ -153,11 +192,14 @@ async fn ftp_path_is_missing<T: TokioTlsStream + Send>(
             .ok_or_else(|| {
                 format!("FTP LIST parent={parent:?}: 无法可靠解析目录条目，保留原始错误")
             })?;
+        if matches!(parsed.entry.name(), "." | "..") {
+            continue;
+        }
         if parsed.entry.name() == name || parsed.entry.name() == path {
-            return Ok(false);
+            return Ok(Some(parsed));
         }
     }
-    Ok(true)
+    Ok(None)
 }
 
 async fn list_files_with_state<T: TokioTlsStream + Send>(

@@ -14,7 +14,7 @@
 
 ### DropdownSelect
 
-- 所有表单下拉框必须使用 DropdownSelect。下拉框与按钮并排的表单操作行默认对齐为 36px。下拉框使用默认高度，按钮使用 `size="md"` 或默认尺寸。
+- 所有表单下拉框必须使用 DropdownSelect。常规全尺寸表单/工具栏操作行默认统一对齐为 36px（`size="md"`，按钮使用 `size="md"` 或默认尺寸）；侧栏、Inspector、属性面板等紧凑区域禁止使用 36px 全尺寸下拉框，必须使用 `size="panel"`（32px）与同区域 32px 输入/按钮对齐。
 - 禁止在业务组件中新增原生 select。
 - macOS 原生外壳和 Windows/Linux 自绘 Portal 都必须保持同一套语义变量和自适应箭头尺寸。
 - 展开菜单的选项字号应与收起时显示的字号一致。默认使用 `--font-size-sm`。自定义字号时验证 macOS 的 `select` 和 `option`，以及 Windows/Linux 的 Portal 菜单项。
@@ -22,6 +22,7 @@
 
 ### Input
 
+- 常规全尺寸表单/工具栏输入框默认使用 `sizeVariant="md"`（总高 36px，内层已扣除 `.ft-input-wrapper` 上下 2px 边框）；侧栏、Inspector、属性面板等紧凑区域禁止使用 36px 全尺寸输入框，必须使用 `sizeVariant="panel"`（总高 32px，内层 30px + 2px 边框）与 32px 下拉框和 `size="panel"` 按钮对齐。
 - 背景、边框、文字和错误状态只使用 --surface-input、--border-_、--text-_、--status-danger*。
 - 不要用 !important 解决普通校验状态的 selector 问题。
 - 普通聚焦使用 `outline: none` 和 `box-shadow: var(--input-focus-shadow)`；不通过聚焦 border-color 产生新的蓝/黑描边。颜色依次来自四主题/运行时 `--ref-input-focus-inset`、`--ref-input-focus-outer`，经 semantic.css 组合；自定义 accent 不应染色该中性阴影。

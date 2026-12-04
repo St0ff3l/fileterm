@@ -168,7 +168,7 @@ pub fn run() {
                         if !window.is_maximized().unwrap_or(true)
                             && !window.is_fullscreen().unwrap_or(true)
                             && geometry.tools_close_pending.swap(false, std::sync::atomic::Ordering::Relaxed)
-                            && resize_host_tools(&app_handle, &window, 0, false).is_err()
+                            && resize_host_tools(&app_handle, &window, 0, false, false).is_err()
                         {
                             geometry.tools_close_pending.store(true, std::sync::atomic::Ordering::Relaxed);
                         }
