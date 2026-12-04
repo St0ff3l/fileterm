@@ -20,7 +20,9 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: process.env.FILETERM_WEB_ORIGIN || 'http://127.0.0.1:18420',
-        changeOrigin: true,
+        // Preserve the browser's Host so the Web runtime's Origin check sees
+        // the same authority on proxied RPC and WebSocket requests.
+        changeOrigin: false,
         ws: true
       },
       '/healthz': {

@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "npm run dev:tauri",
     "dev:tauri": "node ./scripts/workspace-run.mjs dev apps/tauri",
+    "dev:web": "node ./scripts/dev-web.mjs",
     "lint": "eslint apps/tauri packages/core packages/shared packages/storage --max-warnings=0",
     "lint:md": "markdownlint-cli2",
     "lint:fix": "eslint apps/tauri packages/core packages/shared packages/storage --fix --max-warnings=0",
