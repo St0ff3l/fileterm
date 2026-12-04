@@ -189,6 +189,8 @@ def verify_browser_ui(base_url: str, username: str, password: str, phase: str):
             save_btn.click()
 
             page.wait_for_selector("text=smoke-persisted-host", timeout=10000)
+            modal.locator("button.app-close-button").click()
+            page.wait_for_selector(".web-overlay-frame .ssh-modal", state="detached", timeout=10000)
 
             # Open Local Terminal and confirm xterm renders DOM
             local_btn = page.locator("button:has-text('本地终端'), button:has-text('Local Terminal')").first
