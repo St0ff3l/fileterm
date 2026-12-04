@@ -1,7 +1,7 @@
 name: Feature request
 description: Suggest a new feature or an improvement to an existing feature.
 title: '[Feature] '
-labels: [enhancement, triage]
+labels: [enhancement, unseen]
 body:
   - type: dropdown
     id: operating-system
