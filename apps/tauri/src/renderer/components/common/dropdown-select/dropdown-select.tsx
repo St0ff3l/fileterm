@@ -19,6 +19,8 @@ export type DropdownOption = {
   disabled?: boolean
 }
 
+export type DropdownSelectSize = 'md' | 'panel'
+
 // macOS 原生下拉框视觉已经足够好，且与系统语义一致；Windows / Linux 原生
 // select 样式与主题脱节，因此仅在这两个平台走自绘 DropdownSelect。需要富内容
 // 菜单的调用方可显式 forceCustomMenu，保证三端显示同一套菜单。
@@ -33,6 +35,7 @@ export function DropdownSelect({
   placeholder,
   disabled,
   autoFocus,
+  size = 'md',
   menuWidth = 'trigger',
   menuPlacement = 'below',
   align = 'auto',
@@ -53,6 +56,7 @@ export function DropdownSelect({
   placeholder?: string
   disabled?: boolean
   autoFocus?: boolean
+  size?: DropdownSelectSize
   menuWidth?: 'trigger' | 'auto'
   menuPlacement?: 'above' | 'below' | 'auto'
   align?: 'left' | 'right' | 'auto'
@@ -201,7 +205,7 @@ export function DropdownSelect({
 
   if (nativeSelect) {
     return (
-      <span className={`ft-select-shell ${className ?? ''}`.trim()}>
+      <span className={`ft-select-shell ${size === 'panel' ? 'ft-select-shell--panel' : ''} ${className ?? ''}`.trim()}>
         <span className="ft-select-shell__value">
           {selectedOption && renderValue ? renderValue(selectedOption) : selectedLabel}
         </span>
@@ -293,7 +297,7 @@ export function DropdownSelect({
         type="button"
         autoFocus={autoFocus}
         aria-label={ariaLabel}
-        className={`dropdown-select-trigger ${className ?? ''}`.trim()}
+        className={`dropdown-select-trigger ${size === 'panel' ? 'dropdown-select-trigger--panel' : ''} ${className ?? ''}`.trim()}
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="menu"

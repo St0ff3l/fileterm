@@ -1,7 +1,7 @@
 import type { InputHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from 'react'
 import './input.css'
 
-export type InputSize = 'sm' | 'md' | 'lg'
+export type InputSize = 'sm' | 'panel' | 'md' | 'lg'
 
 export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size' | 'prefix'> & {
   ref?: Ref<HTMLInputElement>

@@ -149,9 +149,8 @@ export function UpdatesSettingsPanel() {
             >
               <StableButtonContent
                 busy={updateStatus?.state === 'checking'}
-                busyLabel={t.checkingForUpdates}
                 icon={<AppIcon name="refresh" size={14} />}
-                label={t.checkForUpdates}
+                label={updateStatus?.state === 'checking' ? t.checkingForUpdates : t.checkForUpdates}
               />
             </button>
           ) : null}

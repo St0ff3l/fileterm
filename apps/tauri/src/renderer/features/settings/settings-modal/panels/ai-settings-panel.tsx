@@ -564,15 +564,7 @@ export function AiSettingsPanel() {
                 onClick={() => setShowDeleteAiProviderConfirm(true)}
               >
                 <AppIcon name="trash" size={14} />
-                <span className="ai-settings-action-label">
-                  <span>{aiOperation === 'delete' ? t.aiSettingsDeleting : t.aiSettingsDelete}</span>
-                  <span aria-hidden="true" className="ai-settings-action-label-reserve">
-                    {t.aiSettingsDelete}
-                  </span>
-                  <span aria-hidden="true" className="ai-settings-action-label-reserve">
-                    {t.aiSettingsDeleting}
-                  </span>
-                </span>
+                <span>{aiOperation === 'delete' ? t.aiSettingsDeleting : t.aiSettingsDelete}</span>
               </button>
             ) : null}
             <button

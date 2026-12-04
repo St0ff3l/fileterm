@@ -2569,54 +2569,6 @@
   font-weight: 600;
 }
 
-/* Preset + model selects reuse the shared DropdownSelect component (macOS native
-   select via ft-select-shell, other platforms self-drawn via dropdown-select-trigger)
-   so the dropdown arrow and menu styling stay consistent with the rest of the app. */
-.ai-settings-preset-select.dropdown-select-trigger,
-.ai-settings-preset-select.ft-select-shell,
-.ai-settings-preset-select.ft-select-shell select {
-  width: 100%;
-  height: 36px;
-  box-sizing: border-box;
-  padding: 0 32px 0 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--surface-raised);
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
-  font-weight: 400;
-}
-
-.ai-settings-preset-select.ft-select-shell {
-  width: 100%;
-}
-
-.ai-settings-preset-select.ft-select-shell select {
-  cursor: pointer;
-}
-
-.ai-settings-preset-select.ft-select-shell__icon {
-  right: 10px;
-}
-
-.ai-settings-preset-select:hover:not(:disabled),
-.ai-settings-preset-select.ft-select-shell select:hover:not(:disabled) {
-  border-color: var(--focus-outline);
-}
-
-.ai-settings-preset-select:focus-visible,
-.ai-settings-preset-select.ft-select-shell select:focus-visible {
-  outline: none;
-  box-shadow: var(--input-focus-shadow);
-}
-
-.ai-settings-preset-select:disabled,
-.ai-settings-preset-select.ft-select-shell:has(select:disabled) {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 .ai-settings-preset-hint {
   margin: 0;
   color: var(--text-muted);
@@ -3369,9 +3321,9 @@
 .ai-settings-footer-actions .ai-settings-danger-button,
 .ai-settings-footer-actions .primary-button {
   min-width: 82px;
-  height: 36px;
-  min-height: 36px;
-  max-height: 36px;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
   padding: 0 12px;
   border-radius: var(--button-radius, 8px);
   font-size: var(--button-font-size-regular, 12px);

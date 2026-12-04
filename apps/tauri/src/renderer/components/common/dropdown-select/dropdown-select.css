@@ -184,6 +184,11 @@
   cursor: not-allowed;
 }
 
+.dropdown-select-trigger.dropdown-select-trigger--panel,
+.ft-select-shell.ft-select-shell--panel {
+  height: 32px;
+}
+
 .ft-select-shell__value {
   flex: 1;
   min-width: 0;

@@ -141,6 +141,7 @@ export function ServiceStatusSettings({
           id={`${id}-name`}
           maxLength={TOPOLOGY_SERVICE_NAME_LIMIT}
           onChange={(event) => setName(event.target.value)}
+          sizeVariant="panel"
           value={name}
         />
         <label htmlFor={`${id}-host`}>{t.serverTopologyServiceHost}</label>
@@ -148,10 +149,17 @@ export function ServiceStatusSettings({
           id={`${id}-host`}
           maxLength={TOPOLOGY_SERVICE_HOST_LIMIT}
           onChange={(event) => setHost(event.target.value)}
+          sizeVariant="panel"
           value={host}
         />
         <label htmlFor={`${id}-port`}>{t.serverTopologyServicePort}</label>
-        <Input id={`${id}-port`} inputMode="numeric" onChange={(event) => setPort(event.target.value)} value={port} />
+        <Input
+          id={`${id}-port`}
+          inputMode="numeric"
+          onChange={(event) => setPort(event.target.value)}
+          sizeVariant="panel"
+          value={port}
+        />
         {error ? (
           <p className="server-topology__error" role="alert">
             {error}
