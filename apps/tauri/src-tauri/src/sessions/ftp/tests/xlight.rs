@@ -68,7 +68,12 @@ async fn fixture(
                     if verb == "EPSV" {
                         format!("229 (|||{port}|)\r\n")
                     } else {
-                        format!("227 (127,0,0,1,{},{})\r\n", port / 256, port % 256)
+                        let pasv_ip = if listing_mode == "pasv-loopback" {
+                            "127,0,0,2"
+                        } else {
+                            "127,0,0,1"
+                        };
+                        format!("227 ({pasv_ip},{},{})\r\n", port / 256, port % 256)
                     }
                 }
                 "MLSD" | "LIST" => {
@@ -190,6 +195,18 @@ async fn falls_back_to_current_directory_list_when_mlsd_and_list_path_are_incomp
         panic!("plain fixture");
     };
     assert_eq!(ftp.pwd().await.unwrap(), "/");
+    client_quit(&mut client).await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn directory_listing_uses_control_host_when_pasv_advertises_loopback() {
+    let (mut client, server) =
+        fixture("200 option set\r\n", "pasv-loopback", encoding_rs::UTF_8).await;
+    let listing = client_list(&mut client, "/", &mut FtpListingState::default())
+        .await
+        .unwrap();
+    assert!(listing.iter().any(|entry| entry["name"] == "中文.txt"));
     client_quit(&mut client).await.unwrap();
     server.await.unwrap();
 }

@@ -532,7 +532,22 @@ fn configure_ftp_data_transport<T: TokioTlsStream + Send>(
         .and_then(Value::as_str)
         .unwrap_or("none");
     if proxy_type == "none" {
-        return Ok(client);
+        let control_peer = client
+            .get_ref()
+            .peer_addr()
+            .map_err(|error| format!("FTP control peer lookup failed: {error}"))?;
+        return Ok(client.passive_stream_builder(move |mut target: SocketAddr| {
+            Box::pin(async move {
+                // Embedded FTP servers sometimes advertise their local-only
+                // bind address in PASV instead of the address used for control.
+                if target.ip().is_loopback() || target.ip().is_unspecified() {
+                    target.set_ip(control_peer.ip());
+                }
+                TcpStream::connect(target)
+                    .await
+                    .map_err(FtpError::ConnectionError)
+            })
+        }));
     }
 
     let proxy_profile = profile.clone();
