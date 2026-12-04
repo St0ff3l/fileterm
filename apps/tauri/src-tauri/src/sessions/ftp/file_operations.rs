@@ -217,6 +217,18 @@ async fn stat_file<T: TokioTlsStream + Send>(
             modified_at: None,
         })),
         Err(error) if is_ftp_file_not_found(&error) => Ok(None),
+        Err(error) if is_unsupported_ftp_command(&error.to_string()) => {
+            match ftp_path_listing_entry(ftp, path)
+                .await
+                .map_err(|probe| format!("FTP SIZE path={path:?}: {error}; {probe}"))?
+            {
+                Some(entry) => Ok(Some(TransferFileStat {
+                    size: entry.entry.size() as u64,
+                    modified_at: None,
+                })),
+                None => Ok(None),
+            }
+        }
         Err(error) => {
             if ftp_path_is_missing(ftp, path, &error)
                 .await
@@ -353,11 +365,18 @@ async fn upload_file<T: TokioTlsStream + Send + 'static>(
         )
         .await?;
 
-        let uploaded_size =
-            ftp_io_with_timeout(io_timeout, "verify uploaded size", ftp.size(remote_path))
-                .await
-                .map_err(|error| format!("FTP 上传后无法校验断点大小: {error}"))?
-                as u64;
+        let uploaded_size = ftp_io_with_timeout(
+            io_timeout,
+            "verify uploaded size",
+            async {
+                stat_file(ftp, remote_path)
+                    .await?
+                    .map(|stat| stat.size)
+                    .ok_or_else(|| format!("FTP 上传后远端文件不存在: {remote_path:?}"))
+            },
+        )
+        .await
+        .map_err(|error| format!("FTP 上传后无法校验断点大小: {error}"))?;
         if uploaded_size == total {
             return Ok(local.hash());
         }

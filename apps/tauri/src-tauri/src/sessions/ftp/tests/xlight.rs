@@ -18,6 +18,9 @@ async fn fixture(
             ("/中文.txt".to_string(), b"utf8\r\n".to_vec()),
             ("/protected".to_string(), b"original".to_vec()),
         ]);
+        if listing_mode == "mlsd-empty-list-no-arg" {
+            files.insert("/uploads/from-phone.txt".to_string(), b"cx".to_vec());
+        }
         let mut commands = Vec::new();
         let mut data_listener = None;
         let mut from = String::new();
@@ -71,6 +74,16 @@ async fn fixture(
                 "MLSD" | "LIST" => {
                     if listing_mode == "denied" {
                         "550 Cannot list directory\r\n".to_string()
+                    } else if listing_mode == "mlsd-empty-list-no-arg" && verb == "MLSD" {
+                        write.write_all(b"150 listing\r\n").await.unwrap();
+                        let (mut data, _) = data_listener.take().unwrap().accept().await.unwrap();
+                        data.shutdown().await.unwrap();
+                        "226 done\r\n".to_string()
+                    } else if listing_mode == "mlsd-empty-list-no-arg"
+                        && verb == "LIST"
+                        && !arg.is_empty()
+                    {
+                        "501 LIST path arguments unsupported\r\n".to_string()
                     } else {
                         write.write_all(b"150 listing\r\n").await.unwrap();
                         let (mut data, _) = data_listener.take().unwrap().accept().await.unwrap();
@@ -79,9 +92,10 @@ async fn fixture(
                         if listing_mode == "malformed" {
                             listing.push_str("unstructured\r\n");
                         }
+                        let listing_path = if arg.is_empty() { &cwd } else { arg };
                         for (path, bytes) in files
                             .iter()
-                            .filter(|(path, _)| parent_remote_path(path) == arg)
+                            .filter(|(path, _)| parent_remote_path(path) == listing_path)
                         {
                             listing.push_str(&format!(
                                 "type=file;size={};modify=20261109000000; {}\r\n",
@@ -102,6 +116,9 @@ async fn fixture(
                     } else {
                         "250 deleted\r\n".to_string()
                     }
+                }
+                "SIZE" if listing_mode == "no-size" => {
+                    "502 SIZE command unsupported\r\n".to_string()
                 }
                 "SIZE" => match files.get(arg) {
                     Some(bytes) => format!("213 {}\r\n", bytes.len()),
@@ -153,6 +170,62 @@ async fn fixture(
         connect_ftp(&profile, "127.0.0.1", port).await.unwrap(),
         server,
     )
+}
+
+#[tokio::test]
+async fn falls_back_to_current_directory_list_when_mlsd_and_list_path_are_incompatible() {
+    let (mut client, server) = fixture(
+        "200 option set\r\n",
+        "mlsd-empty-list-no-arg",
+        encoding_rs::UTF_8,
+    )
+    .await;
+    let listing = client_list(&mut client, "/uploads", &mut FtpListingState::default())
+        .await
+        .unwrap();
+    assert!(listing
+        .iter()
+        .any(|entry| entry["name"] == "from-phone.txt"));
+    let FtpClient::Plain(ref mut ftp) = client else {
+        panic!("plain fixture");
+    };
+    assert_eq!(ftp.pwd().await.unwrap(), "/");
+    client_quit(&mut client).await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn uploads_and_verifies_when_embedded_server_does_not_support_size() {
+    let (mut client, server) = fixture("200 option set\r\n", "no-size", encoding_rs::UTF_8).await;
+    let FtpClient::Plain(ref mut ftp) = client else {
+        panic!("plain fixture");
+    };
+    let target = "/uploads/embedded-router.bin.fileterm-part";
+    assert!(stat_file(ftp, target).await.unwrap().is_none());
+
+    let local = std::env::temp_dir().join(format!("fileterm-ftp-{}", uuid::Uuid::new_v4()));
+    let bytes = b"embedded ftp without SIZE";
+    tokio::fs::write(&local, bytes).await.unwrap();
+    upload_file(
+        ftp,
+        local.to_str().unwrap(),
+        bytes.len() as u64,
+        target,
+        0,
+        "test",
+        CancellationToken::new(),
+        None,
+        Duration::from_secs(2),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        stat_file(ftp, target).await.unwrap().unwrap().size,
+        bytes.len() as u64
+    );
+    client_quit(&mut client).await.unwrap();
+    server.await.unwrap();
+    tokio::fs::remove_file(local).await.unwrap();
 }
 
 #[tokio::test]
