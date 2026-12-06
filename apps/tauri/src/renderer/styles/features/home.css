@@ -24,6 +24,7 @@
   position: relative;
   width: auto;
   height: auto;
+  min-height: 0;
   background-color: var(--bg-sidebar);
   border-right: 1px solid var(--border-light);
   padding: 24px 16px 16px 16px;
@@ -105,11 +106,27 @@
 }
 
 /* Sidebar Navigation */
+.home-sidebar__nav-region {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+}
+
 .sidebar-nav {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.sidebar-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .sidebar-nav-link {

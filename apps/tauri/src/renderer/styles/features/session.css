@@ -2068,7 +2068,8 @@
 
 .modal-card.root-access-modal {
   width: min(620px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  max-width: 100%;
+  max-height: calc(100vh - 48px);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
@@ -2157,6 +2158,7 @@
 
 .root-access-modal__body {
   display: grid;
+  align-content: start;
   gap: 8px;
   min-width: 0;
   min-height: 0;
@@ -2173,11 +2175,16 @@
   padding: 12px 24px 14px;
 }
 
-.ssh-fieldset.root-access-fieldset {
-  display: grid;
-  gap: 6px;
+.ssh-fieldset.root-access-fieldset,
+.form-dialog .ssh-fieldset.root-access-fieldset {
+  display: block;
   min-width: 0;
   padding: 8px 16px 10px;
+}
+
+.root-access-modal .root-access-fieldset > :not(legend) + *,
+.form-dialog .root-access-fieldset > :not(legend) + * {
+  margin-top: 6px;
 }
 
 .root-access-modal .file-action-field {
@@ -2319,6 +2326,7 @@
 
 .root-access-modal .root-access-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -2331,6 +2339,8 @@
 }
 
 .root-access-modal .root-access-meta strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--ui-font-size-13px, 13px);
   font-weight: 600;
 }
@@ -2359,6 +2369,7 @@
 }
 
 .root-access-modal__actions {
+  flex-wrap: wrap;
   margin: 0;
   padding: 8px 14px 10px;
   border-top: 1px solid var(--border-light);

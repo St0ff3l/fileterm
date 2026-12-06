@@ -15,7 +15,12 @@ function inlineStylesheet(url) {
   )
 }
 
-const css = ['styles/index.css', 'features/layout/window-menubar.css', 'features/layout/app-main-workspace.css']
+const css = [
+  'styles/index.css',
+  'styles/features/ai-copilot.css',
+  'features/layout/window-menubar.css',
+  'features/layout/app-main-workspace.css'
+]
   .map((path) => inlineStylesheet(new URL(path, renderer)))
   .join('\n')
 
@@ -73,7 +78,7 @@ try {
                 const panel = document.createElement('aside')
                 panel.className = 'ai-copilot-panel'
                 panel.innerHTML = '<header class="ai-copilot-header">AI Copilot</header>'
-                document.querySelector('.workspace-stage').append(panel)
+                document.querySelector('.fs-shell').append(panel)
                 // Measure the settled layout after the production entry animation.
                 for (const animation of panel.getAnimations()) animation.finish()
               }
