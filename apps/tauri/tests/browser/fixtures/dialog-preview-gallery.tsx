@@ -340,18 +340,28 @@ function renderContent(id, theme) {
       </div>
     )
   if (id === 'runtime-tunnel') return <SshTunnelPanel tabId="preview-tab" />
-  if (id === 'proxy-profile')
+  if (id === 'proxy-profile' || id === 'proxy-standalone')
     return (
       <ProxyEditDialog
         isOpen
         isSubmitting={false}
+        standalone={id === 'proxy-standalone'}
         onClose={noop}
         onSave={asyncNoop}
         onTest={async () => ({ success: true })}
       />
     )
-  if (id === 'tunnel-profile') return <TunnelEditDialog isOpen isSubmitting={false} onClose={noop} onSave={asyncNoop} />
-  if (id === 'command-editor')
+  if (id === 'tunnel-profile' || id === 'tunnel-standalone')
+    return (
+      <TunnelEditDialog
+        isOpen
+        isSubmitting={false}
+        standalone={id === 'tunnel-standalone'}
+        onClose={noop}
+        onSave={asyncNoop}
+      />
+    )
+  if (id === 'command-editor' || id === 'command-standalone')
     return (
       <CommandEditorModal
         folders={[{ id: 'ops', name: 'Operations', type: 'command-folder', parentId: undefined, order: 0 }]}
@@ -363,6 +373,7 @@ function renderContent(id, theme) {
           appendCarriageReturn: true
         }}
         mode="create"
+        standalone={id === 'command-standalone'}
         onClose={noop}
         onSubmit={asyncNoop}
       />
@@ -382,7 +393,7 @@ function renderContent(id, theme) {
     )
   if (id === 'batch-history')
     return <ServerCommandBatchDialog mode={{ type: 'history' }} folders={[]} templates={[]} onClose={noop} />
-  if (id === 'connection-editor' || id === 'connection-network')
+  if (id === 'connection-editor' || id === 'connection-network' || id === 'connection-standalone')
     return (
       <ConnectionModal
         errorMessage={null}
@@ -390,6 +401,7 @@ function renderContent(id, theme) {
         connectionDefaults={{}}
         defaultTransferSidebarCollapsedByDefault={false}
         mode="create"
+        standalone={id === 'connection-standalone'}
         form={{ ...defaultForm, name: 'Production', host: 'server.example', username: 'deploy' }}
         setForm={noop}
         onClose={noop}

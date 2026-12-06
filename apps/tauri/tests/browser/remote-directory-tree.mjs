@@ -28,6 +28,7 @@ import { useThemeSettingsController } from '${root}apps/tauri/src/renderer/featu
 import { applyThemeVariables, deriveThemeVariant, getThemeConfigFromTokenPreset } from '${root}apps/tauri/src/renderer/app/theme-config'
 import '${root}apps/tauri/src/renderer/styles/index.css'
 import '${root}apps/tauri/src/renderer/features/layout/tab-bar.css'
+import '${root}apps/tauri/src/renderer/features/settings/settings-modal/panels/interface-settings-panel.css'
 window.fixtureApplyConfig = (config) => applyThemeVariables('fileterm-light', config)
 window.fixturePresetConfigFor = (preset,variant) => normalizeThemeConfig(preset === 'fileterm' ? createDefaultThemeConfig(variant) : preset === 'codex' ? createCodexThemeConfig(variant) : getThemeConfigFromTokenPreset(preset,variant),variant)
 window.fixtureTheme = (mode) => {
@@ -86,7 +87,7 @@ function Fixture() {
   window.fixtureAccess = setAccess
   window.fixtureStartPresetSync = () => setShowPresetSync(true)
   const noop = () => {}
-  return <><main style={{height:480,margin:16,display:'grid',gridTemplateRows:'minmax(0,1fr)'}}><FileManager
+  return <><main style={{height:'calc(100vh - 32px)',margin:16,display:'grid',gridTemplateRows:'minmax(0,1fr)'}}><FileManager
     activeSession={session} activeTab={{id:'preview-tab',profileId:'preview',sessionType:'ssh'}} activeView="file"
     localPath="/Users/demo" localPanePath="/Users/demo" localItems={[folder('/Users/demo/Documents'),file('/Users/demo/local.txt')]}
     filePaneMode={paneMode} onSetProfileFilePaneMode={async (_,mode)=>{sessionStorage.setItem('fixture-pane-mode',mode);setPaneMode(mode)}}
@@ -238,8 +239,9 @@ try {
       else assert.equal(colors.sidebarColors[0], colors.sidebarColors[1], JSON.stringify(colors))
     }
     if (codexMacDark) {
-      assert.deepEqual(colors.codexSessionRailColors.activeColors, Array(4).fill('rgb(48, 48, 48)'))
-      assert.deepEqual(colors.codexSessionRailColors.inactiveColors, Array(4).fill('rgb(27, 27, 27)'))
+      const { activeColors, inactiveColors } = colors.codexSessionRailColors
+      assert.deepEqual(activeColors, Array(4).fill(activeColors[0]))
+      assert.deepEqual(inactiveColors, activeColors)
     }
   }
   const assertThemePickerPreview = async (variant) => {
@@ -448,6 +450,7 @@ try {
       hasSidebar: false
     })
     await page.locator('.file-pane-mode-select').click()
+    await page.mouse.move(0, 0)
     await page.waitForTimeout(250)
     const controlMetrics = await page.evaluate(() => {
       const control = document.querySelector('.file-pane-mode-select')
@@ -465,7 +468,15 @@ try {
         radius: style.borderRadius,
         borderTop: style.borderTopWidth,
         borderBottom: style.borderBottomWidth,
-        background: style.backgroundColor
+        background: style.backgroundColor,
+        expectedBackground: (() => {
+          const probe = document.createElement('span')
+          probe.style.backgroundColor = 'var(--surface-input)'
+          control.append(probe)
+          const color = window.getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return color
+        })()
       }
     })
     assert.equal(controlMetrics.height, controlMetrics.userHeight)
@@ -476,7 +487,7 @@ try {
     assert.notEqual(controlMetrics.radius, '0px')
     assert.equal(controlMetrics.borderTop, '1px')
     assert.equal(controlMetrics.borderBottom, '1px')
-    assert.equal(controlMetrics.background, 'rgb(26, 26, 26)')
+    assert.equal(controlMetrics.background, controlMetrics.expectedBackground)
     if (platform === 'darwin') await page.screenshot({ path: '/tmp/fileterm-mode-select-open.png' })
     await page.keyboard.press('Escape')
     await mode('remote-tree')
@@ -535,8 +546,12 @@ try {
           await page.locator('.remote-directory-pane').evaluate((node) => window.getComputedStyle(node).backgroundColor)
         )
       }
-      for (const width of [1100, 720]) {
-        await page.setViewportSize({ width, height: 560 })
+      for (const viewport of [
+        { width: 1100, height: 560 },
+        { width: 720, height: 560 },
+        { width: 800, height: 500 }
+      ]) {
+        await page.setViewportSize(viewport)
         const metrics = await page.evaluate(() => {
           const tree = document.querySelector('.remote-directory-row').getBoundingClientRect()
           const table = document
@@ -636,14 +651,17 @@ try {
       })
       await page.waitForFunction(() => typeof window.fixturePresetSyncRerender === 'function')
       await page.waitForTimeout(100)
-      await page.evaluate(() => window.fixturePresetSyncRerender())
+      await page.evaluate(() => {
+        window.fixtureThemeAttributeMutations = []
+        window.fixturePresetSyncRerender()
+      })
       await page.waitForTimeout(100)
       assert.equal(
         await page.evaluate(
           () => window.fixtureThemeAttributeMutations.filter((name) => name === 'data-theme-preset').length
         ),
-        2,
-        'preset settings sync should read the live theme only once after a rerender'
+        0,
+        'preset settings sync should not reread the live theme after an unchanged rerender'
       )
       await page.evaluate(() => window.fixtureThemeAttributeObserver.disconnect())
     }

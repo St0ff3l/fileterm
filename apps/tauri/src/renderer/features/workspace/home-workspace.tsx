@@ -173,6 +173,7 @@ export function HomeWorkspace({
     }
   }, [backgroundSessionsRequest, isServerManagementMode, serverManagement?.navigate])
   const contentBodyRef = useRef<HTMLDivElement | null>(null)
+  const sidebarNavRef = useRef<HTMLElement | null>(null)
   const [navDirection, setNavDirection] = useState<'down' | 'up'>('down')
   const [suppressEntrance, setSuppressEntrance] = useState(Boolean(suppressEntranceProp))
   const [activeConnectionFolderName, setActiveConnectionFolderName] = useState('')
@@ -325,99 +326,102 @@ export function HomeWorkspace({
         ) : null}
 
         {/* Navigation Section */}
-        <nav className="sidebar-nav">
-          <button
-            className={`sidebar-nav-link ${currentPage === 'overview' ? 'active' : ''}`}
-            onClick={() => selectTab('overview')}
-            aria-label={t.overview}
-            title={t.overview}
-            type="button"
-          >
-            <MaterialIcon name="dashboard" className="material-symbols-outlined" />
-            <SidebarAlignedLabel>{t.overview}</SidebarAlignedLabel>
-          </button>
-          <button
-            className={`sidebar-nav-link ${currentPage === 'connection-manager' ? 'active' : ''}`}
-            onClick={() => selectTab('connection-manager')}
-            aria-label={t.connectionManager}
-            title={t.connectionManager}
-            type="button"
-          >
-            <MaterialIcon name="settings_ethernet" className="material-symbols-outlined" />
-            <SidebarAlignedLabel>{t.connectionManager}</SidebarAlignedLabel>
-          </button>
-          <button
-            className={`sidebar-nav-link ${currentPage === 'proxy-manager' ? 'active' : ''}`}
-            onClick={() => selectTab('proxy-manager')}
-            aria-label={t.proxyManager}
-            title={t.proxyManager}
-            type="button"
-          >
-            <AppIcon name="shield" size={20} />
-            <SidebarAlignedLabel>{t.proxyManager}</SidebarAlignedLabel>
-          </button>
-          <button
-            className={`sidebar-nav-link ${currentPage === 'command-manager' ? 'active' : ''}`}
-            onClick={() => selectTab('command-manager')}
-            aria-label={t.commandManager}
-            title={t.commandManager}
-            type="button"
-          >
-            <MaterialIcon name="terminal" className="material-symbols-outlined" />
-            <SidebarAlignedLabel>{t.commandManager}</SidebarAlignedLabel>
-          </button>
-          <button
-            className={`sidebar-nav-link ${currentPage === 'ssh-key-manager' ? 'active' : ''}`}
-            onClick={() => selectTab('ssh-key-manager')}
-            aria-label={t.sshKeyManager}
-            title={t.sshKeyManager}
-            type="button"
-          >
-            <MaterialIcon name="key" className="material-symbols-outlined" />
-            <SidebarAlignedLabel>{t.sshKeyManager}</SidebarAlignedLabel>
-          </button>
-          <button
-            className={`sidebar-nav-link ${currentPage === 'background-sessions' ? 'active' : ''}`}
-            onClick={() => selectTab('background-sessions')}
-            aria-label={t.backgroundSessions}
-            title={t.backgroundSessions}
-            type="button"
-          >
-            <AppIcon name="history" size={18} />
-            <SidebarAlignedLabel>{t.backgroundSessions}</SidebarAlignedLabel>
-          </button>
-          <button
-            className={`sidebar-nav-link ${currentPage === 'mcp-call-log' ? 'active' : ''}`}
-            onClick={() => selectTab('mcp-call-log')}
-            aria-label={t.mcpCallRecordsTitle}
-            title={t.mcpCallRecordsTitle}
-            type="button"
-          >
-            <AppIcon name="log" size={18} />
-            <SidebarAlignedLabel>{t.mcpCallRecordsTitle}</SidebarAlignedLabel>
-          </button>
-          <button
-            className="sidebar-nav-link"
-            onClick={onOpenFileTransfers}
-            aria-label={t.fileTransferWorkspace}
-            title={t.fileTransferWorkspace}
-            type="button"
-          >
-            <AppIcon name="transfer" size={18} />
-            <SidebarAlignedLabel>{t.fileTransferWorkspace}</SidebarAlignedLabel>
-          </button>
-          <button
-            className={`sidebar-nav-link ${currentPage === 'settings' ? 'active' : ''}`}
-            onClick={() => selectTab('settings')}
-            aria-label={t.settings}
-            title={t.settings}
-            type="button"
-          >
-            <MaterialIcon name="settings" className="material-symbols-outlined" />
-            <SidebarAlignedLabel>{t.settings}</SidebarAlignedLabel>
-          </button>
-          {/* Docs sidebar button hidden — handleOpenDocs still available */}
-        </nav>
+        <div className="home-sidebar__nav-region">
+          <nav className="sidebar-nav" ref={sidebarNavRef}>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'overview' ? 'active' : ''}`}
+              onClick={() => selectTab('overview')}
+              aria-label={t.overview}
+              title={t.overview}
+              type="button"
+            >
+              <MaterialIcon name="dashboard" className="material-symbols-outlined" />
+              <SidebarAlignedLabel>{t.overview}</SidebarAlignedLabel>
+            </button>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'connection-manager' ? 'active' : ''}`}
+              onClick={() => selectTab('connection-manager')}
+              aria-label={t.connectionManager}
+              title={t.connectionManager}
+              type="button"
+            >
+              <MaterialIcon name="settings_ethernet" className="material-symbols-outlined" />
+              <SidebarAlignedLabel>{t.connectionManager}</SidebarAlignedLabel>
+            </button>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'proxy-manager' ? 'active' : ''}`}
+              onClick={() => selectTab('proxy-manager')}
+              aria-label={t.proxyManager}
+              title={t.proxyManager}
+              type="button"
+            >
+              <AppIcon name="shield" size={20} />
+              <SidebarAlignedLabel>{t.proxyManager}</SidebarAlignedLabel>
+            </button>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'command-manager' ? 'active' : ''}`}
+              onClick={() => selectTab('command-manager')}
+              aria-label={t.commandManager}
+              title={t.commandManager}
+              type="button"
+            >
+              <MaterialIcon name="terminal" className="material-symbols-outlined" />
+              <SidebarAlignedLabel>{t.commandManager}</SidebarAlignedLabel>
+            </button>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'ssh-key-manager' ? 'active' : ''}`}
+              onClick={() => selectTab('ssh-key-manager')}
+              aria-label={t.sshKeyManager}
+              title={t.sshKeyManager}
+              type="button"
+            >
+              <MaterialIcon name="key" className="material-symbols-outlined" />
+              <SidebarAlignedLabel>{t.sshKeyManager}</SidebarAlignedLabel>
+            </button>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'background-sessions' ? 'active' : ''}`}
+              onClick={() => selectTab('background-sessions')}
+              aria-label={t.backgroundSessions}
+              title={t.backgroundSessions}
+              type="button"
+            >
+              <AppIcon name="history" size={18} />
+              <SidebarAlignedLabel>{t.backgroundSessions}</SidebarAlignedLabel>
+            </button>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'mcp-call-log' ? 'active' : ''}`}
+              onClick={() => selectTab('mcp-call-log')}
+              aria-label={t.mcpCallRecordsTitle}
+              title={t.mcpCallRecordsTitle}
+              type="button"
+            >
+              <AppIcon name="log" size={18} />
+              <SidebarAlignedLabel>{t.mcpCallRecordsTitle}</SidebarAlignedLabel>
+            </button>
+            <button
+              className="sidebar-nav-link"
+              onClick={onOpenFileTransfers}
+              aria-label={t.fileTransferWorkspace}
+              title={t.fileTransferWorkspace}
+              type="button"
+            >
+              <AppIcon name="transfer" size={18} />
+              <SidebarAlignedLabel>{t.fileTransferWorkspace}</SidebarAlignedLabel>
+            </button>
+            <button
+              className={`sidebar-nav-link ${currentPage === 'settings' ? 'active' : ''}`}
+              onClick={() => selectTab('settings')}
+              aria-label={t.settings}
+              title={t.settings}
+              type="button"
+            >
+              <MaterialIcon name="settings" className="material-symbols-outlined" />
+              <SidebarAlignedLabel>{t.settings}</SidebarAlignedLabel>
+            </button>
+            {/* Docs sidebar button hidden — handleOpenDocs still available */}
+          </nav>
+          <VerticalScrollbar scrollRef={sidebarNavRef} />
+        </div>
 
         {/* Sidebar Footer */}
         <div className="sidebar-footer">

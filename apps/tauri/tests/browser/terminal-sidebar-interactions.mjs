@@ -65,6 +65,17 @@ createRoot(document.getElementById('root')).render(<Fixture/>);
   jsx: 'automatic',
   define: { 'process.env.NODE_ENV': JSON.stringify('production'), 'import.meta.env.DEV': 'false' },
   loader: { '.svg': 'dataurl', '.ttf': 'dataurl', '.woff2': 'dataurl', '.png': 'dataurl' },
+  plugins: [
+    {
+      name: 'stub-fig-specs',
+      setup(plugin) {
+        plugin.onResolve({ filter: /^\.\/fig-spec-loader$/ }, () => ({ path: 'fig-spec-loader', namespace: 'fixture' }))
+        plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
+          contents: 'export const FIG_COMMANDS = []; export const loadCommandSpec = async () => null'
+        }))
+      }
+    }
+  ],
   logLevel: 'silent'
 })
 const engine = process.env.PLAYWRIGHT_ENGINE === 'webkit' ? webkit : chromium
@@ -87,6 +98,9 @@ try {
     window.clipboardText = 'printf paste-fixture'
     window.fileterm = {
       platform: 'darwin',
+      getSnapshot: async () => ({ profiles: [], sessions: {} }),
+      onWorkspaceSnapshot: async () => () => {},
+      getTerminalCommandHistory: async () => [],
       getUiPreferences: async () => ({ terminalZoomLocked: false }),
       getUiStateItem: async () => null,
       setUiStateItem: async () => {},
@@ -149,6 +163,24 @@ try {
   }
   await page.waitForFunction(() => window.writes.filter((value) => value === window.clipboardText).length === 40)
   assert.equal(await page.evaluate(() => window.clipboardReads), 40)
+  await page.addStyleTag({ content: 'html, body, #root { height: 100%; margin: 0; }' })
+  await page.evaluate(() => {
+    const fixture = document.querySelector('#root > div')
+    fixture.style.width = '100%'
+    fixture.style.height = '100%'
+  })
+  for (const viewport of [
+    { width: 1073, height: 546 },
+    { width: 800, height: 500 }
+  ]) {
+    await page.setViewportSize(viewport)
+    const terminal = await host.boundingBox()
+    const sidebar = await toggle.boundingBox()
+    assert.ok(terminal.width > 300 && terminal.height > 300, JSON.stringify({ viewport, terminal }))
+    assert.ok(sidebar.x >= 0 && sidebar.y >= 0 && sidebar.y + sidebar.height <= viewport.height)
+    await toggle.click()
+    await toggle.click()
+  }
   assert.deepEqual(errors, [])
   console.log(
     'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, no React errors'

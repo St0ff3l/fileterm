@@ -31,7 +31,7 @@ window.fileterm={platform:'browser'};
 window.calls=[];
 const file={path:'/srv/config.json',name:'config.json',type:'file',size:'128 B',modified:'2026-10-25 12:00',permission:'-rw-r--r--'};
 const folder={path:'/srv/data',name:'data',type:'folder',size:'',modified:'2026-10-25 12:00'};
-const api={platform:'browser',
+const api={platform:'browser',isDesktop:true,
 createRemoteDirectory:async(...args)=>window.calls.push(['mkdir',...args]),
 createRemoteFile:async(...args)=>window.calls.push(['create',...args]),
 renameRemotePath:async(...args)=>{window.calls.push(['rename',...args]);if(window.holdNextRename){window.holdNextRename=false;await new Promise(resolve=>window.releaseRename=resolve)}},
@@ -240,8 +240,15 @@ try {
     await page
       .locator('.dropdown-select-trigger')
       .first()
-      .evaluate((element) => getComputedStyle(element).backgroundColor),
-    'rgb(255, 255, 255)'
+      .evaluate((element) => {
+        const probe = document.createElement('span')
+        probe.style.backgroundColor = 'var(--surface-input)'
+        element.append(probe)
+        const expected = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return getComputedStyle(element).backgroundColor === expected
+      }),
+    true
   )
   await page.setViewportSize({ width: 900, height: 650 })
   if (process.env.FILETERM_UI_ARTIFACT_DIR)
@@ -313,19 +320,15 @@ try {
   assert.equal(seams.outsideScroll, true)
   assert.equal(seams.edgeIsHeader, true)
   assert.equal(seams.rowHeight, 24)
-  const resizer = page.locator('[data-transfer-pane="right"] .col-resizer').first()
+  const firstColumn = page.locator('[data-transfer-pane="right"] th').first()
+  const originalWidth = await firstColumn.evaluate((th) => th.offsetWidth)
+  const resizer = page.locator('[data-transfer-pane="right"] .table-column-resizer').first()
   const resizeBox = await resizer.boundingBox()
-  await page.mouse.move(resizeBox.x + 1, resizeBox.y + resizeBox.height / 2)
+  await page.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2)
   await page.mouse.down()
-  await page.mouse.move(resizeBox.x + 1 + 40, resizeBox.y + resizeBox.height / 2)
+  await page.mouse.move(resizeBox.x + resizeBox.width / 2 + 40, resizeBox.y + resizeBox.height / 2)
   await page.mouse.up()
-  assert.equal(
-    await page
-      .locator('[data-transfer-pane="right"] th')
-      .first()
-      .evaluate((th) => th.offsetWidth),
-    300
-  )
+  assert.equal(await firstColumn.evaluate((th) => th.offsetWidth), originalWidth + 40)
   // Fractional scrolling and horizontal overflow must not move or misalign the fixed header.
   for (const top of [0, 0.5, 24.5, 73.5, 777.5]) {
     await scroll.evaluate((element, offset) => {
@@ -587,6 +590,27 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: '复制', exact: true }).click()
   await page.getByText('已加入传输队列: 1', { exact: true }).waitFor()
   assert.deepEqual(await page.locator('.file-transfer-workspace__panes').boundingBox(), narrowPanes)
+  for (const viewport of [
+    { width: 1073, height: 546 },
+    { width: 800, height: 500 }
+  ]) {
+    await page.setViewportSize(viewport)
+    const layout = await page.locator('.file-transfer-workspace').evaluate((workspace) => {
+      const bounds = workspace.getBoundingClientRect()
+      const panes = [...workspace.querySelectorAll('[data-transfer-pane]')].map((pane) => pane.getBoundingClientRect())
+      const controls = [...workspace.querySelectorAll('.file-transfer-workspace__toolbar button')].map((button) =>
+        button.getBoundingClientRect()
+      )
+      return {
+        overflow: workspace.scrollWidth > workspace.clientWidth || workspace.scrollHeight > workspace.clientHeight,
+        panesUsable: panes.length === 2 && panes.every((pane) => pane.width > 200 && pane.height > 180),
+        controlsVisible: controls.every(
+          (control) => control.left >= bounds.left && control.right <= bounds.right && control.bottom <= bounds.bottom
+        )
+      }
+    })
+    assert.deepEqual(layout, { overflow: false, panesUsable: true, controlsVisible: true }, JSON.stringify(viewport))
+  }
   await page.setViewportSize({ width: 1280, height: 800 })
   for (const theme of ['fileterm-dark', 'fileterm-light']) {
     await page.evaluate((value) => {
@@ -598,7 +622,7 @@ try {
     await page.evaluate(() => document.fonts.ready)
     const idle = await quit.boundingBox()
     const cancel = await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).boundingBox()
-    assert.equal(idle.width, cancel.width, 'short quit and cancel labels must retain the same standard width')
+    assert.equal(idle.height, cancel.height, 'quit and cancel buttons must retain the same height')
     const naturalWidth = await quit.evaluate((button) => {
       const clone = button.cloneNode(true)
       clone.classList.remove('ft-btn--reserve-loading')

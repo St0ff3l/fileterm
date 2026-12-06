@@ -373,6 +373,8 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 
 .ssh-fieldset legend {
+  width: max-content;
+  max-width: 100%;
   padding: 0 8px;
   font-size: var(--ui-font-size-14px, 14px);
   font-weight: 600;

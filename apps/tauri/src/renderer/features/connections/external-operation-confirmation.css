@@ -74,6 +74,8 @@
 }
 
 .external-operation-confirmation__group > legend {
+  width: max-content;
+  max-width: 100%;
   padding-inline: 8px;
   color: var(--text-primary);
   font-size: var(--ui-font-size-13px, 13px);

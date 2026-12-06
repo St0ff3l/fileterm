@@ -64,7 +64,11 @@ try {
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
   })
   const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('pageerror', (error) => {
+    // Monaco cancels its pending word-highlighting task when the fixture replaces an editor.
+    if (error.name === 'Canceled' && error.stack?.includes('WordHighlighter.dispose')) return
+    errors.push(error.message)
+  })
   await page.addInitScript(() => {
     window.fileterm = {
       platform: 'win32',

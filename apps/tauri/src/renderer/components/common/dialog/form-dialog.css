@@ -1,5 +1,6 @@
 .modal-card.form-dialog {
   width: min(var(--form-dialog-width, 500px), calc(100vw - 32px));
+  max-width: 100%;
   max-height: calc(100vh - 48px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

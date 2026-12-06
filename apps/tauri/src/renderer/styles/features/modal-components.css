@@ -200,11 +200,14 @@
   min-width: 0;
 }
 
-.ssh-fieldset.ssh-verification-fieldset {
-  display: grid;
-  gap: 6px;
+.form-dialog .ssh-fieldset.ssh-verification-fieldset {
+  display: block;
   min-width: 0;
   padding: 8px 16px 10px;
+}
+
+.form-dialog .ssh-verification-fieldset > :not(legend) + * {
+  margin-top: 10px;
 }
 
 .ssh-verification-fieldset > legend {
@@ -223,6 +226,7 @@
 
 .ssh-verification-fieldset .root-access-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -234,6 +238,8 @@
 }
 
 .ssh-verification-fieldset .root-access-meta strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--ui-font-size-13px, 13px);
   font-weight: 600;
 }
