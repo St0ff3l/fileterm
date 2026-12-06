@@ -252,38 +252,20 @@
   border-bottom: 1px solid var(--border-light);
 }
 
-/* Light Theme Sidebar Typography Optimization */
-:root[data-theme*='light'] .system-sidebar-layout,
-:root[data-theme*='light'] .fs-sidebar {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Microsoft YaHei', sans-serif;
-}
-
-:root[data-theme*='light'] .system-sidebar-layout .address-line .label,
-:root[data-theme*='light'] .system-sidebar-layout .metric-line span,
-:root[data-theme*='light'] .system-sidebar-layout .meter-header span,
-:root[data-theme*='light'] .system-sidebar-layout .disk-head span {
+/* Keep light system sidebar typography identical to dark mode; only map semantic text colors. */
+:root[data-theme*='light'] .system-sidebar-layout .address-row,
+:root[data-theme*='light'] .system-sidebar-layout .metric-line,
+:root[data-theme*='light'] .system-sidebar-layout .meter-row,
+:root[data-theme*='light'] .system-sidebar-layout .disk-head {
   color: var(--text-secondary);
-  font-weight: 500;
-  font-size: var(--ui-font-size-12px, 12px);
-  letter-spacing: 0.01em;
 }
 
-:root[data-theme*='light'] .system-sidebar-layout .address-line .value,
-:root[data-theme*='light'] .system-sidebar-layout .metric-line .value,
+:root[data-theme*='light'] .system-sidebar-layout .address-row strong,
+:root[data-theme*='light'] .system-sidebar-layout .metric-line strong,
+:root[data-theme*='light'] .system-sidebar-layout .meter-row strong,
 :root[data-theme*='light'] .system-sidebar-layout .metric-chip-summary,
 :root[data-theme*='light'] .system-sidebar-layout .system-title {
   color: var(--text-primary);
-  font-weight: 600;
-}
-
-:root[data-theme*='light'] .system-sidebar-layout .address-line .value,
-:root[data-theme*='light'] .system-sidebar-layout .disk-row,
-:root[data-theme*='light'] .system-sidebar-layout .process-row {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
 }
 
 :root[data-theme*='light'] .window-menu-items button:hover,
