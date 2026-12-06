@@ -181,6 +181,25 @@
   box-shadow: none;
 }
 
+/* Soften inactive sidebar navigation items in default light theme so active & primary content lead visually. */
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .home-sidebar .sidebar-nav-link,
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .server-management-nav .sidebar-nav-link,
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .settings-modal .connection-manager-sidebar-item {
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--surface-sidebar));
+}
+
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .home-sidebar
+  .sidebar-nav-link:is(:hover, .active, :focus-visible),
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .server-management-nav
+  .sidebar-nav-link:is(:hover, .active, :focus-visible),
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .settings-modal
+  .connection-manager-sidebar-item:is(:hover, .active, :focus-visible) {
+  color: var(--text-primary);
+}
+
 /* Segmented Control style for .mini-tabs to eliminate heavy control borders */
 :root[data-theme*='light'] .mini-tabs {
   border: none !important;
@@ -369,11 +388,11 @@
   color: var(--text-main);
 }
 
-/* Active Tab styling in Light Mode: Tinted tab background + top indicator strip */
+/* Active Tab styling in Light Mode: Clear neutral-contrast tab background */
 :root[data-theme*='light'] .fs-tab.active {
-  background: color-mix(in srgb, var(--surface-titlebar) 40%, var(--surface-active)) !important;
+  background: color-mix(in srgb, var(--surface-active) 84%, var(--border-strong)) !important;
   color: var(--text-main) !important;
-  box-shadow: inset 0 3px 0 0 var(--primary) !important;
+  box-shadow: none !important;
   height: calc(var(--window-tabbar-height) - 1px) !important;
 }
 

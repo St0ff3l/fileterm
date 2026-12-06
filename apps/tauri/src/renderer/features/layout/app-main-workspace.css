@@ -14,7 +14,7 @@
 }
 
 .fs-shell {
-  --workspace-left-width: var(--sidebar-width, 214px);
+  --workspace-left-width: var(--sidebar-width, 220px);
   --workspace-right-width: 0px;
 }
 
@@ -135,7 +135,7 @@
 }
 
 :root .fs-shell.has-host-rail.has-system-sidebar {
-  --host-info-width: var(--sidebar-width, 214px);
+  --host-info-width: var(--sidebar-width, 220px);
 }
 
 :root .fs-shell.has-host-rail.has-ai-copilot {

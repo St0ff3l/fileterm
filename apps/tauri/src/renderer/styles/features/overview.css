@@ -77,9 +77,9 @@
 }
 
 .hero-btn-primary {
-  background: var(--text-main);
+  background: var(--hero-primary-bg);
   color: var(--bg-main) !important;
-  border-color: var(--text-main);
+  border-color: var(--hero-primary-bg);
 }
 
 .hero-btn-primary * {
@@ -96,9 +96,9 @@
 
 .hero-btn-primary:hover:not(:disabled) {
   opacity: 0.88;
-  background: var(--text-main);
+  background: var(--hero-primary-bg);
   color: var(--bg-main) !important;
-  border-color: var(--text-main);
+  border-color: var(--hero-primary-bg);
   transform: translateY(-2px);
 }
 
@@ -268,6 +268,21 @@
   color: var(--type-ftp);
 }
 
+.recent-icon-rdp {
+  background: transparent;
+  color: var(--type-total);
+}
+
+.recent-icon-vnc {
+  background: transparent;
+  color: var(--type-telnet);
+}
+
+.recent-icon-serial {
+  background: transparent;
+  color: var(--type-folder);
+}
+
 .type-badge {
   font-family: var(--font-mono);
   font-size: var(--ui-font-size-10px, 10px);
@@ -295,6 +310,21 @@
 .type-badge-ftp {
   background: transparent;
   color: var(--type-ftp);
+}
+
+.type-badge-rdp {
+  background: transparent;
+  color: var(--type-total);
+}
+
+.type-badge-vnc {
+  background: transparent;
+  color: var(--type-telnet);
+}
+
+.type-badge-serial {
+  background: transparent;
+  color: var(--type-folder);
 }
 
 .recent-card-body {

@@ -5,7 +5,7 @@
 
 .fs-shell {
   display: grid;
-  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 214px)) minmax(0, 1fr) var(
+  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 220px)) minmax(0, 1fr) var(
       --workspace-right-width,
       0px
     );
@@ -38,7 +38,7 @@
 }
 
 .fs-shell.is-local-terminal {
-  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 214px)) minmax(0, 1fr) var(
+  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 220px)) minmax(0, 1fr) var(
       --workspace-right-width,
       0px
     );
@@ -46,7 +46,7 @@
 }
 
 .fs-shell.has-window-menubar.is-local-terminal {
-  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 214px)) minmax(0, 1fr) var(
+  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 220px)) minmax(0, 1fr) var(
       --workspace-right-width,
       0px
     );

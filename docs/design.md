@@ -27,7 +27,7 @@ FileTerm 的视觉目标是：像原生桌面工具一样安静、清晰、密�
 工作台采用三层桌面结构：
 
 1. 顶部标签栏：常规高度约 48px，开启紧凑模式后为 36px，承载会话 tab、新建 tab、窗口级设置入口。
-2. 左侧系统侧栏：宽度约 214-256px，展示连接信息、系统指标、进程、网络、磁盘。
+2. 左侧系统侧栏：宽度约 220-256px，展示连接信息、系统指标、进程、网络、磁盘。
 3. 主工作区：上方为终端，下方为文件管理面板，中间通过可拖拽分隔条调整。
 
 「设置 → 工作模式」提供默认模式和多服务器管理模式。默认模式下可在同页调整「概览内容」。默认模式保留现有连接工作区；多服务器管理模式以连接总览为首页，左侧导航下方只列已连接的会话。选择服务器只显示详情；“连接”建立会话并留在总览，“打开终端 + 文件”进入现有合并工作区。顶部标签栏只显示当前服务器分组的已打开会话；切换服务器时只展示该服务器的标签，标签栏“+”在当前服务器新开会话，管理首页不显示“+”。概览卡片拖动复用连接管理器的分组与排序顺序；卡片区和详情侧栏分别滚动，详情侧栏可收起。管理首页以服务器卡片、资源摘要和连接详情为主，监控数据只读取现有在线会话的最新快照，不为概览页建立后台连接。多服务器侧栏不提供独立文件传输入口；容器管理和服务器日志暂不属于支持页面。
@@ -56,20 +56,20 @@ tokens -> theme vars -> component skins -> terminal colors
 
 浅色主题基准：
 
-| Role             | Token                | Value / Usage                       |
-| ---------------- | -------------------- | ----------------------------------- |
-| App background   | `--bg-main`          | `#f4f5f7`，窗口和工作区底色         |
-| Sidebar / chrome | `--bg-sidebar`       | `#ffffff`，左侧栏和顶部栏           |
-| Card / panel     | `--bg-card`          | `#ffffff`，终端外围、表格面板、弹层 |
-| Hover            | `--bg-hover`         | `#eceff3`，导航 hover、轻按钮 hover |
-| Active           | `--bg-active`        | `#dde2e8`，更强的选中背景           |
-| Main text        | `--text-main`        | `#1f2933`，正文和关键标签           |
-| Muted text       | `--text-muted`       | `#66717f`，辅助信息                 |
-| Soft text        | `--text-soft`        | `#7b8794`，弱辅助信息               |
-| Border           | `--border-light`     | 低对比 1px 分割线                   |
-| Primary          | `--primary`          | 只用于主要动作和通用链接            |
-| Focus outline    | `--focus-outline`    | 焦点、选中态和拖拽目标的描边/光环   |
-| Accent highlight | `--accent-highlight` | 非按钮的图标、辅助文字和状态强调    |
+| Role             | Token                | Value / Usage                              |
+| ---------------- | -------------------- | ------------------------------------------ |
+| App background   | `--bg-main`          | `#fafafa`，窗口和工作区底色                |
+| Sidebar / chrome | `--bg-sidebar`       | `#f0f0f2`，左侧栏；顶栏/工具栏为 `#f0f0f2` |
+| Card / panel     | `--bg-card`          | `#fafafa`，终端外围、表格面板、弹层        |
+| Hover            | `--bg-hover`         | `#efefef`，导航 hover、轻按钮 hover        |
+| Active           | `--bg-active`        | `#e0e0e4`，更强的选中背景                  |
+| Main text        | `--text-main`        | `#2e2e32`，正文和关键标签                  |
+| Muted text       | `--text-muted`       | `#5e5e61`，次要与辅助信息                  |
+| Soft text        | `--text-soft`        | `#71717a`，弱辅助信息                      |
+| Border           | `--border-light`     | 低对比 1px 分割线                          |
+| Primary          | `--primary`          | 只用于主要动作和通用链接                   |
+| Focus outline    | `--focus-outline`    | 焦点、选中态和拖拽目标的描边/光环          |
+| Accent highlight | `--accent-highlight` | 非按钮的图标、辅助文字和状态强调           |
 
 状态色规则：
 

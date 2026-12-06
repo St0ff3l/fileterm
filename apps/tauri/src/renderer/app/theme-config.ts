@@ -455,7 +455,7 @@ function resolveCompactUiVariables(
     '--traffic-maximize': '#27c93f',
     '--confirm-dialog-text': secondaryText,
     '--dialog-surface': card,
-    '--ref-feedback-bubble-text': isLight ? '#1f2933' : '#f3f3f3',
+    '--ref-feedback-bubble-text': isLight ? '#2e2e32' : '#f3f3f3',
     '--dialog-border': border,
     '--dialog-shadow': isLight
       ? '0 22px 70px rgba(15, 23, 42, 0.16), 0 1px 0 rgba(255, 255, 255, 0.82) inset'
@@ -746,10 +746,9 @@ function buildThemeVariables(
   const isDefaultTheme = isDefaultFileTermTheme(normalized, variant)
   const isLight = variant === 'light'
   const isCodex = normalized.baseThemeId === 'codex'
-  const defaultFileTermColors =
-    isDefaultTheme && normalized.codeThemeId === 'fileterm'
-      ? createDefaultThemeConfig(variant).theme.semanticColors
-      : null
+  const defaultFileTermTheme =
+    isDefaultTheme && normalized.codeThemeId === 'fileterm' ? createDefaultThemeConfig(variant).theme : null
+  const defaultFileTermColors = defaultFileTermTheme?.semanticColors ?? null
   const resolvedError = defaultFileTermColors?.error ?? theme.semanticColors.error
   const resolvedSuccess = defaultFileTermColors?.success ?? theme.semanticColors.success
   const sidebarGlassActive = !theme.opaqueWindows && sidebarGlassSupported()
@@ -827,11 +826,12 @@ function buildThemeVariables(
       isDefaultTheme && normalized.codeThemeId === 'fileterm'
         ? 'var(--ref-terminal-background, var(--ref-surface-terminal))'
         : theme.terminal.background,
-    '--terminal-foreground': theme.terminal.foreground,
-    '--terminal-cursor': theme.terminal.cursor,
+    '--terminal-foreground': defaultFileTermTheme?.terminal.foreground ?? theme.terminal.foreground,
+    '--terminal-cursor': defaultFileTermTheme?.terminal.cursor ?? theme.terminal.cursor,
     '--terminal-cursor-accent': theme.terminal.cursorAccent,
     '--terminal-selection-background': theme.terminal.selectionBackground,
-    '--terminal-selection-foreground': theme.terminal.selectionForeground,
+    '--terminal-selection-foreground':
+      defaultFileTermTheme?.terminal.selectionForeground ?? theme.terminal.selectionForeground,
     '--terminal-search-match-background': theme.terminal.search.matchBackground,
     '--terminal-search-match-ruler': theme.terminal.search.matchRuler,
     '--terminal-search-active-background': theme.terminal.search.activeMatchBackground,
@@ -843,19 +843,25 @@ function buildThemeVariables(
       isDefaultTheme && normalized.codeThemeId === 'fileterm'
         ? 'var(--ref-terminal-background, var(--ref-surface-terminal))'
         : theme.terminal.background,
-    '--terminal-text': theme.terminal.foreground,
+    '--terminal-text': defaultFileTermTheme?.terminal.foreground ?? theme.terminal.foreground,
     '--terminal-selection-bg': theme.terminal.selectionBackground,
     '--terminal-search-match-bg': theme.terminal.search.matchBackground,
     '--terminal-search-active-bg': theme.terminal.search.activeMatchBackground,
     // Monaco editor concrete tokens for all themes
     '--ref-monaco-editor-bg': isLight
-      ? normalized.baseThemeId === 'fileterm'
-        ? theme.surfaceSecondary
+      ? !isCodex
+        ? (defaultFileTermTheme?.surfaceSecondary ?? theme.surfaceSecondary)
         : '#ffffff'
       : isCodex
         ? '#111111'
         : theme.terminal.background,
-    '--ref-monaco-editor-foreground': isLight ? '#1a1c1f' : isCodex ? '#fcfcfc' : theme.terminal.foreground,
+    '--ref-monaco-editor-foreground': isLight
+      ? isCodex
+        ? '#1a1c1f'
+        : '#2e2e32'
+      : isCodex
+        ? '#fcfcfc'
+        : theme.terminal.foreground,
     '--ref-monaco-line-number': isLight ? '#8e9197' : isCodex ? '#7a7a7a' : '#5f6875',
     '--ref-monaco-line-number-active': isLight ? '#64676c' : isCodex ? '#a6a6a6' : '#9faab8',
     '--ref-monaco-cursor': isLight ? '#339cff' : isCodex ? '#0169cc' : '#7cc7ff',
@@ -865,13 +871,19 @@ function buildThemeVariables(
     '--ref-monaco-indent-guide': isLight ? '#e0e0e0' : isCodex ? '#242424' : '#1f2630',
     '--ref-monaco-indent-guide-active': isLight ? '#c0c0c0' : isCodex ? '#383838' : '#344150',
     '--monaco-editor-bg': isLight
-      ? normalized.baseThemeId === 'fileterm'
-        ? theme.surfaceSecondary
+      ? !isCodex
+        ? (defaultFileTermTheme?.surfaceSecondary ?? theme.surfaceSecondary)
         : '#ffffff'
       : isCodex
         ? '#111111'
         : theme.terminal.background,
-    '--monaco-editor-foreground': isLight ? '#1a1c1f' : isCodex ? '#fcfcfc' : theme.terminal.foreground,
+    '--monaco-editor-foreground': isLight
+      ? isCodex
+        ? '#1a1c1f'
+        : '#2e2e32'
+      : isCodex
+        ? '#fcfcfc'
+        : theme.terminal.foreground,
     '--monaco-line-number': isLight ? '#8e9197' : isCodex ? '#7a7a7a' : '#5f6875',
     '--monaco-line-number-active': isLight ? '#64676c' : isCodex ? '#a6a6a6' : '#9faab8',
     '--monaco-cursor': isLight ? '#339cff' : isCodex ? '#0169cc' : '#7cc7ff',

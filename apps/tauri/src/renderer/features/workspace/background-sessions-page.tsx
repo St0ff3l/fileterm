@@ -126,7 +126,7 @@ export function BackgroundSessionsPage({
     <section className="background-sessions-page manager-inline connection-manager-modal">
       <div className="connection-manager-header">
         <span className="connection-manager-title">
-          <AppIcon name="history" size={20} />
+          <AppIcon name="history" size={20} strokeWidth={1.4} />
           <span>{t.backgroundSessions}</span>
         </span>
         <label className="connection-manager-search">

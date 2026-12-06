@@ -355,7 +355,7 @@ export function HomeWorkspace({
               title={t.proxyManager}
               type="button"
             >
-              <AppIcon name="shield" size={20} />
+              <AppIcon name="shield" size={18} strokeWidth={1.4} />
               <SidebarAlignedLabel>{t.proxyManager}</SidebarAlignedLabel>
             </button>
             <button
@@ -385,7 +385,7 @@ export function HomeWorkspace({
               title={t.backgroundSessions}
               type="button"
             >
-              <AppIcon name="history" size={18} />
+              <AppIcon name="history" size={18} strokeWidth={1.4} />
               <SidebarAlignedLabel>{t.backgroundSessions}</SidebarAlignedLabel>
             </button>
             <button
@@ -405,7 +405,7 @@ export function HomeWorkspace({
               title={t.fileTransferWorkspace}
               type="button"
             >
-              <AppIcon name="transfer" size={18} />
+              <AppIcon name="transfer" size={18} strokeWidth={1.4} />
               <SidebarAlignedLabel>{t.fileTransferWorkspace}</SidebarAlignedLabel>
             </button>
             <button

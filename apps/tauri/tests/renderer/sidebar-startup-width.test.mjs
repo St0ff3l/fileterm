@@ -43,20 +43,20 @@ function sidebarFixture() {
 test('tabs and windows start at the same default and retain independent custom widths', () => {
   const render = sidebarFixture()
   const otherWindow = sidebarFixture()
-  for (const id of ['a', 'b', 'home']) assert.equal(render(id).activeSidebarWidth, 214)
+  for (const id of ['a', 'b', 'home']) assert.equal(render(id).activeSidebarWidth, 220)
   render('a').setActiveSidebarWidth(320)
   render('b').setActiveSidebarWidth(280)
   render('home').setActiveSidebarWidth(250)
   assert.equal(render('a').activeSidebarWidth, 320)
   assert.equal(render('b').activeSidebarWidth, 280)
   assert.equal(render('home').activeSidebarWidth, 250)
-  assert.equal(otherWindow('a').activeSidebarWidth, 214)
+  assert.equal(otherWindow('a').activeSidebarWidth, 220)
   render(null).setActiveSidebarWidth(360)
   assert.equal(render('a').activeSidebarWidth, 320)
   render(null, [{ id: 'b' }], [{ id: 'home' }])
-  assert.equal(render('a').activeSidebarWidth, 214, 'closed tabs must release their width')
+  assert.equal(render('a').activeSidebarWidth, 220, 'closed tabs must release their width')
   render(null, [], [])
-  assert.equal(render('home').activeSidebarWidth, 214, 'closed home tabs must release their width')
+  assert.equal(render('home').activeSidebarWidth, 220, 'closed home tabs must release their width')
 })
 
 function fixture(initialViewportWidth, initialSidebarWidth = utils.DEFAULT_SIDEBAR_WIDTH) {
@@ -130,10 +130,10 @@ test('a temporary startup viewport does not permanently shrink the default sideb
   for (const width of [1, 800, 1120]) {
     const app = fixture(width)
     const initial = app.render()
-    assert.equal(app.preferredWidth, 214)
+    assert.equal(app.preferredWidth, 220)
     assert.equal(initial.expandedSidebarWidth, 190)
-    assert.equal(app.resize(1280).expandedSidebarWidth, 214)
-    assert.equal(app.preferredWidth, 214)
+    assert.equal(app.resize(1280).expandedSidebarWidth, 220)
+    assert.equal(app.preferredWidth, 220)
     app.dispose()
     assert.equal(app.resizeListenerCount, 0)
   }
@@ -142,7 +142,7 @@ test('a temporary startup viewport does not permanently shrink the default sideb
 test('the default width fits the supported minimum and default window sizes', () => {
   for (const width of [1150, 1280]) {
     const app = fixture(width)
-    assert.equal(app.render().expandedSidebarWidth, 214)
+    assert.equal(app.render().expandedSidebarWidth, 220)
     app.dispose()
   }
 })
@@ -178,7 +178,7 @@ function renderWorkspace({
   local = false,
   copilot = false,
   transfers = false,
-  width = 214,
+  width = 220,
   viewportWidth = 1280,
   hostTools = {},
   sessionType,
@@ -543,8 +543,8 @@ test('a macOS titlebar ignores click jitter, follows the pointer and stops on re
 test('home and session titlebars and sidebars start at the same default width', () => {
   for (const home of [false, true]) {
     const shell = renderWorkspace({ home })
-    assert.equal(shell.props.style['--sidebar-width'], '214px')
-    assert.equal(shell.props.style['--brand-width'], '214px')
+    assert.equal(shell.props.style['--sidebar-width'], '220px')
+    assert.equal(shell.props.style['--brand-width'], '220px')
   }
   const managed = renderWorkspace({ management: true, width: 300 })
   assert.equal(managed.props.style['--sidebar-width'], '300px')

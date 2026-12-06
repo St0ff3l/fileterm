@@ -171,7 +171,7 @@ try {
       )
       if (sample.variant === 'light' && sample.base !== 'iterm2-nord') {
         assert.equal(sample.theme.white, '#374151')
-        assert.equal(sample.theme.brightWhite, '#111827')
+        assert.equal(sample.theme.brightWhite, '#2e2e32')
       }
     }
   }

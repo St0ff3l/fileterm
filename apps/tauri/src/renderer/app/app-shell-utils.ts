@@ -1,6 +1,6 @@
 export const STATUS_MESSAGE_TIMEOUT_MS = 15_000
 export const REMOTE_METHOD_ERROR_PREFIX = /Error invoking remote method '[^']+':\s*/i
-export const DEFAULT_SIDEBAR_WIDTH = 214
+export const DEFAULT_SIDEBAR_WIDTH = 220
 export const DEFAULT_COMMAND_LIST_WIDTH = 300
 export const SIDEBAR_SNAP_THRESHOLD = 10
 export const SIDEBAR_MIN_WIDTH = 190
