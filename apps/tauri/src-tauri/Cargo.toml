@@ -1,6 +1,6 @@
 [package]
 name = "fileterm"
-version = "2.3.4-beta.21"
+version = "2.3.4-beta.22"
 description = "FileTerm desktop workspace"
 authors = ["FileTerm"]
 edition = "2021"
@@ -167,6 +167,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_Storage_FileSystem",
   "Win32_Security",
   "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Diagnostics_Etw",
   "Win32_System_Power",

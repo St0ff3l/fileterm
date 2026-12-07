@@ -257,7 +257,7 @@ function WorkspaceStageContent({
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
   onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
   onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   onOpenLocalItem(item: LocalFileItem): void

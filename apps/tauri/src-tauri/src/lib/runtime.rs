@@ -151,6 +151,8 @@ pub fn run() {
 
             let app_handle = app.handle().clone();
             main_window.on_window_event(move |event| match event {
+                #[cfg(target_os = "windows")]
+                WindowEvent::Focused(false) | WindowEvent::Destroyed => crate::rdp_keyboard::release(),
                 WindowEvent::CloseRequested { api, .. } => {
                     crate::services::logging::info(
                         &crate::runtime_app(&app_handle),
@@ -653,6 +655,8 @@ pub fn run() {
             crate::commands::tauri_ipc::app_apply_rdp_scale,
             crate::commands::tauri_ipc::app_read_desktop_clipboard,
             crate::commands::tauri_ipc::app_send_desktop_input,
+            #[cfg(target_os = "windows")]
+            crate::commands::tauri_ipc::app_set_rdp_keyboard_capture,
             crate::commands::tauri_ipc::app_read_desktop_audio,
             crate::commands::tauri_ipc::app_wait_desktop_audio,
             crate::commands::tauri_ipc::app_get_desktop_clipboard_state,

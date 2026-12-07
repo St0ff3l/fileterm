@@ -24,7 +24,7 @@ const tabs = [
 function fixture(platform, entries = tabs, activeKey = entries[0]?.key) {
   const listeners = []
   const activated = []
-  const state = { modal: false, remoteInputs: 0 }
+  const state = { modal: false, remoteCanvasFocused: false, remoteInputs: 0 }
   let cleanup
   const window = {
     fileterm: { platform },
@@ -40,7 +40,13 @@ function fixture(platform, entries = tabs, activeKey = entries[0]?.key) {
   }
   const { useWorkspaceTabShortcuts } = load('../../src/renderer/features/layout/use-workspace-tab-shortcuts.ts', {
     window,
-    document: { querySelector: () => (state.modal ? {} : null) },
+    document: {
+      querySelector: (selector) =>
+        (selector.includes('aria-modal') && state.modal) ||
+        (selector.endsWith('canvas:focus') && state.remoteCanvasFocused)
+          ? {}
+          : null
+    },
     require: () => ({
       useEffect: (effect) => {
         cleanup = effect()
@@ -112,13 +118,15 @@ test('Chrome platform aliases only match the intended modifiers', () => {
 test('number selection uses platform modifiers and only the supplied visible tab group', () => {
   for (const platform of ['darwin', 'win32', 'linux']) {
     const { fire, activated } = fixture(platform, [tabs[1], tabs[0], tabs[2]], tabs[1].key)
-    const modifier = platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+    const modifier =
+      platform === 'darwin' ? { metaKey: true } : platform === 'win32' ? { altKey: true } : { ctrlKey: true }
     fire('2', modifier)
     fire('9', modifier)
     fire('1', modifier)
     assert.equal(fire('8', modifier).defaultPrevented, true)
     assert.deepEqual(activated, ['home:start', 'home:files', 'session:nas'])
     assert.equal(fire('0', modifier).defaultPrevented, false)
+    if (platform === 'win32') assert.equal(fire('2', { ctrlKey: true }).defaultPrevented, false)
     assert.equal(fire('2', platform === 'darwin' ? { ctrlKey: true } : { metaKey: true }).defaultPrevented, false)
   }
 })
@@ -153,6 +161,16 @@ test('modal and lock dialogs, composition and already handled events block tab s
   fire('Tab', { ctrlKey: true, isComposing: true })
   fire('Tab', { ctrlKey: true, defaultPrevented: true })
   assert.deepEqual(activated, [])
+})
+
+test('focused RDP capture takes priority over Windows tab shortcuts', () => {
+  const { fire, activated, state } = fixture('win32')
+  state.remoteCanvasFocused = true
+  assert.equal(fire('2', { altKey: true }).defaultPrevented, false)
+  assert.deepEqual(activated, [])
+  state.remoteCanvasFocused = false
+  assert.equal(fire('2', { altKey: true }).defaultPrevented, true)
+  assert.deepEqual(activated, ['session:nas'])
 })
 
 test('single and empty tab lists avoid redundant activation, and unmount removes the handler', () => {

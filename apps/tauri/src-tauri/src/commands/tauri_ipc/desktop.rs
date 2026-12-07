@@ -233,6 +233,68 @@ pub async fn app_wait_desktop_frame(
     Ok(!session.closed.load(std::sync::atomic::Ordering::Acquire) && has_pending())
 }
 
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub async fn app_set_rdp_keyboard_capture(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab_id: String,
+    generation: u32,
+    capture: bool,
+    map_win_to_ctrl: bool,
+    on_release: tauri::ipc::Channel<bool>,
+) -> Result<(), AppError> {
+    use tauri::Manager;
+
+    check_window(&window)?;
+    let session = if capture {
+        let state = app.state::<WorkspaceState>();
+        let session = state
+            .desktop_frames
+            .read()
+            .await
+            .get(&tab_id)
+            .filter(|session| session.generation == generation && session.rdp_profile_id.is_some())
+            .cloned()
+            .ok_or_else(|| AppError::Command("Remote desktop disconnected".into()))?;
+        Some(session)
+    } else {
+        None
+    };
+    let (released, release) = tokio::sync::oneshot::channel();
+    let (done, result) = tokio::sync::oneshot::channel();
+    let main_window = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let result = if let Some(session) = session {
+                main_window
+                    .hwnd()
+                    .map_err(|error| error.to_string())
+                    .and_then(|hwnd| {
+                        crate::rdp_keyboard::start(hwnd.0, session, map_win_to_ctrl, released)
+                            .map_err(|error| error.to_string())
+                    })
+            } else {
+                crate::rdp_keyboard::release();
+                Ok(())
+            };
+            let _ = done.send(result);
+        })
+        .map_err(|error| AppError::Command(error.to_string()))?;
+    result
+        .await
+        .map_err(|error| AppError::Command(error.to_string()))?
+        .map_err(AppError::Command)?;
+    if capture {
+        crate::runtime::spawn(async move {
+            if let Ok(leave_fullscreen) = release.await {
+                let _ = on_release.send(leave_fullscreen);
+            }
+        });
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn app_send_desktop_input(
     app: AppHandle,

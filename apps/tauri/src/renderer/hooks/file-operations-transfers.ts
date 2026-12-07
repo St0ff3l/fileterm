@@ -1,9 +1,10 @@
-import { useEffect, type DragEvent } from 'react'
+import { useEffect, useRef, type DragEvent } from 'react'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { getFileDropTarget } from '../features/files/file-drop-target'
 import { createUploadBatch } from './upload-batch'
 import { APP_EVENT, onAppEvent } from '../lib/app-events'
 import { t } from '../i18n'
+import { WINDOWS_DRIVES_PATH } from '../app/app-utils'
 import type {
   FileOperationsRuntime,
   FilePane,
@@ -12,6 +13,9 @@ import type {
 } from './file-operations-types'
 import {
   allocateTargetNames,
+  areLocalPathsEqual,
+  isNetworkShareHostPath,
+  localDirname,
   extractDroppedLocalPaths,
   joinLocalPath,
   joinNetworkSharePath,
@@ -67,7 +71,8 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     nativeRemoteDropTargetAtRef,
     nativeDropConsumedAtRef,
     openLocalDirectory,
-    openRemoteDirectory
+    openRemoteDirectory,
+    refreshCurrentPane
   } = { ...context, ...navigation }
 
   const uploadLocalPaths = async (paths: string[], targetDirectory?: string) => {
@@ -197,7 +202,24 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     })()
   }
 
-  const handleDownloadFiles = (items: RemoteFileItem[], targetDirectory?: string) => {
+  const refreshLocalPane = useRef(refreshCurrentPane)
+  refreshLocalPane.current = refreshCurrentPane
+  useEffect(() => {
+    if (!desktopApi?.isDesktop) return
+    return desktopApi.onTransferUpdate((transfer) => {
+      if (
+        transfer.direction === 'download' &&
+        transfer.status === 'done' &&
+        transfer.destinationPath &&
+        areLocalPathsEqual(localDirname(transfer.destinationPath), localPath)
+      ) {
+        void refreshLocalPane.current('local')
+      }
+    })
+  }, [desktopApi, localPath])
+
+  // Undefined uses the current local directory. Null requests the directory picker.
+  const handleDownloadFiles = (items: RemoteFileItem[], targetDirectory?: string | null) => {
     if (!desktopApi || !activeTab || !ensureActiveRemoteSessionConnected()) {
       return
     }
@@ -208,25 +230,37 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
         return
       }
 
-      let downloadDirectory: string | null | undefined = targetDirectory
+      const hasLocalDirectory =
+        localPath &&
+        localPath !== WINDOWS_DRIVES_PATH &&
+        !(localNetworkShareSource?.shares.length && isNetworkShareHostPath(localNetworkShareSource, localPath))
+      let downloadDirectory =
+        targetDirectory === undefined ? (desktopApi.isDesktop && hasLocalDirectory ? localPath : '') : targetDirectory
+      if (!desktopApi.isDesktop) downloadDirectory ??= ''
       let markedBusy = false
       try {
-        if (desktopApi.isDesktop) {
-          downloadDirectory ??= await desktopApi.selectLocalDirectory()
-          if (!downloadDirectory) {
-            return
-          }
-        } else {
-          downloadDirectory ??= ''
+        if (downloadDirectory === null) {
+          downloadDirectory = await desktopApi.selectLocalDirectory(hasLocalDirectory ? localPath : undefined)
+          if (!downloadDirectory) return
+        }
+        if (desktopApi.isDesktop && !downloadDirectory) {
+          onStatusMessage(t.downloadChooseLocalDirectory)
+          return
         }
 
         onBusyChange(true)
         markedBusy = true
         for (const item of downloadableItems) {
-          const snapshot = await desktopApi.downloadRemotePath(activeTab.id, item.path, item.type, downloadDirectory)
+          const snapshot = await desktopApi.downloadRemotePath(
+            activeTab.id,
+            item.path,
+            item.type,
+            downloadDirectory,
+            desktopApi.isDesktop && targetDirectory === undefined ? { conflictPolicy: 'skip' } : undefined
+          )
           onApplySnapshot(snapshot)
         }
-        if (desktopApi.isDesktop && downloadDirectory) {
+        if (desktopApi.isDesktop && downloadDirectory && targetDirectory !== undefined) {
           await openLocalDirectory(downloadDirectory)
         }
       } catch (error) {

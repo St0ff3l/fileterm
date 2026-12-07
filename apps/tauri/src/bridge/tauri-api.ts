@@ -60,6 +60,17 @@ export const readDesktopClipboard = (tabId: string, generation: number) =>
 export const sendDesktopInput = (tabId: string, generation: number, input: DesktopInput) =>
   invoke<void>('app_send_desktop_input', { tabId, generation, input })
 
+export function setRdpKeyboardCapture(
+  tabId: string,
+  generation: number,
+  capture: boolean,
+  mapWinToCtrl: boolean,
+  released: (leaveExpandedView: boolean) => void
+) {
+  const onRelease = new Channel<boolean>(released)
+  return invoke<void>('app_set_rdp_keyboard_capture', { tabId, generation, capture, mapWinToCtrl, onRelease })
+}
+
 export const saveDesktopDisplay = (
   profileId: string,
   settings: {

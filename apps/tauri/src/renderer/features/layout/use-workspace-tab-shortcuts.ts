@@ -1,7 +1,13 @@
 import { useEffect } from 'react'
 import type { OrderedTabEntry } from './tab-bar'
 
-function targetTabIndex(event: KeyboardEvent, isMac: boolean, activeIndex: number, count: number): number | null {
+function targetTabIndex(
+  event: KeyboardEvent,
+  platform: string | undefined,
+  activeIndex: number,
+  count: number
+): number | null {
+  const isMac = platform === 'darwin'
   const { key, ctrlKey, metaKey, altKey, shiftKey } = event
   let direction = 0
   if (ctrlKey && !metaKey && !altKey) {
@@ -17,8 +23,11 @@ function targetTabIndex(event: KeyboardEvent, isMac: boolean, activeIndex: numbe
     return activeIndex < 0 ? (direction > 0 ? 0 : count - 1) : (activeIndex + direction + count) % count
   }
 
-  const matchesNumberModifier = isMac ? metaKey && !ctrlKey : ctrlKey && !metaKey
-  if (matchesNumberModifier && !altKey && !shiftKey && /^[1-9]$/.test(key)) {
+  const matchesNumberModifier =
+    platform === 'win32'
+      ? altKey && !ctrlKey && !metaKey
+      : !altKey && (isMac ? metaKey && !ctrlKey : ctrlKey && !metaKey)
+  if (matchesNumberModifier && !shiftKey && /^[1-9]$/.test(key)) {
     return key === '9' ? count - 1 : Number(key) - 1
   }
   return null
@@ -37,18 +46,18 @@ export function useWorkspaceTabShortcuts({
 }) {
   useEffect(() => {
     if (!tabs.length) return
-    const isMac = window.fileterm?.platform === 'darwin'
+    const platform = window.fileterm?.platform
     let activeIndex = tabs.findIndex((entry) => entry.key === activeKey)
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
         event.isComposing ||
         document.querySelector('[aria-modal="true"]') ||
-        document.querySelector('[data-remote-shortcut-capture="true"]')
+        document.querySelector('[data-remote-shortcut-capture="true"] canvas:focus')
       ) {
         return
       }
-      const index = targetTabIndex(event, isMac, activeIndex, tabs.length)
+      const index = targetTabIndex(event, platform, activeIndex, tabs.length)
       if (index === null) return
 
       // Capture before xterm so tab navigation never reaches the remote shell.

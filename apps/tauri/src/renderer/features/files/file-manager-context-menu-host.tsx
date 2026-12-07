@@ -67,7 +67,7 @@ export function FileManagerContextMenuHost({
   onCopyItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onCopyPath(): void
   onCutItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
-  onDownloadFiles(items: RemoteFileItem[]): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
   onOpenLocalItem(item: LocalFileItem): void
   onOpenRemoteItem(item: RemoteFileItem): void
@@ -147,6 +147,14 @@ export function FileManagerContextMenuHost({
         }
         onClose()
       }}
+      onDownloadAs={
+        contextMenu.pane === 'remote' && window.fileterm?.isDesktop
+          ? () => {
+              onDownloadFiles(contextRemoteSelection, null)
+              onClose()
+            }
+          : undefined
+      }
       onNewFile={() => {
         onRequestNewFile(contextMenu.pane, contextMenu.pane === 'local' ? localPath : activeSessionRemotePath)
         onClose()

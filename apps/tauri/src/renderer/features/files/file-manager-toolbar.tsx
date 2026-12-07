@@ -143,7 +143,7 @@ export function FileManagerToolbar({
           ) : null}
           <button
             className="file-tab-icon-action"
-            title={t.downloadTo}
+            title={window.fileterm?.isDesktop ? t.downloadToLocalFolder : t.download}
             type="button"
             disabled={!canUseRemoteFiles || !selectedRemoteDownloadItems.length}
             onClick={() => onDownloadFiles(selectedRemoteDownloadItems)}

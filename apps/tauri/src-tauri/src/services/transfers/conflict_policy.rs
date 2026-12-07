@@ -5,7 +5,7 @@ fn prepare_conflict_task(
     let Some(policy) = policy else {
         return Ok(());
     };
-    if task.file_access_mode.as_deref() == Some("root") {
+    if task.direction == "upload" && task.file_access_mode.as_deref() == Some("root") {
         return Err(transfer_error("显式冲突策略仅支持普通用户文件模式"));
     }
     task.conflict_policy = Some(policy);
@@ -85,19 +85,44 @@ async fn commit_local_transfer(
     {
         return Err(transfer_error("提交断点不是普通文件"));
     }
-    // Creating a hard link never replaces an existing destination, including a dangling symlink.
-    match tokio::fs::hard_link(partial, destination).await {
-        Ok(()) => {
-            tokio::fs::remove_file(partial)
-                .await
-                .map_err(|e| transfer_error(e.to_string()))?;
-            Ok(true)
-        }
+    match commit_local_without_replacing(partial, destination).await {
+        Ok(()) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(transfer_error(format!(
             "无法安全提交文件，断点已保留：{error}"
         ))),
     }
+}
+
+#[cfg(not(target_os = "windows"))]
+async fn commit_local_without_replacing(partial: &Path, destination: &Path) -> std::io::Result<()> {
+    // A hard link never replaces an existing destination, including a dangling symlink.
+    tokio::fs::hard_link(partial, destination).await?;
+    tokio::fs::remove_file(partial).await
+}
+
+#[cfg(target_os = "windows")]
+async fn commit_local_without_replacing(partial: &Path, destination: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+
+    // No replacement flag. A same-directory move also works on filesystems without hard links.
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>()
+    };
+    let partial = wide(partial);
+    let destination = wide(destination);
+    tokio::task::spawn_blocking(move || {
+        if unsafe { MoveFileExW(partial.as_ptr(), destination.as_ptr(), 0) } == 0 {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    })
+    .await?
 }
 
 #[cfg(test)]

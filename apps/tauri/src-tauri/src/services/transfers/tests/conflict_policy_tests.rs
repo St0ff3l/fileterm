@@ -70,4 +70,6 @@ fn explicit_policy_persists_and_owns_unique_directory_checkpoints_without_changi
     assert_eq!(task.to_ui_task().conflict_policy, restored.conflict_policy);
     task.file_access_mode = Some("root".into());
     assert!(prepare_conflict_task(&mut task, Some(TransferConflictPolicy::Skip)).is_err());
+    task.direction = "download".into();
+    assert!(prepare_conflict_task(&mut task, Some(TransferConflictPolicy::Skip)).is_ok());
 }
