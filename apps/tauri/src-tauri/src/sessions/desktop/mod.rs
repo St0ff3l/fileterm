@@ -315,6 +315,24 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
                     );
                     set_terminal_state(&app, &tab_id, error, WorkspaceTabStatus::Error).await
                 }
+                Some(Ok(())) if field(&profile, "type") == "rdp" => {
+                    match crate::commands::close_ended_rdp_tab(app.clone(), tab_id.clone(), &cancel)
+                        .await
+                    {
+                        Ok(snapshot) => {
+                            let _ = app.emit("workspace:snapshot", snapshot);
+                        }
+                        Err(error) => {
+                            set_terminal_state(
+                                &app,
+                                &tab_id,
+                                error.to_string(),
+                                WorkspaceTabStatus::Error,
+                            )
+                            .await;
+                        }
+                    }
+                }
                 Some(Ok(())) => {
                     set_terminal_state(
                         &app,

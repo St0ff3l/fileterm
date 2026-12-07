@@ -6,6 +6,9 @@ mod app_icon;
 pub mod commands;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod macos_icon;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+#[path = "lib/rdp_keyboard.rs"]
+mod rdp_keyboard;
 pub mod runtime;
 pub mod services;
 pub mod sessions;

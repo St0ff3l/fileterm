@@ -26,6 +26,7 @@ export function FileContextMenu({
   onDelete,
   onDeleteFast,
   onDownload,
+  onDownloadAs,
   onNewFile,
   onNewFolder,
   onOpen,
@@ -59,6 +60,7 @@ export function FileContextMenu({
   onDelete(): void
   onDeleteFast(): void
   onDownload(): void
+  onDownloadAs?(): void
   onNewFile(): void
   onNewFolder(): void
   onOpen(): void
@@ -88,7 +90,8 @@ export function FileContextMenu({
     { label: t.paste, disabled: !canPaste, action: onPaste },
     { separator: true },
     { label: t.copyPath, disabled: !canCopyPath, action: onCopyPath },
-    { label: t.download, disabled: !canDownload, action: onDownload },
+    { label: onDownloadAs ? t.downloadToLocalFolder : t.download, disabled: !canDownload, action: onDownload },
+    ...(onDownloadAs ? [{ label: t.downloadMore, disabled: !canDownload, action: onDownloadAs }] : []),
     { label: uploadLabel, disabled: !canUpload, action: onUpload },
     { separator: true },
     { label: t.newFolder, disabled: !canCreate, action: onNewFolder },

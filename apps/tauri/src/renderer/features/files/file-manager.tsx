@@ -156,7 +156,7 @@ export function FileManager({
   onRefresh(): void
   onUploadFiles(items: LocalFileItem[], targetDirectory?: string): void
   onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
   onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   onRequestChangePermissions(pane: 'local' | 'remote', item: LocalFileItem | RemoteFileItem): void

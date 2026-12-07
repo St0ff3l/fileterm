@@ -154,8 +154,12 @@ test('default FileTerm theme keeps OKLCH blue ramp and restores v2.3.3 red/green
 
   const light = core.createDefaultThemeConfig('light')
   assert.equal(light.theme.accent, '#165ec2')
+  assert.equal(light.theme.ink, '#2e2e32')
+  assert.equal(light.theme.surface, '#FAFAFA')
+  assert.equal(light.theme.surfaceSidebar, '#F0F0F2')
   assert.equal(light.theme.semanticColors.primaryAction, '#165ec2')
   assert.equal(light.theme.semanticColors.secondary, '#165ec2')
+  assert.equal(light.theme.semanticColors.textSecondary, '#5e5e61')
   assert.equal(light.theme.semanticColors.error, '#d94e4e')
   assert.equal(light.theme.semanticColors.success, '#168a53')
   assert.equal(light.theme.semanticColors.dangerAction, '#d32f2f')
@@ -173,10 +177,31 @@ test('default FileTerm theme keeps OKLCH blue ramp and restores v2.3.3 red/green
     new URL('../../src/renderer/styles/tokens/fileterm-light.css', import.meta.url),
     'utf8'
   )
+  assert.match(lightTokens, /--ref-surface-canvas:\s*#fafafa;/)
+  assert.match(lightTokens, /--ref-surface-sidebar:\s*#f0f0f2;/)
+  assert.match(lightTokens, /--ref-sidebar-navigation-highlight:\s*#e7e7ea;/)
+  assert.match(lightTokens, /--ref-text-primary:\s*#2e2e32;/)
+  assert.match(lightTokens, /--ref-text-secondary:\s*#5e5e61;/)
   assert.match(lightTokens, /--ref-status-success:\s*#168a53;/)
   assert.match(lightTokens, /--ref-status-danger:\s*#d94e4e;/)
   assert.match(lightTokens, /--ref-action-primary-bg:\s*#165ec2;/)
   assert.match(lightTokens, /--ref-action-secondary-bg:\s*#f1f2f4;/)
   assert.match(lightTokens, /--ref-action-secondary-border:\s*transparent;/)
   assert.match(lightTokens, /--ref-action-danger-bg:\s*#d32f2f;/)
+})
+
+test('sidebar shield, history and transfer AppIcon call sites use strokeWidth 1.4', () => {
+  const homeWorkspace = readFileSync(
+    new URL('../../src/renderer/features/workspace/home-workspace.tsx', import.meta.url),
+    'utf8'
+  )
+  assert.match(homeWorkspace, /<AppIcon name="shield" size=\{18\} strokeWidth=\{1\.4\} \/>/)
+  assert.match(homeWorkspace, /<AppIcon name="history" size=\{18\} strokeWidth=\{1\.4\} \/>/)
+  assert.match(homeWorkspace, /<AppIcon name="transfer" size=\{18\} strokeWidth=\{1\.4\} \/>/)
+
+  const serverSidebar = readFileSync(
+    new URL('../../src/renderer/features/server-management/server-management-sidebar.tsx', import.meta.url),
+    'utf8'
+  )
+  assert.match(serverSidebar, /<AppIcon name="history" size=\{18\} strokeWidth=\{1\.4\} \/>/)
 })

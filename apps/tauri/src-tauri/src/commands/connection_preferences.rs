@@ -343,7 +343,7 @@ fn default_theme_config_for_variant(variant: &str) -> ThemeConfig {
                 code: None,
                 ui: None,
             },
-            ink: if is_light { "#18181b" } else { "#e7e7e7" }.to_string(),
+            ink: if is_light { "#2e2e32" } else { "#e7e7e7" }.to_string(),
             opaque_windows: true,
             semantic_colors: ThemeSemanticColors {
                 diff_added: if is_light { "#168a53" } else { "#34d399" }.to_string(),
@@ -374,11 +374,11 @@ fn default_theme_config_for_variant(variant: &str) -> ThemeConfig {
             overrides: BTreeMap::new(),
             terminal: TerminalThemeConfig {
                 background: if is_light { "#fafafa" } else { "#181818" }.to_string(),
-                foreground: if is_light { "#111827" } else { "#e0e0e0" }.to_string(),
+                foreground: if is_light { "#2e2e32" } else { "#e0e0e0" }.to_string(),
                 cursor: if is_light { "#3b82f6" } else { "#ffffff" }.to_string(),
                 cursor_accent: if is_light { "#ffffff" } else { "#181818" }.to_string(),
                 selection_background: if is_light { "#0969DA42" } else { "#388BFD85" }.to_string(),
-                selection_foreground: if is_light { "#111827" } else { "#e0e0e0" }.to_string(),
+                selection_foreground: if is_light { "#2e2e32" } else { "#e0e0e0" }.to_string(),
                 ansi: default_theme_ansi(variant),
                 search: ThemeSearchColors {
                     match_background: if is_light { "#f6cf57" } else { "#4b5563" }.to_string(),

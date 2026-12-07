@@ -33,7 +33,7 @@ function fixture(options = {}) {
     '../features/workspace/file-panel-snap': {},
     './connection-host-trust': {},
     './use-workspace-sidebar-width': {
-      useWorkspaceSidebarWidth: () => ({ activeSidebarWidth: 214, setActiveSidebarWidth() {} })
+      useWorkspaceSidebarWidth: () => ({ activeSidebarWidth: 220, setActiveSidebarWidth() {} })
     },
     './use-workspace-tabs': {
       useWorkspaceTabs: () => ({

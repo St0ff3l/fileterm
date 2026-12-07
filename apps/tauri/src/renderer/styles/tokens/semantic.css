@@ -73,6 +73,7 @@
   --action-primary-hover: var(--theme-action-primary-hover, var(--ref-action-primary-hover, var(--ref-accent-hover)));
   --action-primary-active: var(--ref-action-primary-active, var(--ref-accent-active));
   --action-primary-text: var(--ref-action-primary-text, var(--ref-text-inverse));
+  --hero-primary-bg: var(--ref-hero-primary-bg, var(--text-primary));
   --action-secondary-bg: var(--ref-action-secondary-bg, transparent);
   --action-secondary-hover: var(--ref-action-secondary-hover, var(--surface-hover));
   --action-secondary-active: var(--ref-action-secondary-active, var(--surface-active));
@@ -118,7 +119,7 @@
    * Comprehensive Backward Compatibility Bridge:
    * Maps historical CSS variable names to the new semantic tokens
    * ========================================================================= */
-  --sidebar-width: 214px;
+  --sidebar-width: 220px;
   --workspace-frame-size: 12px;
   --bg-main: var(--surface-canvas);
   --bg-sidebar: var(--surface-sidebar);

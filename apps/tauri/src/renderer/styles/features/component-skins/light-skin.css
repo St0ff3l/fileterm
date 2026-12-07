@@ -181,6 +181,25 @@
   box-shadow: none;
 }
 
+/* Soften inactive sidebar navigation items in default light theme so active & primary content lead visually. */
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .home-sidebar .sidebar-nav-link,
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .server-management-nav .sidebar-nav-link,
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .settings-modal .connection-manager-sidebar-item {
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--surface-sidebar));
+}
+
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .home-sidebar
+  .sidebar-nav-link:is(:hover, .active, :focus-visible),
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .server-management-nav
+  .sidebar-nav-link:is(:hover, .active, :focus-visible),
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .settings-modal
+  .connection-manager-sidebar-item:is(:hover, .active, :focus-visible) {
+  color: var(--text-primary);
+}
+
 /* Segmented Control style for .mini-tabs to eliminate heavy control borders */
 :root[data-theme*='light'] .mini-tabs {
   border: none !important;
@@ -233,38 +252,20 @@
   border-bottom: 1px solid var(--border-light);
 }
 
-/* Light Theme Sidebar Typography Optimization */
-:root[data-theme*='light'] .system-sidebar-layout,
-:root[data-theme*='light'] .fs-sidebar {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Microsoft YaHei', sans-serif;
-}
-
-:root[data-theme*='light'] .system-sidebar-layout .address-line .label,
-:root[data-theme*='light'] .system-sidebar-layout .metric-line span,
-:root[data-theme*='light'] .system-sidebar-layout .meter-header span,
-:root[data-theme*='light'] .system-sidebar-layout .disk-head span {
+/* Keep light system sidebar typography identical to dark mode; only map semantic text colors. */
+:root[data-theme*='light'] .system-sidebar-layout .address-row,
+:root[data-theme*='light'] .system-sidebar-layout .metric-line,
+:root[data-theme*='light'] .system-sidebar-layout .meter-row,
+:root[data-theme*='light'] .system-sidebar-layout .disk-head {
   color: var(--text-secondary);
-  font-weight: 500;
-  font-size: var(--ui-font-size-12px, 12px);
-  letter-spacing: 0.01em;
 }
 
-:root[data-theme*='light'] .system-sidebar-layout .address-line .value,
-:root[data-theme*='light'] .system-sidebar-layout .metric-line .value,
+:root[data-theme*='light'] .system-sidebar-layout .address-row strong,
+:root[data-theme*='light'] .system-sidebar-layout .metric-line strong,
+:root[data-theme*='light'] .system-sidebar-layout .meter-row strong,
 :root[data-theme*='light'] .system-sidebar-layout .metric-chip-summary,
 :root[data-theme*='light'] .system-sidebar-layout .system-title {
   color: var(--text-primary);
-  font-weight: 600;
-}
-
-:root[data-theme*='light'] .system-sidebar-layout .address-line .value,
-:root[data-theme*='light'] .system-sidebar-layout .disk-row,
-:root[data-theme*='light'] .system-sidebar-layout .process-row {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
 }
 
 :root[data-theme*='light'] .window-menu-items button:hover,
@@ -369,11 +370,11 @@
   color: var(--text-main);
 }
 
-/* Active Tab styling in Light Mode: Tinted tab background + top indicator strip */
+/* Active Tab styling in Light Mode: Clear neutral-contrast tab background */
 :root[data-theme*='light'] .fs-tab.active {
-  background: color-mix(in srgb, var(--surface-titlebar) 40%, var(--surface-active)) !important;
+  background: color-mix(in srgb, var(--surface-active) 84%, var(--border-strong)) !important;
   color: var(--text-main) !important;
-  box-shadow: inset 0 3px 0 0 var(--primary) !important;
+  box-shadow: none !important;
   height: calc(var(--window-tabbar-height) - 1px) !important;
 }
 

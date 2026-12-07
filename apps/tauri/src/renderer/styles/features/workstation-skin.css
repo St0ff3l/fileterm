@@ -159,7 +159,7 @@ input:where(
 }
 
 .fs-shell {
-  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 214px)) minmax(0, 1fr) var(
+  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 220px)) minmax(0, 1fr) var(
       --workspace-right-width,
       0px
     );
@@ -212,7 +212,7 @@ input:where(
 .fs-tabbar {
   grid-column: 1 / -1;
   grid-row: 1;
-  grid-template-columns: var(--brand-width, 214px) minmax(0, 1fr);
+  grid-template-columns: var(--brand-width, 220px) minmax(0, 1fr);
   height: var(--window-tabbar-height);
   z-index: 10;
   position: relative;
@@ -1454,7 +1454,7 @@ input:where(
 
 @media (max-width: 1100px) {
   .fs-shell {
-    grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 214px)) minmax(0, 1fr) var(
+    grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 220px)) minmax(0, 1fr) var(
         --workspace-right-width,
         0px
       );

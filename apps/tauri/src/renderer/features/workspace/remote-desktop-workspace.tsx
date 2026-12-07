@@ -47,6 +47,7 @@ import type { DesktopFrameCounters } from './remote-desktop-toolbar-popover'
 import { useDesktopAudio } from './use-desktop-audio'
 import { useDesktopClipboard } from './use-desktop-clipboard'
 import { useDesktopFrameLoop } from './use-desktop-frame-loop'
+import { useRdpKeyboardCapture } from './use-rdp-keyboard-capture'
 import { useDesktopInput, type DesktopKeyInput, type DesktopResizeFeedback } from './use-desktop-input'
 
 const RESIZE_FEEDBACK_TIMEOUT_MS = 10_000
@@ -101,7 +102,8 @@ export function RemoteDesktopWorkspace({
   const [selectedMonitor, setSelectedMonitor] = useState<DesktopMonitorView>('all')
   const [openPanel, setOpenPanel] = useState<DesktopToolbarPanel>(null)
   const [scaleSavedForReconnect, setScaleSavedForReconnect] = useState(false)
-  const [captureShortcuts, setCaptureShortcuts] = useState(false)
+  const nativeKeyboard = tab.sessionType === 'rdp' && window.fileterm?.platform === 'win32'
+  const [captureShortcuts, setCaptureShortcuts] = useState(nativeKeyboard)
   const [showShortcutHint, setShowShortcutHint] = useState(false)
   const [audioVolume, setAudioVolume] = useState(100)
   const [audioMuted, setAudioMuted] = useState(false)
@@ -274,6 +276,27 @@ export function RemoteDesktopWorkspace({
     action
   })
 
+  useRdpKeyboardCapture({
+    enabled: nativeKeyboard && captureShortcuts && active && ready && Boolean(session.connected) && !readOnly,
+    tabId: tab.id,
+    generation: generation.current,
+    canvas,
+    mapWinToCtrl: mapCmdToCtrl,
+    releaseInput,
+    onRelease: (leaveExpandedView) => {
+      setCaptureShortcuts(false)
+      setShowShortcutHint(false)
+      if (leaveExpandedView) {
+        canvas.current?.blur()
+        setExpanded(false)
+      }
+    },
+    onError: (error) => {
+      setCaptureShortcuts(false)
+      setError(String(error))
+    }
+  })
+
   async function reconnectForDisplayChange() {
     releaseInput()
     setReady(false)
@@ -364,16 +387,16 @@ export function RemoteDesktopWorkspace({
     if (!active || !session.connected) onRelease.current()
     if (!active) {
       setOpenPanel(null)
-      setCaptureShortcuts(false)
+      if (!nativeKeyboard) setCaptureShortcuts(false)
     }
     if (!session.connected) {
       setScaleSavedForReconnect(false)
-      setCaptureShortcuts(false)
+      if (!nativeKeyboard) setCaptureShortcuts(false)
       setReady(false)
       setShowTextInput(false)
       generation.current = 0
     }
-  }, [active, session.connected])
+  }, [active, nativeKeyboard, session.connected])
 
   useEffect(() => {
     if (!showShortcutHint) return
@@ -485,7 +508,9 @@ export function RemoteDesktopWorkspace({
     <section
       ref={section}
       className={`remote-desktop${expanded ? ' is-expanded' : ''}`}
-      data-remote-shortcut-capture={captureShortcuts && active ? 'true' : undefined}
+      data-remote-shortcut-capture={
+        captureShortcuts && active && ready && session.connected && !readOnly ? 'true' : undefined
+      }
       aria-label={tab.title}
     >
       <RemoteDesktopToolbar

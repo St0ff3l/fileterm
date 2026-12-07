@@ -200,7 +200,15 @@ pub(super) async fn run(
                 continue;
             }
             received = framed.read_pdu() => {
-                let (action, bytes) = received.map_err(|error| format!("RDP packet read failed: {error}"))?;
+                let (action, bytes) = match received {
+                    Ok(packet) => packet,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::UnexpectedEof && framed.peek().is_empty() =>
+                    {
+                        return Ok(());
+                    }
+                    Err(error) => return Err(format!("RDP packet read failed: {error}")),
+                };
                 let received_at = framed.last_read_at();
                 let started = Instant::now();
                 let outputs = stage.process(&mut image, action, &bytes, received_at).map_err(|error| {

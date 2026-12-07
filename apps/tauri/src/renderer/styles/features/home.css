@@ -5,7 +5,7 @@
 
 .home-workspace {
   display: grid;
-  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 214px)) minmax(0, 1fr);
+  grid-template-columns: var(--workspace-left-width, var(--sidebar-width, 220px)) minmax(0, 1fr);
   transition: grid-template-columns var(--duration-move) var(--ease-in-out);
   grid-template-rows: var(--window-tabbar-height) minmax(0, 1fr);
   width: 100%;
@@ -920,12 +920,12 @@
 
 /* Layout overrides when Home tab is active (hiding topbar and bottom bar) */
 .fs-shell.is-home-active {
-  grid-template-columns: var(--brand-width, 214px) minmax(0, 1fr) 0 !important;
+  grid-template-columns: var(--brand-width, 220px) minmax(0, 1fr) 0 !important;
   grid-template-rows: 0px minmax(0, 1fr) 0px !important;
 }
 
 .fs-shell.has-window-menubar.is-home-active {
-  grid-template-columns: var(--brand-width, 214px) minmax(0, 1fr) 0 !important;
+  grid-template-columns: var(--brand-width, 220px) minmax(0, 1fr) 0 !important;
   grid-template-rows: var(--window-menubar-height, 28px) 0px minmax(0, 1fr) 0px !important;
 }
 
@@ -960,7 +960,7 @@
 .home-tabs-bar .fs-tabbar {
   background: var(--bg-sidebar) !important;
   height: var(--window-tabbar-height);
-  grid-template-columns: var(--brand-width, 214px) minmax(0, 1fr) !important;
+  grid-template-columns: var(--brand-width, 220px) minmax(0, 1fr) !important;
   -webkit-app-region: drag !important;
   width: 100%;
 }
@@ -979,7 +979,7 @@
 
 .fs-shell.is-home-active .status-message {
   inset-block-start: var(--window-tabbar-height);
-  inset-inline-start: var(--sidebar-width, 214px);
+  inset-inline-start: var(--sidebar-width, 220px);
 }
 
 /* ============================================================

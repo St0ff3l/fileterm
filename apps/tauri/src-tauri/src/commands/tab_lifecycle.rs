@@ -238,14 +238,18 @@ pub async fn app_disconnect_tab(
     app: AppHandle,
     tab_id: String,
 ) -> Result<serde_json::Value, AppError> {
-    let is_local_terminal = app
+    let session_type = app
         .state::<crate::services::workspace::WorkspaceState>()
         .tabs
         .read()
         .await
         .iter()
-        .any(|tab| tab.id == tab_id && tab.session_type == "local");
-    if is_local_terminal {
+        .find(|tab| tab.id == tab_id)
+        .map(|tab| tab.session_type.clone());
+    if session_type.as_deref() == Some("rdp") {
+        return app_close_tab(app, tab_id).await;
+    }
+    if session_type.as_deref() == Some("local") {
         let state = app.state::<crate::services::workspace::WorkspaceState>();
         stop_session_worker(&state, &tab_id).await;
         crate::sessions::terminal::set_terminal_state(
@@ -311,6 +315,23 @@ pub async fn app_disconnect_tab(
 }
 
 pub async fn app_close_tab(app: AppHandle, tab_id: String) -> Result<serde_json::Value, AppError> {
+    close_tab(app, tab_id, None).await
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn close_ended_rdp_tab(
+    app: AppHandle,
+    tab_id: String,
+    cancel: &CancellationToken,
+) -> Result<serde_json::Value, AppError> {
+    close_tab(app, tab_id, Some(cancel)).await
+}
+
+async fn close_tab(
+    app: AppHandle,
+    tab_id: String,
+    ended_rdp: Option<&CancellationToken>,
+) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
 
     // 检查是否是分屏 root：如果是，关闭所有 leaf 的 worker 和传输
@@ -408,6 +429,19 @@ pub async fn app_close_tab(app: AppHandle, tab_id: String) -> Result<serde_json:
                 "标签关闭后已暂停，可在重连后继续传输",
             )
             .await?;
+            if let Some(cancel) = ended_rdp {
+                // Claim the ended tab before worker cleanup so a reconnect cannot claim it too.
+                let mut tabs = state.tabs.write().await;
+                let ended = tabs.iter().position(|tab| {
+                    tab.id == *id && tab.session_type == "rdp" && tab.status.is_connected()
+                });
+                if let Some(index) = ended.filter(|_| !cancel.is_cancelled()) {
+                    tabs.remove(index);
+                } else {
+                    drop(tabs);
+                    return get_workspace_snapshot(app).await;
+                }
+            }
             stop_session_worker(&state, id).await;
             crate::services::session_logs::stop_for_tab(&state, id).await;
             state.serial_reconnect_attempts.write().await.remove(id);

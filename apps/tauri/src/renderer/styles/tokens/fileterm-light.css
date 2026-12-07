@@ -7,7 +7,7 @@
 :root[data-theme='default-light'] {
   color-scheme: light;
 
-  --ref-feedback-bubble-text: #1f2933;
+  --ref-feedback-bubble-text: #2e2e32;
 
   /* Surfaces & Canvas */
   --ref-surface-canvas: #fafafa;
@@ -32,12 +32,12 @@
   --ref-surface-inset-border: #e2e2e6;
 
   /* Text & Ink */
-  --ref-text-primary: #18181b;
+  --ref-text-primary: #2e2e32;
   --ref-text-secondary: #5e5e61;
   --ref-text-muted: #71717a;
   --ref-text-disabled: #a1a1aa;
   --ref-text-inverse: #ffffff;
-  --ref-text-context-menu: #18181b;
+  --ref-text-context-menu: #2e2e32;
 
   /* Borders & Dividers */
   --ref-border-subtle: #e2e2e6;
@@ -86,11 +86,12 @@
   --ref-action-primary-hover: #114da3;
   --ref-action-primary-active: #0d3e87;
   --ref-action-primary-text: #ffffff;
+  --ref-hero-primary-bg: #18181b;
   --ref-action-secondary-bg: #f1f2f4;
   --ref-action-secondary-hover: #e5e7eb;
   --ref-action-secondary-active: #dadde3;
   --ref-action-secondary-border: transparent;
-  --ref-action-secondary-text: #18181b;
+  --ref-action-secondary-text: #2e2e32;
   --ref-action-danger-bg: #d32f2f;
   --ref-action-danger-hover: #b71c1c;
   --ref-action-danger-active: #9a1616;
@@ -109,7 +110,7 @@
 
   /* Monaco Editor */
   --ref-monaco-editor-bg: #fafafa;
-  --ref-monaco-editor-foreground: #1a1c1f;
+  --ref-monaco-editor-foreground: #2e2e32;
   --ref-monaco-line-number: #8e9197;
   --ref-monaco-line-number-active: #64676c;
   --ref-monaco-cursor: #339cff;

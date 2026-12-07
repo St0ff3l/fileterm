@@ -2093,7 +2093,7 @@ const DEFAULT_DARK_ANSI: TerminalAnsiPalette = {
 }
 
 const DEFAULT_LIGHT_ANSI: TerminalAnsiPalette = {
-  black: '#18181b',
+  black: '#2e2e32',
   red: '#dc2626',
   green: '#16a34a',
   yellow: '#ca8a04',
@@ -2110,18 +2110,18 @@ const DEFAULT_LIGHT_ANSI: TerminalAnsiPalette = {
   brightBlue: '#3b82f6',
   brightMagenta: '#a855f7',
   brightCyan: '#06b6d4',
-  brightWhite: '#111827'
+  brightWhite: '#2e2e32'
 }
 
 function defaultTerminalThemeConfig(variant: ThemeVariant): TerminalThemeConfig {
   const isLight = variant === 'light'
   return {
     background: isLight ? '#fafafa' : '#181818',
-    foreground: isLight ? '#111827' : '#e0e0e0',
+    foreground: isLight ? '#2e2e32' : '#e0e0e0',
     cursor: isLight ? '#3b82f6' : '#ffffff',
     cursorAccent: isLight ? '#ffffff' : '#181818',
     selectionBackground: isLight ? '#0969DA42' : '#388BFD85',
-    selectionForeground: isLight ? '#111827' : '#e0e0e0',
+    selectionForeground: isLight ? '#2e2e32' : '#e0e0e0',
     ansi: { ...(isLight ? DEFAULT_LIGHT_ANSI : DEFAULT_DARK_ANSI) },
     search: {
       matchBackground: isLight ? '#f6cf57' : '#4b5563',
@@ -2204,7 +2204,7 @@ export function createDefaultThemeConfig(variant: ThemeVariant = 'dark'): ThemeC
       accent: isLight ? '#165ec2' : '#276bcc',
       contrast: isLight ? 52 : 60,
       fonts: { code: null, ui: null },
-      ink: isLight ? '#18181b' : '#e7e7e7',
+      ink: isLight ? '#2e2e32' : '#e7e7e7',
       opaqueWindows: true,
       semanticColors: {
         diffAdded: isLight ? '#168a53' : '#34d399',
