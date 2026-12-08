@@ -1,5 +1,7 @@
 import type { CommandFolder, CommandTemplate } from '@fileterm/core'
 
+const commandParamPattern = /\[p#(\d+)\]/g
+
 export function sortByOrder<T extends { order?: number; name: string }>(items: T[]) {
   return [...items].sort((left, right) => {
     const orderDelta = (left.order ?? 0) - (right.order ?? 0)
@@ -8,7 +10,7 @@ export function sortByOrder<T extends { order?: number; name: string }>(items: T
 }
 
 export function extractCommandParams(command: string) {
-  const matches = command.matchAll(/\[p#(\d+)\]/g)
+  const matches = command.matchAll(commandParamPattern)
   const seen = new Set<number>()
 
   for (const match of matches) {
@@ -16,6 +18,14 @@ export function extractCommandParams(command: string) {
   }
 
   return [...seen].sort((left, right) => left - right)
+}
+
+export function renderCommandPreview(command: string, values: Record<number, string>, keepEmptyParams: boolean) {
+  return command.replace(commandParamPattern, (placeholder, digits: string) => {
+    const index = Number(digits)
+    const value = index > 0 ? values[index] : undefined
+    return value || (keepEmptyParams ? placeholder : '')
+  })
 }
 
 export function groupCommands(folders: CommandFolder[], templates: CommandTemplate[]) {

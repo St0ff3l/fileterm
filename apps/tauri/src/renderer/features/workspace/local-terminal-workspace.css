@@ -1,0 +1,38 @@
+.local-terminal-frame:has(> .local-terminal-commands) {
+  grid-template-rows: minmax(0, 1fr) var(--local-terminal-command-height, 25px) var(--local-terminal-frame-size);
+  grid-template-areas:
+    'left surface right'
+    'commands commands commands'
+    'bottom bottom bottom';
+}
+
+.local-terminal-workspace.has-commands {
+  --local-terminal-command-height: minmax(25px, min(46%, 360px));
+}
+
+.local-terminal-commands {
+  grid-area: commands;
+}
+
+.local-terminal-commands .file-tabs {
+  background: var(--surface-toolbar);
+}
+
+.local-terminal-commands .file-tabs-left {
+  width: auto;
+}
+
+.local-terminal-command-content:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.local-terminal-command-hint {
+  margin: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-toolbar);
+  color: var(--text-secondary);
+  font-size: var(--ui-font-size-11px, 11px);
+}

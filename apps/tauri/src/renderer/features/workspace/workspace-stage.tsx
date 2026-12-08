@@ -249,7 +249,12 @@ function WorkspaceStageContent({
     scope: SendScope,
     selectedTabIds: string[]
   ): void
-  onSendTerminalCommand(command: string): Promise<void>
+  onSendTerminalCommand(
+    command: string,
+    options?: CommandExecutionOptions,
+    scope?: SendScope,
+    selectedTabIds?: string[]
+  ): Promise<void>
   onSaveTemporaryCommand(command: string, appendCarriageReturn: boolean): Promise<boolean> | boolean | void
   onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
   onTerminalDockSendScopeChange(scope: SendScope, rememberSelection: boolean): void
@@ -399,7 +404,26 @@ function WorkspaceStageContent({
       <LocalTerminalWorkspace
         activeSession={activeSession}
         activeTab={activeTab}
+        terminalTab={terminalActiveTab ?? activeTab}
+        terminalSession={terminalActiveSession ?? activeSession}
         isActive={isWorkspaceActive}
+        commandsOpen={activeView === 'command'}
+        onToggleCommands={() => onActiveViewChange(activeView === 'command' ? 'file' : 'command')}
+        onOpenCommandManager={onOpenCommandManager}
+        commandProps={
+          isWorkspaceFocusMode || !uiPreferences?.showLocalTerminalCommands
+            ? undefined
+            : {
+                commandFolders,
+                commandTemplates,
+                isBusy,
+                onSendTerminalCommand,
+                onSaveTemporaryCommand,
+                onUpdateCommand,
+                paneWidth: commandPaneWidth,
+                onPaneWidthChange: onCommandPaneWidthChange
+              }
+        }
         onCloseTab={onCloseTab}
         onRestart={onReconnectLocalTerminal}
         splitRootTab={splitRootTab}

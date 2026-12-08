@@ -1929,6 +1929,9 @@ const zhCN = {
   commandAddCategory: '添加分类',
   commandSendScope: '发送目标',
   commandSendCurrent: '当前会话',
+  localTerminalCommandTarget: '发送到本地终端：{target}',
+  localTerminalCommandHint:
+    '相对路径由当前 Shell 按其工作目录解析。发送前请确认模板中的命令语法和路径适用于本地 Shell。',
   commandSendCurrentWithIndex: '当前会话（#{index}）',
   commandCurrentBadge: '当前',
   commandSendAll: '所有 SSH 会话',
@@ -2125,6 +2128,9 @@ const zhCN = {
   hostToolsAttach: '接入 tmux',
   hostToolsAttachPrompt: '接入前请确认当前 SSH 终端在空白的 Shell 提示符处。',
   terminalSettings: '终端',
+  showLocalTerminalCommands: '在本地终端显示命令栏',
+  showLocalTerminalCommandsHint: '开启后，可从本地终端底部打开命令面板，使用临时编辑器和已保存的命令。',
+  showLocalTerminalCommandsSaveFailed: '无法保存本地终端命令栏设置。',
   localTerminalSettings: '本地 Shell',
   localTerminalSettingsHint:
     '配置当前设备新建本地终端使用的 Shell。设置会按 Windows、macOS 和 Linux 分开保存，切换到其他平台时使用对应配置；已打开的终端不会改变。',
@@ -4789,6 +4795,9 @@ const enUS: typeof zhCN = {
   commandAddCategory: 'Add Category',
   commandSendScope: 'Send Target',
   commandSendCurrent: 'Current Session',
+  localTerminalCommandTarget: 'Send to local terminal: {target}',
+  localTerminalCommandHint:
+    'Relative paths use the current shell working directory. Check that template syntax and paths work in this local shell before sending.',
   commandSendCurrentWithIndex: 'Current Session (#{index})',
   commandCurrentBadge: 'Current',
   commandSendAll: 'All SSH Sessions',
@@ -4998,6 +5007,10 @@ const enUS: typeof zhCN = {
   hostToolsAttach: 'Attach to tmux',
   hostToolsAttachPrompt: 'Make sure the current SSH terminal is at an empty shell prompt before attaching.',
   terminalSettings: 'Terminal',
+  showLocalTerminalCommands: 'Show the command bar in local terminals',
+  showLocalTerminalCommandsHint:
+    'Open the command panel from the bottom of a local terminal to edit or send saved commands.',
+  showLocalTerminalCommandsSaveFailed: 'Could not save the local terminal command bar setting.',
   localTerminalSettings: 'Local Shell',
   localTerminalSettingsHint:
     'Configure the shell used by new local terminals on this device. Preferences are stored separately for Windows, macOS, and Linux; existing terminals are unchanged.',

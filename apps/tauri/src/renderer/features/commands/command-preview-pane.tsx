@@ -31,9 +31,7 @@ export function CommandPreviewPane({
   paramValues,
   temporaryEditorVersion,
   isTemporaryPreview,
-  canRunCurrent,
-  canRunAny,
-  canRunSelected,
+  canRun,
   onTemporaryEdit,
   onTemporarySave,
   onSaveTemporaryToCommandManager,
@@ -72,9 +70,7 @@ export function CommandPreviewPane({
   paramValues: Record<number, string>
   temporaryEditorVersion: number
   isTemporaryPreview: boolean
-  canRunCurrent: boolean
-  canRunAny: boolean
-  canRunSelected: boolean
+  canRun: boolean
   onTemporaryEdit(): void
   onTemporarySave(): void
   onSaveTemporaryToCommandManager(): void
@@ -99,6 +95,22 @@ export function CommandPreviewPane({
       )
     : t.commandSendCurrent
   const allLabel = t.commandSendAllWithCount.replace('{count}', String(sendTargets.length))
+  const targetPicker =
+    activeTab?.sessionType === 'local' ? null : (
+      <SessionSendTargetPicker
+        allLabel={allLabel}
+        currentLabel={currentLabel}
+        onScopeChange={onScopeChange}
+        onSelectedTabIdsChange={onSelectedTabIdsChange}
+        scope={sendScope}
+        selectedTabIds={selectedTabIds}
+        targets={sendTargets}
+        showRememberSelection={true}
+        rememberSelection={rememberSelection}
+        onRememberSelectionChange={onRememberSelectionChange}
+        popover={true}
+      />
+    )
 
   return (
     <section className="command-pane command-pane-preview">
@@ -160,19 +172,7 @@ export function CommandPreviewPane({
               >
                 <StableButtonContent busy={isSendingTemporary} label={t.send} />
               </button>
-              <SessionSendTargetPicker
-                allLabel={allLabel}
-                currentLabel={currentLabel}
-                onScopeChange={onScopeChange}
-                onSelectedTabIdsChange={onSelectedTabIdsChange}
-                scope={sendScope}
-                selectedTabIds={selectedTabIds}
-                targets={sendTargets}
-                showRememberSelection={true}
-                rememberSelection={rememberSelection}
-                onRememberSelectionChange={onRememberSelectionChange}
-                popover={true}
-              />
+              {targetPicker}
             </div>
           </>
         ) : selectedTemplate ? (
@@ -200,30 +200,10 @@ export function CommandPreviewPane({
                 />
                 <span>{t.commandAppendCr}</span>
               </label>
-              <button
-                type="button"
-                className="primary-button compact"
-                onClick={onRun}
-                disabled={
-                  isBusy ||
-                  (sendScope === 'current' ? !canRunCurrent : sendScope === 'all-ssh' ? !canRunAny : !canRunSelected)
-                }
-              >
+              <button type="button" className="primary-button compact" onClick={onRun} disabled={!canRun}>
                 {t.send}
               </button>
-              <SessionSendTargetPicker
-                allLabel={allLabel}
-                currentLabel={currentLabel}
-                onScopeChange={onScopeChange}
-                onSelectedTabIdsChange={onSelectedTabIdsChange}
-                scope={sendScope}
-                selectedTabIds={selectedTabIds}
-                targets={sendTargets}
-                showRememberSelection={true}
-                rememberSelection={rememberSelection}
-                onRememberSelectionChange={onRememberSelectionChange}
-                popover={true}
-              />
+              {targetPicker}
             </div>
           </>
         ) : null}

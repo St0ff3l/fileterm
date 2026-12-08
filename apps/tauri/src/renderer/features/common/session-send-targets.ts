@@ -38,6 +38,10 @@ export function resolveSelectedTabIds(
   selectedTabIds: string[],
   targets: SessionSendTarget[]
 ) {
+  if (activeTab?.sessionType === 'local') {
+    return scope === 'current' && !activeTab.isBackground ? [activeTab.id] : []
+  }
+
   if (scope === 'current') {
     return activeTab && activeTab.sessionType === 'ssh' ? [activeTab.id] : []
   }

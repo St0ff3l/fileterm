@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import type {
   FileTermDesktopApi,
   LocalTerminalPlatform,
@@ -7,6 +7,7 @@ import type {
 } from '@fileterm/core'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import { AppIcon } from '../../../common/app-icon'
+import { SelectionControl } from '../../../common/selection-control'
 import { DropdownSelect } from '../../../common/dropdown-select'
 import { StableButtonContent } from '../../../common/stable-button-content'
 import { formatMessage, type LocaleMessages } from '../../../../i18n'
@@ -38,7 +39,7 @@ type LocalTerminalSettingsPanelContext = {
   localTerminalShellMessage: string | null
 }
 
-export function LocalTerminalSettingsPanel() {
+export function LocalTerminalSettingsPanel({ showCommands = false }: { showCommands?: boolean }) {
   const {
     t,
     desktopApi,
@@ -57,11 +58,49 @@ export function LocalTerminalSettingsPanel() {
     localTerminalShellMessage
   } = useSettingsModalContext<LocalTerminalSettingsPanelContext>()
 
+  const [savingCommands, setSavingCommands] = useState(false)
+  const [commandsError, setCommandsError] = useState(false)
+
+  const saveShowCommands = async (checked: boolean) => {
+    if (!desktopApi || savingCommands) return
+    setSavingCommands(true)
+    setCommandsError(false)
+    try {
+      await desktopApi.setUiPreferences({ showLocalTerminalCommands: checked })
+    } catch {
+      setCommandsError(true)
+    } finally {
+      setSavingCommands(false)
+    }
+  }
+
   return (
     <div className="settings-panel">
       <TerminalDisplaySettingsSection />
       <section className="settings-section">
         <h3>{t.localTerminalSettings}</h3>
+        <div className="overview-preference-list" aria-busy={savingCommands}>
+          <div className="overview-preference-row overview-preference-row--static">
+            <span className="overview-preference-copy">
+              <strong>{t.showLocalTerminalCommands}</strong>
+              <p>{t.showLocalTerminalCommandsHint}</p>
+            </span>
+            <label className="command-toggle overview-preference-toggle">
+              <SelectionControl
+                aria-label={t.showLocalTerminalCommands}
+                checked={showCommands}
+                disabled={!desktopApi || savingCommands}
+                onChange={(event) => void saveShowCommands(event.currentTarget.checked)}
+                type="checkbox"
+              />
+            </label>
+          </div>
+        </div>
+        <FeedbackBubble
+          message={commandsError ? t.showLocalTerminalCommandsSaveFailed : null}
+          sourceKey="settings.local-terminal.commands"
+          tone="error"
+        />
         <p className="settings-tools-hint">{t.localTerminalSettingsHint}</p>
 
         <div

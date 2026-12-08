@@ -1855,7 +1855,7 @@ dependencies = [
 
 [[package]]
 name = "fileterm"
-version = "2.3.4-beta.22"
+version = "2.3.4-beta.23"
 dependencies = [
  "aes-gcm",
  "arboard",
