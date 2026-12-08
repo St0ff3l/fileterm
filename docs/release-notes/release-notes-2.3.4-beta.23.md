@@ -25,7 +25,7 @@ FileTerm 2.3.4-beta.23 为本地终端增加可选的命令面板，可复用已
 
 ### 本版本包含的主要 PR 和问题修复
 
-- [PR #445](https://github.com/St0ff3l/fileterm/pull/445)：改进浅色主题、Windows RDP 键盘处理、标签快捷键和文件下载体验。
+- [PR #449](https://github.com/St0ff3l/fileterm/pull/449)：为本地终端增加默认关闭的命令面板，并在设置中提供显示开关。
 - [Issue #448](https://github.com/St0ff3l/fileterm/issues/448)：让本地终端支持命令面板。
 
 完整变更记录请查看 [v2.3.4-beta.22 与 v2.3.4-beta.23 的比较](https://github.com/St0ff3l/fileterm/compare/v2.3.4-beta.22...v2.3.4-beta.23)。
