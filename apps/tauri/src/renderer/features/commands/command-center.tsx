@@ -13,7 +13,7 @@ import type { SendScope, SessionSendTarget } from '../common/session-send-target
 import { WorkspaceLoadingState } from '../common/workspace-loading-state'
 import { CommandPreviewPane } from './command-preview-pane'
 import { CommandTemplateLibrary } from './command-template-library'
-import { commandTemplatesForFolder, extractCommandParams, sortByOrder } from './command-utils'
+import { commandTemplatesForFolder, extractCommandParams, renderCommandPreview, sortByOrder } from './command-utils'
 import {
   TEMPORARY_EDITOR_ID,
   TEMPORARY_HISTORY_LIMIT,
@@ -22,12 +22,15 @@ import {
   type TemporaryHistoryEntry
 } from './command-center-utils'
 
+const NO_SEND_TARGETS: SessionSendTarget[] = []
+
 export function CommandCenter({
   activeTab,
   commandFolders,
   commandTemplates,
   isBusy,
-  sendTargets,
+  sendTargets = NO_SEND_TARGETS,
+  localConnected = false,
   onExecute,
   onSendTerminalCommand,
   onSaveTemporaryCommand,
@@ -39,8 +42,9 @@ export function CommandCenter({
   commandFolders: CommandFolder[]
   commandTemplates: CommandTemplate[]
   isBusy: boolean
-  sendTargets: SessionSendTarget[]
-  onExecute(
+  sendTargets?: SessionSendTarget[]
+  localConnected?: boolean
+  onExecute?(
     commandId: string,
     args: string[],
     options: CommandExecutionOptions,
@@ -64,7 +68,7 @@ export function CommandCenter({
     return initialSorted[0]?.id ?? null
   })
   const [temporaryCommand, setTemporaryCommand] = useState('')
-  const [isSendingTemporary, setIsSendingTemporary] = useState(false)
+  const [isSending, setIsSending] = useState(false)
   const [temporaryHistory, setTemporaryHistory] = useState<TemporaryHistoryEntry[]>([])
   const [isSavingToCommandManager, setIsSavingToCommandManager] = useState(false)
   const [selectedTemporaryHistoryKey, setSelectedTemporaryHistoryKey] = useState<string | null>(null)
@@ -76,9 +80,11 @@ export function CommandCenter({
   const [appendCarriageReturn, setAppendCarriageReturn] = useState(true)
   const [preferencesLoaded, setPreferencesLoaded] = useState(false)
   const [rememberSelection, setRememberSelection] = useState(false)
-  const [sendScope, setSendScope] = useState<SendScope>('current')
+  const [preferredSendScope, setSendScope] = useState<SendScope>('current')
   const [selectedTabIds, setSelectedTabIds] = useState<string[]>([])
   const isTemporaryEditor = activeFolderId === TEMPORARY_EDITOR_ID
+  const isLocal = activeTab?.sessionType === 'local'
+  const sendScope = isLocal ? 'current' : preferredSendScope
 
   const splitRef = useRef<HTMLDivElement | null>(null)
   const isResizingCommandSplit = useRef(false)
@@ -101,42 +107,28 @@ export function CommandCenter({
     )
   }, [commandTemplates, isTemporaryEditor, selectedCommandId, visibleTemplates])
   const paramIndexes = selectedTemplate ? extractCommandParams(selectedTemplate.command) : []
-  const previewCommand = useMemo(() => {
-    if (isEditingTemplate) {
-      return templateDraftCommand
-    }
-    const rawCommand = selectedTemplate?.command ?? ''
-    if (!paramIndexes.length) {
-      return rawCommand
-    }
-    let interpolated = rawCommand
-    for (const index of paramIndexes) {
-      const value = paramValues[index]
-      if (value !== undefined && value !== '') {
-        interpolated = interpolated.replaceAll(`[p#${index}]`, value)
-      }
-    }
-    return interpolated
-  }, [isEditingTemplate, templateDraftCommand, selectedTemplate?.command, paramIndexes, paramValues])
+  const previewCommand = isEditingTemplate
+    ? templateDraftCommand
+    : renderCommandPreview(selectedTemplate?.command ?? '', paramValues, !isLocal)
   const selectedTemporaryHistory = useMemo(
     () => temporaryHistory.find((entry) => temporaryHistoryKey(entry) === selectedTemporaryHistoryKey) ?? null,
     [selectedTemporaryHistoryKey, temporaryHistory]
   )
   const isTemporaryPreview = Boolean(selectedTemporaryHistory && !isEditingTemporary)
-  const canRunCurrent = Boolean(
-    activeTab && selectedTemplate && sendTargets.some((target) => target.tabId === activeTab.id)
-  )
-  const canRunAny = Boolean(sendTargets.length && selectedTemplate)
-  const canRunSelected = Boolean(
-    selectedTemplate && selectedTabIds.some((tabId) => sendTargets.some((target) => target.tabId === tabId))
-  )
-  const canSendTemporary = Boolean(
-    temporaryCommand.trim() &&
-    (sendScope === 'current'
+  const canSendToScope = isLocal
+    ? localConnected
+    : sendScope === 'current'
       ? activeTab && sendTargets.some((target) => target.tabId === activeTab.id)
       : sendScope === 'all-ssh'
-        ? sendTargets.length
-        : selectedTabIds.some((tabId) => sendTargets.some((target) => target.tabId === tabId)))
+        ? sendTargets.length > 0
+        : selectedTabIds.some((tabId) => sendTargets.some((target) => target.tabId === tabId))
+  const canSendTemporary = Boolean(temporaryCommand.trim() && canSendToScope)
+  const canRun = Boolean(
+    !isBusy &&
+    !isSending &&
+    selectedTemplate &&
+    canSendToScope &&
+    (!isLocal || (!isEditingTemplate && previewCommand.trim()))
   )
 
   useEffect(() => {
@@ -152,6 +144,7 @@ export function CommandCenter({
 
   useEffect(() => {
     if (isTemporaryEditor) {
+      setAppendCarriageReturn(true)
       return
     }
     setParamValues({})
@@ -171,7 +164,6 @@ export function CommandCenter({
     setTemporaryHistory([])
     setSelectedTemporaryHistoryKey(null)
     setTemporaryCommand('')
-    setAppendCarriageReturn(true)
     setIsEditingTemporary(true)
 
     if (!activeTab?.profileId || !window.fileterm?.getTerminalCommandHistory) {
@@ -203,6 +195,7 @@ export function CommandCenter({
   }, [activeTab?.profileId])
 
   useEffect(() => {
+    if (isLocal) return
     let canceled = false
 
     async function loadPreferences() {
@@ -233,10 +226,10 @@ export function CommandCenter({
     return () => {
       canceled = true
     }
-  }, [])
+  }, [isLocal])
 
   useEffect(() => {
-    if (!preferencesLoaded || !window.fileterm?.setCommandSendPreferences) {
+    if (isLocal || !preferencesLoaded || !window.fileterm?.setCommandSendPreferences) {
       return
     }
 
@@ -245,7 +238,7 @@ export function CommandCenter({
       sendScope: rememberSelection ? sendScope : 'current',
       selectedTabIds: rememberSelection ? selectedTabIds : []
     })
-  }, [preferencesLoaded, rememberSelection, sendScope, selectedTabIds])
+  }, [isLocal, preferencesLoaded, rememberSelection, sendScope, selectedTabIds])
 
   const persistTemporaryHistory = (entries: TemporaryHistoryEntry[]) => {
     if (activeTab?.profileId && window.fileterm?.setTerminalCommandHistory) {
@@ -305,11 +298,18 @@ export function CommandCenter({
   }
 
   const handleRun = () => {
-    if (!selectedTemplate) {
+    if (!canRun || !selectedTemplate) {
+      return
+    }
+    if (isLocal) {
+      setIsSending(true)
+      void onSendTerminalCommand(previewCommand, { appendCarriageReturn }, 'current', [])
+        .catch(() => undefined)
+        .finally(() => setIsSending(false))
       return
     }
     const args = paramIndexes.map((index) => paramValues[index] ?? '')
-    onExecute(selectedTemplate.id, args, { appendCarriageReturn }, sendScope, selectedTabIds)
+    onExecute?.(selectedTemplate.id, args, { appendCarriageReturn }, sendScope, selectedTabIds)
   }
 
   const handleTemplateEdit = () => {
@@ -336,17 +336,17 @@ export function CommandCenter({
   }
 
   const handleTemporaryRun = () => {
-    if (isBusy || isSendingTemporary || !canSendTemporary) {
+    if (isBusy || isSending || !canSendTemporary) {
       return
     }
     const command = temporaryCommand.trim()
-    setIsSendingTemporary(true)
+    setIsSending(true)
     void onSendTerminalCommand(command, { appendCarriageReturn }, sendScope, selectedTabIds)
       .then(() => {
         addTemporaryHistoryEntry(command, appendCarriageReturn)
       })
       .catch(() => undefined)
-      .finally(() => setIsSendingTemporary(false))
+      .finally(() => setIsSending(false))
   }
 
   const handleTemporaryHistorySelect = (entry: TemporaryHistoryEntry) => {
@@ -437,10 +437,12 @@ export function CommandCenter({
     }
   }, [onPaneWidthChange])
 
+  const isReady = isLocal || preferencesLoaded
+
   return (
     <section className="command-center">
-      {!preferencesLoaded ? <WorkspaceLoadingState label={t.loadingWorkspace} /> : null}
-      {preferencesLoaded ? (
+      {!isReady ? <WorkspaceLoadingState label={t.loadingWorkspace} /> : null}
+      {isReady ? (
         <div
           className="command-center-body"
           ref={splitRef}
@@ -561,7 +563,7 @@ export function CommandCenter({
             isEditingTemporary={isEditingTemporary}
             temporaryCommand={temporaryCommand}
             isSavingToCommandManager={isSavingToCommandManager}
-            isSendingTemporary={isSendingTemporary}
+            isSendingTemporary={isSending}
             canSendTemporary={canSendTemporary}
             appendCarriageReturn={appendCarriageReturn}
             activeTab={activeTab}
@@ -577,9 +579,7 @@ export function CommandCenter({
             paramValues={paramValues}
             temporaryEditorVersion={temporaryEditorVersion}
             isTemporaryPreview={isTemporaryPreview}
-            canRunCurrent={canRunCurrent}
-            canRunAny={canRunAny}
-            canRunSelected={canRunSelected}
+            canRun={canRun}
             onTemporaryEdit={handleTemporaryEdit}
             onTemporarySave={handleTemporarySave}
             onSaveTemporaryToCommandManager={handleSaveTemporaryToCommandManager}

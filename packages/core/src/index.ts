@@ -2541,6 +2541,7 @@ export interface UiPreferences {
   compactTabBar: boolean
   pillButtons: boolean
   maskConnectionAddresses: boolean
+  showLocalTerminalCommands: boolean
   localTerminalShells: LocalTerminalShellPreferences
   filePanelRememberRatio: boolean
   transferSidebarCollapsedByDefault: boolean
@@ -2580,6 +2581,7 @@ export interface UiPreferencesInput {
   compactTabBar?: boolean
   pillButtons?: boolean
   maskConnectionAddresses?: boolean
+  showLocalTerminalCommands?: boolean
   localTerminalShells?: Partial<LocalTerminalShellPreferences>
   filePanelRememberRatio?: boolean
   transferSidebarCollapsedByDefault?: boolean

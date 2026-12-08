@@ -83,6 +83,8 @@ pub struct UiPreferences {
     // file, then omit the legacy key on the next preference save.
     #[serde(default, skip_serializing, alias = "fileListFontSize")]
     pub legacy_file_list_font_size: Option<i32>,
+    #[serde(default)]
+    pub show_local_terminal_commands: bool,
     #[serde(default = "default_local_terminal_shells")]
     pub local_terminal_shells: LocalTerminalShellPreferences,
     #[serde(default = "default_file_panel_remember_ratio")]
@@ -137,6 +139,7 @@ pub struct UiPreferencesInput {
     pub compact_tab_bar: Option<bool>,
     pub pill_buttons: Option<bool>,
     pub mask_connection_addresses: Option<bool>,
+    pub show_local_terminal_commands: Option<bool>,
     pub local_terminal_shells: Option<LocalTerminalShellPreferencesInput>,
     pub file_panel_remember_ratio: Option<bool>,
     pub transfer_sidebar_collapsed_by_default: Option<bool>,

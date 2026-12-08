@@ -877,6 +877,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -935,6 +936,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -984,6 +986,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -1103,6 +1106,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: true,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -1172,6 +1176,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -1242,6 +1247,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -1302,6 +1308,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -1550,6 +1557,7 @@ mod ui_preferences_tests {
             terminal_command_completion: true,
             terminal_zoom_locked: true,
             ui_zoom_locked: false,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             ui_zoom_percent: 100,
             ui_font_scale_percent: 100,
@@ -1578,6 +1586,18 @@ mod ui_preferences_tests {
             ],
         })
         .expect("preferences should serialize");
+        assert_eq!(preferences["showLocalTerminalCommands"], false);
+        let mut previous_commands_preferences = preferences.clone();
+        previous_commands_preferences
+            .as_object_mut()
+            .unwrap()
+            .remove("showLocalTerminalCommands");
+        let previous_commands_preferences: UiPreferences =
+            serde_json::from_value(previous_commands_preferences).unwrap();
+        assert!(!previous_commands_preferences.show_local_terminal_commands);
+        let commands_input: UiPreferencesInput =
+            serde_json::from_value(serde_json::json!({ "showLocalTerminalCommands": true })).unwrap();
+        assert_eq!(commands_input.show_local_terminal_commands, Some(true));
         assert_eq!(preferences["autoCheckUpdates"], false);
         assert_eq!(preferences["showMacosMenuBarIcon"], false);
         assert_eq!(preferences["updateChannel"], "beta");

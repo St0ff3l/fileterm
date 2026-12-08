@@ -148,7 +148,9 @@ export function SettingsModal({
               <WebLoginSettingsPanel status={webLogin} onSaved={() => window.location.reload()} />
             )}
 
-            {activeTab === 'local-terminal' ? <LocalTerminalSettingsPanel /> : null}
+            {activeTab === 'local-terminal' ? (
+              <LocalTerminalSettingsPanel showCommands={uiPreferences?.showLocalTerminalCommands} />
+            ) : null}
 
             {activeTab === 'ai' ? <AiSettingsPanel /> : null}
 
