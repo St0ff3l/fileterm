@@ -37,8 +37,8 @@ apt_configure_ubuntu_snapshot() {
 }
 
 apt_get_with_timeout() {
-  timeout --signal=TERM --kill-after=15s 180s \
-    apt-get -o Acquire::Retries=1 "$@"
+  timeout --signal=TERM --kill-after=15s 900s \
+    apt-get -o Acquire::Retries=2 "$@"
 }
 
 apt_update_with_retries() {
