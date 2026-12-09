@@ -299,7 +299,6 @@ export function FileManager({
   }, [canUseRemoteFiles, filteredRemoteFiles, remoteSort])
 
   const selectedRemoteItems = activeSession.remoteFiles.filter((item) => selectedRemotePaths.includes(item.path))
-  const selectedRemoteDownloadItems = selectedRemoteItems.filter((item) => item.name !== '..')
   const contextLocalItem =
     contextMenu?.pane === 'local' ? (localItems.find((item) => item.path === contextMenu.path) ?? null) : null
   const contextRemoteItem =
@@ -711,6 +710,11 @@ export function FileManager({
           ref={containerRef}
           className="file-manager"
           onClick={() => setContextMenu(null)}
+          onContextMenu={(event) => {
+            if (activeView !== 'file' || !window.fileterm?.isDesktop) return
+            if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return
+            event.preventDefault()
+          }}
           onKeyDown={(event) =>
             handleFileManagerKeyboardShortcuts(event, {
               canPaste: canPasteFromKeyboard,
@@ -749,10 +753,11 @@ export function FileManager({
             onDownloadFiles={onDownloadFiles}
             onOpenCommandManager={onOpenCommandManager}
             onOpenFileTransfers={onOpenFileTransfers}
+            onOpenRemoteItem={onOpenRemoteItem}
             onRefresh={onRefresh}
             onToggleRemoteFileAccessMode={onToggleRemoteFileAccessMode}
             remoteFileAccessMode={remoteFileAccessMode}
-            selectedRemoteDownloadItems={selectedRemoteDownloadItems}
+            selectedRemoteItems={selectedRemoteItems}
             setResetColumnsTrigger={setResetColumnsTrigger}
             switchActiveView={switchActiveView}
           />
@@ -881,6 +886,7 @@ export function FileManager({
               contextRemoteItem={contextRemoteItem}
               contextRemoteSelection={contextRemoteSelection}
               localPath={localPath}
+              localPaneVisible={filePaneMode === 'local'}
               onChooseUploadFiles={onChooseUploadFiles}
               onClose={() => setContextMenu(null)}
               onCopyItems={onCopyItems}

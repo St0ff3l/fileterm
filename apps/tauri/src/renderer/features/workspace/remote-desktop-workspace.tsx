@@ -194,12 +194,6 @@ export function RemoteDesktopWorkspace({
   }, [active, ready, remoteSize, resizeFeedback, session.connected])
 
   useEffect(() => {
-    const syncFullscreen = () => setNativeFullscreen(document.fullscreenElement === section.current)
-    document.addEventListener('fullscreenchange', syncFullscreen)
-    return () => document.removeEventListener('fullscreenchange', syncFullscreen)
-  }, [])
-
-  useEffect(() => {
     const element = viewport.current
     if (!element) return
     const observer = new ResizeObserver(([entry]) => {
@@ -208,15 +202,6 @@ export function RemoteDesktopWorkspace({
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-
-  useEffect(() => {
-    if (!expanded) return
-    const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && event.target !== canvas.current) setExpanded(false)
-    }
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [expanded])
 
   useEffect(() => {
     if (showTextInput) textInput.current?.focus()
@@ -247,7 +232,7 @@ export function RemoteDesktopWorkspace({
     [queueAction]
   )
 
-  const { send, releaseInput, key, coords, mouse, sendCombo, typeClipboard } = useDesktopInput({
+  const desktopInput = useDesktopInput({
     tabId: tab.id,
     isRdp,
     active,
@@ -275,6 +260,33 @@ export function RemoteDesktopWorkspace({
     },
     action
   })
+  const { send, releaseInput, releasePointer, key, coords, mouse, lostPointerCapture, sendCombo, typeClipboard } =
+    desktopInput
+
+  const releasePointerForViewChange = useEffectEvent(releasePointer)
+  useEffect(() => {
+    const element = section.current
+    if (!element) return
+    const syncFullscreen = (event: Event) => {
+      if (event.target !== element) return
+      releasePointerForViewChange()
+      setNativeFullscreen(document.fullscreenElement === element)
+    }
+    element.addEventListener('fullscreenchange', syncFullscreen)
+    return () => element.removeEventListener('fullscreenchange', syncFullscreen)
+  }, [])
+
+  useEffect(() => {
+    if (!expanded) return
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && event.target !== canvas.current) {
+        releasePointerForViewChange()
+        setExpanded(false)
+      }
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [expanded])
 
   useRdpKeyboardCapture({
     enabled: nativeKeyboard && captureShortcuts && active && ready && Boolean(session.connected) && !readOnly,
@@ -656,6 +668,7 @@ export function RemoteDesktopWorkspace({
         }
         onToggleFullscreen={() =>
           void queueAction('fullscreen', async () => {
+            releasePointer()
             if (document.fullscreenElement) await document.exitFullscreen()
             else if (expanded) setExpanded(false)
             else {
@@ -759,9 +772,7 @@ export function RemoteDesktopWorkspace({
             onKeyDown={(event) => key(event, true)}
             onKeyUp={(event) => key(event, false)}
             onBlur={releaseInput}
-            onLostPointerCapture={() => {
-              if (pointer.current.buttons) releaseInput()
-            }}
+            onLostPointerCapture={lostPointerCapture}
             onPointerDown={mouse}
             onPointerUp={mouse}
             onPointerMove={mouse}

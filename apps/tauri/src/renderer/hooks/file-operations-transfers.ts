@@ -237,6 +237,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
       let downloadDirectory =
         targetDirectory === undefined ? (desktopApi.isDesktop && hasLocalDirectory ? localPath : '') : targetDirectory
       if (!desktopApi.isDesktop) downloadDirectory ??= ''
+      const skipExisting = desktopApi.isDesktop && (targetDirectory === undefined || targetDirectory === null)
       let markedBusy = false
       try {
         if (downloadDirectory === null) {
@@ -256,7 +257,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
             item.path,
             item.type,
             downloadDirectory,
-            desktopApi.isDesktop && targetDirectory === undefined ? { conflictPolicy: 'skip' } : undefined
+            skipExisting ? { conflictPolicy: 'skip' } : undefined
           )
           onApplySnapshot(snapshot)
         }

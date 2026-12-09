@@ -114,6 +114,90 @@ test('RDP trackpad input keeps scroll distance and coalesces compatible motion',
   assert.equal(coalesceDesktopInput(pointer, { ...pointer, buttons: 0 }, true), undefined)
 })
 
+test('RDP only forwards held buttons from a canvas press and releases them when switching views', async () => {
+  const inputs = []
+  const frames = new Map()
+  let frameId = 0
+  const modules = {
+    react: { useRef: (current) => ({ current }) },
+    '../../../bridge/tauri-api': { sendDesktopInput: async (_tabId, _generation, input) => inputs.push(input) },
+    '../../i18n': { t: {} },
+    './desktop-input': load('workspace/desktop-input.ts')
+  }
+  const { useDesktopInput } = load('workspace/use-desktop-input.ts', {
+    window: {
+      requestAnimationFrame: (callback) => {
+        frames.set(++frameId, callback)
+        return frameId
+      },
+      cancelAnimationFrame: (id) => frames.delete(id)
+    },
+    require: (name) => modules[name]
+  })
+  const captured = new Set()
+  const canvas = {
+    width: 100,
+    height: 100,
+    focus() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    setPointerCapture: (id) => captured.add(id),
+    hasPointerCapture: (id) => captured.has(id),
+    releasePointerCapture: (id) => captured.delete(id)
+  }
+  const input = useDesktopInput({
+    tabId: 'rdp',
+    isRdp: true,
+    active: true,
+    ready: true,
+    connected: true,
+    generation: { current: 1 },
+    canvas: { current: canvas },
+    keys: { current: new Map() },
+    pointer: { current: { x: 0, y: 0, buttons: 0 } }
+  })
+  function mouse(type, buttons, x) {
+    input.mouse({ type, buttons, currentTarget: canvas, pointerId: 1, clientX: x, clientY: 10 })
+  }
+  async function flush() {
+    for (const callback of frames.values()) callback()
+    await new Promise((resolve) => setImmediate(resolve))
+    return inputs.splice(0).map(({ buttons, x }) => [buttons, x])
+  }
+
+  mouse('pointermove', 1, 10)
+  assert.deepEqual(await flush(), [[0, 10]])
+  mouse('pointerdown', 1, 20)
+  mouse('pointermove', 3, 30)
+  mouse('pointermove', 3, 40)
+  assert.deepEqual(await flush(), [
+    [1, 20],
+    [5, 30],
+    [5, 40]
+  ])
+  input.releasePointer()
+  assert.equal(captured.size, 0)
+  mouse('pointermove', 1, 50)
+  assert.deepEqual(await flush(), [
+    [0, 40],
+    [0, 50]
+  ])
+  mouse('pointerdown', 1, 60)
+  mouse('pointerup', 0, 60)
+  assert.deepEqual(await flush(), [
+    [1, 60],
+    [0, 60]
+  ])
+  mouse('pointerdown', 1, 70)
+  captured.delete(1)
+  input.lostPointerCapture({ pointerId: 1 })
+  mouse('pointermove', 1, 80)
+  assert.deepEqual(await flush(), [
+    [1, 70],
+    [0, 70],
+    [0, 80]
+  ])
+})
+
 test('parseDesktopFrame accepts up to 64 dirty regions and rejects 65', () => {
   const { parseDesktopFrame } = load('workspace/desktop-input.ts')
   const buildFrame = (count) => {
