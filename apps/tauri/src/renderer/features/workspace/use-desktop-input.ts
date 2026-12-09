@@ -61,6 +61,7 @@ export function useDesktopInput({
   const inputFrame = useRef<number | null>(null)
   const sending = useRef(false)
   const lastRightAltTapAt = useRef(0)
+  const capturedPointer = useRef<{ id: number; generation: number } | null>(null)
 
   function flushInput() {
     if (inputFrame.current !== null) {
@@ -125,16 +126,24 @@ export function useDesktopInput({
     return true
   }
 
+  function releasePointer() {
+    const captured = capturedPointer.current
+    capturedPointer.current = null
+    const target = canvas.current
+    if (captured && target?.hasPointerCapture(captured.id)) target.releasePointerCapture(captured.id)
+    if (pointer.current.buttons) {
+      pointer.current.buttons = 0
+      send({ kind: 'pointer', ...pointer.current }, true)
+    }
+  }
+
   function releaseInput() {
     for (let i = queue.current.length - 1; i >= 0; i--) {
       if (queue.current[i].continuous) queue.current.splice(i, 1)
     }
     for (const item of keys.current.values()) send({ ...item, down: false }, true)
     keys.current.clear()
-    if (pointer.current.buttons) {
-      pointer.current.buttons = 0
-      send({ kind: 'pointer', ...pointer.current }, true)
-    }
+    releasePointer()
     if (inputFrame.current !== null) flushInput()
   }
 
@@ -192,13 +201,20 @@ export function useDesktopInput({
   }
 
   function mouse(event: PointerEvent<HTMLCanvasElement>) {
-    if (readOnly || !ready) return
+    if (readOnly || !active || !ready || !connected) return
     const { currentTarget: target } = event
-    if (event.type === 'pointerdown') {
+    const captured = capturedPointer.current
+    const ownsPointer = captured?.generation === generation.current
+    if (ownsPointer && captured.id !== event.pointerId) return
+    const down = event.type === 'pointerdown'
+    if (down) {
       target.focus()
       target.setPointerCapture(event.pointerId)
+      capturedPointer.current = { id: event.pointerId, generation: generation.current }
     }
-    const bits = event.buttons
+    // A move can carry buttons pressed outside the canvas during a view switch.
+    const bits = down || ownsPointer ? event.buttons : 0
+    if (!bits) capturedPointer.current = null
     const next = {
       ...coords(target, event.clientX, event.clientY),
       buttons: (bits & 1) | ((bits & 2) << 1) | ((bits & 4) >> 1)
@@ -206,8 +222,12 @@ export function useDesktopInput({
     const previous = pointer.current
     const continuous = event.type === 'pointermove' && previous.buttons === next.buttons
     if (continuous && previous.x === next.x && previous.y === next.y) return
-    pointer.current = next
-    send({ kind: 'pointer', ...next }, event.type === 'pointerup', continuous)
+    const releasing = (previous.buttons & ~next.buttons) !== 0
+    if (send({ kind: 'pointer', ...next }, releasing, continuous)) pointer.current = next
+  }
+
+  function lostPointerCapture(event: PointerEvent<HTMLCanvasElement>) {
+    if (capturedPointer.current?.id === event.pointerId) releaseInput()
   }
 
   function sendCombo(combo: DesktopComboSpec) {
@@ -228,5 +248,5 @@ export function useDesktopInput({
     }, 'clipboard-text')
   }
 
-  return { send, releaseInput, key, coords, mouse, sendCombo, typeClipboard }
+  return { send, releaseInput, releasePointer, key, coords, mouse, lostPointerCapture, sendCombo, typeClipboard }
 }

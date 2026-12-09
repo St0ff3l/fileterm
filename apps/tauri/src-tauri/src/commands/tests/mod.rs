@@ -1,5 +1,54 @@
 // Command contract and behavior tests.
 #[cfg(test)]
+mod ui_state_storage_tests {
+    use crate::commands::{app_get_ui_state_item, app_set_ui_state_item};
+    use crate::runtime::{AppHandle, WebRuntime};
+    use std::sync::{Arc, Barrier};
+
+    #[test]
+    fn concurrent_ui_state_updates_keep_all_keys() {
+        let data_dir = std::env::temp_dir().join(format!(
+            "fileterm-ui-state-concurrency-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let runtime = WebRuntime::new(data_dir.clone(), data_dir.clone(), data_dir.clone());
+        let app = AppHandle::from_web(runtime);
+        app_set_ui_state_item(app.clone(), "seed".to_string(), "initial".to_string()).unwrap();
+
+        let worker_count = 24;
+        let start = Arc::new(Barrier::new(worker_count));
+        let workers = (0..worker_count)
+            .map(|index| {
+                let app = app.clone();
+                let start = Arc::clone(&start);
+                std::thread::spawn(move || {
+                    start.wait();
+                    app_set_ui_state_item(
+                        app,
+                        format!("key-{index}"),
+                        format!("value-{index}"),
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+
+        for worker in workers {
+            worker.join().unwrap().unwrap();
+        }
+        for index in 0..worker_count {
+            assert_eq!(
+                app_get_ui_state_item(app.clone(), format!("key-{index}")).unwrap(),
+                Some(format!("value-{index}"))
+            );
+        }
+
+        drop(app);
+        std::fs::remove_dir_all(data_dir).unwrap();
+    }
+}
+
+#[cfg(test)]
 mod remote_directory_path_tests {
     use super::validate_remote_directory_path;
 

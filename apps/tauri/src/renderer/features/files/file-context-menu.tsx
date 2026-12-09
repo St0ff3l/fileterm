@@ -5,6 +5,7 @@ import { ContextMenu, type ContextMenuEntry } from '../common/context-menu'
 export function FileContextMenu({
   transferAction,
   disabled = false,
+  downloadLabel = t.download,
   onBookmark,
   canChangePermissions,
   canCopy,
@@ -26,7 +27,7 @@ export function FileContextMenu({
   onDelete,
   onDeleteFast,
   onDownload,
-  onDownloadAs,
+  onDownloadToLocalFolder,
   onNewFile,
   onNewFolder,
   onOpen,
@@ -39,6 +40,7 @@ export function FileContextMenu({
 }: {
   transferAction?: ContextMenuEntry
   disabled?: boolean
+  downloadLabel?: string
   onBookmark(item: RemoteFileItem): void
   canChangePermissions: boolean
   canCopy: boolean
@@ -60,7 +62,7 @@ export function FileContextMenu({
   onDelete(): void
   onDeleteFast(): void
   onDownload(): void
-  onDownloadAs?(): void
+  onDownloadToLocalFolder?(): void
   onNewFile(): void
   onNewFolder(): void
   onOpen(): void
@@ -84,14 +86,20 @@ export function FileContextMenu({
         if (item) onBookmark(item)
       }
     },
-    { label: t.open, disabled: !canOpen, action: onOpen },
+    {
+      label: pane === 'remote' && item?.type === 'file' ? t.previewEditRemoteFile : t.open,
+      disabled: !canOpen,
+      action: onOpen
+    },
     { label: t.copy, disabled: !canCopy, action: onCopy },
     { label: t.cut, disabled: !canCut, action: onCut },
     { label: t.paste, disabled: !canPaste, action: onPaste },
     { separator: true },
     { label: t.copyPath, disabled: !canCopyPath, action: onCopyPath },
-    { label: onDownloadAs ? t.downloadToLocalFolder : t.download, disabled: !canDownload, action: onDownload },
-    ...(onDownloadAs ? [{ label: t.downloadMore, disabled: !canDownload, action: onDownloadAs }] : []),
+    { label: downloadLabel, disabled: !canDownload, action: onDownload },
+    ...(onDownloadToLocalFolder
+      ? [{ label: t.downloadToLocalFolder, disabled: !canDownload, action: onDownloadToLocalFolder }]
+      : []),
     { label: uploadLabel, disabled: !canUpload, action: onUpload },
     { separator: true },
     { label: t.newFolder, disabled: !canCreate, action: onNewFolder },

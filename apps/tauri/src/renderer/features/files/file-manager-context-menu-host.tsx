@@ -1,5 +1,7 @@
 import { useAddPathBookmark } from './path-bookmark-provider'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
+import { WINDOWS_DRIVES_PATH } from '../../app/app-utils'
+import { t } from '../../i18n'
 import type { FileContextMenuState } from './file-manager-types'
 import { FileContextMenu } from './file-context-menu'
 
@@ -22,6 +24,7 @@ export function FileManagerContextMenuHost({
   contextRemoteItem,
   contextRemoteSelection,
   localPath,
+  localPaneVisible,
   onChooseUploadFiles,
   onClose,
   onCopyItems,
@@ -62,6 +65,7 @@ export function FileManagerContextMenuHost({
   contextRemoteItem: RemoteFileItem | null
   contextRemoteSelection: RemoteFileItem[]
   localPath: string
+  localPaneVisible: boolean
   onChooseUploadFiles(): void
   onClose(): void
   onCopyItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
@@ -85,6 +89,8 @@ export function FileManagerContextMenuHost({
   singleContextItem: LocalFileItem | RemoteFileItem | null | undefined
 }) {
   const addBookmark = useAddPathBookmark()
+  const chooseRemoteDownload = contextMenu.pane === 'remote' && window.fileterm?.isDesktop
+  const showLocalDownload = chooseRemoteDownload && localPaneVisible && localPath && localPath !== WINDOWS_DRIVES_PATH
   return (
     <FileContextMenu
       onBookmark={(item) => addBookmark(contextMenu.pane, item)}
@@ -94,6 +100,7 @@ export function FileManagerContextMenuHost({
       canCreate={canCreateFromContext}
       canCut={canCutContextItems}
       canDownload={canDownloadContextItems}
+      downloadLabel={chooseRemoteDownload ? t.downloadMore : t.download}
       canOpen={canOpenContextItem}
       canPaste={canPasteIntoContextPane}
       canQuickDelete={canQuickDelete}
@@ -143,14 +150,14 @@ export function FileManagerContextMenuHost({
         if (contextMenu.pane === 'local') {
           onDownloadLocalNetworkFiles(contextLocalSelection)
         } else {
-          onDownloadFiles(contextRemoteSelection)
+          onDownloadFiles(contextRemoteSelection, chooseRemoteDownload ? null : undefined)
         }
         onClose()
       }}
-      onDownloadAs={
-        contextMenu.pane === 'remote' && window.fileterm?.isDesktop
+      onDownloadToLocalFolder={
+        showLocalDownload
           ? () => {
-              onDownloadFiles(contextRemoteSelection, null)
+              onDownloadFiles(contextRemoteSelection)
               onClose()
             }
           : undefined

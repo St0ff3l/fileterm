@@ -63,6 +63,7 @@ jobs:
 
       - name: Build and smoke-test the universal Debian 11 installer
         shell: bash
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           bundle_root="apps/tauri/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle"
@@ -73,30 +74,43 @@ jobs:
           mkdir -p "$output_dir"
           docker run --rm --platform linux/amd64 \
             --volume "$GITHUB_WORKSPACE:/workspace" \
+            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
             --workdir /workspace \
             ubuntu:22.04 bash -euc '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends \
+              source /usr/local/bin/apt-install-retries.sh
+              apt_install_with_retries \
                 libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 \
                 libssl3 libgl1-mesa-dri patchelf python3
               python3 apps/tauri/scripts/build-universal-deb.py "$1" "$2"
-            ' _ "/workspace/$deb_file" "/workspace/$output_dir"
+              universal_deb="$2/FileTerm-$3-linux-x86_64.deb"
+              apt_get_with_timeout install -y --no-install-recommends "$universal_deb"
+              if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
+                printf "Ubuntu FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
+                exit 1
+              fi
+              if ! grep -Fq "+ exec /usr/lib/fileterm/fileterm --help" <<< "$trace"; then
+                printf "Ubuntu launcher did not select the system runtime:\n%s\n" "$trace" >&2
+                exit 1
+              fi
+              dpkg -V file-term
+            ' _ "/workspace/$deb_file" "/workspace/$output_dir" "$version"
           universal_deb="$output_dir/FileTerm-${version}-linux-x86_64.deb"
           test -f "$universal_deb"
           mv "$universal_deb" "$deb_file"
 
           docker run --rm --platform linux/amd64 \
             --volume "$GITHUB_WORKSPACE/$deb_file:/tmp/fileterm.deb:ro" \
+            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
             debian:bullseye-slim bash -euc '
               export DEBIAN_FRONTEND=noninteractive
+              source /usr/local/bin/apt-install-retries.sh
               printf "%s\n" \
                 "deb [check-valid-until=no] http://archive.debian.org/debian bullseye main" \
                 "deb [check-valid-until=no] http://archive.debian.org/debian-security bullseye-security main" \
                 > /etc/apt/sources.list
               rm -f /etc/apt/sources.list.d/*
-              apt-get update
-              apt-get -o Acquire::Retries=5 install -y --no-install-recommends /tmp/fileterm.deb
+              apt_install_with_retries /tmp/fileterm.deb
               if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
                 printf "Debian 11 FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
                 exit 1
@@ -106,25 +120,6 @@ jobs:
                 exit 1
               fi
               ! dpkg-query --show libwebkit2gtk-4.1-0 >/dev/null 2>&1
-              dpkg -V file-term
-            '
-
-          docker run --rm --platform linux/amd64 \
-            --volume "$GITHUB_WORKSPACE/$deb_file:/tmp/fileterm.deb:ro" \
-            ubuntu:22.04 bash -euc '
-              export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends \
-                libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libssl3 libgl1-mesa-dri \
-                /tmp/fileterm.deb
-              if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
-                printf "Ubuntu FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              if ! grep -Fq "+ exec /usr/lib/fileterm/fileterm --help" <<< "$trace"; then
-                printf "Ubuntu launcher did not select the system runtime:\n%s\n" "$trace" >&2
-                exit 1
-              fi
               dpkg -V file-term
             '
 

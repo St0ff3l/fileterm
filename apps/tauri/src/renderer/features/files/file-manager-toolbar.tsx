@@ -21,10 +21,11 @@ export function FileManagerToolbar({
   onDownloadFiles,
   onOpenCommandManager,
   onOpenFileTransfers,
+  onOpenRemoteItem,
   onRefresh,
   onToggleRemoteFileAccessMode,
   remoteFileAccessMode,
-  selectedRemoteDownloadItems,
+  selectedRemoteItems,
   setResetColumnsTrigger,
   switchActiveView
 }: {
@@ -39,16 +40,23 @@ export function FileManagerToolbar({
   clipboardStatusText: string | null
   isSshSession: boolean
   onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[]): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
+  onOpenRemoteItem(item: RemoteFileItem): void
   onRefresh(): void
   onToggleRemoteFileAccessMode(): void
   remoteFileAccessMode: 'user' | 'root'
-  selectedRemoteDownloadItems: RemoteFileItem[]
+  selectedRemoteItems: RemoteFileItem[]
   setResetColumnsTrigger: Dispatch<SetStateAction<number>>
   switchActiveView(nextView: 'file' | 'command' | 'tunnel'): void
 }) {
+  const selectedItem = selectedRemoteItems.length === 1 ? selectedRemoteItems[0] : undefined
+  const previewItem = selectedItem?.type === 'file' ? selectedItem : undefined
+  const downloadableItems = selectedRemoteItems.filter((item) => item.name !== '..')
+  const desktop = window.fileterm?.isDesktop
+  const downloadLabel = desktop ? t.downloadMore : t.download
+
   return (
     <div className="file-tabs">
       <div className="file-tabs-left">
@@ -143,10 +151,23 @@ export function FileManagerToolbar({
           ) : null}
           <button
             className="file-tab-icon-action"
-            title={window.fileterm?.isDesktop ? t.downloadToLocalFolder : t.download}
+            aria-label={t.previewEditRemoteFile}
+            title={t.previewEditRemoteFile}
             type="button"
-            disabled={!canUseRemoteFiles || !selectedRemoteDownloadItems.length}
-            onClick={() => onDownloadFiles(selectedRemoteDownloadItems)}
+            disabled={!canUseRemoteFiles || !previewItem}
+            onClick={() => {
+              if (previewItem) onOpenRemoteItem(previewItem)
+            }}
+          >
+            <AppIcon name="eye" />
+          </button>
+          <button
+            className="file-tab-icon-action"
+            aria-label={downloadLabel}
+            title={downloadLabel}
+            type="button"
+            disabled={!canUseRemoteFiles || !downloadableItems.length}
+            onClick={() => onDownloadFiles(downloadableItems, desktop ? null : undefined)}
           >
             <AppIcon name="download" />
           </button>
