@@ -12,8 +12,8 @@ apt_configure_ubuntu_snapshot() {
   if [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
     local bootstrap_attempt=1
     while (( bootstrap_attempt <= 3 )); do
-      if apt-get -o Acquire::Retries=5 update && \
-        apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates; then
+      if apt_get_with_timeout update && \
+        apt_get_with_timeout install -y --no-install-recommends ca-certificates; then
         break
       fi
       if (( bootstrap_attempt == 3 )); then
@@ -36,13 +36,18 @@ apt_configure_ubuntu_snapshot() {
   rm -f /etc/apt/sources.list.d/*
 }
 
+apt_get_with_timeout() {
+  timeout --signal=TERM --kill-after=15s 180s \
+    apt-get -o Acquire::Retries=1 "$@"
+}
+
 apt_update_with_retries() {
   local attempt=1
 
   apt_configure_ubuntu_snapshot
 
   while (( attempt <= 3 )); do
-    if apt-get -o Acquire::Retries=5 update; then
+    if apt_get_with_timeout update; then
       return 0
     fi
     if (( attempt == 3 )); then
@@ -59,7 +64,7 @@ apt_install_with_retries() {
 
   apt_update_with_retries
   while (( attempt <= 3 )); do
-    if apt-get -o Acquire::Retries=5 install -y --no-install-recommends "$@"; then
+    if apt_get_with_timeout install -y --no-install-recommends "$@"; then
       return 0
     fi
     if (( attempt == 3 )); then
