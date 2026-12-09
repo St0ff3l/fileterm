@@ -1,5 +1,14 @@
 // UI state, command history, snapshot, and connection-library commands.
+static UI_STATE_STORAGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn ui_state_storage_lock() -> std::sync::MutexGuard<'static, ()> {
+    UI_STATE_STORAGE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn app_get_ui_state_item(app: AppHandle, key: String) -> Result<Option<String>, AppError> {
+    let _guard = ui_state_storage_lock();
     Ok(read_ui_state(&app)?
         .get(&key)
         .and_then(Value::as_str)
@@ -7,12 +16,14 @@ pub fn app_get_ui_state_item(app: AppHandle, key: String) -> Result<Option<Strin
 }
 
 pub fn app_set_ui_state_item(app: AppHandle, key: String, value: String) -> Result<(), AppError> {
+    let _guard = ui_state_storage_lock();
     let mut states = read_ui_state(&app)?;
     states.insert(key, Value::String(value));
     write_ui_state(&app, states)
 }
 
 pub fn app_remove_ui_state_item(app: AppHandle, key: String) -> Result<(), AppError> {
+    let _guard = ui_state_storage_lock();
     let mut states = read_ui_state(&app)?;
     states.remove(&key);
     write_ui_state(&app, states)
