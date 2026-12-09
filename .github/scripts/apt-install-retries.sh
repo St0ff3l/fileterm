@@ -8,6 +8,22 @@ apt_configure_ubuntu_snapshot() {
     return 0
   fi
 
+  # Minimal Jammy images may omit CA certificates; install them from the signed HTTP archive first.
+  if [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
+    local bootstrap_attempt=1
+    while (( bootstrap_attempt <= 3 )); do
+      if apt-get -o Acquire::Retries=5 update && \
+        apt-get -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates; then
+        break
+      fi
+      if (( bootstrap_attempt == 3 )); then
+        return 1
+      fi
+      sleep "$bootstrap_attempt"
+      bootstrap_attempt=$((bootstrap_attempt + 1))
+    done
+  fi
+
   local snapshot_id="${FILETERM_UBUNTU_APT_SNAPSHOT:-$(date -u +%Y%m%dT000000Z)}"
 
   # Keep package indexes and package files on one immutable archive snapshot.
