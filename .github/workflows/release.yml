@@ -448,11 +448,12 @@ jobs:
 
           docker run --rm --platform linux/amd64 \
             --volume "$GITHUB_WORKSPACE:/workspace" \
+            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
             --workdir /workspace \
             ubuntu:22.04 bash -euc '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends \
+              source /usr/local/bin/apt-install-retries.sh
+              apt_install_with_retries \
                 libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 \
                 libssl3 libgl1-mesa-dri patchelf python3
               python3 apps/tauri/scripts/build-universal-deb.py \
@@ -474,15 +475,16 @@ jobs:
 
           docker run --rm --platform linux/amd64 \
             --volume "$deb_file:/tmp/fileterm.deb:ro" \
+            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
             debian:bullseye-slim bash -euc '
               export DEBIAN_FRONTEND=noninteractive
+              source /usr/local/bin/apt-install-retries.sh
               printf "%s\n" \
                 "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260903T220410Z bullseye main" \
                 "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20260903T220410Z bullseye-security main" \
                 > /etc/apt/sources.list
               rm -f /etc/apt/sources.list.d/*
-              apt-get update
-              apt-get install -y --no-install-recommends /tmp/fileterm.deb
+              apt_install_with_retries /tmp/fileterm.deb
               if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
                 printf "Debian 11 FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
                 exit 1
@@ -497,10 +499,11 @@ jobs:
 
           docker run --rm --platform linux/amd64 \
             --volume "$deb_file:/tmp/fileterm.deb:ro" \
+            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
             ubuntu:22.04 bash -euc '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update
-              apt-get install -y --no-install-recommends \
+              source /usr/local/bin/apt-install-retries.sh
+              apt_install_with_retries \
                 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libssl3 libgl1-mesa-dri \
                 /tmp/fileterm.deb
               if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
