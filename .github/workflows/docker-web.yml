@@ -42,7 +42,7 @@ jobs:
         run: |
           python -m pip install playwright==1.65.2
           python -m playwright install --with-deps chromium
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       # Main refreshes the per-architecture caches; PRs and release tags restore them read-only.
       - name: Build image for smoke tests
         uses: docker/build-push-action@v7
