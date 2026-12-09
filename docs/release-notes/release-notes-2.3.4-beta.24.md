@@ -27,6 +27,7 @@ FileTerm 2.3.4-beta.24 修复 RDP 全屏切换后的鼠标输入异常，并改�
 
 ### 本版本包含的主要 PR 和问题修复
 
+- [PR #452](https://github.com/St0ff3l/fileterm/pull/452)：修复 RDP 全屏切换后的鼠标输入，并改进远程文件预览与下载。
 - [Issue #447](https://github.com/St0ff3l/fileterm/issues/447)：修复 RDP 全屏切换后远端鼠标左键状态残留。
 - [Issue #451](https://github.com/St0ff3l/fileterm/issues/451)：明确远程文本文件的预览入口，降低误将文件下载到本地目录的风险。
 
@@ -68,6 +69,7 @@ FileTerm 2.3.4-beta.24 fixes mouse input after switching RDP fullscreen and impr
 
 ### Main PRs and issues
 
+- [PR #452](https://github.com/St0ff3l/fileterm/pull/452): Fixes RDP fullscreen mouse input and improves remote file preview and downloads.
 - [Issue #447](https://github.com/St0ff3l/fileterm/issues/447): Fixes a stuck remote mouse button after switching RDP fullscreen.
 - [Issue #451](https://github.com/St0ff3l/fileterm/issues/451): Clarifies remote text file preview and reduces accidental downloads to a local directory.
 
