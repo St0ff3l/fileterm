@@ -141,6 +141,8 @@ pub async fn create_remote_copy(
         tab_id: Some(target_tab),
         profile_id: Some(target.0),
         session_type: None,
+        endpoint: None,
+        download_root: None,
         file_access_mode: Some("user".into()),
         target_type: Some(if folder { "folder" } else { "file" }.into()),
         source_path: Some(source_path),
@@ -169,32 +171,42 @@ pub async fn create_remote_copy(
     let _lifecycle = state.transfer_lifecycle.lock().await;
     {
         let mut tasks = state.transfers.write().await;
-        ensure_copy_target_is_free(&tasks, &task)?;
+        ensure_transfer_target_is_free(&tasks, &task)?;
         tasks.push(task.clone());
     }
     persist(app).await?;
     emit_task(app, &task).await;
-    start(app.clone(), id.clone()).await?;
+    start(app.clone(), id.clone(), TransferStart::Fresh).await?;
     Ok(id)
 }
 
-fn ensure_copy_target_is_free(tasks: &[TransferTask], next: &TransferTask) -> Result<(), AppError> {
-    if next.direction == "download" {
-        return Ok(());
-    }
+fn ensure_transfer_target_is_free(
+    tasks: &[TransferTask],
+    next: &TransferTask,
+) -> Result<(), AppError> {
     let Some(destination) = next.destination_path.as_deref() else {
         return Ok(());
     };
     let conflict = tasks.iter().any(|task| {
-        (task.direction == "copy" || next.direction == "copy")
-            && matches!(task.direction.as_str(), "upload" | "copy")
-            && task.profile_id == next.profile_id
-            && (task.active() || task.resumable || task.cleanup_pending)
-            && task.destination_path.as_deref().is_some_and(|path| {
+        let local = next.direction == "download";
+        if task.id == next.id
+            || local != (task.direction == "download")
+            || (!local && task.profile_id != next.profile_id)
+            || !(task.active() || task.resumable || task.cleanup_pending)
+        {
+            return false;
+        }
+        task.destination_path.as_deref().is_some_and(|path| {
+            if local {
+                let left = Path::new(path);
+                let right = Path::new(destination);
+                left.starts_with(right) || right.starts_with(left)
+            } else {
                 path == destination
                     || path.starts_with(&format!("{destination}/"))
                     || destination.starts_with(&format!("{path}/"))
-            })
+            }
+        })
     });
     if conflict {
         Err(transfer_error(

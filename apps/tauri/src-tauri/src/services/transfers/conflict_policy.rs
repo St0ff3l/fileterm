@@ -2,13 +2,13 @@ fn prepare_conflict_task(
     task: &mut TransferTask,
     policy: Option<TransferConflictPolicy>,
 ) -> Result<(), AppError> {
-    let Some(policy) = policy else {
-        return Ok(());
-    };
-    if task.direction == "upload" && task.file_access_mode.as_deref() == Some("root") {
+    if policy.is_some()
+        && task.direction == "upload"
+        && task.file_access_mode.as_deref() == Some("root")
+    {
         return Err(transfer_error("显式冲突策略仅支持普通用户文件模式"));
     }
-    task.conflict_policy = Some(policy);
+    task.conflict_policy = policy;
     if let Some(manifest) = &mut task.manifest {
         for entry in &mut manifest.files {
             entry.partial_path = format!("{}.{}.fileterm-part", entry.destination_path, task.id);

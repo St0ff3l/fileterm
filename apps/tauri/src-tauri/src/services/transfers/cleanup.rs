@@ -72,6 +72,15 @@ async fn remove_local_partial(path: &str) -> Result<(), AppError> {
     }
 }
 
+async fn cleanup_download_partial(task: &TransferTask, path: &str) -> Result<(), AppError> {
+    if let Some(root) = &task.download_root {
+        if !check_download_file_parent(root, path, false).await? {
+            return Ok(());
+        }
+    }
+    remove_local_partial(path).await
+}
+
 async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Result<(), AppError> {
     if let Some(source) = &task.copy_source {
         let target = copy_session(app, task.tab_id.as_deref().unwrap_or_default()).await?;
@@ -80,6 +89,11 @@ async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Resul
         {
             return Err(transfer_error("目标连接已改变，未清理其他服务器上的文件"));
         }
+    }
+    if task.direction == "upload" {
+        let state = app.state::<crate::services::workspace::WorkspaceState>();
+        ensure_bound_transfer_session(&state, task, task.tab_id.as_deref().unwrap_or_default())
+            .await?;
     }
     if let Some(manifest) = &task.manifest {
         let mut failures = Vec::new();
@@ -99,7 +113,7 @@ async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Resul
                     None => Err(transfer_error("上传任务缺少连接标签，无法清理远端断点")),
                 }
             } else {
-                remove_local_partial(&entry.partial_path).await
+                cleanup_download_partial(task, &entry.partial_path).await
             };
             if let Err(error) = result {
                 failures.push(error.to_string());
@@ -130,7 +144,7 @@ async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Resul
     }
 
     match task.partial_path.as_deref() {
-        Some(path) => remove_local_partial(path).await,
+        Some(path) => cleanup_download_partial(task, path).await,
         None => Ok(()),
     }
 }
@@ -398,20 +412,10 @@ pub async fn resume(app: &AppHandle, transfer_id: String) -> Result<(), AppError
             .await
             .ok_or_else(|| transfer_error("请先打开并连接原传输使用的连接，再继续任务"))?
     };
-    if let Some(expected_mode) = task.file_access_mode.as_deref() {
-        let current_mode = state
-            .sessions
-            .read()
-            .await
-            .get(&tab_id)
-            .map(|session| session.file_access_mode.clone())
-            .unwrap_or_else(|| "user".to_string());
-        if current_mode != expected_mode {
-            return Err(transfer_error(
-                "该任务的文件访问权限模式已变化，请切换回创建任务时的视图后再继续",
-            ));
-        }
+    if task.direction != "copy" {
+        ensure_bound_transfer_session(&state, &task, &tab_id).await?;
     }
+    ensure_transfer_target_is_free(&state.transfers.read().await, &task)?;
     patch_task(
         app,
         &transfer_id,
@@ -425,7 +429,7 @@ pub async fn resume(app: &AppHandle, transfer_id: String) -> Result<(), AppError
     )
     .await?;
     crate::services::logging::info(app, &format!("transfer:{transfer_id}"), "resume queued");
-    start(app.clone(), transfer_id).await
+    start(app.clone(), transfer_id, TransferStart::Resume).await
 }
 
 pub async fn clear(app: &AppHandle, transfer_ids: Vec<String>) -> Result<(), AppError> {

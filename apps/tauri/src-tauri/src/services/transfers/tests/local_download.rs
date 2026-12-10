@@ -23,3 +23,25 @@ async fn local_download_does_not_replace_a_symlink_destination() {
     assert_eq!(tokio::fs::read(&partial).await.unwrap(), b"new data");
     tokio::fs::remove_dir_all(root).await.unwrap();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn directory_download_rejects_a_symlink_parent_for_creation_and_cleanup() {
+    let fixture =
+        std::env::temp_dir().join(format!("fileterm-download-parent-{}", uuid::Uuid::new_v4()));
+    let parent = fixture.join("selected");
+    let outside = fixture.join("outside");
+    std::fs::create_dir_all(&parent).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    let parent = std::fs::canonicalize(parent).unwrap();
+    std::os::unix::fs::symlink(&outside, parent.join("folder")).unwrap();
+    let target = parent.join("folder").join("nested");
+    assert!(checked_download_parent(&parent, &target, true)
+        .await
+        .is_err());
+    assert!(checked_download_parent(&parent, &target, false)
+        .await
+        .is_err());
+    assert!(!outside.join("nested").exists());
+    std::fs::remove_dir_all(&fixture).unwrap();
+}
