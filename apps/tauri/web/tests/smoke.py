@@ -107,14 +107,14 @@ def verify_managed_login(base_url: str, username: str, password: str, phase: str
         form = page.locator(".web-login-form")
         form.wait_for()
         rpc = f"{base_url}/api/rpc"
-        assert context.request.post(rpc, data={}).status == 401
+        assert context.request.post(rpc).status == 401
 
         if phase == "verify-managed-login":
             form.locator("input[type=text]").fill("admin")
             form.locator("input[type=password]").fill("admin")
             form.locator("button[type=submit]").click()
             form.locator("input[autocomplete=new-password]").wait_for()
-            assert context.request.post(rpc, data={}).status == 403
+            assert context.request.post(rpc).status == 403
 
             form.locator("input[type=text]").fill(username)
             form.locator("input[autocomplete=new-password]").fill(password)
