@@ -157,12 +157,14 @@ export function useFileEditor({
       try {
         const tabId = input.tabId ?? (isFileEditorWindow ? undefined : activeTabId)
         if (input.source === 'remote' && !tabId) throw new Error('远程文件编辑器缺少会话标识，已阻止读取和保存')
+        const readEncoding = encoding === 'utf-8' ? 'utf-8-preserve-bom' : encoding
         const content =
           input.source === 'local'
-            ? await desktopApi.readLocalFile(input.path, encoding)
-            : await desktopApi.readRemoteFile(tabId!, input.path, encoding)
+            ? await desktopApi.readLocalFile(input.path, readEncoding)
+            : await desktopApi.readRemoteFile(tabId!, input.path, readEncoding)
         if (generation !== readGeneration.current) return
-        setFile({ ...input, encoding, content })
+        const marked = encoding === 'utf-8' && content.startsWith('\uFEFF')
+        setFile({ ...input, encoding: marked ? 'utf-8-bom' : encoding, content: marked ? content.slice(1) : content })
         setErrorMessage(null)
         setIsDirty(false)
       } catch (error) {

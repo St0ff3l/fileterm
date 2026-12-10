@@ -23,6 +23,12 @@ pub(super) fn normalize_encoding(encoding: &str) -> &'static str {
 
 /// Decode file bytes strictly, removing the Unicode byte-order mark when present.
 pub(super) fn decode_bytes(buf: &[u8], encoding: &str) -> Result<String, String> {
+    // Only the editor needs the original marker to choose its write encoding.
+    if encoding == "utf-8-preserve-bom" {
+        return std::str::from_utf8(buf)
+            .map(str::to_owned)
+            .map_err(|error| format!("utf-8 decode failed: {error}"));
+    }
     let normalized = normalize_encoding(encoding);
     match normalized {
         "utf-8" => {
@@ -159,6 +165,14 @@ mod tests {
             assert!(bytes.starts_with(bom));
             assert_eq!(decode_bytes(&bytes, encoding).unwrap(), "hello 世界");
         }
+        let marked = b"\xef\xbb\xbftext";
+        assert_eq!(
+            decode_bytes(marked, "utf-8-preserve-bom")
+                .unwrap()
+                .as_bytes(),
+            marked
+        );
+        assert_eq!(decode_bytes(marked, "utf-8").unwrap(), "text");
         assert!(encode_text("世界", "windows-1251").is_err());
         assert!(decode_bytes(&[0xff], "utf-8").is_err());
     }

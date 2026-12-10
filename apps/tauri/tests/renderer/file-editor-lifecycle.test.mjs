@@ -78,3 +78,17 @@ test('decode failures block saving but allow reopening the original path as GBK'
   assert.equal(render().file.encoding, 'gbk')
   assert.equal(render().errorMessage, null)
 })
+
+test('default open detects BOM and keeps it out of editable text', async () => {
+  const writes = []
+  const render = await fixture({
+    readLocalFile: async (_, encoding) => {
+      assert.equal(encoding, 'utf-8-preserve-bom')
+      return '\uFEFFhello'
+    },
+    writeLocalFile: async (...args) => writes.push(args)
+  })
+  assert.equal(render().file.content, 'hello')
+  await render().save('changed', render().file.encoding)
+  assert.deepEqual(writes, [['/test', 'changed', 'utf-8-bom']])
+})
