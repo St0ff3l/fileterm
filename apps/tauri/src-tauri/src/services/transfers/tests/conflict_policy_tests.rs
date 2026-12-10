@@ -90,3 +90,16 @@ fn default_transfers_own_their_checkpoints() {
     assert_ne!(first.partial_path, second.partial_path);
     assert!(ensure_transfer_target_is_free(&[first], &second).is_err());
 }
+
+#[test]
+fn long_checkpoints_are_bounded_and_distinct() {
+    let id = format!("transfer-{}", uuid::Uuid::new_v4());
+    for name in ["a".repeat(200), "中".repeat(85)] {
+        let path = format!("/dir/{name}");
+        let part = owned_checkpoint(&path, &id, true);
+        assert!(part.strip_prefix("/dir/").unwrap().len() <= 255);
+        assert_ne!(part, owned_checkpoint(&path, "other", false));
+        assert_ne!(part, owned_checkpoint(&format!("{path}b"), &id, false));
+        assert!(root_staging_path(&name).len() < 255);
+    }
+}

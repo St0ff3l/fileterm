@@ -308,6 +308,7 @@ fn root_staging_path(name: &str) -> String {
                 '_'
             }
         })
+        .take(128)
         .collect::<String>();
     format!(
         "{ROOT_STAGING_PREFIX}{}-{}.part",
