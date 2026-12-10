@@ -110,6 +110,14 @@ pub async fn prepare_download(
     State(state): State<WebServerState>,
     Json(input): Json<PrepareDownloadInput>,
 ) -> Response {
+    // Own the staging directory until the transfer settles, even if the HTTP client disconnects.
+    match tokio::spawn(prepare_download_task(state, input)).await {
+        Ok(response) => response,
+        Err(error) => api_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    }
+}
+
+async fn prepare_download_task(state: WebServerState, input: PrepareDownloadInput) -> Response {
     let staging_dir = state
         .runtime
         .data_dir
@@ -123,6 +131,7 @@ pub async fn prepare_download(
         );
     }
 
+    let mut cleanup = StagedCleanup(Some(staging_dir.clone()));
     let target_name = input
         .options
         .as_ref()
@@ -158,7 +167,6 @@ pub async fn prepare_download(
             .await
         }
         _ => {
-            remove_staged_path(staging_dir);
             return api_error(StatusCode::BAD_REQUEST, "远端传输目标类型无效");
         }
     };
@@ -166,7 +174,6 @@ pub async fn prepare_download(
     let transfer_id = match transfer_result {
         Ok(id) => id,
         Err(error) => {
-            remove_staged_path(staging_dir);
             return api_error(StatusCode::BAD_REQUEST, error.to_string());
         }
     };
@@ -177,7 +184,17 @@ pub async fn prepare_download(
     let (local_path, transfer_name) = match completed {
         Ok(pair) => pair,
         Err(message) => {
-            remove_staged_path(staging_dir);
+            if let Err(error) =
+                crate::services::transfers::discard(&state.app, transfer_id, false).await
+            {
+                // If the transfer did not settle, its worker can still be using the directory.
+                cleanup.0.take();
+                crate::services::logging::warn(
+                    &state.app,
+                    "web",
+                    format!("下载暂存任务清理失败: {error}"),
+                );
+            }
             return api_error(StatusCode::BAD_REQUEST, message);
         }
     };
@@ -196,7 +213,6 @@ pub async fn prepare_download(
         match archived {
             Ok(Ok(())) => (archive_path, archive_name, "application/gzip".to_string()),
             Ok(Err(error)) | Err(error) => {
-                remove_staged_path(staging_dir);
                 return api_error(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     format!("压缩下载目录失败: {error}"),
@@ -221,7 +237,7 @@ pub async fn prepare_download(
         .runtime
         .register_download(
             download_path,
-            Some(staging_dir),
+            cleanup.0.take(),
             file_name.clone(),
             content_type,
         )
@@ -372,8 +388,8 @@ pub async fn stage_ssh_key(
         );
     }
 
+    let mut cleanup = StagedCleanup(Some(staging_dir.clone()));
     let Ok(Some(field)) = multipart.next_field().await else {
-        remove_staged_path(staging_dir);
         return api_error(StatusCode::BAD_REQUEST, "未上传私钥文件");
     };
     let raw_name = field.file_name().unwrap_or("id_key").to_string();
@@ -382,12 +398,16 @@ pub async fn stage_ssh_key(
     let bytes = match field.bytes().await {
         Ok(bytes) => bytes,
         Err(error) => {
-            remove_staged_path(staging_dir);
             return api_error(StatusCode::BAD_REQUEST, format!("读取私钥失败: {error}"));
         }
     };
-    if let Err(error) = tokio::fs::write(&target_path, bytes).await {
-        remove_staged_path(staging_dir);
+    let path = target_path.clone();
+    let saved =
+        tokio::task::spawn_blocking(move || crate::storage::write_restricted_file(&path, &bytes))
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|result| result.map_err(|error| error.to_string()));
+    if let Err(error) = saved {
         return api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("保存暂存私钥失败: {error}"),
@@ -395,12 +415,46 @@ pub async fn stage_ssh_key(
     }
 
     match crate::services::ssh_keys::inspect_file_for_selection(&state.app, target_path) {
-        Ok(selection) => Json(selection).into_response(),
-        Err(error) => {
-            remove_staged_path(staging_dir);
-            api_error(StatusCode::BAD_REQUEST, error.to_string())
+        Ok(selection) => {
+            cleanup.0.take();
+            Json(selection).into_response()
         }
+        Err(error) => api_error(StatusCode::BAD_REQUEST, error.to_string()),
     }
+}
+
+pub(super) async fn import_ssh_key(
+    state: &WebServerState,
+    input: Option<crate::commands::ImportSshKeyInput>,
+) -> Result<Option<Value>, crate::AppError> {
+    let root = state.runtime.data_dir.join("web-staging").join("ssh-keys");
+    let staged = input
+        .as_ref()
+        .and_then(|input| input.source_path.as_deref())
+        .and_then(|path| {
+            let relative = Path::new(path).strip_prefix(&root).ok()?;
+            let mut parts = relative.components();
+            let (
+                Some(std::path::Component::Normal(id)),
+                Some(std::path::Component::Normal(_)),
+                None,
+            ) = (parts.next(), parts.next(), parts.next())
+            else {
+                return None;
+            };
+            uuid::Uuid::parse_str(id.to_str()?).ok()?;
+            Some(root.join(id))
+        });
+    let app = state.app.clone();
+    tokio::task::spawn_blocking(move || {
+        let result = crate::commands::app_import_ssh_key(app, input)?;
+        if let Some(directory) = staged.filter(|_| result.is_some()) {
+            remove_staged_path(directory);
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|error| crate::AppError::Storage(error.to_string()))?
 }
 
 pub async fn import_font(
@@ -546,23 +600,28 @@ async fn wait_for_transfer_completion(
     }
 }
 
-async fn inspect_transfer_status(
+pub(super) async fn inspect_transfer_status(
     workspace: &crate::services::workspace::WorkspaceState,
     transfer_id: &str,
 ) -> Option<Result<(PathBuf, String), String>> {
     let transfers = workspace.transfers.read().await;
-    let task = transfers.iter().find(|item| item.id == transfer_id)?;
-    match task.status.as_str() {
-        "completed" => {
-            let dest = task.destination_path.clone()?;
-            Some(Ok((PathBuf::from(dest), task.name.clone())))
-        }
-        "failed" | "canceled" => Some(Err(task
+    let Some(task) = transfers.iter().find(|item| item.id == transfer_id) else {
+        return Some(Err("传输任务已移除".into()));
+    };
+    if task.done() {
+        return Some(
+            task.destination_path
+                .as_ref()
+                .map(|path| (PathBuf::from(path), task.name.clone()))
+                .ok_or_else(|| "下载任务缺少目标路径".into()),
+        );
+    }
+    (task.terminal() || matches!(task.status.as_str(), "paused" | "interrupted")).then(|| {
+        Err(task
             .message
             .clone()
-            .unwrap_or_else(|| format!("传输结束状态: {}", task.status)))),
-        _ => None,
-    }
+            .unwrap_or_else(|| format!("传输停止: {}", task.status)))
+    })
 }
 
 fn create_tar_gz(source_dir: &Path, entry_name: &str, archive_path: &Path) -> Result<(), String> {
@@ -575,4 +634,66 @@ fn create_tar_gz(source_dir: &Path, entry_name: &str, archive_path: &Path) -> Re
     let encoder = builder.into_inner().map_err(|error| error.to_string())?;
     encoder.finish().map_err(|error| error.to_string())?;
     Ok(())
+}
+
+const WEB_STAGING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const WEB_KEY_STAGING_TTL: Duration = Duration::from_secs(15 * 60);
+
+pub(super) async fn sweep_staging(
+    app: &crate::runtime::AppHandle,
+    root: &Path,
+    startup: bool,
+) -> Result<(), crate::AppError> {
+    let tasks = crate::services::transfers::list(app).await?;
+    let protected: std::collections::HashSet<_> = tasks
+        .iter()
+        .filter(|task| task.direction == "upload" && (!task.terminal() || task.resumable))
+        .filter_map(|task| task.source_path.as_deref())
+        .filter_map(|path| Path::new(path).strip_prefix(root.join("uploads")).ok())
+        .filter_map(|path| match path.components().next() {
+            Some(std::path::Component::Normal(id)) => Some(id.to_owned()),
+            _ => None,
+        })
+        .collect();
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        for kind in ["uploads", "ssh-keys", "imports", "fonts", "downloads"] {
+            if kind == "downloads" && !startup {
+                continue;
+            }
+            let ttl = if kind == "ssh-keys" {
+                WEB_KEY_STAGING_TTL
+            } else {
+                WEB_STAGING_TTL
+            };
+            let Ok(entries) = std::fs::read_dir(root.join(kind)) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                if name
+                    .to_str()
+                    .is_none_or(|name| uuid::Uuid::parse_str(name).is_err())
+                {
+                    continue;
+                }
+                if kind == "uploads" && protected.contains(&name) {
+                    continue;
+                }
+                if let Ok(metadata) = std::fs::symlink_metadata(entry.path()) {
+                    if metadata.is_dir()
+                        && metadata
+                            .modified()
+                            .ok()
+                            .and_then(|time| time.elapsed().ok())
+                            .is_some_and(|age| age >= ttl)
+                    {
+                        remove_staged_path(entry.path());
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .map_err(|error| crate::AppError::Storage(error.to_string()))
 }

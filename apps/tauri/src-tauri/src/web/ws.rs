@@ -95,13 +95,16 @@ async fn run_ws_session(
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let (direct_tx, mut direct_rx) = mpsc::channel::<WebServerMessage>(WS_OUTBOX_CAPACITY);
 
-    state
-        .runtime
-        .register_client(client_id.clone(), window_label.clone(), direct_tx.clone());
+    let (generation, replaced) =
+        state
+            .runtime
+            .register_client(client_id.clone(), window_label.clone(), direct_tx.clone());
+    let terminal_label = format!("web:{generation}");
+    let mut terminal_channel = None;
     let mut events_rx = state.runtime.subscribe_events();
     let writer_window_label = window_label.clone();
 
-    let writer_task = tokio::spawn(async move {
+    let mut writer_task = tokio::spawn(async move {
         loop {
             let outbound = tokio::select! {
                 direct = direct_rx.recv() => {
@@ -148,6 +151,8 @@ async fn run_ws_session(
     loop {
         let frame_result = tokio::select! {
             biased;
+            _ = replaced.cancelled() => break,
+            _ = &mut writer_task => break,
             _ = async {
                 match &mut session {
                     Some(session) => { let _ = session.changed().await; }
@@ -186,13 +191,11 @@ async fn run_ws_session(
                         });
                         let registered_id = crate::commands::app_subscribe_terminal_data(
                             state.app.clone(),
-                            client_id.clone(),
+                            terminal_label.clone(),
                             channel,
                         );
                         debug_assert_eq!(registered_id, channel_id);
-                        state
-                            .runtime
-                            .track_terminal_channel(&client_id, registered_id);
+                        terminal_channel = Some(registered_id);
                     }
                     ClientWsMessage::AckTerminal {
                         channel_id,
@@ -200,7 +203,7 @@ async fn run_ws_session(
                     } => {
                         crate::commands::app_ack_terminal_data(
                             state.app.clone(),
-                            client_id.clone(),
+                            terminal_label.clone(),
                             channel_id,
                             delivery_id,
                         );
@@ -216,5 +219,7 @@ async fn run_ws_session(
     }
 
     writer_task.abort();
-    state.runtime.unregister_client(&client_id);
+    state
+        .runtime
+        .unregister_client(&client_id, generation, terminal_channel);
 }

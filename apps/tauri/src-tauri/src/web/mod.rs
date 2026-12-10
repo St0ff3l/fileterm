@@ -118,6 +118,21 @@ pub async fn initialize_runtime(app: &AppHandle) -> Result<(), AppError> {
         );
     }
     crate::services::tunnels::standalone::start_configured(app);
+    let staging = app.path().app_data_dir()?.join("web-staging");
+    if let Err(error) = files::sweep_staging(app, &staging, true).await {
+        crate::services::logging::warn(app, "web", format!("暂存文件清理失败: {error}"));
+    }
+    let app = app.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(60));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            if let Err(error) = files::sweep_staging(&app, &staging, false).await {
+                crate::services::logging::warn(&app, "web", format!("暂存文件清理失败: {error}"));
+            }
+        }
+    });
     Ok(())
 }
 

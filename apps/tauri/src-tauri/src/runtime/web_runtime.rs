@@ -1,10 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, Mutex};
+use tokio_util::sync::CancellationToken;
 
 use crate::services::workspace::WorkspaceState;
 
@@ -20,18 +21,9 @@ pub struct RuntimeEvent {
 
 #[derive(Clone, Debug)]
 pub enum WebServerMessage {
-    Event {
-        event: String,
-        payload: Value,
-    },
-    TerminalData {
-        channel_id: u32,
-        payload: Value,
-    },
-    ChannelEvent {
-        channel_id: u32,
-        payload: Value,
-    },
+    Event { event: String, payload: Value },
+    TerminalData { channel_id: u32, payload: Value },
+    ChannelEvent { channel_id: u32, payload: Value },
     Pong,
 }
 
@@ -46,7 +38,8 @@ pub struct StagedDownload {
 struct ConnectedWebClient {
     window_label: String,
     direct_tx: mpsc::Sender<WebServerMessage>,
-    terminal_channel_ids: HashSet<u32>,
+    generation: uuid::Uuid,
+    replaced: CancellationToken,
 }
 
 pub struct WebRuntime {
@@ -90,42 +83,43 @@ impl WebRuntime {
         client_id: String,
         window_label: String,
         direct_tx: mpsc::Sender<WebServerMessage>,
-    ) {
+    ) -> (uuid::Uuid, CancellationToken) {
+        let generation = uuid::Uuid::new_v4();
+        let replaced = CancellationToken::new();
         if let Ok(mut clients) = self.clients.lock() {
-            clients.insert(
+            if let Some(previous) = clients.insert(
                 client_id,
                 ConnectedWebClient {
                     window_label,
                     direct_tx,
-                    terminal_channel_ids: HashSet::new(),
+                    generation,
+                    replaced: replaced.clone(),
                 },
-            );
-        }
-    }
-
-    pub fn track_terminal_channel(&self, client_id: &str, channel_id: u32) {
-        if let Ok(mut clients) = self.clients.lock() {
-            if let Some(client) = clients.get_mut(client_id) {
-                client.terminal_channel_ids.insert(channel_id);
+            ) {
+                previous.replaced.cancel();
             }
         }
+        (generation, replaced)
     }
 
-    pub fn unregister_client(&self, client_id: &str) {
-        let channel_ids = self
-            .clients
-            .lock()
-            .ok()
-            .and_then(|mut clients| clients.remove(client_id))
-            .map(|client| client.terminal_channel_ids)
-            .unwrap_or_default();
-
-        if !channel_ids.is_empty() {
+    pub fn unregister_client(
+        &self,
+        client_id: &str,
+        generation: uuid::Uuid,
+        channel_id: Option<u32>,
+    ) {
+        if let Ok(mut clients) = self.clients.lock() {
+            if clients
+                .get(client_id)
+                .is_some_and(|client| client.generation == generation)
+            {
+                clients.remove(client_id);
+            }
+        }
+        if let Some(channel_id) = channel_id {
             if let Ok(mut channels) = self.workspace.terminal_output_channels.lock() {
-                for channel_id in channel_ids {
-                    if let Some(subscription) = channels.remove(&channel_id) {
-                        subscription.close();
-                    }
+                if let Some(subscription) = channels.remove(&channel_id) {
+                    subscription.close();
                 }
             }
         }
@@ -167,60 +161,55 @@ impl WebRuntime {
     }
 
     pub async fn register_download(
-        &self,
+        self: &Arc<Self>,
         file_path: PathBuf,
         cleanup_dir: Option<PathBuf>,
         file_name: String,
         content_type: String,
     ) -> String {
-        let now = Instant::now();
         let token = uuid::Uuid::new_v4().to_string();
-        let mut expired = Vec::new();
-        let mut downloads = self.pending_downloads.lock().await;
-        downloads.retain(|_, entry| {
-            if entry.expires_at <= now {
-                expired.push(entry.cleanup_dir.clone().unwrap_or_else(|| entry.file_path.clone()));
-                false
-            } else {
-                true
-            }
-        });
-        downloads.insert(
+        self.pending_downloads.lock().await.insert(
             token.clone(),
             StagedDownload {
                 file_path,
                 cleanup_dir,
                 file_name,
                 content_type,
-                expires_at: now + DOWNLOAD_TOKEN_TTL,
+                expires_at: Instant::now() + DOWNLOAD_TOKEN_TTL,
             },
         );
-        drop(downloads);
-        for path in expired {
-            remove_staged_path(path);
-        }
+        let runtime = Arc::downgrade(self);
+        let expiring_token = token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(DOWNLOAD_TOKEN_TTL).await;
+            if let Some(runtime) = runtime.upgrade() {
+                if let Some(entry) = runtime
+                    .pending_downloads
+                    .lock()
+                    .await
+                    .remove(&expiring_token)
+                {
+                    cleanup_download(entry);
+                }
+            }
+        });
         token
     }
 
     pub async fn take_download(&self, token: &str) -> Option<StagedDownload> {
-        let now = Instant::now();
-        let mut expired = Vec::new();
-        let mut downloads = self.pending_downloads.lock().await;
-        downloads.retain(|_, entry| {
-            if entry.expires_at <= now {
-                expired.push(entry.cleanup_dir.clone().unwrap_or_else(|| entry.file_path.clone()));
-                false
-            } else {
-                true
-            }
-        });
-        let entry = downloads.remove(token);
-        drop(downloads);
-        for path in expired {
-            remove_staged_path(path);
+        let entry = self.pending_downloads.lock().await.remove(token)?;
+        if entry.expires_at <= Instant::now() {
+            cleanup_download(entry);
+            return None;
         }
-        entry
+        Some(entry)
     }
+}
+
+fn cleanup_download(entry: StagedDownload) {
+    tokio::task::spawn_blocking(move || {
+        remove_staged_path(entry.cleanup_dir.unwrap_or(entry.file_path));
+    });
 }
 
 pub fn remove_staged_path(path: PathBuf) {
