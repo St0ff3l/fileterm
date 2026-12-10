@@ -1812,7 +1812,7 @@ const zhCN = {
   discardingCheckpoint: '清理中',
   forceDiscardCheckpoint: '强制丢弃',
   forceDiscardCheckpointDescription:
-    '该传输的远端断点上次清理失败（传输会话未连接或文件访问模式不匹配）。强制丢弃会移除本地记录，但远端残留的临时文件不会被删除。切回创建任务时的文件访问模式（user/root）可等待自动清理。',
+    '上次断点清理失败。强制丢弃会停止跟踪该任务，未能清理的本地或远端临时文件需手动检查。旧任务缺少下载根目录时不会自动删除本地文件。',
   transferPaused: '已暂停，可继续',
   transferInterrupted: '传输中断，可继续',
   transferVerifying: '正在校验',
@@ -4678,7 +4678,7 @@ const enUS: typeof zhCN = {
   discardingCheckpoint: 'Discarding',
   forceDiscardCheckpoint: 'Force discard',
   forceDiscardCheckpointDescription:
-    'The last remote checkpoint cleanup for this transfer failed (transfer session not connected or file access mode mismatch). Force discard removes the local record, but leftover remote temporary files will not be deleted. Switch back to the file access mode (user/root) used when the task was created to allow automatic cleanup.',
+    'Checkpoint cleanup failed. Force discard stops tracking this task. Check for remaining local or remote temporary files manually. Local files are left untouched when an older task has no verified download root.',
   transferPaused: 'Paused, ready to resume',
   transferInterrupted: 'Interrupted, ready to resume',
   transferVerifying: 'Verifying',
