@@ -412,6 +412,12 @@ pub async fn app_delete_remote_path(
     target_is_symlink: bool,
 ) -> Result<serde_json::Value, AppError> {
     validate_remote_delete_path(&target_path)?;
+    // A request to remove a link must remain non-recursive if the target changed.
+    let target_type = if target_is_symlink {
+        "file".into()
+    } else {
+        target_type
+    };
     send_worker_file_cmd(&app, &tab_id, |tx, cancellation| {
         WorkerCmd::DeleteRemotePath {
             target_path: target_path.clone(),
