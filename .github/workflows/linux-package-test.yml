@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   package-deb:
-    name: Package Debian installer
+    name: Build native Debian package
     # 22.04 keeps the generated binary compatible with Debian 12 and common
     # Ubuntu LTS installations while providing Tauri's WebKitGTK 4.1 runtime.
     runs-on: ubuntu-22.04
@@ -61,74 +61,39 @@ jobs:
       - name: Package Linux deb
         run: npm run release:linux -w @fileterm/tauri
 
+      - name: Upload native Debian package for install checks
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-debian-package
+          path: apps/tauri/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+          if-no-files-found: error
+          overwrite: true
+
+  smoke-deb:
+    name: Package Debian installer
+    needs: package-deb
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: native-debian-package
+          path: ${{ runner.temp }}/native-deb
+
       - name: Build and smoke-test the universal Debian 11 installer
         shell: bash
         timeout-minutes: 30
         run: |
           set -euo pipefail
-          bundle_root="apps/tauri/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle"
-          deb_file="$(find "$bundle_root/deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
-          test -n "$deb_file"
-          version="$(dpkg-deb -f "$deb_file" Version)"
-          output_dir="$bundle_root/deb/universal-output"
-          mkdir -p "$output_dir"
-          docker run --rm --platform linux/amd64 \
-            --volume "$GITHUB_WORKSPACE:/workspace" \
-            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
-            --workdir /workspace \
-            ubuntu:22.04 bash -euc '
-              export DEBIAN_FRONTEND=noninteractive
-              source /usr/local/bin/apt-install-retries.sh
-              apt_install_with_retries \
-                libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 \
-                libssl3 libgl1-mesa-dri patchelf python3
-              python3 apps/tauri/scripts/build-universal-deb.py "$1" "$2"
-              universal_deb="$2/FileTerm-$3-linux-x86_64.deb"
-              apt_get_with_timeout install -y --no-install-recommends "$universal_deb"
-              if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
-                printf "Ubuntu FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              if ! grep -Fq "+ exec /usr/lib/fileterm/fileterm --help" <<< "$trace"; then
-                printf "Ubuntu launcher did not select the system runtime:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              dpkg -V file-term
-            ' _ "/workspace/$deb_file" "/workspace/$output_dir" "$version"
-          universal_deb="$output_dir/FileTerm-${version}-linux-x86_64.deb"
-          test -f "$universal_deb"
-          mv "$universal_deb" "$deb_file"
-
-          docker run --rm --platform linux/amd64 \
-            --volume "$GITHUB_WORKSPACE/$deb_file:/tmp/fileterm.deb:ro" \
-            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
-            debian:bullseye-slim bash -euc '
-              export DEBIAN_FRONTEND=noninteractive
-              source /usr/local/bin/apt-install-retries.sh
-              printf "%s\n" \
-                "deb [check-valid-until=no] http://archive.debian.org/debian bullseye main" \
-                "deb [check-valid-until=no] http://archive.debian.org/debian-security bullseye-security main" \
-                > /etc/apt/sources.list
-              rm -f /etc/apt/sources.list.d/*
-              apt_install_with_retries /tmp/fileterm.deb
-              if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
-                printf "Debian 11 FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              if ! grep -Fq "+ exec /usr/lib/fileterm/runtime/fileterm --help" <<< "$trace"; then
-                printf "Debian 11 launcher did not select the private runtime:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              ! dpkg-query --show libwebkit2gtk-4.1-0 >/dev/null 2>&1
-              dpkg -V file-term
-            '
+          packages=("$RUNNER_TEMP"/native-deb/*.deb)
+          [[ ${#packages[@]} -eq 1 && -f "${packages[0]}" ]]
+          bash .github/scripts/smoke-universal-deb.sh "${packages[0]}"
 
       - name: Verify and collect Debian installer
         shell: bash
         run: |
           set -euo pipefail
-          bundle_root="apps/tauri/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle"
-          deb_file="$(find "$bundle_root/deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          deb_file="$(find "$RUNNER_TEMP/native-deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
           test -n "$deb_file"
           dpkg-deb --info "$deb_file"
           mkdir -p artifacts
@@ -149,4 +114,4 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
-        if: always()
+          overwrite: true
