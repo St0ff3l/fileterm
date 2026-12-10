@@ -129,7 +129,7 @@ pub async fn create_remote_copy(
     let id = format!("transfer-{}", uuid::Uuid::new_v4());
     let now = now_ms();
     let task = TransferTask {
-        id: id.clone(),
+        id,
         direction: "copy".into(),
         name,
         progress: 0.0,
@@ -169,15 +169,7 @@ pub async fn create_remote_copy(
     };
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _lifecycle = state.transfer_lifecycle.lock().await;
-    {
-        let mut tasks = state.transfers.write().await;
-        ensure_transfer_target_is_free(&tasks, &task)?;
-        tasks.push(task.clone());
-    }
-    persist(app).await?;
-    emit_task(app, &task).await;
-    start(app.clone(), id.clone(), TransferStart::Fresh).await?;
-    Ok(id)
+    insert_and_start_transfer(app, task).await
 }
 
 fn ensure_transfer_target_is_free(

@@ -422,6 +422,12 @@ async fn enqueue_transfer(
     {
         return Err(transfer_error("准备传输时会话已改变，请重新创建任务"));
     }
+    insert_and_start_transfer(app, task).await
+}
+
+// Caller holds transfer_lifecycle until the job is durable and started.
+async fn insert_and_start_transfer(app: &AppHandle, task: TransferTask) -> Result<String, AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
     {
         let mut tasks = state.transfers.write().await;
         ensure_transfer_target_is_free(&tasks, &task)?;

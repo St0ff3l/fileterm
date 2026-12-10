@@ -188,3 +188,18 @@ async fn resume_skips_incompatible_tabs_and_prefers_original() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn failed_copy_journal_write_releases_target() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root.clone());
+    let app = AppHandle::from_web(runtime.clone());
+    let (_, temporary, _) = journal_paths(&app).unwrap();
+    std::fs::create_dir_all(temporary).unwrap();
+    let mut copy = task("copy", "queued", true, false);
+    copy.direction = "copy".into();
+    copy.destination_path = Some("/target".into());
+    assert!(insert_and_start_transfer(&app, copy).await.is_err());
+    assert!(runtime.workspace.transfers.read().await.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}
