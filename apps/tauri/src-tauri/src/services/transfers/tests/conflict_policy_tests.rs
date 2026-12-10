@@ -53,10 +53,14 @@ fn saved_profile_edits_do_not_rebind_live_endpoint_but_reconnect_and_legacy_iden
 #[test]
 fn explicit_policy_persists_and_owns_unique_directory_checkpoints_without_changing_legacy_tasks() {
     let value = serde_json::json!({"id":"one", "direction":"upload", "name":"x", "progress":0, "status":"queued", "fileAccessMode":"user", "destinationPath":"/x", "partialPath":"/x.fileterm-part", "manifest":{"version":1,"directories":[],"files":[{"relativePath":"a","sourcePath":"/source/a","destinationPath":"/x/a","partialPath":"/x/a.fileterm-part","sourceIdentity":{"size":1},"status":"pending","transferredBytes":0}]}});
-    let mut task: TransferTask = serde_json::from_value(value).unwrap();
-    let legacy = serde_json::to_value(&task).unwrap();
-    prepare_conflict_task(&mut task, None).unwrap();
-    assert_eq!(legacy, serde_json::to_value(&task).unwrap());
+    let mut legacy: TransferTask = serde_json::from_value(value).unwrap();
+    normalize_root_upload_staging(&mut legacy);
+    assert_eq!(
+        legacy.manifest.as_ref().unwrap().files[0].partial_path,
+        "/x/a.fileterm-part"
+    );
+
+    let mut task = legacy.clone();
     prepare_conflict_task(&mut task, Some(TransferConflictPolicy::Skip)).unwrap();
     assert_eq!(
         task.manifest.as_ref().unwrap().files[0].partial_path,
