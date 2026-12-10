@@ -26,8 +26,9 @@ FileTerm 采用标准 GitHub 流程：所有功能、修复和版本号更新先
 
 ### Linux 安装检查重试
 
-- PR 的 Linux package test 分开运行原生包构建和 Ubuntu 22.04 / Debian 11 安装检查。软件源临时失败时，在同一 Actions run 里选择 **Re-run failed jobs**，或执行 `gh run rerun <run-id> --failed`。安装检查会复用已上传的原生包。
-- PR 和 Release 使用同一个安装检查脚本。Ubuntu 优先使用 Azure 镜像，Debian 11 优先使用 Debian 归档。首次尝试失败时切换备用软件源，有界重试仍失败时保留原始错误日志。
+- PR 的 Linux package test 分开运行原生包构建和 Ubuntu 22.04 / Debian 11 安装检查。安装检查重跑时会复用已上传的原生包。
+- PR 和 Release 使用同一个安装检查脚本。Ubuntu 优先使用 Azure 镜像，Debian 11 优先使用 Debian 归档。识别到临时 APT 下载错误时切换备用源，其他安装错误立即失败。
+- 本仓库分支当前的 Linux package test 第一次运行遇到并标记临时 APT 故障时，默认分支上的 **Retry temporary Linux package failures** 会在同一个提交上重跑对应的失败任务，最多自动重跑一次。仍需手动重试时，可以选 **Re-run failed jobs** 或执行 `gh run rerun <run-id> --failed`，无需重新推提交。
 
 ## Release notes 与贡献者展示
 
