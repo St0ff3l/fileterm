@@ -33,12 +33,12 @@ mod tests {
         COPILOT_EXECUTE_REMOTE_COMMAND_TOOL, MAX_AI_TITLE_SUGGESTION_LENGTH,
         MAX_CONTEXT_PREVIEW_BYTES, MAX_CONTEXT_PREVIEW_LINES, MAX_CONVERSATION_TITLE_LENGTH,
     };
+    use crate::runtime::StreamChannel;
     use reqwest::Client;
     use serde_json::{json, Value};
     use std::collections::BTreeMap;
     use std::fs;
     use std::sync::{Arc, Mutex};
-    use crate::runtime::StreamChannel;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
     use tokio::sync::oneshot;
@@ -1480,6 +1480,26 @@ mod tests {
         assert!(!command_has_unsafe_input("journalctl -u nginx -n 100"));
         assert!(command_has_unsafe_input("echo one\necho two"));
         assert!(command_has_unsafe_input("echo\0bad"));
+    }
+
+    #[test]
+    fn response_limits_cover_complete_sse_events_and_tool_arguments() {
+        let mut decoder = SseDecoder::default();
+        let line = format!("data: {}\n", "x".repeat(super::MAX_SSE_LINE_BYTES / 2));
+        assert!(decoder.push(line.as_bytes()).unwrap().is_empty());
+        assert!(decoder.push(line.as_bytes()).is_err());
+
+        let mut stream = ChatStreamResult::default();
+        let fragment = "a".repeat(super::MAX_TOOL_ARGUMENT_BYTES);
+        super::append_tool_call_fragment(&mut stream, "one", None, Some("tool"), Some(&fragment))
+            .unwrap();
+        assert!(
+            super::append_tool_call_fragment(&mut stream, "one", None, None, Some("a")).is_err()
+        );
+        assert_eq!(
+            stream.tool_call_accumulators["one"].arguments.len(),
+            fragment.len()
+        );
     }
 
     #[test]
