@@ -535,7 +535,6 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
                 "shell/cwd.rs",
                 "shell/root_access.rs",
                 "shell/shell_setup.rs",
-                "shell/encoding.rs",
             ],
         ),
         (
@@ -567,6 +566,20 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
                 "SSH {name} facade must include its directory-local {fragment} fragment"
             );
         }
+    }
+}
+
+#[test]
+fn local_ftp_and_ssh_file_editors_share_file_encoding() {
+    for source in [
+        include_str!("../src/sessions/local_files/file_operations.rs"),
+        include_str!("../src/sessions/ftp/types.rs"),
+        include_str!("../src/sessions/ssh/shell.rs"),
+    ] {
+        assert!(
+            source.contains("file_encoding"),
+            "file editors must share the strict codec"
+        );
     }
 }
 
