@@ -45,3 +45,11 @@ async fn directory_download_rejects_a_symlink_parent_for_creation_and_cleanup() 
     assert!(!outside.join("nested").exists());
     std::fs::remove_dir_all(&fixture).unwrap();
 }
+
+#[tokio::test]
+async fn legacy_cleanup_requires_a_trusted_root() {
+    let task = serde_json::from_value(serde_json::json!({
+        "id":"legacy","direction":"download","name":"file","progress":0,"status":"paused"
+    })).unwrap();
+    assert!(super::cleanup_download_partial(&task, "missing.fileterm-part").await.is_err());
+}

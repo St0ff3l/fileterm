@@ -73,10 +73,11 @@ async fn remove_local_partial(path: &str) -> Result<(), AppError> {
 }
 
 async fn cleanup_download_partial(task: &TransferTask, path: &str) -> Result<(), AppError> {
-    if let Some(root) = &task.download_root {
-        if !check_download_file_parent(root, path, false).await? {
-            return Ok(());
-        }
+    let root = task.download_root.as_deref().ok_or_else(|| {
+        transfer_error("旧任务缺少下载根目录，未删除本地文件。可强制丢弃记录后手动检查断点")
+    })?;
+    if !check_download_file_parent(root, path, false).await? {
+        return Ok(());
     }
     remove_local_partial(path).await
 }
@@ -359,7 +360,7 @@ pub async fn discard(app: &AppHandle, transfer_id: String, force: bool) -> Resul
         // cleanup_pending，否则会话不可用时该记录永远无法被清除。
         let message = match &cleanup {
             Ok(()) => "传输已取消，断点已清理".to_string(),
-            Err(error) => format!("已强制丢弃，远端临时文件未清理：{error}"),
+            Err(error) => format!("已强制丢弃，临时文件未清理：{error}"),
         };
         patch_task(
             app,
