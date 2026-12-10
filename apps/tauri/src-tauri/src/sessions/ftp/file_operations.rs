@@ -514,7 +514,7 @@ async fn replace_file_with_policy<T: TokioTlsStream + Send>(
             .map_err(|error| error.to_string())?;
         return Ok(true);
     }
-    let backup = format!("{destination}.fileterm-backup-{}", uuid::Uuid::new_v4());
+    let backup = crate::sessions::transfer_file_safety::remote_backup_path(destination);
     let moved_destination = match ftp.rename(destination, backup.as_str()).await {
         Ok(()) => true,
         Err(rename_error) => match stat_file(ftp, destination).await {

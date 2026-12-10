@@ -481,11 +481,7 @@ async fn replace_local_file(partial: &Path, destination: &Path) -> Result<(), Ap
     )
     .await
     .map_err(transfer_error)?;
-    let backup = destination.with_file_name(format!(
-        "{}.fileterm-backup-{}",
-        task_name(&destination.to_string_lossy()),
-        uuid::Uuid::new_v4()
-    ));
+    let backup = destination.with_file_name(format!(".fileterm-backup-{}", uuid::Uuid::new_v4()));
     let moved_destination =
         crate::sessions::transfer_file_safety::existing_regular_local_transfer_file(
             destination,

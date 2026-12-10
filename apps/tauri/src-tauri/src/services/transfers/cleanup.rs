@@ -269,12 +269,12 @@ async fn refresh_stale_transfer_tab(app: &AppHandle, task: &mut TransferTask) {
     let Some(profile_id) = task.profile_id.clone() else {
         return;
     };
-    let Some(fresh_tab_id) =
-        find_connected_tab(app, &profile_id, task).await
-    else {
+    let Some(fresh_tab_id) = find_connected_tab(app, &profile_id, task).await else {
         return;
     };
-    if task.tab_id.as_ref() == Some(&fresh_tab_id) { return; }
+    if task.tab_id.as_ref() == Some(&fresh_tab_id) {
+        return;
+    }
     task.tab_id = Some(fresh_tab_id.clone());
     let _ = patch_task(
         app,
@@ -308,8 +308,12 @@ async fn find_refreshable_tab(
         let Some(session) = sessions.get(&tab.id) else {
             continue;
         };
-        if !session.connected || session.profile_id != profile_id || session.transfer_endpoint.as_deref() != Some(endpoint)
-            || !workers.contains_key(&tab.id) || file_access_mode != Some(session.file_access_mode.as_str()) {
+        if !session.connected
+            || session.profile_id != profile_id
+            || session.transfer_endpoint.as_deref() != Some(endpoint)
+            || !workers.contains_key(&tab.id)
+            || file_access_mode != Some(session.file_access_mode.as_str())
+        {
             continue;
         }
         if preferred == Some(tab.id.as_str()) {
@@ -405,7 +409,9 @@ pub async fn resume(app: &AppHandle, transfer_id: String) -> Result<(), AppError
     } else {
         find_connected_tab(app, &profile_id, &task)
             .await
-            .ok_or_else(|| transfer_error("请恢复原传输线路和权限模式，旧任务缺少线路信息时请重新创建"))?
+            .ok_or_else(|| {
+                transfer_error("请恢复原传输线路和权限模式，旧任务缺少线路信息时请重新创建")
+            })?
     };
     if task.direction != "copy" {
         ensure_bound_transfer_session(&state, &task, &tab_id).await?;

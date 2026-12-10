@@ -491,10 +491,7 @@ async fn replace_remote_file_with_policy_mode(
             .map_err(|error| sftp_transfer_error("SETSTAT preserve-permissions", partial_path, error))?;
     }
 
-    let backup_path = format!(
-        "{destination_path}.fileterm-backup-{}",
-        uuid::Uuid::new_v4()
-    );
+    let backup_path = crate::sessions::transfer_file_safety::remote_backup_path(destination_path);
     let moved_destination = if destination_metadata.is_some() {
         sftp.rename(destination_path, &backup_path)
             .await

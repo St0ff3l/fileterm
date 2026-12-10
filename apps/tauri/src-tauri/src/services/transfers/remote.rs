@@ -205,9 +205,24 @@ async fn ensure_bound_transfer_session(
     Ok(())
 }
 
-async fn find_connected_tab(app: &AppHandle, profile_id: &str, task: &TransferTask) -> Option<String> {
-    let endpoint = task.copy_source.as_ref().map(|copy| copy.target_endpoint.as_str()).or(task.endpoint.as_deref())?;
-    find_refreshable_tab(app, profile_id, task.file_access_mode.as_deref(), endpoint, task.tab_id.as_deref()).await
+async fn find_connected_tab(
+    app: &AppHandle,
+    profile_id: &str,
+    task: &TransferTask,
+) -> Option<String> {
+    let endpoint = task
+        .copy_source
+        .as_ref()
+        .map(|copy| copy.target_endpoint.as_str())
+        .or(task.endpoint.as_deref())?;
+    find_refreshable_tab(
+        app,
+        profile_id,
+        task.file_access_mode.as_deref(),
+        endpoint,
+        task.tab_id.as_deref(),
+    )
+    .await
 }
 
 async fn task_for(app: &AppHandle, transfer_id: &str) -> Result<TransferTask, AppError> {
