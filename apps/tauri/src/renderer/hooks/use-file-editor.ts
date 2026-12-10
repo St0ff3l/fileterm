@@ -121,21 +121,6 @@ export function getRemoteFileEditorBlockReason(item: RemoteFileItem, locale: App
   return null
 }
 
-function createInitialFile(
-  isFileEditorWindow: boolean,
-  input: FileEditorWindowInput | null
-): FileContentSnapshot | null {
-  if (!isFileEditorWindow || !input || (input.source === 'remote' && !input.tabId)) {
-    return null
-  }
-
-  return {
-    ...input,
-    encoding: input.encoding ?? 'utf-8',
-    content: ''
-  }
-}
-
 function useLatestRef<T>(value: T) {
   const ref = useRef(value)
   ref.current = value
@@ -152,7 +137,7 @@ export function useFileEditor({
   onStatusMessage,
   windowInput
 }: UseFileEditorOptions) {
-  const [file, setFile] = useState<FileContentSnapshot | null>(() => createInitialFile(isFileEditorWindow, windowInput))
+  const [file, setFile] = useState<FileContentSnapshot | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -177,6 +162,7 @@ export function useFileEditor({
     }
 
     let canceled = false
+    setFile(null)
 
     void (async () => {
       try {
@@ -262,7 +248,7 @@ export function useFileEditor({
 
   const save = useCallback(
     async (content: string, encoding: string) => {
-      if (!desktopApi || !file) {
+      if (!desktopApi || !file || isLoading) {
         return
       }
       if (savingRef.current) {
@@ -296,7 +282,7 @@ export function useFileEditor({
         setIsSaving(false)
       }
     },
-    [activeTabId, desktopApi, file, isFileEditorWindow]
+    [activeTabId, desktopApi, file, isFileEditorWindow, isLoading]
   )
 
   const reloadWithEncoding = useCallback(

@@ -21,7 +21,7 @@ pub fn app_read_local_file(
         "local",
         format!("read file bytes={} encoding={enc}", bytes.len()),
     );
-    Ok(decode_bytes(&bytes, &enc))
+    super::file_encoding::decode_bytes(&bytes, &enc).map_err(AppError::Storage)
 }
 pub fn app_write_local_file(
     file_path: String,
@@ -29,7 +29,7 @@ pub fn app_write_local_file(
     encoding: Option<String>,
 ) -> Result<(), AppError> {
     let enc = encoding.unwrap_or_else(|| "utf-8".to_string());
-    let bytes = encode_text(&content, &enc);
+    let bytes = super::file_encoding::encode_text(&content, &enc).map_err(AppError::Storage)?;
     if let Some(parent) = Path::new(&file_path).parent() {
         fs::create_dir_all(parent).map_err(|e| AppError::Storage(e.to_string()))?;
     }

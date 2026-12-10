@@ -448,7 +448,7 @@ function WebFileEditorOverlay({
 
   const handleSave = useCallback(
     async (content: string, encoding: string) => {
-      if (!desktopApi || !file || isSaving) return
+      if (!desktopApi || !file || isLoading || isSaving) return
       setIsSaving(true)
       try {
         if (file.source === 'local') {
@@ -465,7 +465,7 @@ function WebFileEditorOverlay({
         setIsSaving(false)
       }
     },
-    [desktopApi, file, formatError, isSaving, onApplySnapshot]
+    [desktopApi, file, formatError, isLoading, isSaving, onApplySnapshot]
   )
 
   const requestClose = useCallback(() => {

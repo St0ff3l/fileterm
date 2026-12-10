@@ -17,7 +17,7 @@ async fn read_file<T: TokioTlsStream + Send>(
     ftp.finalize_retr_stream(stream)
         .await
         .map_err(|error| error.to_string())?;
-    Ok(decode_terminal(&bytes, encoding))
+    decode_bytes(&bytes, encoding)
 }
 
 async fn stage_editor_write<T: TokioTlsStream + Send>(
@@ -26,8 +26,8 @@ async fn stage_editor_write<T: TokioTlsStream + Send>(
     content: &str,
     encoding: &str,
 ) -> Result<String, String> {
+    let bytes = encode_text(content, encoding)?;
     ensure_dir(ftp, &parent_remote_path(path)).await?;
-    let bytes = encode_terminal(content, encoding);
     let entries = list_files(ftp, &parent_remote_path(path)).await?;
     let destination = entries
         .iter()
