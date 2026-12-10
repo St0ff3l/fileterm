@@ -138,7 +138,7 @@ async fn run(
         .ok_or_else(|| transfer_error("传输任务缺少连接信息"))?;
     let tab_id = match task.tab_id.clone() {
         Some(tab_id) => tab_id,
-        None => find_connected_tab(&app, &profile_id)
+        None => find_connected_tab(&app, &profile_id, &task)
             .await
             .ok_or_else(|| transfer_error("请先连接原传输使用的连接"))?,
     };

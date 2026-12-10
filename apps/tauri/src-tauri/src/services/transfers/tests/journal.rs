@@ -130,3 +130,61 @@ fn journal_missing_corrupt_and_backup_recovery_are_distinct() {
         .contains("版本"));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[tokio::test]
+async fn resume_skips_incompatible_tabs_and_prefers_original() {
+    use crate::services::workspace::{ConnectionCapabilities, WorkspaceTab, WorkspaceTabStatus};
+    use serde_json::json;
+    let root = std::env::temp_dir();
+    let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root);
+    let app = AppHandle::from_web(runtime.clone());
+    let workspace = &runtime.workspace;
+    let (tx, _rx) = tokio::sync::mpsc::channel(1);
+    for (id, mode) in [("first", "root"), ("second", "user"), ("third", "user")] {
+        workspace.tabs.write().await.push(WorkspaceTab {
+            id: id.into(),
+            profile_id: "fixture-profile".into(),
+            session_type: "sftp".into(),
+            title: "Fixture".into(),
+            layout: "file-only".into(),
+            status: WorkspaceTabStatus::Connected,
+            is_background: false,
+            source: None,
+            pane_root: None,
+            pane_root_tab_id: None,
+        });
+        let mut session: crate::services::SessionSnapshot = serde_json::from_value(json!({
+        "profileId": "fixture-profile", "aiSessionRevision": "1", "accessHost": "fixture:22", "summary": "Fixture",
+        "terminalTranscript": "", "remotePath": "/", "followShellCwd": false, "remoteFilesLoading": false,
+        "remoteFiles": [], "fileAccessMode": mode, "hasReusableSudoAuth": false, "connected": true,
+        "capabilities": ConnectionCapabilities::for_session_type("sftp")
+    })).unwrap();
+        session.transfer_endpoint = Some("fixture-endpoint".into());
+        workspace.sessions.write().await.insert(id.into(), session);
+
+        workspace
+            .workers
+            .write()
+            .await
+            .insert(id.into(), tx.clone());
+    }
+    for (preferred, expected) in [("first", "second"), ("third", "third")] {
+        assert_eq!(
+            find_refreshable_tab(
+                &app,
+                "fixture-profile",
+                Some("user"),
+                "fixture-endpoint",
+                Some(preferred)
+            )
+            .await
+            .as_deref(),
+            Some(expected)
+        );
+    }
+    assert!(
+        find_refreshable_tab(&app, "fixture-profile", Some("user"), "other", None)
+            .await
+            .is_none()
+    );
+}

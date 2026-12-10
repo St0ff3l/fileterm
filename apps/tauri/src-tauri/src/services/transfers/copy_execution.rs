@@ -6,13 +6,13 @@ async fn resolve_copy_tabs(
         .copy_source
         .as_ref()
         .ok_or_else(|| transfer_error("复制任务缺少源端信息"))?;
-    let source_tab = find_refreshable_tab(app, &source.profile_id, Some("user"))
+    let source_tab = find_refreshable_tab(app, &source.profile_id, Some("user"), &source.source_endpoint, Some(&source.tab_id))
         .await
         .ok_or_else(|| transfer_error("请先连接源服务器并切回普通用户文件模式"))?;
     let target_tab = find_refreshable_tab(
         app,
         task.profile_id.as_deref().unwrap_or_default(),
-        Some("user"),
+        Some("user"), &source.target_endpoint, task.tab_id.as_deref(),
     )
     .await
     .ok_or_else(|| transfer_error("请先连接目标服务器并切回普通用户文件模式"))?;
