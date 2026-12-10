@@ -148,57 +148,43 @@ export function useFileEditor({
   const onLocalFileSavedRef = useLatestRef(onLocalFileSaved)
   const onStatusMessageRef = useLatestRef(onStatusMessage)
 
-  useEffect(() => {
-    if (!desktopApi || !isFileEditorWindow || !windowInput) {
-      return
-    }
-
-    if (windowInput.source === 'remote' && !windowInput.tabId) {
-      setErrorMessage(
-        formatErrorRef.current('打开文件编辑器', new Error('远程文件编辑器缺少会话标识，已阻止读取和保存'))
-      )
-      setIsLoading(false)
-      return
-    }
-
-    let canceled = false
-    setFile(null)
-
-    void (async () => {
+  const readGeneration = useRef(0)
+  const load = useCallback(
+    async (input: FileEditorWindowInput, encoding: string) => {
+      if (!desktopApi || savingRef.current) return
+      const generation = ++readGeneration.current
+      setIsLoading(true)
       try {
-        setIsLoading(true)
-        const encoding = windowInput.encoding ?? 'utf-8'
+        const tabId = input.tabId ?? (isFileEditorWindow ? undefined : activeTabId)
+        if (input.source === 'remote' && !tabId) throw new Error('远程文件编辑器缺少会话标识，已阻止读取和保存')
         const content =
-          windowInput.source === 'local'
-            ? await desktopApi.readLocalFile(windowInput.path, encoding)
-            : windowInput.tabId
-              ? await desktopApi.readRemoteFile(windowInput.tabId, windowInput.path, encoding)
-              : ''
-
-        if (canceled) {
-          return
-        }
-
-        setFile({ ...windowInput, encoding, content })
+          input.source === 'local'
+            ? await desktopApi.readLocalFile(input.path, encoding)
+            : await desktopApi.readRemoteFile(tabId!, input.path, encoding)
+        if (generation !== readGeneration.current) return
+        setFile({ ...input, encoding, content })
         setErrorMessage(null)
         setIsDirty(false)
       } catch (error) {
-        if (!canceled) {
-          console.error('[FileTerm] 打开文件编辑器', error)
-          setErrorMessage(formatErrorRef.current('打开文件编辑器', error))
-        }
+        if (generation === readGeneration.current)
+          setErrorMessage(formatErrorRef.current('打开文件编辑器', error, { targetPath: input.path }))
       } finally {
-        if (!canceled) {
-          setIsLoading(false)
-        }
+        if (generation === readGeneration.current) setIsLoading(false)
       }
-    })()
+    },
+    [desktopApi, isFileEditorWindow, isFileEditorWindow ? null : activeTabId]
+  )
 
+  useEffect(() => {
+    if (!isFileEditorWindow || !windowInput) return
+    setFile(null)
+    setErrorMessage(null)
+    void load(windowInput, windowInput.encoding ?? 'utf-8')
     return () => {
-      canceled = true
+      readGeneration.current++
     }
   }, [
-    desktopApi,
+    load,
     isFileEditorWindow,
     windowInput?.encoding,
     windowInput?.name,
@@ -287,31 +273,10 @@ export function useFileEditor({
 
   const reloadWithEncoding = useCallback(
     async (encoding: string) => {
-      if (!desktopApi || !file) {
-        return
-      }
-
-      try {
-        setIsLoading(true)
-        const tabId = isFileEditorWindow ? file.tabId : (file.tabId ?? activeTabId)
-        if (file.source === 'remote' && !tabId) {
-          throw new Error('远程文件编辑器缺少会话标识，已阻止重新读取')
-        }
-        const content =
-          file.source === 'local'
-            ? await desktopApi.readLocalFile(file.path, encoding)
-            : await desktopApi.readRemoteFile(tabId!, file.path, encoding)
-        setFile({ ...file, content, encoding })
-        setErrorMessage(null)
-        setIsDirty(false)
-      } catch (error) {
-        console.error('[FileTerm] 重新按编码打开文件', error)
-        setErrorMessage(formatErrorRef.current('重新按编码打开文件', error))
-      } finally {
-        setIsLoading(false)
-      }
+      const input = file ?? windowInput
+      if (input && !isDirty && !isLoading) await load(input, encoding)
     },
-    [activeTabId, desktopApi, file, isFileEditorWindow]
+    [file, windowInput, isDirty, isLoading, load]
   )
 
   const close = useCallback(() => {

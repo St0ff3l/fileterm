@@ -5,6 +5,7 @@ import { defaultForm, profileToCopyForm, profileToForm } from '../../app/app-dat
 import { isDarkTheme } from '../../app/theme-config'
 import { invalidateChangedConnectionHostTrust } from '../../hooks/connection-host-trust'
 import { useFileEditor } from '../../hooks/use-file-editor'
+import { FileEditorReadError } from '../files/file-editor-read-error'
 import { t } from '../../i18n'
 import { APP_EVENT, onAppEvent, type WebWindowRequest } from '../../lib/app-events'
 import { CloseButton } from '../common/close-button'
@@ -441,7 +442,9 @@ function WebFileEditorOverlay({
             <CloseButton onClick={onClose} size="compact" />
           </div>
         </header>
-        {errorMessage ? <div className="modal-error file-editor-error">{errorMessage}</div> : null}
+        {errorMessage ? (
+          <FileEditorReadError message={errorMessage} busy={isLoading} retry={reloadWithEncoding} />
+        ) : null}
       </div>
     )
   }

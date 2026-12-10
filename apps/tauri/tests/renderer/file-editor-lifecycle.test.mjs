@@ -59,3 +59,22 @@ test('shared editor serializes simultaneous saves', async () => {
   assert.deepEqual(writes, [['/test', 'new', 'utf-8']])
   assert.equal(render().file.content, 'new')
 })
+
+test('decode failures block saving but allow reopening the original path as GBK', async () => {
+  const writes = []
+  const render = await fixture({
+    readLocalFile: async (path, encoding) => {
+      assert.equal(path, '/test')
+      if (encoding !== 'gbk') throw new Error('invalid UTF-8')
+      return '中文'
+    },
+    writeLocalFile: async (...args) => writes.push(args)
+  })
+  assert.equal(render().file, null)
+  await render().save('', 'utf-8')
+  assert.equal(writes.length, 0)
+  await render().reloadWithEncoding('gbk')
+  assert.equal(render().file.content, '中文')
+  assert.equal(render().file.encoding, 'gbk')
+  assert.equal(render().errorMessage, null)
+})
