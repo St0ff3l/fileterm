@@ -576,16 +576,21 @@ mod tests {
             "/homes/Stoffel/file.dmg",
             "file",
             Some("/volume1/homes/Stoffel"),
+            false,
         );
         assert!(command.contains("/homes/Stoffel/file.dmg"));
         assert!(command.contains("/volume1/homes/Stoffel/file.dmg"));
         assert!(command.contains("rm --"));
+        assert!(command.contains("[ ! -L "));
+        assert!(delete_remote_path_command("/x", "file", None, true)
+            .contains("then [ -L '/x' ] || exit 1"));
         assert!(!command.contains("rm -f"));
     }
 
     #[test]
     fn delete_command_refuses_the_filesystem_root() {
-        let command = delete_remote_path_command("/", "folder", Some("/volume1/homes/Stoffel"));
+        let command =
+            delete_remote_path_command("/", "folder", Some("/volume1/homes/Stoffel"), false);
         assert!(!command.contains("rm -r --"));
         assert!(command.contains("拒绝删除根目录"));
     }

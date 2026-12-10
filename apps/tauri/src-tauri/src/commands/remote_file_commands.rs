@@ -404,6 +404,57 @@ pub(crate) fn validate_remote_delete_path(path: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+pub(crate) fn verify_delete_entry(
+    files: &[serde_json::Value],
+    path: &str,
+    kind: &str,
+    link: bool,
+) -> Result<(), AppError> {
+    let mut matches = files
+        .iter()
+        .filter(|entry| entry["path"].as_str() == Some(path));
+    if matches.next().is_some_and(|entry| {
+        entry["isSymlink"].as_bool() == Some(link) && (link || entry["type"].as_str() == Some(kind))
+    }) && matches.next().is_none()
+    {
+        return Ok(());
+    }
+    Err(AppError::Command(
+        "无法确认删除目标或类型已改变，请刷新后重试".into(),
+    ))
+}
+
+pub(crate) async fn verify_delete_request(
+    app: &AppHandle,
+    tab: &str,
+    path: &str,
+    kind: &str,
+    link: bool,
+) -> Result<(), AppError> {
+    validate_remote_delete_path(path)?;
+    if path.contains(['\r', '\n']) || path.ends_with('/') {
+        return Err(AppError::Command("无法确认删除路径".into()));
+    }
+    let files = send_worker_file_cmd(app, tab, |respond_to, cancellation| {
+        WorkerCmd::ListRemoteFiles {
+            path: remote_parent_path(path),
+            cancellation,
+            respond_to,
+        }
+    })
+    .await?;
+    verify_delete_entry(&files, path, kind, link)
+}
+
+#[test]
+fn deletion_requires_verified_link_identity() {
+    let files = [serde_json::json!({"path":"/a","type":"file","isSymlink":false})];
+    assert!(verify_delete_entry(&files, "/a", "file", false).is_ok());
+    assert!(verify_delete_entry(&files, "/a", "file", true).is_err());
+    assert!(verify_delete_entry(&files, "/a", "folder", false).is_err());
+    assert!(verify_delete_entry(&files, "/b", "file", false).is_err());
+}
+
 pub async fn app_delete_remote_path(
     app: AppHandle,
     tab_id: String,
@@ -412,6 +463,9 @@ pub async fn app_delete_remote_path(
     target_is_symlink: bool,
 ) -> Result<serde_json::Value, AppError> {
     validate_remote_delete_path(&target_path)?;
+    if target_path.ends_with('/') {
+        return Err(AppError::Command("请使用不带尾部分隔符的删除路径".into()));
+    }
     // A request to remove a link must remain non-recursive if the target changed.
     let target_type = if target_is_symlink {
         "file".into()

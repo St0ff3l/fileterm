@@ -27,6 +27,13 @@ async fn dispatch_bridge_request(
         if request.action == "execute_command_template" {
             approved_template = Some(prepare_mcp_template(app, &request.params)?);
         }
+        if request.action == "delete_remote_path" {
+            let (path, kind, link) = delete_remote_target(&request.params)?;
+            let tab = required_string(&request.params, "tab_id", 256)?;
+            crate::commands::verify_delete_request(app, &tab, &path, &kind, link)
+                .await
+                .map_err(public_app_error)?;
+        }
         let mut details =
             approval_details(&request.action, &request.params, approved_template.as_ref())?;
         if let Some(tab_id) = &tab_id {

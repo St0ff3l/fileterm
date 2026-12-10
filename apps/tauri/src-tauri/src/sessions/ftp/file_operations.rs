@@ -167,6 +167,11 @@ async fn delete_path<T: TokioTlsStream + Send>(
             MAX_FTP_DELETE_ENTRIES
         ));
     }
+    if depth == 0 {
+        let files = list_files(ftp, &parent_remote_path(path)).await?;
+        crate::commands::verify_delete_entry(&files, path, target_type, target_is_symlink)
+            .map_err(|e| e.to_string())?;
+    }
     if target_is_symlink || target_type != "folder" {
         return ftp.rm(path).await.map_err(|error| error.to_string());
     }
