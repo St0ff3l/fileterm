@@ -163,6 +163,9 @@ pub fn read_json_object(app: &AppHandle, name: &str) -> Result<Value, AppError> 
 
 pub fn read_json_array(app: &AppHandle, name: &str) -> Result<Vec<Value>, AppError> {
     let path = workspace_file(app, name)?;
+    let _pair = (name == "profiles.json")
+        .then(|| crate::services::profile_ops::lock_profile_pair(app))
+        .transpose()?;
     let mut values: Vec<Value> = if path.exists() {
         read_json_file(&path)?
     } else {

@@ -439,6 +439,7 @@ fn restore_secret_file(path: &std::path::Path, content: Option<&[u8]>) -> Result
 /// failed operation cannot silently strand a profile without its credentials.
 fn persist_profiles(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError> {
     let secrets_path = workspace_file(app, "profile-secrets.json")?;
+    let guard = lock_profile_pair(app)?;
     let previous_secrets = read_optional_file(&secrets_path)?;
     let previous: Option<Value> = previous_secrets
         .as_deref()
@@ -472,17 +473,21 @@ fn persist_profiles(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError>
     }
     let content = serde_json::to_vec_pretty(&pending)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
-    write_secure_secret_file(&secrets_path, &content)?;
-
     let public_profiles: Vec<Value> = profiles.iter().map(strip_secret_fields).collect();
-    if let Err(public_error) = write_json_array(app, "profiles.json", &public_profiles) {
-        return match restore_secret_file(&secrets_path, previous_secrets.as_deref()) {
-            Ok(()) => Err(public_error),
-            Err(rollback_error) => Err(AppError::Storage(format!(
-                "{public_error}; 恢复凭据文件失败: {rollback_error}"
-            ))),
-        };
+    let marker = prepare_profile_rollback(app, &public_profiles, previous_secrets.as_deref())?;
+    write_secure_secret_file(&secrets_path, &content)?;
+    if let Some(path) = marker {
+        if let Err(public_error) = write_json_array(app, "profiles.json", &public_profiles) {
+            return match restore_secret_file(&secrets_path, previous_secrets.as_deref()) {
+                Ok(()) => Err(public_error),
+                Err(rollback_error) => Err(AppError::Storage(format!(
+                    "{public_error}; 恢复凭据文件失败: {rollback_error}"
+                ))),
+            };
+        }
+        remove_file_if_present(&path)?;
     }
+    drop(guard);
     if let Err(error) = reconcile_profile_secrets(app, profiles) {
         crate::services::logging::warn(
             app,
