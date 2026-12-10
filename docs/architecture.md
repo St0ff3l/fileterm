@@ -86,6 +86,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
   - `fileterm-web` 对写请求（`POST`/`PUT`/`DELETE`/`PATCH`）和 `/api/ws` 校验同源 `Origin`（对比 `X-Forwarded-Host` / `Host` 与 `X-Forwarded-Proto`），并在 `X-Forwarded-Proto: https` 时为会话 Cookie 标记 `Secure`。
   - 内部 Caddy 网关仅在 `FILETERM_WEB_LISTEN=127.0.0.1` 时信任回环代理（`127.0.0.1/32`、`::1/128`）；当 `FILETERM_WEB_LISTEN=0.0.0.0`（如 Docker `bridge` 或共享 Docker 网络）时不会信任非回环代理转发的 `X-Forwarded-Proto: https`，外部 HTTPS 反代会在登录、RPC 与 `/api/ws` 触发 `403 Origin mismatch`。
 - 前端通过 `apps/tauri/src/bridge/` 的传输抽象（`WebBridgeTransport` + `WebWindowOverlayHost`）复用全部现有页面与组件，将独立子窗口切换为模态浮层，并通过 `/api/bootstrap`、`/api/rpc`、`/api/ws` 与 `/api/web/*` 连接同一套 Rust 会话、SFTP/FTP 与存储逻辑。
+- 浏览器下载在传输进入 `done` 后签发一次性下载令牌。令牌保留 15 分钟，响应完成或断开后清理暂存。上传暂存按期清理，仍被可继续任务使用的文件会保留。浏览器暂存的私钥在导入成功或检测到重复后删除，未使用的副本会过期清理。
 - `/data` 持久卷保存应用数据、`/data/.machine-id`、`/data/.session-secret` 与 `/data/.web-account.json`。用户部署与反向代理说明见 [FileTerm Web Docker 说明](../apps/tauri/web/README.md)，构建与 Playwright 验收见 [Docker Web 验收测试](./quality/docker-web-acceptance.md)。
 
 当前主题系统也已经开始成形，主要落点包括：
@@ -286,7 +287,7 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 ## 4.3 传输暂停与恢复边界
 
 - `packages/core` 的 `TransferTask.tabId` 记录任务创建时所属的连接标签，renderer 据此隔离同一 profile 下的并行标签任务。
-- 标签关闭后，旧任务仍按 profile 作为可重新打开的历史断点；仍然存在的其他连接标签任务不会串入当前标签。
+- 标签关闭后，历史断点仍归属原 profile。继续传输前还要核对实际线路与访问身份。仍然存在的其他连接标签任务不会串入当前标签。
 - 主动暂停、标签关闭、连接断开、应用退出和重启恢复都只保留断点并进入 `paused`，不会自动续传；继续传输只能由用户显式触发。
 - 单次传输取消通过 controller 调用参数中的 `AbortSignal` 传播。该信号只属于运行时，不进入 `TransferTask` 或传输日志。
 - 真正退出应用时，Rust backend 必须先等待活动任务停止并刷新 transfer journal，再放行窗口关闭和应用退出；macOS 隐藏窗口不触发 workspace shutdown。
@@ -678,13 +679,14 @@ SSH/SFTP 和 FTP/FTPS 会在会话建立后上报实际能力，而不是把所�
 - 上传使用任务记录的固定源长度，读取数据块时累计 SHA-256，远端校验与该结果比较，不在上传后重读原文件，也不创建本地副本。SFTP/FTP 续传先核对本地和远端已有前缀的长度与 hash，再追加后缀；FTP 从零回退时重新初始化 hash。旧 root exec 回退路径恢复时必须取得远端完整 SHA-256，否则拒绝提交。原有源身份变化检查保留；固定长度不提供原地改写期间的原子快照语义。
 - 普通 SFTP 下载按远端已知大小限制每次读取，读满后不额外请求 EOF；提前 EOF、缺失大小和读写/flush 超时会失败并保留断点。可选 SSH exec SHA-256 仅在收尾时已确认支持该能力的普通会话上执行，能力未知或不可用会记录跳过，仍校验文件大小；root 校验要求保持不变。大小校验不保证内容一致，也不提供远端并发改写时的原子快照。阶段日志见 [本地诊断日志](./quality/logging.md)。
 - SFTP 与 FTP/FTPS 分别在 controller 内实现 offset 读写和远端收尾，不把协议命令伪统一到 renderer 或 transfer UI。
-- 传输调度使用 `profileId` 作为跨重启身份，不依赖生命周期短暂的 `tabId` 恢复连接；所有中断任务都等待用户手动继续，root 任务继续前还需要恢复 root 授权。
+- 普通传输继续或清理远端断点时，核对已保存连接 ID、实际线路指纹和文件访问模式。跨服务器复制同时核对源端与目标端。缺少线路指纹的旧普通任务保留在历史中，可重新创建传输。root 任务继续前还需要恢复 root 授权。
+- 新任务的断点路径含任务 ID。同一本地目标或同一连接下重叠的目标路径只允许一个未结任务占用。目录扫描在传输生命周期锁外进行，入队时重新核对会话和目标。下载到已有目录会检查选定根目录下的各级父目录，并拒绝符号链接和会重定向路径的 Windows 重解析点。
 - 高频字节进度仍只走 `transfer:update`，UI 投影直接构造且不深拷贝 manifest。目录条目按索引同步内存状态，journal 在任务创建、状态切换、目录检查点和收尾时更新；序列化与 fsync 在 blocking pool 中持有写锁完成，恢复 offset 以实际临时文件大小为准。
 - 传输历史在运行内存、renderer 和 journal 使用同一 200 项保留规则；只淘汰不可恢复且无待清理数据的已结束任务，未完成/可恢复/待清理工作全部保留，因此必要任务超过 200 时不强行裁剪。已结束且无需恢复或清理的目录任务释放 manifest 文件/目录数组；首次快照等待期间，传输事件按任务合并为最新状态。
 - 普通断线和暂停保留临时文件；只有显式丢弃才清理断点。
 - 本地最终替换采用可回滚的备份重命名。Windows 文件占用导致替换失败时保留 `.fileterm-part`，避免丢失已传数据。
 - 目录任务持久化逐文件 manifest：已完成文件经过目标大小复核后跳过，当前文件按真实 `.fileterm-part` 长度继续。
-- SFTP root 上传为每个任务同时持久化不可预测的 /var/tmp staging 路径和目标同目录 .fileterm-part：登录用户的 SFTP 通道写入 staging（始终保存源文件从 0 开始的连续前缀），完成校验后由 sudo/su 用短命令复制为目标 partial，再校验并替换正式文件。失败恢复优先检查 staging，若 staging 已提交则改查目标 partial。历史 /tmp staging 任务按原路径恢复。普通 SFTP/FTP/FTPS 直接写目标同目录断点。
+- SFTP root 上传为每个任务同时持久化不可预测的 /var/tmp staging 路径和目标同目录 .fileterm-part：登录用户的 SFTP 通道写入 staging（始终保存源文件从 0 开始的连续前缀），完成校验后由 sudo/su 用短命令复制为目标 partial，再校验并替换正式文件。失败恢复优先检查 staging，若 staging 已提交则改查目标 partial。持久化日志保留原 staging 路径。普通 SFTP/FTP/FTPS 直接写目标同目录断点。
 - FTP 上传优先使用 `APPE`，服务器不支持时回退 `REST + STOR`；回退结果不安全时删除断点并从零重传，避免拼接出等长但错误的文件。
 - FTP 安全模式明确区分未加密 FTP、显式 FTPS 和隐式 FTPS。
 - FTP/FTPS 登录后必须成功启用二进制模式，保证换行和断点偏移按原始字节处理；传输 ABOR/QUIT 收尾有超时上限。SFTP 上传等待 flush 与 CLOSE 确认后才返回流式 hash，收尾支持取消与超时。
