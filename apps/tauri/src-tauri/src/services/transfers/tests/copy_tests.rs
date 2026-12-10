@@ -27,16 +27,17 @@ fn copy_journal_keeps_both_endpoints_and_owned_checkpoints() {
     let mut reserved = task.clone();
     reserved.destination_path = Some("/target/data".into());
     let mut next = reserved.clone();
+    next.id = "next".into();
     next.destination_path = Some("/target/data/child".into());
-    assert!(ensure_copy_target_is_free(std::slice::from_ref(&reserved), &next).is_err());
+    assert!(ensure_transfer_target_is_free(std::slice::from_ref(&reserved), &next).is_err());
     next.direction = "upload".into();
-    assert!(ensure_copy_target_is_free(std::slice::from_ref(&reserved), &next).is_err());
+    assert!(ensure_transfer_target_is_free(std::slice::from_ref(&reserved), &next).is_err());
     next.profile_id = Some("other-server".into());
-    assert!(ensure_copy_target_is_free(std::slice::from_ref(&reserved), &next).is_ok());
+    assert!(ensure_transfer_target_is_free(std::slice::from_ref(&reserved), &next).is_ok());
     next.profile_id = reserved.profile_id.clone();
     reserved.resumable = false;
     reserved.status = "done".into();
-    assert!(ensure_copy_target_is_free(std::slice::from_ref(&reserved), &next).is_ok());
+    assert!(ensure_transfer_target_is_free(std::slice::from_ref(&reserved), &next).is_ok());
     let restored: TransferTask =
         serde_json::from_slice(&serde_json::to_vec(&task).unwrap()).unwrap();
     assert_eq!(

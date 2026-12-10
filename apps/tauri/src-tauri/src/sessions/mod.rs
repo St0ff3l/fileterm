@@ -1,6 +1,7 @@
 #[cfg(feature = "desktop")]
 pub(crate) mod desktop;
 pub(crate) mod desktop_settings;
+mod file_encoding;
 pub(crate) mod file_integrity;
 pub(crate) mod file_read;
 pub mod ftp;

@@ -2,6 +2,16 @@ use std::path::Path;
 
 use tokio::fs::{self, File, OpenOptions};
 
+pub(crate) fn remote_backup_path(destination: &str) -> String {
+    let suffix = format!(".fileterm-backup-{}", uuid::Uuid::new_v4());
+    let split = destination.rfind('/').map_or(0, |i| i + 1);
+    if destination.len() - split + suffix.len() > 255 {
+        format!("{}{suffix}", &destination[..split])
+    } else {
+        format!("{destination}{suffix}")
+    }
+}
+
 /// A download checkpoint is application-owned state. Never follow a link or
 /// write a special file here: a sibling `.fileterm-part` can otherwise redirect
 /// an SSH/FTP download outside the selected directory or block on a FIFO.

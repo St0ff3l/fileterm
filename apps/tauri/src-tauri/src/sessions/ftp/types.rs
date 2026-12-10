@@ -4,6 +4,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::time::UNIX_EPOCH;
 
+use crate::runtime::AppHandle;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use suppaftp::list::{File as ListedFile, ListParser};
@@ -13,7 +14,6 @@ use suppaftp::tokio::{
 };
 use suppaftp::types::Mode;
 use suppaftp::{FtpError, Status};
-use crate::runtime::AppHandle;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
@@ -21,7 +21,7 @@ use tokio::time::{sleep, timeout, Duration, MissedTickBehavior};
 use tokio_socks::tcp::Socks5Stream;
 use tokio_util::sync::CancellationToken;
 
-use super::terminal::{decode_terminal, encode_terminal};
+use super::file_encoding::{decode_bytes, encode_text};
 use super::{
     reconnect::{port_from_profile, seconds_from_profile, KeepalivePolicy, ReconnectPolicy},
     TransferFileStat, WorkerCmd,

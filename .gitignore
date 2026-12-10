@@ -1,5 +1,6 @@
 node_modules/
 **/node_modules/
+/LOCAL_TEST_TOOLS.md
 
 dist/
 apps/tauri/dist/

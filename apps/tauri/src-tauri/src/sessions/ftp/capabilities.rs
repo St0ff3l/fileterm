@@ -282,6 +282,11 @@ async fn client_delete(
     target_type: &str,
     target_is_symlink: bool,
 ) -> Result<(), String> {
+    let normalized = path.replace('\\', "/");
+    crate::commands::validate_remote_delete_path(&normalized).map_err(|error| error.to_string())?;
+    if normalized.trim_matches('/').ends_with(':') || path.contains(['\r', '\n']) {
+        return Err("拒绝删除 FTP 设备根目录或无效路径".into());
+    }
     let mut visited = HashSet::new();
     let mut entries = 0;
     match client {

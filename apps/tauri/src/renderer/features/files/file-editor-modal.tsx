@@ -152,6 +152,7 @@ export function FileEditorModal({
   const monacoRef = useRef<Monaco | null>(null)
   const disposeCanvasTextMetricsRef = useRef<(() => void) | null>(null)
   const encodingRef = useRef(encoding)
+  const saveRef = useRef({ onSave, blocked: true })
   const fileRef = useRef(file)
   const remotePlatformRef = useRef(remotePlatform)
   const whitespaceChangedRef = useRef(false)
@@ -227,6 +228,7 @@ export function FileEditorModal({
 
   const effectiveIsDirty =
     isDirty !== undefined ? isDirty : content !== file.content || encoding !== (file.encoding ?? 'utf-8')
+  saveRef.current = { onSave, blocked: isBusy || isSaving || !effectiveIsDirty }
 
   useEffect(() => {
     if (effectiveIsDirty || errorMessage) {
@@ -303,7 +305,8 @@ export function FileEditorModal({
     })
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      onSave(editor.getValue(), encodingRef.current)
+      const save = saveRef.current
+      if (!save.blocked) save.onSave(editor.getValue(), encodingRef.current)
     })
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF, () => {

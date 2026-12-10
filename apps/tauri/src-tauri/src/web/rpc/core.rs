@@ -303,7 +303,7 @@ pub(super) async fn dispatch(
         "app_list_ssh_keys" => serialize(shared::app_list_ssh_keys(app.clone())),
         "app_list_ssh_config_hosts" => serialize(shared::app_list_ssh_config_hosts(app.clone())),
         "app_import_ssh_key" => match optional_arg(args, "input") {
-            Ok(input) => serialize(shared::app_import_ssh_key(app.clone(), input)),
+            Ok(input) => serialize(crate::web::files::import_ssh_key(state, input).await),
             Err(e) => Err(e),
         },
         "app_update_ssh_key_note" => (|| {

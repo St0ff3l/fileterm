@@ -220,32 +220,30 @@ pub async fn update_trusted_host_fingerprint(
     app: &AppHandle,
     profile_id: &str,
     fingerprint: &str,
+    host: &str,
+    port: u16,
 ) -> Result<(), AppError> {
     crate::services::logging::info(app, "profile", "saving trusted host fingerprint");
     let app = app.clone();
     let profile_id = profile_id.to_string();
     let fingerprint = fingerprint.to_string();
+    let host = host.to_string();
     tokio::task::spawn_blocking(move || {
         let (mut profiles, _) = read_and_heal_profiles(&app)?;
-        let mut found = false;
-        if let Some(profile) = profiles
+        let profile = profiles
             .iter_mut()
-            .find(|p| p.get("id").and_then(|v| v.as_str()) == Some(profile_id.as_str()))
+            .find(|p| p["id"].as_str() == Some(profile_id.as_str()))
+            .ok_or_else(|| AppError::Command("保存主机指纹失败：连接已被删除".into()))?;
+        if profile["host"]
+            .as_str()
+            .is_some_and(|saved| !saved.trim().eq_ignore_ascii_case(&host))
+            || profile["port"].as_u64().unwrap_or(22) != u64::from(port)
         {
-            if let Some(obj) = profile.as_object_mut() {
-                obj.insert(
-                    "trustedHostFingerprint".to_string(),
-                    Value::String(fingerprint.clone()),
-                );
-                found = true;
-            }
+            return Err(AppError::Command("保存主机指纹失败：连接地址已改变".into()));
         }
-        crate::services::logging::debug(
-            &app,
-            "profile",
-            format!("trusted host fingerprint profile_found={found}"),
-        );
-        persist_profiles(&app, &profiles)
+        profile["trustedHostFingerprint"] = Value::String(fingerprint);
+        let public_profiles: Vec<Value> = profiles.iter().map(strip_secret_fields).collect();
+        write_json_array(&app, "profiles.json", &public_profiles)
     })
     .await
     .map_err(|e| AppError::Storage(format!("join error: {}", e)))?
@@ -396,92 +394,10 @@ fn remove_file_if_present(path: &std::path::Path) -> Result<(), AppError> {
 }
 
 fn write_secure_secret_file(path: &std::path::Path, content: &[u8]) -> Result<(), AppError> {
-    use std::io::Write;
-
     let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-    let nonce = uuid::Uuid::new_v4();
-    let temp_path = path.with_file_name(format!(".{file_name}.{nonce}.tmp"));
-    let backup_path = path.with_file_name(format!(".{file_name}.{nonce}.bak"));
-
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut temp_file = options
-        .open(&temp_path)
-        .map_err(|error| AppError::Storage(error.to_string()))?;
-    if let Err(error) = temp_file
-        .write_all(content)
-        .and_then(|_| temp_file.sync_all())
-    {
-        drop(temp_file);
-        let cleanup_error = remove_file_if_present(&temp_path).err();
-        return Err(AppError::Storage(match cleanup_error {
-            Some(cleanup_error) => format!("{error}; 清理凭据临时文件失败: {cleanup_error}"),
-            None => error.to_string(),
-        }));
-    }
-    drop(temp_file);
-    if let Err(error) = lock_down_secret_file(&temp_path) {
-        let cleanup_error = remove_file_if_present(&temp_path).err();
-        return Err(AppError::Storage(match cleanup_error {
-            Some(cleanup_error) => format!("{error}; 清理凭据临时文件失败: {cleanup_error}"),
-            None => error.to_string(),
-        }));
-    }
-
-    let had_previous = path.exists();
-    if had_previous {
-        if let Err(error) = std::fs::rename(path, &backup_path) {
-            let cleanup_error = remove_file_if_present(&temp_path).err();
-            return Err(AppError::Storage(match cleanup_error {
-                Some(cleanup_error) => {
-                    format!("{error}; 清理凭据临时文件失败: {cleanup_error}")
-                }
-                None => error.to_string(),
-            }));
-        }
-    }
-
-    if let Err(error) = std::fs::rename(&temp_path, path) {
-        let restore_error = if had_previous {
-            std::fs::rename(&backup_path, path).err()
-        } else {
-            None
-        };
-        let _ = remove_file_if_present(&temp_path);
-        return Err(AppError::Storage(match restore_error {
-            Some(restore_error) => format!("{error}; 恢复原凭据文件失败: {restore_error}"),
-            None => error.to_string(),
-        }));
-    }
-
-    if let Err(error) = lock_down_secret_file(path) {
-        let remove_error = remove_file_if_present(path).err();
-        let restore_error = if had_previous {
-            std::fs::rename(&backup_path, path).err()
-        } else {
-            None
-        };
-        return match (remove_error, restore_error) {
-            (None, None) => Err(error),
-            (remove_error, restore_error) => Err(AppError::Storage(format!(
-                "{error}; 清理失败: {}; 恢复失败: {}",
-                remove_error
-                    .map(|error| error.to_string())
-                    .unwrap_or_else(|| "无".to_string()),
-                restore_error
-                    .map(|error| error.to_string())
-                    .unwrap_or_else(|| "无".to_string())
-            ))),
-        };
-    }
-
-    remove_file_if_present(&backup_path)?;
-    Ok(())
+    let temp_path = path.with_file_name(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4()));
+    crate::storage::write_restricted_file(&temp_path, content)?;
+    crate::storage::replace_file_atomically(&temp_path, path)
 }
 
 fn read_profile_secret_store(path: &std::path::Path) -> Result<Option<Value>, AppError> {
@@ -494,17 +410,13 @@ fn read_profile_secret_store(path: &std::path::Path) -> Result<Option<Value>, Ap
     }
 }
 
+#[cfg(test)]
 fn persist_profile_secrets_at(path: &std::path::Path, profiles: &[Value]) -> Result<(), AppError> {
     let current = read_profile_secret_store(path)?;
     let content =
         serde_json::to_vec_pretty(&build_profile_secrets(path, profiles, current.as_ref())?)
             .map_err(|error| AppError::Serialization(error.to_string()))?;
     write_secure_secret_file(path, &content)
-}
-
-fn persist_profile_secrets(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError> {
-    let path = workspace_file(app, "profile-secrets.json")?;
-    persist_profile_secrets_at(&path, profiles)
 }
 
 fn read_optional_file(path: &std::path::Path) -> Result<Option<Vec<u8>>, AppError> {
@@ -527,17 +439,61 @@ fn restore_secret_file(path: &std::path::Path, content: Option<&[u8]>) -> Result
 /// failed operation cannot silently strand a profile without its credentials.
 fn persist_profiles(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError> {
     let secrets_path = workspace_file(app, "profile-secrets.json")?;
+    let guard = lock_profile_pair(app)?;
     let previous_secrets = read_optional_file(&secrets_path)?;
-    persist_profile_secrets(app, profiles)?;
-
+    let previous: Option<Value> = previous_secrets
+        .as_deref()
+        .map(serde_json::from_slice)
+        .transpose()
+        .map_err(|error| AppError::Serialization(error.to_string()))?;
+    let mut pending = build_profile_secrets(&secrets_path, profiles, previous.as_ref())?;
+    if let (Some(old), Some(new)) = (
+        previous
+            .as_ref()
+            .and_then(|value| value["profiles"].as_object()),
+        pending["profiles"].as_object_mut(),
+    ) {
+        let ids: std::collections::HashSet<_> = profiles
+            .iter()
+            .filter_map(|profile| profile["id"].as_str())
+            .collect();
+        for (id, values) in old {
+            if !ids.contains(id.as_str()) {
+                new.entry(id.clone()).or_insert_with(|| values.clone());
+            }
+        }
+    }
+    let profile_path = workspace_file(app, "profiles.json")?;
+    if previous.is_none()
+        && !profile_path
+            .try_exists()
+            .map_err(|error| AppError::Storage(error.to_string()))?
+    {
+        write_json_array(app, "profiles.json", &[])?;
+    }
+    let content = serde_json::to_vec_pretty(&pending)
+        .map_err(|error| AppError::Serialization(error.to_string()))?;
     let public_profiles: Vec<Value> = profiles.iter().map(strip_secret_fields).collect();
-    if let Err(public_error) = write_json_array(app, "profiles.json", &public_profiles) {
-        return match restore_secret_file(&secrets_path, previous_secrets.as_deref()) {
-            Ok(()) => Err(public_error),
-            Err(rollback_error) => Err(AppError::Storage(format!(
-                "{public_error}; 恢复凭据文件失败: {rollback_error}"
-            ))),
-        };
+    let marker = prepare_profile_rollback(app, &public_profiles, previous_secrets.as_deref())?;
+    write_secure_secret_file(&secrets_path, &content)?;
+    if let Some(path) = marker {
+        if let Err(public_error) = write_json_array(app, "profiles.json", &public_profiles) {
+            return match restore_secret_file(&secrets_path, previous_secrets.as_deref()) {
+                Ok(()) => Err(public_error),
+                Err(rollback_error) => Err(AppError::Storage(format!(
+                    "{public_error}; 恢复凭据文件失败: {rollback_error}"
+                ))),
+            };
+        }
+        remove_file_if_present(&path)?;
+    }
+    drop(guard);
+    if let Err(error) = reconcile_profile_secrets(app, profiles) {
+        crate::services::logging::warn(
+            app,
+            "profile",
+            format!("已保存连接，凭据清理将在下次读取重试: {error}"),
+        );
     }
     Ok(())
 }

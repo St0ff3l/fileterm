@@ -274,3 +274,43 @@ test('web bridge bootstraps metadata, handles RPC, dispatches WS events & acks t
   }
   assert.equal(sockets[0].readyState, 3)
 })
+
+test('a delayed close from a replaced socket preserves its replacement heartbeat', async () => {
+  const sockets = []
+  const frames = []
+  const timers = new Map()
+  let nextTimer = 0
+  const FakeSocket = createFakeWebSocketClass(frames, sockets)
+  const { WebBridgeTransport } = load(
+    '../../src/bridge/web-transport.ts',
+    { './web-login': { setWebLoginStatus() {} } },
+    {
+      WebSocket: FakeSocket,
+      setInterval: (callback) => {
+        const timer = ++nextTimer
+        timers.set(timer, callback)
+        return timer
+      },
+      clearInterval: (timer) => timers.delete(timer)
+    }
+  )
+  const transport = new WebBridgeTransport(
+    async () => Response.json({ webLogin: { mode: 'deployment' } }),
+    (url) => new FakeSocket(url),
+    'https://fileterm.example'
+  )
+  try {
+    await transport.bootstrap()
+    sockets[0].readyState = 3
+    await transport.bootstrap()
+    assert.equal(sockets.length, 2)
+    assert.deepEqual([...timers.keys()], [2])
+
+    sockets[0].emit('close', {})
+    assert.deepEqual([...timers.keys()], [2])
+    timers.get(2)()
+    assert.deepEqual(frames.at(-1), { type: 'ping' })
+  } finally {
+    transport.dispose()
+  }
+})

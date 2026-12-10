@@ -21,7 +21,7 @@ async fn transfer_directory_entry_once(
     transfer_id: &str,
     tab_id: &str,
     direction: &str,
-    _session_type: Option<&str>,
+    download_root: Option<&Path>,
     conflict_policy: Option<TransferConflictPolicy>,
     cancel: &CancellationToken,
     resume_requested: bool,
@@ -32,6 +32,10 @@ async fn transfer_directory_entry_once(
     throttler: &mut DirectoryTransferThrottler,
 ) -> Result<DirectoryEntryAttempt, AppError> {
     let entry = manifest.files[index].clone();
+    if let Some(root) = download_root {
+        check_download_file_parent(root, &entry.partial_path, true).await?;
+        check_download_file_parent(root, &entry.destination_path, true).await?;
+    }
     tracing::trace!(category = "transfer", scope = "transfer", %transfer_id, entry_index = index, "Directory transfer entry started");
     if skip_existing_transfer_target(
         app,
@@ -225,11 +229,8 @@ async fn transfer_directory_entry_once(
             )));
         }
     } else {
-        if let Some(parent) = Path::new(&entry.partial_path).parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(|error| transfer_error(error.to_string()))?;
-        }
+        let root = download_root.ok_or_else(|| transfer_error("缺少本地下载根目录"))?;
+        check_download_file_parent(root, &entry.partial_path, true).await?;
         worker_data_call_with_cancel(app, tab_id, cancel, |respond_to, token| {
             WorkerCmd::DownloadRemoteFile {
                 remote_path: entry.source_path.clone(),
@@ -242,6 +243,10 @@ async fn transfer_directory_entry_once(
             }
         })
         .await?;
+    }
+    if let Some(root) = download_root {
+        check_download_file_parent(root, &entry.partial_path, true).await?;
+        check_download_file_parent(root, &entry.destination_path, true).await?;
     }
     if cancel.is_cancelled() {
         // 消息内容无关紧要：调用方在分类前先检查取消令牌并静默返回。

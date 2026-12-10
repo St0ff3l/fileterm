@@ -13,6 +13,7 @@ import { SshInteractionPortal } from './modal-portal-manager'
 import { StandaloneWindowFrame } from './standalone-window-frame'
 import type { AppViewModel } from './app-view-model'
 import { isDarkTheme } from '../../app/theme-config'
+import { FileEditorReadError } from '../files/file-editor-read-error'
 import { t } from '../../i18n'
 import { useWindowReveal } from '../../hooks/use-window-reveal'
 import { runProfileOpenOnce } from '../../hooks/profile-open-guard'
@@ -370,7 +371,13 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
                 <CloseButton onClick={closeCurrentWindow} size="compact" />
               </div>
             </header>
-            {fileEditorError ? <div className="modal-error file-editor-error">{fileEditorError}</div> : null}
+            {fileEditorError ? (
+              <FileEditorReadError
+                message={fileEditorError}
+                busy={isFileEditorBusy}
+                retry={reloadFileEditorWithEncoding}
+              />
+            ) : null}
           </div>
         </div>
       </StandaloneWindowFrame>

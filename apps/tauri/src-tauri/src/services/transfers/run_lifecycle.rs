@@ -64,7 +64,13 @@ async fn cancel_and_wait_all_transfer_runs(app: &AppHandle) -> Result<(), AppErr
     Ok(())
 }
 
-async fn start(app: AppHandle, transfer_id: String) -> Result<(), AppError> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TransferStart {
+    Fresh,
+    Resume,
+}
+
+async fn start(app: AppHandle, transfer_id: String, mode: TransferStart) -> Result<(), AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let generation = state
         .next_transfer_generation
@@ -89,7 +95,7 @@ async fn start(app: AppHandle, transfer_id: String) -> Result<(), AppError> {
 
     crate::runtime::spawn(async move {
         let cancel_for_error = cancel.clone();
-        if let Err(error) = run(app.clone(), transfer_id.clone(), cancel).await {
+        if let Err(error) = run(app.clone(), transfer_id.clone(), cancel, mode).await {
             if !cancel_for_error.is_cancelled() {
                 let _ = fail_if_running(&app, &transfer_id, error.to_string()).await;
             }
@@ -105,6 +111,7 @@ async fn run(
     app: AppHandle,
     transfer_id: String,
     cancel: CancellationToken,
+    mode: TransferStart,
 ) -> Result<(), AppError> {
     let mut task = task_for(&app, &transfer_id).await?;
     if task.terminal() || task.status == "paused" {
@@ -124,37 +131,19 @@ async fn run(
             task.total_bytes.unwrap_or(0)
         ),
     );
-    let resume_requested = task.message.as_deref() == Some("等待继续传输");
+    let resume_requested = mode == TransferStart::Resume;
     let profile_id = task
         .profile_id
         .clone()
         .ok_or_else(|| transfer_error("传输任务缺少连接信息"))?;
     let tab_id = match task.tab_id.clone() {
         Some(tab_id) => tab_id,
-        None => find_connected_tab(&app, &profile_id)
+        None => find_connected_tab(&app, &profile_id, &task)
             .await
             .ok_or_else(|| transfer_error("请先连接原传输使用的连接"))?,
     };
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let (connected, current_file_access_mode) = state
-        .sessions
-        .read()
-        .await
-        .get(&tab_id)
-        .map(|session| (session.connected, session.file_access_mode.clone()))
-        .unwrap_or_else(|| (false, "user".to_string()));
-    if !connected {
-        return Err(transfer_error("连接已断开，可在重连后继续传输"));
-    }
-    if task
-        .file_access_mode
-        .as_deref()
-        .is_some_and(|expected| expected != current_file_access_mode)
-    {
-        return Err(transfer_error(
-            "文件访问权限模式已变化，请切换回创建任务时的视图后再传输",
-        ));
-    }
+    ensure_bound_transfer_session(&state, &task, &tab_id).await?;
     // Hold through directory discovery, streaming, verification and commit.
     // Dropping this lease on every return/panic releases our activity claim.
     let _power_lease = tokio::select! {
@@ -200,6 +189,10 @@ async fn run(
                 .clone()
                 .ok_or_else(|| transfer_error("传输任务缺少断点路径"))?;
             let staging = task.staging_path.clone();
+            if let Some(root) = &task.download_root {
+                check_download_file_parent(root, &partial, true).await?;
+                check_download_file_parent(root, &destination_path, true).await?;
+            }
             if skip_existing_transfer_target(
                 &app,
                 &tab_id,
@@ -374,11 +367,9 @@ async fn run(
                 })
                 .await?;
             } else {
-                if let Some(parent) = Path::new(&partial).parent() {
-                    tokio::fs::create_dir_all(parent)
-                        .await
-                        .map_err(|error| transfer_error(error.to_string()))?;
-                }
+                let root = task.download_root.as_deref()
+                    .ok_or_else(|| transfer_error("缺少本地下载根目录"))?;
+                check_download_file_parent(root, &partial, true).await?;
                 worker_data_call_with_cancel(&app, &tab_id, &cancel, |respond_to, token| {
                     WorkerCmd::DownloadRemoteFile {
                         remote_path: source_path,
@@ -442,6 +433,11 @@ async fn run(
             .await?;
             tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "size-verification", actual_bytes = completed_size, "Transfer stage completed");
             tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "commit", "Transfer stage started");
+            ensure_bound_transfer_session(&state, &task, &tab_id).await?;
+            if let Some(root) = &task.download_root {
+                check_download_file_parent(root, &partial, true).await?;
+                check_download_file_parent(root, &destination_path, true).await?;
+            }
             let committed = if task.direction == "upload" {
                 if let Some(policy) = task.conflict_policy {
                     commit_remote_transfer(&app, &tab_id, &partial, &destination_path, policy)

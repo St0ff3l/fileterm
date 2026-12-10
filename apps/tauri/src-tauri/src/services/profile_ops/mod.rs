@@ -21,5 +21,6 @@ pub(crate) use proxy_assignments::{assign_ssh_proxy, SshProxyAssignmentInput};
 include!("healing.rs");
 include!("profiles.rs");
 include!("secrets.rs");
+include!("transaction.rs");
 include!("folders.rs");
 include!("tests/mod.rs");

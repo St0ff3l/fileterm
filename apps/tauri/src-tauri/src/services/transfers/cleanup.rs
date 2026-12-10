@@ -72,6 +72,16 @@ async fn remove_local_partial(path: &str) -> Result<(), AppError> {
     }
 }
 
+async fn cleanup_download_partial(task: &TransferTask, path: &str) -> Result<(), AppError> {
+    let root = task.download_root.as_deref().ok_or_else(|| {
+        transfer_error("旧任务缺少下载根目录，未删除本地文件。可强制丢弃记录后手动检查断点")
+    })?;
+    if !check_download_file_parent(root, path, false).await? {
+        return Ok(());
+    }
+    remove_local_partial(path).await
+}
+
 async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Result<(), AppError> {
     if let Some(source) = &task.copy_source {
         let target = copy_session(app, task.tab_id.as_deref().unwrap_or_default()).await?;
@@ -80,6 +90,11 @@ async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Resul
         {
             return Err(transfer_error("目标连接已改变，未清理其他服务器上的文件"));
         }
+    }
+    if task.direction == "upload" {
+        let state = app.state::<crate::services::workspace::WorkspaceState>();
+        ensure_bound_transfer_session(&state, task, task.tab_id.as_deref().unwrap_or_default())
+            .await?;
     }
     if let Some(manifest) = &task.manifest {
         let mut failures = Vec::new();
@@ -99,7 +114,7 @@ async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Resul
                     None => Err(transfer_error("上传任务缺少连接标签，无法清理远端断点")),
                 }
             } else {
-                remove_local_partial(&entry.partial_path).await
+                cleanup_download_partial(task, &entry.partial_path).await
             };
             if let Err(error) = result {
                 failures.push(error.to_string());
@@ -130,7 +145,7 @@ async fn cleanup_transfer_partial(app: &AppHandle, task: &TransferTask) -> Resul
     }
 
     match task.partial_path.as_deref() {
-        Some(path) => remove_local_partial(path).await,
+        Some(path) => cleanup_download_partial(task, path).await,
         None => Ok(()),
     }
 }
@@ -247,29 +262,19 @@ pub async fn retry_pending_cleanup_for_tab(app: &AppHandle, tab_id: &str) -> Res
     Ok(())
 }
 
-/// Refresh a task's tab binding when its recorded tab no longer has a live
-/// worker (tab closed, reconnected, or task restored from the journal).
-/// Prefers a connected tab with the same profile and file access mode so
-/// staging cleanup keeps working; falls back to any connected tab of the
-/// same profile. Upload tasks only — downloads clean up locally.
 async fn refresh_stale_transfer_tab(app: &AppHandle, task: &mut TransferTask) {
     if !matches!(task.direction.as_str(), "upload" | "copy") {
         return;
     }
-    let state = app.state::<crate::services::workspace::WorkspaceState>();
-    if let Some(tab_id) = task.tab_id.as_deref() {
-        if state.workers.read().await.contains_key(tab_id) {
-            return;
-        }
-    }
     let Some(profile_id) = task.profile_id.clone() else {
         return;
     };
-    let Some(fresh_tab_id) =
-        find_refreshable_tab(app, &profile_id, task.file_access_mode.as_deref()).await
-    else {
+    let Some(fresh_tab_id) = find_connected_tab(app, &profile_id, task).await else {
         return;
     };
+    if task.tab_id.as_ref() == Some(&fresh_tab_id) {
+        return;
+    }
     task.tab_id = Some(fresh_tab_id.clone());
     let _ = patch_task(
         app,
@@ -286,10 +291,13 @@ async fn find_refreshable_tab(
     app: &AppHandle,
     profile_id: &str,
     file_access_mode: Option<&str>,
+    endpoint: &str,
+    preferred: Option<&str>,
 ) -> Option<String> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let tabs = state.tabs.read().await.clone();
     let sessions = state.sessions.read().await;
+    let workers = state.workers.read().await;
     let mut fallback = None;
     for tab in tabs {
         if tab.profile_id != profile_id
@@ -300,10 +308,15 @@ async fn find_refreshable_tab(
         let Some(session) = sessions.get(&tab.id) else {
             continue;
         };
-        if !session.connected {
+        if !session.connected
+            || session.profile_id != profile_id
+            || session.transfer_endpoint.as_deref() != Some(endpoint)
+            || !workers.contains_key(&tab.id)
+            || file_access_mode != Some(session.file_access_mode.as_str())
+        {
             continue;
         }
-        if file_access_mode.is_none_or(|expected| session.file_access_mode == expected) {
+        if preferred == Some(tab.id.as_str()) {
             return Some(tab.id);
         }
         fallback.get_or_insert(tab.id);
@@ -345,7 +358,7 @@ pub async fn discard(app: &AppHandle, transfer_id: String, force: bool) -> Resul
         // cleanup_pending，否则会话不可用时该记录永远无法被清除。
         let message = match &cleanup {
             Ok(()) => "传输已取消，断点已清理".to_string(),
-            Err(error) => format!("已强制丢弃，远端临时文件未清理：{error}"),
+            Err(error) => format!("已强制丢弃，临时文件未清理：{error}"),
         };
         patch_task(
             app,
@@ -394,24 +407,16 @@ pub async fn resume(app: &AppHandle, transfer_id: String) -> Result<(), AppError
     let tab_id = if task.direction == "copy" {
         resolve_copy_tabs(app, &task).await?.1
     } else {
-        find_connected_tab(app, &profile_id)
+        find_connected_tab(app, &profile_id, &task)
             .await
-            .ok_or_else(|| transfer_error("请先打开并连接原传输使用的连接，再继续任务"))?
+            .ok_or_else(|| {
+                transfer_error("请恢复原传输线路和权限模式，旧任务缺少线路信息时请重新创建")
+            })?
     };
-    if let Some(expected_mode) = task.file_access_mode.as_deref() {
-        let current_mode = state
-            .sessions
-            .read()
-            .await
-            .get(&tab_id)
-            .map(|session| session.file_access_mode.clone())
-            .unwrap_or_else(|| "user".to_string());
-        if current_mode != expected_mode {
-            return Err(transfer_error(
-                "该任务的文件访问权限模式已变化，请切换回创建任务时的视图后再继续",
-            ));
-        }
+    if task.direction != "copy" {
+        ensure_bound_transfer_session(&state, &task, &tab_id).await?;
     }
+    ensure_transfer_target_is_free(&state.transfers.read().await, &task)?;
     patch_task(
         app,
         &transfer_id,
@@ -425,7 +430,7 @@ pub async fn resume(app: &AppHandle, transfer_id: String) -> Result<(), AppError
     )
     .await?;
     crate::services::logging::info(app, &format!("transfer:{transfer_id}"), "resume queued");
-    start(app.clone(), transfer_id).await
+    start(app.clone(), transfer_id, TransferStart::Resume).await
 }
 
 pub async fn clear(app: &AppHandle, transfer_ids: Vec<String>) -> Result<(), AppError> {

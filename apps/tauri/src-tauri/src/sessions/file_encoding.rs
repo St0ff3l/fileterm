@@ -1,6 +1,6 @@
 /// Normalize an encoding label to a canonical name understood by
-/// `encoding_rs`. Mirrors Electron's `normalizeEncoding` alias table.
-fn normalize_encoding(encoding: &str) -> &'static str {
+/// `encoding_rs`.
+pub(super) fn normalize_encoding(encoding: &str) -> &'static str {
     let normalized = encoding.trim().to_lowercase();
     match normalized.as_str() {
         "utf8" | "utf-8" | "" => "utf-8",
@@ -21,9 +21,14 @@ fn normalize_encoding(encoding: &str) -> &'static str {
     }
 }
 
-/// Decode raw bytes into a string using the given encoding. Mirrors
-/// Electron's `decodeBuffer` (iconv-lite + BOM stripping).
-fn decode_bytes(buf: &[u8], encoding: &str) -> Result<String, String> {
+/// Decode file bytes strictly, removing the Unicode byte-order mark when present.
+pub(super) fn decode_bytes(buf: &[u8], encoding: &str) -> Result<String, String> {
+    // Only the editor needs the original marker to choose its write encoding.
+    if encoding == "utf-8-preserve-bom" {
+        return std::str::from_utf8(buf)
+            .map(str::to_owned)
+            .map_err(|error| format!("utf-8 decode failed: {error}"));
+    }
     let normalized = normalize_encoding(encoding);
     match normalized {
         "utf-8" => {
@@ -96,7 +101,7 @@ fn decode_utf16(bytes: &[u8], little_endian: bool) -> Result<String, String> {
 
 /// Encode a string into bytes using the given encoding. Mirrors Electron's
 /// `encodeText` (iconv-lite + BOM prefixing for utf-8-bom / utf-16le / utf-16be).
-fn encode_text(content: &str, encoding: &str) -> Result<Vec<u8>, String> {
+pub(super) fn encode_text(content: &str, encoding: &str) -> Result<Vec<u8>, String> {
     let normalized = normalize_encoding(encoding);
     match normalized {
         "utf-8" => Ok(content.as_bytes().to_vec()),
@@ -143,4 +148,32 @@ fn encode_with_encoding(
         return Err(format!("{label} cannot encode one or more characters"));
     }
     Ok(bytes.into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_editor_preserves_requested_bom_and_rejects_lossy_conversion() {
+        for (encoding, bom) in [
+            ("utf-8-bom", &[0xef, 0xbb, 0xbf][..]),
+            ("utf-16le", &[0xff, 0xfe]),
+            ("utf-16be", &[0xfe, 0xff]),
+        ] {
+            let bytes = encode_text("hello 世界", encoding).unwrap();
+            assert!(bytes.starts_with(bom));
+            assert_eq!(decode_bytes(&bytes, encoding).unwrap(), "hello 世界");
+        }
+        let marked = b"\xef\xbb\xbftext";
+        assert_eq!(
+            decode_bytes(marked, "utf-8-preserve-bom")
+                .unwrap()
+                .as_bytes(),
+            marked
+        );
+        assert_eq!(decode_bytes(marked, "utf-8").unwrap(), "text");
+        assert!(encode_text("世界", "windows-1251").is_err());
+        assert!(decode_bytes(&[0xff], "utf-8").is_err());
+    }
 }

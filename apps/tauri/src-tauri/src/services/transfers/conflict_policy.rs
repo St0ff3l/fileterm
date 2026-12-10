@@ -1,20 +1,45 @@
+fn owned_checkpoint(destination: &str, id: &str, local: bool) -> String {
+    use sha2::{Digest, Sha256};
+    let split = destination
+        .rfind(|c| c == '/' || (local && cfg!(windows) && c == '\\'))
+        .map_or(0, |index| index + 1);
+    let (parent, name) = destination.split_at(split);
+    if name.len() + id.len() + PARTIAL_SUFFIX.len() < 255 {
+        return format!("{destination}.{id}{PARTIAL_SUFFIX}");
+    }
+    let hash = Sha256::new()
+        .chain_update(id)
+        .chain_update([0])
+        .chain_update(name)
+        .finalize();
+    format!("{parent}.{hash:x}{PARTIAL_SUFFIX}")
+}
+
 fn prepare_conflict_task(
     task: &mut TransferTask,
     policy: Option<TransferConflictPolicy>,
 ) -> Result<(), AppError> {
-    let Some(policy) = policy else {
-        return Ok(());
-    };
-    if task.direction == "upload" && task.file_access_mode.as_deref() == Some("root") {
+    if policy.is_some()
+        && task.direction == "upload"
+        && task.file_access_mode.as_deref() == Some("root")
+    {
         return Err(transfer_error("显式冲突策略仅支持普通用户文件模式"));
     }
-    task.conflict_policy = Some(policy);
+    task.conflict_policy = policy;
     if let Some(manifest) = &mut task.manifest {
         for entry in &mut manifest.files {
-            entry.partial_path = format!("{}.{}.fileterm-part", entry.destination_path, task.id);
+            entry.partial_path = owned_checkpoint(
+                &entry.destination_path,
+                &task.id,
+                task.direction == "download",
+            );
         }
     } else if let Some(destination) = &task.destination_path {
-        task.partial_path = Some(format!("{destination}.{}.fileterm-part", task.id));
+        task.partial_path = Some(owned_checkpoint(
+            destination,
+            &task.id,
+            task.direction == "download",
+        ));
     }
     Ok(())
 }

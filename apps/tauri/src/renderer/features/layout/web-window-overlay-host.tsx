@@ -1,9 +1,11 @@
 import './web-window-overlay-host.css'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import type { ConnectionProfile, CreateProfileInput, FileContentSnapshot, RemoteSystemPlatform } from '@fileterm/core'
+import type { ConnectionProfile, CreateProfileInput, RemoteSystemPlatform } from '@fileterm/core'
 import { defaultForm, profileToCopyForm, profileToForm } from '../../app/app-data'
 import { isDarkTheme } from '../../app/theme-config'
 import { invalidateChangedConnectionHostTrust } from '../../hooks/connection-host-trust'
+import { useFileEditor } from '../../hooks/use-file-editor'
+import { FileEditorReadError } from '../files/file-editor-read-error'
 import { t } from '../../i18n'
 import { APP_EVENT, onAppEvent, type WebWindowRequest } from '../../lib/app-events'
 import { CloseButton } from '../common/close-button'
@@ -407,66 +409,16 @@ function WebFileEditorOverlay({
   onApplySnapshot: AppViewModel['shell']['applySnapshot']
   onClose(): void
 }) {
-  const [file, setFile] = useState<FileContentSnapshot | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
-  const [isDirty, setIsDirty] = useState(false)
   const [isDiscardOpen, setIsDiscardOpen] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-
-  const loadWithEncoding = useCallback(
-    async (encoding: string) => {
-      if (!desktopApi) return
-      setIsLoading(true)
-      try {
-        const content =
-          request.source === 'local'
-            ? await desktopApi.readLocalFile(request.path, encoding)
-            : await desktopApi.readRemoteFile(request.tabId!, request.path, encoding)
-        setFile({
-          source: request.source,
-          path: request.path,
-          name: request.name,
-          tabId: request.tabId,
-          encoding,
-          content
-        })
-        setErrorMessage(null)
-        setIsDirty(false)
-      } catch (error) {
-        setErrorMessage(formatError('打开文件', error, { targetPath: request.path }))
-      } finally {
-        setIsLoading(false)
-      }
-    },
-    [desktopApi, formatError, request.name, request.path, request.source, request.tabId]
-  )
-
-  useEffect(() => {
-    void loadWithEncoding(request.encoding ?? 'utf-8')
-  }, [loadWithEncoding, request.encoding])
-
-  const handleSave = useCallback(
-    async (content: string, encoding: string) => {
-      if (!desktopApi || !file || isSaving) return
-      setIsSaving(true)
-      try {
-        if (file.source === 'local') {
-          await desktopApi.writeLocalFile(file.path, content, encoding)
-        } else if (file.tabId) {
-          onApplySnapshot(await desktopApi.writeRemoteFile(file.tabId, file.path, content, encoding))
-        }
-        setFile({ ...file, content, encoding })
-        setErrorMessage(null)
-        setIsDirty(false)
-      } catch (error) {
-        setErrorMessage(formatError('保存文件', error, { targetPath: file.path }))
-      } finally {
-        setIsSaving(false)
-      }
-    },
-    [desktopApi, file, formatError, isSaving, onApplySnapshot]
-  )
+  const { file, isLoading, isSaving, isDirty, errorMessage, checkDirty, reloadWithEncoding, save } = useFileEditor({
+    activeTabId: null,
+    desktopApi,
+    formatError,
+    isFileEditorWindow: true,
+    onApplySnapshot,
+    onStatusMessage: () => {},
+    windowInput: request
+  })
 
   const requestClose = useCallback(() => {
     if (isDirty) {
@@ -490,7 +442,9 @@ function WebFileEditorOverlay({
             <CloseButton onClick={onClose} size="compact" />
           </div>
         </header>
-        {errorMessage ? <div className="modal-error file-editor-error">{errorMessage}</div> : null}
+        {errorMessage ? (
+          <FileEditorReadError message={errorMessage} busy={isLoading} retry={reloadWithEncoding} />
+        ) : null}
       </div>
     )
   }
@@ -506,11 +460,9 @@ function WebFileEditorOverlay({
           isDirty={isDirty}
           isSaving={isSaving}
           onClose={requestClose}
-          onDraftChange={(content, encoding) => {
-            setIsDirty(content !== file.content || encoding !== (file.encoding ?? 'utf-8'))
-          }}
-          onReloadWithEncoding={(encoding) => void loadWithEncoding(encoding)}
-          onSave={handleSave}
+          onDraftChange={checkDirty}
+          onReloadWithEncoding={reloadWithEncoding}
+          onSave={save}
           standalone
           themeMode={themeMode}
         />

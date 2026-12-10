@@ -97,7 +97,14 @@ mod tests {
             sftp_volume_alias("/volume1/docker/downloads/cover_proof.jpg", root).as_deref(),
             Some("/docker/downloads/cover_proof.jpg")
         );
-        for path in ["/volume2/docker", "/volume10/docker", "/volume1", "/volume1/../docker", "/volume1//docker", "/docker"] {
+        for path in [
+            "/volume2/docker",
+            "/volume10/docker",
+            "/volume1",
+            "/volume1/../docker",
+            "/volume1//docker",
+            "/docker",
+        ] {
             assert_eq!(sftp_volume_alias(path, root), None, "{path}");
         }
         assert_eq!(observed_sftp_volume("ssh", "root", Some("/volume1")), None);
@@ -119,7 +126,9 @@ mod tests {
         assert!(file_lookup_missed(&AppError::Storage(
             crate::sessions::ssh::SFTP_PATH_NOT_FOUND.to_string()
         )));
-        assert!(file_lookup_missed(&AppError::Command("远端下载文件不存在".to_string())));
+        assert!(file_lookup_missed(&AppError::Command(
+            "远端下载文件不存在".to_string()
+        )));
         assert!(!file_lookup_missed(&AppError::Storage(
             "SFTP READDIR /no such file: Permission denied".to_string()
         )));
@@ -128,7 +137,8 @@ mod tests {
             ("FILETERM_RECONNECT_REQUIRED", "refresh-session"),
             ("FILETERM_SESSION_NOT_FOUND", "refresh-session"),
         ] {
-            let error = agent_error_metadata("download_file", &json!({}), &format!("{code}: details"));
+            let error =
+                agent_error_metadata("download_file", &json!({}), &format!("{code}: details"));
             assert_eq!(error["code"], code);
             assert_eq!(error["outcome"], "not-accepted");
             assert_eq!(error["retryable"], false);
@@ -136,9 +146,16 @@ mod tests {
             assert_eq!(error["recovery"]["type"], recovery);
             assert!(error["recovery"].get("mustNotCall").is_none());
         }
-        let uncertain = agent_error_metadata("download_file", &json!({}), "FILETERM_STORAGE_OPERATION_FAILED");
+        let uncertain = agent_error_metadata(
+            "download_file",
+            &json!({}),
+            "FILETERM_STORAGE_OPERATION_FAILED",
+        );
         assert_eq!(uncertain["outcome"], "unknown");
-        assert_eq!(uncertain["recovery"]["mustNotCall"][0], "fileterm_download_file");
+        assert_eq!(
+            uncertain["recovery"]["mustNotCall"][0],
+            "fileterm_download_file"
+        );
     }
 
     #[test]
@@ -529,6 +546,45 @@ mod tests {
     }
 
     #[test]
+    fn copy_visibility_requires_both_saved_connections() {
+        let mut visibility = McpVisibility {
+            scope: McpVisibilityScope::SelectedConnections,
+            profile_ids: HashSet::from(["target".into()]),
+            tab_ids: HashSet::new(),
+        };
+        let value = json!({
+            "id":"copy-1", "direction":"copy", "name":"report", "progress":0, "status":"paused",
+            "profileId":"target", "copySource": {
+                "profileId":"source", "tabId":"source-tab", "name":"Source", "targetName":"Target",
+                "sourceEndpoint":"a", "targetEndpoint":"b", "replaceExisting":false
+            }
+        });
+        let task = serde_json::from_value(value.clone()).unwrap();
+        assert!(!visibility.allows_transfer_value(&value));
+        assert!(!visibility.allows_transfer_task(&task));
+        visibility.profile_ids.insert("source".into());
+        assert!(visibility.allows_transfer_value(&value));
+        assert!(visibility.allows_transfer_task(&task));
+    }
+
+    #[test]
+    fn approval_shows_exact_delete_target_and_rendered_template() {
+        let params =
+            json!({"tab_id":"ssh-tab","target_path":"/srv/test-folder","target_type":"folder"});
+        let deletion = super::approval_details("delete_remote_path", &params, None).unwrap();
+        assert_eq!(deletion.target.as_deref(), Some("/srv/test-folder"));
+        assert!(deletion.details.unwrap().contains("递归"));
+        assert!(
+            super::approval_details("delete_remote_path", &json!({"tab_id":"ssh-tab"}), None)
+                .is_err()
+        );
+        let rendered = ("printf test".into(), false);
+        let template =
+            super::approval_details("execute_command_template", &params, Some(&rendered)).unwrap();
+        assert!(template.details.unwrap().ends_with("printf test"));
+    }
+
+    #[test]
     fn transfer_responses_hide_unselected_connections_even_when_nothing_was_cleared() {
         let selected = McpVisibility {
             scope: McpVisibilityScope::SelectedConnections,
@@ -897,10 +953,7 @@ mod tests {
             .find(|rule| rule["id"] == "remote-paths-and-command-lookup")
             .unwrap();
         assert!(path_rule["do"].as_str().unwrap().contains("pathRoots"));
-        assert!(path_rule["do"]
-            .as_str()
-            .unwrap()
-            .contains("resolvedPath"));
+        assert!(path_rule["do"].as_str().unwrap().contains("resolvedPath"));
         assert!(path_rule["never"]
             .as_str()
             .unwrap()

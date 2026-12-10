@@ -57,21 +57,3 @@ pub async fn app_select_local_directory(
         ))
     }
 }
-
-// ── Encoding helpers ────────────────────────────────────────────────────────
-
-fn encoding_for(label: &str) -> &'static encoding_rs::Encoding {
-    encoding_rs::Encoding::for_label(label.as_bytes()).unwrap_or(encoding_rs::UTF_8)
-}
-
-fn decode_bytes(bytes: &[u8], encoding: &str) -> String {
-    let enc = encoding_for(encoding);
-    let (cow, _, _) = enc.decode(bytes);
-    cow.into_owned()
-}
-
-fn encode_text(text: &str, encoding: &str) -> Vec<u8> {
-    let enc = encoding_for(encoding);
-    let (cow, _, _) = enc.encode(text);
-    cow.into_owned()
-}

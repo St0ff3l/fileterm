@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::sessions::WorkerCmd;
 use crate::AppError;
 
-const JOURNAL_VERSION: u8 = 2;
+const JOURNAL_VERSION: u8 = 3;
 const JOURNAL_MAX_TASKS: usize = 200;
 const UPDATE_INTERVAL: Duration = Duration::from_millis(200);
 const SPEED_SAMPLE_INTERVAL: Duration = Duration::from_millis(120);
@@ -134,6 +134,10 @@ pub struct TransferTask {
     pub profile_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) endpoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) download_root: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_access_mode: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -176,8 +180,12 @@ impl TransferTask {
         )
     }
 
-    fn terminal(&self) -> bool {
-        matches!(self.status.as_str(), "done" | "failed" | "canceled")
+    pub(crate) fn done(&self) -> bool {
+        self.status == "done"
+    }
+
+    pub(crate) fn terminal(&self) -> bool {
+        self.done() || matches!(self.status.as_str(), "failed" | "canceled")
     }
 
     pub fn to_ui_task(&self) -> TransferTask {
@@ -198,6 +206,8 @@ impl TransferTask {
             tab_id: self.tab_id.clone(),
             profile_id: self.profile_id.clone(),
             session_type: self.session_type.clone(),
+            endpoint: None,
+            download_root: None,
             file_access_mode: self.file_access_mode.clone(),
             target_type: self.target_type.clone(),
             source_path: self.source_path.clone(),
@@ -298,6 +308,7 @@ fn root_staging_path(name: &str) -> String {
                 '_'
             }
         })
+        .take(128)
         .collect::<String>();
     format!(
         "{ROOT_STAGING_PREFIX}{}-{}.part",
@@ -311,7 +322,10 @@ pub(crate) fn is_root_upload_staging_path(path: &str) -> bool {
 }
 
 fn normalize_root_upload_staging(task: &mut TransferTask) {
-    if task.direction != "upload" || task.file_access_mode.as_deref() != Some("root") {
+    if task.endpoint.is_some()
+        || task.direction != "upload"
+        || task.file_access_mode.as_deref() != Some("root")
+    {
         return;
     }
 
@@ -414,9 +428,14 @@ fn write_journal(app: &AppHandle, tasks: &[TransferTask]) -> Result<(), AppError
         // Old clients must not ignore a two-server endpoint or an explicit conflict policy.
         version: if tasks
             .iter()
-            .any(|task| task.direction == "copy" || task.conflict_policy.is_some())
+            .any(|task| task.endpoint.is_some() || task.download_root.is_some())
         {
             JOURNAL_VERSION
+        } else if tasks
+            .iter()
+            .any(|task| task.direction == "copy" || task.conflict_policy.is_some())
+        {
+            2
         } else {
             1
         },
@@ -474,7 +493,7 @@ fn read_journal_at(path: &Path, backup: &Path) -> Result<Vec<TransferTask>, AppE
                 continue;
             }
         };
-        if !matches!(journal.version, 1 | JOURNAL_VERSION) {
+        if !matches!(journal.version, 1 | 2 | JOURNAL_VERSION) {
             // A newer application may have written this file. Falling back
             // and rewriting it with an older schema would lose its state.
             return Err(AppError::Storage(format!(

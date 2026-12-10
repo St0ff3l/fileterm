@@ -33,6 +33,8 @@ fn new_client_handler(
         profile_id: profile_id.to_string(),
         host: host.to_string(),
         port,
+        saved_host: host.to_string(),
+        saved_port: port,
         trusted_fingerprint,
         host_verification_waiting,
         interaction_timeout,

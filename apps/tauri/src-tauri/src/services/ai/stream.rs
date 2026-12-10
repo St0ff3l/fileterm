@@ -89,25 +89,53 @@ fn append_stream_text(
     emit_stream_event(channel, AiStreamEvent::TextDelta { text })
 }
 
+const MAX_PROVIDER_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_TOOL_ARGUMENT_BYTES: usize = 128 * 1024;
+const MAX_TOOL_FIELD_BYTES: usize = 1024;
+
+fn provider_response_too_large() -> AppError {
+    ai_error(
+        "AI_PROVIDER_RESPONSE_INVALID",
+        "AI Provider 响应超过大小限制",
+    )
+}
+
+fn tool_call_entry(
+    stream: &mut ChatStreamResult,
+    key: String,
+) -> Result<&mut ToolCallAccumulator, AppError> {
+    if key.len() > MAX_TOOL_FIELD_BYTES
+        || (stream.tool_call_accumulators.len() >= MAX_COPILOT_TOOL_CALLS_PER_TURN
+            && !stream.tool_call_accumulators.contains_key(&key))
+    {
+        return Err(provider_response_too_large());
+    }
+    Ok(stream.tool_call_accumulators.entry(key).or_default())
+}
+
 fn append_tool_call_fragment(
     stream: &mut ChatStreamResult,
     key: impl Into<String>,
     id: Option<&str>,
     name: Option<&str>,
     arguments: Option<&str>,
-) {
-    let entry = stream.tool_call_accumulators.entry(key.into()).or_default();
+) -> Result<(), AppError> {
+    let entry = tool_call_entry(stream, key.into())?;
+    let name = name.unwrap_or_default();
+    let arguments = arguments.unwrap_or_default();
+    let id = id.unwrap_or_default();
+    if id.len() > MAX_TOOL_FIELD_BYTES
+        || entry.name.len() + name.len() > MAX_TOOL_FIELD_BYTES
+        || entry.arguments.len() + arguments.len() > MAX_TOOL_ARGUMENT_BYTES
+    {
+        return Err(provider_response_too_large());
+    }
     if entry.id.is_empty() {
-        if let Some(id) = id.filter(|value| !value.is_empty()) {
-            entry.id = id.to_string();
-        }
+        entry.id.push_str(id);
     }
-    if let Some(name) = name.filter(|value| !value.is_empty()) {
-        entry.name.push_str(name);
-    }
-    if let Some(arguments) = arguments {
-        entry.arguments.push_str(arguments);
-    }
+    entry.name.push_str(name);
+    entry.arguments.push_str(arguments);
+    Ok(())
 }
 
 fn append_complete_tool_call(
@@ -116,27 +144,38 @@ fn append_complete_tool_call(
     id: Option<&str>,
     name: Option<&str>,
     arguments: Option<&str>,
-) {
-    let key = key.into();
-    append_tool_call_fragment(stream, key.clone(), id, None, None);
-    if let Some(entry) = stream.tool_call_accumulators.get_mut(&key) {
-        if let Some(name) = name.filter(|value| !value.is_empty()) {
-            entry.name = name.to_string();
-        }
-        if let Some(arguments) = arguments {
-            entry.arguments = arguments.to_string();
-        }
+) -> Result<(), AppError> {
+    let entry = tool_call_entry(stream, key.into())?;
+    if id.is_some_and(|id| id.len() > MAX_TOOL_FIELD_BYTES)
+        || name.is_some_and(|name| name.len() > MAX_TOOL_FIELD_BYTES)
+        || arguments.is_some_and(|arguments| arguments.len() > MAX_TOOL_ARGUMENT_BYTES)
+    {
+        return Err(provider_response_too_large());
     }
+    if entry.id.is_empty() {
+        entry.id = id.unwrap_or_default().to_owned();
+    }
+    if let Some(name) = name.filter(|value| !value.is_empty()) {
+        entry.name = name.to_owned();
+    }
+    if let Some(arguments) = arguments {
+        entry.arguments = arguments.to_owned();
+    }
+    Ok(())
 }
 
-fn set_tool_call_item_id(stream: &mut ChatStreamResult, key: &str, item_id: Option<&str>) {
+fn set_tool_call_item_id(
+    stream: &mut ChatStreamResult,
+    key: &str,
+    item_id: Option<&str>,
+) -> Result<(), AppError> {
     if let Some(item_id) = item_id.filter(|value| !value.is_empty()) {
-        stream
-            .tool_call_accumulators
-            .entry(key.to_string())
-            .or_default()
-            .item_id = item_id.to_string();
+        if item_id.len() > MAX_TOOL_FIELD_BYTES {
+            return Err(provider_response_too_large());
+        }
+        tool_call_entry(stream, key.to_owned())?.item_id = item_id.to_owned();
     }
+    Ok(())
 }
 
 fn process_openai_payload(
@@ -179,7 +218,7 @@ fn process_openai_payload(
                 function
                     .and_then(|value| value.get("arguments"))
                     .and_then(Value::as_str),
-            );
+            )?;
         }
     }
     if let Some(tool_calls) = choice
@@ -199,7 +238,7 @@ fn process_openai_payload(
                 function
                     .and_then(|value| value.get("arguments"))
                     .and_then(Value::as_str),
-            );
+            )?;
         }
     }
     let text = choice
@@ -279,8 +318,8 @@ fn process_openai_responses_payload(
                     call_id,
                     item.get("name").and_then(Value::as_str),
                     item.get("arguments").and_then(Value::as_str),
-                );
-                set_tool_call_item_id(stream, &key, item.get("id").and_then(Value::as_str));
+                )?;
+                set_tool_call_item_id(stream, &key, item.get("id").and_then(Value::as_str))?;
             }
         }
         Some("response.function_call_arguments.delta") => {
@@ -298,8 +337,8 @@ fn process_openai_responses_payload(
                     .or_else(|| payload.get("item_id").and_then(Value::as_str)),
                 None,
                 payload.get("delta").and_then(Value::as_str),
-            );
-            set_tool_call_item_id(stream, &key, payload.get("item_id").and_then(Value::as_str));
+            )?;
+            set_tool_call_item_id(stream, &key, payload.get("item_id").and_then(Value::as_str))?;
         }
         Some("response.function_call_arguments.done") => {
             let id = payload
@@ -316,8 +355,8 @@ fn process_openai_responses_payload(
                     .or_else(|| payload.get("item_id").and_then(Value::as_str)),
                 payload.get("name").and_then(Value::as_str),
                 payload.get("arguments").and_then(Value::as_str),
-            );
-            set_tool_call_item_id(stream, &key, payload.get("item_id").and_then(Value::as_str));
+            )?;
+            set_tool_call_item_id(stream, &key, payload.get("item_id").and_then(Value::as_str))?;
         }
         Some("response.completed") => {
             let response = payload.get("response").unwrap_or(&payload);
@@ -349,8 +388,8 @@ fn process_openai_responses_payload(
                         call_id,
                         item.get("name").and_then(Value::as_str),
                         item.get("arguments").and_then(Value::as_str),
-                    );
-                    set_tool_call_item_id(stream, &key, item.get("id").and_then(Value::as_str));
+                    )?;
+                    set_tool_call_item_id(stream, &key, item.get("id").and_then(Value::as_str))?;
                 }
             }
         }
@@ -408,7 +447,7 @@ fn process_anthropic_payload(
                     block.get("id").and_then(Value::as_str),
                     block.get("name").and_then(Value::as_str),
                     input.as_deref(),
-                );
+                )?;
             }
         }
         Some("content_block_delta") => {
@@ -439,7 +478,7 @@ fn process_anthropic_payload(
                     delta
                         .and_then(|value| value.get("partial_json"))
                         .and_then(Value::as_str),
-                );
+                )?;
             }
         }
         Some("message_delta") => {
@@ -485,7 +524,7 @@ fn process_anthropic_payload(
                         block.get("id").and_then(Value::as_str),
                         block.get("name").and_then(Value::as_str),
                         input.as_deref(),
-                    );
+                    )?;
                 }
             }
         }
@@ -496,27 +535,28 @@ fn process_anthropic_payload(
 #[derive(Default)]
 struct SseDecoder {
     line_buffer: Vec<u8>,
-    data_lines: Vec<String>,
+    event: Option<String>,
 }
 
 impl SseDecoder {
     fn push(&mut self, chunk: &[u8]) -> Result<Vec<String>, AppError> {
-        self.line_buffer.extend_from_slice(chunk);
-        if self.line_buffer.len() > MAX_SSE_LINE_BYTES {
-            return Err(ai_error(
-                "AI_PROVIDER_RESPONSE_INVALID",
-                "AI Provider 返回了过长的流式事件",
-            ));
-        }
         let mut events = Vec::new();
-        while let Some(position) = self.line_buffer.iter().position(|byte| *byte == b'\n') {
-            let mut line = self.line_buffer.drain(..=position).collect::<Vec<_>>();
-            line.pop();
-            if line.last() == Some(&b'\r') {
-                line.pop();
+        for fragment in chunk.split_inclusive(|byte| *byte == b'\n') {
+            let (text, complete) = fragment
+                .strip_suffix(b"\n")
+                .map_or((fragment, false), |line| (line, true));
+            if text.len() > MAX_SSE_LINE_BYTES.saturating_sub(self.line_buffer.len()) {
+                return Err(provider_response_too_large());
             }
-            if let Some(event) = self.consume_line(line)? {
-                events.push(event);
+            self.line_buffer.extend_from_slice(text);
+            if complete {
+                let mut line = std::mem::take(&mut self.line_buffer);
+                if line.last() == Some(&b'\r') {
+                    line.pop();
+                }
+                if let Some(event) = self.consume_line(line)? {
+                    events.push(event);
+                }
             }
         }
         Ok(events)
@@ -533,16 +573,15 @@ impl SseDecoder {
                 events.push(event);
             }
         }
-        if !self.data_lines.is_empty() {
-            events.push(std::mem::take(&mut self.data_lines).join("\n"));
+        if let Some(event) = self.event.take() {
+            events.push(event);
         }
         Ok(events)
     }
 
     fn consume_line(&mut self, line: Vec<u8>) -> Result<Option<String>, AppError> {
         if line.is_empty() {
-            return Ok((!self.data_lines.is_empty())
-                .then(|| std::mem::take(&mut self.data_lines).join("\n")));
+            return Ok(self.event.take());
         }
         if line.first() == Some(&b':') {
             return Ok(None);
@@ -557,13 +596,22 @@ impl SseDecoder {
         if raw.first() == Some(&b' ') {
             raw = &raw[1..];
         }
-        let data = String::from_utf8(raw.to_vec()).map_err(|_| {
+        let added = raw.len() + usize::from(self.event.is_some());
+        if added > MAX_SSE_LINE_BYTES.saturating_sub(self.event.as_ref().map_or(0, String::len)) {
+            return Err(provider_response_too_large());
+        }
+        let data = std::str::from_utf8(raw).map_err(|_| {
             ai_error(
                 "AI_PROVIDER_RESPONSE_INVALID",
                 "AI Provider 返回了无效的流式 UTF-8 数据",
             )
         })?;
-        self.data_lines.push(data);
+        if let Some(event) = &mut self.event {
+            event.push('\n');
+            event.push_str(data);
+        } else {
+            self.event = Some(data.to_owned());
+        }
         Ok(None)
     }
 }
@@ -620,6 +668,32 @@ async fn send_streaming_request(
     Ok(response)
 }
 
+async fn read_provider_json(mut response: reqwest::Response) -> Result<Value, AppError> {
+    if response
+        .content_length()
+        .is_some_and(|bytes| bytes > MAX_PROVIDER_RESPONSE_BYTES as u64)
+    {
+        return Err(provider_response_too_large());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| chat_request_error(error, "JSON 响应"))?
+    {
+        if chunk.len() > MAX_PROVIDER_RESPONSE_BYTES.saturating_sub(body.len()) {
+            return Err(provider_response_too_large());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| {
+        ai_error(
+            "AI_PROVIDER_RESPONSE_INVALID",
+            "AI Provider 未返回有效 JSON 对象",
+        )
+    })
+}
+
 async fn send_json_request(request: reqwest::RequestBuilder) -> Result<Value, AppError> {
     let response = request
         .send()
@@ -631,12 +705,7 @@ async fn send_json_request(request: reqwest::RequestBuilder) -> Result<Value, Ap
             format!("AI Provider 返回 HTTP {}", response.status()),
         ));
     }
-    let payload = response.json::<Value>().await.map_err(|_| {
-        ai_error(
-            "AI_PROVIDER_RESPONSE_INVALID",
-            "AI Provider 未返回有效 JSON 对象",
-        )
-    })?;
+    let payload = read_provider_json(response).await?;
     if !payload.is_object() {
         return Err(ai_error(
             "AI_PROVIDER_RESPONSE_INVALID",
@@ -670,13 +739,7 @@ async fn consume_streaming_response(
     if is_json_response {
         let payload = tokio::select! {
             _ = cancellation.cancelled() => return Err(request_cancelled_error()),
-            payload = response.json::<Value>() => match payload {
-                Ok(payload) => payload,
-                Err(_) => return Err(cancellation_or_request_error(
-                    cancellation,
-                    ai_error("AI_PROVIDER_RESPONSE_INVALID", "AI Provider 未返回有效 JSON 对象"),
-                )),
-            },
+            payload = read_provider_json(response) => payload.map_err(|error| cancellation_or_request_error(cancellation, error))?,
         };
         if cancellation.is_cancelled() {
             return Err(request_cancelled_error());
@@ -687,6 +750,7 @@ async fn consume_streaming_response(
     }
 
     let mut decoder = SseDecoder::default();
+    let mut received = 0;
     loop {
         let chunk = tokio::select! {
             _ = cancellation.cancelled() => return Err(request_cancelled_error()),
@@ -704,6 +768,10 @@ async fn consume_streaming_response(
         let Some(chunk) = chunk else {
             break;
         };
+        if chunk.len() > MAX_PROVIDER_RESPONSE_BYTES - received {
+            return Err(provider_response_too_large());
+        }
+        received += chunk.len();
         for event in decoder.push(&chunk)? {
             if event.trim() == "[DONE]" {
                 stream.finalize_tool_calls();

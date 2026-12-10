@@ -196,6 +196,10 @@ export class WebBridgeTransport implements BridgeTransport {
       let settled = false
 
       ws.addEventListener('open', () => {
+        if (this.socket !== ws || this.closed) {
+          ws.close()
+          return
+        }
         settled = true
         this.connectPromise = null
         this.reconnectBackoffMs = 1000
@@ -208,7 +212,7 @@ export class WebBridgeTransport implements BridgeTransport {
       })
 
       ws.addEventListener('message', (event) => {
-        if (typeof event.data !== 'string') return
+        if (this.socket !== ws || typeof event.data !== 'string') return
         let message: ServerWsMessage
         try {
           message = JSON.parse(event.data) as ServerWsMessage
@@ -219,7 +223,7 @@ export class WebBridgeTransport implements BridgeTransport {
       })
 
       ws.addEventListener('error', () => {
-        if (!settled) {
+        if (!settled && this.socket === ws) {
           settled = true
           this.connectPromise = null
           reject(new Error('WebSocket connection failed'))
@@ -229,13 +233,12 @@ export class WebBridgeTransport implements BridgeTransport {
       ws.addEventListener('close', () => {
         if (!settled) {
           settled = true
-          this.connectPromise = null
+          if (this.socket === ws) this.connectPromise = null
           reject(new Error('WebSocket closed before opening'))
         }
-        if (this.socket === ws) {
-          this.socket = null
-          this.activeTerminalChannelId = null
-        }
+        if (this.socket !== ws) return
+        this.socket = null
+        this.activeTerminalChannelId = null
         if (this.pingTimer !== null) {
           clearInterval(this.pingTimer)
           this.pingTimer = null

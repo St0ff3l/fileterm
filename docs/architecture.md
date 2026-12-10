@@ -86,6 +86,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
   - `fileterm-web` 对写请求（`POST`/`PUT`/`DELETE`/`PATCH`）和 `/api/ws` 校验同源 `Origin`（对比 `X-Forwarded-Host` / `Host` 与 `X-Forwarded-Proto`），并在 `X-Forwarded-Proto: https` 时为会话 Cookie 标记 `Secure`。
   - 内部 Caddy 网关仅在 `FILETERM_WEB_LISTEN=127.0.0.1` 时信任回环代理（`127.0.0.1/32`、`::1/128`）；当 `FILETERM_WEB_LISTEN=0.0.0.0`（如 Docker `bridge` 或共享 Docker 网络）时不会信任非回环代理转发的 `X-Forwarded-Proto: https`，外部 HTTPS 反代会在登录、RPC 与 `/api/ws` 触发 `403 Origin mismatch`。
 - 前端通过 `apps/tauri/src/bridge/` 的传输抽象（`WebBridgeTransport` + `WebWindowOverlayHost`）复用全部现有页面与组件，将独立子窗口切换为模态浮层，并通过 `/api/bootstrap`、`/api/rpc`、`/api/ws` 与 `/api/web/*` 连接同一套 Rust 会话、SFTP/FTP 与存储逻辑。
+- 浏览器下载在传输进入 `done` 后签发一次性下载令牌。令牌保留 15 分钟，响应完成或断开后清理暂存。上传暂存按期清理，仍被可继续任务使用的文件会保留。浏览器暂存的私钥在导入成功或检测到重复后删除，未使用的副本会过期清理。
 - `/data` 持久卷保存应用数据、`/data/.machine-id`、`/data/.session-secret` 与 `/data/.web-account.json`。用户部署与反向代理说明见 [FileTerm Web Docker 说明](../apps/tauri/web/README.md)，构建与 Playwright 验收见 [Docker Web 验收测试](./quality/docker-web-acceptance.md)。
 
 当前主题系统也已经开始成形，主要落点包括：
@@ -279,6 +280,7 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 - Rust 存储层可在 backend-side 读取时解密并合并 `profile-secrets.json` 到短生命周期的内部 profile，但 `workspace:snapshot` 与独立窗口使用的 connection library 在跨 IPC 前必须统一剥离密码、私钥口令、私钥路径、代理密码、sudo 密码和 su 密码；公开 profile 仅可携带 `hasSavedPassword` / `hasSavedSudoPassword` / `hasSavedSuPassword` 这类非敏感存在标记。sudo 与 su 凭据始终分开保存和使用，不复用 SSH 登录密码。renderer 编辑脱敏 profile 时提交的空白 secret 只表示“未替换”，由 backend-side 保留原值；显式 `null` 才表示清除。表单层 `proxyPassword` 必须在 backend-side 规范化为 `proxy.password` 后进入 secret 文件，不能落入公开 `profiles.json`。
 - SSH 可见终端中，只有在明确检测到 `sudo -i` 或 `su -` 的密码提示后，才允许从对应的 profile 凭据自动填充；未出现密码提示时不得盲写密码，也不得把密码写入 transcript 或日志。文件区工具栏切换 root 访问模式时始终打开方法选择窗口；用户选择 `sudo` 或 `su` 后，空密码提交由后端自动使用对应的已保存凭据，不向 renderer 回显密码，手动填写的密码只用于本次验证并按既有规则缓存。验证失败必须回滚当前权限状态。
 - Rust backend 在 Tauri userData 缺少迁移 marker 时，最多一次导入历史用户目录中的应用自有 JSON/SSH key 数据；Tauri 当前数据按 ID 优先，legacy 只补缺失记录，整批 staging/commit 失败会回滚且不写 marker。迁移成功后不再 live merge，Chromium session 与缓存始终不迁移。Windows 便携版（`*-portable.exe`、带 `FILETERM_PORTABLE_BUILD=1` 编译标识的 portable 可执行文件，或 exe 同目录带 `portable` 标记文件）将应用自有存储根目录切换为 exe 旁的 `config`，普通安装版和开发版继续使用 Tauri app-data 目录；第一次切换时若 `config` 为空，会从原 Tauri app-data 复制应用自有 JSON、凭据密文、密钥和字体数据，使用独立 marker 防止重复覆盖，诊断日志和 MCP 运行时描述文件不复制。首次成功启动后，portable 还会在 exe 同目录持久化 `portable` 标记，因此用户清空 `config` 后不会再次从 `%APPDATA%` 或历史用户目录回填数据；启动、迁移、字体导入和字体文件修复路径均写入同一存储根目录下的 `logs/app.log`。
+- 连接编辑同时更改公开配置和凭据时，先写入受限的 `.profile-rollback.json`，再依次替换凭据与公开配置。下次读取按公开配置的 SHA-256 摘要判断保留新凭据还是恢复旧凭据。摘要均不匹配时保留恢复记录并报错。
 - 本地凭据字段（AI API Key、SSH 私钥口令、profile 密码/代理密码、sudo/su 密码、WebDAV 密码及 S3 Access/Secret Key）在 Rust 存储层以 AES-256-GCM 加密后再写入 JSON；密钥由每安装随机 seed 与当前设备稳定标识经 HMAC-SHA256 派生，并以字段用途/记录 ID 作为 AAD 绑定，旧版明文在首次读取后原子迁移。该实现不接入 macOS safeStorage/钥匙串、Windows DPAPI 或 Linux credential store，不触发系统授权弹窗；Unix seed/secret/key 文件在创建、迁移和读取自愈时收紧为 `0600`，Windows 依赖应用数据目录的用户 ACL。它防止静态文件被直接读取或被单独误传，不对获得当前用户运行权限的本机主动攻击者提供保护。WebDAV/S3 的密码加密远程备份包含连接凭据与 FileTerm 管理的 SSH 私钥；用户显式导出的连接 JSON 继续按既有格式处理。所有备份序列化仅在 Rust 服务层完成，不进入公开 snapshot、renderer 预览或日志。
 - Tauri backend 的持久化诊断统一进入 `services/logging/`：`tracing` subscriber/layer 负责结构化事件、span 上下文与 `FILETERM_LOG_LEVEL` 过滤，现有 `logging::*` 函数作为兼容 facade 发出 tracing event；`tracing-log` 汇入依赖的 `log` facade 事件。文件 writer 执行有界队列、大小轮转与凭据标签脱敏。日志设置的 `basicLoggingEnabled` 默认开启，控制 app/security/updates/logging 类别的基础 INFO 记录；详细诊断分类独立开启，WARN/ERROR 和崩溃不受这些开关影响。偏好由 Rust 持久化，启动恢复并在保存后即时应用。服务层不得只写 `stderr`；终端内容、文件内容、密码、token、私钥口令和完整主机指纹不得进入诊断日志。
 - 用户主动开启设备配置中的“自动保存会话日志”后，`services/session_logs.rs` 独立按 tab 写入终端收到的输出；它不采集键盘输入，远端回显内容仍可能出现在日志中。默认目录为当前存储根目录下的 `session-logs`（便携版位于 exe 旁的 `config\session-logs`），也可按设备指定目录；关闭标签、重连或退出应用前会刷新写入队列。手动保存通过 `app_save_session_log` 和系统保存对话框导出当前 transcript，FTP 不提供该能力。
@@ -286,7 +288,7 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 ## 4.3 传输暂停与恢复边界
 
 - `packages/core` 的 `TransferTask.tabId` 记录任务创建时所属的连接标签，renderer 据此隔离同一 profile 下的并行标签任务。
-- 标签关闭后，旧任务仍按 profile 作为可重新打开的历史断点；仍然存在的其他连接标签任务不会串入当前标签。
+- 标签关闭后，历史断点仍归属原 profile。继续传输前还要核对实际线路与访问身份。仍然存在的其他连接标签任务不会串入当前标签。
 - 主动暂停、标签关闭、连接断开、应用退出和重启恢复都只保留断点并进入 `paused`，不会自动续传；继续传输只能由用户显式触发。
 - 单次传输取消通过 controller 调用参数中的 `AbortSignal` 传播。该信号只属于运行时，不进入 `TransferTask` 或传输日志。
 - 真正退出应用时，Rust backend 必须先等待活动任务停止并刷新 transfer journal，再放行窗口关闭和应用退出；macOS 隐藏窗口不触发 workspace shutdown。
@@ -678,13 +680,14 @@ SSH/SFTP 和 FTP/FTPS 会在会话建立后上报实际能力，而不是把所�
 - 上传使用任务记录的固定源长度，读取数据块时累计 SHA-256，远端校验与该结果比较，不在上传后重读原文件，也不创建本地副本。SFTP/FTP 续传先核对本地和远端已有前缀的长度与 hash，再追加后缀；FTP 从零回退时重新初始化 hash。旧 root exec 回退路径恢复时必须取得远端完整 SHA-256，否则拒绝提交。原有源身份变化检查保留；固定长度不提供原地改写期间的原子快照语义。
 - 普通 SFTP 下载按远端已知大小限制每次读取，读满后不额外请求 EOF；提前 EOF、缺失大小和读写/flush 超时会失败并保留断点。可选 SSH exec SHA-256 仅在收尾时已确认支持该能力的普通会话上执行，能力未知或不可用会记录跳过，仍校验文件大小；root 校验要求保持不变。大小校验不保证内容一致，也不提供远端并发改写时的原子快照。阶段日志见 [本地诊断日志](./quality/logging.md)。
 - SFTP 与 FTP/FTPS 分别在 controller 内实现 offset 读写和远端收尾，不把协议命令伪统一到 renderer 或 transfer UI。
-- 传输调度使用 `profileId` 作为跨重启身份，不依赖生命周期短暂的 `tabId` 恢复连接；所有中断任务都等待用户手动继续，root 任务继续前还需要恢复 root 授权。
+- 普通传输继续或清理远端断点时，核对已保存连接 ID、实际线路指纹和文件访问模式。在符合条件的活动会话中优先使用原标签页。跨服务器复制同时核对源端与目标端。缺少线路指纹的旧普通任务保留在历史中，可重新创建传输。root 任务继续前还需要恢复 root 授权。
+- 新任务的断点名称含任务 ID。拼接后超过 255 字节时，改用任务 ID 和文件名的 SHA-256 摘要。旧下载任务没有可验证的根目录时不自动清理本地文件。同一本地目标或同一连接下重叠的目标路径只允许一个未结任务占用。目录扫描在传输生命周期锁外进行，入队时重新核对会话和目标。下载到已有目录会检查选定根目录下的各级父目录，并拒绝符号链接和会重定向路径的 Windows 重解析点。
 - 高频字节进度仍只走 `transfer:update`，UI 投影直接构造且不深拷贝 manifest。目录条目按索引同步内存状态，journal 在任务创建、状态切换、目录检查点和收尾时更新；序列化与 fsync 在 blocking pool 中持有写锁完成，恢复 offset 以实际临时文件大小为准。
 - 传输历史在运行内存、renderer 和 journal 使用同一 200 项保留规则；只淘汰不可恢复且无待清理数据的已结束任务，未完成/可恢复/待清理工作全部保留，因此必要任务超过 200 时不强行裁剪。已结束且无需恢复或清理的目录任务释放 manifest 文件/目录数组；首次快照等待期间，传输事件按任务合并为最新状态。
 - 普通断线和暂停保留临时文件；只有显式丢弃才清理断点。
 - 本地最终替换采用可回滚的备份重命名。Windows 文件占用导致替换失败时保留 `.fileterm-part`，避免丢失已传数据。
 - 目录任务持久化逐文件 manifest：已完成文件经过目标大小复核后跳过，当前文件按真实 `.fileterm-part` 长度继续。
-- SFTP root 上传为每个任务同时持久化不可预测的 /var/tmp staging 路径和目标同目录 .fileterm-part：登录用户的 SFTP 通道写入 staging（始终保存源文件从 0 开始的连续前缀），完成校验后由 sudo/su 用短命令复制为目标 partial，再校验并替换正式文件。失败恢复优先检查 staging，若 staging 已提交则改查目标 partial。历史 /tmp staging 任务按原路径恢复。普通 SFTP/FTP/FTPS 直接写目标同目录断点。
+- SFTP root 上传为每个任务同时持久化不可预测的 /var/tmp staging 路径和目标同目录 .fileterm-part：登录用户的 SFTP 通道写入 staging（始终保存源文件从 0 开始的连续前缀），完成校验后由 sudo/su 用短命令复制为目标 partial，再校验并替换正式文件。失败恢复优先检查 staging，若 staging 已提交则改查目标 partial。持久化日志保留原 staging 路径。普通 SFTP/FTP/FTPS 直接写目标同目录断点。
 - FTP 上传优先使用 `APPE`，服务器不支持时回退 `REST + STOR`；回退结果不安全时删除断点并从零重传，避免拼接出等长但错误的文件。
 - FTP 安全模式明确区分未加密 FTP、显式 FTPS 和隐式 FTPS。
 - FTP/FTPS 登录后必须成功启用二进制模式，保证换行和断点偏移按原始字节处理；传输 ABOR/QUIT 收尾有超时上限。SFTP 上传等待 flush 与 CLOSE 确认后才返回流式 hash，收尾支持取消与超时。

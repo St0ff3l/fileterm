@@ -4,6 +4,7 @@ fn delete_remote_path_command(
     target_path: &str,
     target_type: &str,
     shell_cwd: Option<&str>,
+    link: bool,
 ) -> String {
     let normalized = target_path.trim_matches('/');
     if normalized.is_empty() || normalized == "." || normalized == ".." {
@@ -23,8 +24,15 @@ fn delete_remote_path_command(
             continue;
         }
         let quoted = shell_quote(&candidate);
+        let check = if link {
+            format!("[ -L {quoted} ]")
+        } else if target_type == "folder" {
+            format!("[ ! -L {quoted} ] && [ -d {quoted} ]")
+        } else {
+            format!("[ ! -L {quoted} ] && [ -f {quoted} ]")
+        };
         command.push_str(&format!(
-            "if [ -e {quoted} ] || [ -L {quoted} ]; then {rm} {quoted}; exit $?; fi\n"
+            "if [ -e {quoted} ] || [ -L {quoted} ]; then {check} || exit 1; {rm} {quoted}; exit $?; fi\n"
         ));
     }
     command.push_str(&format!(
@@ -48,8 +56,16 @@ async fn remove_remote_path_sftp(
         .symlink_metadata(path)
         .await
         .map_err(|error| error.to_string())?;
-    if target_is_symlink || metadata.is_symlink() || !metadata.is_dir() || target_type != "folder" {
-        return sftp.remove_file(path).await.map_err(|error| error.to_string());
+    if target_is_symlink != metadata.is_symlink()
+        || (!target_is_symlink && metadata.is_dir() != (target_type == "folder"))
+    {
+        return Err("删除目标类型已改变".into());
+    }
+    if target_is_symlink || target_type != "folder" {
+        return sftp
+            .remove_file(path)
+            .await
+            .map_err(|error| error.to_string());
     }
     let mut pending = vec![(path.to_string(), false)];
     while let Some((current_path, visited)) = pending.pop() {
@@ -498,8 +514,12 @@ async fn dispatch_file_cmd(
                     .get(tab_id)
                     .and_then(|session| session.shell_cwd.clone())
             };
-            let cmd_str =
-                delete_remote_path_command(&target_path, &target_type, shell_cwd.as_deref());
+            let cmd_str = delete_remote_path_command(
+                &target_path,
+                &target_type,
+                shell_cwd.as_deref(),
+                target_is_symlink,
+            );
             let handle = Arc::clone(handle);
             let fam = file_access_mode.clone();
             let method = *root_file_access_method;

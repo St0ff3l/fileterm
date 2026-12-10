@@ -52,6 +52,9 @@ const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x0000_0020;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
 
 const MAX_RW_BYTES: usize = 1024 * 1024;
+const MAX_OPEN_HANDLES: usize = 256;
+const MAX_DIR_ENTRIES_PER_HANDLE: usize = 4096;
+const MAX_DIR_ENTRIES_PER_SESSION: usize = 16384;
 const EPOCH_DIFF_100NS: u64 = 116_444_736_000_000_000;
 
 #[derive(Debug, Clone)]
@@ -143,6 +146,9 @@ impl FsTable {
         read_only: bool,
         body: &[u8],
     ) -> (u32, Vec<u8>) {
+        if self.handles.len() >= MAX_OPEN_HANDLES {
+            return (0xC000_011F, Vec::new()); // STATUS_TOO_MANY_OPENED_FILES
+        }
         if body.len() < 32 {
             return (STATUS_INVALID_PARAMETER, Vec::new());
         }
@@ -470,6 +476,20 @@ impl FsTable {
         if minor != IRP_MN_QUERY_DIRECTORY || body.len() < 9 {
             return (STATUS_INVALID_PARAMETER, Vec::new());
         }
+        let initial_query = body[4] != 0;
+        let listing_limit = if initial_query {
+            let cached_elsewhere: usize = self
+                .handles
+                .iter()
+                .filter(|(id, _)| **id != file_id)
+                .filter_map(|(_, handle)| handle.dir_listing.as_ref())
+                .map(|(entries, _)| entries.len())
+                .sum();
+            MAX_DIR_ENTRIES_PER_HANDLE
+                .min(MAX_DIR_ENTRIES_PER_SESSION.saturating_sub(cached_elsewhere))
+        } else {
+            0
+        };
         let Some(handle) = self.handles.get_mut(&file_id) else {
             return (STATUS_INVALID_HANDLE, Vec::new());
         };
@@ -477,7 +497,6 @@ impl FsTable {
             return (STATUS_NOT_A_DIRECTORY, Vec::new());
         }
         let info_class = u32::from_le_bytes(body[0..4].try_into().unwrap());
-        let initial_query = body[4] != 0;
         if initial_query {
             handle.dir_listing = None;
             let path_len = u32::from_le_bytes(body[5..9].try_into().unwrap()) as usize;
@@ -502,6 +521,9 @@ impl FsTable {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if glob_matches(pattern, &name) {
                     if let Ok(mut meta) = entry_meta(&entry.path()) {
+                        if items.len() >= listing_limit {
+                            return (0xC000_009A, Vec::new()); // STATUS_INSUFFICIENT_RESOURCES
+                        }
                         meta.name = name;
                         items.push(meta);
                     }
@@ -514,6 +536,7 @@ impl FsTable {
             return (STATUS_NO_MORE_FILES, Vec::new());
         };
         let Some(entry) = items.get(*cursor) else {
+            handle.dir_listing = None;
             let status = if initial_query {
                 STATUS_NO_SUCH_FILE
             } else {
@@ -786,4 +809,33 @@ fn glob_matches(pattern: &str, name: &str) -> bool {
         p += 1;
     }
     p == pat.len()
+}
+
+#[cfg(test)]
+mod limits_tests {
+    use super::*;
+
+    #[test]
+    fn file_redirect_refuses_more_handles_before_opening_paths() {
+        let mut fs = FsTable::default();
+        for id in 1..=MAX_OPEN_HANDLES as u32 {
+            fs.handles.insert(
+                id,
+                OpenHandle {
+                    device_id: 1,
+                    path: PathBuf::new(),
+                    is_dir: true,
+                    delete_on_close: false,
+                    file: None,
+                    dir_listing: None,
+                },
+            );
+        }
+        assert_eq!(fs.irp_create(1, Path::new(""), true, &[]).0, 0xC000_011F);
+        fs.irp_close(1);
+        assert_eq!(
+            fs.irp_create(1, Path::new(""), true, &[]).0,
+            STATUS_INVALID_PARAMETER
+        );
+    }
 }

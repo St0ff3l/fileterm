@@ -569,3 +569,195 @@ async fn docker_login_requires_setup_and_revokes_previous_session_after_rotation
         .unwrap()
         .contains(password));
 }
+
+#[tokio::test]
+async fn browser_download_observes_authoritative_transfer_states() {
+    let fixture = TempDirGuard::new("fileterm-web-transfer-state");
+    let state = test_state(&fixture);
+    let task = |status, target_type| {
+        serde_json::from_value(json!({
+            "id": "download", "name": "report", "direction": "download", "progress": 100,
+            "status": status, "targetType": target_type, "destinationPath": "/staged/report"
+        }))
+        .unwrap()
+    };
+    for target_type in ["file", "folder"] {
+        for status in ["done", "paused", "failed", "canceled", "running"] {
+            *state.runtime.workspace.transfers.write().await = vec![task(status, target_type)];
+            let actual =
+                super::files::inspect_transfer_status(&state.runtime.workspace, "download").await;
+            match status {
+                "done" => assert_eq!(actual.unwrap().unwrap().0, PathBuf::from("/staged/report")),
+                "running" => assert!(actual.is_none()),
+                _ => assert!(actual.unwrap().is_err()),
+            }
+        }
+    }
+    assert!(
+        super::files::inspect_transfer_status(&state.runtime.workspace, "missing")
+            .await
+            .unwrap()
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn stale_websocket_disconnect_keeps_replacement_client() {
+    let fixture = TempDirGuard::new("fileterm-web-reconnect");
+    let state = test_state(&fixture);
+    let (old_tx, _old_rx) = tokio::sync::mpsc::channel(1);
+    let (new_tx, mut new_rx) = tokio::sync::mpsc::channel(1);
+    let (old, replaced) = state
+        .runtime
+        .register_client("same".into(), "main".into(), old_tx);
+    let (new, _) = state
+        .runtime
+        .register_client("same".into(), "main".into(), new_tx);
+    assert!(replaced.is_cancelled());
+    state.runtime.unregister_client("same", old, None);
+    state
+        .runtime
+        .send_direct("same", crate::runtime::WebServerMessage::Pong)
+        .unwrap();
+    assert!(matches!(
+        new_rx.try_recv().unwrap(),
+        crate::runtime::WebServerMessage::Pong
+    ));
+    state.runtime.unregister_client("same", new, None);
+    assert!(!state.runtime.has_connected_window("main"));
+}
+
+#[tokio::test]
+async fn browser_download_prepares_and_streams_files_and_folders() {
+    use crate::services::workspace::{ConnectionCapabilities, WorkspaceTab, WorkspaceTabStatus};
+    use crate::sessions::{TransferFileStat, WorkerCmd};
+
+    let fixture = TempDirGuard::new("fileterm-web-prepare-download");
+    let state = test_state(&fixture);
+    let workspace = &state.runtime.workspace;
+    workspace.tabs.write().await.push(WorkspaceTab {
+        id: "test-tab".into(),
+        profile_id: "fixture-profile".into(),
+        session_type: "sftp".into(),
+        title: "Fixture".into(),
+        layout: "file-only".into(),
+        status: WorkspaceTabStatus::Connected,
+        is_background: false,
+        source: None,
+        pane_root: None,
+        pane_root_tab_id: None,
+    });
+    let mut session: crate::services::SessionSnapshot = serde_json::from_value(json!({
+        "profileId": "fixture-profile", "aiSessionRevision": "1", "accessHost": "fixture:22", "summary": "Fixture",
+        "terminalTranscript": "", "remotePath": "/", "followShellCwd": false, "remoteFilesLoading": false,
+        "remoteFiles": [], "fileAccessMode": "user", "hasReusableSudoAuth": false, "connected": true,
+        "capabilities": ConnectionCapabilities::for_session_type("sftp")
+    })).unwrap();
+    session.transfer_endpoint = Some("fixture-endpoint".into());
+    workspace
+        .sessions
+        .write()
+        .await
+        .insert("test-tab".into(), session);
+    let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+    workspace
+        .workers
+        .write()
+        .await
+        .insert("test-tab".into(), tx);
+    let runtime = state.runtime.clone();
+    let worker = tokio::spawn(async move {
+        while let Some(command) = rx.recv().await {
+            match command {
+                WorkerCmd::ListRemoteFiles {
+                    path, respond_to, ..
+                } => {
+                    assert_eq!(path, "/folder");
+                    assert!(runtime.workspace.transfer_lifecycle.try_lock().is_ok());
+                    respond_to
+                        .send(Ok(vec![json!({
+                            "name":"report.txt", "type":"file", "path":"/folder/report.txt"
+                        })]))
+                        .unwrap();
+                }
+                WorkerCmd::StatRemoteFile { respond_to, .. } => {
+                    respond_to
+                        .send(Ok(Some(TransferFileStat {
+                            size: 7,
+                            modified_at: Some(11),
+                        })))
+                        .unwrap();
+                }
+                WorkerCmd::DownloadRemoteFile {
+                    local_path,
+                    respond_to,
+                    ..
+                } => {
+                    tokio::fs::write(local_path, b"report\n").await.unwrap();
+                    respond_to.send(Ok(())).unwrap();
+                }
+                _ => panic!("unexpected fixture worker command"),
+            }
+        }
+    });
+    let router = build_router(state);
+    for (target_type, remote_path) in [("file", "/report.txt"), ("folder", "/folder")] {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/web/prepare-download")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({
+                    "tabId":"test-tab", "remotePath": remote_path, "targetType": target_type
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let prepared = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            router.clone().oneshot(request),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let status = prepared.status();
+        let body = axum::body::to_bytes(prepared.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        let prepared: Value = serde_json::from_slice(&body).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!(
+                        "/api/web/downloads/{}",
+                        prepared["token"].as_str().unwrap()
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), 65536)
+            .await
+            .unwrap();
+        if target_type == "file" {
+            assert_eq!(&bytes[..], b"report\n");
+        } else {
+            use std::io::Read;
+            let decoder = flate2::read::GzDecoder::new(&bytes[..]);
+            let mut archive = tar::Archive::new(decoder);
+            let mut contents = String::new();
+            for entry in archive.entries().unwrap() {
+                let mut entry = entry.unwrap();
+                if entry.path().unwrap().ends_with("report.txt") {
+                    entry.read_to_string(&mut contents).unwrap();
+                }
+            }
+            assert_eq!(contents, "report\n");
+        }
+    }
+    worker.abort();
+}
