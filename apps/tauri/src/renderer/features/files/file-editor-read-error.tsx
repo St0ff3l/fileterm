@@ -20,7 +20,10 @@ export function FileEditorReadError({
         value=""
         disabled={busy}
         onChange={retry}
-        options={EDITOR_ENCODINGS.map(({ value }) => ({ value, label: getEditorEncodingLabel(value) }))}
+        options={[
+          { value: '', label: t.fileEditorReloadEncoding, disabled: true },
+          ...EDITOR_ENCODINGS.map(({ value }) => ({ value, label: getEditorEncodingLabel(value) }))
+        ]}
       />
     </div>
   )
