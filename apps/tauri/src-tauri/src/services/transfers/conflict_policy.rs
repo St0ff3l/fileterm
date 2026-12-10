@@ -4,7 +4,7 @@ fn owned_checkpoint(destination: &str, id: &str, local: bool) -> String {
         .rfind(|c| c == '/' || (local && cfg!(windows) && c == '\\'))
         .map_or(0, |index| index + 1);
     let (parent, name) = destination.split_at(split);
-    if name.len() + id.len() + PARTIAL_SUFFIX.len() + 1 <= 255 {
+    if name.len() + id.len() + PARTIAL_SUFFIX.len() < 255 {
         return format!("{destination}.{id}{PARTIAL_SUFFIX}");
     }
     let hash = Sha256::new()
