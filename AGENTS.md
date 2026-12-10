@@ -66,6 +66,10 @@ FileTerm 是 Rust + Tauri + React + TypeScript 桌面远程工作台。仅维护
 
 `pre-commit` 运行 lint-staged（脚本、TS、JSON、Markdown、CSS、YAML 等暂存文件）；`pre-push` 只运行 `npm run typecheck`，不代替其他门禁。CI 实际覆盖以 `.github/workflows/ci.yml` 为准。
 
+- 每次按用户要求测试后，更新根目录本机记录 `LOCAL_TEST_TOOLS.md`：记录日期、目标、方法和结果，以及新增或复用的工具、依赖、运行时、设备、测试数据、配置和产物；尽量注明版本、位置、运行状态及清理影响。没有新增内容也记录方法和结果，不记录密钥或个人隐私。
+- 按用户要求清理测试工具、依赖、数据或产物后，记录清理日期、实际移除和保留的内容、位置、相关配置及剩余影响；部分清理或失败时记录实际结果。
+- `LOCAL_TEST_TOOLS.md` 是本机记录，必须由根目录 `.gitignore` 忽略，不纳入提交；文件或忽略规则缺失时分别重新创建或补充。
+
 ## 文档与发布
 
 - 架构事实放 `docs/architecture.md`，设计放 `docs/design.md`，阶段目标放 `docs/roadmap.md`，质量/回归放 `docs/quality/`，决策放 `docs/decisions/`。
