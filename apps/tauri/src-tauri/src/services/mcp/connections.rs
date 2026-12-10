@@ -142,13 +142,21 @@ async fn wait_for_connection_operation(
     let mut receiver = info.receiver;
     let mut observed_interactions = Vec::new();
     loop {
-        let interactions = app.state::<crate::services::workspace::WorkspaceState>()
-            .connection_operations.info(operation_id).await
-            .map_err(|_| MCP_CONNECTION_OPERATION_NOT_FOUND.to_string())?.interactions;
+        let interactions = app
+            .state::<crate::services::workspace::WorkspaceState>()
+            .connection_operations
+            .info(operation_id)
+            .await
+            .map_err(|_| MCP_CONNECTION_OPERATION_NOT_FOUND.to_string())?
+            .interactions;
         if let Some(sender) = progress_sender.as_ref() {
             for (index, interaction) in interactions.iter().enumerate() {
                 if observed_interactions.get(index) != Some(interaction) {
-                    let _ = sender.try_send(BridgeProgress::ssh_interaction(interaction.kind, interaction.status, progress_token.clone()));
+                    let _ = sender.try_send(BridgeProgress::ssh_interaction(
+                        interaction.kind,
+                        interaction.status,
+                        progress_token.clone(),
+                    ));
                 }
             }
         }
@@ -324,6 +332,7 @@ async fn execute_remote_command(
     progress_sender: Option<mpsc::Sender<BridgeProgress>>,
     progress_token: Option<Value>,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
+    expected_session_revision: Option<String>,
 ) -> Result<Value, String> {
     let tab_id = required_string(params, "tab_id", 256)?;
     let command = required_text(params, "command", 64 * 1024)?;
@@ -348,7 +357,7 @@ async fn execute_remote_command(
         command,
         cwd,
         timeout_ms,
-        expected_session_revision: None,
+        expected_session_revision,
         sudo_password,
         su_password,
         save_sudo_password,
@@ -365,8 +374,9 @@ async fn execute_remote_command(
             )
             .await
         }
-        None => crate::services::action_review::execute_background_remote_command(app, request)
-            .await,
+        None => {
+            crate::services::action_review::execute_background_remote_command(app, request).await
+        }
     }
     .map_err(public_app_error)?;
     let response = json!({
@@ -384,6 +394,7 @@ async fn start_remote_command(
     progress_sender: Option<mpsc::Sender<BridgeProgress>>,
     progress_token: Option<Value>,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
+    expected_session_revision: Option<String>,
 ) -> Result<Value, String> {
     let tab_id = required_string(params, "tab_id", 256)?;
     let command = required_text(params, "command", 64 * 1024)?;
@@ -406,7 +417,7 @@ async fn start_remote_command(
         command,
         cwd,
         timeout_ms,
-        expected_session_revision: None,
+        expected_session_revision,
         sudo_password,
         su_password,
         save_sudo_password: false,
@@ -435,7 +446,10 @@ async fn start_remote_command(
         "status": "running",
     });
     let agent = command_start_agent_metadata(
-        response.get("tabId").and_then(Value::as_str).unwrap_or_default(),
+        response
+            .get("tabId")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
         response
             .get("commandId")
             .and_then(Value::as_str)
@@ -498,7 +512,10 @@ async fn close_remote_command(app: &AppHandle, params: &Value) -> Result<Value, 
         "closed": true,
     });
     let agent = command_close_agent_metadata(
-        response.get("tabId").and_then(Value::as_str).unwrap_or_default(),
+        response
+            .get("tabId")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
         response
             .get("commandId")
             .and_then(Value::as_str)
@@ -507,12 +524,20 @@ async fn close_remote_command(app: &AppHandle, params: &Value) -> Result<Value, 
     Ok(attach_agent_metadata(response, agent))
 }
 
-async fn execute_visible_command(app: &AppHandle, params: &Value) -> Result<Value, String> {
+async fn execute_visible_command(
+    app: &AppHandle,
+    params: &Value,
+    expected_revision: Option<&str>,
+) -> Result<Value, String> {
     let tab_id = required_string(params, "tab_id", 256)?;
     let command = required_text(params, "command", 64 * 1024)?;
     let timeout_ms = optional_u64(params, "timeout_ms")?;
     let result = crate::services::action_review::execute_visible_terminal_command(
-        app, &tab_id, &command, timeout_ms,
+        app,
+        &tab_id,
+        &command,
+        timeout_ms,
+        expected_revision,
     )
     .await
     .map_err(public_app_error)?;
@@ -526,22 +551,44 @@ async fn execute_visible_command(app: &AppHandle, params: &Value) -> Result<Valu
     Ok(attach_agent_metadata(response, agent))
 }
 
-async fn execute_command_template(app: &AppHandle, params: &Value) -> Result<Value, String> {
+fn prepare_mcp_template(app: &AppHandle, params: &Value) -> Result<(String, bool), String> {
+    let command_id = required_string(params, "command_id", 256)?;
+    let args = optional_string_array(params, "args", 64, 4_096)?;
+    let template = crate::commands::prepare_command_template(
+        app,
+        &command_id,
+        args.as_deref().unwrap_or_default(),
+        params.get("options"),
+    )
+    .map_err(public_app_error)?;
+    if template.0.len() > 64 * 1024 {
+        return Err("渲染后的命令超过 FileTerm 大小限制".into());
+    }
+    Ok(template)
+}
+
+async fn execute_command_template(
+    app: &AppHandle,
+    params: &Value,
+    approved_template: Option<(String, bool)>,
+    expected_revision: Option<&str>,
+) -> Result<Value, String> {
     let tab_id = required_string(params, "tab_id", 256)?;
     crate::services::action_review::ensure_visible_terminal_session_active(app, &tab_id)
         .await
         .map_err(public_app_error)?;
-    let command_id = required_string(params, "command_id", 256)?;
-    let args = optional_string_array(params, "args", 64, 4_096)?;
-    let options = params.get("options").cloned();
-    crate::commands::app_execute_command_template(
-        app.clone(),
-        tab_id.clone(),
-        command_id,
-        args,
-        options,
-    )
-    .await
-    .map(|result| json!({ "tabId": tab_id, "result": result }))
-    .map_err(public_app_error)
+    let (command, append_enter) = match approved_template {
+        Some(template) => template,
+        None => prepare_mcp_template(app, params)?,
+    };
+    let payload = if append_enter {
+        format!("{command}\r")
+    } else {
+        command.clone()
+    };
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    crate::commands::send_exact_active_terminal_input(&state, &tab_id, expected_revision, payload)
+        .await
+        .map_err(public_app_error)?;
+    Ok(json!({ "tabId": tab_id, "result": { "renderedCommand": command } }))
 }

@@ -49,11 +49,28 @@ impl McpVisibility {
     fn allows_transfer_value(&self, transfer: &Value) -> bool {
         match self.scope {
             McpVisibilityScope::AllSavedConnections => true,
-            McpVisibilityScope::SelectedConnections => {
-                self.allows_tab(transfer.get("tabId").and_then(Value::as_str))
-                    || self.allows_profile(transfer.get("profileId").and_then(Value::as_str))
-            }
+            McpVisibilityScope::SelectedConnections => self.allows_transfer_endpoints(
+                transfer["tabId"].as_str(),
+                transfer["profileId"].as_str(),
+                transfer["direction"].as_str() == Some("copy"),
+                transfer["copySource"]["profileId"].as_str(),
+            ),
         }
+    }
+
+    fn allows_transfer_endpoints(
+        &self,
+        tab_id: Option<&str>,
+        profile_id: Option<&str>,
+        is_copy: bool,
+        source_profile_id: Option<&str>,
+    ) -> bool {
+        let target_allowed = if let Some(profile_id) = profile_id {
+            self.allows_profile(Some(profile_id))
+        } else {
+            !is_copy && self.allows_tab(tab_id)
+        };
+        target_allowed && (!is_copy || self.allows_profile(source_profile_id))
     }
 
     fn visible_transfers<'a>(&self, snapshot: &'a Value) -> Result<Vec<&'a Value>, String> {
@@ -72,10 +89,14 @@ impl McpVisibility {
     fn allows_transfer_task(&self, task: &crate::services::transfers::TransferTask) -> bool {
         match self.scope {
             McpVisibilityScope::AllSavedConnections => true,
-            McpVisibilityScope::SelectedConnections => {
-                self.allows_tab(task.tab_id.as_deref())
-                    || self.allows_profile(task.profile_id.as_deref())
-            }
+            McpVisibilityScope::SelectedConnections => self.allows_transfer_endpoints(
+                task.tab_id.as_deref(),
+                task.profile_id.as_deref(),
+                task.direction == "copy",
+                task.copy_source
+                    .as_ref()
+                    .map(|source| source.profile_id.as_str()),
+            ),
         }
     }
 }

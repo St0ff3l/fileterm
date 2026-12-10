@@ -393,6 +393,17 @@ pub async fn app_rename_remote_path(
     get_workspace_snapshot(app).await
 }
 
+pub(crate) fn validate_remote_delete_path(path: &str) -> Result<(), AppError> {
+    if !path.split('/').any(|part| !part.is_empty() && part != ".")
+        || path.split('/').any(|part| part == "..")
+        || path.trim_end_matches('/').ends_with("/.")
+        || path.contains('\0')
+    {
+        return Err(AppError::Command("拒绝删除根目录或不明确的远端路径".into()));
+    }
+    Ok(())
+}
+
 pub async fn app_delete_remote_path(
     app: AppHandle,
     tab_id: String,
@@ -400,6 +411,7 @@ pub async fn app_delete_remote_path(
     target_type: String,
     target_is_symlink: bool,
 ) -> Result<serde_json::Value, AppError> {
+    validate_remote_delete_path(&target_path)?;
     send_worker_file_cmd(&app, &tab_id, |tx, cancellation| {
         WorkerCmd::DeleteRemotePath {
             target_path: target_path.clone(),
@@ -565,3 +577,12 @@ mod independent_mutation_listing_tests;
 #[cfg(test)]
 #[path = "tests/remote_name_tests.rs"]
 mod remote_name_tests;
+
+#[cfg(test)]
+#[test]
+fn rejects_remote_delete_roots_before_dispatch() {
+    for path in ["", "/", ".", "//./", "/root/..", "/root/.", "../file"] {
+        assert!(validate_remote_delete_path(path).is_err(), "{path:?}");
+    }
+    assert!(validate_remote_delete_path("/root/report.txt").is_ok());
+}

@@ -199,7 +199,15 @@ pub async fn app_test_connection(
             .await
         }
         #[cfg(feature = "desktop")]
-        "rdp" | "vnc" if app.tauri().is_some() => crate::sessions::desktop::test(&app, &resolved_profile, &test_tab_id, interaction_window_label).await,
+        "rdp" | "vnc" if app.tauri().is_some() => {
+            crate::sessions::desktop::test(
+                &app,
+                &resolved_profile,
+                &test_tab_id,
+                interaction_window_label,
+            )
+            .await
+        }
         "rdp" | "vnc" => Err("Remote desktop requires FileTerm desktop".into()),
         "ftp" => crate::sessions::ftp::test_connection(&resolved_profile).await,
         "telnet" => crate::sessions::telnet::test_connection(&resolved_profile).await,
@@ -370,23 +378,12 @@ pub async fn app_execute_command_template(
         return Err(AppError::Command("只有 SSH 会话支持快捷命令".to_string()));
     }
 
-    let commands = read_json_array(&app, "commands.json")?;
-    let command = commands
-        .iter()
-        .find(|item| item.get("id").and_then(Value::as_str) == Some(command_id.as_str()))
-        .ok_or_else(|| AppError::Storage(format!("Command not found: {command_id}")))?;
-    let template = command
-        .get("command")
-        .and_then(Value::as_str)
-        .ok_or_else(|| AppError::Storage(format!("Command is invalid: {command_id}")))?;
-    let rendered_command = render_command_template(template, args.as_deref().unwrap_or_default());
-    let append_carriage_return = options
-        .as_ref()
-        .and_then(|value| value.get("appendCarriageReturn"))
-        .and_then(Value::as_bool)
-        .or_else(|| command.get("appendCarriageReturn").and_then(Value::as_bool))
-        .unwrap_or(true);
-
+    let (rendered_command, append_carriage_return) = prepare_command_template(
+        &app,
+        &command_id,
+        args.as_deref().unwrap_or_default(),
+        options.as_ref(),
+    )?;
     let payload = if append_carriage_return {
         format!("{rendered_command}\r")
     } else {
@@ -395,6 +392,31 @@ pub async fn app_execute_command_template(
     send_terminal_input(&state, &tab_id, payload, false, None).await?;
 
     Ok(serde_json::json!({ "renderedCommand": rendered_command }))
+}
+
+pub(crate) fn prepare_command_template(
+    app: &AppHandle,
+    command_id: &str,
+    args: &[String],
+    options: Option<&Value>,
+) -> Result<(String, bool), AppError> {
+    let commands = read_json_array(app, "commands.json")?;
+    let command = commands
+        .iter()
+        .find(|item| item.get("id").and_then(Value::as_str) == Some(command_id))
+        .ok_or_else(|| AppError::Storage(format!("Command not found: {command_id}")))?;
+    let template = command
+        .get("command")
+        .and_then(Value::as_str)
+        .ok_or_else(|| AppError::Storage(format!("Command is invalid: {command_id}")))?;
+    let rendered_command = render_command_template(template, args);
+    let append_carriage_return = options
+        .and_then(|value| value.get("appendCarriageReturn"))
+        .and_then(Value::as_bool)
+        .or_else(|| command.get("appendCarriageReturn").and_then(Value::as_bool))
+        .unwrap_or(true);
+
+    Ok((rendered_command, append_carriage_return))
 }
 
 fn render_command_template(template: &str, args: &[String]) -> String {

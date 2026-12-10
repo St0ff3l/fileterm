@@ -184,10 +184,15 @@ async fn delete_path<T: TokioTlsStream + Send>(
         .into_iter()
         .filter(|child| child.get("name").and_then(Value::as_str) != Some(".."))
     {
-        let child_path = child
-            .get("path")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
+        let name = child["name"].as_str().unwrap_or_default();
+        if name.is_empty()
+            || name == "."
+            || name.contains(['/', '\\', '\r', '\n', '\0'])
+            || name.ends_with(':')
+        {
+            return Err("FTP 删除中止：目录条目名称无效".into());
+        }
+        let child_path = join_remote_path(path, name);
         let child_type = child.get("type").and_then(Value::as_str).unwrap_or("file");
         let child_is_symlink = child
             .get("isSymlink")
@@ -195,7 +200,7 @@ async fn delete_path<T: TokioTlsStream + Send>(
             .unwrap_or(false);
         Box::pin(delete_path(
             ftp,
-            child_path,
+            &child_path,
             child_type,
             child_is_symlink,
             depth + 1,
@@ -365,16 +370,12 @@ async fn upload_file<T: TokioTlsStream + Send + 'static>(
         )
         .await?;
 
-        let uploaded_size = ftp_io_with_timeout(
-            io_timeout,
-            "verify uploaded size",
-            async {
-                stat_file(ftp, remote_path)
-                    .await?
-                    .map(|stat| stat.size)
-                    .ok_or_else(|| format!("FTP 上传后远端文件不存在: {remote_path:?}"))
-            },
-        )
+        let uploaded_size = ftp_io_with_timeout(io_timeout, "verify uploaded size", async {
+            stat_file(ftp, remote_path)
+                .await?
+                .map(|stat| stat.size)
+                .ok_or_else(|| format!("FTP 上传后远端文件不存在: {remote_path:?}"))
+        })
         .await
         .map_err(|error| format!("FTP 上传后无法校验断点大小: {error}"))?;
         if uploaded_size == total {

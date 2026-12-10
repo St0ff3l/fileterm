@@ -15,8 +15,29 @@ async fn dispatch_bridge_request(
             return Err(error);
         }
     };
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let mut approved_revision = None;
+    let mut approved_template = None;
     audit.approval("not-required");
     if should_request_mcp_approval(&policy, &request) {
+        let tab_id = optional_string(&request.params, "tab_id", 256)?;
+        if let Some(tab_id) = &tab_id {
+            approved_revision = Some(state.ai_session_revision(tab_id).await.to_string());
+        }
+        if request.action == "execute_command_template" {
+            approved_template = Some(prepare_mcp_template(app, &request.params)?);
+        }
+        let mut details =
+            approval_details(&request.action, &request.params, approved_template.as_ref())?;
+        if let Some(tab_id) = &tab_id {
+            if let Some(tab) = state.tabs.read().await.iter().find(|tab| tab.id == *tab_id) {
+                let target = details.target.as_deref().filter(|target| *target != tab_id);
+                details.target = Some(target.map_or_else(
+                    || tab.title.clone(),
+                    |target| format!("{}\n{target}", tab.title),
+                ));
+            }
+        }
         audit.approval("pending");
         if let Some(progress_sender) = progress_sender.as_ref() {
             let _ = progress_sender.try_send(BridgeProgress::action_approval_waiting(
@@ -28,7 +49,7 @@ async fn dispatch_bridge_request(
             app,
             request.source,
             &request.action,
-            &request.params,
+            details,
             progress_sender.as_ref(),
             progress_token.clone(),
         )
@@ -46,6 +67,12 @@ async fn dispatch_bridge_request(
                 .rejection_message(action_approval_source(request.source))
                 .to_string());
         }
+        if let (Some(tab), Some(revision)) = (&tab_id, &approved_revision) {
+            if state.ai_session_revision(tab).await.to_string() != *revision {
+                return Err("会话已在等待审批期间改变，请重新确认".into());
+            }
+        }
+        enforce_mcp_access_policy(app, &request).await?;
     }
 
     match request.action.as_str() {
@@ -83,6 +110,7 @@ async fn dispatch_bridge_request(
                 progress_sender,
                 progress_token,
                 cancellation.as_ref(),
+                approved_revision,
             )
             .await
         }
@@ -93,20 +121,36 @@ async fn dispatch_bridge_request(
                 progress_sender,
                 progress_token,
                 cancellation.as_ref(),
+                approved_revision,
             )
             .await
         }
         "read_remote_command" => read_remote_command(app, &request.params).await,
         "terminate_remote_command" => terminate_remote_command(app, &request.params).await,
         "close_remote_command" => close_remote_command(app, &request.params).await,
-        "execute_visible_command" => execute_visible_command(app, &request.params).await,
-        "execute_command_template" => execute_command_template(app, &request.params).await,
+        "execute_visible_command" => {
+            execute_visible_command(app, &request.params, approved_revision.as_deref()).await
+        }
+        "execute_command_template" => {
+            execute_command_template(
+                app,
+                &request.params,
+                approved_template,
+                approved_revision.as_deref(),
+            )
+            .await
+        }
         CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => {
             enforce_selected_connection_scope(app, &request, &policy).await?;
             config_input::run_local_input(
-                app, &request.action, &request.params, progress_sender.as_ref(), progress_token,
+                app,
+                &request.action,
+                &request.params,
+                progress_sender.as_ref(),
+                progress_token,
                 cancellation.as_ref(),
-            ).await
+            )
+            .await
         }
         "write_remote_file" => write_remote_file(app, &request.params).await,
         "create_remote_directory" => create_remote_directory(app, &request.params).await,
@@ -373,12 +417,11 @@ async fn request_mcp_approval(
     app: &AppHandle,
     source: WorkspaceSessionSource,
     action: &str,
-    params: &Value,
+    details: ActionApprovalDetails,
     progress_sender: Option<&mpsc::Sender<BridgeProgress>>,
     progress_token: Option<Value>,
 ) -> Result<ActionApprovalDecision, String> {
     let approval_source = action_approval_source(source);
-    let details = approval_details(app, action, params).await?;
     let decision = request_action_approval(app, approval_source, action, details)
         .await
         .map_err(public_app_error)?;
@@ -410,24 +453,29 @@ fn mcp_approval_status(decision: ActionApprovalDecision) -> &'static str {
     }
 }
 
-async fn approval_details(
-    app: &AppHandle,
+fn approval_details(
     action: &str,
     params: &Value,
+    template: Option<&(String, bool)>,
 ) -> Result<ActionApprovalDetails, String> {
     let tab_id = optional_string(params, "tab_id", 256)?;
-    let local_input = if matches!(action, CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE) {
+    let local_input = if matches!(
+        action,
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE
+    ) {
         Some(config_input::InputRequest::parse(action, params)?)
     } else {
         None
     };
     let target = match action {
-        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => local_input.as_ref().map(|input| input.path.clone()),
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => {
+            local_input.as_ref().map(|input| input.path.clone())
+        }
         "open_connection" => optional_string(params, "profile_id", 256)?,
-        "write_remote_file"
-        | "delete_remote_path"
-        | "change_remote_permissions"
-        | "set_remote_file_access_mode" => optional_string(params, "path", 4_096)?,
+        "delete_remote_path" => Some(delete_remote_target(params)?.0),
+        "write_remote_file" | "change_remote_permissions" | "set_remote_file_access_mode" => {
+            optional_string(params, "path", 4_096)?
+        }
         "copy_remote_path" | "move_remote_path" => {
             optional_string(params, "destination_path", 4_096)?
         }
@@ -462,38 +510,17 @@ async fn approval_details(
         _ => tab_id.clone(),
     };
     let details = match action {
-        "execute_remote_command" | "start_remote_command" | "execute_visible_command" => Some(truncate_text(
-            &required_text(params, "command", 64 * 1024)?,
-            4 * 1024,
-        )),
+        "execute_remote_command" | "start_remote_command" | "execute_visible_command" => {
+            let command = required_text(params, "command", 64 * 1024)?;
+            let cwd = optional_string(params, "cwd", 4_096)?;
+            Some(cwd.map_or_else(|| command.clone(), |cwd| format!("工作目录：{cwd}\n\n{command}")))
+        }
         "terminate_remote_command" | "close_remote_command" => {
             optional_string(params, "command_id", 256)?
         }
         "execute_command_template" => {
-            let command_id = required_string(params, "command_id", 256)?;
-            let snapshot = crate::commands::get_workspace_snapshot(app.clone())
-                .await
-                .map_err(public_app_error)?;
-            let template = snapshot
-                .get("commandTemplates")
-                .and_then(Value::as_array)
-                .and_then(|templates| {
-                    templates.iter().find(|template| {
-                        template.get("id").and_then(Value::as_str) == Some(command_id.as_str())
-                    })
-                });
-            let template_text = template
-                .and_then(|template| template.get("command"))
-                .and_then(Value::as_str)
-                .map(|command| truncate_text(command, 4 * 1024))
-                .unwrap_or_else(|| "未找到命令模板内容".to_string());
-            Some(format!(
-                "命令模板：{}\n命令：{}\n参数：{}",
-                command_id,
-                template_text,
-                serde_json::to_string(params.get("args").unwrap_or(&Value::Null))
-                    .unwrap_or_else(|_| "null".to_string())
-            ))
+            let (command, execute) = template.ok_or_else(|| "缺少已渲染的命令模板".to_string())?;
+            Some(format!("{}：\n{command}", if *execute { "发送并执行" } else { "发送到终端" }))
         }
         CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => local_input.as_ref().map(|input| {
             format!("服务：{}\n格式：{}\n字段：{}\n将以 0600 权限创建文件，仅在 FileTerm 窗口填写。",
@@ -532,6 +559,14 @@ async fn approval_details(
             required_string(params, "target_path", 4_096)?,
             required_string(params, "new_name", 512)?
         )),
+        "delete_remote_path" => {
+            let (_, target_type, is_symlink) = delete_remote_target(params)?;
+            Some(match (target_type.as_str(), is_symlink) {
+                (_, true) => "删除符号链接".into(),
+                ("folder", false) => "递归删除目录及其内容".into(),
+                _ => "删除文件".into(),
+            })
+        }
         "change_remote_permissions" => Some(format!(
             "模式：{}\n递归：{}\n应用范围：{}",
             required_string(params, "mode", 4)?,
@@ -569,7 +604,9 @@ async fn approval_details(
         "close_remote_command" => "释放远程后台命令".to_string(),
         "execute_visible_command" => "在可见 FileTerm 终端执行命令".to_string(),
         "execute_command_template" => "执行 FileTerm 命令模板".to_string(),
-        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => "填写本地输入并创建远端文件".to_string(),
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => {
+            "填写本地输入并创建远端文件".to_string()
+        }
         "write_remote_file" => "写入远程文件".to_string(),
         "create_remote_directory" => "创建远程目录".to_string(),
         "create_remote_file" => "创建远程文件".to_string(),
