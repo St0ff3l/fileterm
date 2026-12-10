@@ -20,8 +20,15 @@ FileTerm 采用标准 GitHub 流程：所有功能、修复和版本号更新先
 ### Docker Web 镜像发布
 
 - 推送受校验的 `v*` tag 后，同一 GitHub Actions 运行会同步构建并测试 Linux `amd64` / `arm64` Docker 镜像；验收通过后在 Docker Hub 与 GHCR 各发布一个包含 AMD64 / ARM64 的多架构镜像 tag，不拆分成两个架构版本 tag。
+- 两个 Docker 架构各用原生 runner 构建一次。构建结果先按 digest 暂存到 GHCR，冒烟测试从同一个 digest 拉取。只有两个架构都通过测试，才发布两个镜像仓库的版本 tag，然后更新滚动频道 tag。
 - 每个版本保留各自的版本 tag（例如 `v2.3.4-beta.15`、`v2.3.4`），并同步更新滚动频道 tag：预发布版本更新 `beta`（不移动 `latest`）；正式版本同时更新 `latest` 与 `beta`，使跟踪 `:beta` 的容器也能平滑升级到正式版。
 - 发布作业使用 GitHub Actions 仓库变量 `DOCKERHUB_USERNAME` 与 Secret `DOCKERHUB_TOKEN`（具备 Read & Write 权限的 Docker Hub PAT）。Docker Hub 仓库与 GHCR package 需保持公开，以便用户匿名拉取。
+
+### Linux 安装检查重试
+
+- PR 的 Linux package test 分开运行原生包构建和 Ubuntu 22.04 / Debian 11 安装检查。安装检查重跑时会复用已上传的原生包。
+- PR 和 Release 使用同一个安装检查脚本。Ubuntu 优先使用 Azure 镜像，Debian 11 优先使用 Debian 归档。识别到临时 APT 下载错误时切换备用源，其他安装错误立即失败。
+- 本仓库分支当前的 Linux package test 第一次运行遇到并标记临时 APT 故障时，默认分支上的 **Retry temporary Linux package failures** 会在同一个提交上重跑对应的失败任务，最多自动重跑一次。仍需手动重试时，可以选 **Re-run failed jobs** 或执行 `gh run rerun <run-id> --failed`，无需重新推提交。
 
 ## Release notes 与贡献者展示
 

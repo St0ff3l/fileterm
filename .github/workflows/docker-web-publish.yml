@@ -10,58 +10,82 @@ permissions:
   contents: read
 
 jobs:
+  build:
+    name: Build and test Docker Web (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install browser fixture dependencies
+        run: |
+          python -m pip install playwright==1.65.2
+          python -m playwright install --with-deps chromium
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to GHCR
+        id: image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "repository=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build natively and stage by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/tauri/web/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ steps.image.outputs.repository }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=fileterm-web-${{ matrix.arch }}
+      - name: Test the staged image
+        env:
+          IMAGE: ${{ steps.image.outputs.repository }}@${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+          FILETERM_TEST_NETWORK: host
+          FILETERM_TEST_TLS: 1
+        run: |
+          docker pull --platform "linux/$ARCH" "$IMAGE"
+          bash apps/tauri/web/tests/run.sh "$IMAGE"
+          mkdir -p "$RUNNER_TEMP/docker-digests"
+          printf '%s\n' "${IMAGE##*@}" > "$RUNNER_TEMP/docker-digests/$ARCH"
+      - name: Upload tested image digest
+        uses: actions/upload-artifact@v6
+        with:
+          name: docker-web-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/docker-digests/${{ matrix.arch }}
+          if-no-files-found: error
+          overwrite: true
+
   publish:
+    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v5
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v4
-      - name: Validate release tag and log in to registries
-        id: image
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: docker-web-digest-*
+          path: ${{ runner.temp }}/docker-digests
+          merge-multiple: true
+      - name: Publish the tested images as one multi-architecture index
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+([.-][a-z0-9]+)*)?$ ]] || (( ${#tag} > 128 )); then
-            echo '::error::Expected a version tag such as v2.3.4-beta.15.'
-            exit 1
-          fi
-          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
-            echo '::error::Set the DOCKERHUB_USERNAME repository variable and DOCKERHUB_TOKEN Actions secret.'
-            exit 1
-          fi
-          repository="${GITHUB_REPOSITORY,,}"
-          {
-            echo "tags<<EOF"
-            echo "ghcr.io/$repository:$tag"
-            echo "docker.io/$DOCKERHUB_USERNAME/fileterm:$tag"
-            if [[ "$tag" == *-* ]]; then
-              echo "ghcr.io/$repository:beta"
-              echo "docker.io/$DOCKERHUB_USERNAME/fileterm:beta"
-            else
-              echo "ghcr.io/$repository:latest"
-              echo "docker.io/$DOCKERHUB_USERNAME/fileterm:latest"
-              echo "ghcr.io/$repository:beta"
-              echo "docker.io/$DOCKERHUB_USERNAME/fileterm:beta"
-            fi
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Publish multi-platform version and channel tags to both registries
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: apps/tauri/web/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.image.outputs.tags }}
-          push: true
-          cache-from: |
-            type=gha,scope=fileterm-web-amd64
-            type=gha,scope=fileterm-web-arm64
+        run: bash .github/scripts/publish-docker-web.sh

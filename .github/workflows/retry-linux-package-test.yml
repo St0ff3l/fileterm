@@ -1,0 +1,47 @@
+name: Retry temporary Linux package failures
+
+on:
+  workflow_run:
+    workflows: [Linux package test]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: retry-linux-package-${{ github.event.workflow_run.id }}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.path == '.github/workflows/linux-package-test.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # Use GitHub metadata only. This workflow has permission to rerun jobs.
+      - name: Rerun the job that hit a temporary APT mirror failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/1/jobs")"
+          job_id="$(jq -r '
+            .jobs[] |
+            select(.conclusion == "failure") |
+            select(.name == "Package Debian installer" or .name == "Build native Debian package") |
+            select(any(.steps[]; .name == "Temporary APT mirror failure" and .conclusion == "failure")) |
+            .id
+          ' <<< "$jobs")"
+          [[ "$job_id" =~ ^[0-9]+$ ]] || exit 0
+
+          latest="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/linux-package-test.yml/runs" \
+            -f branch="$HEAD_BRANCH" -f event="$RUN_EVENT" -F per_page=1 \
+            --jq '.workflow_runs[0] | [.id, .run_attempt, .status, .conclusion] | @tsv')"
+          [[ "$latest" == "$RUN_ID"$'\t1\tcompleted\tfailure' ]] || exit 0
+
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/rerun"

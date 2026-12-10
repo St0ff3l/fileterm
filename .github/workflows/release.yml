@@ -40,15 +40,8 @@ jobs:
 
           echo "Validated release tag on branch: $(printf '%s\n' "${release_branches}" | head -n 1)"
 
-  docker-web-smoke:
-    needs: validate-release-tag
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    uses: ./.github/workflows/docker-web.yml
-    permissions:
-      contents: read
-
   docker-web-publish:
-    needs: [validate-release-tag, docker-web-smoke]
+    needs: validate-release-tag
     if: github.event_name == 'push' && github.ref_type == 'tag'
     uses: ./.github/workflows/docker-web-publish.yml
     permissions:
@@ -432,49 +425,7 @@ jobs:
           test -n "$appimage_file"
           mv "$appimage_file" "$bundle_root/appimage/FileTerm-${version}-linux-${LINUX_ASSET_ARCH}.AppImage"
 
-      - name: Build Debian 11 compatible universal amd64 DEB
-        if: matrix.arch == 'x86_64'
-        shell: bash
-        timeout-minutes: 30
-        env:
-          LINUX_TARGET: ${{ matrix.target }}
-          LINUX_ASSET_ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          bundle_root="apps/tauri/src-tauri/target/${LINUX_TARGET}/release/bundle"
-          version="${GITHUB_REF_NAME#v}"
-          deb_file="$bundle_root/deb/FileTerm-${version}-linux-${LINUX_ASSET_ARCH}.deb"
-          output_dir="$bundle_root/deb/universal-output"
-          mkdir -p "$output_dir"
-
-          docker run --rm --platform linux/amd64 \
-            --volume "$GITHUB_WORKSPACE:/workspace" \
-            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
-            --workdir /workspace \
-            ubuntu:22.04 bash -euc '
-              export DEBIAN_FRONTEND=noninteractive
-              source /usr/local/bin/apt-install-retries.sh
-              apt_install_with_retries \
-                libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 \
-                libssl3 libgl1-mesa-dri patchelf python3
-              python3 apps/tauri/scripts/build-universal-deb.py \
-                "$1" "$2"
-              universal_deb="$2/FileTerm-$3-linux-$4.deb"
-              apt_get_with_timeout install -y --no-install-recommends "$universal_deb"
-              if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
-                printf "Ubuntu FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              if ! grep -Fq "+ exec /usr/lib/fileterm/fileterm --help" <<< "$trace"; then
-                printf "Ubuntu launcher did not select the system runtime:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              dpkg -V file-term
-            ' _ "/workspace/$deb_file" "/workspace/$output_dir" "$version" "$LINUX_ASSET_ARCH"
-
-          cp "$output_dir/FileTerm-${version}-linux-${LINUX_ASSET_ARCH}.deb" "$deb_file"
-
-      - name: Install and smoke-test the universal DEB on Debian 11
+      - name: Build and smoke-test the universal Debian 11 installer
         if: matrix.arch == 'x86_64'
         shell: bash
         timeout-minutes: 30
@@ -484,31 +435,8 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          deb_file="${GITHUB_WORKSPACE}/apps/tauri/src-tauri/target/${LINUX_TARGET}/release/bundle/deb/FileTerm-${version}-linux-${LINUX_ASSET_ARCH}.deb"
-
-          docker run --rm --platform linux/amd64 \
-            --volume "$deb_file:/tmp/fileterm.deb:ro" \
-            --volume "$GITHUB_WORKSPACE/.github/scripts/apt-install-retries.sh:/usr/local/bin/apt-install-retries.sh:ro" \
-            debian:bullseye-slim bash -euc '
-              export DEBIAN_FRONTEND=noninteractive
-              source /usr/local/bin/apt-install-retries.sh
-              printf "%s\n" \
-                "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260903T220410Z bullseye main" \
-                "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20260903T220410Z bullseye-security main" \
-                > /etc/apt/sources.list
-              rm -f /etc/apt/sources.list.d/*
-              apt_install_with_retries /tmp/fileterm.deb
-              if ! trace="$(/bin/sh -x /usr/bin/fileterm --help 2>&1)"; then
-                printf "Debian 11 FileTerm CLI smoke failed:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              if ! grep -Fq "+ exec /usr/lib/fileterm/runtime/fileterm --help" <<< "$trace"; then
-                printf "Debian 11 launcher did not select the private runtime:\n%s\n" "$trace" >&2
-                exit 1
-              fi
-              ! dpkg-query --show libwebkit2gtk-4.1-0 >/dev/null 2>&1
-              dpkg -V file-term
-            '
+          deb_file="apps/tauri/src-tauri/target/${LINUX_TARGET}/release/bundle/deb/FileTerm-${version}-linux-${LINUX_ASSET_ARCH}.deb"
+          bash .github/scripts/smoke-universal-deb.sh "$deb_file"
 
       - name: Prepare AppImage permissions and delta updates
         shell: bash
