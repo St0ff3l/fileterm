@@ -143,6 +143,18 @@ pub fn read_and_heal_profiles(app: &AppHandle) -> Result<(Vec<Value>, Vec<Value>
         lock_down_secret_file(&secrets_path)?;
     }
 
+    let profile_path = workspace_file(app, "profiles.json")?;
+    if !profile_path
+        .try_exists()
+        .map_err(|error| AppError::Storage(error.to_string()))?
+        && read_profile_secret_store(&secrets_path)?.is_some_and(|store| {
+            store["profiles"]
+                .as_object()
+                .is_some_and(|profiles| !profiles.is_empty())
+        })
+    {
+        return Err(AppError::Storage("连接配置文件缺失，已保留现有凭据".into()));
+    }
     let mut profiles = read_json_array(app, "profiles.json")?;
     let mut secret_shape_dirty = false;
     for profile in &mut profiles {
@@ -289,11 +301,17 @@ fn inherit_copied_login_password(
     let source = profiles
         .iter()
         .find(|source| source["id"].as_str() == Some(source_id))
-        .ok_or_else(|| AppError::Storage("Source connection for saved password not found".to_string()))?;
-    if source.get("type") != profile.get("type") || source["useEmptyPassword"] == Value::Bool(true) {
+        .ok_or_else(|| {
+            AppError::Storage("Source connection for saved password not found".to_string())
+        })?;
+    if source.get("type") != profile.get("type") || source["useEmptyPassword"] == Value::Bool(true)
+    {
         return Ok(());
     }
-    if let Some(password) = source["password"].as_str().filter(|password| !password.is_empty()) {
+    if let Some(password) = source["password"]
+        .as_str()
+        .filter(|password| !password.is_empty())
+    {
         profile.insert("password".to_string(), Value::String(password.to_string()));
     }
     Ok(())

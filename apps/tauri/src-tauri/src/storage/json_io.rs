@@ -327,44 +327,31 @@ pub fn write_json_array(app: &AppHandle, name: &str, values: &[Value]) -> Result
     ));
     let content = serde_json::to_string_pretty(values)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
-    fs::write(&temp_path, content).map_err(|error| AppError::Storage(error.to_string()))?;
+    let mut file =
+        fs::File::create(&temp_path).map_err(|error| AppError::Storage(error.to_string()))?;
+    let written =
+        std::io::Write::write_all(&mut file, content.as_bytes()).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temp_path);
+        return Err(AppError::Storage(error.to_string()));
+    }
     replace_file_atomically(&temp_path, &path)
 }
 
-/// Replace a file using same-directory staging and rollback. Moving the
-/// current target aside first keeps this path compatible with Windows, where
-/// `rename(staged, existing_target)` does not replace the target.
+/// Commit same-directory staging with a single filesystem replacement.
 pub fn replace_file_atomically(staged: &Path, target: &Path) -> Result<(), AppError> {
-    let backup = target.with_file_name(format!(
-        ".{}.{}.bak",
-        target.file_name().unwrap_or_default().to_string_lossy(),
-        uuid::Uuid::new_v4()
-    ));
-    let had_current = target.exists();
-    if had_current {
-        if let Err(error) = fs::rename(target, &backup) {
-            let _ = fs::remove_file(staged);
-            return Err(AppError::Storage(error.to_string()));
-        }
-    }
-
     if let Err(error) = fs::rename(staged, target) {
-        let restore_error = if had_current {
-            fs::rename(&backup, target).err()
-        } else {
-            None
-        };
         let _ = fs::remove_file(staged);
-        return Err(AppError::Storage(match restore_error {
-            Some(restore_error) => {
-                format!("{error}; 恢复原文件失败: {restore_error}")
-            }
-            None => error.to_string(),
-        }));
+        return Err(AppError::Storage(error.to_string()));
     }
-
-    if had_current {
-        let _ = fs::remove_file(backup);
+    #[cfg(unix)]
+    if let Some(parent) = target.parent() {
+        // The replacement is already visible. A directory flush failure cannot
+        // be rolled back safely; report it without undoing a committed write.
+        if let Err(error) = fs::File::open(parent).and_then(|dir| dir.sync_all()) {
+            crate::services::logging::error_global("storage", format!("无法刷新配置目录: {error}"));
+        }
     }
     Ok(())
 }

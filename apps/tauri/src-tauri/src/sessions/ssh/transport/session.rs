@@ -26,6 +26,17 @@ fn new_session_client_handler(
         remote_sshid,
         disconnect_reason,
     );
+    if let Some(resolved) = profile.get(SSH_CONFIG_RESOLVED_KEY) {
+        if let Some(alias) = resolved["alias"].as_str() {
+            handler.saved_host = alias.to_owned();
+        }
+        if let Some(port) = resolved["savedPort"]
+            .as_u64()
+            .and_then(|port| u16::try_from(port).ok())
+        {
+            handler.saved_port = port;
+        }
+    }
     handler.known_hosts_files = ssh_config_known_hosts_files(profile);
     handler.strict_host_key_checking = profile
         .get(SSH_CONFIG_RESOLVED_KEY)

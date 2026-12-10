@@ -336,7 +336,12 @@ mod tests {
             inherit_copied_login_password(&mut input, std::slice::from_ref(&source)).unwrap();
             normalize_profile_secret_input(&mut input, None);
             assert_eq!(input.get("password").and_then(Value::as_str), expected);
-            for field in [COPY_LOGIN_PASSWORD_FIELD, "sudoPassword", "otpSecret", "trustedHostFingerprint"] {
+            for field in [
+                COPY_LOGIN_PASSWORD_FIELD,
+                "sudoPassword",
+                "otpSecret",
+                "trustedHostFingerprint",
+            ] {
                 assert!(!input.contains_key(field));
             }
             let public = strip_secret_fields_public(&Value::Object(input));
@@ -433,6 +438,26 @@ mod tests {
         .clone();
         assert!(normalize_profile_secret_input(&mut clear, Some(&previous)));
         assert!(clear["proxy"].get("password").is_none());
+    }
+
+    #[test]
+    fn missing_public_profile_store_leaves_existing_credentials_intact() {
+        let root = std::env::temp_dir().join(format!(
+            "fileterm-profile-recovery-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root.clone());
+        let app = AppHandle::from_web(runtime);
+        let profiles = [json!({"id":"p1", "type":"ssh", "password":"test-password"})];
+        persist_profiles(&app, &profiles).unwrap();
+        let public = workspace_file(&app, "profiles.json").unwrap();
+        let secrets = workspace_file(&app, "profile-secrets.json").unwrap();
+        let original = std::fs::read(&secrets).unwrap();
+        std::fs::rename(&public, public.with_extension("bak")).unwrap();
+
+        assert!(read_and_heal_profiles(&app).is_err());
+        assert_eq!(std::fs::read(&secrets).unwrap(), original);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(unix)]

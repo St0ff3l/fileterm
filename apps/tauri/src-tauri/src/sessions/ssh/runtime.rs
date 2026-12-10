@@ -141,8 +141,8 @@ pub fn start_ssh_worker(
                 let state = app.state::<crate::services::workspace::WorkspaceState>();
                 let mut attempts = state.serial_reconnect_attempts.write().await;
                 let current = attempts.get(&tid).copied().unwrap_or(0);
-                let next = reconnect_policy
-                    .next_attempt_after_connection(current, connection_was_stable);
+                let next =
+                    reconnect_policy.next_attempt_after_connection(current, connection_was_stable);
                 if let Some(attempt) = next {
                     attempts.insert(tid.clone(), attempt);
                 }
@@ -334,6 +334,8 @@ pub struct ClientHandler {
     profile_id: String,
     host: String,
     port: u16,
+    saved_host: String,
+    saved_port: u16,
     trusted_fingerprint: Option<String>,
     host_verification_waiting: Arc<AtomicBool>,
     interaction_timeout: Duration,
@@ -416,10 +418,7 @@ impl Handler for ClientHandler {
             russh::client::DisconnectReason::ReceivedDisconnect(info) => (
                 SshDisconnectInfo {
                     kind: SshDisconnectKind::Remote,
-                    message: format!(
-                        "code={:?} message={}",
-                        info.reason_code, info.message
-                    ),
+                    message: format!("code={:?} message={}", info.reason_code, info.message),
                 },
                 None,
             ),
@@ -535,11 +534,8 @@ impl Handler for ClientHandler {
             pending.insert(request_id.clone(), tx);
             pending.len()
         };
-        let _pending_cleanup = PendingSshInteractionGuard::new(
-            &self.app,
-            &self.interaction.tab_id,
-            &request_id,
-        );
+        let _pending_cleanup =
+            PendingSshInteractionGuard::new(&self.app, &self.interaction.tab_id, &request_id);
         self.host_verification_waiting
             .store(true, Ordering::Release);
         self.interaction.log_interaction(
@@ -595,18 +591,13 @@ impl Handler for ClientHandler {
             );
             return Ok(false);
         }
-        let response = wait_for_ssh_interaction(
-            &self.interaction,
-            rx,
-            self.interaction_timeout,
-        )
-        .await;
+        let response =
+            wait_for_ssh_interaction(&self.interaction, rx, self.interaction_timeout).await;
         // The renderer normally removes this entry when it resolves the
         // interaction. A timeout has no renderer response, so clean it up
         // here to prevent stale host-key requests from affecting later
         // connection attempts.
-        let (_, pending_after) =
-            remove_pending_ssh_interaction(&self.app, &request_id).await;
+        let (_, pending_after) = remove_pending_ssh_interaction(&self.app, &request_id).await;
         self.host_verification_waiting
             .store(false, Ordering::Release);
         let decision = match response {
@@ -662,9 +653,7 @@ impl Handler for ClientHandler {
                     "host-verification",
                     "host-key",
                     sequence,
-                    format!(
-                        "canceled reason=connection-cancelled pending={pending_after}"
-                    ),
+                    format!("canceled reason=connection-cancelled pending={pending_after}"),
                 );
                 "cancel".to_string()
             }
@@ -679,24 +668,34 @@ impl Handler for ClientHandler {
                     .library_mutation
                     .clone();
                 let _guard = library_mutation.lock().await;
-                if self.profile_id.is_empty() {
-                    // A jump host that only exists in ~/.ssh/config has no
-                    // saved profile; record it where OpenSSH would.
+                let result = if self.profile_id.is_empty() {
+                    // Configuration-only jump hosts are saved in OpenSSH known_hosts.
                     ssh_config_learn_known_host(
-                        &self.app,
-                        &self.tab_id,
                         &self.known_hosts_files,
                         &self.host,
                         self.port,
                         &server_public_key.public_key(),
-                    );
+                    )
                 } else {
-                    let _ = crate::services::profile_ops::update_trusted_host_fingerprint(
+                    crate::services::profile_ops::update_trusted_host_fingerprint(
                         &self.app,
                         &self.profile_id,
                         &fp,
+                        &self.saved_host,
+                        self.saved_port,
                     )
-                    .await;
+                    .await
+                    .map_err(|error| error.to_string())
+                };
+                if let Err(error) = result {
+                    crate::services::logging::session(
+                        &self.app,
+                        "ERROR",
+                        "ssh",
+                        &self.tab_id,
+                        &error,
+                    );
+                    return Err(russh::Error::IO(std::io::Error::other(error)));
                 }
                 self.trusted_fingerprint = Some(fp);
                 Ok(true)
@@ -802,7 +801,11 @@ pub(crate) async fn request_rdp_certificate_trust(
     let (sender, receiver) = oneshot::channel();
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _cleanup = PendingSshInteractionGuard::new(app, tab_id, &request_id);
-    state.pending_interactions.write().await.insert(request_id.clone(), sender);
+    state
+        .pending_interactions
+        .write()
+        .await
+        .insert(request_id.clone(), sender);
     let payload = serde_json::json!({
         "requestId": request_id,
         "kind": "host-verification",
