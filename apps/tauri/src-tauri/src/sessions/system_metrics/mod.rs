@@ -64,7 +64,21 @@ include!("exec.rs");
 include!("parser.rs");
 include!("process_selection.rs");
 include!("posix/mod.rs");
+include!("darwin.rs");
 include!("freebsd.rs");
 include!("windows.rs");
 include!("tests/mod.rs");
 include!("tests/process_selection.rs");
+
+#[cfg(all(test, unix))]
+#[path = "tests/darwin.rs"]
+mod darwin_tests;
+
+pub(crate) fn build_posix_collector_metrics_command(platform: &str) -> String {
+    match platform {
+        "darwin" => build_darwin_metrics_command(),
+        "freebsd" => build_freebsd_metrics_command(),
+        "busybox" => build_posix_metrics_command("busybox"),
+        _ => build_posix_metrics_command("linux"),
+    }
+}

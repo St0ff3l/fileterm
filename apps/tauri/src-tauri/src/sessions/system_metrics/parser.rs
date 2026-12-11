@@ -46,22 +46,22 @@ fn format_network_bytes(bytes: f64) -> String {
     }
 }
 
-fn format_storage_usage(value: &str) -> String {
+fn format_storage_usage(value: &str, display_base: f64) -> String {
     if value.is_empty() {
         return "-".to_string();
     }
     if let Some(idx) = value.find('/') {
         format!(
             "{}/{}",
-            format_storage_value(&value[..idx]),
-            format_storage_value(&value[idx + 1..])
+            format_storage_value(&value[..idx], display_base),
+            format_storage_value(&value[idx + 1..], display_base)
         )
     } else {
-        format_storage_value(value)
+        format_storage_value(value, display_base)
     }
 }
 
-fn format_storage_value(value: &str) -> String {
+fn format_storage_value(value: &str, display_base: f64) -> String {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed == "-" || trimmed.contains(' ') {
         return trimmed.to_string();
@@ -80,8 +80,8 @@ fn format_storage_value(value: &str) -> String {
         let mut bytes = val_num * 1024_f64.powi(power);
         let display_units = ["B", "KB", "MB", "GB", "TB"];
         let mut idx = 0;
-        while bytes >= 1024.0 && idx < display_units.len() - 1 {
-            bytes /= 1024.0;
+        while bytes >= display_base && idx < display_units.len() - 1 {
+            bytes /= display_base;
             idx += 1;
         }
         let decimals = if idx == 0 { 0 } else { 1 };
@@ -123,7 +123,7 @@ fn format_gpu_memory(value: &str) -> String {
     if normalized == "-" {
         return "-".to_string();
     }
-    format_storage_value(&normalized)
+    format_storage_value(&normalized, 1024.0)
 }
 
 fn parse_gpu_percent(value: &str) -> Option<f64> {
@@ -373,27 +373,29 @@ pub fn parse_system_metrics(raw: &str, fallback_platform: &str) -> serde_json::V
         }
     }
 
+    // Darwin df reports KiB; show those bytes in decimal units like Disk Utility.
+    let storage_display_base = if platform == "darwin" { 1000.0 } else { 1024.0 };
     let mut disk_rows = Vec::new();
     for line in read_block("__DISK_START__", "__DISK_END__") {
         let parts: Vec<&str> = line.split('|').collect();
         if parts.len() >= 2 {
             disk_rows.push(serde_json::json!({
                 "path": parts[0],
-                "usage": format_storage_usage(parts[1]),
+                "usage": format_storage_usage(parts[1], storage_display_base),
             }));
         }
     }
 
     let mut file_system_rows = Vec::new();
     for line in read_block("__FILESYSTEMS_START__", "__FILESYSTEMS_END__") {
-        let parts: Vec<&str> = line.split('|').collect();
+        let parts: Vec<&str> = line.splitn(6, '|').collect();
         if parts.len() >= 6 {
             file_system_rows.push(serde_json::json!({
                 "name": parts[0],
-                "size": format_storage_value(parts[1]),
-                "used": format_storage_value(parts[2]),
+                "size": format_storage_value(parts[1], storage_display_base),
+                "used": format_storage_value(parts[2], storage_display_base),
                 "usagePercent": parts[3],
-                "available": format_storage_value(parts[4]),
+                "available": format_storage_value(parts[4], storage_display_base),
                 "mountPoint": parts[5],
             }));
         }

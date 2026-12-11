@@ -213,11 +213,10 @@ fn filter_shell_setup_output(
 
 /// Returns the POSIX shell CWD setup script for the given platform.
 ///
-/// Mirrors Electron's `shellCwdSetupForPlatform`:
 /// - `busybox` → compact ash-compatible one-liner (≤256 bytes to avoid
 ///   BusyBox line-editor truncation)
 /// - `linux` / `darwin` → bash/zsh/posix-aware hook via PROMPT_COMMAND /
-///   precmd / PS1 (macOS bash/zsh support the same hooks as Linux)
+///   precmd / PS1; Darwin uses a shorter script to fit the PTY input queue
 /// - `windows` / unknown → `None` (fail-closed, no injection)
 ///
 /// The injected hook defines `__tdcwd` which emits OSC7 (`file://<path>`) and
@@ -226,7 +225,8 @@ fn filter_shell_setup_output(
 fn shell_cwd_setup_for_platform(platform: &str) -> Option<&'static str> {
     match platform {
         "busybox" => Some(BUSYBOX_SHELL_CWD_SETUP),
-        "linux" | "darwin" => Some(SHELL_CWD_SETUP),
+        "linux" => Some(SHELL_CWD_SETUP),
+        "darwin" => Some(DARWIN_SHELL_CWD_SETUP),
         _ => None,
     }
 }
@@ -278,6 +278,23 @@ const SHELL_CWD_SETUP: &str = concat!(
     "unset __ft_hist_marker __ft_hist_line __ft_hist_number; ",
     "fi; ",
     "printf \"\\033]7777;FileTermReady\\007\"' || printf \"\\033]7777;FileTermReady\\007\"",
+);
+
+// Darwin can accept only about 1 KiB per PTY write. Keep both initialization
+// lines, including their terminators, small enough to arrive before zle reads.
+const DARWIN_SHELL_CWD_SETUP: &str = concat!(
+    r#"test -z "$FISH_VERSION" && eval '"#,
+    r#"__tdcwd(){ printf "\033]7;file://%s\007\033]1337;RemoteUser=%s\007" "$(pwd -P)" "$(id -un)"; }; "#,
+    r#"__ftcommand(){ printf "\033]7777;FileTermCommand\007"; }; __ft_t=0; "#,
+    r#"if [ -n "${ZSH_VERSION-}" ]; then autoload -Uz add-zsh-hook; add-zsh-hook precmd __tdcwd; "#,
+    r#"add-zsh-hook preexec __ftcommand && __ft_t=1; "#,
+    r#"elif [ -n "${BASH_VERSION-}" ]; then "#,
+    r#"case "${PROMPT_COMMAND-}" in *__tdcwd*);; *) PROMPT_COMMAND="__tdcwd${PROMPT_COMMAND:+;$PROMPT_COMMAND}";; esac; "#,
+    r#"if ((100*BASH_VERSINFO[0]+BASH_VERSINFO[1]>=404)); then "#,
+    r#"case "${PS0-}" in *FileTermCommand*);; *) PS0="$(__ftcommand)${PS0-}";; esac; __ft_t=1; fi; "#,
+    r#"else case "${PS1-}" in *__tdcwd*);; *) PS1="\$(__tdcwd)${PS1-}";; esac; fi; "#,
+    r#"__tdcwd; printf "\033]7777;FileTermCommandTracking=%s\007" "$__ft_t"; unset __ft_t;'; "#,
+    r#"printf "\033]7777;FileTermReady\007""#,
 );
 
 /// BusyBox ash CWD hook. Kept under 256 bytes to avoid truncation in the
