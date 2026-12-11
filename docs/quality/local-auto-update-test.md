@@ -53,6 +53,7 @@ node ./apps/tauri/scripts/create-updater-manifest.mjs --merge \
 4. 测试目录不可写、helper 启动被拦截；应用不得先退出。测试原 EXE 被另一进程占用、新 EXE 启动失败：保持或恢复旧程序，保留错误记录；回滚失败时从 `.fileterm-update-<uuid>/previous.exe` 手动恢复。
 5. 更新会退出应用并中断当前远程会话；确认现有“重启更新”交互仍由用户主动触发。
 6. 在 x64 和 ARM64 Windows 上分别回归 NSIS 安装版与便携版，确认各自读取相同架构的清单条目，未误用另一架构或便携 EXE。
+7. 保留发布文件名并在更新前注册 MCP。应用内升级后验证新 EXE 和设置页复制命令中的版本号，以及原注册的 MCP 命令能继续完成 stdio 握手。再升一次版本并重试最早注册的路径。测试从仍会原地替换的旧版升级，以及新版目标已存在时文件均得以保留。
 
 签名指 updater 内容签名，不等同于 Windows Authenticode，也不保证消除 SmartScreen 提示。Windows 专用等待/文件占用测试由三平台 Rust CI 的 Windows job 执行；本机 macOS 测试不能替代实际 Windows 更新验收。
 

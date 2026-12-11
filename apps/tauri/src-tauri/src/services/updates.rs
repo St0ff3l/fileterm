@@ -722,7 +722,7 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
 
     let result = if is_portable_build() {
         async {
-            let prepared = portable::install(&pending.bytes).await?;
+            let prepared = portable::install(&pending.bytes, &pending.update.version).await?;
             // Match normal quit: persist resumable transfer checkpoints and
             // stop session workers before the helper replaces the executable.
             crate::services::transfers::shutdown(app)
