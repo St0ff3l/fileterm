@@ -370,12 +370,18 @@
   color: var(--text-main);
 }
 
-/* Active Tab styling in Light Mode: Clear neutral-contrast tab background */
 :root[data-theme*='light'] .fs-tab.active {
-  background: color-mix(in srgb, var(--surface-active) 84%, var(--border-strong)) !important;
+  background: var(
+    --workspace-tab-active-bg,
+    color-mix(in srgb, var(--surface-active) 84%, var(--border-strong))
+  ) !important;
   color: var(--text-main) !important;
   box-shadow: none !important;
   height: calc(var(--window-tabbar-height) - 1px) !important;
+}
+
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']):not([data-theme-custom='true']) .fs-tab.active {
+  --workspace-tab-active-bg: var(--surface-canvas);
 }
 
 :root[data-theme*='light'] .context-menu,
