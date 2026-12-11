@@ -669,15 +669,11 @@ mod tests {
     }
 
     #[test]
-    fn shell_cwd_setup_reuses_linux_hook_for_darwin() {
-        // Regression for M1: macOS remotes must keep CWD + sudo tracking.
-        // `darwin` reuses the Linux hook; `windows` / unknown fail closed.
+    fn shell_cwd_setup_fits_darwin_pty_input_queue() {
         assert!(shell_cwd_setup_for_platform("linux").is_some());
-        assert!(shell_cwd_setup_for_platform("darwin").is_some());
-        assert_eq!(
-            shell_cwd_setup_for_platform("darwin"),
-            shell_cwd_setup_for_platform("linux")
-        );
+        let setup = shell_cwd_setup_for_platform("darwin").unwrap();
+        // Include the home recovery line and both terminators in the byte budget.
+        assert!(super::interactive_shell_setup_command(setup).len() <= 1000);
         assert!(shell_cwd_setup_for_platform("busybox").is_some());
         assert_ne!(
             shell_cwd_setup_for_platform("busybox"),
@@ -685,6 +681,79 @@ mod tests {
         );
         assert!(shell_cwd_setup_for_platform("windows").is_none());
         assert!(shell_cwd_setup_for_platform("unknown").is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn real_openssh_darwin_collects_metrics_and_runs_first_zsh_command() {
+        use crate::sessions::system_metrics::{
+            build_posix_collector_metrics_command, exec_command_with_stdin_status,
+            parse_system_metrics,
+        };
+
+        let fixture = start_openssh_fixture();
+        wait_for_openssh(fixture.port).await;
+        let profile = serde_json::json!({ "proxy": { "type": "none" } });
+        let handle = authenticate_openssh_fixture(&fixture, &profile).await;
+
+        let script = build_posix_collector_metrics_command("darwin");
+        let (output, status) = exec_command_with_stdin_status(&handle, "sh -s", &script)
+            .await
+            .unwrap();
+        assert_eq!(status, Some(0));
+        assert!(output.lines().any(|line| line.starts_with("__CPU__")));
+        assert!(output.lines().any(|line| line.starts_with("__SWAP_BYTES__")));
+        let metrics = parse_system_metrics(&output, "unknown");
+        assert_eq!(metrics["platform"], "darwin");
+        assert_ne!(metrics["load"], "-");
+        assert!(metrics["memoryRaw"]["totalBytes"].as_f64().unwrap() > 0.0);
+        assert!(metrics["networkInterfaces"].as_array().unwrap().len() > 1);
+        assert_eq!(metrics["fileSystemRows"][0]["mountPoint"], "/");
+
+        async fn read_until(channel: &mut russh::Channel<client::Msg>, marker: &str) -> String {
+            timeout(Duration::from_secs(5), async {
+                let mut output = Vec::new();
+                while let Some(message) = channel.wait().await {
+                    if let ChannelMsg::Data { data } = message {
+                        output.extend_from_slice(&data);
+                        if output.windows(marker.len()).any(|bytes| bytes == marker.as_bytes()) {
+                            return String::from_utf8_lossy(&output).into_owned();
+                        }
+                    }
+                }
+                panic!("SSH channel closed before expected terminal output");
+            })
+            .await
+            .expect("expected terminal output")
+        }
+
+        let mut channel = handle.channel_open_session().await.unwrap();
+        channel
+            .request_pty(true, "xterm-256color", 80, 24, 0, 0, &[])
+            .await
+            .unwrap();
+        channel.exec(true, "exec /bin/zsh -dfi").await.unwrap();
+        read_until(&mut channel, "\x1b[?2004h").await;
+        let setup = shell_cwd_setup_for_platform("darwin").unwrap();
+        channel
+            .data(super::interactive_shell_setup_command(setup).as_slice())
+            .await
+            .unwrap();
+        let output = read_until(&mut channel, "\x1b]7777;FileTermReady\x07").await;
+        assert!(output.contains("\x1b]7;file://"));
+        assert!(output.contains("\x1b]1337;RemoteUser="));
+        assert!(output.contains("\x1b]7777;FileTermCommandTracking=1\x07"));
+        let mut pending = Some(ShellSetupEchoSuppression::without_replacement_prompt());
+        assert!(suppress_shell_setup_echo(&mut pending, &output).is_empty());
+
+        channel
+            .data(&b"cd / && printf '%s_%s\\n' FIRST EXECUTED\r"[..])
+            .await
+            .unwrap();
+        let output = read_until(&mut channel, "\x1b]7;file:///\x07").await;
+        assert!(output.contains("FIRST_EXECUTED"));
+        assert!(output.contains("\x1b]7777;FileTermCommand\x07"));
+        channel.close().await.unwrap();
     }
 
     #[test]

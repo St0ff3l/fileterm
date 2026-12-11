@@ -342,11 +342,8 @@ fn classify_posix_probe_body(body: &str) -> Option<&'static str> {
         return Some("freebsd");
     }
     // macOS / Darwin: `uname -s` returns "Darwin". Bash/zsh on macOS support
-    // the same PROMPT_COMMAND / precmd hooks as Linux, so we surface a
-    // distinct `darwin` label and let the CWD-setup gate reuse the Linux
-    // hook. Without this branch macOS remotes fall through to the Windows
-    // probes and end up as `unknown`, losing CWD tracking and sudo/root
-    // synchronization on the primary development platform.
+    // PROMPT_COMMAND / precmd hooks. Return a distinct label for the Darwin
+    // metrics collector and the PTY-sized CWD hook.
     if normalized.contains("darwin") {
         return Some("darwin");
     }

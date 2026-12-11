@@ -116,11 +116,7 @@
         );
     }
 
-    // ── Inject shell CWD setup (POSIX only, fail-closed) ───────────────────
-    // Mirrors Electron's `supportsPosixShellSetup()` + `injectShellSetup()`
-    // double gate. Only `linux` / `busybox` get the OSC7/RemoteUser hook
-    // injected; Windows / unknown are left untouched so we never push a
-    // POSIX script into a non-POSIX shell.
+    // Only the supported remote platforms receive an OSC7/RemoteUser hook.
     let shell_setup_script = if exec_channel_enabled {
         shell_cwd_setup_for_platform(&platform)
     } else {

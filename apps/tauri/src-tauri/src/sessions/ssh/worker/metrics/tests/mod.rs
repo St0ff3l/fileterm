@@ -57,11 +57,17 @@ mod monitoring_lifecycle_tests {
             "__CPU__NaN",
             "__CPU__infinity",
             "__MEM__1|2|garbage",
+            "__MEM_BYTES__1|2|1|garbage",
             "__CPU__101",
         ] {
             assert!(!metrics_block_has_sample(block), "{block}");
         }
-        for block in ["__CPU__0\r\n", "__CPU__4.5", "__MEM__100|200|50|0|0|0\r"] {
+        for block in [
+            "__CPU__0\r\n",
+            "__CPU__4.5",
+            "__MEM__100|200|50|0|0|0\r",
+            "__MEM_BYTES__1024|2048|1024|50\r\n",
+        ] {
             assert!(metrics_block_has_sample(block), "{block}");
         }
     }
