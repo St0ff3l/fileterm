@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn dock_artwork_used_by_the_about_panel_decodes_at_native_resolution() {
-        for variant in ["classic", "material", "clean"] {
+        for variant in crate::commands::APP_ICON_VARIANTS {
             let icon = dock_icon(variant).expect("embedded Dock icon must decode");
             let size = icon.size();
             assert_eq!((size.width, size.height), (1024.0, 1024.0), "{variant}");

@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { use, useEffect, useRef } from 'react'
+import { AppearanceContext } from '../../../../hooks/use-theme-mode'
+import { resolveThemeModeForConfig } from '../../../../app/theme-appearance'
 import {
   createDefaultThemeConfig,
   normalizeThemeConfig,
@@ -12,8 +14,7 @@ import {
   getThemeConfigFromTokenPreset,
   isIterm2ThemePresetId,
   normalizeSavedTheme,
-  themeVariantForMode,
-  type ThemeMode
+  themeVariantForMode
 } from '../../../../app/theme-config'
 import { registerImportedFont, unregisterImportedFont } from '../../../../app/imported-fonts'
 import { t } from '../../../../i18n'
@@ -28,13 +29,6 @@ import {
 } from '../constants'
 import type { SettingsModalControllerOptions } from './types'
 import type { SettingsModalState } from './state'
-
-function resolveThemeModeForConfig(config: ThemeConfig): ThemeMode {
-  const isLight = config.variant === 'light'
-  const isCodex =
-    config.baseThemeId === 'codex' || config.codeThemeId === 'codex' || config.codeThemeId.startsWith('codex-')
-  return isCodex ? (isLight ? 'codex-light' : 'codex-dark') : isLight ? 'fileterm-light' : 'fileterm-dark'
-}
 
 export function useThemeSettingsController({
   state,
@@ -68,6 +62,7 @@ export function useThemeSettingsController({
     setShowDeleteThemeConfirm
   } = state
 
+  const { followSystemTheme, setFollowSystemTheme } = use(AppearanceContext)
   const themeVariant = themeVariantForMode(theme)
   const normalizedThemeConfig = normalizeThemeConfig(themeConfig, themeVariant)
   const syncedPresetKeyRef = useRef<string | null>(null)
@@ -299,8 +294,14 @@ export function useThemeSettingsController({
     setShowDeleteThemeConfirm(false)
   }
 
-  const switchThemeVariant = (nextVariant: ThemePresetVariant) => {
-    if (themeVariant === nextVariant && themeConfig.variant === nextVariant) return
+  const switchThemeVariant = (nextVariant: ThemePresetVariant | 'system') => {
+    setFollowSystemTheme(nextVariant === 'system')
+    if (nextVariant === 'system') return
+    if (themeVariant === nextVariant && themeConfig.variant === nextVariant) {
+      // Pin the currently displayed variant even when it matches the OS.
+      if (followSystemTheme) onSetThemeConfig(themeConfig)
+      return
+    }
 
     const matchingPreset = findMatchingThemePreset(themeConfig)
     if (matchingPreset) {
@@ -372,6 +373,7 @@ export function useThemeSettingsController({
     fontImportLoadError,
     themeConfig,
     themeVariant,
+    followSystemTheme,
     normalizedThemeConfig,
     onSetTheme,
     customThemes,

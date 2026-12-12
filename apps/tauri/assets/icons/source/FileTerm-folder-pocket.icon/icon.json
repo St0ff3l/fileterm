@@ -1,0 +1,261 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+          "extended-srgb:0.95100,0.96500,0.99000,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "front",
+      "layers": [
+        {
+          "image-name": "folder-rim.png",
+          "name": "folder-rim",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "folder-front.png",
+          "name": "folder-front",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "front-shadow.png",
+          "name": "front-shadow",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.00000,0.02353,0.14902,1.00000"
+          },
+          "opacity": 0.6
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "terminal",
+      "layers": [
+        {
+          "image-name": "cursor.png",
+          "name": "cursor",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.32549,0.87451,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "chevron.png",
+          "name": "chevron",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "terminal-rim.png",
+          "name": "terminal-rim",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "terminal-surface.png",
+          "name": "terminal-surface",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "terminal-shadow.png",
+          "name": "terminal-shadow",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.00000,0.00000,0.00000,1.00000"
+          },
+          "opacity": 0.4
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "back",
+      "layers": [
+        {
+          "image-name": "folder-back.png",
+          "name": "folder-back",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "folder-tab.png",
+          "name": "folder-tab",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "folder-shadow.png",
+          "name": "folder-shadow",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.08235,0.20784,0.45098,1.00000"
+          },
+          "opacity": 0.2
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "tile",
+      "layers": [
+        {
+          "name": "tile-highlight",
+          "image-name": "tile-highlight.png",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "name": "tile-contour",
+          "image-name": "tile-contour.png",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": ["watchOS"],
+    "squares": "shared"
+  }
+}

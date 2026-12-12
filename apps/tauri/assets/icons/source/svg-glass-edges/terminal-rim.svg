@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>FileTerm · terminal-rim</title>
+  <defs>
+    <linearGradient id="terminal-rim-edge" x1=".08" y1="0" x2=".92" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="0.18" stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="0.36" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="0.49" stop-color="#ffffff" stop-opacity="0.03"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="0.76" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="0.94" stop-color="#ffffff" stop-opacity="0.87"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.88"/>
+    </linearGradient>
+    <filter id="terminal-rim-feather" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.15"/></filter>
+    <clipPath id="terminal-rim-inside"><path d="M314 258H778A54 54 0 0 1 832 312V620A54 54 0 0 1 778 674H314A54 54 0 0 1 260 620V312A54 54 0 0 1 314 258Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#terminal-rim-inside)" transform="translate(123.355 193.135) scale(0.932)">
+    <g fill="url(#terminal-rim-edge)" fill-rule="evenodd" filter="url(#terminal-rim-feather)">
+      <path opacity="0.74" d="M314 258H778A54 54 0 0 1 832 312V620A54 54 0 0 1 778 674H314A54 54 0 0 1 260 620V312A54 54 0 0 1 314 258ZM314 263.44H778A48.56 48.56 0 0 1 826.56 312V620A48.56 48.56 0 0 1 778 668.56H314A48.56 48.56 0 0 1 265.44 620V312A48.56 48.56 0 0 1 314 263.44Z"/>
+      <path opacity="0.22" d="M314 258H778A54 54 0 0 1 832 312V620A54 54 0 0 1 778 674H314A54 54 0 0 1 260 620V312A54 54 0 0 1 314 258ZM314 266.16H778A45.84 45.84 0 0 1 823.84 312V620A45.84 45.84 0 0 1 778 665.84H314A45.84 45.84 0 0 1 268.16 620V312A45.84 45.84 0 0 1 314 266.16Z"/>
+      <path opacity="0.065" d="M314 258H778A54 54 0 0 1 832 312V620A54 54 0 0 1 778 674H314A54 54 0 0 1 260 620V312A54 54 0 0 1 314 258ZM314 270.24H778A41.76 41.76 0 0 1 819.76 312V620A41.76 41.76 0 0 1 778 661.76H314A41.76 41.76 0 0 1 272.24 620V312A41.76 41.76 0 0 1 314 270.24Z"/>
+    </g>
+  </g>
+</svg>

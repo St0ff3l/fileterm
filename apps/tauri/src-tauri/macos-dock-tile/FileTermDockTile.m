@@ -53,13 +53,19 @@ static void *FileTermDockTileIconPreferenceContext = &FileTermDockTileIconPrefer
     return;
   }
 
-  NSString *variant = [self.preferences stringForKey:@"app_icon"] ?: @"classic";
+  NSString *variant = [self.preferences stringForKey:@"app_icon"] ?: @"glass-light";
   NSDictionary<NSString *, NSString *> *iconNames = @{
+    @"glass-light": @"dock-glass-light",
+    @"glass-dark": @"dock-glass-dark",
+    @"folder-straight": @"dock-folder-straight",
+    @"folder-stack": @"dock-folder-stack",
+    @"folder-parallel": @"dock-folder-parallel",
+    @"folder-pocket": @"dock-folder-pocket",
     @"classic": @"dock-classic",
     @"material": @"dock-material",
     @"clean": @"dock-clean",
   };
-  NSString *iconName = iconNames[variant] ?: @"dock-classic";
+  NSString *iconName = iconNames[variant] ?: @"dock-glass-light";
   NSBundle *pluginBundle = [NSBundle bundleForClass:[self class]];
   NSURL *iconURL = [pluginBundle URLForResource:iconName withExtension:@"png"];
   NSImage *image = iconURL == nil ? nil : [[NSImage alloc] initWithContentsOfURL:iconURL];

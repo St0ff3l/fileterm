@@ -22,7 +22,7 @@ SHARED_APP_ICON_DIR = APP_ICON_DIR / "shared"
 WINDOWS_ICON_DIR = APP_ICON_DIR / "windows"
 LINUX_ICON_DIR = APP_ICON_DIR / "linux"
 TRAY_ICON_DIR = ICON_DIR / "tray"
-VARIANTS = ("classic", "material", "clean")
+VARIANTS = ("glass-light", "glass-dark", "folder-straight", "folder-stack", "folder-parallel", "folder-pocket", "classic", "material", "clean")
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 
 
@@ -111,13 +111,13 @@ def main() -> None:
             sizes=[(size, size) for size in ICO_SIZES],
         )
 
-    classic = artwork_by_variant["classic"]
+    default_icon = artwork_by_variant["glass-light"]
     for size, path in (
         (32, LINUX_ICON_DIR / "32x32.png"),
         (128, LINUX_ICON_DIR / "128x128.png"),
         (256, LINUX_ICON_DIR / "128x128@2x.png"),
     ):
-        save_png(resized(classic, size), path)
+        save_png(resized(default_icon, size), path)
 
 if __name__ == "__main__":
     main()

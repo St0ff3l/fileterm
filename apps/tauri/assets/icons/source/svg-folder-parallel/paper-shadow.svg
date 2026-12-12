@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · parallel · paper-shadow</title>
+  <defs>
+    <filter id="soft" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+  <g transform="translate(114.352 207.484) scale(0.9320388)">
+    <rect x="74" y="86.44" width="410" height="366" rx="34" fill="#000000" filter="url(#soft)"/>
+  </g>
+</svg>

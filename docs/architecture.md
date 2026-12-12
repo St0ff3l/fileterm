@@ -57,9 +57,10 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 - 侧栏收起态的资源监控摘要
 - 文件编辑器的左侧文件树与右侧 Monaco 编辑区
 - 工作区焦点模式，可同时收起侧栏和底部文件面板
-- macOS 菜单栏 template 托盘图标资源
-- Windows 安装包默认图标使用 `icons/app/windows/classic.ico` 经典银边图；运行时偏好通过 `app_icon/windows.rs` 设置窗口与窗口类图标、托盘，并将当前用户桌面、开始菜单和固定任务栏中的 FileTerm 快捷方式切换到版本/内容指纹唯一的 ICO 文件，再通知 Shell 刷新。旧版本启动后会把仍指向当前 FileTerm 可执行文件的默认快捷方式迁移到新版图标资源，保留快捷方式目标和用户自定义图标。
-- Linux 的 deb、rpm、pacman 静态 PNG 使用经典银边；运行时由 `app_icon/linux.rs` 同步用户级 `FileTerm.desktop` 和匹配 Wayland app ID 的 `com.fileterm.desktop.desktop`，使用带内容指纹的变体路径刷新缓存，并更新启动命令指向 FileTerm、图标仍为默认值的桌面快捷方式。用户自定义图标和符号链接保持不变。开发版不写正式版启动器，deb/Arch 保留 `/usr/bin/fileterm` 包装入口。deb/rpm 显式使用同一桌面模板，CI 对实际解包后的图标内容与入口字段验收。
+- 外观设置通过 `followSystemTheme` 保存是否跟随系统，旧配置默认沿用手动选择。各窗口通过 `prefers-color-scheme` 解析当前主题，保留预设、字体和自定义主题，系统切换不回写临时外观。
+- 应用图标使用 `glass-light` 作为默认值，白色和深色液态玻璃可独立选择，图标不随主题自动切换。保留原有七款的偏好值。macOS 的 Dock 偏好独立于 Finder 与启动台使用的静态 ICNS，菜单栏使用单色模板。
+- Windows 安装包默认图标使用 `icons/app/windows/glass-light.ico` 白色液态玻璃图；运行时偏好通过 `app_icon/windows.rs` 设置窗口与窗口类图标、托盘，并将当前用户桌面、开始菜单和固定任务栏中的 FileTerm 快捷方式切换到版本/内容指纹唯一的 ICO 文件，再通知 Shell 刷新。旧版本启动后会把仍指向当前 FileTerm 可执行文件的默认快捷方式迁移到新版图标资源，保留快捷方式目标和用户自定义图标。
+- Linux 的 deb、rpm、pacman 静态 PNG 使用白色液态玻璃；运行时由 `app_icon/linux.rs` 同步用户级 `FileTerm.desktop` 和匹配 Wayland app ID 的 `com.fileterm.desktop.desktop`，使用带内容指纹的变体路径刷新缓存，并更新启动命令指向 FileTerm、图标仍为默认值的桌面快捷方式。用户自定义图标和符号链接保持不变。开发版不写正式版启动器，deb/Arch 保留 `/usr/bin/fileterm` 包装入口。deb/rpm 显式使用同一桌面模板，CI 对实际解包后的图标内容与入口字段验收。
 - 单一连接导入入口同时支持 `~/.ssh/config`、SSH 配置文本和外部 JSON；导入统一采用 main-process preview plan，renderer 不接收导入 secret。
 - Telnet（RFC 854 基础协商）和 Serial（Rust device handle）终端会话；Serial 设备枚举通过 `app_list_serial_ports` 和 `serial:ports-changed` 经 Tauri bridge 暴露，连接表单同时保留手动设备路径。Serial 的换行、Text/Hex 收发、本地回显、调制解调器控制、X/Y/ZMODEM、Kermit 文件传输和断线策略随 profile/会话边界处理；两者不进入 SFTP、CWD、sudo 或系统指标链路。
 - 桌面端的 RDP 和 VNC 使用各自的连接配置和工作区标签。Rust 会话通过 IronRDP 或 vnc-rs 处理协议，直连、HTTP CONNECT、SOCKS5 和选定 SSH 连接的 TCP 转发均保留目标地址。Tauri 仅向主窗口提供会话代数、二进制画面/GPU 合成指令、输入和可选的文本剪贴板。React 工作区优先使用 WebGL2 渲染（支持 WebCodecs H.264 时 RDP 走 EGFX GPU 指令透传与前端硬解合成，否则自动回退至 Rust 侧解码与 RGBA 脏矩形更新），并可等比适应窗口或按原始尺寸显示。RDP 优先协商可用的 EGFX 图形能力，按协议帧提交更新，并保留传统位图路径。

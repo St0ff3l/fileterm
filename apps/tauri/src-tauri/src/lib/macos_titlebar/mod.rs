@@ -34,9 +34,9 @@ fn refresh_macos_titlebar_zoom(app: &AppHandle<Wry>) {
         .is_some_and(|value| value.compact_tab_bar);
     MACOS_TITLEBAR_COMPACT.store(compact_tab_bar, Ordering::Relaxed);
     if let (Some(preferences), Some(window)) = (preferences, app.get_webview_window("main")) {
-        if let Err(error) =
-            window.set_theme(Some(macos_native_theme(&preferences.theme_config.variant)))
-        {
+        let theme = (!preferences.follow_system_theme)
+            .then(|| macos_native_theme(&preferences.theme_config.variant));
+        if let Err(error) = window.set_theme(theme) {
             crate::services::logging::warn(
                 &runtime,
                 "window",

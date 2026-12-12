@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>FileTerm · Dark · folder-back</title>
+  <defs>
+    <linearGradient id="folder-back-blue" gradientUnits="userSpaceOnUse" x1="0" y1="-20.56" x2="0" y2="534.56">
+      <stop offset="0" stop-color="#009bff"/>
+      <stop offset="1" stop-color="#005aca"/>
+    </linearGradient>
+  </defs>
+  <g id="folder-back" opacity="1"><path transform="translate(123.355 193.135) scale(0.9320388)" fill="url(#folder-back-blue)" d="M30.1 49.44H635C683 49.44 710 78.44 710 122.44V456.56C710 506.56 681 534.56 632 534.56H108C59 534.56 30 506.56 30 456.56V54.44Z"/></g>
+</svg>

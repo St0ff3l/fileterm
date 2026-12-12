@@ -33,6 +33,7 @@ export type UseWorkspaceIpcSyncOptions = {
   isConnectionFormWindow: boolean
   isMainWorkspaceWindow: boolean
   isConnectionManagerWindow: boolean
+  followSystemTheme: boolean
   themeMode: ThemeMode
   themeConfig: ThemeConfig
   customThemes: SavedTheme[]
@@ -53,6 +54,7 @@ export type UseWorkspaceIpcSyncOptions = {
   overviewShowQuickActions: boolean
   overviewSectionOrder: OverviewSectionId[]
   initialUiPreferencesLoaded: boolean
+  onFollowSystemThemeChange(follow: boolean): void
   onThemeModeChange(themeMode: ThemeMode): void
   onThemeConfigChange(themeConfig: ThemeConfig): void
   onCustomThemesChange(customThemes: SavedTheme[]): void

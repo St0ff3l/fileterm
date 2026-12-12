@@ -77,10 +77,10 @@ fn update_launcher_icons(
             _ => {}
         }
     }
-    let variant = match variant {
-        "material" => "material",
-        "clean" => "clean",
-        _ => "classic",
+    let variant = if crate::commands::APP_ICON_VARIANTS.contains(&variant) {
+        variant
+    } else {
+        crate::commands::DEFAULT_APP_ICON
     };
     let bytes = super::icon_bytes(variant);
     // File-based desktop shortcuts still need distinct paths for cache busting.
@@ -125,7 +125,7 @@ fn update_launcher_icons(
             contents.push_str(&line);
             contents.push('\n');
         }
-        // Always keep an explicit classic override as well: this repairs old
+        // Always keep an explicit default override as well: this repairs old
         // generated entries and prevents falling back to stale installed art.
         let path = applications_dir.join(name);
         let entry_changed = write_if_changed(&path, contents.as_bytes())?;
@@ -163,7 +163,7 @@ fn preflight_themed_icon(path: &Path, digest_path: &Path) -> Result<(), String> 
     // Recognize current artwork as well, to recover from an interrupted write
     // between replacing the icon and recording its digest.
     if owned
-        || ["classic", "material", "clean"]
+        || crate::commands::APP_ICON_VARIANTS
             .iter()
             .any(|variant| current == super::icon_bytes(variant))
     {

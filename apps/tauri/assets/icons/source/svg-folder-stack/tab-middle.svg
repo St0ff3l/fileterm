@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · stack · tab-middle</title>
+  <defs>
+    <rect id="screen" x="324" y="258" width="572" height="416" rx="54"/>
+    <clipPath id="frame"><use href="#screen"/></clipPath>
+  </defs>
+  <g transform="translate(123.355 193.135) scale(0.9320388)">
+    <g transform="translate(-64 0) rotate(-8 610 466)">
+      <g clip-path="url(#frame)">
+        <path fill="#6a85ad" d="M514 258H705.4V322H514Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

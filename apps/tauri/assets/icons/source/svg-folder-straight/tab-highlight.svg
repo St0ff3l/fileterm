@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · straight · tab-highlight</title>
+  <defs>
+    <rect id="screen" x="324" y="258" width="572" height="416" rx="54"/>
+    <clipPath id="frame"><use href="#screen"/></clipPath>
+    <linearGradient id="tabs" x2="0" y2="1">
+      <stop stop-color="#e3f4ff" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#203454" stop-opacity=".12"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(123.355 193.135) scale(0.9320388)">
+    <g transform="translate(-64 0)">
+      <g clip-path="url(#frame)">
+        <path fill="url(#tabs)" d="M324 258H896V322H324Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

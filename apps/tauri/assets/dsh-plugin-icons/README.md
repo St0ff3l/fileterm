@@ -4,11 +4,11 @@ DSH（DeepSeek Harness）的插件列表与详情页读取 bundle `package.json`
 
 ## 文件
 
-| 文件               | 规格                                 | 来源                                                                                                      |
-| ------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `fileterm-512.png` | 512×512，8 位 sRGB RGBA，53,825 字节 | macOS Dock 主图 `apps/tauri/src/renderer/assets/app-icons/dock-classic.png`（`classic` 默认变体）等比缩放 |
+| 文件               | 规格                    | 来源                                                                                                              |
+| ------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `fileterm-512.png` | 512×512，8 位 sRGB RGBA | macOS Dock 主图 `apps/tauri/src/renderer/assets/app-icons/dock-glass-light.png`（`glass-light` 默认变体）等比缩放 |
 
-图标保留 Dock 主图的 100px 透明安全边距（缩放到 512 后约 47–50px），自带圆角与四周留白；插件侧不要再补内边距，也不要把全出血的 `classic-1024.png` 当插件图标用，那会在圆角处露出金属外圈。
+图标保留 Dock 主图的 100px 透明安全边距（缩放到 512 后约 47–50px），自带圆角与四周留白；插件侧不要再补内边距，也不要把全出血的 `glass-light-1024.png` 当插件图标用，以免丢失留白。
 
 ## 刷新
 
@@ -19,7 +19,7 @@ python3 - <<'PY'
 from pathlib import Path
 from PIL import Image
 
-src = Path("apps/tauri/src/renderer/assets/app-icons/dock-classic.png")
+src = Path("apps/tauri/src/renderer/assets/app-icons/dock-glass-light.png")
 out = Path("apps/tauri/assets/dsh-plugin-icons/fileterm-512.png")
 icon = Image.open(src).convert("RGBA").resize((512, 512), Image.Resampling.LANCZOS)
 icon.save(out, format="PNG", optimize=True, compress_level=9)

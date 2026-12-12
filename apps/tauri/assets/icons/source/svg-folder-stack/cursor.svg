@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · stack · cursor</title>
+  <defs>
+    <linearGradient id="cursor" gradientUnits="userSpaceOnUse" x1="620" y1="540" x2="790" y2="570">
+      <stop stop-color="#74fbff"/>
+      <stop offset="1" stop-color="#1acfff"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(123.355 193.135) scale(0.9320388)">
+    <g transform="translate(-64 0) rotate(-8 610 466)">
+      <g transform="translate(61 78) scale(.9)">
+        <path fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="58" d="M646 554H764" stroke="url(#cursor)"/>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -706,6 +706,28 @@ mod ui_preferences_tests {
     };
 
     #[test]
+    fn appearance_defaults_and_icon_compatibility() {
+        let read = |value| normalize_ui_preferences(serde_json::from_value::<UiPreferences>(value).unwrap());
+        let mut raw = serde_json::json!({"theme":"fileterm-dark", "locale":"zhCN"});
+        let defaults = read(raw.clone());
+        assert!(!defaults.follow_system_theme);
+        assert_eq!(defaults.app_icon, "glass-light");
+        raw["followSystemTheme"] = true.into();
+        for variant in crate::commands::APP_ICON_VARIANTS {
+            raw["appIcon"] = variant.into();
+            let saved = read(raw.clone());
+            assert!(saved.follow_system_theme);
+            assert_eq!(saved.app_icon, variant);
+        }
+        for removed in ["folder-material", "folder-blue", "folder-clean", "folder-large", "unknown"] {
+            raw["appIcon"] = removed.into();
+            let saved = read(raw.clone());
+            assert_eq!(saved.app_icon, defaults.app_icon);
+            assert!(saved.follow_system_theme);
+        }
+    }
+
+    #[test]
     fn connection_tests_keep_unsaved_jump_route_and_credentials() {
         let saved = serde_json::json!({"id":"target", "type":"ssh", "jumpProfileId":"old", "password":"saved"});
         let edited = serde_json::json!({"id":"target", "type":"ssh", "jumpProfileId":"new", "password":"edited"});
@@ -896,6 +918,7 @@ mod ui_preferences_tests {
         custom.theme.accent = "not-a-color".to_string();
 
         let preferences = normalize_ui_preferences(UiPreferences {
+            follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
             terminal_renderer: "dom".to_string(),
@@ -968,6 +991,7 @@ mod ui_preferences_tests {
         custom_theme.variant = "light".to_string();
         custom_theme.theme.accent = "#123456".to_string();
         let preferences = normalize_ui_preferences(UiPreferences {
+            follow_system_theme: false,
             theme: "fileterm-light".to_string(),
             locale: "zhCN".to_string(),
             terminal_renderer: "dom".to_string(),
@@ -1018,6 +1042,7 @@ mod ui_preferences_tests {
     #[test]
     fn falls_back_to_safe_values_for_unknown_preferences() {
         let preferences = normalize_ui_preferences(UiPreferences {
+            follow_system_theme: false,
             theme: "unknown-theme".to_string(),
             locale: "unknown-locale".to_string(),
             terminal_renderer: "invalid".to_string(),
@@ -1138,6 +1163,7 @@ mod ui_preferences_tests {
     #[test]
     fn keeps_supported_preferences_unchanged() {
         let preferences = normalize_ui_preferences(UiPreferences {
+            follow_system_theme: false,
             theme: "default-light".to_string(),
             locale: "enUS".to_string(),
             terminal_renderer: "webgl".to_string(),
@@ -1208,6 +1234,7 @@ mod ui_preferences_tests {
     #[test]
     fn normalizes_invalid_mcp_agent_preferences_fail_closed() {
         let preferences = normalize_ui_preferences(UiPreferences {
+            follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
             terminal_renderer: "dom".to_string(),
@@ -1279,6 +1306,7 @@ mod ui_preferences_tests {
     #[test]
     fn legacy_default_connection_scope_migrates_to_selected_allowlist() {
         let preferences = normalize_ui_preferences(UiPreferences {
+            follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
             terminal_renderer: "dom".to_string(),
@@ -1340,6 +1368,7 @@ mod ui_preferences_tests {
     #[test]
     fn legacy_active_session_scope_fails_closed_to_empty_allowlist() {
         let preferences = normalize_ui_preferences(UiPreferences {
+            follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
             terminal_renderer: "dom".to_string(),
@@ -1589,6 +1618,7 @@ mod ui_preferences_tests {
         );
 
         let preferences = serde_json::to_value(UiPreferences {
+            follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
             terminal_renderer: "dom".to_string(),

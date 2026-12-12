@@ -52,7 +52,10 @@ fn native_window_updates_both_icon_sizes_and_can_restore_classic() {
     let old_class_big = unsafe { GetClassLongPtrW(hwnd, GCLP_HICON) };
     let old_class_small = unsafe { GetClassLongPtrW(hwnd, GCLP_HICONSM) };
     let mut handles = Vec::new();
-    for variant in ["classic", "material", "clean", "classic"] {
+    for variant in crate::commands::APP_ICON_VARIANTS
+        .into_iter()
+        .chain([crate::commands::DEFAULT_APP_ICON])
+    {
         apply_window_icon(hwnd, variant).unwrap();
         let get =
             |kind| unsafe { SendMessageW(hwnd, WM_GETICON, Some(WPARAM(kind as usize)), None).0 };
@@ -70,10 +73,14 @@ fn native_window_updates_both_icon_sizes_and_can_restore_classic() {
         );
         handles.push((small, big));
     }
-    assert_ne!(handles[0], handles[1]);
-    assert_ne!(handles[1], handles[2]);
-    assert_ne!(handles[0], handles[2]);
-    assert_eq!(handles[0], handles[3]);
+    assert_eq!(handles.first(), handles.last());
+    assert_eq!(
+        handles
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        crate::commands::APP_ICON_VARIANTS.len()
+    );
     unsafe {
         SetClassLongPtrW(hwnd, GCLP_HICON, old_class_big as isize);
         SetClassLongPtrW(hwnd, GCLP_HICONSM, old_class_small as isize);
@@ -184,15 +191,10 @@ fn shell_icon_variants_are_valid_ico_payloads_with_distinct_assets() {
         uuid::Uuid::new_v4()
     ));
     fs::create_dir_all(&temp_dir).unwrap();
-    let classic = shell_icon_bytes("classic");
-    let material = shell_icon_bytes("material");
-    let clean = shell_icon_bytes("clean");
-
-    for (variant, icon) in [
-        ("classic", &classic),
-        ("material", &material),
-        ("clean", &clean),
-    ] {
+    let mut distinct = std::collections::HashSet::new();
+    for variant in crate::commands::APP_ICON_VARIANTS {
+        let icon = shell_icon_bytes(variant);
+        assert!(distinct.insert(icon.clone()));
         assert_eq!(&icon[0..2], &[0, 0]);
         assert_eq!(&icon[2..4], &[1, 0]);
         let frame_count = u16::from_le_bytes([icon[4], icon[5]]);
@@ -221,7 +223,7 @@ fn shell_icon_variants_are_valid_ico_payloads_with_distinct_assets() {
                 .collect::<Vec<_>>()
         );
         let icon_path = temp_dir.join(format!("{variant}.ico"));
-        fs::write(&icon_path, icon).unwrap();
+        fs::write(&icon_path, &icon).unwrap();
         let icon_name = HSTRING::from(icon_path.to_string_lossy().as_ref());
         let mut large = unsafe { std::mem::zeroed() };
         let count = unsafe { ExtractIconExW(&icon_name, 0, Some(&mut large), None, 1) };
@@ -232,8 +234,5 @@ fn shell_icon_variants_are_valid_ico_payloads_with_distinct_assets() {
         assert_ne!(large.0, std::ptr::null_mut());
         unsafe { DestroyIcon(large) }.unwrap();
     }
-    assert_ne!(classic, material);
-    assert_ne!(material, clean);
-    assert_ne!(classic, clean);
     fs::remove_dir_all(&temp_dir).unwrap();
 }

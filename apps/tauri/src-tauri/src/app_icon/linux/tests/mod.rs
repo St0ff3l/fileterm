@@ -32,7 +32,7 @@ impl Drop for Fixture {
 #[test]
 fn generated_launchers_use_a_stable_themed_icon_for_live_app_grid_refresh() {
     let fixture = Fixture::new();
-    for variant in ["classic", "clean", "material", "classic"] {
+    for variant in crate::commands::APP_ICON_VARIANTS {
         fixture.update(variant).unwrap();
         for (name, _) in DESKTOP_ENTRIES {
             assert!(fixture
@@ -250,7 +250,7 @@ fn refreshes_path_lookup_shortcuts_for_the_installed_launcher() {
                  [Desktop Action Other]\r\nExec=other\r\nIcon=custom-action\r\n"
             );
             fs::write(&shortcut, &original).unwrap();
-            for variant in ["clean", "material", "classic"] {
+            for variant in crate::commands::APP_ICON_VARIANTS {
                 fixture.update(variant).unwrap();
                 let updated = fs::read_to_string(&shortcut).unwrap();
                 let icon = updated

@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import {
   DEFAULT_LOCAL_TERMINAL_SHELLS,
   DEFAULT_SSH_CONNECTION_DEFAULTS,
@@ -87,8 +88,6 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setMaskConnectionAddressesError,
     appIcon,
     setAppIcon,
-    isSavingAppIcon,
-    setIsSavingAppIcon,
     appIconPreferenceError,
     setAppIconPreferenceError,
     uiZoomPercent,
@@ -470,28 +469,31 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
       .finally(() => setIsSavingMacosMenuBarIcon(false))
   }
 
-  const setAppIconPreference = (nextValue: UiPreferences['appIcon']) => {
-    if (
-      !desktopApi ||
-      !['darwin', 'win32', 'linux'].includes(desktopApi.platform) ||
-      isSavingAppIcon ||
-      nextValue === appIcon
-    ) {
-      return
-    }
+  // Keep the latest selection visible while preference events update the saved value.
+  const [pendingIcon, setPendingIcon] = useState<UiPreferences['appIcon'] | null>(null)
+  const requestedIcon = useRef<UiPreferences['appIcon'] | null>(null)
+  const setAppIconPreference = async (nextValue: UiPreferences['appIcon']) => {
+    if (!desktopApi || !['darwin', 'win32', 'linux'].includes(desktopApi.platform)) return
 
-    const previousValue = appIcon
-    setAppIcon(nextValue)
+    const pending = requestedIcon.current
+    if (nextValue === (pending ?? appIcon)) return
+    requestedIcon.current = nextValue
+    setPendingIcon(nextValue)
     setAppIconPreferenceError(null)
-    setIsSavingAppIcon(true)
-    void desktopApi
-      .setUiPreferences({ appIcon: nextValue })
-      .then((preferences) => setAppIcon(preferences.appIcon))
-      .catch(() => {
-        setAppIcon(previousValue)
-        setAppIconPreferenceError(t.appIconPreferenceSaveFailed)
-      })
-      .finally(() => setIsSavingAppIcon(false))
+    if (pending !== null) return
+
+    // Serialize native icon changes and coalesce clicks made during the same save.
+    while (requestedIcon.current !== null) {
+      const saving: UiPreferences['appIcon'] = requestedIcon.current
+      try {
+        const preferences = await desktopApi.setUiPreferences({ appIcon: saving })
+        setAppIcon(preferences.appIcon)
+      } catch {
+        if (requestedIcon.current === saving) setAppIconPreferenceError(t.appIconPreferenceSaveFailed)
+      }
+      if (requestedIcon.current === saving) requestedIcon.current = null
+    }
+    setPendingIcon(null)
   }
 
   return {
@@ -549,8 +551,8 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     isSavingMacosMenuBarIcon,
     macosMenuBarIconPreferenceError,
     setMacosMenuBarIconPreference,
-    appIcon,
-    isSavingAppIcon,
+    appIcon: pendingIcon ?? appIcon,
+    isSavingAppIcon: pendingIcon !== null,
     appIconPreferenceError,
     setAppIconPreference,
     uiZoomPercent,

@@ -1,9 +1,7 @@
-<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <g fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="8" y="8" width="48" height="48" rx="10" stroke-width="5" />
-    <g stroke-width="4.5">
-      <polyline points="20 21.5 33.5 32 20 42.5" />
-      <line x1="36.5" y1="42.5" x2="45.5" y2="42.5" />
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="112 112 800 800">
+  <g transform="matrix(1 0.1227845609 0 1 0 -69)" fill="none" stroke="#000" stroke-width="56" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M232 365 V275 Q232 207 300 207 H438 Q467 207 492 234 L515 258 Q533 277 569 277 H778 Q846 277 846 345 V431" />
+    <rect x="178" y="365" width="668" height="438" rx="66" />
+    <path d="M335 497 L451 584 L335 671 M534 671 H686" stroke-width="64" />
   </g>
 </svg>

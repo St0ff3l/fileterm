@@ -15,7 +15,7 @@ Tauri 会把 Linux bundle 配置中第一张 PNG 嵌入为原始像素缓冲。�
 1. macOS tray 继续使用独立的 `tray/macos/template@2x.png`，并以 template 模式渲染。
 2. Windows tray 使用 `app/shared/*-256.png`，Linux tray 使用 `tray/linux/*-32.png`。两者必须是满版 8-bit RGBA PNG，不能直接使用 Tauri 自动生成的 `default_window_icon()`。
 3. Windows 快捷方式 ICO 包含 16、20、24、32、40、48、64、128、256px 图层；运行窗口的大小 HICON 均使用 1024px 图。Windows/Linux 的满版 1024px 母图从 Icon Composer 工程直接导出到 `app/shared/`，不带 macOS 安全边距，也不从较小位图放大；Linux 包内图标及窗口/启动器图标必须保持 8-bit RGBA 与满版构图。
-4. Linux bundle 使用的 `app/linux/32x32.png`、`app/linux/128x128.png` 与 `app/linux/128x128@2x.png` 必须为 8-bit RGBA，且不带 macOS Dock 透明安全边距。保留 `128x128@2x.png` 文件名，让 Tauri 将 256px 图输出到 `hicolor/256x256@2`。Linux 还安装 `app/shared/classic-1024.png` 到 1024px hicolor 目录和 pixmaps。运行 `apps/tauri/scripts/generate-platform-app-icons.py` 将母图规范为 8-bit sRGB RGBA，并生成较小的 Windows/Linux 图标；该脚本不得修改 Dock 图或 `app/macos/icon.icns`。
+4. Linux bundle 使用的 `app/linux/32x32.png`、`app/linux/128x128.png` 与 `app/linux/128x128@2x.png` 必须为 8-bit RGBA，且不带 macOS Dock 透明安全边距。保留 `128x128@2x.png` 文件名，让 Tauri 将 256px 图输出到 `hicolor/256x256@2`。Linux 还安装 `app/shared/glass-light-1024.png` 到 1024px hicolor 目录和 pixmaps。运行 `apps/tauri/scripts/generate-platform-app-icons.py` 将母图规范为 8-bit sRGB RGBA，并生成较小的 Windows/Linux 图标；该脚本不得修改 Dock 图或 `app/macos/icon.icns`。
 5. Rust 回归测试检查 PNG 的 IHDR 位深、RGBA 颜色类型、原生尺寸和透明边界，防止后续资产更新重新引入缩小图案或 16-bit 图像。
 
 ## 影响

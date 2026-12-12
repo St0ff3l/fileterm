@@ -14,36 +14,40 @@ pub(crate) fn icon_bytes(variant: &str) -> &'static [u8] {
     platform_icon_bytes(variant, 1024)
 }
 
+// Resolve the same variant across native surfaces, including missing/stale preferences.
+macro_rules! icon_asset {
+    ($variant:expr, $prefix:literal, $suffix:literal) => {
+        match $variant {
+            "classic" => &include_bytes!(concat!($prefix, "classic", $suffix))[..],
+            "material" => &include_bytes!(concat!($prefix, "material", $suffix))[..],
+            "clean" => &include_bytes!(concat!($prefix, "clean", $suffix))[..],
+            "glass-dark" => &include_bytes!(concat!($prefix, "glass-dark", $suffix))[..],
+            "folder-straight" => &include_bytes!(concat!($prefix, "folder-straight", $suffix))[..],
+            "folder-stack" => &include_bytes!(concat!($prefix, "folder-stack", $suffix))[..],
+            "folder-parallel" => &include_bytes!(concat!($prefix, "folder-parallel", $suffix))[..],
+            "folder-pocket" => &include_bytes!(concat!($prefix, "folder-pocket", $suffix))[..],
+            _ => &include_bytes!(concat!($prefix, "glass-light", $suffix))[..],
+        }
+    };
+}
+
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 pub(crate) fn platform_icon_bytes(variant: &str, size: u16) -> &'static [u8] {
-    match variant {
-        "material" if size == 1024 => include_bytes!("../icons/app/shared/material-1024.png"),
-        "clean" if size == 1024 => include_bytes!("../icons/app/shared/clean-1024.png"),
-        _ if size == 1024 => include_bytes!("../icons/app/shared/classic-1024.png"),
-        "material" if size == 256 => {
-            include_bytes!("../icons/app/shared/material-256.png")
-        }
-        "clean" if size == 256 => {
-            include_bytes!("../icons/app/shared/clean-256.png")
-        }
-        "material" => {
-            include_bytes!("../icons/app/shared/material-512.png")
-        }
-        "clean" => include_bytes!("../icons/app/shared/clean-512.png"),
-        _ if size == 256 => {
-            include_bytes!("../icons/app/shared/classic-256.png")
-        }
-        _ => include_bytes!("../icons/app/shared/classic-512.png"),
+    match size {
+        1024 => icon_asset!(variant, "../icons/app/shared/", "-1024.png"),
+        256 => icon_asset!(variant, "../icons/app/shared/", "-256.png"),
+        _ => icon_asset!(variant, "../icons/app/shared/", "-512.png"),
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "windows", test))]
+fn windows_icon_bytes(variant: &str) -> &'static [u8] {
+    icon_asset!(variant, "../icons/app/windows/", ".ico")
+}
+
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn macos_icon_bytes(variant: &str) -> &'static [u8] {
-    match variant {
-        "material" => include_bytes!("../../src/renderer/assets/app-icons/dock-material.png"),
-        "clean" => include_bytes!("../../src/renderer/assets/app-icons/dock-clean.png"),
-        _ => include_bytes!("../../src/renderer/assets/app-icons/dock-classic.png"),
-    }
+    icon_asset!(variant, "../../src/renderer/assets/app-icons/dock-", ".png")
 }
 
 #[cfg(target_os = "linux")]
@@ -68,11 +72,7 @@ pub(crate) fn set_window_icon(window: &tauri::WebviewWindow, variant: &str) -> R
 
 #[cfg(target_os = "linux")]
 fn tray_icon_bytes(variant: &str) -> &'static [u8] {
-    match variant {
-        "material" => include_bytes!("../icons/tray/linux/material-32.png"),
-        "clean" => include_bytes!("../icons/tray/linux/clean-32.png"),
-        _ => include_bytes!("../icons/tray/linux/classic-32.png"),
-    }
+    icon_asset!(variant, "../icons/tray/linux/", "-32.png")
 }
 
 #[cfg(target_os = "windows")]

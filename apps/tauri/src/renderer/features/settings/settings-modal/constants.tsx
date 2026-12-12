@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MaterialIconName } from '../../../components/common/material-icon/material-icon'
 import {
-  createCodexThemeConfig,
-  createDefaultThemeConfig,
-  normalizeThemeConfig,
   type AiProviderDraft,
   type AiProviderKind,
   type AiProviderSummary,
@@ -11,11 +8,17 @@ import {
   type LocalTerminalPlatform,
   type LocalTerminalShellOption,
   type OverviewSectionId,
-  type SavedTheme,
-  type TerminalAnsiColorName,
-  type ThemeConfig
+  type TerminalAnsiColorName
 } from '@fileterm/core'
-import { getSavedThemeConfig, getThemeConfigFromTokenPreset, type Iterm2ThemePresetId } from '../../../app/theme-config'
+export {
+  THEME_PRESETS,
+  findMatchingThemePreset,
+  sameThemeConfig,
+  findSavedThemeForConfig,
+  themeBaseIdForConfig,
+  type ThemePresetFamily,
+  type ThemePresetVariant
+} from '../../../app/theme-presets'
 import { type LocaleMessages } from '../../../i18n'
 import { type WebLoginStatus } from '../../../../bridge/web-login'
 import { type AppIconName } from '../../common/app-icon'
@@ -73,7 +76,7 @@ export const SETTINGS_SIDEBAR_ITEMS: SettingsSidebarItem[] = [
 export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
   'web-login': 'docker web login username password 登录 账号 用户名 密码',
   interface:
-    'appearance theme color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域',
+    'appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域',
   'workspace-mode':
     'work mode workspace mode standard mode server management multi-server overview recent connections quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作',
   'local-terminal':
@@ -89,18 +92,6 @@ export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
   language: 'language locale chinese english 中文 英文 语言',
   about: 'about fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源'
 }
-
-const ITERM2_THEME_PRESETS: Array<{ id: Iterm2ThemePresetId; labelKey: keyof LocaleMessages }> = [
-  { id: 'iterm2-dracula', labelKey: 'themePresetDracula' },
-  { id: 'iterm2-nord', labelKey: 'themePresetNord' },
-  { id: 'iterm2-gruvbox', labelKey: 'themePresetGruvbox' },
-  { id: 'iterm2-catppuccin', labelKey: 'themePresetCatppuccin' },
-  { id: 'iterm2-solarized', labelKey: 'themePresetSolarized' },
-  { id: 'iterm2-tokyonight', labelKey: 'themePresetTokyoNight' }
-]
-
-export type ThemePresetFamily = 'fileterm' | 'codex' | Iterm2ThemePresetId
-export type ThemePresetVariant = ThemeConfig['variant']
 
 export const THEME_HEX_COLOR_PATTERN = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i
 export const FILETERM_CLI_SKILL_URL = 'https://github.com/St0ff3l/fileterm/blob/main/docs/fileterm-cli.md'
@@ -182,65 +173,6 @@ export function localTerminalShellOptionsFor(detectedOptions: LocalTerminalShell
       return true
     })
     .map((option) => ({ value: option.shell, label: option.label }))
-}
-
-export const THEME_PRESETS: Array<{
-  id: ThemePresetFamily
-  labelKey: keyof LocaleMessages
-  getConfig: (variant: ThemePresetVariant) => ThemeConfig
-}> = [
-  {
-    id: 'fileterm',
-    labelKey: 'themePresetFileTerm',
-    getConfig: (variant) => createDefaultThemeConfig(variant)
-  },
-  {
-    id: 'codex',
-    labelKey: 'themePresetCodex',
-    getConfig: (variant) => createCodexThemeConfig(variant)
-  },
-  ...ITERM2_THEME_PRESETS.map((preset) => ({
-    ...preset,
-    getConfig: (variant: ThemePresetVariant) => getThemeConfigFromTokenPreset(preset.id, variant)
-  }))
-]
-
-export function findMatchingThemePreset(themeConfig: ThemeConfig): (typeof THEME_PRESETS)[number] | undefined {
-  if (!themeConfig) return undefined
-  const normalizedTheme = normalizeThemeConfig(themeConfig, themeConfig.variant ?? 'dark')
-  return THEME_PRESETS.find((preset) => {
-    const matchesId =
-      preset.id === 'fileterm'
-        ? normalizedTheme.codeThemeId === 'fileterm' ||
-          normalizedTheme.codeThemeId === 'fileterm-dark' ||
-          normalizedTheme.codeThemeId === 'fileterm-light'
-        : preset.id === 'codex'
-          ? normalizedTheme.codeThemeId === 'codex' ||
-            normalizedTheme.codeThemeId === 'codex-dark' ||
-            normalizedTheme.codeThemeId === 'codex-light'
-          : normalizedTheme.codeThemeId === preset.id
-    // Preset identity is authoritative. User edits and saved/imported custom
-    // themes are assigned `custom`, while legacy FileTerm/Codex color tokens
-    // can legitimately differ from the current renderer defaults.
-    return matchesId
-  })
-}
-
-export function sameThemeConfig(left: ThemeConfig, right: ThemeConfig) {
-  return JSON.stringify(left) === JSON.stringify(right)
-}
-
-export function findSavedThemeForConfig(savedThemes: SavedTheme[], themeConfig: ThemeConfig) {
-  if (!themeConfig) return undefined
-  const normalizedTheme = normalizeThemeConfig(themeConfig, themeConfig.variant ?? 'dark')
-  return savedThemes.find((candidate) =>
-    sameThemeConfig(getSavedThemeConfig(candidate, normalizedTheme.variant), normalizedTheme)
-  )
-}
-
-export function themeBaseIdForConfig(themeConfig: ThemeConfig): 'fileterm' | 'codex' {
-  if (themeConfig.baseThemeId) return themeConfig.baseThemeId
-  return themeConfig.codeThemeId === 'codex' || themeConfig.codeThemeId.startsWith('codex-') ? 'codex' : 'fileterm'
 }
 
 export function createCustomThemeId() {

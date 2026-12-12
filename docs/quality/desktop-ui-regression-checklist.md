@@ -49,7 +49,9 @@
 ## 6. 平台资源
 
 - macOS 菜单栏使用 `icons/tray/macos/template.png` / `template@2x.png` template 图标，图形完整且深浅菜单栏都可见。
-- Windows 继续使用 `icons/app/windows/classic.ico` 作为应用图标，不复用 macOS template 图。
+- 验证跟随系统能响应深浅色变化，手动选中当前外观后停止跟随，重新打开设置时保留选择。
+- 图标选择器显示液态玻璃两款、新版四款和旧版三款。缺失或失效的偏好回退到白色液态玻璃，切换主题时保持用户选择，选中状态与图标名称一致。检查键盘方向键、窄窗口换行和旧偏好恢复。
+- Windows 使用 `icons/app/windows/glass-light.ico` 作为应用图标，不复用 macOS template 图。
 - 打包前确认 `apps/tauri/src-tauri/icons/` 下平台资源可被 Tauri bundler 访问。
 
 ## 7. 最小验证命令
