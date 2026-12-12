@@ -9,6 +9,7 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
         Ok(normalize_ui_preferences(preferences))
     } else {
         Ok(UiPreferences {
+            follow_system_theme: false,
             theme: DEFAULT_UI_THEME.to_string(),
             locale: default_ui_locale().to_string(),
             terminal_renderer: default_terminal_renderer(),
@@ -76,7 +77,10 @@ pub fn app_set_ui_preferences(
     #[cfg(all(feature = "desktop", target_os = "macos"))]
     let previous_compact_tab_bar = preferences.compact_tab_bar;
     #[cfg(all(feature = "desktop", target_os = "macos"))]
-    let theme_changed = input.theme.is_some() || input.theme_config.is_some();
+    let theme_changed = input.theme.is_some() || input.theme_config.is_some() || input.follow_system_theme.is_some();
+    if let Some(follow) = input.follow_system_theme {
+        preferences.follow_system_theme = follow;
+    }
     let theme_was_provided = input.theme.is_some();
     if let Some(theme) = input.theme {
         preferences.theme = theme;
@@ -409,6 +413,7 @@ pub fn app_toggle_terminal_zoom_lock(app: AppHandle) -> Result<UiPreferences, Ap
     app_set_ui_preferences(
         app,
         UiPreferencesInput {
+            follow_system_theme: None,
             theme: None,
             locale: None,
             terminal_renderer: None,
@@ -457,6 +462,7 @@ pub fn app_toggle_ui_zoom_lock(app: AppHandle) -> Result<UiPreferences, AppError
     app_set_ui_preferences(
         app,
         UiPreferencesInput {
+            follow_system_theme: None,
             theme: None,
             locale: None,
             terminal_renderer: None,
@@ -512,6 +518,7 @@ pub fn app_adjust_ui_zoom(app: AppHandle, operation: &str) -> Result<UiPreferenc
     app_set_ui_preferences(
         app,
         UiPreferencesInput {
+            follow_system_theme: None,
             theme: None,
             locale: None,
             terminal_renderer: None,

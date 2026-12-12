@@ -83,8 +83,7 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
   const [showMacosMenuBarIcon, setShowMacosMenuBarIcon] = useState(() => uiPreferences?.showMacosMenuBarIcon ?? true)
   const [isSavingMacosMenuBarIcon, setIsSavingMacosMenuBarIcon] = useState(false)
   const [macosMenuBarIconPreferenceError, setMacosMenuBarIconPreferenceError] = useState<string | null>(null)
-  const [appIcon, setAppIcon] = useState<AppIconVariant>(() => uiPreferences?.appIcon ?? 'classic')
-  const [isSavingAppIcon, setIsSavingAppIcon] = useState(false)
+  const [appIcon, setAppIcon] = useState<AppIconVariant>(() => uiPreferences?.appIcon ?? 'glass-light')
   const [appIconPreferenceError, setAppIconPreferenceError] = useState<string | null>(null)
   const [uiZoomPercent, setUiZoomPercent] = useState(() => uiPreferences?.uiZoomPercent ?? DEFAULT_UI_ZOOM_PERCENT)
   const [isSavingUiZoomPercent, setIsSavingUiZoomPercent] = useState(false)
@@ -262,8 +261,6 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
     setMacosMenuBarIconPreferenceError,
     appIcon,
     setAppIcon,
-    isSavingAppIcon,
-    setIsSavingAppIcon,
     appIconPreferenceError,
     setAppIconPreferenceError,
     uiZoomPercent,

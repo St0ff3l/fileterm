@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · pocket · terminal-surface</title>
+  <defs>
+    <linearGradient id="screen" x1=".11" y1="0" x2=".58" y2=".84">
+      <stop stop-color="#2b3b54"/>
+      <stop offset=".48" stop-color="#111b30"/>
+      <stop offset="1" stop-color="#060a17"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-124.272 -124.272) scale(1.24271845)">
+    <g transform="translate(0 -10) rotate(-7 512 485)">
+      <rect x="265" y="315" width="494" height="380" rx="47" fill="url(#screen)"/>
+    </g>
+  </g>
+</svg>

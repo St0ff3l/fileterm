@@ -2470,7 +2470,16 @@ export const MAX_UI_FONT_SCALE_PERCENT = 150
 export const UI_FONT_SCALE_PERCENT_STEP = 10
 export const MAX_EFFECTIVE_UI_TEXT_SCALE_PERCENT = 200
 
-export type AppIconVariant = 'classic' | 'material' | 'clean'
+export type AppIconVariant =
+  | 'glass-light'
+  | 'glass-dark'
+  | 'folder-straight'
+  | 'folder-stack'
+  | 'folder-parallel'
+  | 'folder-pocket'
+  | 'classic'
+  | 'material'
+  | 'clean'
 export type TerminalRenderer = 'dom' | 'webgl'
 export type TerminalFontWeight = 400 | 500 | 600
 export const TERMINAL_LINE_HEIGHT_OPTIONS = [1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5] as const
@@ -2515,6 +2524,7 @@ export type TopologyServiceProbeIntervalSeconds = (typeof TOPOLOGY_SERVICE_PROBE
 export const DEFAULT_TOPOLOGY_SERVICE_PROBE_INTERVAL_SECONDS: TopologyServiceProbeIntervalSeconds = 60
 
 export interface UiPreferences {
+  followSystemTheme: boolean
   theme: ThemeMode
   locale: 'zhCN' | 'enUS'
   terminalRenderer: TerminalRenderer
@@ -2557,6 +2567,7 @@ export interface UiPreferences {
 }
 
 export interface UiPreferencesInput {
+  followSystemTheme?: boolean
   theme?: UiPreferences['theme']
   locale?: UiPreferences['locale']
   terminalRenderer?: UiPreferences['terminalRenderer']

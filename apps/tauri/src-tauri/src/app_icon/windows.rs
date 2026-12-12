@@ -31,42 +31,37 @@ use windows::{
 static SHORTCUT_ICON_REFRESH_REQUEST: AtomicU64 = AtomicU64::new(0);
 static SHORTCUT_ICON_REFRESH_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
+type WindowIcons = [Owned<HICON>; 2];
+
 thread_local! {
-    // WM_SETICON borrows HICONs. Keep both handles for all variants alive
-    // on the UI thread, including when windows close or switch variants.
-    static ICONS: Result<[[Owned<HICON>; 2]; 3], String> = load_icons();
+    // WM_SETICON borrows both handles. Keep each selected pair on the UI thread.
+    static ICONS: [std::cell::OnceCell<Result<WindowIcons, String>>; crate::commands::APP_ICON_VARIANTS.len()] =
+        const { [const { std::cell::OnceCell::new() }; crate::commands::APP_ICON_VARIANTS.len()] };
 }
 
-fn load_icons() -> Result<[[Owned<HICON>; 2]; 3], String> {
-    fn load(bytes: &[u8], size: i32) -> Result<Owned<HICON>, String> {
+fn load_icons(variant: &str) -> Result<WindowIcons, String> {
+    let bytes = super::icon_bytes(variant);
+    let load = || {
         let icon = unsafe {
-            CreateIconFromResourceEx(bytes, true, 0x0003_0000, size, size, LR_DEFAULTCOLOR)
+            CreateIconFromResourceEx(bytes, true, 0x0003_0000, 1024, 1024, LR_DEFAULTCOLOR)
         }
         .map_err(|error| error.to_string())?;
-        Ok(unsafe { Owned::new(icon) })
-    }
-    fn load_variant(variant: &str) -> Result<[Owned<HICON>; 2], String> {
-        Ok([
-            load(super::icon_bytes(variant), 1024)?,
-            load(super::icon_bytes(variant), 1024)?,
-        ])
-    }
-    Ok([
-        load_variant("classic")?,
-        load_variant("material")?,
-        load_variant("clean")?,
-    ])
+        Ok::<_, String>(unsafe { Owned::new(icon) })
+    };
+    Ok([load()?, load()?])
 }
 
 fn apply_window_icon(hwnd: HWND, variant: &str) -> Result<(), String> {
-    let index = match variant {
-        "material" => 1,
-        "clean" => 2,
-        _ => 0,
-    };
+    let variants = crate::commands::APP_ICON_VARIANTS;
+    let index = variants
+        .iter()
+        .position(|name| *name == variant)
+        .unwrap_or(0);
     ICONS.with(|icons| {
-        let icons = icons.as_ref().map_err(Clone::clone)?;
-        let [small_icon, big_icon] = &icons[index];
+        let [small_icon, big_icon] = icons[index]
+            .get_or_init(|| load_icons(variants[index]))
+            .as_ref()
+            .map_err(Clone::clone)?;
         // The taskbar may use the window-class icon when its button was
         // created from a pinned shortcut. Set both class handles using the
         // full-bleed 1024px artwork and let Windows scale each surface.
@@ -163,11 +158,7 @@ fn refresh_shortcut_icons_now(app: &AppHandle, variant: &str) -> Result<(), Stri
 }
 
 fn shell_icon_bytes(variant: &str) -> Vec<u8> {
-    match variant {
-        "material" => include_bytes!("../../icons/app/windows/material.ico").to_vec(),
-        "clean" => include_bytes!("../../icons/app/windows/clean.ico").to_vec(),
-        _ => include_bytes!("../../icons/app/windows/classic.ico").to_vec(),
-    }
+    super::windows_icon_bytes(variant).to_vec()
 }
 
 fn shortcut_directories(app: &AppHandle) -> Vec<PathBuf> {

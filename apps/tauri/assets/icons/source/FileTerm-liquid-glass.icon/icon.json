@@ -1,0 +1,395 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "extended-srgb:0.98500,0.98500,0.99000,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.12549,0.12549,0.13333,1.00000",
+          "extended-srgb:0.04706,0.04706,0.05490,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Prompt",
+      "layers": [
+        {
+          "name": "chevron",
+          "image-name": "08-chevron.svg",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.95686,0.98039,1.00000,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "cursor",
+          "image-name": "09-cursor.svg",
+          "glass-specializations": [
+            {
+              "value": true
+            }
+          ],
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.30196,0.86275,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.14
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0
+      }
+    },
+    {
+      "name": "Terminal",
+      "layers": [
+        {
+          "name": "terminal-rim",
+          "image-name": "terminal-rim.png",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:0.86667,0.96078,1.00000,0.34000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.83137,0.92157,1.00000,0.39000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "tab-left",
+          "image-name": "05-tab-left.svg",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "opacity": 0.89,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.51373,0.64314,0.78431,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "tab-middle",
+          "image-name": "06-tab-middle.svg",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "opacity": 0.89,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.34510,0.49804,0.65098,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "tab-right",
+          "image-name": "07-tab-right.svg",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "opacity": 0.89,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.22745,0.33725,0.47843,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "terminal",
+          "image-name": "04-terminal.svg",
+          "glass-specializations": [
+            {
+              "value": true
+            }
+          ],
+          "opacity": 0.91,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.11373,0.18039,0.28235,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.48
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.13
+      }
+    },
+    {
+      "name": "Cover",
+      "layers": [
+        {
+          "name": "cover-rim",
+          "image-name": "cover-rim.png",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:0.67843,0.98039,1.00000,0.34000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.28235,0.92157,1.00000,0.44000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "front",
+          "image-name": "03-front.svg",
+          "glass-specializations": [
+            {
+              "value": true
+            }
+          ],
+          "opacity": 0.9,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.00000,0.68235,1.00000,1.00000",
+                  "extended-srgb:0.00000,0.45098,0.94902,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.00000,0.70588,1.00000,1.00000",
+                  "extended-srgb:0.00000,0.40000,0.92941,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.32
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.18
+      }
+    },
+    {
+      "name": "Folder",
+      "layers": [
+        {
+          "name": "back-rim",
+          "image-name": "back-rim.png",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:0.61569,0.93725,1.00000,0.60000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.28627,0.95686,1.00000,0.72000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "paper",
+          "glass-specializations": [
+            {
+              "value": true
+            }
+          ],
+          "opacity": 0.95,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.95686,0.96863,1.00000,1.00000"
+              }
+            }
+          ],
+          "image-name": "02-paper.svg"
+        },
+        {
+          "name": "back",
+          "image-name": "01-back.svg",
+          "glass-specializations": [
+            {
+              "value": true
+            }
+          ],
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.00000,0.55686,0.96078,1.00000",
+                  "extended-srgb:0.00000,0.36471,0.81569,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "extended-srgb:0.00000,0.60784,1.00000,1.00000",
+                  "extended-srgb:0.00000,0.35294,0.79216,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.29
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.12
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": ["watchOS"],
+    "squares": "shared"
+  }
+}

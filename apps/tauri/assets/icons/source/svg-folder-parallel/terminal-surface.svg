@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · parallel · terminal-surface</title>
+  <defs>
+    <linearGradient id="surface" x1=".13" y1=".03" x2=".71" y2=".99">
+      <stop stop-color="#303d56"/>
+      <stop offset=".5" stop-color="#1d263c"/>
+      <stop offset="1" stop-color="#101726"/>
+    </linearGradient>
+    <rect id="screen" x="324" y="258" width="572" height="416" rx="54"/>
+  </defs>
+  <g transform="translate(114.352 207.484) scale(0.9320388)">
+    <g transform="translate(-64 0)">
+      <g transform="matrix(1 0 -.24 1 111.84 0)">
+        <use href="#screen" fill="url(#surface)"/>
+      </g>
+    </g>
+  </g>
+</svg>

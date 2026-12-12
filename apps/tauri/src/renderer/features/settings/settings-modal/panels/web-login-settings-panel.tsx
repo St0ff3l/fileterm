@@ -4,7 +4,7 @@ import { Button } from '../../../../components/common/button/button'
 import { Input } from '../../../../components/common/input/input'
 import { AppIcon } from '../../../common/app-icon'
 import { t } from '../../../../i18n'
-import appDefaultIcon from '../../../../../../src-tauri/icons/app/shared/classic-512.png'
+import appDefaultIcon from '../../../../../../src-tauri/icons/app/shared/glass-light-512.png'
 import './web-login-settings-panel.css'
 
 const MIN_WEB_LOGIN_PASSWORD_LENGTH = 8

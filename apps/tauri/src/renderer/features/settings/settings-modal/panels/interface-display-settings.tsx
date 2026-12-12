@@ -1,4 +1,4 @@
-import type { AppIconVariant, FileTermDesktopApi } from '@fileterm/core'
+import type { FileTermDesktopApi } from '@fileterm/core'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import {
   MAX_EFFECTIVE_UI_TEXT_SCALE_PERCENT,
@@ -10,17 +10,9 @@ import {
   UI_ZOOM_PERCENT_STEP
 } from '@fileterm/core'
 import { DropdownSelect } from '../../../common/dropdown-select'
-import { RadioCardGroup } from '../../../common/radio-card-group'
 import { SelectionControl } from '../../../common/selection-control'
 import { type LocaleMessages } from '../../../../i18n'
 import { useSettingsModalContext } from '../context'
-import dockClassic from '../../../../assets/app-icons/dock-classic.png'
-import dockMaterial from '../../../../assets/app-icons/dock-material.png'
-import dockClean from '../../../../assets/app-icons/dock-clean.png'
-import platformClassic from '../../../../../../src-tauri/icons/app/shared/classic-512.png'
-import platformMaterial from '../../../../../../src-tauri/icons/app/shared/material-512.png'
-import platformClean from '../../../../../../src-tauri/icons/app/shared/clean-512.png'
-
 type InterfaceDisplaySettingsContext = {
   t: LocaleMessages
   desktopApi: FileTermDesktopApi | undefined
@@ -44,10 +36,6 @@ type InterfaceDisplaySettingsContext = {
   isSavingMacosMenuBarIcon: boolean
   macosMenuBarIconPreferenceError: string | null
   setMacosMenuBarIconPreference(nextValue: boolean): void
-  appIcon: AppIconVariant
-  isSavingAppIcon: boolean
-  appIconPreferenceError: string | null
-  setAppIconPreference(nextValue: AppIconVariant): void
   uiZoomLocked: boolean
   isSavingUiZoomPreference: boolean
   uiZoomPreferenceError: string | null
@@ -91,10 +79,6 @@ export function InterfaceDisplaySettingsSections() {
     isSavingMacosMenuBarIcon,
     macosMenuBarIconPreferenceError,
     setMacosMenuBarIconPreference,
-    appIcon,
-    isSavingAppIcon,
-    appIconPreferenceError,
-    setAppIconPreference,
     uiZoomLocked,
     isSavingUiZoomPreference,
     uiZoomPreferenceError,
@@ -112,16 +96,6 @@ export function InterfaceDisplaySettingsSections() {
     maskConnectionAddressesError,
     setMaskConnectionAddressesPreference
   } = useSettingsModalContext<InterfaceDisplaySettingsContext>()
-  const appIconHint =
-    desktopApi?.platform === 'win32'
-      ? t.appIconHintWindows
-      : desktopApi?.platform === 'linux'
-        ? t.appIconHintLinux
-        : t.appIconHintMac
-  const appIconPreviews =
-    desktopApi?.platform === 'darwin'
-      ? { classic: dockClassic, material: dockMaterial, clean: dockClean }
-      : { classic: platformClassic, material: platformMaterial, clean: platformClean }
   const effectiveUiTextScalePercent = Math.min(
     MAX_EFFECTIVE_UI_TEXT_SCALE_PERCENT,
     Math.round((uiZoomPercent * uiFontScalePercent) / 100)
@@ -287,53 +261,6 @@ export function InterfaceDisplaySettingsSections() {
 
       <section className="settings-section">
         <h3>{t.windowAppSettings}</h3>
-        {desktopApi && ['darwin', 'win32', 'linux'].includes(desktopApi.platform) ? (
-          <div className="theme-config-subsection">
-            <h4>{t.appIcon}</h4>
-            <p className="settings-tools-hint">{appIconHint}</p>
-            <RadioCardGroup
-              ariaLabel={t.appIcon}
-              className="app-icon-picker"
-              disabled={isSavingAppIcon}
-              name="app-icon-variant"
-              onChange={(value) => setAppIconPreference(value)}
-              options={[
-                {
-                  value: 'classic',
-                  label: (
-                    <>
-                      <img alt="" src={appIconPreviews.classic} />
-                      <span>{t.appIconClassic}</span>
-                    </>
-                  ),
-                  description: t.appIconClassicHint
-                },
-                {
-                  value: 'material',
-                  label: (
-                    <>
-                      <img alt="" src={appIconPreviews.material} />
-                      <span>{t.appIconMaterial}</span>
-                    </>
-                  ),
-                  description: t.appIconMaterialHint
-                },
-                {
-                  value: 'clean',
-                  label: (
-                    <>
-                      <img alt="" src={appIconPreviews.clean} />
-                      <span>{t.appIconClean}</span>
-                    </>
-                  ),
-                  description: t.appIconCleanHint
-                }
-              ]}
-              value={appIcon}
-            />
-            <FeedbackBubble message={appIconPreferenceError} sourceKey="settings.interface.app-icon" tone="error" />
-          </div>
-        ) : null}
         {desktopApi?.platform === 'darwin' ? (
           <div className="overview-preference-list">
             <div

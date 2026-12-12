@@ -65,6 +65,7 @@ export function useWorkspaceIpcSync({
   isConnectionFormWindow,
   isMainWorkspaceWindow,
   isConnectionManagerWindow,
+  followSystemTheme,
   themeMode,
   themeConfig,
   customThemes,
@@ -85,6 +86,7 @@ export function useWorkspaceIpcSync({
   overviewShowQuickActions,
   overviewSectionOrder,
   initialUiPreferencesLoaded,
+  onFollowSystemThemeChange,
   onThemeModeChange,
   onThemeConfigChange,
   onCustomThemesChange,
@@ -126,6 +128,7 @@ export function useWorkspaceIpcSync({
   const [paneFocusRequest, setPaneFocusRequest] = useState<WorkspacePaneFocusRequest | null>(null)
 
   const desktopApiRef = useLatestRef(desktopApi)
+  const onFollowSystemThemeChangeRef = useLatestRef(onFollowSystemThemeChange)
   const onThemeModeChangeRef = useLatestRef(onThemeModeChange)
   const onThemeConfigChangeRef = useLatestRef(onThemeConfigChange)
   const onCustomThemesChangeRef = useLatestRef(onCustomThemesChange)
@@ -268,6 +271,7 @@ export function useWorkspaceIpcSync({
       if (isThemeMode(preferences.theme)) {
         onThemeModeChangeRef.current(preferences.theme)
       }
+      onFollowSystemThemeChangeRef.current(preferences.followSystemTheme ?? false)
       onThemeConfigChangeRef.current(preferences.themeConfig)
       onCustomThemesChangeRef.current(preferences.customThemes)
       if (preferences.locale === 'enUS' || preferences.locale === 'zhCN') {
@@ -315,6 +319,7 @@ export function useWorkspaceIpcSync({
         if (isThemeMode(preferences.theme)) {
           onThemeModeChangeRef.current(preferences.theme)
         }
+        onFollowSystemThemeChangeRef.current(preferences.followSystemTheme ?? false)
         onThemeConfigChangeRef.current(preferences.themeConfig)
         onCustomThemesChangeRef.current(preferences.customThemes)
         if (preferences.locale === 'enUS' || preferences.locale === 'zhCN') {
@@ -359,6 +364,7 @@ export function useWorkspaceIpcSync({
     }
 
     const nextPreferences: SyncedUiPreferences = {
+      followSystemTheme,
       theme: themeMode,
       themeConfig,
       customThemes,
@@ -425,6 +431,7 @@ export function useWorkspaceIpcSync({
     resourceMonitoringMetricOrder,
     customThemes,
     themeConfig,
+    followSystemTheme,
     themeMode
   ])
 

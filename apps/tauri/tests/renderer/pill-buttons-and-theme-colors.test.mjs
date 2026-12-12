@@ -21,6 +21,7 @@ function loadTsModule(relativePath, dependencies = {}) {
     exports,
     module: { exports },
     document: dependencies.document,
+    window: dependencies.window,
     require: (name) => {
       if (name in dependencies) {
         return dependencies[name]
@@ -204,4 +205,111 @@ test('sidebar shield, history and transfer AppIcon call sites use strokeWidth 1.
     'utf8'
   )
   assert.match(serverSidebar, /<AppIcon name="history" size=\{18\} strokeWidth=\{1\.4\} \/>/)
+})
+
+test('following the OS preserves the chosen preset, fonts and saved custom light palette', () => {
+  const core = require('../../../../packages/core/dist/index.js')
+  const variants = loadTsModule('../../src/renderer/app/theme-variant.ts')
+  const presets = loadTsModule('../../src/renderer/app/theme-presets.ts', { './theme-config': variants })
+  const media = new EventTarget()
+  media.matches = false
+  const { resolveAppearance, systemThemeVariant, subscribeToSystemTheme } = loadTsModule(
+    '../../src/renderer/app/theme-appearance.ts',
+    {
+      './theme-variant': variants,
+      './theme-presets': presets,
+      window: {
+        matchMedia: (query) => {
+          assert.equal(query, '(prefers-color-scheme: dark)')
+          return media
+        }
+      }
+    }
+  )
+  const config = core.createCodexThemeConfig('dark')
+  config.theme.fonts = { ...config.theme.fonts, terminal: 'My Mono' }
+  const light = resolveAppearance('codex-dark', config, [], systemThemeVariant())
+  assert.equal(light.themeMode, 'codex-light')
+  assert.equal(light.themeConfig.theme.fonts.terminal, 'My Mono')
+  assert.equal(config.variant, 'dark')
+  assert.equal(resolveAppearance('codex-dark', config, []).themeConfig, config)
+  const darkCustom = { ...config, codeThemeId: 'custom' }
+  const lightCustom = { ...core.createCodexThemeConfig('light'), codeThemeId: 'custom' }
+  lightCustom.theme.accent = '#3366CC'
+  const saved = [{ config: darkCustom, variants: { dark: darkCustom, light: lightCustom } }]
+  assert.equal(
+    resolveAppearance('codex-dark', darkCustom, saved, 'light').themeConfig.theme.accent,
+    lightCustom.theme.accent
+  )
+  const updates = []
+  const unsubscribe = subscribeToSystemTheme(() => updates.push(systemThemeVariant()))
+  media.matches = true
+  media.dispatchEvent(new Event('change'))
+  unsubscribe()
+  media.matches = false
+  media.dispatchEvent(new Event('change'))
+  assert.deepEqual(updates, ['dark'])
+})
+
+test('app icon selection stays on the latest click while native saves settle and recovers on failure', async () => {
+  let pending = null
+  const requested = { current: null }
+  const writes = []
+  const { useSettingsPreferencesController } = loadTsModule(
+    '../../src/renderer/features/settings/settings-modal/controller/preferences.ts',
+    {
+      react: {
+        useRef: () => requested,
+        useState: () => [
+          pending,
+          (value) => {
+            pending = value
+          }
+        ]
+      },
+      '../../../../i18n': { t: { appIconPreferenceSaveFailed: 'save failed' } },
+      '../../../../app/terminal-renderer-preference': {},
+      '../constants': { LOCAL_TERMINAL_SHELL_CONFIGS: [] }
+    }
+  )
+  const state = {
+    appIcon: 'glass-light',
+    appIconPreferenceError: null,
+    setAppIcon(value) {
+      state.appIcon = value
+    },
+    setAppIconPreferenceError(value) {
+      state.appIconPreferenceError = value
+    },
+    desktopApi: {
+      platform: 'darwin',
+      setUiPreferences({ appIcon }) {
+        return new Promise((resolve, reject) => writes.push({ appIcon, resolve, reject }))
+      }
+    }
+  }
+  const render = () => useSettingsPreferencesController({ state })
+  const saving = render().setAppIconPreference('folder-parallel')
+  await render().setAppIconPreference('folder-pocket')
+  await render().setAppIconPreference('classic')
+  assert.equal(writes.length, 1)
+  state.setAppIcon('folder-parallel')
+  assert.equal(render().appIcon, 'classic')
+  writes[0].resolve({ appIcon: 'folder-parallel' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(
+    writes.map((write) => write.appIcon),
+    ['folder-parallel', 'classic']
+  )
+  assert.equal(render().appIcon, 'classic')
+  writes[1].reject(new Error('unavailable'))
+  await saving
+  assert.equal(render().appIcon, 'folder-parallel')
+  assert.equal(render().isSavingAppIcon, false)
+  assert.equal(render().appIconPreferenceError, 'save failed')
+  const retry = render().setAppIconPreference('classic')
+  writes[2].resolve({ appIcon: 'classic' })
+  await retry
+  assert.equal(render().appIcon, 'classic')
+  assert.equal(render().appIconPreferenceError, null)
 })

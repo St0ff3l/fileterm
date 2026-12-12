@@ -1,51 +1,259 @@
-.preview-header {
-  position: relative;
+.theme-options-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.preview-header::after {
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) var(--ease-out),
+    transform var(--duration-hover) var(--ease-out);
+}
+
+.theme-card:hover {
+  border-color: var(--text-muted);
+  background: var(--surface-hover);
+  transform: translateY(-1px);
+}
+
+.theme-card.active {
+  border-color: var(--focus-outline);
+  background: var(--surface-hover);
+  box-shadow: 0 0 0 2px var(--focus-outline);
+}
+
+.theme-card:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 4px;
+}
+
+.theme-card-label {
+  font-size: var(--ui-font-size-12-5px, 12.5px);
+  font-weight: 500;
+}
+
+.theme-preview-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+.theme-card.system .theme-card-preview.dark {
+  clip-path: inset(0 0 0 50%);
+}
+
+.theme-card.dark,
+.theme-card-preview.dark {
+  --preview-canvas: var(--theme-preview-dark-canvas);
+  --preview-sidebar: var(--theme-preview-dark-sidebar);
+  --preview-divider: var(--theme-preview-dark-divider);
+  --preview-content: var(--theme-preview-dark-content);
+}
+
+.theme-card.light,
+.theme-card-preview.light {
+  --preview-canvas: var(--theme-preview-light-canvas);
+  --preview-sidebar: var(--theme-preview-light-sidebar);
+  --preview-divider: var(--theme-preview-light-divider);
+  --preview-content: var(--theme-preview-light-content);
+}
+
+.theme-card-preview {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  height: 72px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--preview-canvas);
+}
+
+.theme-card-preview .preview-header {
+  position: relative;
+  height: 14px;
+  border-bottom: 1px solid var(--preview-divider);
+  background: var(--preview-sidebar);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+}
+
+.preview-header .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  opacity: 0.85;
+}
+
+.preview-header .dot-close {
+  background: var(--traffic-close);
+}
+
+.preview-header .dot-min {
+  background: var(--traffic-minimize);
+}
+
+.preview-header .dot-max {
+  background: var(--traffic-maximize);
+}
+
+.theme-card-preview .preview-header::after {
   content: '';
   position: absolute;
   top: 0;
   bottom: -1px;
   left: 33px;
   width: 1px;
-  pointer-events: none;
+  background: var(--preview-divider);
 }
 
-.theme-card.dark .preview-header::after {
-  background: var(--theme-preview-dark-divider);
+.theme-card-preview .preview-body {
+  display: flex;
+  flex: 1;
 }
 
-.theme-card.light .preview-header::after {
-  background: var(--theme-preview-light-divider);
+.theme-card-preview .preview-sidebar {
+  width: 34px;
+  background: var(--preview-sidebar);
+  border-right: 1px solid var(--preview-divider);
+}
+
+.theme-card-preview .preview-content {
+  flex: 1;
+  padding: 6px 8px;
+}
+
+.theme-card-preview .preview-content::before {
+  content: '';
+  display: block;
+  width: 65%;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--preview-content);
+}
+
+.app-icon-picker__option:hover .app-icon-picker__frame {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 2px;
+}
+
+.app-icon-picker__option input:checked + .app-icon-picker__frame {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.app-icon-picker__option input:focus-visible + .app-icon-picker__frame {
+  box-shadow: 0 0 0 6px var(--accent-focus-ring);
+}
+
+.app-icon-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px 4px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.app-icon-settings__copy {
+  flex: 1 1 202px;
+}
+
+.app-icon-settings__copy h4 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 0 0 6px;
+  font-size: var(--font-size-md);
+  color: var(--text-primary);
+}
+
+.app-icon-settings__copy h4 span,
+.app-icon-picker__group {
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.app-icon-settings__copy .settings-tools-hint {
+  text-wrap: pretty;
+  margin: 0;
 }
 
 .app-icon-picker {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-bottom: 4px;
 }
 
-.app-icon-picker .radio-card-group__option {
-  align-items: flex-start;
-  min-height: 0;
-  padding: 8px;
-}
-
-.app-icon-picker .radio-card-group__copy {
-  flex: 1;
-  text-align: center;
-}
-
-.app-icon-picker .radio-card-group__copy strong {
+.app-icon-picker__group {
+  position: relative;
   display: grid;
-  justify-items: center;
-  gap: 6px;
+  gap: 9px;
 }
 
-.app-icon-picker img {
-  display: block;
-  width: 72px;
-  height: 72px;
-  object-fit: contain;
+.app-icon-picker__group + .app-icon-picker__group::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  bottom: 2px;
+  height: 36px;
+  width: 1px;
+  background: var(--border-default);
+}
+
+.app-icon-picker__row {
+  display: flex;
+  gap: 9px;
+}
+
+.app-icon-picker__option {
+  position: relative;
+  cursor: pointer;
+}
+
+.app-icon-picker__option input.selection-control {
+  position: absolute;
+  opacity: 0;
+}
+
+.app-icon-picker__frame {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 11px;
+}
+
+.app-icon-picker__option img {
+  width: 100%;
+  height: 100%;
+}
+
+/* Fit the 824px Dock artwork into 40px without scaling a rasterized CSS layer. */
+[data-platform='darwin'] .app-icon-picker__option img {
+  width: 50px;
+  height: 50px;
 }
 
 .theme-color-disclosure-trigger {

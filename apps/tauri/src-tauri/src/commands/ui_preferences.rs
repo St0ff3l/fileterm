@@ -31,6 +31,8 @@ pub struct LocalTerminalShellPreferencesInput {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferences {
+    #[serde(default)]
+    pub follow_system_theme: bool,
     pub theme: String,
     pub locale: String,
     #[serde(default = "default_terminal_renderer")]
@@ -114,6 +116,7 @@ pub struct UiPreferences {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferencesInput {
+    pub follow_system_theme: Option<bool>,
     pub theme: Option<String>,
     pub locale: Option<String>,
     pub terminal_renderer: Option<String>,
@@ -216,8 +219,21 @@ fn default_show_macos_menu_bar_icon() -> bool {
     true
 }
 
+pub(crate) const DEFAULT_APP_ICON: &str = "glass-light";
+pub(crate) const APP_ICON_VARIANTS: [&str; 9] = [
+    DEFAULT_APP_ICON,
+    "glass-dark",
+    "folder-straight",
+    "folder-stack",
+    "folder-parallel",
+    "folder-pocket",
+    "classic",
+    "material",
+    "clean",
+];
+
 fn default_app_icon() -> String {
-    "classic".to_string()
+    DEFAULT_APP_ICON.to_string()
 }
 
 fn default_update_channel() -> String {
@@ -596,7 +612,7 @@ fn normalize_ui_preferences(mut preferences: UiPreferences) -> UiPreferences {
     preferences.ui_font_scale_percent = preferences
         .ui_font_scale_percent
         .clamp(MIN_UI_FONT_SCALE_PERCENT, MAX_UI_FONT_SCALE_PERCENT);
-    if !matches!(preferences.app_icon.as_str(), "classic" | "material" | "clean") {
+    if !APP_ICON_VARIANTS.contains(&preferences.app_icon.as_str()) {
         preferences.app_icon = default_app_icon();
     }
     if !matches!(

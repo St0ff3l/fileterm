@@ -3,7 +3,7 @@ use super::platform_icon_bytes;
 #[cfg(target_os = "windows")]
 #[test]
 fn windows_tray_uses_256px_artwork() {
-    for variant in ["classic", "material", "clean"] {
+    for variant in crate::commands::APP_ICON_VARIANTS {
         let bytes = super::tray_icon_bytes(variant);
         assert_eq!(bytes, platform_icon_bytes(variant, 256));
         let icon = tauri::image::Image::from_bytes(bytes).unwrap();
@@ -35,38 +35,78 @@ fn assert_icon_fills_canvas(bytes: &[u8], size: u32) {
 }
 
 #[test]
-fn linux_static_icons_include_the_classic_silver_rim() {
-    for bytes in [
-        &include_bytes!("../../../icons/app/linux/32x32.png")[..],
-        &include_bytes!("../../../icons/app/linux/128x128.png")[..],
-        &include_bytes!("../../../icons/app/linux/128x128@2x.png")[..],
+fn linux_static_icons_match_the_default_artwork() {
+    for (bytes, size) in [
+        (
+            &include_bytes!("../../../icons/app/linux/32x32.png")[..],
+            32,
+        ),
+        (
+            &include_bytes!("../../../icons/app/linux/128x128.png")[..],
+            128,
+        ),
+        (
+            &include_bytes!("../../../icons/app/linux/128x128@2x.png")[..],
+            256,
+        ),
     ] {
-        let icon = tauri::image::Image::from_bytes(bytes).unwrap();
-        assert_icon_fills_canvas(bytes, icon.width());
-        let offset = ((icon.height() / 64 * icon.width() + icon.width() / 2) * 4) as usize;
-        let rim = &icon.rgba()[offset..offset + 4];
-        assert!(
-            rim[0] > 100 && rim[1] > 100 && rim[2] > 100 && rim[3] > 200,
-            "classic artwork must retain its visible silver top rim"
+        assert_icon_fills_canvas(bytes, size);
+    }
+    assert_eq!(
+        &include_bytes!("../../../icons/app/linux/32x32.png")[..],
+        &include_bytes!("../../../icons/tray/linux/glass-light-32.png")[..]
+    );
+    assert_eq!(
+        &include_bytes!("../../../icons/app/linux/128x128@2x.png")[..],
+        platform_icon_bytes(crate::commands::DEFAULT_APP_ICON, 256)
+    );
+}
+
+#[test]
+fn unknown_and_missing_variants_use_the_default_across_platforms() {
+    for key in ["", "unknown", "folder-material", "folder-blue", "folder-clean", "folder-large"] {
+        assert_eq!(super::icon_bytes(key), super::icon_bytes("glass-light"));
+        assert_eq!(
+            super::windows_icon_bytes(key),
+            super::windows_icon_bytes("glass-light")
         );
+        assert_eq!(
+            super::macos_icon_bytes(key),
+            super::macos_icon_bytes("glass-light")
+        );
+    }
+    let mut distinct = std::collections::HashSet::new();
+    for key in crate::commands::APP_ICON_VARIANTS {
+        assert!(distinct.insert(super::icon_bytes(key)));
+        let dock = tauri::image::Image::from_bytes(super::macos_icon_bytes(key)).unwrap();
+        assert_eq!((dock.width(), dock.height()), (1024, 1024));
+        let alpha = |x: usize, y: usize| dock.rgba()[4 * (y * 1024 + x) + 3];
+        for pos in 0..1024 {
+            let inside = (100..924).contains(&pos);
+            assert_eq!(alpha(512, pos) > 0, inside, "{key}");
+            assert_eq!(alpha(pos, 512) > 0, inside, "{key}");
+        }
     }
 }
 
 #[cfg(target_os = "windows")]
 #[test]
-fn windows_packaged_icon_matches_classic_runtime_icon() {
-    let packaged =
-        tauri::image::Image::from_bytes(include_bytes!("../../../icons/app/windows/classic.ico"))
-            .unwrap();
-    let classic = tauri::image::Image::from_bytes(platform_icon_bytes("classic", 256)).unwrap();
-    assert_eq!(packaged.width(), classic.width());
-    assert_eq!(packaged.height(), classic.height());
-    assert_eq!(packaged.rgba(), classic.rgba());
+fn windows_packaged_icon_matches_default_runtime_icon() {
+    let packaged = tauri::image::Image::from_bytes(include_bytes!(
+        "../../../icons/app/windows/glass-light.ico"
+    ))
+    .unwrap();
+    let runtime = tauri::image::Image::from_bytes(platform_icon_bytes(
+        crate::commands::DEFAULT_APP_ICON,
+        256,
+    ))
+    .unwrap();
+    assert_eq!(packaged.rgba(), runtime.rgba());
 }
 
 #[test]
 fn each_app_icon_variant_is_an_rgba_png() {
-    for variant in ["classic", "material", "clean"] {
+    for variant in crate::commands::APP_ICON_VARIANTS {
         let bytes = super::icon_bytes(variant);
         assert_eq!(bytes, platform_icon_bytes(variant, 1024));
         assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
@@ -81,38 +121,13 @@ fn each_app_icon_variant_is_an_rgba_png() {
 
 #[test]
 fn platform_tray_icon_assets_keep_native_sizes_and_rgba_format() {
-    for (icon, size) in [
-        (
-            &include_bytes!("../../../icons/tray/linux/classic-32.png")[..],
-            32,
-        ),
-        (
-            &include_bytes!("../../../icons/tray/linux/material-32.png")[..],
-            32,
-        ),
-        (
-            &include_bytes!("../../../icons/tray/linux/clean-32.png")[..],
-            32,
-        ),
-        (
-            &include_bytes!("../../../icons/tray/windows/classic-32.png")[..],
-            32,
-        ),
-        (
-            &include_bytes!("../../../icons/tray/windows/material-32.png")[..],
-            32,
-        ),
-        (
-            &include_bytes!("../../../icons/tray/windows/clean-32.png")[..],
-            32,
-        ),
-    ] {
-        assert_eq!(&icon[..8], b"\x89PNG\r\n\x1a\n");
-        assert_eq!(&icon[12..16], b"IHDR");
-        assert_eq!(u32::from_be_bytes(icon[16..20].try_into().unwrap()), size);
-        assert_eq!(u32::from_be_bytes(icon[20..24].try_into().unwrap()), size);
-        assert_eq!(icon[24], 8, "tray PNGs must use 8-bit channels");
-        assert_eq!(icon[25], 6, "tray PNGs must use RGBA pixels");
-        assert_icon_fills_canvas(icon, size);
+    for variant in crate::commands::APP_ICON_VARIANTS {
+        for icon in [
+            icon_asset!(variant, "../../../icons/tray/linux/", "-32.png"),
+            icon_asset!(variant, "../../../icons/tray/windows/", "-32.png"),
+        ] {
+            assert_eq!(&icon[24..26], &[8, 6], "tray PNGs must be 8-bit RGBA");
+            assert_icon_fills_canvas(icon, 32);
+        }
     }
 }

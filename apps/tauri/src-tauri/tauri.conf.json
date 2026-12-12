@@ -34,7 +34,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/app/macos/icon.icns", "icons/app/windows/classic.ico", "icons/app/shared/classic-1024.png"],
+    "icon": ["icons/app/macos/icon.icns", "icons/app/windows/glass-light.ico", "icons/app/shared/glass-light-1024.png"],
     "macOS": {
       "minimumSystemVersion": "10.13",
       "files": {

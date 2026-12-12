@@ -10,6 +10,7 @@ export function useLatestRef<T>(value: T) {
 
 export type SyncedUiPreferences = Pick<
   UiPreferences,
+  | 'followSystemTheme'
   | 'theme'
   | 'themeConfig'
   | 'customThemes'
@@ -33,6 +34,7 @@ export type SyncedUiPreferences = Pick<
 
 export function sameSyncedUiPreferences(left: SyncedUiPreferences, right: SyncedUiPreferences) {
   return (
+    left.followSystemTheme === right.followSystemTheme &&
     left.theme === right.theme &&
     JSON.stringify(left.themeConfig) === JSON.stringify(right.themeConfig) &&
     JSON.stringify(left.customThemes) === JSON.stringify(right.customThemes) &&
@@ -66,6 +68,7 @@ export function sameSyncedUiPreferences(left: SyncedUiPreferences, right: Synced
 
 export function syncedUiPreferencesFrom(preferences: UiPreferences): SyncedUiPreferences {
   return {
+    followSystemTheme: preferences.followSystemTheme ?? false,
     theme: preferences.theme,
     themeConfig: preferences.themeConfig,
     customThemes: preferences.customThemes,

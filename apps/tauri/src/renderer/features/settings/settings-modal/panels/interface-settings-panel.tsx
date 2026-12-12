@@ -12,6 +12,7 @@ import { type LocaleMessages } from '../../../../i18n'
 import { useSettingsModalContext } from '../context'
 import { SettingsDisclosureSummary } from '../settings-disclosure-summary'
 import { useSystemFontAvailability } from '../../../../app/use-system-font-availability'
+import { AppIconPicker } from './app-icon-picker'
 import { InterfaceDisplaySettingsSections } from './interface-display-settings'
 import {
   ANSI_COLOR_LABELS,
@@ -25,6 +26,7 @@ type InterfaceSettingsPanelContext = {
   t: LocaleMessages
   desktopApi: FileTermDesktopApi | undefined
   themeConfig: ThemeConfig
+  followSystemTheme: boolean
   themeVariant: ThemePresetVariant
   normalizedThemeConfig: ThemeConfig
   customThemes: SavedTheme[]
@@ -33,7 +35,7 @@ type InterfaceSettingsPanelContext = {
   themePresetLabel: string
   themePresetCode: string
   applyThemePreset(presetId: string, variant?: ThemePresetVariant): void
-  switchThemeVariant(nextVariant: ThemePresetVariant): void
+  switchThemeVariant(nextVariant: ThemePresetVariant | 'system'): void
   customThemeName: string
   setCustomThemeName: Dispatch<SetStateAction<string>>
   saveCustomTheme(): void
@@ -58,12 +60,29 @@ type InterfaceSettingsPanelContext = {
   updateTerminalSearchColors(patch: Partial<ThemeConfig['theme']['terminal']['search']>): void
 }
 
+function ThemePreview({ variant }: { variant: ThemePresetVariant }) {
+  return (
+    <span className={`theme-card-preview ${variant}`}>
+      <span className="preview-header">
+        <span className="dot dot-close" />
+        <span className="dot dot-min" />
+        <span className="dot dot-max" />
+      </span>
+      <span className="preview-body">
+        <span className="preview-sidebar" />
+        <span className="preview-content" />
+      </span>
+    </span>
+  )
+}
+
 export function InterfaceSettingsPanel() {
   const systemFonts = useSystemFontAvailability()
   const {
     t,
     desktopApi,
     themeConfig,
+    followSystemTheme,
     themeVariant,
     normalizedThemeConfig,
     customThemes,
@@ -100,48 +119,35 @@ export function InterfaceSettingsPanel() {
 
   return (
     <div className="settings-panel">
-      <section className="settings-section">
+      <section className="settings-section appearance-settings">
         <h3>{t.appearanceTheme}</h3>
         <div aria-label={t.themeSelection} className="theme-options-grid" role="group">
-          <button
-            aria-pressed={themeVariant === 'light'}
-            className={`theme-card light ${themeVariant === 'light' ? 'active' : ''}`}
-            onClick={() => switchThemeVariant('light')}
-            type="button"
-          >
-            <div aria-hidden="true" className="theme-card-preview">
-              <div className="preview-header">
-                <span className="dot dot-close" />
-                <span className="dot dot-min" />
-                <span className="dot dot-max" />
-              </div>
-              <div className="preview-body">
-                <div className="preview-sidebar"></div>
-                <div className="preview-content"></div>
-              </div>
-            </div>
-            <span className="theme-card-label">{t.themeLight}</span>
-          </button>
-          <button
-            aria-pressed={themeVariant === 'dark'}
-            className={`theme-card dark ${themeVariant === 'dark' ? 'active' : ''}`}
-            onClick={() => switchThemeVariant('dark')}
-            type="button"
-          >
-            <div aria-hidden="true" className="theme-card-preview">
-              <div className="preview-header">
-                <span className="dot dot-close" />
-                <span className="dot dot-min" />
-                <span className="dot dot-max" />
-              </div>
-              <div className="preview-body">
-                <div className="preview-sidebar"></div>
-                <div className="preview-content"></div>
-              </div>
-            </div>
-            <span className="theme-card-label">{t.themeDark}</span>
-          </button>
+          {(
+            [
+              ['system', t.themeSystem],
+              ['light', t.themeLight],
+              ['dark', t.themeDark]
+            ] as const
+          ).map(([mode, label]) => {
+            const selected = (followSystemTheme ? 'system' : themeVariant) === mode
+            return (
+              <button
+                key={mode}
+                aria-pressed={selected}
+                className={`theme-card ${mode} ${selected ? 'active' : ''}`}
+                onClick={() => switchThemeVariant(mode)}
+                type="button"
+              >
+                <span className="theme-preview-stack" aria-hidden="true">
+                  {mode !== 'dark' && <ThemePreview variant="light" />}
+                  {mode !== 'light' && <ThemePreview variant="dark" />}
+                </span>
+                <span className="theme-card-label">{label}</span>
+              </button>
+            )
+          })}
         </div>
+        <AppIconPicker />
       </section>
 
       <section className="settings-section theme-config-section">

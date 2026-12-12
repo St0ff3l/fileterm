@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · parallel · folder-back</title>
+  <defs>
+    <linearGradient id="tab" gradientUnits="userSpaceOnUse" gradientTransform="matrix(680 0 0 236 30 -20.56)" x1=".12" y1="0" x2=".26" y2=".42">
+      <stop stop-color="#29bcff"/>
+      <stop offset=".48" stop-color="#0080ea"/>
+      <stop offset="1" stop-color="#00389e"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(114.352 207.484) scale(0.9320388)">
+    <path fill="url(#tab)" d="M30.04 49.44H635C683 49.44 710 78.44 710 122.44V192L704 215V440Q704 518 626 518H114Q36 518 36 440V215L30 192V54.44Z"/>
+  </g>
+</svg>

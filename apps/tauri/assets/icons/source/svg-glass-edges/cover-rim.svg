@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>FileTerm · cover-rim</title>
+  <defs>
+    <linearGradient id="cover-rim-edge" x1=".08" y1="0" x2=".92" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="0.18" stop-color="#ffffff" stop-opacity="0.86"/>
+      <stop offset="0.36" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="0.49" stop-color="#ffffff" stop-opacity="0.03"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="0.76" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="0.94" stop-color="#ffffff" stop-opacity="0.87"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.88"/>
+    </linearGradient>
+    <filter id="cover-rim-feather" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.15"/></filter>
+    <clipPath id="cover-rim-inside"><path d="M30 192.44C30 162.44 49 143.44 79 143.44H269C324 143.44 321 84.44 384 84.44H648C684 84.44 710 110.44 710 146.44V456.56C710 506.56 681 534.56 632 534.56H108C59 534.56 30 506.56 30 456.56Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#cover-rim-inside)" transform="translate(123.355 193.135) scale(0.932)">
+    <g fill="url(#cover-rim-edge)" fill-rule="evenodd" filter="url(#cover-rim-feather)">
+      <path opacity="0.75" d="M30 192.44C30 162.44 49 143.44 79 143.44H269C324 143.44 321 84.44 384 84.44H648C684 84.44 710 110.44 710 146.44V456.56C710 506.56 681 534.56 632 534.56H108C59 534.56 30 506.56 30 456.56ZM36.12 192.44C36.12 164.888 51.448 149.56 79 149.56H269C326.142 149.56 323.142 90.56 384 90.56H648C680.634 90.56 703.88 113.806 703.88 146.44V456.56C703.88 503.9896 678.4296 528.44 632 528.44H108C61.5704 528.44 36.12 503.9896 36.12 456.56Z"/>
+      <path opacity="0.24" d="M30 192.44C30 162.44 49 143.44 79 143.44H269C324 143.44 321 84.44 384 84.44H648C684 84.44 710 110.44 710 146.44V456.56C710 506.56 681 534.56 632 534.56H108C59 534.56 30 506.56 30 456.56ZM39.52 192.44C39.52 166.248 52.808 152.96 79 152.96H269C327.332 152.96 324.332 93.96 384 93.96H648C678.764 93.96 700.48 115.676 700.48 146.44V456.56C700.48 502.5616 677.0016 525.04 632 525.04H108C62.9984 525.04 39.52 502.5616 39.52 456.56Z"/>
+      <path opacity="0.095" d="M30 192.44C30 162.44 49 143.44 79 143.44H269C324 143.44 321 84.44 384 84.44H648C684 84.44 710 110.44 710 146.44V456.56C710 506.56 681 534.56 632 534.56H108C59 534.56 30 506.56 30 456.56ZM43.6 192.44C43.6 167.88 54.44 157.04 79 157.04H269C328.76 157.04 325.76 98.04 384 98.04H648C676.52 98.04 696.4 117.92 696.4 146.44V456.56C696.4 500.848 675.288 520.96 632 520.96H108C64.712 520.96 43.6 500.848 43.6 456.56Z"/>
+    </g>
+  </g>
+</svg>

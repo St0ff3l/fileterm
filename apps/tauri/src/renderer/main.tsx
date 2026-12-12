@@ -8,6 +8,7 @@ import { getWebLoginStatus } from '../bridge/web-login'
 import { WebLoginSettingsPanel } from './features/settings/settings-modal/panels/web-login-settings-panel'
 import { getLocale, setLocale, t } from './i18n'
 import { resolveRendererPlatform } from './lib/renderer-platform'
+import { resolveAppearance, systemThemeVariant } from './app/theme-appearance'
 import { applyThemeVariables, type ThemeMode } from './app/theme-config'
 import { applyButtonShapeAttribute, normalizePillButtons } from './features/layout/use-pill-buttons'
 import { dragMacWindow } from './features/layout/macos-window-drag'
@@ -174,7 +175,17 @@ void createRuntimeApi()
 
         // Apply the loaded values before the first React render so CSS and the
         // proxy-backed translation table agree with App's initial state.
-        applyThemeVariables(initialTheme, initialUiPreferences?.themeConfig)
+        if (initialUiPreferences?.followSystemTheme) {
+          const { themeMode, themeConfig } = resolveAppearance(
+            initialUiPreferences.theme,
+            initialUiPreferences.themeConfig,
+            initialUiPreferences.customThemes,
+            systemThemeVariant()
+          )
+          applyThemeVariables(themeMode, themeConfig)
+        } else {
+          applyThemeVariables(initialTheme, initialUiPreferences?.themeConfig)
+        }
         applyButtonShapeAttribute(normalizePillButtons(initialUiPreferences?.pillButtons))
         const initialUiZoomPercent = initialUiPreferences?.uiZoomPercent ?? DEFAULT_UI_ZOOM_PERCENT
         await applyUiZoomPercent(initialUiZoomPercent)

@@ -24,12 +24,12 @@ test('Linux package verification checks installed launchers and portable AppImag
   }
   try {
     for (const [destination, source] of [
-      ['usr/share/pixmaps/fileterm.png', 'app/shared/classic-1024.png'],
-      ['usr/share/pixmaps/com.fileterm.desktop.png', 'app/shared/classic-1024.png'],
+      ['usr/share/pixmaps/fileterm.png', 'app/shared/glass-light-1024.png'],
+      ['usr/share/pixmaps/com.fileterm.desktop.png', 'app/shared/glass-light-1024.png'],
       ['usr/share/icons/hicolor/32x32/apps/fileterm.png', 'app/linux/32x32.png'],
       ['usr/share/icons/hicolor/128x128/apps/fileterm.png', 'app/linux/128x128.png'],
       ['usr/share/icons/hicolor/256x256@2/apps/fileterm.png', 'app/linux/128x128@2x.png'],
-      ['usr/share/icons/hicolor/1024x1024/apps/fileterm.png', 'app/shared/classic-1024.png']
+      ['usr/share/icons/hicolor/1024x1024/apps/fileterm.png', 'app/shared/glass-light-1024.png']
     ]) {
       put(destination, readFileSync(join(root, 'src-tauri/icons', source)))
     }
@@ -62,8 +62,8 @@ test('Linux package verification checks installed launchers and portable AppImag
     }
     const appimageDesktop = readFileSync(join(fixture, 'usr/share/applications/FileTerm.desktop'))
     put('FileTerm.desktop', appimageDesktop)
-    const rootIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/classic-1024.png'))
-    const dirIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/classic-256.png'))
+    const rootIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/glass-light-1024.png'))
+    const dirIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/glass-light-256.png'))
     put('fileterm.png', rootIcon)
     put('.DirIcon', dirIcon)
     for (const executable of ['AppRun', 'AppRun.wrapped', 'usr/bin/fileterm']) put(executable, 'fixture executable')

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { resolveThemeModeForConfig } from '../app/theme-appearance'
 import {
   createCodexThemeConfig,
   createDefaultThemeConfig,
@@ -32,7 +33,7 @@ import { detectWebCodecsH264Support } from '../features/workspace/desktop-h264'
 import { setDesktopCapabilities } from '../../bridge/tauri-api'
 import { useWorkspaceIpcSync } from './use-workspace-ipc-sync'
 import { useSessionSecurity } from './use-session-security'
-import { useThemeMode, type ThemeMode } from './use-theme-mode'
+import { useResolvedTheme, useThemeMode, type ThemeMode } from './use-theme-mode'
 import { useWorkspaceMode } from '../features/layout/use-workspace-mode'
 import { useCompactTabBar } from '../features/layout/use-compact-tab-bar'
 import { usePillButtons } from '../features/layout/use-pill-buttons'
@@ -68,7 +69,7 @@ function isThemeMode(val: unknown): val is ThemeMode {
 
 function readInitialTheme(searchParams: URLSearchParams, persistedPreferences?: InitialUiPreferences): ThemeMode {
   const queryTheme = searchParams.get('theme')
-  if (isThemeMode(queryTheme)) {
+  if (!persistedPreferences?.followSystemTheme && isThemeMode(queryTheme)) {
     return queryTheme
   }
   if (isThemeMode(persistedPreferences?.theme)) {
@@ -107,8 +108,11 @@ export function useAppShellState({
 }: AppShellOptions) {
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => readInitialTheme(searchParams, initialUiPreferences))
-  const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() => {
+  const [followSystemTheme, setFollowSystemTheme] = useState(initialUiPreferences?.followSystemTheme ?? false)
+  const [storedThemeMode, setThemeMode] = useState<ThemeMode>(() =>
+    readInitialTheme(searchParams, initialUiPreferences)
+  )
+  const [storedThemeConfig, setStoredThemeConfig] = useState<ThemeConfig>(() => {
     const initialTheme = readInitialTheme(searchParams, initialUiPreferences)
     const variant = themeVariantForMode(initialTheme)
     return initialUiPreferences?.themeConfig
@@ -281,11 +285,23 @@ export function useAppShellState({
     }
   }
 
+  // Persist the chosen preset, never the transient OS appearance of a particular window.
+  const { themeMode, themeConfig } = useResolvedTheme(
+    storedThemeMode,
+    storedThemeConfig,
+    customThemes,
+    followSystemTheme
+  )
+  const setThemeConfig = useCallback((next: ThemeConfig) => {
+    setStoredThemeConfig(next)
+    setThemeMode(resolveThemeModeForConfig(next))
+  }, [])
+  const appearance = useMemo(() => ({ followSystemTheme, setFollowSystemTheme }), [followSystemTheme])
   useThemeMode(themeMode, themeConfig)
 
   const handleSetTheme = useCallback((nextTheme: ThemeMode) => {
     setThemeMode(nextTheme)
-    setThemeConfig((current) => {
+    setStoredThemeConfig((current) => {
       const nextVariant = themeVariantForMode(nextTheme)
       if (current.variant === nextVariant) return current
       if (current.codeThemeId === 'codex' || current.codeThemeId.startsWith('codex-')) {
@@ -364,8 +380,9 @@ export function useAppShellState({
     isConnectionFormWindow,
     isMainWorkspaceWindow,
     isConnectionManagerWindow,
-    themeMode,
-    themeConfig,
+    themeMode: storedThemeMode,
+    themeConfig: storedThemeConfig,
+    followSystemTheme,
     customThemes,
     locale,
     connectionDefaults,
@@ -384,8 +401,9 @@ export function useAppShellState({
     overviewShowQuickActions,
     overviewSectionOrder,
     initialUiPreferencesLoaded: initialUiPreferences !== undefined,
+    onFollowSystemThemeChange: setFollowSystemTheme,
     onThemeModeChange: setThemeMode,
-    onThemeConfigChange: setThemeConfig,
+    onThemeConfigChange: setStoredThemeConfig,
     onCustomThemesChange: (nextThemes) => setCustomThemes(nextThemes.map(normalizeSavedTheme)),
     onLocaleChange: (nextLocale) => {
       setLocale(nextLocale)
@@ -525,6 +543,7 @@ export function useAppShellState({
     setError,
     isBusy,
     setIsBusy,
+    appearance,
     themeMode,
     setThemeMode,
     themeConfig,
