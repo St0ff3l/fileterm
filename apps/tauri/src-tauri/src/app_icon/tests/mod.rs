@@ -64,7 +64,14 @@ fn linux_static_icons_match_the_default_artwork() {
 
 #[test]
 fn unknown_and_missing_variants_use_the_default_across_platforms() {
-    for key in ["", "unknown", "folder-material", "folder-blue", "folder-clean", "folder-large"] {
+    for key in [
+        "",
+        "unknown",
+        "folder-material",
+        "folder-blue",
+        "folder-clean",
+        "folder-large",
+    ] {
         assert_eq!(super::icon_bytes(key), super::icon_bytes("glass-light"));
         assert_eq!(
             super::windows_icon_bytes(key),
