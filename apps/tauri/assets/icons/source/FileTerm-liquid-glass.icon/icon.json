@@ -1,4 +1,5 @@
 {
+  "features": ["refractivity", "specular-location"],
   "fill-specializations": [
     {
       "value": {
@@ -17,21 +18,8 @@
   ],
   "groups": [
     {
-      "name": "Prompt",
       "layers": [
         {
-          "name": "chevron",
-          "image-name": "08-chevron.svg",
-          "glass-specializations": [
-            {
-              "value": false
-            }
-          ],
-          "opacity": 1,
-          "position": {
-            "scale": 1,
-            "translation-in-points": [0, 0]
-          },
           "fill-specializations": [
             {
               "value": "automatic"
@@ -42,21 +30,17 @@
                 "solid": "extended-srgb:0.95686,0.98039,1.00000,1.00000"
               }
             }
-          ]
-        },
-        {
-          "name": "cursor",
-          "image-name": "09-cursor.svg",
-          "glass-specializations": [
-            {
-              "value": true
-            }
           ],
+          "glass": false,
+          "image-name": "08-chevron.svg",
+          "name": "chevron",
           "opacity": 1,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
+          }
+        },
+        {
           "fill-specializations": [
             {
               "value": "automatic"
@@ -67,60 +51,75 @@
                 "solid": "extended-srgb:0.30196,0.86275,1.00000,1.00000"
               }
             }
-          ]
+          ],
+          "glass": true,
+          "image-name": "09-cursor.svg",
+          "name": "cursor",
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          }
         }
       ],
+      "name": "Prompt",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.14
+        "opacity": 0.09
       },
+      "specular": "inside",
       "translucency": {
         "enabled": true,
         "value": 0
       }
     },
     {
-      "name": "Terminal",
+      "name": "Screen",
       "layers": [
         {
-          "name": "terminal-rim",
-          "image-name": "terminal-rim.png",
-          "glass-specializations": [
-            {
-              "value": false
-            }
-          ],
-          "position": {
-            "scale": 0.25,
-            "translation-in-points": [0, 0]
-          },
           "fill-specializations": [
             {
               "value": {
-                "solid": "extended-srgb:0.86667,0.96078,1.00000,0.34000"
+                "solid": "extended-srgb:0.06275,0.11373,0.20392,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "extended-srgb:0.83137,0.92157,1.00000,0.39000"
+                "solid": "extended-srgb:0.09412,0.15686,0.24706,1.00000"
               }
             }
-          ]
-        },
-        {
-          "name": "tab-left",
-          "image-name": "05-tab-left.svg",
-          "glass-specializations": [
-            {
-              "value": false
-            }
           ],
-          "opacity": 0.89,
+          "glass": true,
+          "image-name": "04-screen.svg",
+          "name": "terminal",
+          "opacity": 0.92,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
+          }
+        }
+      ],
+      "specular": "inside",
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.42,
+        "depth": 0.12
+      },
+      "blur-material": 0.15,
+      "translucency": {
+        "enabled": true,
+        "value": 0.17
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.34
+      }
+    },
+    {
+      "name": "Tab Left",
+      "layers": [
+        {
           "fill-specializations": [
             {
               "value": "automatic"
@@ -131,21 +130,31 @@
                 "solid": "extended-srgb:0.51373,0.64314,0.78431,1.00000"
               }
             }
-          ]
-        },
-        {
-          "name": "tab-middle",
-          "image-name": "06-tab-middle.svg",
-          "glass-specializations": [
-            {
-              "value": false
-            }
           ],
-          "opacity": 0.89,
+          "glass": true,
+          "image-name": "05-tab-left.svg",
+          "name": "tab-left",
+          "opacity": 1,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
+          }
+        }
+      ],
+      "specular": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.04
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.04
+      }
+    },
+    {
+      "name": "Tab Middle",
+      "layers": [
+        {
           "fill-specializations": [
             {
               "value": "automatic"
@@ -156,21 +165,31 @@
                 "solid": "extended-srgb:0.34510,0.49804,0.65098,1.00000"
               }
             }
-          ]
-        },
-        {
-          "name": "tab-right",
-          "image-name": "07-tab-right.svg",
-          "glass-specializations": [
-            {
-              "value": false
-            }
           ],
-          "opacity": 0.89,
+          "glass": true,
+          "image-name": "06-tab-middle.svg",
+          "name": "tab-middle",
+          "opacity": 1,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
+          }
+        }
+      ],
+      "specular": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.04
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.04
+      }
+    },
+    {
+      "name": "Tab Right",
+      "layers": [
+        {
           "fill-specializations": [
             {
               "value": "automatic"
@@ -181,85 +200,53 @@
                 "solid": "extended-srgb:0.22745,0.33725,0.47843,1.00000"
               }
             }
-          ]
-        },
-        {
-          "name": "terminal",
-          "image-name": "04-terminal.svg",
-          "glass-specializations": [
-            {
-              "value": true
-            }
           ],
-          "opacity": 0.91,
+          "glass": true,
+          "image-name": "07-tab-right.svg",
+          "name": "tab-right",
+          "opacity": 1,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
-          "fill-specializations": [
-            {
-              "value": "automatic"
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "extended-srgb:0.11373,0.18039,0.28235,1.00000"
-              }
-            }
-          ]
+          }
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.48
-      },
+      "specular": "inside",
       "translucency": {
         "enabled": true,
-        "value": 0.13
+        "value": 0.04
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.04
       }
     },
     {
-      "name": "Cover",
       "layers": [
         {
-          "name": "cover-rim",
-          "image-name": "cover-rim.png",
-          "glass-specializations": [
-            {
-              "value": false
-            }
-          ],
-          "position": {
-            "scale": 0.25,
-            "translation-in-points": [0, 0]
-          },
           "fill-specializations": [
             {
               "value": {
-                "solid": "extended-srgb:0.67843,0.98039,1.00000,0.34000"
+                "solid": "extended-srgb:0.66667,0.98824,1.00000,0.01000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "extended-srgb:0.28235,0.92157,1.00000,0.44000"
+                "solid": "extended-srgb:0.66667,0.98824,1.00000,0.01000"
               }
             }
-          ]
-        },
-        {
-          "name": "front",
-          "image-name": "03-front.svg",
-          "glass-specializations": [
-            {
-              "value": true
-            }
           ],
-          "opacity": 0.9,
+          "glass": true,
+          "image-name": "cover-pane-inset.svg",
+          "name": "cover-pane",
+          "opacity": 1,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
+          }
+        },
+        {
           "fill-specializations": [
             {
               "value": {
@@ -278,59 +265,36 @@
                 ]
               }
             }
-          ]
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.32
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.18
-      }
-    },
-    {
-      "name": "Folder",
-      "layers": [
-        {
-          "name": "back-rim",
-          "image-name": "back-rim.png",
-          "glass-specializations": [
-            {
-              "value": false
-            }
           ],
-          "position": {
-            "scale": 0.25,
-            "translation-in-points": [0, 0]
-          },
-          "fill-specializations": [
-            {
-              "value": {
-                "solid": "extended-srgb:0.61569,0.93725,1.00000,0.60000"
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "extended-srgb:0.28627,0.95686,1.00000,0.72000"
-              }
-            }
-          ]
-        },
-        {
-          "name": "paper",
-          "glass-specializations": [
-            {
-              "value": true
-            }
-          ],
-          "opacity": 0.95,
+          "glass": true,
+          "image-name": "03-front.svg",
+          "name": "front",
+          "opacity": 0.94,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
+          }
+        }
+      ],
+      "name": "Cover",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.2
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.24
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.53,
+        "depth": 0.24
+      }
+    },
+    {
+      "layers": [
+        {
           "fill-specializations": [
             {
               "value": "automatic"
@@ -342,21 +306,39 @@
               }
             }
           ],
-          "image-name": "02-paper.svg"
+          "glass": true,
+          "image-name": "02-paper.svg",
+          "name": "paper",
+          "opacity": 0.98,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          }
         },
         {
-          "name": "back",
-          "image-name": "01-back.svg",
-          "glass-specializations": [
+          "fill-specializations": [
             {
-              "value": true
+              "value": {
+                "solid": "extended-srgb:0.44314,0.93725,1.00000,0.01000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.44314,0.93725,1.00000,0.01000"
+              }
             }
           ],
+          "glass": true,
+          "image-name": "back-pane-inset.svg",
+          "name": "back-pane",
           "opacity": 1,
           "position": {
             "scale": 1,
             "translation-in-points": [0, 0]
-          },
+          }
+        },
+        {
           "fill-specializations": [
             {
               "value": {
@@ -375,16 +357,31 @@
                 ]
               }
             }
-          ]
+          ],
+          "glass": true,
+          "image-name": "01-back.svg",
+          "name": "back",
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [0, 0]
+          }
         }
       ],
+      "name": "Folder",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.29
+        "opacity": 0.22
       },
+      "specular": "inside",
       "translucency": {
         "enabled": true,
-        "value": 0.12
+        "value": 0.08
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.32,
+        "depth": 0.16
       }
     }
   ],
