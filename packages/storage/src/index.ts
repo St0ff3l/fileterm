@@ -334,15 +334,12 @@ function toProfile(id: string, input: CreateProfileInput): ConnectionProfile {
       note: input.note
     }
   }
-  const isNetworkDevice = input.type === 'ssh' && input.deviceMode === 'network-device'
   return input.type === 'ssh'
     ? {
         id,
         type: 'ssh',
         deviceMode: input.deviceMode ?? 'server',
-        terminalType:
-          input.terminalType ??
-          (isNetworkDevice ? 'vt100' : input.deviceMode === 'auto' ? undefined : 'xterm-256color'),
+        terminalType: input.terminalType,
         networkDeviceVendor: input.networkDeviceVendor ?? 'auto',
         name: input.name,
         host: input.host,
@@ -351,6 +348,8 @@ function toProfile(id: string, input: CreateProfileInput): ConnectionProfile {
         authType: input.authType ?? 'system',
         note: input.note,
         password: input.password ?? undefined,
+        otpSecret: input.otpSecret ?? undefined,
+        otpPrompt: input.otpPrompt,
         privateKeyId: input.privateKeyId,
         privateKeyPath: input.privateKeyPath,
         passphrase: input.passphrase,
@@ -364,9 +363,13 @@ function toProfile(id: string, input: CreateProfileInput): ConnectionProfile {
         // server profile does not silently rewrite them.
         sftpEnabled: input.sftpEnabled ?? true,
         remotePath: input.remotePath,
+        followShellCwd: input.followShellCwd,
+        localPath: input.localPath,
         encoding: input.encoding ?? 'UTF-8',
         backspaceKey: input.backspaceKey ?? 'ASCII',
+        sshInputCompatibility: input.sshInputCompatibility ?? false,
         deleteKey: input.deleteKey ?? 'VT220',
+        terminalCommandCompletion: input.terminalCommandCompletion ?? true,
         enableExecChannel: input.enableExecChannel ?? true,
         enableResourceMonitoring: input.enableResourceMonitoring ?? true,
         resourceMonitoringIntervalSeconds: input.resourceMonitoringIntervalSeconds,
@@ -375,6 +378,7 @@ function toProfile(id: string, input: CreateProfileInput): ConnectionProfile {
         reconnectMode: input.reconnectMode,
         legacyAlgorithms: input.legacyAlgorithms,
         connectionOverrides: input.connectionOverrides,
+        sshNetworkInterface: input.sshNetworkInterface ?? undefined,
         proxy: input.proxy ? { ...input.proxy, password: input.proxyPassword ?? input.proxy.password } : undefined,
         jumpProfileId: input.jumpProfileId,
         forwards: input.forwards ?? [],
@@ -409,10 +413,12 @@ function toProfile(id: string, input: CreateProfileInput): ConnectionProfile {
           sessionLogEnabled: input.sessionLogEnabled,
           sessionLogDirectory: input.sessionLogDirectory,
           password: input.password ?? undefined,
+          encoding: input.encoding ?? 'UTF-8',
           secure: (input.securityMode ?? (input.secure ? 'explicit' : 'none')) !== 'none',
           securityMode: input.securityMode ?? (input.secure ? 'explicit' : 'none'),
           group: input.group,
           remotePath: input.remotePath,
+          localPath: input.localPath,
           filePaneMode: input.filePaneMode
         }
 }

@@ -12,6 +12,7 @@ export function ConnectionFormHost({
   editingProfileId,
   errorMessage,
   form,
+  defaultTransferSidebarCollapsedByDefault,
   connectionDefaults,
   fallbackResourceMonitoringMetrics,
   fallbackResourceMonitoringMetricOrder,
@@ -29,6 +30,7 @@ export function ConnectionFormHost({
   editingProfileId: string | null
   errorMessage: string | null
   form: CreateProfileInput
+  defaultTransferSidebarCollapsedByDefault: boolean
   connectionDefaults: SshConnectionDefaults
   fallbackResourceMonitoringMetrics?: ResourceMonitoringMetric[]
   fallbackResourceMonitoringMetricOrder?: ResourceMonitoringMetric[]
@@ -40,8 +42,8 @@ export function ConnectionFormHost({
   standalone?: boolean
   onClearHostFingerprint(profile: ConnectionProfile): void
   onClose(): void
-  onTestConnection(): Promise<boolean>
-  onSubmit(event: FormEvent<HTMLFormElement>): void
+  onTestConnection(omitSaved?: boolean): Promise<boolean>
+  onSubmit(event: FormEvent<HTMLFormElement>, createAdditional?: boolean): void | Promise<boolean | void>
 }) {
   const editingProfile = editingProfileId ? (profiles.find((profile) => profile.id === editingProfileId) ?? null) : null
 
@@ -63,7 +65,9 @@ export function ConnectionFormHost({
       isSubmitting={isSubmitting}
       mode={mode}
       form={form}
+      defaultTransferSidebarCollapsedByDefault={defaultTransferSidebarCollapsedByDefault}
       hasSavedPassword={editingProfile?.hasSavedPassword === true}
+      hasSavedOtpSecret={editingProfile?.hasSavedOtpSecret === true}
       hasSavedSudoPassword={editingProfile?.hasSavedSudoPassword === true}
       hasSavedSuPassword={editingProfile?.hasSavedSuPassword === true}
       profiles={profiles}

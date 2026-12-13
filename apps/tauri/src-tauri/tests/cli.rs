@@ -65,6 +65,27 @@ fn cli_help_is_headless_and_keeps_stdout_clean() {
 }
 
 #[test]
+fn cli_exposes_both_local_input_entrypoints() {
+    for command in ["input-single", "input-multiple"] {
+        let output = run_fileterm(&[command, "--help"], None);
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains(command));
+        assert!(output.stderr.is_empty());
+    }
+    let payload = json!({
+        "tab_id": "example", "path": "/srv/service.key", "service": "Example",
+        "operation": "create_remote_text",
+        "field": {"name":"KEY", "title":"Enter key", "purpose":"Authenticate", "value":"sensitive-sample"}
+    }).to_string();
+    let output = run_fileterm(&["input-single", "--params-json", &payload], None);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Fields accept descriptions only"));
+    assert!(!stderr.contains("sensitive-sample"));
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
 fn cli_jsonl_help_documents_one_process_and_cancellation() {
     let output = run_fileterm(&["cli", "--jsonl", "--help"], None);
     assert!(output.status.success());
@@ -82,7 +103,7 @@ fn cli_agent_contract_is_available_without_the_desktop_app() {
     assert!(output.stderr.is_empty());
     let contract: Value =
         serde_json::from_slice(&output.stdout).expect("one-shot CLI agent contract should be JSON");
-    assert_eq!(contract["contractVersion"], 2);
+    assert_eq!(contract["contractVersion"], 3);
     assert_eq!(contract["transport"]["cliJsonl"]["reuseProcess"], true);
     assert_eq!(
         contract["identifiers"]["commandId"]["scope"],
@@ -143,7 +164,7 @@ fn cli_jsonl_agent_contract_is_available_without_the_desktop_app() {
         serde_json::from_str(&response_line).expect("CLI JSONL contract response should be JSON");
     assert_eq!(response["id"], "contract-1");
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["contractVersion"], 2);
+    assert_eq!(response["result"]["contractVersion"], 3);
 }
 
 #[test]
@@ -193,7 +214,7 @@ fn mcp_agent_contract_is_available_without_the_desktop_app() {
     assert_eq!(contract_response["id"], 2);
     assert_eq!(
         contract_response["result"]["structuredContent"]["contractVersion"],
-        2
+        3
     );
 }
 

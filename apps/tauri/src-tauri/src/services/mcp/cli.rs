@@ -312,6 +312,13 @@ pub fn run_cli(arguments: &[String]) -> Result<(), String> {
             &["tab-id", "rule-id"],
             &["tab-id", "rule-id"],
         ),
+        "input-single" | "input-multiple" => {
+            if has_cli_help(options) {
+                println!("Usage: fileterm {command} --params-json JSON (metadata only; enter values in FileTerm)");
+                return Ok(());
+            }
+            cli_call_with_params(if command == "input-single" { INPUT_SINGLE } else { INPUT_MULTIPLE }, options)
+        }
         "call" => cli_call_action(options),
         _ => Err(format!(
             "Unknown FileTerm CLI command: {command}. Run `fileterm --help` for usage."
@@ -335,6 +342,8 @@ fn cli_bridge_request(action: &str, params: Value) -> BridgeRequest {
         // same FileTerm approval dialog as MCP and CLI JSONL.
         requires_approval: true,
         progress_token: None,
+        // The desktop injects the authenticated connection id.
+        client_id: None,
     }
 }
 
@@ -458,7 +467,11 @@ fn cli_call_action(arguments: &[String]) -> Result<(), String> {
         .first()
         .filter(|value| !value.starts_with('-'))
         .ok_or_else(|| "call requires an action name".to_string())?;
-    let values = parse_cli_options(&arguments[1..], &["params-json"])?;
+    cli_call_with_params(action, &arguments[1..])
+}
+
+fn cli_call_with_params(action: &str, arguments: &[String]) -> Result<(), String> {
+    let values = parse_cli_options(arguments, &["params-json"])?;
     let params_json = values
         .get("params-json")
         .ok_or_else(|| "call requires --params-json JSON".to_string())?;
@@ -466,6 +479,9 @@ fn cli_call_action(arguments: &[String]) -> Result<(), String> {
         .map_err(|error| format!("--params-json must be valid JSON: {error}"))?;
     if !params.is_object() {
         return Err("--params-json must contain a JSON object".to_string());
+    }
+    if matches!(action, INPUT_SINGLE | INPUT_MULTIPLE) {
+        config_input::InputRequest::parse(action, &params)?;
     }
     print_cli_result(call_desktop_bridge(cli_bridge_request(action, params))?)
 }
@@ -637,11 +653,14 @@ fn print_cli_help() {
         "Persistent external-Agent mode: `fileterm cli --jsonl` keeps one JSONL stdin/stdout process alive. FileTerm must already be running; send one JSON request per line and reuse this process. Run `fileterm cli agent-contract` for the machine-readable workflow contract."
     );
     println!(
-        "FileTerm CLI {}\n\nUsage:\n  fileterm connections [--limit N] [--offset N]\n  fileterm sessions [--profile-id PROFILE_ID]\n  fileterm directory --tab-id TAB_ID [--path REMOTE_PATH] [--limit N] [--offset N]\n  fileterm read --tab-id TAB_ID --path REMOTE_PATH [--encoding utf-8]\n  fileterm exec --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N]\n  fileterm write --tab-id TAB_ID --path REMOTE_PATH --content TEXT\n  fileterm upload --tab-id TAB_ID --local-path PATH --remote-directory PATH\n  fileterm download --tab-id TAB_ID --remote-path REMOTE_PATH --local-directory PATH\n  fileterm transfers [--limit N] [--offset N]\n  fileterm wait-transfer --transfer-id ID [--timeout-ms N]\n  fileterm mkdir|touch|copy|move|rename|delete|chmod|access ...\n  fileterm tunnels|create-tunnel|start-tunnel|stop-tunnel|delete-tunnel ...\n  fileterm call ACTION --params-json JSON\n  fileterm mcp\n\n`exec` uses a dedicated non-interactive SSH channel for ordinary servers. A network-device session instead sends one single-line native CLI command through the visible raw terminal and returns `rawTerminal=true` with `exitCode=null`; its output can include the command echo and prompt. If a command needs generic input such as MFA, a confirmation, or a REPL answer, it returns REMOTE_INTERACTIVE_INPUT_REQUIRED; finish that operation in the visible SSH terminal and retry. Sudo/su credentials use explicit trusted parameters, encrypted profiles, or the FileTerm main-window secure prompt, and apply only to ordinary server sessions. CLI operations are explicit user-invoked JSON commands and require a running FileTerm desktop app. The shared policy runs queries and ordinary safe commands automatically; dangerous, privileged, mutating or unrecognized commands, session changes, file or transfer changes, tunnels, sudo/su and unknown actions use the FileTerm main-window approval unless Full access is selected.\nUse `fileterm cli <command>` as an equivalent spelling.",
+        "FileTerm CLI {}\n\nUsage:\n  fileterm connections [--limit N] [--offset N]\n  fileterm sessions [--profile-id PROFILE_ID]\n  fileterm directory --tab-id TAB_ID [--path REMOTE_PATH] [--limit N] [--offset N]\n  fileterm read --tab-id TAB_ID --path REMOTE_PATH [--encoding utf-8]\n  fileterm exec --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N]\n  fileterm write --tab-id TAB_ID --path REMOTE_PATH --content TEXT\n  fileterm upload --tab-id TAB_ID --local-path PATH --remote-directory PATH\n  fileterm download --tab-id TAB_ID --remote-path REMOTE_PATH --local-directory PATH\n  fileterm transfers [--limit N] [--offset N]\n  fileterm wait-transfer --transfer-id ID [--timeout-ms N]\n  fileterm mkdir|touch|copy|move|rename|delete|chmod|access ...\n  fileterm tunnels|create-tunnel|start-tunnel|stop-tunnel|delete-tunnel ...\n  fileterm call ACTION --params-json JSON\n  fileterm mcp\n\n`exec` uses a dedicated non-interactive SSH channel for ordinary servers. A network-device session instead sends one single-line native CLI command through the visible raw terminal and returns `rawTerminal=true` with `exitCode=null`; its output can include the command echo and prompt. If a command needs generic input such as MFA, a confirmation, or a REPL answer, it returns REMOTE_INTERACTIVE_INPUT_REQUIRED. The isolated background call has ended; no prompt is waiting in the visible terminal. Inspect partial effects before any retry. For sudo/su, submit separate commands beginning with sudo or su so FileTerm can use saved credentials or its secure prompt. For other interactive input, ask the user to choose visible-terminal before starting a new operation there. For saved sudo/su credentials or a secure password prompt, submit a separate command beginning with sudo or su. Only the leading sudo/su is prepared; later sudo/su invocations in a compound command or script do not receive credentials. Approval authorizes execution; it does not authenticate sudo/su. Sudo/su credentials use explicit trusted parameters, encrypted profiles, or the FileTerm main-window secure prompt, and apply only to ordinary server sessions. CLI operations are explicit user-invoked JSON commands and require a running FileTerm desktop app. The shared policy runs queries and ordinary safe commands automatically; dangerous, privileged, mutating or unrecognized commands, session changes, file or transfer changes, tunnels, sudo/su and unknown actions use the FileTerm main-window approval unless Full access is selected.\nUse `fileterm cli <command>` as an equivalent spelling.",
         env!("CARGO_PKG_VERSION")
     );
     println!(
         "When FileTerm opens its secure sudo/su prompt, `exec` waits and reports input-required on stderr; enter the password in the FileTerm window and do not retry the command."
+    );
+    println!(
+        "Local input: `fileterm input-single --params-json JSON` takes field; `fileterm input-multiple --params-json JSON` takes fields. Provide the operation, target and each field name, title and purpose. Enter values only in the FileTerm window."
     );
     println!(
         "Long command aliases: `start-remote-command`, `remote-commands`, `read-remote-command`, `terminate-remote-command`, and `close-remote-command`; all use the same approval and cancellation policy as MCP."
@@ -665,8 +684,8 @@ fn print_cli_command_help(command: &str) {
             "Usage: fileterm directory --tab-id TAB_ID [--path REMOTE_PATH] [--limit N] [--offset N]\n       fileterm ls --tab-id TAB_ID [--path REMOTE_PATH] [--limit N] [--offset N]"
         ),
         "read_remote_file" => println!("Usage: fileterm read --tab-id TAB_ID --path REMOTE_PATH [--encoding utf-8]"),
-        "execute_remote_command" => println!("Usage: fileterm exec --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N] [--sudo-password PASSWORD | --sudo-password-stdin] [--save-sudo-password true] [--su-password PASSWORD | --su-password-stdin] [--save-su-password true]\n       --*-password-stdin reads one password line from stdin; prefer it for scripts and Agent-generated commands."),
-        "start_remote_command" => println!("Usage: fileterm start-remote-command --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N] [--sudo-password PASSWORD | --sudo-password-stdin] [--su-password PASSWORD | --su-password-stdin]\n       Poll with fileterm read-remote-command using the returned commandId and nextOffset."),
+        "execute_remote_command" => println!("Usage: fileterm exec --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N] [--sudo-password PASSWORD | --sudo-password-stdin] [--save-sudo-password true] [--su-password PASSWORD | --su-password-stdin] [--save-su-password true]\n       --*-password-stdin reads one password line from stdin; prefer it for manual scripts. Agents must use the FileTerm secure prompt and must never collect passwords in chat."),
+        "start_remote_command" => println!("Usage: fileterm start-remote-command --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N] [--sudo-password PASSWORD | --sudo-password-stdin] [--su-password PASSWORD | --su-password-stdin]\n       Omit --timeout-ms for a 30-minute deadline. The response reports timeoutMs. Poll with fileterm read-remote-command using the returned commandId and nextOffset."),
         "read_remote_command" => println!("Usage: fileterm read-remote-command --tab-id TAB_ID --command-id ID [--offset N] [--max-bytes N] [--wait-ms N]"),
         "terminate_remote_command" => println!("Usage: fileterm terminate-remote-command --tab-id TAB_ID --command-id ID"),
         "close_remote_command" => println!("Usage: fileterm close-remote-command --tab-id TAB_ID --command-id ID"),

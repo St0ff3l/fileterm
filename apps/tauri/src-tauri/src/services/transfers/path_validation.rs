@@ -53,73 +53,79 @@ fn download_target_name(
     Ok(name)
 }
 
-#[cfg(test)]
-mod path_validation_tests {
-    use super::{download_target_name, validate_transfer_name};
-
-    #[test]
-    fn target_names_cannot_replace_or_escape_the_selected_directory() {
-        for windows in [false, true] {
-            for name in [
-                "",
-                ".",
-                "..",
-                "/tmp/outside",
-                "../outside",
-                "nested/file",
-                "bad\0name",
-            ] {
-                assert!(
-                    download_target_name("/srv/file", Some(name.into()), windows).is_err(),
-                    "{name:?}"
-                );
-                assert!(validate_transfer_name(name, windows).is_err());
-            }
-        }
-    }
-
-    #[test]
-    fn windows_downloads_reject_path_prefixes_streams_and_name_aliases() {
-        for name in [
-            r"..\outside",
-            r"C:\outside",
-            "C:outside",
-            r"\\server\share",
-            "file:stream",
-            "NUL.txt",
-            "COM1",
-            "lpt².log",
-            "name.",
-            "name ",
-        ] {
-            assert!(validate_transfer_name(name, true).is_err(), "{name:?}");
-            assert!(
-                download_target_name(&format!("/srv/{name}"), None, true).is_err(),
-                "{name:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn downloads_preserve_valid_names_and_parse_remote_paths_independently_of_host() {
-        for windows in [false, true] {
-            for name in ["中文 空格.txt", ".hidden", "COM10.txt", "report (1).csv"] {
-                assert_eq!(
-                    download_target_name(&format!("/srv/{name}/"), None, windows).unwrap(),
-                    name
-                );
-            }
-            assert!(download_target_name("/", None, windows).is_err());
-            assert_eq!(
-                download_target_name("/", Some("root-copy".into()), windows).unwrap(),
-                "root-copy"
-            );
-        }
-        for name in [r"literal\name", "report:2026", "NUL.txt"] {
-            assert_eq!(
-                download_target_name(&format!("/srv/{name}"), None, false).unwrap(),
-                name
-            );
-        }
-    }
+async fn resolve_download_root(directory: &str) -> Result<PathBuf, AppError> {
+    let directory = Path::new(directory);
+    tokio::fs::create_dir_all(directory)
+        .await
+        .map_err(|error| transfer_error(error.to_string()))?;
+    tokio::fs::canonicalize(directory)
+        .await
+        .map_err(|error| transfer_error(error.to_string()))
 }
+
+async fn checked_download_parent(
+    root: &Path,
+    directory: &Path,
+    create: bool,
+) -> Result<bool, AppError> {
+    let relative = directory
+        .strip_prefix(root)
+        .map_err(|_| transfer_error("本地下载路径超出选定目录"))?;
+    if tokio::fs::canonicalize(root)
+        .await
+        .map_err(|error| transfer_error(error.to_string()))?
+        != root
+    {
+        return Err(transfer_error("本地下载根目录已改变"));
+    }
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        let std::path::Component::Normal(part) = component else {
+            return Err(transfer_error("无效的本地下载路径"));
+        };
+        current.push(part);
+        let metadata = match tokio::fs::symlink_metadata(&current).await {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if !create {
+                    return Ok(false);
+                }
+                match tokio::fs::create_dir(&current).await {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(transfer_error(error.to_string())),
+                }
+                tokio::fs::symlink_metadata(&current)
+                    .await
+                    .map_err(|error| transfer_error(error.to_string()))?
+            }
+            Err(error) => return Err(transfer_error(error.to_string())),
+        };
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err(transfer_error(format!(
+                "本地下载目录是符号链接或非目录：{}",
+                current.display()
+            )));
+        }
+        #[cfg(windows)]
+        if let Some(reason) = windows_reparse_rejection(&current, &metadata).await? {
+            return Err(transfer_error(reason));
+        }
+    }
+    Ok(true)
+}
+
+async fn check_download_file_parent(
+    root: &Path,
+    file: &str,
+    create: bool,
+) -> Result<bool, AppError> {
+    let parent = Path::new(file)
+        .parent()
+        .ok_or_else(|| transfer_error("本地下载路径缺少父目录"))?;
+    checked_download_parent(root, parent, create).await
+}
+
+#[cfg(test)]
+#[path = "tests/path_validation_tests.rs"]
+mod path_validation_tests;

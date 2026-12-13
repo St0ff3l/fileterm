@@ -1,5 +1,4 @@
 // Profile opening, pane layout, and background-session commands.
-#[tauri::command]
 pub async fn app_open_profile(
     app: AppHandle,
     profile_id: String,
@@ -31,6 +30,41 @@ pub async fn app_open_profile(
         let mut active = state.active_tab_id.write().await;
         *active = Some(tab_id);
     }
+
+    get_workspace_snapshot_and_emit(&app).await
+}
+
+/// Connect a profile without opening a visible terminal tab. The dashboard's
+/// connect action uses this so a server can be monitored (system metrics,
+/// connection history) while the overview stays in front; entering the
+/// terminal remains an explicit action that attaches the session.
+pub async fn app_open_profile_background(
+    app: AppHandle,
+    profile_id: String,
+) -> Result<serde_json::Value, AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let _library_guard = lock_library_after_transfer_hydration(&app).await?;
+    let profiles = read_json_array(&app, "profiles.json")?;
+    let profile = profiles
+        .iter()
+        .find(|p| p.get("id").and_then(|id| id.as_str()) == Some(&profile_id))
+        .ok_or_else(|| AppError::Storage("Profile not found".to_string()))?;
+
+    crate::services::profile_ops::touch_profile(&app, &profile_id)?;
+
+    spawn_session_for_profile(
+        &app,
+        &state,
+        profile,
+        &profile_id,
+        None,
+        None,
+        SessionSpawnOptions {
+            is_background: true,
+            source: None,
+        },
+    )
+    .await?;
 
     get_workspace_snapshot_and_emit(&app).await
 }
@@ -82,7 +116,6 @@ pub async fn app_open_profile_with_operation(
 ///
 /// 支持 SSH 与 Local Terminal session。两者都会创建独立 PTY / runtime；
 /// FTP / Telnet / Serial 暂不支持分屏。
-#[tauri::command]
 pub async fn app_split_tab(
     app: AppHandle,
     source_tab_id: String,
@@ -334,7 +367,6 @@ fn remove_split_pane_from_tabs(
 }
 
 /// 关闭分屏中的单个 pane。若 pane tree 只剩一个 leaf，退化回普通 tab。
-#[tauri::command]
 pub async fn app_close_pane(
     app: AppHandle,
     root_tab_id: String,
@@ -432,7 +464,6 @@ pub async fn app_close_pane(
 }
 
 /// 设置分屏中的活跃 pane。
-#[tauri::command]
 pub async fn app_set_active_pane(
     app: AppHandle,
     root_tab_id: String,
@@ -457,7 +488,6 @@ pub async fn app_set_active_pane(
 }
 
 /// 持久化分屏 weights（拖拽 resize 结束时调用）。
-#[tauri::command]
 pub async fn app_set_pane_weights(
     app: AppHandle,
     root_tab_id: String,
@@ -487,7 +517,6 @@ pub async fn app_set_pane_weights(
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_activate_tab(
     app: AppHandle,
     tab_id: String,
@@ -557,6 +586,48 @@ fn detach_session_to_background_in_tabs(
     Ok(top_level_tab_id)
 }
 
+/// Hide a GUI session in the background without closing its connection.
+/// Management mode uses this when the last terminal view for a server is
+/// closed: the view disappears, but the managed server stays connected.
+pub async fn app_hide_session_to_background(
+    app: AppHandle,
+    tab_id: String,
+) -> Result<serde_json::Value, AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let active_tab_id = state.active_tab_id.read().await.clone();
+    let (top_level_tab_id, next_active_tab_id) = {
+        let mut tabs = state.tabs.write().await;
+        let top_level_tab_id = tabs
+            .iter()
+            .find(|tab| tab.id == tab_id)
+            .map(|tab| {
+                tab.pane_root_tab_id
+                    .clone()
+                    .unwrap_or_else(|| tab.id.clone())
+            })
+            .ok_or_else(|| AppError::Storage(format!("Session not found: {tab_id}")))?;
+        let tab = tabs
+            .iter_mut()
+            .find(|tab| tab.id == top_level_tab_id)
+            .ok_or_else(|| AppError::Storage(format!("Root session not found: {top_level_tab_id}")))?;
+        if tab.layout == "desktop" {
+            return Err(AppError::Storage("Remote desktop tabs cannot be hidden in the background".into()));
+        }
+        tab.is_background = true;
+        let next_active_tab_id = (active_tab_id.as_deref() == Some(top_level_tab_id.as_str()))
+            .then(|| next_visible_top_level_tab_id(&tabs, &top_level_tab_id))
+            .flatten();
+        (top_level_tab_id, next_active_tab_id)
+    };
+
+    if active_tab_id.as_deref() == Some(top_level_tab_id.as_str()) {
+        let mut active = state.active_tab_id.write().await;
+        *active = next_active_tab_id;
+    }
+
+    get_workspace_snapshot_and_emit(&app).await
+}
+
 fn next_visible_top_level_tab_id(
     tabs: &[crate::services::WorkspaceTab],
     hidden_tab_id: &str,
@@ -570,7 +641,6 @@ fn next_visible_top_level_tab_id(
 /// Make an externally opened background session visible in the normal
 /// workspace and focus it. The existing worker/session is reused; this only
 /// changes presentation and active-tab routing.
-#[tauri::command]
 pub async fn app_attach_background_session(
     app: AppHandle,
     tab_id: String,
@@ -592,7 +662,6 @@ pub async fn app_attach_background_session(
 /// Hide an externally opened session from the visible tab bar without
 /// disconnecting its existing worker. The session remains available from the
 /// Background Sessions page and can be attached again later.
-#[tauri::command]
 pub async fn app_detach_session_to_background(
     app: AppHandle,
     tab_id: String,

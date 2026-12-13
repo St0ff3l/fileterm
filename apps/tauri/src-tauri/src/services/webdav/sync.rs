@@ -3,7 +3,21 @@ pub fn get_config(app: &AppHandle) -> Result<Value, AppError> {
 }
 
 pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
-    let previous = read_config(app)?;
+    let next = config_from_input(read_config(app)?, &input)?;
+    write_config(app, &next)?;
+    crate::services::logging::info(
+        app,
+        "webdav",
+        format!(
+            "configuration saved enabled={} insecure_tls={}",
+            next.enabled,
+            next.allow_insecure_tls == Some(true)
+        ),
+    );
+    Ok(public_config(&next))
+}
+
+fn config_from_input(previous: StoredConfig, input: &Value) -> Result<StoredConfig, AppError> {
     let enabled = input
         .get("enabled")
         .and_then(Value::as_bool)
@@ -47,25 +61,16 @@ pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
         last_etag: previous.last_etag,
         content_hash: previous.content_hash,
     };
-    write_config(app, &next)?;
-    crate::services::logging::info(
-        app,
-        "webdav",
-        format!(
-            "configuration saved enabled={} insecure_tls={}",
-            next.enabled,
-            next.allow_insecure_tls == Some(true)
-        ),
-    );
-    Ok(public_config(&next))
+    Ok(next)
 }
 
-/// Checks the saved endpoint and credentials without enabling synchronization
-/// or changing the remote backup object.
-pub async fn test_connection(app: &AppHandle) -> Result<Value, AppError> {
+/// Checks draft endpoint settings without enabling synchronization, saving the
+/// draft, or changing the remote backup object.
+pub async fn test_connection(app: &AppHandle, input: &Value) -> Result<Value, AppError> {
     crate::services::logging::info(app, "webdav", "connection test started");
     let result = async {
-        let config = configured(app, false)?;
+        let config = config_from_input(read_config(app)?, input)?;
+        validate_config(&config, false)?;
         let response = authenticated(client()?.head(remote_url(&config)?), &config)
             .send()
             .await
@@ -103,17 +108,24 @@ async fn upload_inner(app: &AppHandle, mode: UploadMode) -> Result<Value, AppErr
     let mut config = configured(app, true)?;
     let client = client()?;
     let (remote_exists, mut remote_etag) = head_payload(&client, &config).await?;
+    tracing::info!(
+        category = "integration", scope = "webdav",
+        remote_exists, etag_present = remote_etag.is_some(),
+        saved_etag_present = config.last_etag.is_some(), mode = ?mode,
+        strategy = if remote_exists { "match-existing-version" } else { "create-if-absent" },
+        "upload preflight"
+    );
     let password = backup_prompt::request(app, "upload", "WebDAV").await?;
     let (payload, content_hash) = if mode == UploadMode::MergeCloud && remote_exists {
         let (remote_bytes, downloaded_etag) = download_payload(&client, &config).await?;
-        remote_etag = Some(downloaded_etag.ok_or_else(|| command_error(
-            "WebDAV 合并需要服务器返回 ETag，已停止上传以避免覆盖其他设备的更新"
-        ))?);
-        merge_bundle_with_local(app, &remote_bytes, &password)?
+        remote_etag = Some(downloaded_etag.ok_or_else(|| {
+            command_error("WebDAV 合并需要服务器返回 ETag，已停止上传以避免覆盖其他设备的更新")
+        })?);
+        merge_bundle_with_local(app, &remote_bytes, &password).await?
     } else {
-        export_bundle(app, &password)?
+        export_bundle(app, &password).await?
     };
-    let next_etag = upload_payload(&client, &config, payload, remote_etag.as_deref()).await?;
+    let next_etag = upload_payload(&client, &config, payload, remote_exists, remote_etag.as_deref()).await?;
     config.last_etag = next_etag;
     config.last_synced_at = Some(export_timestamp());
     config.content_hash = Some(content_hash);
@@ -144,7 +156,21 @@ async fn head_payload(
     if !remote_exists && response.status() != StatusCode::NOT_FOUND {
         return Err(response_error("预检", response.status()));
     }
-    Ok((remote_exists, etag(response.headers())))
+    Ok((remote_exists, remote_exists.then(|| etag(response.headers())).flatten()))
+}
+
+/// A confirmed missing object can be recreated; an existing unrecognized version cannot.
+pub(crate) fn validate_upload_version(
+    last_etag: Option<&str>,
+    remote_exists: bool,
+    remote_etag: Option<&str>,
+) -> Result<(), AppError> {
+    if remote_exists && last_etag.is_some() && last_etag != remote_etag {
+        return Err(command_error(
+            "远端配置自上次同步后已变更。请先下载并确认冲突，再上传。",
+        ));
+    }
+    Ok(())
 }
 
 /// Upload a prepared profile bundle with optimistic-concurrency protection.
@@ -159,16 +185,11 @@ async fn upload_payload(
     client: &Client,
     config: &StoredConfig,
     payload: Vec<u8>,
+    remote_exists: bool,
     remote_etag: Option<&str>,
 ) -> Result<Option<String>, AppError> {
     let remote = remote_url(config)?;
-    if let Some(last_etag) = config.last_etag.as_deref() {
-        if remote_etag != Some(last_etag) {
-            return Err(command_error(
-                "远端配置自上次同步后已变更。请先下载并确认冲突，再上传。",
-            ));
-        }
-    }
+    validate_upload_version(config.last_etag.as_deref(), remote_exists, remote_etag)?;
     let mut request = authenticated(
         client
             .put(remote)
@@ -233,7 +254,8 @@ async fn download_inner(app: &AppHandle, mode: DownloadMode) -> Result<Value, Ap
         &bytes,
         password.as_ref().map(|value| value.as_str()),
         mode,
-    )?;
+    )
+    .await?;
     config.last_etag = remote_etag;
     config.last_synced_at = Some(export_timestamp());
     config.content_hash = Some(sha256_hex(&bytes));
@@ -287,11 +309,7 @@ async fn download_payload(
         return Err(response_error("下载", response.status()));
     }
     let remote_etag = etag(response.headers());
-    let bytes = crate::services::webdav::read_bounded_bundle(
-        response,
-        MAX_BUNDLE_BYTES,
-        "WebDAV",
-    )
-    .await?;
+    let bytes =
+        crate::services::webdav::read_bounded_bundle(response, MAX_BUNDLE_BYTES, "WebDAV").await?;
     Ok((bytes, remote_etag))
 }

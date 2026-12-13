@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber};
+use tracing_log::NormalizeEvent;
 use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::registry::LookupSpan;
 
@@ -120,7 +121,8 @@ where
     S: Subscriber + for<'lookup> LookupSpan<'lookup>,
 {
     fn on_event(&self, event: &Event<'_>, context: Context<'_, S>) {
-        let metadata = event.metadata();
+        let normalized = event.normalized_metadata();
+        let metadata = normalized.as_ref().unwrap_or_else(|| event.metadata());
         let Some(level) = level_from_tracing(metadata.level()) else {
             return;
         };
@@ -134,6 +136,9 @@ where
             .as_deref()
             .map(LogCategory::from_name)
             .unwrap_or_else(|| LogCategory::from_scope(scope));
+        if !super::preferences::enabled(level, category) {
+            return;
+        }
         let span_path = context.event_scope(event).map(|spans| {
             spans
                 .from_root()
@@ -146,3 +151,6 @@ where
         writer::dispatch(self.directory.clone(), level, line);
     }
 }
+
+#[cfg(test)]
+mod tests;

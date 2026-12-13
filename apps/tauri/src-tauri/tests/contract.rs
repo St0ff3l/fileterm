@@ -30,6 +30,34 @@ use fileterm_lib::commands::OpenWindowInput;
 use fileterm_lib::services::profile_ops::{heal_profiles, strip_secret_fields_public};
 use serde_json::{json, Value};
 
+#[test]
+fn backup_snapshots_share_the_library_lock_without_holding_it_during_upload() {
+    let source = include_str!("../src/services/webdav/bundle.rs");
+    let snapshot = source
+        .split("async fn local_backup_snapshot")
+        .nth(1)
+        .unwrap()
+        .split("pub(crate) async fn export_bundle")
+        .next()
+        .unwrap();
+    let lock = snapshot
+        .find("state.library_mutation.lock().await")
+        .unwrap();
+    assert!(
+        lock < snapshot
+            .find("profile_ops::read_and_heal_profiles")
+            .unwrap()
+    );
+    assert!(lock < snapshot.find("ssh_keys::export_for_backup").unwrap());
+    assert!(lock < snapshot.find("dependencies::export_at").unwrap());
+    for upload in [
+        include_str!("../src/services/webdav/sync.rs"),
+        include_str!("../src/services/s3_backup/sync.rs"),
+    ] {
+        assert!(!upload.contains("library_mutation.lock()"));
+    }
+}
+
 fn folder(id: &str, name: &str) -> Value {
     json!({ "id": id, "name": name, "type": "folder" })
 }
@@ -55,10 +83,15 @@ fn command_body<'a>(source: &'a str, name: &str) -> &'a str {
         .find(&marker)
         .unwrap_or_else(|| panic!("command `{name}` must exist"));
     let remainder = &source[start..];
-    let end = remainder[1..]
-        .find("#[tauri::command]")
-        .map(|index| index + 1)
-        .unwrap_or(remainder.len());
+    let next_async = remainder[1..]
+        .find("\npub async fn ")
+        .map(|index| index + 1);
+    let next_sync = remainder[1..].find("\npub fn ").map(|index| index + 1);
+    let end = match (next_async, next_sync) {
+        (Some(a), Some(b)) => a.min(b),
+        (Some(a), None) | (None, Some(a)) => a,
+        (None, None) => remainder.len(),
+    };
     &remainder[..end]
 }
 
@@ -392,15 +425,7 @@ fn ui_preference_setter_returns_the_shared_contract_shape() {
 #[test]
 fn connection_library_never_returns_profile_secrets() {
     let source = commands_source();
-    let start = source
-        .find("pub async fn app_get_connection_library")
-        .expect("connection library command must exist");
-    let remainder = &source[start..];
-    let end = remainder[1..]
-        .find("#[tauri::command]")
-        .map(|index| index + 1)
-        .expect("another command should follow the connection library");
-    let command = &remainder[..end];
+    let command = command_body(source, "app_get_connection_library");
     assert!(
         command.contains("strip_secret_fields_public"),
         "standalone connection windows must receive the same scrubbed profiles as workspace snapshots"
@@ -510,7 +535,6 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
                 "shell/cwd.rs",
                 "shell/root_access.rs",
                 "shell/shell_setup.rs",
-                "shell/encoding.rs",
             ],
         ),
         (
@@ -542,6 +566,20 @@ fn ssh_source_facades_keep_responsibility_fragments_local() {
                 "SSH {name} facade must include its directory-local {fragment} fragment"
             );
         }
+    }
+}
+
+#[test]
+fn local_ftp_and_ssh_file_editors_share_file_encoding() {
+    for source in [
+        include_str!("../src/sessions/local_files/file_operations.rs"),
+        include_str!("../src/sessions/ftp/types.rs"),
+        include_str!("../src/sessions/ssh/shell.rs"),
+    ] {
+        assert!(
+            source.contains("file_encoding"),
+            "file editors must share the strict codec"
+        );
     }
 }
 
@@ -588,19 +626,27 @@ fn tauri_bridge_forwards_file_editor_tab_id_in_camel_case() {
 
 #[test]
 fn tauri_bridge_is_structurally_checked_without_runtime_proxy_fallback() {
-    let bridge = include_str!("../../src/bridge/tauri-api.ts");
+    let shared_bridge = include_str!("../../src/bridge/shared-api.ts");
+    let tauri_bridge = include_str!("../../src/bridge/tauri-api.ts");
+    let web_bridge = include_str!("../../src/bridge/web-api.ts");
     assert!(
-        bridge.contains("satisfies FileTermDesktopApi"),
-        "bridge object must be checked against the shared API at compile time"
+        shared_bridge.contains("satisfies FileTermDesktopApi"),
+        "shared bridge object must be checked against FileTermDesktopApi at compile time"
     );
-    assert!(
-        !bridge.contains("as unknown as FileTermDesktopApi"),
-        "bridge must not bypass the shared API type"
-    );
-    assert!(
-        !bridge.contains("new Proxy("),
-        "missing bridge methods must fail typecheck instead of becoming runtime stubs"
-    );
+    for (name, source) in [
+        ("shared-api.ts", shared_bridge),
+        ("tauri-api.ts", tauri_bridge),
+        ("web-api.ts", web_bridge),
+    ] {
+        assert!(
+            !source.contains("as unknown as FileTermDesktopApi"),
+            "{name} must not bypass the shared API type"
+        );
+        assert!(
+            !source.contains("new Proxy("),
+            "{name}: missing bridge methods must fail typecheck instead of becoming runtime stubs"
+        );
+    }
 }
 
 #[test]

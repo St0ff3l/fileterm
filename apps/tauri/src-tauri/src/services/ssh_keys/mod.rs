@@ -5,15 +5,23 @@ use std::path::{Path, PathBuf};
 use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::AppHandle;
 use zeroize::{Zeroize, Zeroizing};
 
+use crate::runtime::AppHandle;
 use crate::AppError;
 
 mod backup;
 pub(crate) use backup::{
     export_for_backup, merge_for_upload, restore_for_backup, SshKeyRestoreSummary,
 };
+
+static KEY_STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_store() -> Result<std::sync::MutexGuard<'static, ()>, AppError> {
+    KEY_STORE_LOCK
+        .lock()
+        .map_err(|_| AppError::Storage("SSH 密钥存储锁不可用".into()))
+}
 
 const MAX_PRIVATE_KEY_BYTES: u64 = 1024 * 1024;
 
@@ -86,6 +94,7 @@ impl KeyPaths {
 }
 
 pub fn list(app: &AppHandle) -> Result<Vec<serde_json::Value>, AppError> {
+    let _guard = lock_store()?;
     let paths = ensure_store(app)?;
     let index = read_index(&paths)?;
     let usage = key_usage_counts(app)?;
@@ -97,15 +106,36 @@ pub fn list(app: &AppHandle) -> Result<Vec<serde_json::Value>, AppError> {
 }
 
 pub async fn select_file(app: &AppHandle) -> Result<Option<serde_json::Value>, AppError> {
-    let Some(file) = rfd::AsyncFileDialog::new()
-        .set_title("导入 SSH 私钥")
-        .pick_file()
-        .await
-    else {
-        return Ok(None);
-    };
-    let source_path = file.path().to_path_buf();
+    if app.is_web() {
+        return Err(AppError::Command(
+            "Web runtime selects SSH keys via HTTP upload".to_string(),
+        ));
+    }
+    #[cfg(not(feature = "desktop"))]
+    {
+        return Err(AppError::Command(
+            "Desktop file dialog is unavailable in web-only build".to_string(),
+        ));
+    }
+    #[cfg(feature = "desktop")]
+    {
+        let Some(file) = rfd::AsyncFileDialog::new()
+            .set_title("导入 SSH 私钥")
+            .pick_file()
+            .await
+        else {
+            return Ok(None);
+        };
+        inspect_file_for_selection(app, file.path().to_path_buf()).map(Some)
+    }
+}
+
+pub fn inspect_file_for_selection(
+    app: &AppHandle,
+    source_path: PathBuf,
+) -> Result<serde_json::Value, AppError> {
     let inspected = inspect_private_key(&source_path)?;
+    let _guard = lock_store()?;
     let paths = ensure_store(app)?;
     let index = read_index(&paths)?;
     let existing = index
@@ -113,11 +143,11 @@ pub async fn select_file(app: &AppHandle) -> Result<Option<serde_json::Value>, A
         .iter()
         .find(|key| key.fingerprint == inspected.fingerprint);
     let usage = key_usage_counts(app)?;
-    Ok(Some(serde_json::json!({
+    Ok(serde_json::json!({
         "sourcePath": source_path.to_string_lossy(),
         "fileName": inspected.name.clone(),
         "existingKey": existing.map(|key| metadata_value(key, *usage.get(&key.id).unwrap_or(&0))),
-    })))
+    }))
 }
 
 pub fn import(
@@ -126,6 +156,7 @@ pub fn import(
     content: Option<String>,
     note: Option<String>,
 ) -> Result<Option<serde_json::Value>, AppError> {
+    let _guard = lock_store()?;
     let note = note.unwrap_or_default().trim().to_string();
     if note.is_empty() {
         return Err(AppError::Command("请输入密钥备注。".to_string()));
@@ -180,6 +211,7 @@ pub fn update_note(
     key_id: &str,
     note: String,
 ) -> Result<serde_json::Value, AppError> {
+    let _guard = lock_store()?;
     let note = note.trim().to_string();
     if note.is_empty() {
         return Err(AppError::Command("密钥备注不能为空。".to_string()));
@@ -199,6 +231,7 @@ pub fn update_note(
 }
 
 pub fn delete(app: &AppHandle, key_id: &str) -> Result<(), AppError> {
+    let _guard = lock_store()?;
     let paths = ensure_store(app)?;
     let mut index = read_index(&paths)?;
     let Some(position) = index.keys.iter().position(|key| key.id == key_id) else {
@@ -207,7 +240,12 @@ pub fn delete(app: &AppHandle, key_id: &str) -> Result<(), AppError> {
     let profiles = crate::storage::read_json_array(app, "profiles.json")?;
     let users: Vec<String> = profiles
         .iter()
-        .filter(|profile| profile.get("type").and_then(|value| value.as_str()) == Some("ssh"))
+        .filter(|profile| {
+            matches!(
+                profile.get("type").and_then(|value| value.as_str()),
+                Some("ssh" | "sftp")
+            )
+        })
         .filter(|profile| {
             profile.get("privateKeyId").and_then(|value| value.as_str()) == Some(key_id)
         })
@@ -238,6 +276,7 @@ pub fn delete(app: &AppHandle, key_id: &str) -> Result<(), AppError> {
 }
 
 pub fn resolve(app: &AppHandle, key_id: &str) -> Result<ManagedSshKey, AppError> {
+    let _guard = lock_store()?;
     let paths = ensure_store(app)?;
     let key = read_index(&paths)?
         .keys
@@ -261,6 +300,7 @@ pub fn set_passphrase(
     key_id: &str,
     passphrase: Option<String>,
 ) -> Result<(), AppError> {
+    let _guard = lock_store()?;
     let paths = ensure_store(app)?;
     if !read_index(&paths)?.keys.iter().any(|key| key.id == key_id) {
         return Err(AppError::Command("SSH 密钥不存在。".to_string()));
@@ -396,7 +436,10 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
 fn key_usage_counts(app: &AppHandle) -> Result<HashMap<String, usize>, AppError> {
     let mut usage = HashMap::new();
     for profile in crate::storage::read_json_array(app, "profiles.json")? {
-        if profile.get("type").and_then(|value| value.as_str()) == Some("ssh") {
+        if matches!(
+            profile.get("type").and_then(|value| value.as_str()),
+            Some("ssh" | "sftp")
+        ) {
             if let Some(key_id) = profile.get("privateKeyId").and_then(|value| value.as_str()) {
                 *usage.entry(key_id.to_string()).or_insert(0) += 1;
             }
@@ -550,110 +593,4 @@ fn lock_down_dir(_path: &Path) -> Result<(), AppError> {
 }
 
 #[cfg(test)]
-mod tests {
-    #[cfg(unix)]
-    use super::write_bytes_atomic;
-    use super::{
-        inspect_private_key_text, probably_encrypted, read_secrets, KeyPaths, StoredSshKeySecrets,
-        MAX_PRIVATE_KEY_BYTES,
-    };
-    use std::collections::HashMap;
-    use std::fs;
-
-    #[test]
-    fn inspects_pasted_openssh_private_key_text() {
-        let key = russh::keys::PrivateKey::random(
-            &mut rand::rng(),
-            russh::keys::ssh_key::Algorithm::Ed25519,
-        )
-        .unwrap();
-        let text = key
-            .to_openssh(russh::keys::ssh_key::LineEnding::LF)
-            .unwrap();
-
-        let inspected = inspect_private_key_text(&text).unwrap();
-
-        assert_eq!(inspected.name, "pasted-key");
-        assert_eq!(inspected.algorithm, "ssh-ed25519");
-        assert!(!inspected.encrypted);
-        assert_eq!(inspected.bytes, text.as_bytes());
-    }
-
-    #[test]
-    fn rejects_invalid_or_oversized_private_key_text() {
-        assert!(inspect_private_key_text("not a private key").is_err());
-
-        let oversized = "x".repeat(MAX_PRIVATE_KEY_BYTES as usize + 1);
-        let error = match inspect_private_key_text(&oversized) {
-            Err(error) => error,
-            Ok(_) => panic!("oversized private key text should be rejected"),
-        };
-        assert!(error.to_string().contains("超过 1 MB"));
-    }
-
-    #[test]
-    fn plaintext_ssh_key_passphrase_is_migrated_to_encrypted_storage() {
-        let directory =
-            std::env::temp_dir().join(format!("fileterm-ssh-key-secret-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&directory).expect("fixture directory should be created");
-        let paths = KeyPaths {
-            storage_root: directory.clone(),
-            keys_dir: directory.join("ssh-keys"),
-            index_path: directory.join("ssh-keys.json"),
-            secrets_path: directory.join("ssh-key-secrets.json"),
-        };
-        let legacy = StoredSshKeySecrets {
-            version: 1,
-            passphrases: HashMap::from([("key-1".to_string(), "ssh-key-passphrase".to_string())]),
-        };
-        fs::write(
-            &paths.secrets_path,
-            serde_json::to_vec(&legacy).expect("legacy secrets json"),
-        )
-        .expect("legacy secrets write");
-
-        let secrets = read_secrets(&paths).expect("legacy secrets read");
-        assert_eq!(
-            secrets.passphrases.get("key-1").map(String::as_str),
-            Some("ssh-key-passphrase")
-        );
-        let raw = fs::read_to_string(&paths.secrets_path).expect("migrated secrets read");
-        assert!(!raw.contains("ssh-key-passphrase"));
-
-        let decoded = read_secrets(&paths).expect("encrypted secrets read");
-        assert_eq!(
-            decoded.passphrases.get("key-1").map(String::as_str),
-            Some("ssh-key-passphrase")
-        );
-        fs::remove_dir_all(directory).expect("fixture directory should be removed");
-    }
-
-    #[test]
-    fn recognizes_private_key_headers_without_treating_public_keys_as_private() {
-        assert!(!probably_encrypted("-----BEGIN RSA PRIVATE KEY-----"));
-        assert!(probably_encrypted("-----BEGIN OPENSSH PRIVATE KEY-----"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn managed_plaintext_key_files_replace_atomically_with_owner_only_permissions() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let root = std::env::temp_dir().join(format!(
-            "fileterm-managed-key-permissions-{}",
-            uuid::Uuid::new_v4()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
-        let path = root.join("managed.key");
-
-        write_bytes_atomic(&path, b"first plaintext key").unwrap();
-        write_bytes_atomic(&path, b"replacement plaintext key").unwrap();
-
-        assert_eq!(std::fs::read(&path).unwrap(), b"replacement plaintext key");
-        assert_eq!(
-            std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777,
-            0o600
-        );
-        std::fs::remove_dir_all(root).unwrap();
-    }
-}
+mod tests;

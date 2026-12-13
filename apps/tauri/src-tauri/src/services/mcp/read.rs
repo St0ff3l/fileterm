@@ -108,9 +108,14 @@ async fn list_remote_directory(app: &AppHandle, params: &Value) -> Result<Value,
     let tab_id = required_string(params, "tab_id", 256)?;
     let path = optional_string(params, "path", 4_096)?;
     let (limit, offset) = pagination(params)?;
-    let snapshot = crate::commands::mcp_list_remote_directory(app.clone(), tab_id, path)
-        .await
-        .map_err(public_app_error)?;
+    let path = path
+        .map(|path| path.trim().to_string())
+        .filter(|path| !path.is_empty());
+    let (snapshot, resolved_path, namespace) =
+        with_mcp_file_path(app, &tab_id, path, |path| {
+            crate::commands::mcp_list_remote_directory(app.clone(), tab_id.clone(), path)
+        })
+        .await?;
     let items = snapshot
         .get("items")
         .and_then(Value::as_array)
@@ -127,6 +132,8 @@ async fn list_remote_directory(app: &AppHandle, params: &Value) -> Result<Value,
     Ok(json!({
         "tabId": snapshot.get("tabId"),
         "path": snapshot.get("path"),
+        "resolvedPath": resolved_path,
+        "namespace": namespace,
         "total": total,
         "count": items.len(),
         "offset": offset,
@@ -140,18 +147,23 @@ async fn read_remote_file(app: &AppHandle, params: &Value) -> Result<Value, Stri
     let tab_id = required_string(params, "tab_id", 256)?;
     let path = required_string(params, "path", 4_096)?;
     let encoding = optional_string(params, "encoding", 64)?;
-    let content = crate::commands::app_read_remote_file(
-        app.clone(),
-        tab_id.clone(),
-        path.clone(),
-        encoding.clone(),
-    )
-    .await
-    .map_err(public_app_error)?;
+    let (content, resolved_path, namespace) =
+        with_mcp_file_path(app, &tab_id, Some(path.clone()), |path| {
+            crate::commands::read_remote_file_bounded(
+                app,
+                &tab_id,
+                path,
+                encoding.clone(),
+                MCP_MAX_FILE_CONTENT_BYTES,
+            )
+        })
+        .await?;
     let (content, truncated) = truncate_text_with_flag(&content, MCP_MAX_FILE_CONTENT_BYTES);
     Ok(json!({
         "tabId": tab_id,
         "path": path,
+        "resolvedPath": resolved_path,
+        "namespace": namespace,
         "encoding": encoding.unwrap_or_else(|| "utf-8".to_string()),
         "content": content,
         "truncated": truncated,
@@ -164,14 +176,7 @@ async fn list_transfers(app: &AppHandle, params: &Value) -> Result<Value, String
     let snapshot = crate::commands::get_workspace_snapshot(app.clone())
         .await
         .map_err(public_app_error)?;
-    let transfers = snapshot
-        .get("transfers")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "FileTerm returned invalid transfer state".to_string())?;
-    let transfers = transfers
-        .iter()
-        .filter(|transfer| visibility.allows_transfer_value(transfer))
-        .collect::<Vec<_>>();
+    let transfers = visibility.visible_transfers(&snapshot)?;
     let total = transfers.len();
     let items = transfers
         .iter()

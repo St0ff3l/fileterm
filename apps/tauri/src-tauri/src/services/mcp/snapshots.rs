@@ -1,5 +1,18 @@
 // Snapshot compaction, pagination, parameter validation, and public errors.
 fn compact_session(tab: &Value, session: &Value, tab_id: &str) -> Value {
+    let session_type = tab
+        .get("sessionType")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let mode = session
+        .get("fileAccessMode")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let shell_root = observed_sftp_volume(
+        session_type,
+        mode,
+        session.get("shellCwd").and_then(Value::as_str),
+    );
     json!({
         "sessionId": tab_id,
         "tabId": tab_id,
@@ -17,6 +30,12 @@ fn compact_session(tab: &Value, session: &Value, tab_id: &str) -> Value {
         "shellUser": session.get("shellUser"),
         "sessionRevision": session.get("aiSessionRevision"),
         "fileAccessMode": session.get("fileAccessMode"),
+        "fileNamespace": file_namespace(session_type, mode),
+        "pathRoots": shell_root.map(|root| json!({
+            "shell": root,
+            "fileView": "/",
+            "note": "Inferred for this connection from shellCwd; roots can differ by server. FileTerm checks the exact SFTP path before trying an alias."
+        })),
         "capabilities": session.get("capabilities"),
     })
 }
@@ -239,11 +258,11 @@ fn truncate_text_with_flag(value: &str, maximum: usize) -> (String, bool) {
 fn public_app_error(error: AppError) -> String {
     match error {
         AppError::Storage(_) => {
-            "FileTerm could not complete the request. Verify the requested session is still open."
+            "FILETERM_STORAGE_OPERATION_FAILED: FileTerm could not complete a storage or file operation. This does not establish that SSH disconnected; inspect session and target state before retrying."
                 .to_string()
         }
         AppError::Serialization(_) => {
-            "FileTerm returned an invalid response. Retry the request.".to_string()
+            "FILETERM_RESPONSE_INVALID: FileTerm could not validate the operation response. The operation may already have executed; inspect state before retrying.".to_string()
         }
         AppError::Command(message) => message,
         AppError::Clipboard(_) | AppError::Window(_) => {

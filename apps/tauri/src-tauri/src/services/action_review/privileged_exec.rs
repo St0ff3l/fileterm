@@ -19,10 +19,16 @@ async fn request_sudo_password_prompt(
         PrivilegedCommandKind::Sudo => SUDO_PASSWORD_NEEDED,
         PrivilegedCommandKind::Su => SU_PASSWORD_NEEDED,
     };
+    let notify = |status: &str| {
+        if let Some(notice) = privileged_prompt_notice.as_ref() {
+            notice(needed_code, status);
+        }
+    };
     if !state.has_sudo_password_renderer().await || !main_window_exists(app) {
+        notify("unavailable");
         return Err(AppError::Command(needed_code.to_string()));
     }
-    crate::show_main_window(app);
+    app.show_main_window();
     let current_session_revision = state.ai_session_revision(tab_id).await.to_string();
     let expected_session_revision = expected_session_revision
         .map(str::trim)
@@ -35,11 +41,13 @@ async fn request_sudo_password_prompt(
         tab_id: tab_id.to_string(),
         expected_session_revision,
         sender,
+        config_field: None,
     };
     if !state
         .insert_pending_sudo_password(request_id.clone(), pending)
         .await
     {
+        notify("unavailable");
         return Err(AppError::Command(needed_code.to_string()));
     }
     let payload = serde_json::json!({
@@ -55,6 +63,7 @@ async fn request_sudo_password_prompt(
         "command": command,
     });
     if let Err(error) = app.emit("sudo:password-request", payload) {
+        notify("unavailable");
         state
             .pending_sudo_passwords
             .write()
@@ -67,9 +76,7 @@ async fn request_sudo_password_prompt(
         );
         return Err(AppError::Command(needed_code.to_string()));
     }
-    if let Some(notice) = privileged_prompt_notice {
-        notice(needed_code);
-    }
+    notify("requested");
 
     let response = match cancellation {
         Some(cancellation) => tokio::select! {
@@ -80,6 +87,7 @@ async fn request_sudo_password_prompt(
                     .await
                     .remove(&request_id);
                 emit_sudo_password_prompt_cancelled(app, &request_id);
+                notify("aborted");
                 return Err(remote_exec_cancelled_error());
             }
             response = timeout(PRIVILEGED_PASSWORD_PROMPT_TIMEOUT, receiver) => response,
@@ -88,7 +96,8 @@ async fn request_sudo_password_prompt(
     };
     let response = match response {
         Ok(Ok(response)) => response,
-        Ok(Err(_)) | Err(_) => {
+        failure => {
+            notify(if failure.is_err() { "timed-out" } else { "cancelled" });
             state
                 .pending_sudo_passwords
                 .write()
@@ -104,8 +113,12 @@ async fn request_sudo_password_prompt(
             ));
         }
     };
-    check_cancellation(cancellation)?;
+    if let Err(error) = check_cancellation(cancellation) {
+        notify("aborted");
+        return Err(error);
+    }
     if response.cancelled {
+        notify("cancelled");
         return Err(AppError::Command(
             match kind {
                 PrivilegedCommandKind::Sudo => SUDO_PASSWORD_CANCELLED,
@@ -115,6 +128,7 @@ async fn request_sudo_password_prompt(
         ));
     }
     let password = response.value.ok_or_else(|| {
+        notify("unavailable");
         AppError::Command(
             match kind {
                 PrivilegedCommandKind::Sudo => SUDO_PASSWORD_NEEDED,
@@ -124,6 +138,7 @@ async fn request_sudo_password_prompt(
         )
     })?;
     validate_privileged_password(&password)?;
+    notify("input-completed");
     Ok((password, response.save))
 }
 
@@ -146,7 +161,7 @@ fn emit_sudo_password_prompt_cancelled(app: &AppHandle, request_id: &str) {
 }
 
 fn main_window_exists(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some()
+    app.has_window("main")
 }
 
 fn privileged_command_kind(command: &str) -> Option<PrivilegedCommandKind> {

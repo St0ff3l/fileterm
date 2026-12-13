@@ -1,5 +1,356 @@
 # CC 延迟与长期无响应：继续排查
 
+## 2026-10-24：当前分支审查收尾
+
+范围：纯 ASCII 格保持固定宽度 slot（advance 与校准格宽不能保证一致），保留缩放字形并入 slot 与样式类优化。
+
+测试策略：浏览器夹具复用现有 TypeScript loader，不引入额外依赖；几何夹具补齐文本覆盖与逐格断言，选区夹具改为真实滚动并逐行校验包裹状态。
+
+## 2026-10-24：block 适配器改用 xterm 校准网格
+
+CDP 采样剖析（同一夹具、80 次 CC 风格整屏刷新）显示 `getBoundingClientRect` 自身占 **30.4%**，
+是所有具名项中最大的开销；xterm 的 DOM renderer 自身不调用它，因此这部分全部来自 block 适配器
+每帧两次读取（`screen` 与 `.xterm-rows`）。原因是 xterm 刚重写行 DOM，布局为脏，第一次读取会强制整屏布局。
+
+几何探测确认可以完全替代：
+
+- `.xterm-rows` 相对 `.xterm-screen` 的 top/left 偏移均为 0（应用 CSS 与 xterm CSS 都没有给该容器加 padding）。
+- `_renderService.dimensions.css.cell` 为 9.6 × 21.6，与实测的 9.6 × 21.59375 一致。
+- `dimensions.css.canvas` 为 1152 × 648，等于 `cols × cellWidth`。
+
+改动：`terminal-block-glyph-renderer.ts` 优先从 `dimensions.css` 取 `cell.width/height` 与 `canvas.width`，
+行顶位置改为 `index × cellHeight`；指标不可用（缺失、非有限或非正）时回退到原来的单次容器测量。
+`replaceBlockGlyphs` 的 `screenBounds: DOMRect` 参数相应改为 `screenWidth: number`。
+
+### 同机 A/B（Edge 内核、同一内容、各三轮）
+
+| 运行      | `block-layout` 单次 | 单次最大 | `LayoutCount` | `symbol-layout` |
+| --------- | ------------------: | -------: | ------------: | --------------: |
+| HEAD #1   |            17.57 ms |    23 ms |           240 |          874 ms |
+| HEAD #2   |            17.37 ms |    23 ms |           240 |          862 ms |
+| HEAD #3   |            17.57 ms |    24 ms |           240 |          864 ms |
+| 改动后 #1 |         **8.13 ms** |    11 ms |       **120** |          887 ms |
+| 改动后 #2 |         **8.11 ms** |    12 ms |       **120** |          874 ms |
+| 改动后 #3 |         **8.34 ms** |    14 ms |       **120** |          884 ms |
+
+`block-layout` 单次降低约 **53%**，每帧强制布局次数减半（240 → 120）；`symbol-layout` 不受影响。
+120 次刷新的总墙钟时间基本不变（约 6.1–6.4 秒），因为夹具每轮等待两个动画帧，掩盖了同步耗时差异；
+真实应用中的效果需要现场复测。
+
+### 验证
+
+- 单测：`terminal-block-glyph-renderer.test.mjs` 增至 4 项，新增「校准网格下零几何读取」与「指标无效时回退」；
+  连同 symbol 共 11 项通过。
+- 像素回归：`terminal-horizontal-rules.mjs` 在 1 / 1.25 / 1.5 / 2 倍 DPR、14/24px、`─ ━ ═` 共 24 种组合通过（退出码 0）。
+  夹具同时断言带适配器时 `uneven` 全为 0、内容文本不变。
+- 全量 renderer 207 项中 206 通过，唯一失败仍是 Windows 上无法运行的 `linux-icon-files` 包检查。
+- 改动文件 Prettier、ESLint、`typecheck` 通过。
+
+### 剩余热点
+
+同一剖析中 `replaceChildren` 占 6.3%（symbol 适配器每帧重建 span）、`replaceBlockGlyphs` 2.4%、GC 1.8%。
+行级签名缓存与「先比较再重建」是下一批候选，尚未实现。
+
+### symbol 层：成本拆解与只保留一项的改动
+
+用临时 esbuild 插件逐项替换适配器内部步骤，在 100 次流式 CC 风格刷新下测量
+（混合 ASCII 文本与符号，3.3 ms/次）：
+
+| 变体                            | symbol-layout | 说明                    |
+| ------------------------------- | ------------: | ----------------------- |
+| 当前                            |    3.38 ms/次 | 基准                    |
+| 跳过全部更新（不建 DOM）        |    1.12 ms/次 | 行扫描 + 拟合判断的底价 |
+| 跳过 DOM 插入（仍建元素）       |    3.06 ms/次 | 仅插入约 0.27 ms        |
+| 不调用 `measureText`            |    2.69 ms/次 | 测量约占 20%            |
+| 不设置 canvas `font`            |    2.69 ms/次 | 字体解析约占 20%        |
+| 用码点判断替代 Unicode 属性正则 |    3.38 ms/次 | 无可测差异              |
+| 跳过 buffer 逐格映射            |    3.31 ms/次 | 映射约 1.5%             |
+
+结论：**67% 的开销是逐格构建行内 DOM**（每格一个 slot，带 transform 的再加一层），
+其余是 `measureText` 与 canvas 字体赋值。Unicode 正则和 buffer 映射都不是瓶颈。
+
+试过并**回退**的方案：按源元素缓存拟合结果（文本 + 格宽 + 字体代次）并对纯 ASCII 源提前跳过。
+流式内容下为中性（3.48 → 3.39 ms/次），固定内容下反而略差（7.3 → 7.6 ms/次）——
+xterm 每次重绘会重建行内子节点，缓存键随之失效，跳过逻辑只剩开销。
+
+像素回归 `terminal-symbol-glyphs`、`terminal-symbol-tables`、`terminal-selection-glyphs`、
+`terminal-horizontal-rules` 均通过；`terminal-symbol-proportions` 的粗体 `▢` 比例断言（13×13 → 2×7）
+在 HEAD 版本上以完全相同的数值失败，属既有问题，不是本次回归。
+
+#### 逐格元素结构改造（2026-10-24 后续）
+
+- **每格仍保留固定宽度 slot**：ASCII 的 advance 与校准格宽不能保证一致，把连续 ASCII 格合并成
+  文本节点会引入累积位移，因此不采用；只把缩放字形从内层 span 移到 slot 本身，带校正的格由两个元素降为一个。
+- **不变量样式移入 CSS 类**：`font-weight: inherit` 与 `position/z-index` 改由适配器按文档注入的一份
+  样式表提供。注意 xterm 运行时会注入 `.xterm-dom-renderer-owner-N span:not(.xterm-bold){font-weight:normal}`，
+  选择器必须写成 `.xterm .xterm-rows span.xterm-fitted-symbol-slot` 才能压过它；只用单个类会被覆盖，
+  表现为粗体符号变回常规字重。
+
+实测（100 次流式 CC 风格刷新）：`symbol-layout` 3.38 → 3.31 ms/次（约 2%），收益主要来自每格少一个元素
+以及更少的行内样式写入。
+
+新增 `tests/browser/terminal-cell-geometry.mjs` 作为选中几何回归：对混合 ASCII、符号与 CJK 的行，
+逐字符用 `Range.getBoundingClientRect()` 取浏览器实际选中矩形，与 `列 × 格宽` 比较。三档 DPR
+（1 / 1.25 / 2）最大偏差 0.81–0.90px，阈值 1px。这一层能直接发现逐格结构变化引入的累积位移。
+
+回归结果：`terminal-cell-geometry`、`terminal-symbol-glyphs`、`terminal-symbol-tables`、
+`terminal-selection-glyphs`、`terminal-horizontal-rules` 通过；`terminal-symbol-proportions` 仍是
+HEAD 上相同的既有失败。渲染器 207 项测试 206 通过（仅 Linux 包检查在 Windows 上失败），
+typecheck、ESLint、Prettier 通过。
+
+#### 点击后框线变粗（2026-10-24 现场反馈）
+
+现场现象：随机字节输出后按左键，`╏├☆╚┬┘┋╹╠├` 这类字符变粗；滚动一次恢复。
+
+复现（`╏├☆╚┬┘┋╹╠├` 填充 6 行，单击终端）：墨迹像素 15,436 → 19,366（+25%），滚动后回到
+15,436。同时 `.xterm-block-glyph-placeholder` 从 5 个变成 0 个。
+
+根因：xterm 在选区或光标状态变化时会重写行的直接子节点，canvas 仍留在 `.xterm-screen` 里继续
+绘制；block 适配器只订阅 `onRender`，没有对行 DOM 变化做响应，于是新写入的明文重新可见，与 canvas
+叠在一起，视觉上就是笔画变粗。symbol 适配器有行级 `MutationObserver` 会重写共享的 source，
+使问题在混合行上更明显；滚动触发 `onRender` 后两个适配器按 symbol → block 的顺序重跑，才恢复正确。
+
+修复：block 适配器增加与 symbol 相同的行级 `MutationObserver`（只认 `target.parentElement` 为
+rows 容器、即 xterm 重写整行的记录）。每次处理前先 `takeRecords()` 丢弃本次 `onRender` 已覆盖的
+重写记录，处理后同样丢弃自身写入，避免循环，也避免「范围内没有图形行」提前返回时把记录留给观察器
+再扫一遍——纯文本刷新因此从 100 次刷新 200 次调用降到 100 次。注册顺序是 selection → symbol → block，
+因此同一微任务内 symbol 先重写、block 最后恢复占位符。旧实现（HEAD）在该测试上失败，修复后通过。
+
+新增 `tests/browser/terminal-block-glyph-selection.mjs`：单击后断言占位符数量不变、墨迹增量
+≤0.5%，并断言 250ms 内没有新的行级变更（无观察器循环）。
+
+## 2026-10-23：DOM 后端 block / symbol 的行级 DOM 扫描
+
+用户提供的 `app-log.md`（10-23）为最新分析；同目录其余 `app.log`、`app-log-1021`、`app-log-1022` 属 beta.10–beta.12 的较早现场，不能与最新代码状态混读。本轮先核对既有 commit，再只做仍未被覆盖的部分。
+
+### 既有修复核对
+
+以下提交均已在分支基底（`2.3.1-beta.14`，`af89b139`）中，本轮未重复修改：
+
+| 提交       | 覆盖内容                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------- |
+| `451a8bd7` | DropdownSelect / ContextMenu / SessionSendTargetPicker 定位 state、连接表单 `updateForm` 循环等 setState 循环 |
+| `80d5285c` | workspace updater 重放、symbol observer 重复整行扫描                                                          |
+| `de4019f2` | 共享字体测量、纯文本行跳过布局                                                                                |
+| `b3ece66f` | 终端字形布局削减与卡顿进度记录                                                                                |
+| `05f3ace1` | 终端滚动工作去重                                                                                              |
+
+复核 Renderer 侧仍在的 setState effect（监控浮层计时器、磁盘挂载点同步、网卡回退、分屏权重恢复、审批请求清理）均有值比较或一次性门控，本轮未发现新的无界更新链。因此 React #185 不再作为本轮改动对象；其真机复现条件仍见 [更新链证据](../../quality/react-update-loop-audit.md)。
+
+### 本轮改动
+
+`terminal-block-glyph-renderer.ts`：
+
+- 行筛选原先对每行执行 `textContent` + Unicode 正则 + `querySelector`。现在直接读 buffer cell 的数值 codepoint，且筛选结果（`bufferGlyphs`）直接复用于绘制，省掉对同一批行的第二次全列扫描。
+- 行几何原先为每个受影响行调用 `getBoundingClientRect()`，即每行一次强制同步布局。现在只读一次容器边界，按 `rowTopBase + index × rowHeight` 计算，画布高度改用容器高度除以行数。
+
+`terminal-symbol-glyph-renderer.ts`：
+
+- 在既有 DOM 文本判断前增加 buffer 非 ASCII 预检，ASCII-only 行（普通终端的大多数）不再读取 `textContent` 和两次 Unicode 正则。buffer 行不可用时回退到原 DOM 判断，不把「无法确认」当成「确认是 ASCII」。
+- 保留纯框线行排除、已拟合来源排除与批量测量前不写 DOM 的顺序。
+
+未改：块字形的像素几何、颜色解析、占位合并、选区层级与字体适配规则。`replaceBlockGlyphs` 内按文本节点读取的 `getComputedStyle` 保留——它取的是实时颜色，移入背景缓存判断会沿用过期主题色。
+
+### 验证
+
+新增 `tests/terminal-block-glyph-renderer.test.mjs`，用计数 mock 驱动真实适配器：纯 ASCII 行不读 DOM 文本、不做逐行选择器、不读逐行几何；含框线行只读一次容器边界。`terminal-symbol-glyph-renderer.test.mjs` 增加三个用例，覆盖 ASCII 跳过、非 ASCII 进入、buffer 不可用回退。
+
+同一组用例在 HEAD 旧实现上 3 项失败（逐行 `textContent`、逐行 `getBoundingClientRect`、symbol 无预检），修补后 9 项全部通过。
+
+### 同机 A/B 实测（2026-10-24）
+
+用 `terminal-dom-layout-load.mjs` 在同一台机器（Ryzen 7 7800X3D）、同一 Edge 内核上分别加载 HEAD 与工作区适配器，内容与刷新次数相同（30 行 CC 风格 `✻─┬█ ▢⚠`，120 次整屏刷新），各跑三轮：
+
+| 运行      | `block-layout` 单次 | `symbol-layout` 合计 | `LayoutCount` / `LayoutDuration` |  总耗时 |
+| --------- | ------------------: | -------------------: | -------------------------------: | ------: |
+| HEAD #1   |             18.1 ms |               872 ms |                    240 / 1508 ms | 6201 ms |
+| HEAD #2   |             17.7 ms |               889 ms |                    240 / 1478 ms | 6031 ms |
+| HEAD #3   |             17.6 ms |               884 ms |                    240 / 1469 ms | 6024 ms |
+| 工作区 #1 |             17.5 ms |               862 ms |                    240 / 1471 ms | 6014 ms |
+| 工作区 #2 |             18.1 ms |               932 ms |                    240 / 1517 ms | 6109 ms |
+| 工作区 #3 |             17.9 ms |               912 ms |                    240 / 1502 ms | 6107 ms |
+
+纯 ASCII 行对照（临时夹具，30 行文本、120 次刷新）：改动前后 `block-layout` 都是每次 0.03 ms 量级，无可测量差异。
+
+真实应用侧（同机、2 终端、6,092 行历史）：纯文本流时 0.13 ms/次；切到 CC 风格满屏框线后 17.1 ms/次，与夹具的 17.6–18.1 ms 一致，说明夹具能复现现场成本。
+
+**结论修正**：本轮改动把行筛选改为 buffer 码点、行几何改为算术定位，但 A/B 三轮差异都在噪声内（17.6–18.1 ms/次），**在块字符密集场景没有可测量的性能收益**。原因是每行真正的开销仍在 `replaceBlockGlyphs` 内部（text 节点遍历、`getComputedStyle`、span 重建、逐行 canvas 重绘），而旧实现的逐行 `getBoundingClientRect` 本来就在 DOM 未变更时读取，并未产生额外的强制布局。纯文本路径新旧实现本来都很便宜。
+
+不同机器、不同内容的数据不能并列比较。本机 beta.12 的原始日志已被单备份轮转覆盖，因此无法做日志级的前后对比。
+
+要真正降低 CC 场景成本，需要行级内容签名缓存、`getComputedStyle` 缓存或单画布脏矩形方案，这些尚未实现。上述几何改动随后被 2026-10-24 的校准网格方案取代；行筛选（buffer 码点）与 symbol 的非 ASCII 预检保留在最终实现中。
+
+门禁：`npm run typecheck -w @fileterm/tauri` 通过；renderer 205 项测试 204 通过，唯一失败为 Windows 上运行 `linux-icon-files` 包检查的既有环境性失败，与本轮无关；改动文件 ESLint 与 Prettier 通过。
+
+未验证：浏览器像素回归（`terminal-box-drawing.mjs`、`terminal-horizontal-rules.mjs`）在本轮未运行；随后已在同机夹具运行 `terminal-horizontal-rules.mjs` 并通过（见上方 2026-10-24 节），真实 WebView2 的像素对齐仍待确认；没有真实 Tauri/Windows 长会话性能数据，不能据此宣称每批成本已按比例下降。
+
+## 2026-10-22：输入 Promise 链在关闭后仍占额度与重连迟到回调
+
+继续检查异步队列的资源所有权。原 renderer 输入队列以 Promise 链保序，`dispose()` 仅设置标记；一个已经发出的 IPC 长期不返回时，后续尚未发送的输入、失败回调及其全窗口额度都无法释放。改用明确的待发送列表，仍在微任务中按序发送并捕获事件发生时的 tab ID；销毁立即结算尚未发送项并清空数据/业务回调，已发送项的额度仍等实际完成或失败后归还，不提前放大共享预算。已发送项销毁后不再调用旧终端的失败处理。
+
+重连调用移入 Promise 的回调，以便同步抛错也进入既有失败提示和状态收尾；发起、失败和完成路径均检查 runtime 是否已经销毁，避免关闭后继续写提示或改动共享 refs。焦点和输入失败回调增加相同守卫。本轮仍按用户要求不新增或运行测试、不执行门禁或桌面验证；这些源码修补不能解释或确认修复此前 1 GiB 的 WebView 占用。
+
+## 2026-10-22：继续对照关闭标签后的订阅与延迟回调保留
+
+继续沿 Tabby 的 IPC listener 保留和后台输出路径检查。`subscribe` / `subscribeReady` 在原生退订失败时保留空转回调，原实现仍通过闭包引用业务 listener，可能持有已关闭终端。改为取消订阅时立即清空业务 listener 引用，原生退订确认和迟到事件防护仍按原顺序执行。
+
+终端输出模块取消几处重复嵌套、未登记的 rAF，统一走已有可取消的 resize 帧；单独的 surface refresh 帧增加登记和销毁取消。合并 resize 时累积保留视口的请求，避免后续普通 resize 覆盖。输出、断线后的写入回调和 resize 增加销毁守卫；OSC 52 查询在异步剪贴板读取后检查销毁状态与目标标签，避免关闭后向复用的标签发送迟到回复。
+
+代码路径检查未发现 Tabby 未聚焦标签那样的无界前端初始输出缓存：后台终端保持挂载并订阅，renderer transcript 限制 200,000 字符，native 输出按窗口最多四批在途且等待解析 ACK。以上仅为源码结论，本轮仍按用户要求不执行验证，不能证明此前约 1 GiB 的 WebView 占用已解决。
+
+## 2026-10-22：对照 Tabby 的销毁与未终止 OSC 问题补齐清理
+
+对照 [Tabby #11718](https://github.com/Eugeny/tabby/issues/11718) 检查现有实现：WebGL 光标闪烁管理器已有显式释放，输出 ACK 已等待 xterm 解析完成，renderer transcript 也已有长度限制。本轮补齐 xterm 6.0 隐藏 resize idle 队列与 addon-webgl 0.19 context 恢复定时器的销毁，将私有清理集中到 `xterm-adapters/terminal-disposal.ts`；runtime 销毁增加重复调用守卫。
+
+另外发现 Rust 本地终端 OSC 7 CWD 跟踪器的长度限制失效：未终止 marker 位于偏移零时，原来的 `rfind` 裁剪保留全部缓存。改为超限只保留可能跨包的 marker 前缀，完整超长 OSC 不再用于目录更新；CAN/SUB 或新 escape 会中止当前 OSC，并保留下一个 escape 供后续目录标记解析。该旁路跟踪器不修改送往终端的原始输出，不能据此归因先前 WebView 约 1 GiB 的占用。
+
+按用户要求本轮仅修改代码与维护记录，未新增或运行测试，未执行类型、静态、格式或桌面验证。改动效果与长期 native/GPU 内存趋势待后续验证，整体任务保持进行中。
+
+## 2026-10-22：现场报告的 workspace 重放与 DOM 开销
+
+核对用户 app-log-1021.md 的完整内嵌样本为 beta.11；内容触发 DOM 回退已有修复，不能据此认定 WebGL context 崩溃。生产 React 受阻渲染复现 300 个监控事件执行 90,600 次 updater，改为按 IPC 顺序更新独立快照并由 useSyncExternalStore 订阅后为 300 次。减少 symbol observer 重扫、复用实际字体样式与校准网格；十终端目录/监控/传输对照通过，但原生远端刷新错位、长期 native/GPU 增长、DOM block 开销和既有粗体比例失败仍未解决。证据与门禁见 [本轮复核](../../quality/terminal-log-followup-2026-10-22.md)。
+
+## 2026-10-21：Windows WebView2 纹理槽保留
+
+在当前 Windows Tauri 开发版和独立 Claude Code PTY 中接续 PR #351。真实 WebView2 复现字号变化后 CPU 图集降至 1 页，而历史纹理请求仍为 47,535,432 字节；修复未使用槽与旧 mip levels 后降至 1,398,160 字节，临时 runtime 销毁归零。两轮真实 Claude 短请求完成；12 分钟逐进程记录有峰值后回落，但不能归因于修复，也不能代替数小时/整夜负载验收。环境、原始本地归档、门禁与限制见 [Windows 纹理接续记录](../../quality/terminal-windows-texture-storage-2026-10-21.md)。整体长期卡死任务继续保持进行中。
+
+## 2026-10-21：RGB 图集增长与清理后旧字形保留
+
+先提交上一轮修复 `ae67e84f`。新增 RGB 输出对照，修复前 6,000 批图集约 127 MiB、GC 后 heap 约 82 MiB；修复后同批并额外持续五分钟，图集稳定 33 MiB、GC 后 heap 约 9.5 MiB；修复重复清理仍保留旧字形，以及清空后的合并页面未复用。缓存回收按共享终端最大视口保留工作空间，不改原始颜色与终端历史。扩展长测和 Windows 验收边界见[缓存增长复核](../../quality/terminal-webgl-cache-growth-2026-10-21.md)。
+
+## 2026-10-21：块字符误回退与共享图集失效
+
+先提交日志设置与字重改动 `91eac3cd`。已复现块字符强制回退 DOM，以及一个 WebGL 终端清理共享图集后另一个终端保留旧坐标的错画；移除内容回退并同步共享图集模型失效。双终端像素差异由 1,316 降至 0，失败回退保留并改为 WARN。五分钟混排持续输出未复现卡死，图集稳定于 13 MiB，关闭后登记归零；该结果仅来自本机 Chrome，不能代替 Windows 现场验收。范围和待验收项见[本轮报告](../../quality/terminal-webgl-fallback-shared-atlas-2026-10-21.md)。真实 Windows/Claude Code 与整夜冻结仍未确认解决。
+
+## 2026-10-21：协议回复绕过 React 更新与 schema 3
+
+交叉核对 beta10 报告和本机剩余 beta11 轮转日志，修复 xterm 自动查询回复误入活动标签/IME/菜单更新路径：已连接后台终端也能回复查询，自动回复不清选区或更新菜单；串口占用、历史回放与初始 ConPTY 回复规则保留。新增 `terminal-input` 阶段、异常时解析/ACK 快照和最慢四个长任务时间线，启动标记升级 schema 3。DOM/WebGL 生产 React + xterm 查询与监控回归通过，现场 #185 唯一原因和无脚本长帧仍未确认。证据、边界与外部归档文件名见[本轮复核](../../quality/terminal-log-analysis-repair-2026-10-21.md#2026-10-21beta10-与本机-beta11-日志交叉复核)。
+
+## 2026-10-21：根据 Windows 现场日志修补事件与着色热路径
+
+选区/搜索的 React 状态发布改为按帧合并；日志着色复用未变化行的匹配/映射，并限制附加缓存预算。补充命名回调失败/耗时、按终端/后端资源与 schema 2 就绪标记，已核对真实 app.log 落盘。171 个 renderer 测试、类型、定向静态/格式、WebView2 混排/回退检查通过。旧 #185 尚未复现确认根因，不能标为完全解决；完整 Rust 门禁受运行中 exe 文件锁限制，lib/CLI/contract/scheduler 分项及 clippy 通过。详情与后续长测步骤见 [日志分析与修补记录](../../quality/terminal-log-analysis-repair-2026-10-21.md)。
+
+> 2026-10-21 字形回归更新：用户真实会话发现先前小数网格候选存在断笔/拖影。已删除 WebGL 小数宽度覆盖，恢复上游整数像素图集，仅保留 backing resize 同步。52 组字体/DPI 与实际 WebView2 独立临时终端验证通过；初始已有会话回退 DOM，后续门禁触发开发版自动重启，详见记录。此前候选的网格一致和短测性能数据不能作为当前候选视觉或性能验收依据。详见 [字形回归修复](../../quality/terminal-renderer-windows-2026-10-20/font-regression-fix-2026-10-21.md)。
+>
+> 2026-10-21 renderer 设置：Windows、macOS 和 Linux 均可在“设置 → 界面 → 终端显示”选择 DOM 或 WebGL。新安装及旧 `state.json` 缺少 renderer 字段时默认 WebGL；已保存的选择会保留。已打开终端需重启后切换；WebGL 加载失败、激活失败或 context loss 会回退 DOM。真实 Claude Code 长任务和中文 IME 仍待验证，不能把自动 soak 当作交互长测结论。
+
+## 2026-10-21：Windows DOM / WebGL 两小时 React workspace soak
+
+同机顺序运行 DOM 与 WebGL 两小时合成 workspace 负载，分别 239 和 237 个采样。两轮均无 React #185、
+Maximum update depth exceeded 或 pageerror，ACK 在途最多 4、历史最多 200，卸载后终端与订阅归零。
+WebGL 轮全程 10/10 硬件加速 renderer、无 context loss 或 DOM 回退；237 次进程组采样显示 working set
+860–877 MiB、private bytes 1249–1274 MiB，前末窗口均值变化较小。JS heap 约 48.6–50.9 MiB。
+
+CDP `Memory.getDOMCounters().nodes` 在 WebGL 负载中每个采样恰好增长 1，338→574；挂载元素数固定
+263，卸载后 nodes 降至 135。记录为活动期节点计数待查信号，不据此判泄漏；DOM 轮没有进程组数据，
+不能作 renderer 进程内存对照。WebGL 原始记录和详细统计见 [Windows 对照报告](../../quality/terminal-dom-webgl-comparison-2026-10-20.md#windows-react-workspace-两小时-renderer-soak2026-10-21)。
+
+此结果仅覆盖合成 React / Chromium 负载。真实 Tauri WebView2 六小时 idle 观察已采集 356 条
+renderer-health 与 359 条完整 Windows 原生样本：目标 WebGL PTY 全程为 WebGL，未见解析/ACK 错误、
+React 错误签名或 context loss；一条无脚本归因的 3.879–4.407 秒长帧仍未解释。进程组内存峰值后
+回落，但 idle 观察不能证明泄漏已解决。六小时预期时长已过，shell 提示符未被 app.log 记录，故
+`Start-Sleep` 返回无法独立确认；筛选日志和摘要见 [Windows 记录](../../quality/terminal-renderer-windows-2026-10-20/README.md#current-development-window)。
+该 soak 记录形成时，真实 Claude Code、持续 PTY/ACK、中文 IME 与物理选区仍待交互验证，默认仍为 DOM；当前三平台默认状态见本计划顶部更新。
+
+## 2026-10-21：修复 Windows WebGL 网格与 backing resize
+
+显式开发版 WebGL 按现有 DOM 原始字体度量计算网格，未套用实验夹具的 DOM 取整修正。
+同时修复 ResizeObserver 更新 backing buffer 后 GL viewport/字形 uniform 未同步、首行被裁切的
+问题。激活与回退后重新 fit；未知私有结构回退 DOM，销毁时恢复方法。
+
+52 组原生 DOM / 生产 WebGL 字体/DPI 矩阵、延迟字体、3 档 resize、首中末列命中、选区、
+搜索、回放和 GL viewport/backing 一致性检查通过。真实 WebView2 155.0.4283.62 按实际容器复测：
+1228×716 内容区两侧初始均 183×49，JetBrains Mono 14 均 144×37；字体切回后原生 DOM 与 WebGL
+均为 184×49，context loss 回退保持该网格，三轮 dispose 清理正常。FitAddon 字体往返时原有的一列
+取整差保留，两后端结果一致；早期无实际内层容器的 188/194 列记录仅作历史。
+环境、源码 SHA-256、JSON 和截图见 [Windows 记录](../../quality/terminal-renderer-windows-2026-10-20/README.md)。
+生产网格 Windows Chromium 12 轮完成：常速 4,000 批 DOM/WebGL 中位数 28.66/11.10 秒、
+CPU 38.41/8.66 秒、下一 rAF p95 43.8/34.6ms；6× 200 批为 18.29/5.80 秒、380.6/123.8ms。
+全部解析与模拟 ACK 完成、最终积压为零、context loss 为零；这不是 WebView2 端到端结论。
+此前短测属于修复前且新 smoke 补充实际容器结构/初始 fit，不直接混算性能。该次验证之后默认仍为 DOM；真实 IME、
+PTY/ACK 和 Claude Code 长任务仍待交互验收。
+
+## 2026-10-21：Windows WebView2 renderer smoke（修复前）
+
+在 PR #348 分支 Windows 11 Tauri 开发版中分别运行 DOM/WebGL，WebView2 155.0.4283.62，
+RTX 3070 Laptop / driver 32.0.16.1742 / NVIDIA ANGLE D3D11 hardwareAcceleration=true，
+显示缩放 125%。真实 WebView2 内创建临时内存 xterm host，回放 1,500 行中文/emoji，检查搜索、
+选区、resize、当前字体与 JetBrains Mono 14，并执行三轮 renderer create/dispose。context loss
+成功回退 DOM，dispose 清空 host 节点。真实过程树各采 35 次（约 38 秒），JSON、截图及过滤的
+renderer 事件保存在 terminal-renderer-windows-2026-10-20 目录。
+
+本次单轮 smoke 中 xterm write callback 是 DOM/WebGL 22.7/34.9ms，callback 到下一 rAF 是
+10/28ms；短时过程树 working set 峰值 637.6/631.9 MiB，private bytes 679.6/536.2 MiB，
+CPU 增量 6.59/2.05s。只有一次合成 run，不能当作性能结论或泄漏判定；callback/rAF 与 CDP task
+不能分别代表绘制完成。125% DPI 下生产格网仍不一致：当前字体 188/194 列，JetBrains Mono 14
+为 147/155 列；实验校准没有接入生产代码。WebView2 in-memory smoke 不经过 PTY/Rust IPC，
+原生输入延迟、parse/ACK 积压和 Windows IME 均无法采集；该次验证之后默认仍为 DOM。
+
+下一步由用户在当前显式 WebGL 开发窗口先完成真实终端的字体/DPI/resize、CJK/emoji、IME、
+选区、搜索和回放检查，再用同一窗口/会话/只读 Claude Code 工作负载分别跑 DOM 与 WebGL 长测。
+采集 app.log 阶段日志、native ACK 年龄和进程树连续趋势后再判断是否有实测改善或内存回归。
+交互步骤与具体复现命令见 ../../quality/terminal-renderer-windows-2026-10-20/README.md。
+
+## 2026-10-20：Windows GPU Chromium 预检与 Tauri 开发开关
+
+最初基于 PR #348 分支增加 `VITE_FILETERM_TERMINAL_RENDERER` 开发版对照开关；后续 Windows 设置页已提供
+DOM/WebGL 选择：新安装和旧配置缺少 renderer 字段时默认 WebGL，之后保存的用户选择跨版本保留。
+加载失败、WebGL 初始化失败和 context loss 都回 DOM；终端销毁时释放 addon、主动丢失
+WebGL context，并在 renderer 变化后重新挂接 xterm 阶段诊断。普通生产版不记录默认 renderer 事件。
+
+Windows 11 Pro 10.0.26300 / RTX 3070 Laptop / driver 32.0.16.1742 上，headless Chromium 156
+使用 NVIDIA D3D11 硬件路径。52 组字体/DPI、3 档 resize、中文/emoji、选区、搜索和回放检查通过；
+真实 IME 及 Windows 原生 DPI 交互仍需 Tauri 手测。独立浏览器 4,000 批常速三轮中位数：DOM/WebGL
+完成 25.47/12.43 秒、进程树 CPU 36.19/9.63 秒、下一 rAF p95 39.7/30.5ms；峰值进程树 working set
+700.8/492.3 MiB。6 倍节流的 4,000 批 DOM 超过 180 秒门限，仅完成 1,747 批；因此最终 6 倍短压测
+每组改为相同的 200 批三轮，DOM/WebGL 完成 51.80/11.50 秒。两档不混算，ACK 在浏览器夹具里是即时
+模拟。所有已纳入轮次解析/ACK 最终积压为零。它们是硬件加速 Chromium 预检，不是 WebView2 结论，
+也不构成长时泄漏判定。逐秒数据和复现步骤见[Windows 对照报告](../../quality/terminal-dom-webgl-comparison-2026-10-20.md)
+及其 [Windows 原始记录和交互步骤](../../quality/terminal-renderer-windows-2026-10-20/README.md)。
+
+当时启动的 Tauri 开发版 PID 为 40504，版本 `2.3.1-beta.10`，WebView2 runtime `155.0.4283.62`；
+PID 40504 后续已退出。2026-10-21 的真实 WebView2 smoke、当前开发窗口和仍待执行的交互长测，
+以本计划顶部的最新记录为准，不据短测推断长期泄漏已解决。
+
+## 2026-10-20：补足下一轮现场日志的阶段证据
+
+沿用既有 app.log、每分钟健康报告和限频卡顿告警，增加八个同步阶段的调用数/累计/最大
+耗时、有限慢步骤、终端网格/历史/解析积压数字、canvas 存储估算和有界 ACK 年龄跟踪。
+解析/绘制使用带兼容性检查的 xterm 6 私有方法，关闭时恢复方法并注销资源引用；不改
+解析结果、信用额度或确认顺序。异常附当前阶段摘要，仍按原错误正文去重。
+
+可用时追加 Long Animation Frames 最慢四帧、最多三项脚本归属和强制布局耗时；至少
+一秒长帧在恢复后额外触发每 30 秒最多一次的 WARN。只保留本应用打包文件名/函数名/
+字符位置，无终端正文、完整 URL、远端路径或逐批日志。API 不可用会明确标记。
+这些是同步墙钟时间和存储估算，不能直接相加为 CPU 时间或解释全部 RSS，也不包含
+GC、原生分配与完整调用栈。旧日志不能补采，Windows 原生数小时复测及发布仍待完成。
+字段边界见 [日志文档](../../quality/logging.md#解析绘制与内存占用的补充采集)。
+
+本轮类型检查、162 项 renderer、801 项 Rust 单元、10 项 CLI、23 项 contract、3 项 Windows scheduler、
+严格 Clippy 与 `cargo fmt --check` 通过；仓库级 lint/Prettier 受 491 个既有 CRLF/格式文件阻塞，
+本次变更文件的定向 ESLint/Prettier 检查通过。
+Chromium 真实终端回放确认阶段采集有效，4,000 批背压回归全部确认、最大在途四批；
+监控更新深度回归覆盖 360 次提交与 200 批 ACK。
+Chromium 十终端混合负载 60 秒确认 4,758 / 4,758 批，最大在途四批；反复替换后
+诊断注册和实际存活终端仍为十个，全部卸载后均为零，解析队列、marker 和订阅清空。
+
+## 2026-10-20：定位 React #185 并移除监控图表的重复状态更新
+
+重建得到与现场相同的 `index-DcpQ0jto.js`，hidden source map 将 `131:29` 精确定位到
+xterm `onData` 中的 `setContextMenu(null)`。两层 Emitter 是 xterm 正常转发，不是
+Tauri/workspace 递归。继续用实际监控侧栏和终端组件构造同步提交洪峰，旧代码的图表
+派生状态和磁盘回退 effect 会留下重复更新，触发 #185；修复后相同夹具通过。
+
+图表直接从指标生成曲线，420ms 滚动只更新 SVG transform，不再保存样本副本或每帧
+写 React state；磁盘失效回退和网卡恢复先比较实际值。未改变终端输入/解析/ACK，也
+未切换生产 DOM 后端。浏览器覆盖 360 次监控/输入提交、网卡选择、断点、动画和卸载，
+另确认 200 批输出全部解析/ACK。现场此前的全部提交来源仍未知，不能把合成复现写成
+Windows 真机根因已最终确认；详见 [React 更新链证据与边界](../../quality/react-update-loop-audit.md#2026-10-20长会话日志与监控图表的重复更新)。
+
+类型、lint、格式、155 项 renderer、879 项 Rust/contract、严格 Clippy、CSS contract 与
+diff 检查通过。Chromium 十终端 60 秒混合负载完整确认 4,766 批，替换/卸载后解析队列、
+marker 与订阅正常回收；这仍不能代替 Windows 原生数小时复测。
+
 ## 2026-10-20：校准 DOM / WebGL 实验网格
 
 截图差异已定位为 xterm 6 DOM 的浮点格宽和 WebGL 0.19 的物理像素向下取整策略。
@@ -62,7 +413,7 @@ CPU 降速、4,000 批回放约 87.45 秒完成，4,000 次全部确认，最终
 
 | 参考                                                                                                                                                                                   | 已核对的做法                                                                   | 对 FileTerm 的判断                                                                                                                                               |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [VS Code 终端渲染](https://code.visualstudio.com/docs/terminal/appearance#_gpu-acceleration)                                                                                           | 默认 WebGL，失败回退 DOM；图形字符和重叠符号有 GPU 绘制支持                    | 当前 `terminal-lifecycle-core.ts` 未加载 WebGL，走 DOM 加符号/框线/选区适配。值得做真实负载对照，但 GPU 可能增加纹理与进程内存，不能直接宣称换后省内存。         |
+| [VS Code 终端渲染](https://code.visualstudio.com/docs/terminal/appearance#_gpu-acceleration)                                                                                           | 默认 WebGL，失败回退 DOM；图形字符和重叠符号有 GPU 绘制支持                    | Windows、macOS、Linux 设置支持 DOM/WebGL；默认 WebGL，块字 glyph 可触发该终端回退 DOM。真实负载仍需现场对照，不能直接宣称 WebGL 更省内存。                       |
 | [VS Code 输出流控](https://github.com/microsoft/vscode/blob/main/src/vs/platform/terminal/node/terminalProcess.ts) 与 [xterm 流控指南](https://xtermjs.org/docs/guides/flowcontrol/)   | 依据尚未解析确认的字符水位暂停/恢复 PTY，回调代表解析完成；批量确认减少调用    | FileTerm 已有每窗 4 批解析信用和有界输出队列，过载会跳过显示。共享 SSH 不能照搬暂停整个连接；输入方向仍缺两级通道的总字节预算。输出与键盘输入是不同方向的背压。  |
 | [Ghostty 同步输出说明](https://ghostty.org/docs/help/synchronized-output)                                                                                                              | 明确列出 Claude Code 的大范围重绘/撕裂案例，建议应用使用同步输出和减少全屏擦除 | 所安装 xterm 6 的 `InputHandler.ts` / `RenderService.ts` 已实现 DEC 2026、行范围合并和安全超时。先验证碎片化帧及额外适配器开销；不能把撕裂报告当成内存泄漏证据。 |
 | [Windows Terminal 渲染源码](https://github.com/microsoft/terminal/blob/main/src/renderer/base/renderer.cpp)                                                                            | 对可见区域与 dirty areas 求交后绘制，支持同步输出                              | 额外符号/着色工作也应围绕实际变化行合并。`TerminalLogColorizer` 当前每次写入完成都在解析确认回调之前扫描着色，是待剖析的实际热路径。                             |
@@ -480,7 +831,7 @@ Windows 原生健康日志、#328 的符号表修正和 #330 的采集收紧。
 ### beta.9 现场取证
 
 beta.9 默认记录 DEBUG 及以上，无需先开额外性能开关。让反馈者分别在安装版与 portable
-的“设置 → 系统与日志”打开日志目录，复制 `app.log` 和存在时的 `app.log.1`，标明版本类型。
+的“设置 → 日志”打开日志目录，复制 `app.log` 和存在时的 `app.log.1`，标明版本类型。
 portable 对应 exe 旁的 `config/logs/`。每份日志仅保留当前文件与一个约 2 MiB 备份，
 复现后应尽快复制，避免关键时段被后续日志轮转覆盖。
 
@@ -951,3 +1302,80 @@ Windows 11 原生十二小时、真实交互程序与实际 SFTP 并发仍待复
 
 本次全范围类型、lint、格式、92 项 renderer、775 项 Rust/contract 与 Clippy 通过。
 CSS contract 通过，保留既有 11 处重要性声明提示。
+
+## 2026-10-22：Refs #353，监控历史重复分配
+
+反馈来自 macOS 27.0.1 / Apple Silicon / v2.2.31：2 个 SSH、4 个端口映射、15 秒资源监控，WebContent 长期约一个核心及 800MB。提供的 JSC 数组分配/GC 栈不能单独定位组件、证明泄漏，或等同本轮 Windows WebView2 问题。beta12 已含图表动画去 React state、workspace reducer 去重放；当前本地字体补丁尚未发布。
+
+### 本轮复现及最小修补
+
+1. 实际 NetworkPanel 在网络历史引用不变时，100 次仅 CPU 等无关指标变化仍执行 200 次 buildLinePath，重复分配两条曲线的点数组和字符串。生产 React 浏览器夹具先保留失败，再将曲线几何按 samples memo；空历史使用稳定空数组，避免每次创建填充窗口。保留组件正常重渲染，以便流量标签、语言、网卡和其他指标更新，不以整个组件 memo 阻断更新。
+2. 全量 workspace 快照携带相同 generation/revision 时，原合并逻辑仍把反序列化后的历史对象替换到前端。现在仅对双方都已有数据的同版本历史复用引用；监控状态和其他 session 字段仍使用新快照，新版本/新 generation、首次加载及显式清空保留原行为。未改变 Rust 采样频率、历史容量、SSH/隧道配置或事件投递。
+3. 新回归确认旧代码在相同历史下重建 200 次曲线，修补后非空/空历史均为 0 次；actual hook 的 100 次全量快照更新保留历史引用，目录字段仍更新。已有 360 次监控/输入、恢复断点、网卡选择、200 批解析/ACK 和卸载清理继续验证。
+
+### 验证与边界
+
+- 当前 Windows Chromium 的 DOM/WebGL 及 Windows Playwright WebKit 27.2 的 DOM 图表回归通过。WebKit 引擎测试不是 macOS Tauri/WKWebView 原生验收。
+- monitoring-terminal-stream 的旧诊断断言依赖最后一条告警，可能被 LoAF 告警覆盖；大量输出还会先触发 event-loop-gap，导致随后主动阻塞受生产 30 秒限流。测试改为等待告警冷却并匹配新 event-loop-gap，保留诊断内容和 200 批解析断言，没有改生产阈值或限流。
+- 两项源码改动只减少已复现的重复计算；不能由曲线调用次数推出 CPU 降幅或内存释放量，未证明 #353 的数小时持续高 CPU 已完整修复。
+- 基线失败及修补后的输出归档在本地 `D:\CodeFiles\renderer-validation-archive\issue353-2026-10-22\`。未使用用户真实 SSH/隧道或更改持久化设置；现有字体候选原样保留。监控补丁随后按用户要求追加至 PR #352（`464b7456`）；PR 仍为 draft，未合并、发版或关闭 Issue。
+- 待 macOS 同一原生版本、同 PID/启动时间下复测 2 SSH + 4 端口映射 + 15 秒监控：分别记录输出停止、监控关闭、侧栏收起、会话关闭后的 CPU/heap/native 内存与采样栈，继续区分 terminal/monitoring/IPC/布局及 GC 开销。
+
+本轮门禁：完整 typecheck、198 项 renderer、806 项 Rust（1 项 ignored）、10 CLI、23 contract、3 scheduler、严格全目标/全特性 Clippy、改动文件 ESLint 通过。CSS contract 通过，保留既有 11 处 !important 与约 6 处旧颜色值提示。全量 lint 的 76,074 项均为 CRLF 格式冲突，全量 Prettier 标记 477 文件；未为此重排无关文件。workspace 重放回归仍为 300 个事件/300 次 reducer。
+
+Chromium 与 Windows WebKit 的 monitoring-terminal-stream 均通过：100 次相同监控版本的全量快照保留历史引用，后台模拟无 RAF 时继续处理监控和排空输出，主动阻塞后的 event-loop-gap 告警内容与资源计数断言通过。
+
+## 2026-10-22：WebGL addon 0.19 光标闪烁定时器保活终端
+
+FileTerm 当前锁定 `@xterm/xterm@6.0.0` 和 `@xterm/addon-webgl@0.19.0`，运行时启用 `cursorBlink`，scrollback 上限为 6000 行。addon 0.19 创建 WebGL renderer 的 `CursorBlinkStateManager`，但没有把 manager 注册到 renderer 的 dispose store；聚焦后运行的 blink timer 会继续引用 renderer 和整棵 terminal/scrollback 对象，即使 tab 已关闭。xterm 上游 [PR #5817](https://github.com/xtermjs/xterm.js/pull/5817) 已修复此遗漏，但 npm 当前 `latest` 仍是 addon 0.19.0；Tabby 的 [问题复现与内存测量](https://github.com/Eugeny/tabby/issues/11718) 也使用了显式 dispose manager 的临时兼容措施。electerm 的默认 `cursorBlink` 为 false，并且在终端卸载时 dispose WebGL addon；这避开了常见的聚焦闪烁触发条件。
+
+FileTerm 的 `releaseWebglAddon` 现在先 dispose `_cursorBlinkStateManager`，再 dispose addon 和丢弃 WebGL context，异常时仍继续完成后两步。浏览器生命周期回归在聚焦并确认 blink interval 已启动后拦截 manager.dispose：修改前因 manager 未销毁而失败，修改后 manager.dispose 被调用、context 丢失且 host 节点清空。结果在本地 `D:\CodeFiles\renderer-validation-archive\issue353-2026-10-22\webgl-dispose-before.log` 与 `webgl-dispose-after.json`。
+
+Tabby 的同一问题还记录了另一条独立的活跃会话卡顿路径：其自定义 `OSCProcessor` 对未结束的 `ESC ]` 序列无限缓存，并在每个输出 chunk 上重复拼接和扫描；45 秒测试中 renderer RSS 从 615 MB 到 1,284 MB，主线程往返延迟从 0 增至 2,390 ms。这不是 xterm/WebGL 根因。检查 FileTerm 的终端路径未发现等价的 renderer OSC 中间件：OSC 52 由 xterm parser 处理，本地 OSC 7 sidecar 限 16 KiB，SSH CWD 扫描缓冲区约 8 KiB。该特定的无界缓存路径目前没有对应实现，但仍不能据此解释或排除 FileTerm 活跃 Claude 会话的其他 WebView2 内存增长原因。
+
+这解释的是**关闭聚焦的 WebGL 终端后内存不回收**，尤其是多次开关终端、且缓冲区已有较多 scrollback 的场景；它不能单独解释一个始终打开的 Claude Code 终端从 120 MB 持续涨至 1 GB。FileTerm 另外已将输出限制为每窗口 4 个解析未确认批次、每批最多 16 KiB，native 队列有固定容量，超限记录并跳过显示字节；原生 transcript 限 200,000 字符，xterm scrollback 限 6000 行。因此仍须把活跃终端的图集/纹理存储增长与已关闭终端保活分别测量，并在 Tauri/WebView2 下复测 PID/启动时间对应的 private bytes、GPU/native memory 和 tab churn。
+
+本次回归使用 Windows Playwright Chromium 156、RTX 3070 Laptop / driver 32.0.16.1742，不是原生 Tauri/WebView2；不能据此声称单个长会话的 1 GB 增长已解决。队列实际最多 8 批/标签、128 批/窗口；native transcript 限 200,000 字节，renderer transcript 回放上限为 200,000 个 JS 字符单元。
+
+## 2026-10-22：降低活跃 WebGL 终端的图集峰值
+
+Tabby [#11718](https://github.com/Eugeny/tabby/issues/11718) 的约 390 MB 是关闭 20 个标签后的 renderer RSS，约 405 MB 是单个异常 OSC 流修补后的 renderer RSS；不是十个活跃终端的浏览器进程组峰值。[#5667](https://github.com/Eugeny/tabby/discussions/5667) 的 400 MB+ 又是另一位用户创建三个 SSH 配置后的反馈。不得将这些数字当成 FileTerm 相同负载的上限保证。
+
+参考 [VS Code xterm 生命周期](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/terminal/browser/xterm/xtermTerminal.ts)、[Tabby frontend](https://github.com/Eugeny/tabby/blob/master/tabby-terminal/src/frontends/xtermFrontend.ts) 和 [electerm 初始化](https://github.com/electerm/electerm/blob/master/src/client/components/terminal/mixins/term-init.js) 检查 WebGL、解析背压和销毁路径。FileTerm 已有这些机制，本轮修补的是其自己的图集保留策略：
+
+- 小视口图集预算下限由 32 MiB 降至 4 MiB；仍按共享终端的最大物理像素视口保留四份 RGBA surface 空间，不降低滚动历史、颜色精度或输出完整性。
+- 原清理逻辑清空字形但保留全部画布页，每个 context 仍持有这些空白页的纹理。现在复用最大普通页、保留 oversized glyph 专用页，清除冗余画布 backing pixels 并通知移除；既有纹理适配器将闲置槽缩回 1×1。所有共享终端的旧字形坐标同时失效。
+- 长测夹具新增 WebGL 路径和去重图集字节采样，避免将 DOM-only 压测误称为默认 WebGL 路径的验证。
+
+Windows Chromium 十个终端、每个 6000 行历史、相同动态 RGB/组合字形负载，各 60 秒，未强制 GC；每十秒采样进程 private bytes：
+
+| 指标                             | 修改前     | 修改后    |
+| -------------------------------- | ---------- | --------- |
+| 图集画布采样峰值                 | 34 MiB     | 4 MiB     |
+| GPU 进程私有内存采样峰值         | 784.9 MiB  | 293.9 MiB |
+| 浏览器进程组私有内存合计采样峰值 | 1157.7 MiB | 612.4 MiB |
+| 每终端完成写入批数               | 156        | 200       |
+| P95 事件循环间隔                 | 403.1 ms   | 322.3 ms  |
+
+仅降低预算而保留空白页的中间方案存在吞吐/延迟退步，未作为最终实现。以上是有限时间合成压测的采样峰值，不是精确瞬时峰值或真实 SSH/Claude 长任务结论；private bytes 也不等于独占显存。
+
+回归覆盖小视口旧预算不回收、大视口共享预算、最大页复用、冗余页像素释放、移除通知、oversized glyph 支持，以及共享终端重绘。生产生命周期夹具追加 20 次清理，纹理尺寸/闲置槽/销毁归零检查通过。
+
+原始数据与复现 runner 保存在本地 `D:\CodeFiles\renderer-validation-archive\peak-memory-2026-10-22\`。DOM fallback 峰值和真实远程长任务仍需单独测量。
+
+### 原生 WebView2 同长对照
+
+使用同一台 Windows 机器、同一 FileTerm dev 进程及 Vite 页面，旧版注入 HEAD 中的图集代码，新版使用工作区实现；均运行 300 秒、10 个活跃终端、每个约 6000 行 scrollback、相同 RGB/组合字形输出。每 5 秒采样一次以指定 `fileterm.exe` 为根的 WebView2 子进程树 private bytes。表内峰值是采样所得，进程组一栏是在每个采样点先求进程 private bytes 总和，再取峰值。
+
+| 指标                                 |      旧策略 |    新策略 |
+| ------------------------------------ | ----------: | --------: |
+| 图集 canvas backing bytes            |     106 MiB |     4 MiB |
+| GPU 子进程 private bytes             | 1,977.9 MiB | 276.1 MiB |
+| renderer 子进程 private bytes        |   566.2 MiB | 461.0 MiB |
+| WebView2 子进程组 private bytes 总和 | 2,532.3 MiB | 779.0 MiB |
+| 每终端完成写入轮数                   |       1,811 |     3,291 |
+| P95 event-loop 间隔                  |    165.0 ms |   99.5 ms |
+| 最大 event-loop 间隔                 |  1,159.2 ms |  216.2 ms |
+| 输入/点击延迟 P95                    |    2,408 ms |    848 ms |
+
+修改版压测的诊断日志记录了两条 `renderer-progress-slow`（synthetic interaction duration 达 1,200 ms）；测试返回页面时另记录一条约 2,029 ms 的 `event-loop-gap` 和一条 `renderer-long-frame`。旧版同长压测记录一条 `renderer-long-frame`。两段压测窗口内没有 ERROR/FATAL。进程 private bytes 不是独占显存，5 秒采样也可能漏掉瞬时峰值；这些数值说明本机合成工作负载下的 WebView2 进程开销有明显下降，不能保证所有远程长任务都稳定在 Tabby issue 报告的 renderer RSS 范围内。

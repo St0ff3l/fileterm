@@ -26,16 +26,8 @@ async fn prepare_metrics_channel(runtime: &mut MetricsRuntime) -> Result<Prepare
         (Some(command), None)
     } else {
         // POSIX: wrap the metrics script in a while-true loop
-        let metrics = if metrics_plat == "freebsd" {
-            crate::sessions::system_metrics::build_freebsd_metrics_command()
-        } else {
-            let raw = if metrics_plat == "busybox" {
-                "busybox"
-            } else {
-                "linux"
-            };
-            crate::sessions::system_metrics::build_posix_metrics_command(raw)
-        };
+        let metrics =
+            crate::sessions::system_metrics::build_posix_collector_metrics_command(&metrics_plat);
         let collector_preamble = if metrics_request_pty {
             "stty -echo 2>/dev/null || true\ncd / >/dev/null 2>&1 || true"
         } else {

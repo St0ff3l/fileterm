@@ -1,8 +1,10 @@
-import { useEffect, type DragEvent } from 'react'
+import { useEffect, useRef, type DragEvent } from 'react'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
+import { getFileDropTarget } from '../features/files/file-drop-target'
 import { createUploadBatch } from './upload-batch'
 import { APP_EVENT, onAppEvent } from '../lib/app-events'
 import { t } from '../i18n'
+import { WINDOWS_DRIVES_PATH } from '../app/app-utils'
 import type {
   FileOperationsRuntime,
   FilePane,
@@ -11,6 +13,9 @@ import type {
 } from './file-operations-types'
 import {
   allocateTargetNames,
+  areLocalPathsEqual,
+  isNetworkShareHostPath,
+  localDirname,
   extractDroppedLocalPaths,
   joinLocalPath,
   joinNetworkSharePath,
@@ -66,16 +71,18 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     nativeRemoteDropTargetAtRef,
     nativeDropConsumedAtRef,
     openLocalDirectory,
-    openRemoteDirectory
+    openRemoteDirectory,
+    refreshCurrentPane
   } = { ...context, ...navigation }
 
-  const uploadLocalPaths = async (paths: string[]) => {
+  const uploadLocalPaths = async (paths: string[], targetDirectory?: string) => {
     if (!desktopApi || !activeTab || !activeSession || !ensureActiveRemoteSessionConnected()) {
       return
     }
 
+    const destination = targetDirectory ?? activeSession.remotePath
     const { latestSnapshot, failures } = await createUploadBatch(paths, (sourcePath) =>
-      desktopApi.uploadFile(activeTab.id, sourcePath, activeSession.remotePath)
+      desktopApi.uploadFile(activeTab.id, sourcePath, destination)
     )
     // Transfer events stream independently; apply only the last successful snapshot.
     if (latestSnapshot) {
@@ -96,11 +103,10 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
 
       const targetMarkedByDragOver = Date.now() - nativeRemoteDropTargetAtRef.current < 1_500
       const ratio = window.devicePixelRatio || 1
-      const targets = [
-        document.elementFromPoint(position.x, position.y),
-        document.elementFromPoint(position.x / ratio, position.y / ratio)
-      ]
-      if (!targetMarkedByDragOver && !targets.some((target) => target?.closest('.remote-pane'))) {
+      const pathsByPane = { local: localPath, remote: activeSession?.remotePath ?? '' }
+      const target = getFileDropTarget(document.elementFromPoint(position.x / ratio, position.y / ratio), pathsByPane)
+      const remoteTarget = target?.pane === 'remote' ? target : null
+      if (!targetMarkedByDragOver && !remoteTarget) {
         return
       }
       if (typeof detail.consume === 'function') {
@@ -112,7 +118,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
       void (async () => {
         try {
           onBusyChange(true)
-          await uploadLocalPaths(paths)
+          await uploadLocalPaths(paths, remoteTarget?.path)
         } catch (error) {
           reportStatusError('上传文件', error)
         } finally {
@@ -124,7 +130,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     return onAppEvent(APP_EVENT.tauriNativeDrop, handleNativeDrop)
   }, [activeSession, activeTab, desktopApi, onBusyChange, reportStatusError, uploadLocalPaths])
 
-  const handleDropUpload = async (event: DragEvent<HTMLDivElement>) => {
+  const handleDropUpload = async (event: DragEvent<HTMLDivElement>, targetDirectory?: string) => {
     event.preventDefault()
     const localPaths = extractDroppedLocalPaths(event, desktopApi)
 
@@ -142,7 +148,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
 
     try {
       onBusyChange(true)
-      await uploadLocalPaths(localPaths)
+      await uploadLocalPaths(localPaths, targetDirectory)
     } catch (error) {
       reportStatusError('上传文件', error)
     } finally {
@@ -150,7 +156,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     }
   }
 
-  const handleUploadFiles = (items: LocalFileItem[]) => {
+  const handleUploadFiles = (items: LocalFileItem[], targetDirectory?: string) => {
     if (!desktopApi) {
       return
     }
@@ -158,7 +164,10 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     void (async () => {
       try {
         onBusyChange(true)
-        await uploadLocalPaths(items.map((item) => item.path))
+        await uploadLocalPaths(
+          items.map((item) => item.path),
+          targetDirectory
+        )
       } catch (error) {
         reportStatusError('上传文件', error)
       } finally {
@@ -193,7 +202,24 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     })()
   }
 
-  const handleDownloadFiles = (items: RemoteFileItem[], targetDirectory?: string) => {
+  const refreshLocalPane = useRef(refreshCurrentPane)
+  refreshLocalPane.current = refreshCurrentPane
+  useEffect(() => {
+    if (!desktopApi?.isDesktop) return
+    return desktopApi.onTransferUpdate((transfer) => {
+      if (
+        transfer.direction === 'download' &&
+        transfer.status === 'done' &&
+        transfer.destinationPath &&
+        areLocalPathsEqual(localDirname(transfer.destinationPath), localPath)
+      ) {
+        void refreshLocalPane.current('local')
+      }
+    })
+  }, [desktopApi, localPath])
+
+  // Undefined uses the current local directory. Null requests the directory picker.
+  const handleDownloadFiles = (items: RemoteFileItem[], targetDirectory?: string | null) => {
     if (!desktopApi || !activeTab || !ensureActiveRemoteSessionConnected()) {
       return
     }
@@ -204,21 +230,40 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
         return
       }
 
-      let downloadDirectory: string | null | undefined = targetDirectory
+      const hasLocalDirectory =
+        localPath &&
+        localPath !== WINDOWS_DRIVES_PATH &&
+        !(localNetworkShareSource?.shares.length && isNetworkShareHostPath(localNetworkShareSource, localPath))
+      let downloadDirectory =
+        targetDirectory === undefined ? (desktopApi.isDesktop && hasLocalDirectory ? localPath : '') : targetDirectory
+      if (!desktopApi.isDesktop) downloadDirectory ??= ''
+      const skipExisting = desktopApi.isDesktop && (targetDirectory === undefined || targetDirectory === null)
       let markedBusy = false
       try {
-        downloadDirectory ??= await desktopApi.selectLocalDirectory()
-        if (!downloadDirectory) {
+        if (downloadDirectory === null) {
+          downloadDirectory = await desktopApi.selectLocalDirectory(hasLocalDirectory ? localPath : undefined)
+          if (!downloadDirectory) return
+        }
+        if (desktopApi.isDesktop && !downloadDirectory) {
+          onStatusMessage(t.downloadChooseLocalDirectory)
           return
         }
 
         onBusyChange(true)
         markedBusy = true
         for (const item of downloadableItems) {
-          const snapshot = await desktopApi.downloadRemotePath(activeTab.id, item.path, item.type, downloadDirectory)
+          const snapshot = await desktopApi.downloadRemotePath(
+            activeTab.id,
+            item.path,
+            item.type,
+            downloadDirectory,
+            skipExisting ? { conflictPolicy: 'skip' } : undefined
+          )
           onApplySnapshot(snapshot)
         }
-        await openLocalDirectory(downloadDirectory)
+        if (desktopApi.isDesktop && downloadDirectory && targetDirectory !== undefined) {
+          await openLocalDirectory(downloadDirectory)
+        }
       } catch (error) {
         reportStatusError('下载文件或目录', error, { targetPath: downloadDirectory ?? undefined })
       } finally {
@@ -304,19 +349,42 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
 
     const nextMode = activeSession.fileAccessMode === 'root' ? 'user' : 'root'
     if (nextMode === 'root') {
-      rootAccessSubmittingRef.current = false
-      setRootAccessDialogError(null)
-      setIsRootAccessSubmitting(false)
-      setRootAccessDialog({
-        tabId: activeTab.id,
-        sshUser: activeProfile?.type === 'ssh' ? activeProfile.username : undefined,
-        rootAccessMethod: 'sudo',
-        sudoUser: 'root',
-        hasSavedSudoPassword:
-          activeSession.hasReusableSudoAuth ||
-          (activeProfile?.type === 'ssh' && activeProfile.hasSavedSudoPassword === true),
-        hasSavedSuPassword: activeProfile?.type === 'ssh' && activeProfile.hasSavedSuPassword === true
-      })
+      if (rootAccessSubmittingRef.current) return
+      const openDialog = (error: string | null = null) => {
+        setRootAccessDialogError(error)
+        setIsRootAccessSubmitting(false)
+        setRootAccessDialog({
+          tabId: activeTab.id,
+          sshUser: activeProfile?.type === 'ssh' || activeProfile?.type === 'sftp' ? activeProfile.username : undefined,
+          rootAccessMethod: 'sudo',
+          sudoUser: activeSession.sudoUser || 'root',
+          hasSavedSudoPassword:
+            activeSession.hasReusableSudoAuth ||
+            (activeProfile?.type === 'ssh' && activeProfile.hasSavedSudoPassword === true),
+          hasSavedSuPassword: activeProfile?.type === 'ssh' && activeProfile.hasSavedSuPassword === true
+        })
+      }
+      if (!activeSession.hasReusableSudoAuth) {
+        openDialog()
+        return
+      }
+      rootAccessSubmittingRef.current = true
+      void (async () => {
+        try {
+          onBusyChange(true)
+          const snapshot = await desktopApi.setRemoteFileAccessMode(activeTab.id, 'root', {
+            rootAccessMethod: 'sudo',
+            sudoUser: activeSession.sudoUser || 'root',
+            useSavedPassword: true
+          })
+          onApplySnapshot(snapshot)
+        } catch (error) {
+          openDialog(formatError('恢复 sudo 视角', error))
+        } finally {
+          rootAccessSubmittingRef.current = false
+          onBusyChange(false)
+        }
+      })()
       return
     }
 

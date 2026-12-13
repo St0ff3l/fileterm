@@ -3,7 +3,7 @@ import { normalizeConnectionHost } from '@fileterm/shared'
 
 function sshEndpointMatches(form: CreateProfileInput, host: string, port: number): boolean {
   return (
-    form.type === 'ssh' &&
+    (form.type === 'ssh' || form.type === 'sftp') &&
     normalizeConnectionHost(form.host) === normalizeConnectionHost(host) &&
     (Number(form.port) || 22) === port
   )
@@ -17,6 +17,19 @@ export function acceptConnectionTestHostTrust(
   request: SshHostVerificationRequest,
   editingProfileId: string | null
 ): CreateProfileInput {
+  if (request.protocol === 'rdp') {
+    if (
+      !request.tabId.startsWith('connection-test-') ||
+      (request.profileId && request.profileId !== editingProfileId) ||
+      form.type !== 'rdp' ||
+      normalizeConnectionHost(form.host) !== normalizeConnectionHost(request.host) ||
+      (Number(form.port) || 3389) !== request.port
+    ) {
+      return form
+    }
+    return { ...form, rdpFingerprint: request.fingerprint }
+  }
+
   if (
     !request.tabId.startsWith('connection-test-') ||
     request.authenticationTarget === 'jump-host' ||
@@ -34,7 +47,18 @@ export function invalidateChangedConnectionHostTrust(
   next: CreateProfileInput
 ): CreateProfileInput {
   if (
-    previous.type === 'ssh' &&
+    previous.type === 'rdp' &&
+    next.type === 'rdp' &&
+    previous.rdpFingerprint &&
+    next.rdpFingerprint === previous.rdpFingerprint &&
+    (normalizeConnectionHost(previous.host) !== normalizeConnectionHost(next.host) ||
+      (Number(previous.port) || 3389) !== (Number(next.port) || 3389))
+  ) {
+    return { ...next, rdpFingerprint: '' }
+  }
+
+  if (
+    (previous.type === 'ssh' || previous.type === 'sftp') &&
     previous.trustedHostFingerprint &&
     next.trustedHostFingerprint === previous.trustedHostFingerprint &&
     (!sshEndpointMatches(next, previous.host, Number(previous.port) || 22) ||

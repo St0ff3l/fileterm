@@ -1,3 +1,11 @@
+import { TableColumnLayoutProvider } from '../common/table-column-layout/table-column-layout'
+import {
+  FILE_LOCAL_MIN_WIDTH,
+  FILE_REMOTE_MIN_WIDTH,
+  FILE_LOCAL_COMPACT_MIN_WIDTH,
+  FILE_REMOTE_COMPACT_MIN_WIDTH,
+  FILE_SPLITTER_WIDTH
+} from '../../app/app-shell-utils'
 import { PathBookmarkProvider } from './path-bookmark-provider'
 import {
   useEffect,
@@ -22,12 +30,14 @@ import type {
   WorkspaceTab
 } from '@fileterm/core'
 import { copyText, mergeUnique, nextSelection, rangePaths } from '../../app/app-utils'
+import { APP_EVENT, onAppEvent } from '../../lib/app-events'
 import { t } from '../../i18n'
 import { WorkspaceLoadingState } from '../common/workspace-loading-state'
 import type { SendScope, SessionSendTarget } from '../common/session-send-targets'
 import { CommandCenter } from '../commands/command-center'
 import { SshTunnelPanel } from '../workspace/ssh-tunnel-panel'
 import { FileManagerContextMenuHost } from './file-manager-context-menu-host'
+import { getFileDropTarget, getFileDropTargetAtPoint } from './file-drop-target'
 import { handleFileManagerKeyboardShortcuts } from './file-manager-keyboard-shortcuts'
 import { FileManagerPanes } from './file-manager-panes'
 import { FileManagerToolbar } from './file-manager-toolbar'
@@ -36,6 +46,7 @@ import type { RemoteFileSortState } from './file-tables'
 import { matchesFileFilter, type FileFilterConfig } from './file-filter'
 import { getDragPreviewIcon, sortRemoteFiles } from './file-manager-utils'
 import type { FileContextMenuState, FilePane, InternalFileDrag, InternalFileDragPreview } from './file-manager-types'
+import type { FileDropTarget } from './file-drop-target'
 
 export function FileManager({
   activeSession,
@@ -65,6 +76,7 @@ export function FileManager({
   onSaveTemporaryCommand,
   onUpdateCommand,
   onOpenCommandManager,
+  onOpenFileTransfers,
   onCopyItems,
   onCutItems,
   onClearCutState,
@@ -131,6 +143,7 @@ export function FileManager({
   onSaveTemporaryCommand(command: string, appendCarriageReturn: boolean): Promise<boolean> | boolean | void
   onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
   onOpenCommandManager(): void
+  onOpenFileTransfers(): void
   onCopyItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onCutItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onClearCutState(): void
@@ -141,11 +154,11 @@ export function FileManager({
   onOpenRemotePath(path: string): void
   onPasteIntoPane(pane: 'local' | 'remote'): void
   onRefresh(): void
-  onUploadFiles(items: LocalFileItem[]): void
+  onUploadFiles(items: LocalFileItem[], targetDirectory?: string): void
   onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
-  onDropUpload(event: DragEvent<HTMLDivElement>): void
+  onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   onRequestChangePermissions(pane: 'local' | 'remote', item: LocalFileItem | RemoteFileItem): void
   onRequestDelete(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onRequestNewFile(pane: 'local' | 'remote', directoryPath: string): void
@@ -174,6 +187,7 @@ export function FileManager({
   const [selectedLocalPaths, setSelectedLocalPaths] = useState<string[]>([])
   const [selectedRemotePaths, setSelectedRemotePaths] = useState<string[]>([])
   const [internalFileDragPreview, setInternalFileDragPreview] = useState<InternalFileDragPreview | null>(null)
+  const [nativeDropTarget, setNativeDropTarget] = useState<FileDropTarget | null>(null)
   const [localAnchorPath, setLocalAnchorPath] = useState<string | null>(null)
   const [remoteAnchorPath, setRemoteAnchorPath] = useState<string | null>(null)
   const [keyboardPane, setKeyboardPane] = useState<'local' | 'remote'>('remote')
@@ -198,8 +212,20 @@ export function FileManager({
   const localDragSelection = useRef<{ basePaths: string[]; startPath: string | null } | null>(null)
   const remoteDragSelection = useRef<{ basePaths: string[]; startPath: string | null } | null>(null)
   const internalFileDragRef = useRef<InternalFileDrag | null>(null)
-  const internalFileDragRuntimeRef = useRef({ canUseRemoteFiles, localPath, onDownloadFiles, onUploadFiles })
-  internalFileDragRuntimeRef.current = { canUseRemoteFiles, localPath, onDownloadFiles, onUploadFiles }
+  const internalFileDragRuntimeRef = useRef({
+    canUseRemoteFiles,
+    localPath,
+    remotePath: activeSession.remotePath,
+    onDownloadFiles,
+    onUploadFiles
+  })
+  internalFileDragRuntimeRef.current = {
+    canUseRemoteFiles,
+    localPath,
+    remotePath: activeSession.remotePath,
+    onDownloadFiles,
+    onUploadFiles
+  }
   const localScrollRef = useRef<HTMLDivElement | null>(null)
   const remoteScrollRef = useRef<HTMLDivElement | null>(null)
 
@@ -273,7 +299,6 @@ export function FileManager({
   }, [canUseRemoteFiles, filteredRemoteFiles, remoteSort])
 
   const selectedRemoteItems = activeSession.remoteFiles.filter((item) => selectedRemotePaths.includes(item.path))
-  const selectedRemoteDownloadItems = selectedRemoteItems.filter((item) => item.name !== '..')
   const contextLocalItem =
     contextMenu?.pane === 'local' ? (localItems.find((item) => item.path === contextMenu.path) ?? null) : null
   const contextRemoteItem =
@@ -346,6 +371,7 @@ export function FileManager({
     if (event.button !== 0 || !event.isPrimary || item.name === '..') {
       return
     }
+    suppressNextSelectionClick.current = false
 
     const rows = sourcePane === 'local' ? localItems : activeSession.remoteFiles
     const selectedPaths = sourcePane === 'local' ? selectedLocalPaths : selectedRemotePaths
@@ -399,11 +425,23 @@ export function FileManager({
       }
 
       event.preventDefault()
+      const runtime = internalFileDragRuntimeRef.current
+      const hitTarget = getFileDropTargetAtPoint(event.clientX, event.clientY, {
+        local: runtime.localPath,
+        remote: runtime.remotePath
+      })
+      const target = hitTarget && hitTarget.pane !== drag.sourcePane && runtime.canUseRemoteFiles ? hitTarget : null
+      const targetHint =
+        target?.kind === 'folder' && target.name
+          ? (target.pane === 'remote' ? t.dragUploadToFolder : t.dragDownloadToFolder).replace('{name}', target.name)
+          : null
       setInternalFileDragPreview({
         names: drag.items.map((item) => item.name),
         icon: getDragPreviewIcon(drag.items),
         x: event.clientX,
-        y: event.clientY
+        y: event.clientY,
+        target,
+        targetHint
       })
     }
 
@@ -419,22 +457,18 @@ export function FileManager({
       }
 
       event.preventDefault()
-      const target = document
-        .elementFromPoint(event.clientX, event.clientY)
-        ?.closest<HTMLElement>('.local-pane, .remote-pane')
-      const targetPane: FilePane | null = target?.classList.contains('local-pane')
-        ? 'local'
-        : target?.classList.contains('remote-pane')
-          ? 'remote'
-          : null
+      const runtime = internalFileDragRuntimeRef.current
+      const target = getFileDropTargetAtPoint(event.clientX, event.clientY, {
+        local: runtime.localPath,
+        remote: runtime.remotePath
+      })
 
       clearInternalFileDrag()
 
-      const runtime = internalFileDragRuntimeRef.current
-      if (targetPane === 'remote' && drag.sourcePane === 'local' && runtime.canUseRemoteFiles) {
-        runtime.onUploadFiles(drag.items as LocalFileItem[])
-      } else if (targetPane === 'local' && drag.sourcePane === 'remote' && runtime.canUseRemoteFiles) {
-        runtime.onDownloadFiles(drag.items as RemoteFileItem[], runtime.localPath)
+      if (target?.pane === 'remote' && drag.sourcePane === 'local' && runtime.canUseRemoteFiles) {
+        runtime.onUploadFiles(drag.items as LocalFileItem[], target.path)
+      } else if (target?.pane === 'local' && drag.sourcePane === 'remote' && runtime.canUseRemoteFiles) {
+        runtime.onDownloadFiles(drag.items as RemoteFileItem[], target.path)
       }
     }
 
@@ -459,6 +493,64 @@ export function FileManager({
     }
   }, [])
 
+  useEffect(() => {
+    let draggedPaths: string[] = []
+    let clearPreviewTimer: number | undefined
+
+    const clearNativeDropTarget = () => {
+      draggedPaths = []
+      setNativeDropTarget(null)
+      if (clearPreviewTimer !== undefined) {
+        window.clearTimeout(clearPreviewTimer)
+        clearPreviewTimer = undefined
+      }
+    }
+
+    const stopPreviewSoon = () => {
+      if (clearPreviewTimer !== undefined) {
+        window.clearTimeout(clearPreviewTimer)
+      }
+      clearPreviewTimer = window.setTimeout(() => {
+        setNativeDropTarget(null)
+        clearPreviewTimer = undefined
+      }, 500)
+    }
+
+    const offDragOver = onAppEvent(APP_EVENT.tauriNativeDragOver, ({ paths, position }) => {
+      if (paths.length > 0) {
+        draggedPaths = paths
+      }
+      if (draggedPaths.length === 0 || !canUseRemoteFiles) {
+        setNativeDropTarget(null)
+        return
+      }
+
+      const ratio = window.devicePixelRatio || 1
+      const x = position.x / ratio
+      const y = position.y / ratio
+      const target = getFileDropTargetAtPoint(x, y, {
+        local: localPath,
+        remote: activeSession.remotePath
+      })
+
+      if (!target || target.pane !== 'remote' || target.kind !== 'folder' || !target.name) {
+        setNativeDropTarget(null)
+        stopPreviewSoon()
+        return
+      }
+
+      setNativeDropTarget(target)
+      stopPreviewSoon()
+    })
+    const offDrop = onAppEvent(APP_EVENT.tauriNativeDrop, clearNativeDropTarget)
+
+    return () => {
+      offDragOver()
+      offDrop()
+      clearNativeDropTarget()
+    }
+  }, [activeSession.remotePath, canUseRemoteFiles, localPath])
+
   const submitLocalPath = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     onOpenLocalPath(localPathInput.trim() || localPath)
@@ -479,7 +571,8 @@ export function FileManager({
     if (!canUseRemoteFiles) {
       return
     }
-    onDropUpload(event)
+    const target = getFileDropTarget(event.target, { local: localPath, remote: activeSession.remotePath })
+    onDropUpload(event, target?.pane === 'remote' ? target.path : activeSession.remotePath)
   }
 
   const handleLocalPaneDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -576,9 +669,11 @@ export function FileManager({
       if (!isResizingFileSplit.current || !splitRef.current) return
 
       const rect = splitRef.current.getBoundingClientRect()
-      const minLocalWidth = 180
-      const minRemoteWidth = 320
-      const maxLocalWidth = Math.max(minLocalWidth, rect.width - minRemoteWidth)
+      const style = getComputedStyle(splitRef.current)
+      const minLocalWidth = Number.parseFloat(style.getPropertyValue('--file-local-min-width')) || FILE_LOCAL_MIN_WIDTH
+      const minRemoteWidth =
+        Number.parseFloat(style.getPropertyValue('--file-remote-min-width')) || FILE_REMOTE_MIN_WIDTH
+      const maxLocalWidth = Math.max(minLocalWidth, rect.width - minRemoteWidth - FILE_SPLITTER_WIDTH)
       const nextWidth = Math.min(maxLocalWidth, Math.max(minLocalWidth, event.clientX - rect.left))
       onCommandPaneWidthChange(nextWidth)
     }
@@ -609,190 +704,214 @@ export function FileManager({
   }, [activeSession.remoteFiles, localItems])
 
   return (
-    <PathBookmarkProvider profileId={activeSession.profileId}>
-      <div
-        ref={containerRef}
-        className="file-manager"
-        onClick={() => setContextMenu(null)}
-        onKeyDown={(event) =>
-          handleFileManagerKeyboardShortcuts(event, {
-            canPaste: canPasteFromKeyboard,
-            keyboardPane: effectiveKeyboardPane,
-            keyboardSelection,
-            onClearCutState,
-            onCopyItems,
-            onCutItems,
-            onPasteIntoPane
-          })
-        }
-        tabIndex={0}
-        style={{ '--local-pane-width': `${commandPaneWidth}px` } as CSSProperties}
-      >
-        <FileManagerToolbar
-          leftPaneMode={filePaneMode}
-          leftPaneModeError={leftPaneModeError}
-          onLeftPaneModeChange={handleLeftPaneModeChange}
-          activeSession={activeSession}
-          activeTab={activeTab}
-          activeView={activeView}
-          canManageTunnels={canManageTunnels}
-          canUseRemoteFiles={canUseRemoteFiles}
-          clipboardStatusText={clipboardStatusText}
-          isSshSession={isSshSession}
-          onChooseUploadFiles={onChooseUploadFiles}
-          onDownloadFiles={onDownloadFiles}
-          onOpenCommandManager={onOpenCommandManager}
-          onRefresh={onRefresh}
-          onToggleRemoteFileAccessMode={onToggleRemoteFileAccessMode}
-          remoteFileAccessMode={remoteFileAccessMode}
-          selectedRemoteDownloadItems={selectedRemoteDownloadItems}
-          setResetColumnsTrigger={setResetColumnsTrigger}
-          switchActiveView={switchActiveView}
-        />
-        {activeView === 'tunnel' && canManageTunnels && activeTab ? (
-          <div className="workspace-view-content">
-            <SshTunnelPanel tabId={activeTab.id} />
-            {isViewLoading || isWorkspaceSwitching ? (
-              <WorkspaceLoadingState className="workspace-loading-state--overlay" />
-            ) : null}
-          </div>
-        ) : activeView === 'command' && isSshSession ? (
-          <div className="workspace-view-content">
-            <CommandCenter
-              activeTab={activeTab}
-              commandFolders={commandFolders}
-              commandTemplates={commandTemplates}
-              isBusy={isBusy}
-              sendTargets={sendTargets}
-              onExecute={onExecuteCommand}
-              onSendTerminalCommand={onSendTerminalCommand}
-              onSaveTemporaryCommand={onSaveTemporaryCommand}
-              onUpdateCommand={onUpdateCommand}
-              paneWidth={commandPaneWidth}
-              onPaneWidthChange={onCommandPaneWidthChange}
-            />
-            {isViewLoading || isWorkspaceSwitching ? (
-              <WorkspaceLoadingState className="workspace-loading-state--overlay" />
-            ) : null}
-          </div>
-        ) : (
-          <FileManagerPanes
+    <TableColumnLayoutProvider profileId={activeSession.profileId}>
+      <PathBookmarkProvider profileId={activeSession.profileId}>
+        <div
+          ref={containerRef}
+          className="file-manager"
+          onClick={() => setContextMenu(null)}
+          onContextMenu={(event) => {
+            if (activeView !== 'file' || !window.fileterm?.isDesktop) return
+            if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return
+            event.preventDefault()
+          }}
+          onKeyDown={(event) =>
+            handleFileManagerKeyboardShortcuts(event, {
+              canPaste: canPasteFromKeyboard,
+              keyboardPane: effectiveKeyboardPane,
+              keyboardSelection,
+              onClearCutState,
+              onCopyItems,
+              onCutItems,
+              onPasteIntoPane
+            })
+          }
+          tabIndex={0}
+          style={
+            {
+              '--local-pane-width': `${commandPaneWidth}px`,
+              '--file-local-min-width': `${FILE_LOCAL_MIN_WIDTH}px`,
+              '--file-remote-min-width': `${FILE_REMOTE_MIN_WIDTH}px`,
+              '--file-local-compact-min-width': `${FILE_LOCAL_COMPACT_MIN_WIDTH}px`,
+              '--file-remote-compact-min-width': `${FILE_REMOTE_COMPACT_MIN_WIDTH}px`,
+              '--file-splitter-width': `${FILE_SPLITTER_WIDTH}px`
+            } as CSSProperties
+          }
+        >
+          <FileManagerToolbar
             leftPaneMode={filePaneMode}
-            treeTabId={activeTab?.id ?? ''}
-            onOpenRemotePath={onOpenRemotePath}
+            leftPaneModeError={leftPaneModeError}
+            onLeftPaneModeChange={handleLeftPaneModeChange}
             activeSession={activeSession}
-            beginInternalFileDrag={beginInternalFileDrag}
+            activeTab={activeTab}
+            activeView={activeView}
+            canManageTunnels={canManageTunnels}
             canUseRemoteFiles={canUseRemoteFiles}
-            didDragSelect={didDragSelect}
-            extendLocalDragSelection={extendLocalDragSelection}
-            extendRemoteDragSelection={extendRemoteDragSelection}
-            filteredLocalItems={filteredLocalItems}
-            filteredRemoteFiles={filteredRemoteFiles}
-            focusContainer={focusContainer}
-            handleLocalPaneDrop={handleLocalPaneDrop}
-            handleRemotePaneDrop={handleRemotePaneDrop}
-            internalFileDragPreview={internalFileDragPreview}
-            isLocalDirectoryLoading={isLocalDirectoryLoading}
-            isLocalNetworkShare={isLocalNetworkShare}
-            isResizingFileSplit={isResizingFileSplit}
-            isSelectingLocal={isSelectingLocal}
-            isSelectingRemote={isSelectingRemote}
+            clipboardStatusText={clipboardStatusText}
             isSshSession={isSshSession}
-            isViewLoading={isViewLoading}
-            isWorkspaceRefreshing={isWorkspaceRefreshing}
-            isWorkspaceSwitching={isWorkspaceSwitching}
-            localAnchorPath={localAnchorPath}
-            localDragSelection={localDragSelection}
-            localFilter={localFilter}
-            localItems={localItems}
-            localPath={localPath}
-            localPathInput={localPathInput}
-            localScrollRef={localScrollRef}
-            localCutPaths={localCutPaths}
-            onBackToLocalComputer={onBackToLocalComputer}
-            onOpenLocalItem={onOpenLocalItem}
-            onOpenRemoteItem={onOpenRemoteItem}
-            onToggleFollowShellCwd={onToggleFollowShellCwd}
-            remoteAnchorPath={remoteAnchorPath}
-            remoteDragSelection={remoteDragSelection}
-            remoteFileAccessMode={remoteFileAccessMode}
-            remoteFilesUnavailableText={remoteFilesUnavailableText}
-            remoteFilter={remoteFilter}
-            remotePathInput={remotePathInput}
-            remoteScrollRef={remoteScrollRef}
-            remoteCutPaths={remoteCutPaths}
-            remoteSort={remoteSort}
-            resetColumnsTrigger={resetColumnsTrigger}
-            selectLocalItem={selectLocalItem}
-            selectRemoteItem={selectRemoteItem}
-            selectedLocalPaths={selectedLocalPaths}
-            selectedRemotePaths={selectedRemotePaths}
-            setContextMenu={setContextMenu}
-            setKeyboardPane={setKeyboardPane}
-            setLocalAnchorPath={setLocalAnchorPath}
-            setLocalFilter={setLocalFilter}
-            setLocalPathInput={setLocalPathInput}
-            setRemoteAnchorPath={setRemoteAnchorPath}
-            setRemoteFilter={setRemoteFilter}
-            setRemotePathInput={setRemotePathInput}
-            setRemoteSort={setRemoteSort}
-            setSelectedLocalPaths={setSelectedLocalPaths}
-            setSelectedRemotePaths={setSelectedRemotePaths}
-            showLocalDirectoryLoading={showLocalDirectoryLoading}
-            showPaneRemoteDirectoryLoading={showPaneRemoteDirectoryLoading}
-            showRemoteDirectoryLoading={showRemoteDirectoryLoading}
-            sortedRemoteRows={sortedRemoteRows}
-            submitLocalPath={submitLocalPath}
-            submitRemotePath={submitRemotePath}
-            suppressNextClearClick={suppressNextClearClick}
-            suppressNextSelectionClick={suppressNextSelectionClick}
-            splitRef={splitRef}
-          />
-        )}
-        {contextMenu ? (
-          <FileManagerContextMenuHost
-            activeSessionRemotePath={activeSession.remotePath}
-            canChangeContextPermissions={canChangeContextPermissions}
-            canCopyContextItems={canCopyContextItems}
-            canCopyContextPath={canCopyContextPath}
-            canCreateFromContext={canCreateFromContext}
-            canCutContextItems={canCutContextItems}
-            canDownloadContextItems={canDownloadContextItems}
-            canOpenContextItem={canOpenContextItem}
-            canPasteIntoContextPane={canPasteIntoContextPane}
-            canQuickDelete={canUseRemoteFiles && contextMenu.pane === 'remote' && activeTab?.sessionType === 'ssh'}
-            canRenameContextItem={canRenameContextItem}
-            canUploadContextItems={canUploadContextItems}
-            contextLocalItem={contextLocalItem}
-            contextLocalSelection={contextLocalSelection}
-            contextMenu={contextMenu}
-            contextRemoteItem={contextRemoteItem}
-            contextRemoteSelection={contextRemoteSelection}
-            localPath={localPath}
             onChooseUploadFiles={onChooseUploadFiles}
-            onClose={() => setContextMenu(null)}
-            onCopyItems={onCopyItems}
-            onCopyPath={copyContextPath}
-            onCutItems={onCutItems}
             onDownloadFiles={onDownloadFiles}
-            onDownloadLocalNetworkFiles={onDownloadLocalNetworkFiles}
-            onOpenLocalItem={onOpenLocalItem}
+            onOpenCommandManager={onOpenCommandManager}
+            onOpenFileTransfers={onOpenFileTransfers}
             onOpenRemoteItem={onOpenRemoteItem}
-            onOpenContextTarget={openContextTarget}
-            onPasteIntoPane={onPasteIntoPane}
             onRefresh={onRefresh}
-            onRequestChangePermissions={onRequestChangePermissions}
-            onRequestDelete={onRequestDelete}
-            onRequestNewFile={onRequestNewFile}
-            onRequestNewFolder={onRequestNewFolder}
-            onRequestQuickDelete={onRequestQuickDelete}
-            onRequestRename={onRequestRename}
-            onUploadFiles={onUploadFiles}
-            singleContextItem={singleContextItem}
+            onToggleRemoteFileAccessMode={onToggleRemoteFileAccessMode}
+            remoteFileAccessMode={remoteFileAccessMode}
+            selectedRemoteItems={selectedRemoteItems}
             setResetColumnsTrigger={setResetColumnsTrigger}
+            switchActiveView={switchActiveView}
           />
-        ) : null}
-      </div>
-    </PathBookmarkProvider>
+          {activeView === 'tunnel' && canManageTunnels && activeTab ? (
+            <div className="workspace-view-content">
+              <SshTunnelPanel tabId={activeTab.id} />
+              {isViewLoading || isWorkspaceSwitching ? (
+                <WorkspaceLoadingState className="workspace-loading-state--overlay" />
+              ) : null}
+            </div>
+          ) : activeView === 'command' && isSshSession ? (
+            <div className="workspace-view-content">
+              <CommandCenter
+                activeTab={activeTab}
+                commandFolders={commandFolders}
+                commandTemplates={commandTemplates}
+                isBusy={isBusy}
+                sendTargets={sendTargets}
+                onExecute={onExecuteCommand}
+                onSendTerminalCommand={onSendTerminalCommand}
+                onSaveTemporaryCommand={onSaveTemporaryCommand}
+                onUpdateCommand={onUpdateCommand}
+                paneWidth={commandPaneWidth}
+                onPaneWidthChange={onCommandPaneWidthChange}
+              />
+              {isViewLoading || isWorkspaceSwitching ? (
+                <WorkspaceLoadingState className="workspace-loading-state--overlay" />
+              ) : null}
+            </div>
+          ) : (
+            <FileManagerPanes
+              leftPaneMode={filePaneMode}
+              treeTabId={activeTab?.id ?? ''}
+              onOpenRemotePath={onOpenRemotePath}
+              activeSession={activeSession}
+              beginInternalFileDrag={beginInternalFileDrag}
+              canUseRemoteFiles={canUseRemoteFiles}
+              didDragSelect={didDragSelect}
+              extendLocalDragSelection={extendLocalDragSelection}
+              extendRemoteDragSelection={extendRemoteDragSelection}
+              filteredLocalItems={filteredLocalItems}
+              filteredRemoteFiles={filteredRemoteFiles}
+              focusContainer={focusContainer}
+              handleLocalPaneDrop={handleLocalPaneDrop}
+              handleRemotePaneDrop={handleRemotePaneDrop}
+              internalFileDragPreview={internalFileDragPreview}
+              nativeDropTarget={nativeDropTarget}
+              isLocalDirectoryLoading={isLocalDirectoryLoading}
+              isLocalNetworkShare={isLocalNetworkShare}
+              isResizingFileSplit={isResizingFileSplit}
+              isSelectingLocal={isSelectingLocal}
+              isSelectingRemote={isSelectingRemote}
+              isSshSession={isSshSession}
+              isViewLoading={isViewLoading}
+              isWorkspaceRefreshing={isWorkspaceRefreshing}
+              isWorkspaceSwitching={isWorkspaceSwitching}
+              localAnchorPath={localAnchorPath}
+              localDragSelection={localDragSelection}
+              localFilter={localFilter}
+              localItems={localItems}
+              localPath={localPath}
+              localPathInput={localPathInput}
+              localScrollRef={localScrollRef}
+              localCutPaths={localCutPaths}
+              onBackToLocalComputer={onBackToLocalComputer}
+              onOpenLocalItem={onOpenLocalItem}
+              onOpenRemoteItem={onOpenRemoteItem}
+              onToggleFollowShellCwd={onToggleFollowShellCwd}
+              remoteAnchorPath={remoteAnchorPath}
+              remoteDragSelection={remoteDragSelection}
+              remoteFileAccessMode={remoteFileAccessMode}
+              remoteFilesUnavailableText={remoteFilesUnavailableText}
+              remoteFilter={remoteFilter}
+              remotePathInput={remotePathInput}
+              remoteScrollRef={remoteScrollRef}
+              remoteCutPaths={remoteCutPaths}
+              remoteSort={remoteSort}
+              resetColumnsTrigger={resetColumnsTrigger}
+              selectLocalItem={selectLocalItem}
+              selectRemoteItem={selectRemoteItem}
+              selectedLocalPaths={selectedLocalPaths}
+              selectedRemotePaths={selectedRemotePaths}
+              setContextMenu={setContextMenu}
+              setKeyboardPane={setKeyboardPane}
+              setLocalAnchorPath={setLocalAnchorPath}
+              setLocalFilter={setLocalFilter}
+              setLocalPathInput={setLocalPathInput}
+              setRemoteAnchorPath={setRemoteAnchorPath}
+              setRemoteFilter={setRemoteFilter}
+              setRemotePathInput={setRemotePathInput}
+              setRemoteSort={setRemoteSort}
+              setSelectedLocalPaths={setSelectedLocalPaths}
+              setSelectedRemotePaths={setSelectedRemotePaths}
+              showLocalDirectoryLoading={showLocalDirectoryLoading}
+              showPaneRemoteDirectoryLoading={showPaneRemoteDirectoryLoading}
+              showRemoteDirectoryLoading={showRemoteDirectoryLoading}
+              sortedRemoteRows={sortedRemoteRows}
+              submitLocalPath={submitLocalPath}
+              submitRemotePath={submitRemotePath}
+              suppressNextClearClick={suppressNextClearClick}
+              suppressNextSelectionClick={suppressNextSelectionClick}
+              splitRef={splitRef}
+            />
+          )}
+          {contextMenu ? (
+            <FileManagerContextMenuHost
+              activeSessionRemotePath={activeSession.remotePath}
+              canChangeContextPermissions={canChangeContextPermissions}
+              canCopyContextItems={canCopyContextItems}
+              canCopyContextPath={canCopyContextPath}
+              canCreateFromContext={canCreateFromContext}
+              canCutContextItems={canCutContextItems}
+              canDownloadContextItems={canDownloadContextItems}
+              canOpenContextItem={canOpenContextItem}
+              canPasteIntoContextPane={canPasteIntoContextPane}
+              canQuickDelete={
+                canUseRemoteFiles &&
+                contextMenu.pane === 'remote' &&
+                (activeTab?.sessionType === 'ssh' || activeTab?.sessionType === 'sftp')
+              }
+              canRenameContextItem={canRenameContextItem}
+              canUploadContextItems={canUploadContextItems}
+              contextLocalItem={contextLocalItem}
+              contextLocalSelection={contextLocalSelection}
+              contextMenu={contextMenu}
+              contextRemoteItem={contextRemoteItem}
+              contextRemoteSelection={contextRemoteSelection}
+              localPath={localPath}
+              localPaneVisible={filePaneMode === 'local'}
+              onChooseUploadFiles={onChooseUploadFiles}
+              onClose={() => setContextMenu(null)}
+              onCopyItems={onCopyItems}
+              onCopyPath={copyContextPath}
+              onCutItems={onCutItems}
+              onDownloadFiles={onDownloadFiles}
+              onDownloadLocalNetworkFiles={onDownloadLocalNetworkFiles}
+              onOpenLocalItem={onOpenLocalItem}
+              onOpenRemoteItem={onOpenRemoteItem}
+              onOpenContextTarget={openContextTarget}
+              onPasteIntoPane={onPasteIntoPane}
+              onRefresh={onRefresh}
+              onRequestChangePermissions={onRequestChangePermissions}
+              onRequestDelete={onRequestDelete}
+              onRequestNewFile={onRequestNewFile}
+              onRequestNewFolder={onRequestNewFolder}
+              onRequestQuickDelete={onRequestQuickDelete}
+              onRequestRename={onRequestRename}
+              onUploadFiles={onUploadFiles}
+              singleContextItem={singleContextItem}
+              setResetColumnsTrigger={setResetColumnsTrigger}
+            />
+          ) : null}
+        </div>
+      </PathBookmarkProvider>
+    </TableColumnLayoutProvider>
   )
 }

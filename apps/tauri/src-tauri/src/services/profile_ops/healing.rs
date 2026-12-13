@@ -1,4 +1,59 @@
-/// Heal `group` / `parentId` consistency on every profile.
+const VALID_DEVICE_ROLES: &[&str] = &[
+    "server",
+    "vm",
+    "workstation",
+    "router",
+    "switch",
+    "firewall",
+    "database",
+    "storage",
+];
+
+fn normalize_profile_device_role(profile: &mut Map<String, Value>) -> bool {
+    let Some(original) = profile.get("deviceRole") else {
+        return false;
+    };
+    let Some(role) = original.as_str().map(str::trim) else {
+        profile.remove("deviceRole");
+        return true;
+    };
+    if !VALID_DEVICE_ROLES.contains(&role) {
+        profile.remove("deviceRole");
+        return true;
+    }
+    if original.as_str() == Some(role) {
+        return false;
+    }
+    profile.insert("deviceRole".to_string(), Value::String(role.to_string()));
+    true
+}
+
+fn normalize_profile_tags(profile: &mut Map<String, Value>) -> bool {
+    let Some(original) = profile.get("tags") else {
+        return false;
+    };
+    let Some(values) = original.as_array() else {
+        profile.remove("tags");
+        return true;
+    };
+    let mut seen = std::collections::HashSet::new();
+    let tags = values
+        .iter()
+        .filter_map(Value::as_str)
+        .flat_map(str::lines)
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty() && seen.insert(*tag))
+        .map(|tag| Value::String(tag.to_string()))
+        .collect();
+    let normalized = Value::Array(tags);
+    if *original == normalized {
+        return false;
+    }
+    profile.insert("tags".to_string(), normalized);
+    true
+}
+
+/// Heal `group` / `parentId` consistency and normalize connection tags.
 ///
 /// Returns `(healed_profiles, dirty)`. Callers should persist the result when
 /// `dirty` is true.
@@ -26,6 +81,8 @@ pub fn heal_profiles(profiles: &mut [Value], folders: &[Value]) -> bool {
             Some(o) => o,
             None => continue,
         };
+        dirty |= normalize_profile_device_role(obj);
+        dirty |= normalize_profile_tags(obj);
         let group = obj
             .get("group")
             .and_then(|v| v.as_str())
@@ -86,6 +143,18 @@ pub fn read_and_heal_profiles(app: &AppHandle) -> Result<(Vec<Value>, Vec<Value>
         lock_down_secret_file(&secrets_path)?;
     }
 
+    let profile_path = workspace_file(app, "profiles.json")?;
+    if !profile_path
+        .try_exists()
+        .map_err(|error| AppError::Storage(error.to_string()))?
+        && read_profile_secret_store(&secrets_path)?.is_some_and(|store| {
+            store["profiles"]
+                .as_object()
+                .is_some_and(|profiles| !profiles.is_empty())
+        })
+    {
+        return Err(AppError::Storage("连接配置文件缺失，已保留现有凭据".into()));
+    }
     let mut profiles = read_json_array(app, "profiles.json")?;
     let mut secret_shape_dirty = false;
     for profile in &mut profiles {
@@ -100,7 +169,8 @@ pub fn read_and_heal_profiles(app: &AppHandle) -> Result<(Vec<Value>, Vec<Value>
     }
     hydrate_profile_secrets(&secrets_path, &mut profiles)?;
     let folders = read_and_heal_connection_folders(app)?;
-    let dirty = secret_shape_dirty || heal_profiles(&mut profiles, &folders);
+    let profiles_dirty = heal_profiles(&mut profiles, &folders);
+    let dirty = secret_shape_dirty || profiles_dirty;
     reconcile_profile_secrets(app, &profiles)?;
     if dirty {
         // Strip secrets before writing back. Secrets live in
@@ -119,6 +189,7 @@ fn profile_contains_secret_fields(profile: &Value) -> bool {
         "proxyPassword",
         "sudoPassword",
         "suPassword",
+        "otpSecret",
     ]
     .iter()
     .any(|field| profile.get(*field).is_some_and(|value| !value.is_null()))
@@ -133,11 +204,13 @@ fn strip_secret_fields(profile: &Value) -> Value {
     if let Some(obj) = clone.as_object_mut() {
         for key in [
             "password",
+            COPY_LOGIN_PASSWORD_FIELD,
             "passphrase",
             "privateKeyPath",
             "proxyPassword",
             "sudoPassword",
             "suPassword",
+            "otpSecret",
         ] {
             obj.remove(key);
         }
@@ -172,8 +245,13 @@ pub fn strip_secret_fields_public(profile: &Value) -> Value {
         .get("suPassword")
         .and_then(Value::as_str)
         .is_some_and(|password| !password.is_empty());
+    let has_saved_otp_secret = profile
+        .get("otpSecret")
+        .and_then(Value::as_str)
+        .is_some_and(|secret| !secret.is_empty());
     let mut public = strip_secret_fields(profile);
     if let Some(object) = public.as_object_mut() {
+        object.remove(BACKUP_IDENTITY_FIELD);
         object.insert(
             "hasSavedPassword".to_string(),
             Value::Bool(has_saved_password),
@@ -185,6 +263,10 @@ pub fn strip_secret_fields_public(profile: &Value) -> Value {
         object.insert(
             "hasSavedSuPassword".to_string(),
             Value::Bool(has_saved_su_password),
+        );
+        object.insert(
+            "hasSavedOtpSecret".to_string(),
+            Value::Bool(has_saved_otp_secret),
         );
     }
     public
@@ -198,7 +280,44 @@ fn ensure_object(value: &Value) -> Map<String, Value> {
 /// for edits, retain stored credentials when the renderer only has the
 /// redacted empty placeholders. `null` remains an explicit clear operation
 /// for bridge/import callers that need one.
-fn normalize_profile_secret_input(
+const COPY_LOGIN_PASSWORD_FIELD: &str = "copyPasswordFromProfileId";
+
+fn inherit_copied_login_password(
+    profile: &mut Map<String, Value>,
+    profiles: &[Value],
+) -> Result<(), AppError> {
+    let source_id = profile.remove(COPY_LOGIN_PASSWORD_FIELD);
+    let Some(source_id) = source_id.as_ref().and_then(Value::as_str) else {
+        return Ok(());
+    };
+    if profile.get("useEmptyPassword") == Some(&Value::Bool(true)) {
+        return Ok(());
+    }
+    match profile.get("password") {
+        None => {}
+        Some(Value::String(password)) if password.is_empty() => {}
+        _ => return Ok(()),
+    }
+    let source = profiles
+        .iter()
+        .find(|source| source["id"].as_str() == Some(source_id))
+        .ok_or_else(|| {
+            AppError::Storage("Source connection for saved password not found".to_string())
+        })?;
+    if source.get("type") != profile.get("type") || source["useEmptyPassword"] == Value::Bool(true)
+    {
+        return Ok(());
+    }
+    if let Some(password) = source["password"]
+        .as_str()
+        .filter(|password| !password.is_empty())
+    {
+        profile.insert("password".to_string(), Value::String(password.to_string()));
+    }
+    Ok(())
+}
+
+pub(crate) fn normalize_profile_secret_input(
     profile: &mut Map<String, Value>,
     previous: Option<&Value>,
 ) -> bool {
@@ -213,6 +332,7 @@ fn normalize_profile_secret_input(
         "privateKeyPath",
         "sudoPassword",
         "suPassword",
+        "otpSecret",
     ] {
         if key == "password" && use_empty_password {
             if profile.remove(key).is_some() {
@@ -368,7 +488,13 @@ pub fn profile_for_connection_test(
     if let Some(profile_id) = profile_id {
         object.insert("id".to_string(), Value::String(profile_id.to_string()));
     }
+    if previous.is_none() {
+        inherit_copied_login_password(object, &profiles)?;
+    } else {
+        object.remove(COPY_LOGIN_PASSWORD_FIELD);
+    }
     preserve_trusted_host_fingerprint(object, previous.as_ref());
+    crate::services::totp::validate_profile(object)?;
     normalize_profile_secret_input(object, previous.as_ref());
     Ok(profile)
 }

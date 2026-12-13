@@ -2,28 +2,48 @@ import {
   refreshTerminalRender,
   TERMINAL_ACTIVATION_RECOVERY_ATTEMPTS
 } from '../xterm-adapters/terminal-render-recovery'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { createTerminalScrollController } from './terminal-scroll-controller'
 import { TerminalLogColorizer } from '../xterm-adapters/terminal-log-colorizer'
+import {
+  useTerminalCompletion,
+  type CompletionController
+} from '../features/terminal/autocomplete/use-terminal-completion'
 import { t } from '../i18n'
-import { getConfiguredMonoFontFamily } from '../app/font-metrics'
+import {
+  getConfiguredMonoFontFamily,
+  getTerminalFontBoldWeight,
+  getTerminalFontWeight,
+  getTerminalLineHeight
+} from '../app/font-metrics'
+import {
+  getTerminalZoomLockedPreference,
+  hasTerminalZoomLockPreferenceLoaded,
+  setTerminalZoomLockedPreference
+} from '../app/terminal-zoom-lock-preference'
 import {
   getTerminalFontSize,
   hydrateTerminalFontSizes,
   subscribeTerminalFontSizes
 } from '../app/terminal-font-size-store'
+import type { SessionType } from '@fileterm/core'
 import { normalizeLocalTerminalStartupTranscript, type SplitPaneDirection } from './terminal-view-utils'
 import { useTerminalLifecycle } from './use-terminal-lifecycle'
 import { useTerminalViewActions } from './terminal-view-actions'
+import { useNetworkDevicePaste } from '../features/terminal/use-network-device-paste'
+
+const FIND_MISS_DISPLAY_DELAY_MS = 350
 
 export type TerminalViewProps = {
   profileId: string
   tabId: string
   bootText: string
-  sessionType?: 'ssh' | 'ftp' | 'telnet' | 'serial' | 'local'
+  sessionType?: SessionType | 'local'
+  deviceMode?: string
+  sessionRevision?: string
   connected?: boolean
   connecting?: boolean
   isActive?: boolean
@@ -43,6 +63,8 @@ export function useTerminalView({
   tabId,
   bootText,
   sessionType = 'ssh',
+  deviceMode,
+  sessionRevision,
   connected = false,
   connecting = false,
   isActive = true,
@@ -59,6 +81,7 @@ export function useTerminalView({
     sessionType === 'local' ? normalizeLocalTerminalStartupTranscript(bootText, window.fileterm?.platform) : bootText
   const hostRef = useRef<HTMLDivElement | null>(null)
   const [terminalScrollableElement, setTerminalScrollableElement] = useState<HTMLElement | null>(null)
+  const completionControllerRef = useRef<CompletionController | null>(null)
   const terminalRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
   const terminalLogColorizerRef = useRef<TerminalLogColorizer | null>(null)
@@ -135,6 +158,14 @@ export function useTerminalView({
   onClosePaneRef.current = onClosePane
   onCloseTabRef.current = onCloseTab
   canClosePaneRef.current = canClosePane
+  const { pendingPaste, interceptPaste, resolvePaste } = useNetworkDevicePaste({
+    enabled: sessionType === 'ssh' && deviceMode === 'network-device' && connected && isActive && !connecting,
+    tabId,
+    revision: sessionRevision,
+    hostRef,
+    terminalRef,
+    canSend: () => connectedRef.current && isActiveRef.current && !connectingRef.current
+  })
 
   useEffect(() => {
     serialTransferBusyRef.current = false
@@ -160,7 +191,7 @@ export function useTerminalView({
   const [activeFindIndex, setActiveFindIndex] = useState(-1)
   const [findCaseSensitive, setFindCaseSensitive] = useState(false)
   const [findRegex, setFindRegex] = useState(false)
-  const [terminalZoomLocked, setTerminalZoomLocked] = useState(false)
+  const [terminalZoomLocked, setTerminalZoomLocked] = useState(getTerminalZoomLockedPreference)
   const terminalZoomLockedRef = useRef(false)
   const isMac = window.fileterm?.platform === 'darwin'
   const isWindowsPty = sessionType === 'local' && window.fileterm?.platform === 'win32'
@@ -179,24 +210,30 @@ export function useTerminalView({
     }
 
     let canceled = false
-    void desktopApi
-      .getUiPreferences()
-      .then((preferences) => {
-        if (!canceled) {
-          terminalZoomLockedRef.current = preferences.terminalZoomLocked
-          setTerminalZoomLocked(preferences.terminalZoomLocked)
-        }
-      })
-      .catch(() => {
-        // Keep the safe default (unlocked) when the preference cannot be read.
-      })
-
+    let receivedPreferenceChange = false
     const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
       if (!canceled) {
+        receivedPreferenceChange = true
+        setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
         terminalZoomLockedRef.current = preferences.terminalZoomLocked
         setTerminalZoomLocked(preferences.terminalZoomLocked)
       }
     })
+
+    if (!hasTerminalZoomLockPreferenceLoaded()) {
+      void desktopApi
+        .getUiPreferences()
+        .then((preferences) => {
+          if (!canceled && !receivedPreferenceChange) {
+            setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
+            terminalZoomLockedRef.current = preferences.terminalZoomLocked
+            setTerminalZoomLocked(preferences.terminalZoomLocked)
+          }
+        })
+        .catch(() => {
+          // Keep the safe default (unlocked) when the preference cannot be read.
+        })
+    }
 
     return () => {
       canceled = true
@@ -247,6 +284,7 @@ export function useTerminalView({
     isActiveRef,
     hostRef,
     terminalRef,
+    interceptPaste,
     fitAddonRef,
     terminalLogColorizerRef,
     searchAddonRef,
@@ -275,6 +313,7 @@ export function useTerminalView({
   })
 
   useTerminalLifecycle({
+    completionControllerRef,
     isMac,
     isWindowsPty,
     isActive,
@@ -350,7 +389,24 @@ export function useTerminalView({
     runCloseTab
   })
 
-  useEffect(() => {
+  const {
+    popup: completionPopup,
+    acceptCompletion,
+    selectCompletion
+  } = useTerminalCompletion({
+    terminalRef,
+    controllerRef: completionControllerRef,
+    tabId,
+    profileId,
+    sessionType,
+    active: isActive,
+    available: connected,
+    blocked: findOpen || Boolean(contextMenu),
+    composing: imeCompositionActiveRef,
+    replaying: replayingTranscriptRef
+  })
+
+  useLayoutEffect(() => {
     if (!isActive) {
       return
     }
@@ -370,13 +426,10 @@ export function useTerminalView({
       }
     }
 
-    const firstFrame = window.requestAnimationFrame(() => {
-      recoveryFrame = window.requestAnimationFrame(attemptRecovery)
-    })
+    attemptRecovery()
 
     return () => {
       disposed = true
-      window.cancelAnimationFrame(firstFrame)
       if (recoveryFrame !== null) {
         window.cancelAnimationFrame(recoveryFrame)
       }
@@ -470,6 +523,22 @@ export function useTerminalView({
         terminal.options.fontFamily = configuredFontFamily
         refreshTerminalRender(terminal)
       }
+      if (terminal && terminal.options.fontWeight !== getTerminalFontWeight()) {
+        terminal.options.fontWeight = getTerminalFontWeight()
+        refreshTerminalRender(terminal)
+        lastSyncedSizeRef.current = null
+        if (fitAddonRef.current) syncTerminalSize(fitAddonRef.current, terminal, { force: true })
+      }
+      if (terminal && terminal.options.fontWeightBold !== getTerminalFontBoldWeight()) {
+        terminal.options.fontWeightBold = getTerminalFontBoldWeight()
+        refreshTerminalRender(terminal)
+      }
+      if (terminal && terminal.options.lineHeight !== getTerminalLineHeight()) {
+        terminal.options.lineHeight = getTerminalLineHeight()
+        refreshTerminalRender(terminal)
+        lastSyncedSizeRef.current = null
+        if (fitAddonRef.current) syncTerminalSize(fitAddonRef.current, terminal, { force: true })
+      }
       if (terminal) {
         applyTerminalFontSize(getTerminalFontSize(profileIdRef.current))
       }
@@ -511,30 +580,38 @@ export function useTerminalView({
 
     const searchAddon = searchAddonRef.current
     if (!searchAddon) {
-      setFindMiss(true)
       setFindMatchCount(0)
       setActiveFindIndex(-1)
       clearFindSelection()
+      const timeout = window.setTimeout(() => setFindMiss(true), FIND_MISS_DISPLAY_DELAY_MS)
+      return () => window.clearTimeout(timeout)
+    }
+
+    let found = false
+    try {
+      found = searchAddon.findNext(findQuery, buildSearchOptions(true))
+    } catch {
+      found = false
+    }
+
+    if (found) {
+      setFindMiss(false)
       return
     }
 
-    try {
-      const found = searchAddon.findNext(findQuery, buildSearchOptions(true))
-      if (!found) {
-        setFindMiss(true)
-        setFindMatchCount(0)
-        setActiveFindIndex(-1)
-        clearFindSelection()
-      }
-    } catch {
-      setFindMiss(true)
-      setFindMatchCount(0)
-      setActiveFindIndex(-1)
-      clearFindSelection()
-    }
+    setFindMatchCount(0)
+    setActiveFindIndex(-1)
+    clearFindSelection()
+    const timeout = window.setTimeout(() => setFindMiss(true), FIND_MISS_DISPLAY_DELAY_MS)
+    return () => window.clearTimeout(timeout)
   }, [findCaseSensitive, findOpen, findQuery, findRegex])
 
   return {
+    pendingPaste,
+    resolvePaste,
+    completionPopup,
+    acceptCompletion,
+    selectCompletion,
     hostRef,
     terminalScrollController,
     findInputRef,

@@ -6,6 +6,7 @@
 enum DirectoryEntryAttempt {
     /// 本次尝试完成传输并提交（rename/finalize 已执行）。
     Transferred,
+    Skipped,
     /// 目标已存在且大小吻合，无需重传（断点恢复时的跳过路径）。
     AlreadyDone,
 }
@@ -20,7 +21,8 @@ async fn transfer_directory_entry_once(
     transfer_id: &str,
     tab_id: &str,
     direction: &str,
-    _session_type: Option<&str>,
+    download_root: Option<&Path>,
+    conflict_policy: Option<TransferConflictPolicy>,
     cancel: &CancellationToken,
     resume_requested: bool,
     manifest: &mut TransferManifest,
@@ -30,6 +32,28 @@ async fn transfer_directory_entry_once(
     throttler: &mut DirectoryTransferThrottler,
 ) -> Result<DirectoryEntryAttempt, AppError> {
     let entry = manifest.files[index].clone();
+    if let Some(root) = download_root {
+        check_download_file_parent(root, &entry.partial_path, true).await?;
+        check_download_file_parent(root, &entry.destination_path, true).await?;
+    }
+    tracing::trace!(category = "transfer", scope = "transfer", %transfer_id, entry_index = index, "Directory transfer entry started");
+    if skip_existing_transfer_target(
+        app,
+        tab_id,
+        direction,
+        &entry.destination_path,
+        conflict_policy,
+        cancel,
+    )
+    .await?
+    {
+        if direction == "upload" {
+            remove_remote_transfer_file(app, tab_id, &entry.partial_path, Some(cancel)).await?;
+        } else {
+            remove_local_partial(&entry.partial_path).await?;
+        }
+        return Ok(DirectoryEntryAttempt::Skipped);
+    }
     let current_identity = if direction == "upload" {
         stat_local_transfer_file_result(&entry.source_path)
             .await
@@ -109,7 +133,6 @@ async fn transfer_directory_entry_once(
                 RemoteUploadPlan {
                     upload_path,
                     resume_offset: 0,
-                    upload_needed: true,
                     partial_ready: false,
                 },
                 0,
@@ -140,7 +163,6 @@ async fn transfer_directory_entry_once(
             RemoteUploadPlan {
                 upload_path: String::new(),
                 resume_offset: offset,
-                upload_needed: true,
                 partial_ready: false,
             },
             offset,
@@ -177,42 +199,38 @@ async fn transfer_directory_entry_once(
     .await?;
 
     if direction == "upload" {
-        if upload_plan.upload_needed {
-            worker_data_call_with_cancel(app, tab_id, cancel, |respond_to, token| {
-                WorkerCmd::UploadLocalFile {
-                    local_path: entry.source_path.clone(),
-                    remote_path: upload_plan.upload_path.clone(),
-                    resume_offset: offset,
-                    transfer_id: transfer_id.to_string(),
-                    cancel: token,
-                    verify_checksum: false,
-                    respond_to,
-                }
-            })
-            .await?;
-        }
-        // Transport integrity does not detect a source truncated or extended
-        // while reading. Check the staged size for both SSH and FTP before commit.
-        if upload_plan.upload_needed {
-            let uploaded =
-                stat_remote_transfer_size(app, tab_id, &upload_plan.upload_path, Some(cancel))
-                    .await?
-                    .ok_or_else(|| transfer_error(format!(
-                        "传输校验失败：远端文件不存在：{}", upload_plan.upload_path
-                    )))?;
-            if uploaded != entry.source_identity.size {
-                return Err(transfer_error(format!(
-                    "传输校验失败：{} 实际 {uploaded} 字节，期望 {}",
-                    entry.relative_path, entry.source_identity.size
-                )));
+        worker_data_call_with_cancel(app, tab_id, cancel, |respond_to, token| {
+            WorkerCmd::UploadLocalFile {
+                local_path: entry.source_path.clone(),
+                source_size: entry.source_identity.size,
+                remote_path: upload_plan.upload_path.clone(),
+                resume_offset: offset,
+                transfer_id: transfer_id.to_string(),
+                cancel: token,
+                verify_checksum: false,
+                respond_to,
             }
+        })
+        .await?;
+        // Check the staged size before committing for both SSH and FTP.
+        let uploaded =
+            stat_remote_transfer_size(app, tab_id, &upload_plan.upload_path, Some(cancel))
+                .await?
+                .ok_or_else(|| {
+                    transfer_error(format!(
+                        "传输校验失败：远端文件不存在：{}",
+                        upload_plan.upload_path
+                    ))
+                })?;
+        if uploaded != entry.source_identity.size {
+            return Err(transfer_error(format!(
+                "传输校验失败：{} 实际 {uploaded} 字节，期望 {}",
+                entry.relative_path, entry.source_identity.size
+            )));
         }
     } else {
-        if let Some(parent) = Path::new(&entry.partial_path).parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(|error| transfer_error(error.to_string()))?;
-        }
+        let root = download_root.ok_or_else(|| transfer_error("缺少本地下载根目录"))?;
+        check_download_file_parent(root, &entry.partial_path, true).await?;
         worker_data_call_with_cancel(app, tab_id, cancel, |respond_to, token| {
             WorkerCmd::DownloadRemoteFile {
                 remote_path: entry.source_path.clone(),
@@ -226,11 +244,16 @@ async fn transfer_directory_entry_once(
         })
         .await?;
     }
+    if let Some(root) = download_root {
+        check_download_file_parent(root, &entry.partial_path, true).await?;
+        check_download_file_parent(root, &entry.destination_path, true).await?;
+    }
     if cancel.is_cancelled() {
         // 消息内容无关紧要：调用方在分类前先检查取消令牌并静默返回。
         return Err(transfer_error("transfer canceled"));
     }
 
+    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, entry_index = index, stage = "size-verification", "Transfer stage started");
     let completed_size = if direction == "upload" {
         entry.source_identity.size
     } else {
@@ -246,27 +269,54 @@ async fn transfer_directory_entry_once(
         )));
     }
 
-    if direction == "upload" {
-        finalize_remote_upload(
-            app,
-            tab_id,
-            RemoteUploadFinalize {
-                partial_path: &entry.partial_path,
-                staging_path: entry.staging_path.as_deref(),
-                destination_path: &entry.destination_path,
-                source_size: entry.source_identity.size,
-                partial_ready: upload_plan.partial_ready,
-            },
-            Some(cancel),
-        )
-        .await?;
+    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, entry_index = index, stage = "size-verification", actual_bytes = completed_size, "Transfer stage completed");
+    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, entry_index = index, stage = "commit", "Transfer stage started");
+    let committed = if direction == "upload" {
+        if let Some(policy) = conflict_policy {
+            commit_remote_transfer(
+                app,
+                tab_id,
+                &entry.partial_path,
+                &entry.destination_path,
+                policy,
+            )
+            .await?
+        } else {
+            finalize_remote_upload(
+                app,
+                tab_id,
+                RemoteUploadFinalize {
+                    partial_path: &entry.partial_path,
+                    staging_path: entry.staging_path.as_deref(),
+                    destination_path: &entry.destination_path,
+                    source_size: entry.source_identity.size,
+                    partial_ready: upload_plan.partial_ready,
+                },
+                Some(cancel),
+            )
+            .await?;
+            true
+        }
     } else {
-        replace_local_file(
+        commit_local_transfer(
             Path::new(&entry.partial_path),
             Path::new(&entry.destination_path),
+            conflict_policy,
         )
-        .await?;
+        .await?
+    };
+    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, entry_index = index, stage = "commit", committed, "Transfer stage completed");
+    if !committed {
+        if direction == "upload" {
+            remove_remote_transfer_file(app, tab_id, &entry.partial_path, None).await?;
+        } else {
+            remove_local_partial(&entry.partial_path).await?;
+        }
     }
 
-    Ok(DirectoryEntryAttempt::Transferred)
+    Ok(if committed {
+        DirectoryEntryAttempt::Transferred
+    } else {
+        DirectoryEntryAttempt::Skipped
+    })
 }

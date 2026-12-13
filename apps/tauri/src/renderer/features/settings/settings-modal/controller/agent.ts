@@ -124,10 +124,6 @@ export function useAgentSettingsController({
       .catch((error: unknown) => setMcpAgentMessage(error instanceof Error ? error.message : String(error)))
   }
 
-  const copyMcpAgentRegistrationCommand = (command: string) => {
-    copyMcpAgentCommand(command, t.agentMcpCommandCopied)
-  }
-
   const launchMcpAgentInLocalTerminal = (client: McpAgentClientStatus) => {
     if (!client.available || !onLaunchLocalAgent) return
     setMcpAgentMessage(null)
@@ -143,12 +139,11 @@ export function useAgentSettingsController({
     let canceled = false
     setMcpAgentOperation('load')
     setMcpAgentMessage(null)
-    void Promise.all([desktopApi.getMcpAgentSetup(), desktopApi.getConnectionLibrary(), desktopApi.getUiPreferences()])
-      .then(([setup, library, preferences]) => {
+    void Promise.all([desktopApi.getMcpAgentSetup(), desktopApi.getConnectionLibrary()])
+      .then(([setup, library]) => {
         if (canceled) return
         setMcpAgentSetup(setup)
         setMcpAgentProfiles(library.profiles)
-        setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
       })
       .catch((error: unknown) => {
         if (!canceled) {
@@ -179,7 +174,6 @@ export function useAgentSettingsController({
     setAgentSubTab,
     mcpAgentSetup,
     copyMcpAgentCommand,
-    copyMcpAgentRegistrationCommand,
     launchMcpAgentInLocalTerminal,
     onLaunchLocalAgent,
     mcpAgentMessage

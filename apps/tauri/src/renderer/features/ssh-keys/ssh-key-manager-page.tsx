@@ -1,3 +1,5 @@
+import { useManagerSort } from '../../hooks/use-manager-sort'
+import { sortManagerRows } from '../common/manager-sort-model'
 import {
   useCallback,
   useEffect,
@@ -42,6 +44,12 @@ export function SshKeyManagerPage({
   const desktopApi = window.fileterm
   const { keys, loading, error, clearError, selectKeyFile, importKey, updateNote, deleteKey } = useSshKeyLibrary()
   const [query, setQuery] = useState('')
+  const { sort, headerProps } = useManagerSort('fileterm.ssh-key-manager.sort', t.connectionManualSort, [
+    ['name', t.name],
+    ['type', t.type],
+    ['imported', t.importedAt],
+    ['references', t.keyReferences]
+  ])
   const [busy, setBusy] = useState(false)
   const [uiStateError, setUiStateError] = useState<string | null>(null)
   const [noteDialog, setNoteDialog] = useState<
@@ -139,12 +147,20 @@ export function SshKeyManagerPage({
             value?.toLocaleLowerCase().includes(normalized)
           )
         )
+    if (sort !== 'manual') {
+      return sortManagerRows(filtered, sort, (key, column) => {
+        if (column === 'type') return key.algorithm
+        if (column === 'imported') return key.importedAt
+        if (column === 'references') return key.usageCount
+        return key.name
+      })
+    }
     return [...filtered].sort((left, right) => {
       const leftOrder = orderOf(left.id, left.importedAt)
       const rightOrder = orderOf(right.id, right.importedAt)
       return leftOrder - rightOrder
     })
-  }, [orderOf, query, selectedKeys])
+  }, [orderOf, query, selectedKeys, sort])
   const orderedFolders = useMemo(
     () =>
       [...folders].sort((left, right) => {
@@ -163,15 +179,23 @@ export function SshKeyManagerPage({
   }, [activeFolderId, orderedFolders, query])
   const rootItems = useMemo<SortableItem[]>(() => {
     const rootKeys = visibleKeys.filter((key) => !folders.some((folder) => assignments[key.id] === folder.id))
-    return [
+    const items = [
       ...visibleFolders.map((folder, index) => ({
         kind: 'folder' as const,
         id: folder.id,
         fallbackOrder: (index + 1) * 1000
       })),
       ...rootKeys.map((key) => ({ kind: 'key' as const, id: key.id, fallbackOrder: key.importedAt }))
-    ].sort((left, right) => orderOf(left.id, left.fallbackOrder) - orderOf(right.id, right.fallbackOrder))
-  }, [assignments, folders, orderOf, visibleFolders, visibleKeys])
+    ]
+    if (sort === 'manual') {
+      return items.sort((left, right) => orderOf(left.id, left.fallbackOrder) - orderOf(right.id, right.fallbackOrder))
+    }
+    if (sort.startsWith('type-')) {
+      // Keep algorithm order from visibleKeys. Reverse the two row kinds as well.
+      return sortManagerRows(items, sort, (item) => (item.kind === 'folder' ? 0 : 1))
+    }
+    return items
+  }, [assignments, folders, orderOf, sort, visibleFolders, visibleKeys])
   const hasVisibleRows =
     visibleFolders.length > 0 || visibleKeys.length > 0 || (isCreatingFolder && activeFolderId === 'all')
   const suppressRowClickRef = useRef(false)
@@ -291,6 +315,10 @@ export function SshKeyManagerPage({
   }
 
   const handleDragStart = (event: DragEvent, item: DragItem) => {
+    if (sort !== 'manual') {
+      event.preventDefault()
+      return
+    }
     event.stopPropagation()
     suppressRowClickRef.current = true
     dragStateRef.current = { dragging: item, dragOver: null }
@@ -395,6 +423,7 @@ export function SshKeyManagerPage({
   }
 
   const moveKeyToRoot = (keyId: string) => {
+    if (sort !== 'manual') return
     const rootItems = sortableItemsForParent()
       .filter((item) => item.id !== keyId)
       .sort((left, right) => orderOf(left.id, left.fallbackOrder) - orderOf(right.id, right.fallbackOrder))
@@ -419,6 +448,7 @@ export function SshKeyManagerPage({
   }
 
   const applyDrop = (activeDragging: DragItem, target: DragItem, position: DragPosition) => {
+    if (sort !== 'manual') return
     if (activeDragging.id === target.id) return
     if (activeDragging.kind === 'key') {
       const draggedKey = keys.find((key) => key.id === activeDragging.id)
@@ -579,7 +609,9 @@ export function SshKeyManagerPage({
       key={key.id}
       className={`${className} ${isKeyDragOver(key.id)}`.trim()}
       draggable={false}
-      onPointerDown={(event) => handlePointerDown(event, { kind: 'key', id: key.id })}
+      onPointerDown={(event) => {
+        if (sort === 'manual') handlePointerDown(event, { kind: 'key', id: key.id })
+      }}
       onContextMenu={(event) => openContextMenu(event, { kind: 'key', id: key.id, name: key.name })}
       item={key}
       onDragStart={(event) => handleDragStart(event, { kind: 'key', id: key.id })}
@@ -603,6 +635,7 @@ export function SshKeyManagerPage({
     <section className="ssh-key-manager-page manager-inline connection-manager-modal">
       <SshKeyManagerMain
         query={query}
+        sortHeader={headerProps}
         onQueryChange={setQuery}
         activeFolderId={activeFolderId}
         onActiveFolderChange={(folderId) => setActiveFolderId(folderId)}
@@ -627,7 +660,9 @@ export function SshKeyManagerPage({
         onRootDragOver={handleRootDragOver}
         onRootDragLeave={handleRootDragLeave}
         onRootDrop={handleRootDrop}
-        onFolderPointerDown={(event, folderId) => handlePointerDown(event, { kind: 'folder', id: folderId })}
+        onFolderPointerDown={(event, folderId) => {
+          if (sort === 'manual') handlePointerDown(event, { kind: 'folder', id: folderId })
+        }}
         onFolderDragStart={(event, folderId) => handleDragStart(event, { kind: 'folder', id: folderId })}
         onFolderDragOver={(event, folderId) => handleDragOver(event, { kind: 'folder', id: folderId })}
         onFolderDrop={(event, folderId) => handleDrop(event, { kind: 'folder', id: folderId })}
@@ -649,7 +684,9 @@ export function SshKeyManagerPage({
         }}
         onKeyDrop={(event, keyId) => handleDrop(event, { kind: 'key', id: keyId })}
         onKeyDragEnd={handleDragEnd}
-        onKeyPointerDown={(event, keyId) => handlePointerDown(event, { kind: 'key', id: keyId })}
+        onKeyPointerDown={(event, keyId) => {
+          if (sort === 'manual') handlePointerDown(event, { kind: 'key', id: keyId })
+        }}
         onSetDragOver={(value) => setDragOver(value)}
         onCreateFolder={finishFolderCreation}
         onNewFolderNameChange={setNewFolderName}

@@ -1,5 +1,7 @@
+import { registerTerminalDiagnostics } from '../xterm-adapters/terminal-diagnostics'
 import { getTerminalCompatibilityOptions } from '../xterm-adapters/terminal-options'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type IDisposable } from '@xterm/xterm'
+import { disposeTerminal, releaseWebglAddon, type WebglAddonRuntime } from '../xterm-adapters/terminal-disposal'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -8,10 +10,17 @@ import type { TerminalZoomOperation } from '@fileterm/core'
 import { isClinkAutosuggestHelpUrl } from '../app/terminal-transcript'
 import { registerTerminalEmojiWidths } from '../xterm-adapters/terminal-emoji-widths'
 import { t } from '../i18n'
-import { getConfiguredMonoFontFamily } from '../app/font-metrics'
+import {
+  getConfiguredMonoFontFamily,
+  getTerminalFontBoldWeight,
+  getTerminalFontWeight,
+  getTerminalLineHeight
+} from '../app/font-metrics'
+import { getTerminalRendererPreference, supportsTerminalRenderer } from '../app/terminal-renderer-preference'
 import { getTerminalLogColorPalette, TerminalLogColorizer } from '../xterm-adapters/terminal-log-colorizer'
 import { registerTerminalForegroundAdapter } from '../xterm-adapters/terminal-foreground-adapter'
 import { registerTerminalRenderCacheLimits } from '../xterm-adapters/terminal-render-cache'
+import { registerTerminalWebglGrid } from '../xterm-adapters/terminal-webgl-grid'
 import { scaleTerminalFontSizeForUiZoom } from '../app/ui-zoom'
 import {
   getTerminalFontSize,
@@ -26,6 +35,36 @@ import { registerTerminalSelectionRenderer } from '../xterm-adapters/terminal-se
 import { registerTerminalSymbolGlyphRenderer } from '../xterm-adapters/terminal-symbol-glyph-renderer'
 import { createTerminalInputWriteQueue } from './terminal-input-write-queue'
 import type { TerminalLifecycleOptions, TerminalLifecycleRuntime } from './terminal-lifecycle-types'
+import { DIAGNOSTIC_SCOPES, writeDiagnosticLog } from '../lib/diagnostic-log'
+
+type TerminalRendererView = Terminal & {
+  _core?: { _renderService?: { _renderer?: { value?: unknown } } }
+}
+
+function getWebglDetails(addon: WebglAddonRuntime) {
+  const gl = addon._renderer?._gl
+  if (!gl || gl.isContextLost()) return { gpuVendor: null, gpuRenderer: null, hardwareAcceleration: null }
+  const debug = gl.getExtension('WEBGL_debug_renderer_info')
+  const gpuRenderer = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : null
+  const gpuVendor = debug ? String(gl.getParameter(debug.UNMASKED_VENDOR_WEBGL)) : null
+  const hardwareAcceleration = gpuRenderer
+    ? !/swiftshader|llvmpipe|software|warp|basic render driver/i.test(gpuRenderer)
+    : null
+  return { gpuVendor, gpuRenderer, hardwareAcceleration }
+}
+
+function logTerminalRenderer(renderer: 'dom' | 'webgl', reason: string, tabId: string, addon?: WebglAddonRuntime) {
+  const browser = {
+    chromiumVersion: navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1] ?? null,
+    edgeVersion: navigator.userAgent.match(/Edg\/([\d.]+)/)?.[1] ?? null
+  }
+  const gpu = addon ? getWebglDetails(addon) : null
+  writeDiagnosticLog(
+    renderer === 'dom' && reason !== 'preference' && reason !== 'webgl-loading' ? 'WARN' : 'INFO',
+    DIAGNOSTIC_SCOPES.performance,
+    JSON.stringify({ event: 'terminal-renderer', tabId, renderer, reason, browser, ...gpu })
+  )
+}
 
 let lastFocusedTerminal: Terminal | null = null
 let terminalUnderPointer: Terminal | null = null
@@ -50,7 +89,9 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     ...getTerminalCompatibilityOptions(isWindowsPty),
     fontFamily: getConfiguredMonoFontFamily(),
     fontSize: scaleTerminalFontSizeForUiZoom(getTerminalFontSize(options.profileIdRef.current)),
-    lineHeight: 1.05,
+    fontWeight: getTerminalFontWeight(),
+    fontWeightBold: getTerminalFontBoldWeight(),
+    lineHeight: getTerminalLineHeight(),
     cursorBlink: true,
     cursorStyle: 'bar',
     cursorWidth: 2,
@@ -83,10 +124,107 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
   terminal.unicode.activeVersion = '11'
   const emojiWidths = registerTerminalEmojiWidths(terminal)
   terminal.open(host)
-  const renderCacheLimits = registerTerminalRenderCacheLimits(terminal)
-  const selectionRenderer = registerTerminalSelectionRenderer(terminal)
-  const symbolGlyphRenderer = registerTerminalSymbolGlyphRenderer(terminal)
-  const blockGlyphRenderer = registerTerminalBlockGlyphRenderer(terminal)
+  const terminalDiagnostics = registerTerminalDiagnostics(
+    terminal,
+    options.pendingWriteRef,
+    options.renderedTranscriptRef,
+    options.tabIdRef
+  )
+  let renderCacheLimits = registerTerminalRenderCacheLimits(terminal)
+  let domRendererAdapters: IDisposable[] = []
+  let webglAddon: WebglAddonRuntime | null = null
+  let webglContextLoss: IDisposable | null = null
+  let webglGrid: IDisposable | null = null
+  let disposed = false
+  const enableDomRendererAdapters = () => {
+    if (domRendererAdapters.length) return
+    domRendererAdapters = [
+      registerTerminalSelectionRenderer(terminal),
+      registerTerminalSymbolGlyphRenderer(terminal),
+      registerTerminalBlockGlyphRenderer(terminal)
+    ]
+  }
+  const disableDomRendererAdapters = () => {
+    domRendererAdapters
+      .splice(0)
+      .reverse()
+      .forEach((adapter) => adapter.dispose())
+  }
+  const refreshRendererAdapters = () => {
+    renderCacheLimits.dispose()
+    renderCacheLimits = registerTerminalRenderCacheLimits(terminal)
+    terminalDiagnostics.refreshRenderer()
+    terminal.refresh(0, Math.max(0, terminal.rows - 1))
+  }
+  const fitRendererGrid = () => {
+    if (host.clientWidth > 0 && host.clientHeight > 0) fitAddon.fit()
+  }
+  const fallbackToDom = (reason: 'load-failed' | 'activation-failed' | 'context-loss') => {
+    const addon = webglAddon
+    webglAddon = null
+    webglContextLoss?.dispose()
+    webglContextLoss = null
+    webglGrid?.dispose()
+    webglGrid = null
+    if (addon) {
+      try {
+        releaseWebglAddon(addon)
+      } catch {
+        // An addon teardown failure must not prevent the DOM fallback.
+      }
+    }
+    if (disposed) return
+    enableDomRendererAdapters()
+    refreshRendererAdapters()
+    fitRendererGrid()
+    logTerminalRenderer('dom', reason, options.tabIdRef.current)
+  }
+  const rendererOverride = import.meta.env.DEV ? import.meta.env.VITE_FILETERM_TERMINAL_RENDERER : undefined
+  const requestedRenderer =
+    rendererOverride === 'dom' || rendererOverride === 'webgl' ? rendererOverride : getTerminalRendererPreference()
+  const shouldUseWebgl = supportsTerminalRenderer(window.fileterm?.platform) && requestedRenderer === 'webgl'
+  if (shouldUseWebgl) {
+    enableDomRendererAdapters()
+    logTerminalRenderer('dom', 'webgl-loading', options.tabIdRef.current)
+    void import('@xterm/addon-webgl')
+      .then(({ WebglAddon: WebglAddonConstructor }) => {
+        if (disposed) return
+        const addon = new WebglAddonConstructor() as WebglAddonRuntime
+        disableDomRendererAdapters()
+        try {
+          terminal.loadAddon(addon)
+          const activeRenderer = (terminal as TerminalRendererView)._core?._renderService?._renderer?.value
+          if (activeRenderer !== addon._renderer || !addon._renderer?._gl || addon._renderer._gl.isContextLost()) {
+            throw new Error('renderer-not-active')
+          }
+          webglAddon = addon
+          webglGrid = registerTerminalWebglGrid(terminal)
+          webglContextLoss = addon.onContextLoss(() => fallbackToDom('context-loss'))
+          refreshRendererAdapters()
+          fitRendererGrid()
+          logTerminalRenderer('webgl', 'active', options.tabIdRef.current, addon)
+        } catch {
+          webglContextLoss?.dispose()
+          webglContextLoss = null
+          webglGrid?.dispose()
+          webglGrid = null
+          webglAddon = null
+          try {
+            releaseWebglAddon(addon)
+          } catch {
+            // The original DOM renderer remains the safe fallback if activation is partial.
+          }
+          enableDomRendererAdapters()
+          refreshRendererAdapters()
+          fitRendererGrid()
+          logTerminalRenderer('dom', 'activation-failed', options.tabIdRef.current)
+        }
+      })
+      .catch(() => fallbackToDom('load-failed'))
+  } else {
+    enableDomRendererAdapters()
+    if (import.meta.env.DEV) logTerminalRenderer('dom', 'preference', options.tabIdRef.current)
+  }
   options.terminalRef.current = terminal
   options.searchAddonRef.current = searchAddon
   const foregroundAdapter = registerTerminalForegroundAdapter(terminal)
@@ -136,14 +274,14 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
   }
 
   const markTerminalFocused = () => {
-    if (!options.isActiveRef.current) {
+    if (disposed || !options.isActiveRef.current) {
       return
     }
     lastFocusedTerminal = terminal
     logTerminalZoom(terminal, 'terminal-focused', { tabId: options.tabIdRef.current })
   }
   const markTerminalUnderPointer = () => {
-    if (!options.isActiveRef.current) {
+    if (disposed || !options.isActiveRef.current) {
       return
     }
     terminalUnderPointer = terminal
@@ -160,7 +298,7 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
   terminalTextarea?.addEventListener('focus', markTerminalFocused)
 
   const writeReconnectHint = () => {
-    if (!options.onReconnectRef.current || options.reconnectHintShownRef.current) {
+    if (disposed || !options.onReconnectRef.current || options.reconnectHintShownRef.current) {
       return
     }
 
@@ -169,6 +307,7 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
   }
   let lastInputBacklogWarning = -Infinity
   const handleTerminalWriteFailure = (error: unknown) => {
+    if (disposed) return
     if (String(error).includes('Terminal input backlog full')) {
       if (Date.now() - lastInputBacklogWarning >= 5000) {
         lastInputBacklogWarning = Date.now()
@@ -200,14 +339,19 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
   }
   const terminalInputWriteQueue = createTerminalInputWriteQueue({
     getTabId: () => options.tabIdRef.current,
-    write: (tabId, data) => window.fileterm?.writeTerminal(tabId, data),
+    write: (tabId, data, ime) => window.fileterm?.writeTerminal(tabId, data, ime),
     shouldStop: () => options.inputSendFailedRef.current
   })
-  const writeTerminalInput = (data: string, onFailure = handleTerminalWriteFailure) => {
-    void terminalInputWriteQueue.write(data, onFailure)
+  const writeTerminalInput = (data: string, onFailure = handleTerminalWriteFailure, ime?: boolean) => {
+    void terminalInputWriteQueue.write(data, onFailure, ime)
   }
   const requestReconnect = () => {
-    if (options.wasConnectedRef.current || options.connectingRef.current || options.isReconnectingRef.current) {
+    if (
+      disposed ||
+      options.wasConnectedRef.current ||
+      options.connectingRef.current ||
+      options.isReconnectingRef.current
+    ) {
       return false
     }
 
@@ -222,14 +366,18 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     // result may arrive seconds later, so waiting for terminal:state makes
     // a successful Enter look like a swallowed keypress.
     terminal.write(`\r\n${t.terminalReconnecting}\r\n`)
-    void Promise.resolve(reconnect())
+    void Promise.resolve()
+      .then(() => {
+        if (!disposed) return reconnect()
+      })
       .catch((cause) => {
+        if (disposed) return
         const message = cause instanceof Error ? cause.message : String(cause)
         terminal.write(`\r\n${t.connectionFailedPrefix}${message}\r\n`)
         writeReconnectHint()
       })
       .finally(() => {
-        if (!options.wasConnectedRef.current) {
+        if (!disposed && !options.wasConnectedRef.current) {
           options.isReconnectingRef.current = false
         }
       })
@@ -280,22 +428,35 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     isTerminalUnderPointer: () => terminalUnderPointer === terminal,
     clearGlobalTerminalState: () => clearTerminalGlobalState(terminal),
     disposeCore: () => {
+      if (disposed) return
+      disposed = true
+      webglContextLoss?.dispose()
+      webglContextLoss = null
+      webglGrid?.dispose()
+      webglGrid = null
+      if (webglAddon) {
+        try {
+          releaseWebglAddon(webglAddon)
+        } catch {
+          // Terminal disposal must continue even if the experimental renderer fails to tear down.
+        }
+        webglAddon = null
+      }
+      terminalDiagnostics.dispose()
       terminalInputWriteQueue.dispose()
       terminalTextarea?.removeEventListener('focus', markTerminalFocused)
       terminalLogColorizer.dispose()
       renderCacheLimits.dispose()
+      disableDomRendererAdapters()
       emojiWidths.dispose()
       foregroundAdapter.dispose()
-      blockGlyphRenderer.dispose()
-      selectionRenderer.dispose()
-      symbolGlyphRenderer.dispose()
       options.terminalLogColorizerRef.current = null
       options.fitAddonRef.current = null
       options.searchAddonRef.current = null
       options.setTerminalScrollableElement(null)
       options.terminalRef.current = null
       clearTerminalGlobalState(terminal)
-      terminal.dispose()
+      disposeTerminal(terminal)
     }
   }
 }

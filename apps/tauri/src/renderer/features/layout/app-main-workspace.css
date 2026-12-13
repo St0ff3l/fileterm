@@ -1,12 +1,73 @@
+.workspace-columns-viewport {
+  display: flex;
+  gap: var(--workspace-wing-gap);
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.workspace-columns-viewport > .fs-shell {
+  flex: 0 0 var(--workspace-shell-width);
+  width: var(--workspace-shell-width);
+  height: 100%;
+}
+
+.fs-shell {
+  --workspace-left-width: var(--sidebar-width, 220px);
+  --workspace-right-width: 0px;
+}
+
+.fs-shell:has(> .terminal-right-frame.is-visible) {
+  --workspace-right-width: var(--workspace-frame-size);
+}
+
+.fs-shell.has-workspace-left-frame {
+  --workspace-left-width: var(--workspace-frame-size);
+}
+
+.workspace-left-frame {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  background: var(--terminal-right-frame-outer);
+  box-shadow:
+    inset 1px 0 var(--terminal-right-frame-accent),
+    inset -1px 0 var(--terminal-right-frame-accent);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  position: relative;
+  z-index: 6;
+}
+
+.fs-shell.has-workspace-left-frame .workspace-left-frame {
+  visibility: visible;
+  opacity: 1;
+}
+
+.fs-shell.has-window-menubar .workspace-left-frame {
+  grid-row: 3;
+}
+
+.fs-shell.has-workspace-left-frame .fs-main.full-width {
+  grid-column: 2;
+}
+
 .terminal-right-frame {
+  position: relative;
   grid-column: 3;
   grid-row: 2;
   box-sizing: border-box;
-  width: 12px;
+  width: 0;
   min-height: 0;
   height: 100%;
-  border-inline: 1px solid var(--terminal-right-frame-accent);
+  box-shadow:
+    inset 1px 0 var(--terminal-right-frame-accent),
+    inset -1px 0 var(--terminal-right-frame-accent);
   background: var(--terminal-right-frame-outer);
+  opacity: 0;
+  pointer-events: none;
   z-index: 6;
 }
 
@@ -14,10 +75,54 @@
   grid-row: 3;
 }
 
-.fs-shell.is-local-terminal .terminal-right-frame,
-.fs-shell.is-home-active .terminal-right-frame,
-.fs-shell.has-ai-copilot .terminal-right-frame {
-  display: none;
+.terminal-right-frame.is-visible {
+  width: var(--workspace-frame-size);
+  opacity: 1;
+}
+
+/* Home collapses the tabbar and footer rows before the edge finishes exiting. */
+.fs-shell.is-home-active > .terminal-right-frame,
+.fs-shell.is-home-active > .workspace-left-frame {
+  clip-path: inset(var(--window-tabbar-height) 0 24px);
+}
+
+.fs-shell.is-local-terminal .terminal-right-frame::after,
+.fs-shell.is-local-terminal .workspace-left-frame::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--workspace-frame-size);
+  box-sizing: border-box;
+  border-top: 1px solid var(--terminal-right-frame-accent);
+  background: var(--surface-toolbar);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-left-frame {
+    transition:
+      opacity var(--duration-move) var(--ease-in-out),
+      visibility 0s linear var(--duration-move);
+  }
+
+  .fs-shell.has-workspace-left-frame .workspace-left-frame {
+    transition:
+      opacity var(--duration-move) var(--ease-in-out),
+      visibility 0s linear 0s;
+  }
+
+  .terminal-right-frame {
+    transition:
+      width var(--duration-move) var(--ease-in-out),
+      opacity var(--duration-move) var(--ease-in-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .fs-shell,
+  :root .home-workspace {
+    transition: none;
+  }
 }
 
 /* Host-groups layout: machine list | workspace | machine info | Copilot.
@@ -30,7 +135,7 @@
 }
 
 :root .fs-shell.has-host-rail.has-system-sidebar {
-  --host-info-width: var(--sidebar-width, 214px);
+  --host-info-width: var(--sidebar-width, 220px);
 }
 
 :root .fs-shell.has-host-rail.has-ai-copilot {
@@ -64,4 +169,10 @@
 :root .fs-shell.has-host-rail > .fs-sidebar .sidebar-resizer {
   right: auto;
   left: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-right-frame {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
+  }
 }

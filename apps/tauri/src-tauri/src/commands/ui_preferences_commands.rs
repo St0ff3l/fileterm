@@ -1,5 +1,4 @@
 // UI preferences, security, and terminal zoom commands.
-#[tauri::command]
 pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError> {
     let path = crate::storage::state_path(&app)?;
     if path.exists() {
@@ -10,23 +9,37 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
         Ok(normalize_ui_preferences(preferences))
     } else {
         Ok(UiPreferences {
+            follow_system_theme: false,
             theme: DEFAULT_UI_THEME.to_string(),
             locale: default_ui_locale().to_string(),
+            terminal_renderer: default_terminal_renderer(),
+            terminal_font_weight: default_terminal_font_weight(),
+            terminal_line_height: default_terminal_line_height(),
+            diagnostic_log_categories: crate::services::logging::default_categories(),
+            basic_logging_enabled: default_basic_logging_enabled(),
+            diagnostic_log_defaults_version: 2,
             theme_config: default_theme_config(),
             custom_themes: Vec::new(),
             auto_check_updates: default_auto_check_updates(),
             show_macos_menu_bar_icon: default_show_macos_menu_bar_icon(),
             app_icon: default_app_icon(),
             update_channel: default_update_channel(),
+            terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
             ui_zoom_percent: default_ui_zoom_percent(),
+            ui_font_scale_percent: default_ui_font_scale_percent(),
             remember_window_size: default_remember_window_size(),
-            tab_bar_layout: default_tab_bar_layout(),
+            workspace_mode: default_workspace_mode(),
+            topology_service_probe_interval_seconds: default_topology_service_probe_interval_seconds(),
             compact_tab_bar: default_compact_tab_bar(),
+            pill_buttons: default_pill_buttons(),
+            mask_connection_addresses: default_mask_connection_addresses(),
             legacy_file_list_font_size: None,
+            show_local_terminal_commands: false,
             local_terminal_shells: default_local_terminal_shells(),
             file_panel_remember_ratio: default_file_panel_remember_ratio(),
+            transfer_sidebar_collapsed_by_default: default_transfer_sidebar_collapsed_by_default(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
             connection_defaults: SshConnectionDefaults::default(),
@@ -40,13 +53,11 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
     }
 }
 
-#[tauri::command]
 pub fn app_list_local_terminal_shells(
 ) -> Vec<crate::sessions::local_terminal::LocalTerminalShellOption> {
     crate::sessions::local_terminal::available_shells()
 }
 
-#[tauri::command]
 pub fn app_set_ui_preferences(
     app: AppHandle,
     input: UiPreferencesInput,
@@ -56,21 +67,41 @@ pub fn app_set_ui_preferences(
     let previous_locale = preferences.locale.clone();
     let previous_terminal_zoom_locked = preferences.terminal_zoom_locked;
     let previous_ui_zoom_locked = preferences.ui_zoom_locked;
-    #[cfg(target_os = "macos")]
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
     let previous_show_macos_menu_bar_icon = preferences.show_macos_menu_bar_icon;
     let previous_app_icon = preferences.app_icon.clone();
-    #[cfg(target_os = "macos")]
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
     let previous_ui_zoom_percent = preferences.ui_zoom_percent;
-    #[cfg(target_os = "macos")]
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    let previous_ui_font_scale_percent = preferences.ui_font_scale_percent;
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
     let previous_compact_tab_bar = preferences.compact_tab_bar;
-    #[cfg(target_os = "macos")]
-    let theme_changed = input.theme.is_some() || input.theme_config.is_some();
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    let theme_changed = input.theme.is_some() || input.theme_config.is_some() || input.follow_system_theme.is_some();
+    if let Some(follow) = input.follow_system_theme {
+        preferences.follow_system_theme = follow;
+    }
     let theme_was_provided = input.theme.is_some();
     if let Some(theme) = input.theme {
         preferences.theme = theme;
     }
     if let Some(locale) = input.locale {
         preferences.locale = locale;
+    }
+    if let Some(enabled) = input.basic_logging_enabled {
+        preferences.basic_logging_enabled = enabled;
+    }
+    if let Some(categories) = input.diagnostic_log_categories {
+        preferences.diagnostic_log_categories.extend(categories);
+    }
+    if let Some(weight) = input.terminal_font_weight {
+        preferences.terminal_font_weight = weight;
+    }
+    if let Some(line_height) = input.terminal_line_height {
+        preferences.terminal_line_height = line_height;
+    }
+    if let Some(terminal_renderer) = input.terminal_renderer {
+        preferences.terminal_renderer = terminal_renderer;
     }
     if let Some(theme_config) = input.theme_config {
         let theme_variant = theme_config.variant.clone();
@@ -98,6 +129,9 @@ pub fn app_set_ui_preferences(
     if let Some(update_channel) = input.update_channel {
         preferences.update_channel = update_channel;
     }
+    if let Some(enabled) = input.terminal_command_completion {
+        preferences.terminal_command_completion = enabled;
+    }
     if let Some(terminal_zoom_locked) = input.terminal_zoom_locked {
         preferences.terminal_zoom_locked = terminal_zoom_locked;
     }
@@ -107,14 +141,29 @@ pub fn app_set_ui_preferences(
     if let Some(ui_zoom_percent) = input.ui_zoom_percent {
         preferences.ui_zoom_percent = ui_zoom_percent;
     }
+    if let Some(ui_font_scale_percent) = input.ui_font_scale_percent {
+        preferences.ui_font_scale_percent = ui_font_scale_percent;
+    }
     if let Some(remember_window_size) = input.remember_window_size {
         preferences.remember_window_size = remember_window_size;
     }
-    if let Some(tab_bar_layout) = input.tab_bar_layout {
-        preferences.tab_bar_layout = tab_bar_layout;
+    if let Some(workspace_mode) = input.workspace_mode {
+        preferences.workspace_mode = workspace_mode;
+    }
+    if let Some(interval) = input.topology_service_probe_interval_seconds {
+        preferences.topology_service_probe_interval_seconds = interval;
     }
     if let Some(compact_tab_bar) = input.compact_tab_bar {
         preferences.compact_tab_bar = compact_tab_bar;
+    }
+    if let Some(pill_buttons) = input.pill_buttons {
+        preferences.pill_buttons = pill_buttons;
+    }
+    if let Some(mask_connection_addresses) = input.mask_connection_addresses {
+        preferences.mask_connection_addresses = mask_connection_addresses;
+    }
+    if let Some(value) = input.show_local_terminal_commands {
+        preferences.show_local_terminal_commands = value;
     }
     if let Some(local_terminal_shells) = input.local_terminal_shells {
         if let Some(value) = local_terminal_shells.win32 {
@@ -130,6 +179,9 @@ pub fn app_set_ui_preferences(
     if let Some(file_panel_remember_ratio) = input.file_panel_remember_ratio {
         preferences.file_panel_remember_ratio = file_panel_remember_ratio;
     }
+    if let Some(transfer_sidebar_collapsed_by_default) = input.transfer_sidebar_collapsed_by_default {
+        preferences.transfer_sidebar_collapsed_by_default = transfer_sidebar_collapsed_by_default;
+    }
     if let Some(resource_monitoring_metrics) = input.resource_monitoring_metrics {
         preferences.resource_monitoring_metrics = resource_monitoring_metrics;
     }
@@ -140,6 +192,9 @@ pub fn app_set_ui_preferences(
         defaults.enable_exec_channel.is_some() || defaults.enable_resource_monitoring.is_some()
     });
     if let Some(connection_defaults) = input.connection_defaults {
+        if let Some(value) = connection_defaults.terminal_command_completion {
+            preferences.connection_defaults.terminal_command_completion = value;
+        }
         if let Some(value) = connection_defaults.use_empty_password {
             preferences.connection_defaults.use_empty_password = value;
         }
@@ -202,85 +257,111 @@ pub fn app_set_ui_preferences(
     let content = serde_json::to_string_pretty(&preferences)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
     std::fs::write(path, content).map_err(|error| AppError::Storage(error.to_string()))?;
-    if previous_app_icon != preferences.app_icon {
-        if let Err(error) = crate::app_icon::set_app_icon(&app, &preferences.app_icon) {
-            crate::services::logging::warn(
-                &app,
-                "ui-preferences",
-                format!("failed to update app icon: {error}"),
-            );
-        }
-    }
-    #[cfg(target_os = "macos")]
-    if previous_show_macos_menu_bar_icon != preferences.show_macos_menu_bar_icon {
-        let result = app
-            .tray_by_id("main")
-            .ok_or_else(|| AppError::Window("main tray icon is unavailable".to_string()))
-            .and_then(|tray| {
-                tray.set_visible(preferences.show_macos_menu_bar_icon)
-                    .map_err(|error| AppError::Window(error.to_string()))
-            });
-        if let Err(error) = result {
-            crate::services::logging::warn(
-                &app,
-                "ui-preferences",
-                format!("failed to update macOS menu bar icon visibility: {error}"),
-            );
-        }
-    }
-    if previous_locale != preferences.locale
-        || previous_terminal_zoom_locked != preferences.terminal_zoom_locked
-        || previous_ui_zoom_locked != preferences.ui_zoom_locked
-    {
-        if let Err(error) =
-            crate::install_localized_application_menu(&app, preferences.locale == "enUS")
-        {
-            // Preferences are already durable at this point. Do not report the
-            // whole save as failed (and invite a duplicate retry) merely because
-            // native menu refresh failed on the current platform.
-            crate::services::logging::warn(
-                &app,
-                "ui-preferences",
-                format!("failed to refresh native menu: {error}"),
-            );
-        }
-        if previous_locale != preferences.locale {
-            if let Err(error) =
-                crate::install_localized_tray_menu(&app, preferences.locale == "enUS")
-            {
+    crate::services::logging::set_preferences(
+        preferences.basic_logging_enabled,
+        preferences.diagnostic_log_categories.clone(),
+    );
+    #[cfg(feature = "desktop")]
+    if let Some(tauri_app) = app.tauri() {
+        if previous_app_icon != preferences.app_icon {
+            if let Err(error) = crate::app_icon::set_app_icon(tauri_app, &preferences.app_icon) {
                 crate::services::logging::warn(
                     &app,
                     "ui-preferences",
-                    format!("failed to refresh tray menu: {error}"),
+                    format!("failed to update app icon: {error}"),
                 );
             }
         }
+        #[cfg(target_os = "macos")]
+        if previous_show_macos_menu_bar_icon != preferences.show_macos_menu_bar_icon {
+            let result = tauri_app
+                .tray_by_id("main")
+                .ok_or_else(|| AppError::Window("main tray icon is unavailable".to_string()))
+                .and_then(|tray| {
+                    tray.set_visible(preferences.show_macos_menu_bar_icon)
+                        .map_err(|error| AppError::Window(error.to_string()))
+                });
+            if let Err(error) = result {
+                crate::services::logging::warn(
+                    &app,
+                    "ui-preferences",
+                    format!("failed to update macOS menu bar icon visibility: {error}"),
+                );
+            }
+        }
+        if previous_locale != preferences.locale
+            || previous_terminal_zoom_locked != preferences.terminal_zoom_locked
+            || previous_ui_zoom_locked != preferences.ui_zoom_locked
+        {
+            if let Err(error) =
+                crate::install_localized_application_menu(tauri_app, preferences.locale == "enUS")
+            {
+                // Preferences are already durable at this point. Do not report the
+                // whole save as failed (and invite a duplicate retry) merely because
+                // native menu refresh failed on the current platform.
+                crate::services::logging::warn(
+                    &app,
+                    "ui-preferences",
+                    format!("failed to refresh native menu: {error}"),
+                );
+            }
+            if previous_locale != preferences.locale {
+                if let Err(error) =
+                    crate::install_localized_tray_menu(tauri_app, preferences.locale == "enUS")
+                {
+                    crate::services::logging::warn(
+                        &app,
+                        "ui-preferences",
+                        format!("failed to refresh tray menu: {error}"),
+                    );
+                }
+            }
+        }
+        if monitoring_defaults_changed {
+            schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
+        }
+        let _ = app.emit("app:ui-preferences-changed", &preferences);
+        // Page zoom, font size and the tab bar height change renderer layout without a native
+        // window resize. Sync AppKit appearance and control geometry after theme or
+        // layout preference changes.
+        #[cfg(target_os = "macos")]
+        if previous_ui_zoom_percent != preferences.ui_zoom_percent
+            || previous_ui_font_scale_percent != preferences.ui_font_scale_percent
+            || previous_compact_tab_bar != preferences.compact_tab_bar
+            || theme_changed
+        {
+            crate::schedule_macos_traffic_light_recalibration(tauri_app);
+        }
     }
-    if monitoring_defaults_changed {
-        schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
-    }
-    let _ = app.emit("app:ui-preferences-changed", &preferences);
-    // Page zoom and the tab bar height change renderer layout without a native
-    // window resize. Sync AppKit appearance and control geometry after theme,
-    // zoom or tab bar height changes.
-    #[cfg(target_os = "macos")]
-    if previous_ui_zoom_percent != preferences.ui_zoom_percent
-        || previous_compact_tab_bar != preferences.compact_tab_bar
-        || theme_changed
+    #[cfg(not(feature = "desktop"))]
     {
-        crate::schedule_macos_traffic_light_recalibration(&app);
+        let _ = (
+            previous_app_icon,
+            previous_locale,
+            previous_terminal_zoom_locked,
+            previous_ui_zoom_locked,
+        );
+        if monitoring_defaults_changed {
+            schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
+        }
+        let _ = app.emit("app:ui-preferences-changed", &preferences);
+    }
+    #[cfg(feature = "desktop")]
+    if app.is_web() {
+        if monitoring_defaults_changed {
+            schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
+        }
+        let _ = app.emit("app:ui-preferences-changed", &preferences);
     }
     Ok(preferences)
 }
 
-#[tauri::command]
 pub fn app_get_security_settings(
     app: AppHandle,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
     crate::services::security::get_settings(&app)
 }
 
-#[tauri::command]
 pub fn app_set_security_settings(
     app: AppHandle,
     input: crate::services::security::SecuritySettingsInput,
@@ -288,14 +369,12 @@ pub fn app_set_security_settings(
     crate::services::security::save_settings(&app, input)
 }
 
-#[tauri::command]
 pub fn app_reset_security_backup_password(
     app: AppHandle,
 ) -> Result<crate::services::security::SecuritySettings, AppError> {
     crate::services::security::reset_backup_password(&app)
 }
 
-#[tauri::command]
 pub fn app_verify_security_password(
     app: AppHandle,
     mut password: String,
@@ -334,22 +413,35 @@ pub fn app_toggle_terminal_zoom_lock(app: AppHandle) -> Result<UiPreferences, Ap
     app_set_ui_preferences(
         app,
         UiPreferencesInput {
+            follow_system_theme: None,
             theme: None,
             locale: None,
+            terminal_renderer: None,
+            terminal_font_weight: None,
+            terminal_line_height: None,
+            diagnostic_log_categories: None,
+            basic_logging_enabled: None,
             theme_config: None,
             custom_themes: None,
             auto_check_updates: None,
             show_macos_menu_bar_icon: None,
             app_icon: None,
             update_channel: None,
+            terminal_command_completion: None,
             terminal_zoom_locked: Some(!current.terminal_zoom_locked),
             ui_zoom_locked: None,
             ui_zoom_percent: None,
+            ui_font_scale_percent: None,
             remember_window_size: None,
-            tab_bar_layout: None,
+            workspace_mode: None,
+            topology_service_probe_interval_seconds: None,
             compact_tab_bar: None,
+            pill_buttons: None,
+            mask_connection_addresses: None,
+            show_local_terminal_commands: None,
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
+            transfer_sidebar_collapsed_by_default: None,
             resource_monitoring_metrics: None,
             resource_monitoring_metric_order: None,
             connection_defaults: None,
@@ -370,22 +462,35 @@ pub fn app_toggle_ui_zoom_lock(app: AppHandle) -> Result<UiPreferences, AppError
     app_set_ui_preferences(
         app,
         UiPreferencesInput {
+            follow_system_theme: None,
             theme: None,
             locale: None,
+            terminal_renderer: None,
+            terminal_font_weight: None,
+            terminal_line_height: None,
+            diagnostic_log_categories: None,
+            basic_logging_enabled: None,
             theme_config: None,
             custom_themes: None,
             auto_check_updates: None,
             show_macos_menu_bar_icon: None,
             app_icon: None,
             update_channel: None,
+            terminal_command_completion: None,
             terminal_zoom_locked: None,
             ui_zoom_locked: Some(!current.ui_zoom_locked),
             ui_zoom_percent: None,
+            ui_font_scale_percent: None,
             remember_window_size: None,
-            tab_bar_layout: None,
+            workspace_mode: None,
+            topology_service_probe_interval_seconds: None,
             compact_tab_bar: None,
+            pill_buttons: None,
+            mask_connection_addresses: None,
+            show_local_terminal_commands: None,
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
+            transfer_sidebar_collapsed_by_default: None,
             resource_monitoring_metrics: None,
             resource_monitoring_metric_order: None,
             connection_defaults: None,
@@ -413,22 +518,35 @@ pub fn app_adjust_ui_zoom(app: AppHandle, operation: &str) -> Result<UiPreferenc
     app_set_ui_preferences(
         app,
         UiPreferencesInput {
+            follow_system_theme: None,
             theme: None,
             locale: None,
+            terminal_renderer: None,
+            terminal_font_weight: None,
+            terminal_line_height: None,
+            diagnostic_log_categories: None,
+            basic_logging_enabled: None,
             theme_config: None,
             custom_themes: None,
             auto_check_updates: None,
             show_macos_menu_bar_icon: None,
             app_icon: None,
             update_channel: None,
+            terminal_command_completion: None,
             terminal_zoom_locked: None,
             ui_zoom_locked: None,
             ui_zoom_percent: Some(next),
+            ui_font_scale_percent: None,
             remember_window_size: None,
-            tab_bar_layout: None,
+            workspace_mode: None,
+            topology_service_probe_interval_seconds: None,
             compact_tab_bar: None,
+            pill_buttons: None,
+            mask_connection_addresses: None,
+            show_local_terminal_commands: None,
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
+            transfer_sidebar_collapsed_by_default: None,
             resource_monitoring_metrics: None,
             resource_monitoring_metric_order: None,
             connection_defaults: None,

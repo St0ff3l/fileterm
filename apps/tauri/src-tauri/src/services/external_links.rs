@@ -1,5 +1,5 @@
+use crate::runtime::AppHandle;
 use crate::AppError;
-use tauri::AppHandle;
 
 pub fn validate_url(value: &str) -> Result<url::Url, AppError> {
     let parsed = url::Url::parse(value)
@@ -15,22 +15,36 @@ pub fn validate_url(value: &str) -> Result<url::Url, AppError> {
 
 pub async fn open_url(app: &AppHandle, value: &str) -> Result<(), AppError> {
     let url = validate_url(value)?;
-    // Desktop launchers can wait for the browser. Never block Tauri's UI thread.
-    let result = tokio::task::spawn_blocking(move || launch_url(url.as_str()))
-        .await
-        .map_err(|error| AppError::Command(format!("Browser launcher task failed: {error}")))?;
-    if let Err(error) = &result {
-        super::logging::error(app, "external-link", error.to_string());
+    if app.is_web() {
+        return Err(AppError::Command(format!(
+            "Web runtime opens external links in the browser: {url}"
+        )));
     }
-    result
+    #[cfg(not(feature = "desktop"))]
+    {
+        Err(AppError::Command(format!(
+            "Desktop launcher unavailable in web-only build: {url}"
+        )))
+    }
+    #[cfg(feature = "desktop")]
+    {
+        // Desktop launchers can wait for the browser. Never block Tauri's UI thread.
+        let result = tokio::task::spawn_blocking(move || launch_url(url.as_str()))
+            .await
+            .map_err(|error| AppError::Command(format!("Browser launcher task failed: {error}")))?;
+        if let Err(error) = &result {
+            super::logging::error(app, "external-link", error.to_string());
+        }
+        result
+    }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(all(feature = "desktop", not(target_os = "linux")))]
 fn launch_url(url: &str) -> Result<(), AppError> {
     open::that(url).map_err(|error| AppError::Command(error.to_string()))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 fn launch_url(url: &str) -> Result<(), AppError> {
     // open::that stops when an installed launcher exits with a nonzero status.
     // On LXQt, xdg-open can exist but fail because its desktop helper is absent.
@@ -77,61 +91,4 @@ fn try_launchers(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::process::Command;
-
-    fn launchers() -> Vec<Command> {
-        ["xdg-open", "gio", "gnome-open"]
-            .into_iter()
-            .map(Command::new)
-            .collect()
-    }
-
-    #[test]
-    fn failed_installed_launcher_falls_back_and_stops_after_success() {
-        let mut attempts = Vec::new();
-        let result = try_launchers(launchers(), |command| {
-            let name = command.get_program().to_string_lossy().into_owned();
-            attempts.push(name.clone());
-            if name == "xdg-open" {
-                Err("exit status: 4".into())
-            } else {
-                Ok(())
-            }
-        });
-        assert!(result.is_ok());
-        assert_eq!(attempts, ["xdg-open", "gio"]);
-    }
-
-    #[test]
-    fn missing_launchers_return_actionable_error() {
-        let result = try_launchers(launchers(), |_| Err("tool not found".into()));
-        let error = result.unwrap_err().to_string();
-        assert!(error.contains("xdg-utils"));
-        assert!(error.contains("xdg-open: tool not found"));
-        assert!(error.contains("gio: tool not found"));
-    }
-
-    #[test]
-    fn real_nonzero_exit_falls_back_to_successful_process() {
-        fn exit_command(code: &str) -> Command {
-            #[cfg(windows)]
-            let mut command = Command::new("cmd");
-            #[cfg(windows)]
-            command.args(["/C", "exit", code]);
-            #[cfg(not(windows))]
-            let mut command = Command::new("sh");
-            #[cfg(not(windows))]
-            command.args(["-c", &format!("exit {code}")]);
-            command
-        }
-        let mut attempts = 0;
-        let result = try_launchers(vec![exit_command("4"), exit_command("0")], |command| {
-            attempts += 1;
-            run_launcher(command)
-        });
-        assert!(result.is_ok());
-        assert_eq!(attempts, 2);
-    }
-}
+mod tests;

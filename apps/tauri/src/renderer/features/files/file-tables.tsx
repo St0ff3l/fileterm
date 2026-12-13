@@ -1,5 +1,9 @@
+import './file-tables.css'
+import { useRememberedColumnWidths } from '../common/table-column-layout/table-column-layout'
+import { TableColumnResizer } from '../../components/common/table-column-resizer/table-column-resizer'
 import '../workspace/workspace-list-rows.css'
-import { useCallback, useState, useEffect, FormEvent, MouseEvent, PointerEvent, ReactNode, RefObject } from 'react'
+import { useCallback, useRef, useEffect, FormEvent, MouseEvent, PointerEvent, ReactNode, RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { formatMessage, t } from '../../i18n'
@@ -14,6 +18,7 @@ import type { FileFilterConfig } from './file-filter'
 // while a trackpad momentum gesture is in progress.
 const FILE_TABLE_ROW_HEIGHT = 24
 const FILE_TABLE_OVERSCAN = 8
+const DEFAULT_FILE_COLUMN_WIDTHS = [260, 100, 100, 150, 100, 100]
 
 export type RemoteFileSortField = 'name' | 'size' | 'type' | 'modified' | 'permission' | 'ownerGroup'
 
@@ -151,8 +156,10 @@ export function PaneFilterBar({
 
 export function FileTable({
   scrollRef,
+  headerContainer,
   rows,
   compact = false,
+  dropTargetPath,
   emptyText,
   sortState,
   cutPaths,
@@ -168,8 +175,10 @@ export function FileTable({
   resetColumnsTrigger
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
+  headerContainer?: HTMLDivElement | null
   rows: RemoteFileItem[]
   compact?: boolean
+  dropTargetPath?: string
   emptyText?: string
   sortState?: RemoteFileSortState
   cutPaths?: string[]
@@ -193,54 +202,22 @@ export function FileTable({
     { field: 'ownerGroup', label: t.ownerGroup }
   ]
 
-  const [widths, setWidths] = useState<number[]>([260, 100, 100, 150, 100, 100])
+  const [rememberedWidths, setWidths, commitWidths] = useRememberedColumnWidths('remote-files', 6)
+  const widths = rememberedWidths ?? DEFAULT_FILE_COLUMN_WIDTHS
+  const columnsResized = rememberedWidths !== null
 
+  const lastResetColumnsTrigger = useRef(resetColumnsTrigger)
   useEffect(() => {
-    if (resetColumnsTrigger !== undefined && resetColumnsTrigger > 0) {
-      setWidths([260, 100, 100, 150, 100, 100])
+    if (
+      resetColumnsTrigger !== lastResetColumnsTrigger.current &&
+      resetColumnsTrigger !== undefined &&
+      resetColumnsTrigger > 0
+    ) {
+      setWidths(null)
+      commitWidths(null)
     }
+    lastResetColumnsTrigger.current = resetColumnsTrigger
   }, [resetColumnsTrigger])
-
-  const handleMouseDown = (e: React.MouseEvent, index: number) => {
-    e.preventDefault()
-    e.stopPropagation()
-
-    const thElement = e.currentTarget.parentElement
-    if (!thElement) return
-    const trElement = thElement.parentElement
-    if (!trElement) return
-    const ths = Array.from(trElement.querySelectorAll('th'))
-    const currentWidths = ths.map((th) => th.offsetWidth)
-    setWidths(currentWidths)
-
-    const startX = e.clientX
-    const startWidth = currentWidths[index]
-
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    document.body.style.setProperty('-webkit-user-select', 'none')
-
-    const handleMouseMove = (moveEvent: globalThis.MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX
-      const newWidth = Math.max(50, startWidth + deltaX)
-      setWidths((prev) => {
-        const next = [...currentWidths]
-        next[index] = newWidth
-        return next
-      })
-    }
-
-    const handleMouseUp = () => {
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      document.body.style.removeProperty('-webkit-user-select')
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-  }
 
   const getItemKey = useCallback(
     (index: number) => {
@@ -263,127 +240,158 @@ export function FileTable({
   const paddingBottom =
     virtualItems.length > 0 ? rowVirtualizer.getTotalSize() - virtualItems[virtualItems.length - 1].end : 0
 
+  const tableClass = `fs-file-table ${compact ? 'compact' : ''}`
+  const tableStyle = !compact
+    ? { width: `${widths.reduce((sum, w) => sum + w, 0)}px`, minWidth: columnsResized ? undefined : '100%' }
+    : undefined
+  const columns = !compact ? (
+    <colgroup>
+      {widths.map((width, index) => (
+        <col key={index} style={{ width: `${width}px` }} />
+      ))}
+    </colgroup>
+  ) : null
+  const header = (
+    <thead>
+      <tr>
+        {headerCells.map((header, index) => {
+          if (compact && index > 0) {
+            return null
+          }
+
+          const isActive = sortState?.field === header.field
+          const directionIcon = isActive ? (
+            <AppIcon name={sortState?.direction === 'asc' ? 'arrow-up' : 'arrow-down'} size={11} />
+          ) : null
+
+          return (
+            <th
+              key={header.field}
+              className={onToggleSort ? 'is-sortable' : undefined}
+              style={!compact ? { width: `${widths[index]}px` } : undefined}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).classList.contains('table-column-resizer')) {
+                  e.stopPropagation()
+                  return
+                }
+                onToggleSort?.(header.field)
+              }}
+              title={onToggleSort ? formatMessage(t.sortHeaderTitle, { label: header.label }) : undefined}
+            >
+              <span className={`file-table-heading ${isActive ? 'is-active' : ''}`}>
+                <span>{header.label}</span>
+                {!compact ? <span className="file-table-sort-indicator">{directionIcon}</span> : null}
+              </span>
+              {!compact && index > 0 && (
+                <TableColumnResizer
+                  label={headerCells[index - 1].label}
+                  onResize={setWidths}
+                  onResizeEnd={commitWidths}
+                />
+              )}
+            </th>
+          )
+        })}
+      </tr>
+    </thead>
+  )
+
   return (
-    <table
-      className={`fs-file-table ${compact ? 'compact' : ''}`}
-      style={!compact ? { width: `${widths.reduce((sum, w) => sum + w, 0)}px`, minWidth: '100%' } : undefined}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClearSelection?.()
-        }
-      }}
-    >
-      <thead>
-        <tr>
-          {headerCells.map((header, index) => {
-            if (compact && index > 0) {
-              return null
-            }
-
-            const isActive = sortState?.field === header.field
-            const directionIcon = isActive ? (
-              <AppIcon name={sortState?.direction === 'asc' ? 'arrow-up' : 'arrow-down'} size={11} />
-            ) : null
-
-            return (
-              <th
-                key={header.field}
-                className={onToggleSort ? 'is-sortable' : undefined}
-                style={!compact ? { width: `${widths[index]}px` } : undefined}
-                onClick={(e) => {
-                  if ((e.target as HTMLElement).classList.contains('col-resizer')) {
-                    e.stopPropagation()
-                    return
-                  }
-                  onToggleSort?.(header.field)
-                }}
-                title={onToggleSort ? formatMessage(t.sortHeaderTitle, { label: header.label }) : undefined}
-              >
-                <span className={`file-table-heading ${isActive ? 'is-active' : ''}`}>
-                  <span>{header.label}</span>
-                  {!compact ? <span className="file-table-sort-indicator">{directionIcon}</span> : null}
-                </span>
-                {!compact && index < headerCells.length - 1 && (
-                  <div
-                    className="col-resizer"
-                    onMouseDown={(e) => handleMouseDown(e, index)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )}
-              </th>
-            )
-          })}
-        </tr>
-      </thead>
-      <tbody
+    <>
+      {headerContainer
+        ? createPortal(
+            <table className={tableClass} style={tableStyle}>
+              {columns}
+              {header}
+            </table>,
+            headerContainer
+          )
+        : null}
+      <table
+        className={tableClass}
+        style={tableStyle}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             onClearSelection?.()
           }
         }}
       >
-        {rows.length ? (
-          <>
-            {paddingTop > 0 && (
-              <tr>
-                <td colSpan={compact ? 1 : 6} style={{ height: `${paddingTop}px`, padding: 0, border: 0 }} />
-              </tr>
-            )}
-            {virtualItems.map((virtualRow) => {
-              const row = rows[virtualRow.index]
-              const typeLabel = getDisplayFileTypeLabel(row)
-              const iconName = getDisplayFileIconName(row)
-
-              return (
-                <tr
-                  key={row.path}
-                  data-index={virtualRow.index}
-                  className={`${row.type === 'folder' ? 'is-folder' : 'is-file'} ${selectedPaths?.includes(row.path) ? 'is-selected' : ''} ${cutPaths?.includes(row.path) ? 'is-cut-pending' : ''}`}
-                  onClick={(event) => onSelectItem?.(event, row)}
-                  onContextMenu={(event) => onContextItem?.(event, row)}
-                  onDoubleClick={() => onOpenItem?.(row)}
-                  onMouseDown={(event) => {
-                    if (event.button === 0) {
-                      onSelectionDragStart?.(event, row)
-                    }
-                  }}
-                  onMouseEnter={() => onSelectionDragEnter?.(row)}
-                >
-                  <td>
-                    <FileNameCell
-                      iconName={iconName}
-                      item={row}
-                      draggable={row.name !== '..'}
-                      onPointerDown={row.name !== '..' ? (event) => onPointerDragStart?.(event, row) : undefined}
-                    />
-                  </td>
-                  {!compact ? <td>{row.size}</td> : null}
-                  {!compact ? <td>{typeLabel}</td> : null}
-                  {!compact ? <td>{formatFileModified(row.modified)}</td> : null}
-                  {!compact ? <td>{row.permission ?? ''}</td> : null}
-                  {!compact ? <td>{row.ownerGroup ?? ''}</td> : null}
+        {headerContainer !== undefined ? columns : null}
+        {headerContainer === undefined ? header : null}
+        <tbody
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              onClearSelection?.()
+            }
+          }}
+        >
+          {rows.length ? (
+            <>
+              {paddingTop > 0 && (
+                <tr>
+                  <td colSpan={compact ? 1 : 6} style={{ height: `${paddingTop}px`, padding: 0, border: 0 }} />
                 </tr>
-              )
-            })}
-            {paddingBottom > 0 && (
-              <tr>
-                <td colSpan={compact ? 1 : 6} style={{ height: `${paddingBottom}px`, padding: 0, border: 0 }} />
-              </tr>
-            )}
-          </>
-        ) : (
-          <tr>
-            <td colSpan={compact ? 1 : 6}>{emptyText ?? t.emptyFiles}</td>
-          </tr>
-        )}
-      </tbody>
-    </table>
+              )}
+              {virtualItems.map((virtualRow) => {
+                const row = rows[virtualRow.index]
+                const typeLabel = getDisplayFileTypeLabel(row)
+                const iconName = getDisplayFileIconName(row)
+
+                return (
+                  <tr
+                    key={row.path}
+                    data-index={virtualRow.index}
+                    data-file-drop-pane="remote"
+                    data-file-drop-folder-path={row.type === 'folder' && row.name !== '..' ? row.path : undefined}
+                    data-file-drop-folder-name={row.type === 'folder' && row.name !== '..' ? row.name : undefined}
+                    className={`${row.type === 'folder' ? 'is-folder' : 'is-file'} ${selectedPaths?.includes(row.path) ? 'is-selected' : ''} ${cutPaths?.includes(row.path) ? 'is-cut-pending' : ''} ${dropTargetPath === row.path ? 'is-drop-target' : ''}`}
+                    onClick={(event) => onSelectItem?.(event, row)}
+                    onContextMenu={(event) => onContextItem?.(event, row)}
+                    onDoubleClick={() => onOpenItem?.(row)}
+                    onMouseDown={(event) => {
+                      if (event.button === 0) {
+                        onSelectionDragStart?.(event, row)
+                      }
+                    }}
+                    onMouseEnter={() => onSelectionDragEnter?.(row)}
+                  >
+                    <td>
+                      <FileNameCell
+                        iconName={iconName}
+                        item={row}
+                        draggable={row.name !== '..'}
+                        onPointerDown={row.name !== '..' ? (event) => onPointerDragStart?.(event, row) : undefined}
+                      />
+                    </td>
+                    {!compact ? <td>{row.size}</td> : null}
+                    {!compact ? <td>{typeLabel}</td> : null}
+                    {!compact ? <td>{formatFileModified(row.modified)}</td> : null}
+                    {!compact ? <td>{row.permission ?? ''}</td> : null}
+                    {!compact ? <td>{row.ownerGroup ?? ''}</td> : null}
+                  </tr>
+                )
+              })}
+              {paddingBottom > 0 && (
+                <tr>
+                  <td colSpan={compact ? 1 : 6} style={{ height: `${paddingBottom}px`, padding: 0, border: 0 }} />
+                </tr>
+              )}
+            </>
+          ) : (
+            <tr>
+              <td colSpan={compact ? 1 : 6}>{emptyText ?? t.emptyFiles}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </>
   )
 }
 
 export function LocalFileTable({
   scrollRef,
   cutPaths,
+  dropTargetPath,
   rows,
   selectedPaths,
   onClearSelection,
@@ -396,6 +404,7 @@ export function LocalFileTable({
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
   cutPaths?: string[]
+  dropTargetPath?: string
   rows: LocalFileItem[]
   selectedPaths: string[]
   onClearSelection(): void
@@ -461,7 +470,10 @@ export function LocalFileTable({
             <tr
               key={`${row.path}:${row.name}`}
               data-index={virtualRow.index}
-              className={`${row.type === 'folder' ? 'is-folder' : 'is-file'} ${selectedPaths.includes(row.path) ? 'is-selected' : ''} ${cutPaths?.includes(row.path) ? 'is-cut-pending' : ''}`}
+              data-file-drop-pane="local"
+              data-file-drop-folder-path={row.type === 'folder' && row.name !== '..' ? row.path : undefined}
+              data-file-drop-folder-name={row.type === 'folder' && row.name !== '..' ? row.name : undefined}
+              className={`${row.type === 'folder' ? 'is-folder' : 'is-file'} ${selectedPaths.includes(row.path) ? 'is-selected' : ''} ${cutPaths?.includes(row.path) ? 'is-cut-pending' : ''} ${dropTargetPath === row.path ? 'is-drop-target' : ''}`}
               onClick={(event) => onSelectItem(event, row)}
               onContextMenu={(event) => onContextItem(event, row)}
               onDoubleClick={() => onOpenItem(row)}
@@ -505,18 +517,16 @@ function FileNameCell({
   onPointerDown?(event: PointerEvent<HTMLElement>): void
 }) {
   return (
-    <span className="file-name-cell" title={item.name}>
-      <span
-        className={`file-icon ${draggable ? 'is-draggable' : ''}`}
-        // FileTerm transfers use the pointer gesture below instead of the
-        // browser/OS drag session. This keeps remote files from becoming
-        // external filesystem drops while still allowing cross-pane transfer.
-        draggable={false}
-        onPointerDown={onPointerDown}
-        onDragStart={(event) => event.preventDefault()}
-        onMouseDown={(event) => event.stopPropagation()}
-        title={draggable ? t.dragTransfer : undefined}
-      >
+    <span
+      className={`file-name-cell ${draggable ? 'is-draggable' : ''}`}
+      title={draggable ? `${item.name} — ${t.dragTransfer}` : item.name}
+      // Keep transfers inside FileTerm; WebKit native drags cancel pointer gestures.
+      draggable={false}
+      onPointerDown={draggable ? onPointerDown : undefined}
+      onDragStart={(event) => event.preventDefault()}
+      onMouseDown={draggable ? (event) => event.stopPropagation() : undefined}
+    >
+      <span className="file-icon">
         <AppIcon name={iconName} />
       </span>
       <span className="file-row-text">

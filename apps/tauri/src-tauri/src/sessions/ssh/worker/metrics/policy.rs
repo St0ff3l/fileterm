@@ -60,11 +60,17 @@ impl MetricsHealth {
 /// first so shell errors or marker-only output cannot masquerade as healthy.
 fn metrics_block_has_sample(block: &str) -> bool {
     block.split(['\r', '\n']).any(|line| {
-        let number = line.trim().strip_prefix("__CPU__").or_else(|| {
-            line.trim()
-                .strip_prefix("__MEM__")
-                .and_then(|value| value.split('|').nth(2))
-        });
+        let line = line.trim();
+        let number = line
+            .strip_prefix("__CPU__")
+            .or_else(|| {
+                line.strip_prefix("__MEM_BYTES__")
+                    .and_then(|value| value.split('|').nth(3))
+            })
+            .or_else(|| {
+                line.strip_prefix("__MEM__")
+                    .and_then(|value| value.split('|').nth(2))
+            });
         number
             .and_then(|s| s.trim().parse::<f64>().ok())
             .is_some_and(|n| n.is_finite() && (0.0..=100.0).contains(&n))

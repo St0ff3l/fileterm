@@ -176,6 +176,7 @@ async fn run_directory_transfer(
     cancel: CancellationToken,
     resume_requested: bool,
 ) -> Result<(), AppError> {
+    let download_root = task.download_root.as_deref();
     let mut manifest = task
         .manifest
         .clone()
@@ -208,6 +209,16 @@ async fn run_directory_transfer(
         .await?;
     }
 
+    let scope = format!("transfer:{transfer_id}");
+    let preparation_started = std::time::Instant::now();
+    crate::services::logging::info(
+        app,
+        &scope,
+        format!(
+            "directory preparation started direction={} protocol={:?} directories={} files={} total_bytes={total_bytes} resume={resume_requested}",
+            task.direction, task.session_type, manifest.directories.len(), manifest.files.len()
+        ),
+    );
     for directory in &manifest.directories {
         if cancel.is_cancelled() {
             return Ok(());
@@ -218,9 +229,10 @@ async fn run_directory_transfer(
             let result = if task.direction == "upload" {
                 ensure_remote_directory(app, tab_id, directory, Some(&cancel)).await
             } else {
-                tokio::fs::create_dir_all(directory).await.map_err(|error| {
-                    transfer_error(format!("无法创建本地目录 {directory}: {error}"))
-                })
+                let root = download_root.ok_or_else(|| transfer_error("缺少本地下载根目录"))?;
+                checked_download_parent(root, Path::new(directory), true)
+                    .await
+                    .map(|_| ())
             };
             match result {
                 Ok(()) => break,
@@ -249,6 +261,16 @@ async fn run_directory_transfer(
         }
     }
 
+    crate::services::logging::info(
+        app,
+        &scope,
+        format!(
+            "directory preparation completed elapsed_ms={}",
+            preparation_started.elapsed().as_millis()
+        ),
+    );
+
+    let files_started = std::time::Instant::now();
     let mut failed_files: Vec<String> = Vec::new();
     for index in 0..manifest.files.len() {
         if cancel.is_cancelled() {
@@ -263,7 +285,8 @@ async fn run_directory_transfer(
                 transfer_id,
                 tab_id,
                 &task.direction,
-                task.session_type.as_deref(),
+                download_root,
+                task.conflict_policy,
                 &cancel,
                 resume_requested,
                 &mut manifest,
@@ -274,8 +297,16 @@ async fn run_directory_transfer(
             )
             .await;
             match outcome {
-                Ok(DirectoryEntryAttempt::Transferred) => {
-                    manifest.files[index].status = "done".to_string();
+                Ok(
+                    outcome @ (DirectoryEntryAttempt::Transferred | DirectoryEntryAttempt::Skipped),
+                ) => {
+                    manifest.files[index].status =
+                        if matches!(outcome, DirectoryEntryAttempt::Skipped) {
+                            "skipped"
+                        } else {
+                            "done"
+                        }
+                        .to_string();
                     current_transferred = current_transferred
                         .saturating_sub(manifest.files[index].transferred_bytes)
                         .saturating_add(entry.source_identity.size);
@@ -421,6 +452,16 @@ async fn run_directory_transfer(
         )
         .await?;
     }
+    crate::services::logging::info(
+        app,
+        &scope,
+        format!(
+            "directory file transfer settled files={} failed_files={} elapsed_ms={}",
+            manifest.files.len(),
+            failed_files.len(),
+            files_started.elapsed().as_millis()
+        ),
+    );
     if task.direction == "upload" {
         if let Err(error) = refresh_remote_listing(app, tab_id).await {
             crate::services::logging::warn(
@@ -440,17 +481,14 @@ async fn replace_local_file(partial: &Path, destination: &Path) -> Result<(), Ap
     )
     .await
     .map_err(transfer_error)?;
-    let backup = destination.with_file_name(format!(
-        "{}.fileterm-backup-{}",
-        task_name(&destination.to_string_lossy()),
-        uuid::Uuid::new_v4()
-    ));
-    let moved_destination = crate::sessions::transfer_file_safety::existing_regular_local_transfer_file(
-        destination,
-        "本地下载目标",
-    )
-    .await
-    .map_err(transfer_error)?;
+    let backup = destination.with_file_name(format!(".fileterm-backup-{}", uuid::Uuid::new_v4()));
+    let moved_destination =
+        crate::sessions::transfer_file_safety::existing_regular_local_transfer_file(
+            destination,
+            "本地下载目标",
+        )
+        .await
+        .map_err(transfer_error)?;
     if moved_destination {
         tokio::fs::rename(destination, &backup)
             .await

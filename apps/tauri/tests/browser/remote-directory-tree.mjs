@@ -28,6 +28,9 @@ import { useThemeSettingsController } from '${root}apps/tauri/src/renderer/featu
 import { applyThemeVariables, deriveThemeVariant, getThemeConfigFromTokenPreset } from '${root}apps/tauri/src/renderer/app/theme-config'
 import '${root}apps/tauri/src/renderer/styles/index.css'
 import '${root}apps/tauri/src/renderer/features/layout/tab-bar.css'
+import '${root}apps/tauri/src/renderer/features/settings/settings-modal/panels/interface-settings-panel.css'
+window.fixtureApplyConfig = (config) => applyThemeVariables('fileterm-light', config)
+window.fixturePresetConfigFor = (preset,variant) => normalizeThemeConfig(preset === 'fileterm' ? createDefaultThemeConfig(variant) : preset === 'codex' ? createCodexThemeConfig(variant) : getThemeConfigFromTokenPreset(preset,variant),variant)
 window.fixtureTheme = (mode) => {
  const variant = mode.endsWith('light') ? 'light' : 'dark'
  const config = mode.startsWith('iterm2-') ? getThemeConfigFromTokenPreset(mode.replace(/-(dark|light)$/,''),variant) : mode.startsWith('codex') ? createCodexThemeConfig(variant) : undefined
@@ -60,6 +63,7 @@ const catalog = {
   '/home':[folder('/home/user')], '/home/user':[folder('/home/user/logs'),file('/home/user/note.txt')],
   '/home/user/logs':[], '/etc':[folder('/etc/ssh')], '/etc/ssh':[], '/restricted':[]
 }
+window.fixtureTransfers = []
 window.fixtureRequests = []
 window.fixtureFailRestricted = true
 window.fileterm = new Proxy({
@@ -75,6 +79,7 @@ window.fileterm = new Proxy({
 function Fixture() {
   const [session,setSession] = useState({profileId:'preview',connected:true,remotePath:'/home/user',remoteFiles:catalog['/home/user'],capabilities:{files:true,tunnels:false}})
   const [access,setAccess] = useState('user')
+  const [paneMode,setPaneMode] = useState(() => sessionStorage.getItem('fixture-pane-mode') || 'local')
   const [showPresetSync,setShowPresetSync] = useState(false)
   const navigate = (path) => setSession(current=>({...current,remotePath:path,remoteFiles:catalog[path]||[]}))
   window.fixtureNavigate = navigate
@@ -82,9 +87,10 @@ function Fixture() {
   window.fixtureAccess = setAccess
   window.fixtureStartPresetSync = () => setShowPresetSync(true)
   const noop = () => {}
-  return <><main style={{height:480,margin:16,display:'grid',gridTemplateRows:'minmax(0,1fr)'}}><FileManager
+  return <><main style={{height:'calc(100vh - 32px)',margin:16,display:'grid',gridTemplateRows:'minmax(0,1fr)'}}><FileManager
     activeSession={session} activeTab={{id:'preview-tab',profileId:'preview',sessionType:'ssh'}} activeView="file"
     localPath="/Users/demo" localPanePath="/Users/demo" localItems={[folder('/Users/demo/Documents'),file('/Users/demo/local.txt')]}
+    filePaneMode={paneMode} onSetProfileFilePaneMode={async (_,mode)=>{sessionStorage.setItem('fixture-pane-mode',mode);setPaneMode(mode)}}
     commandPaneWidth={240} sendTargets={[]} commandFolders={[]} commandTemplates={[]}
     isBusy={false} isLocalNetworkShare={false} isLocalDirectoryLoading={false} isWorkspaceRefreshing={false} isWorkspaceSwitching={false}
     canPasteToLocal={false} canPasteToRemote={false} clipboardStatusText={null} localCutPaths={[]} remoteCutPaths={[]}
@@ -93,18 +99,25 @@ function Fixture() {
     onSaveTemporaryCommand={noop} onUpdateCommand={noop} onOpenCommandManager={noop} onCopyItems={noop} onCutItems={noop} onClearCutState={noop}
     onOpenLocalItem={noop} onOpenLocalPath={noop} onBackToLocalComputer={noop} onOpenRemoteItem={item=>navigate(item.path)} onOpenRemotePath={navigate}
     onPasteIntoPane={noop} onRefresh={()=>setSession(current=>({...current,remoteFiles:[...catalog[current.remotePath]]}))}
-    onUploadFiles={noop} onChooseUploadFiles={noop} onDownloadFiles={noop} onDownloadLocalNetworkFiles={noop} onDropUpload={noop}
+    onUploadFiles={items=>window.fixtureTransfers.push({direction:'upload',paths:items.map(item=>item.path)})} onChooseUploadFiles={noop} onDownloadFiles={(items,target)=>window.fixtureTransfers.push({direction:'download',paths:items.map(item=>item.path),target})} onDownloadLocalNetworkFiles={noop} onDropUpload={noop}
     onRequestChangePermissions={noop} onRequestDelete={noop} onRequestNewFile={noop} onRequestNewFolder={noop} onRequestQuickDelete={noop} onRequestRename={noop}
     onToggleFollowShellCwd={noop} onToggleRemoteFileAccessMode={noop}/></main>{showPresetSync ? <PresetSyncProbe/> : null}</>
 }
 function PresetSyncProbe() {
  const [themeConfig,setThemeConfig] = useState(() => {
-  const config = createDefaultThemeConfig('light')
-  config.codeThemeId = 'iterm2-gruvbox'
-  return config
+  const preset = new URLSearchParams(location.search).get('preset')
+  return preset === 'fileterm' ? createDefaultThemeConfig('light') : preset === 'codex' ? createCodexThemeConfig('light') : getThemeConfigFromTokenPreset('iterm2-gruvbox','light')
  })
+ const [theme,setTheme] = useState('fileterm-light')
+ const [customThemes,setCustomThemes] = useState([])
  const state = useSettingsModalState('interface')
- useThemeSettingsController({state,options:{theme:'fileterm-light',themeConfig,customThemes:[],onSetTheme:()=>{},onSetThemeConfig:setThemeConfig,onSetCustomThemes:()=>{}}})
+ const controller = useThemeSettingsController({state,options:{theme,themeConfig,customThemes,onSetTheme:setTheme,onSetThemeConfig:setThemeConfig,onSetCustomThemes:setCustomThemes}})
+ window.fixtureSetFont = controller.updateThemeFonts
+ window.fixtureSwitchVariant = controller.switchThemeVariant
+ window.fixtureSetThemeName = controller.setCustomThemeName
+ window.fixtureSaveTheme = controller.saveCustomTheme
+ window.fixtureSavedThemes = customThemes
+ window.fixturePresetConfig = themeConfig
  window.fixturePresetSyncRerender = () => setThemeConfig(current=>({...current}))
  return null
 }
@@ -226,8 +239,9 @@ try {
       else assert.equal(colors.sidebarColors[0], colors.sidebarColors[1], JSON.stringify(colors))
     }
     if (codexMacDark) {
-      assert.deepEqual(colors.codexSessionRailColors.activeColors, Array(4).fill('rgb(48, 48, 48)'))
-      assert.deepEqual(colors.codexSessionRailColors.inactiveColors, Array(4).fill('rgb(27, 27, 27)'))
+      const { activeColors, inactiveColors } = colors.codexSessionRailColors
+      assert.deepEqual(activeColors, Array(4).fill(activeColors[0]))
+      assert.deepEqual(inactiveColors, activeColors)
     }
   }
   const assertThemePickerPreview = async (variant) => {
@@ -312,8 +326,121 @@ try {
     assert.equal(colors.headerDivider.borderBottomWidth, '0px', JSON.stringify(colors.headerDivider))
     assert.match(colors.headerDivider.boxShadow, /\) 0px 1px 0px 0px$/, JSON.stringify(colors.headerDivider))
   }
-  for (const platform of ['darwin', 'win32', 'linux']) {
+  if (process.argv.includes('--font-only')) {
+    for (const preset of ['fileterm', 'codex', 'iterm2-gruvbox']) {
+      await page.goto(`${address}/?platform=darwin&preset=${preset}`)
+      await page.evaluate(() => {
+        const preset = new URLSearchParams(window.location.search).get('preset')
+        window.fixtureTheme(preset + '-light')
+        window.fixtureStartPresetSync()
+      })
+      await page.waitForFunction(() => typeof window.fixtureSetFont === 'function')
+      await page.evaluate(() => window.fixtureSetFont({ ui: 'Inter', code: 'JetBrains Mono' }))
+      await page.waitForFunction(() => window.fixturePresetConfig.theme.fonts.ui === 'Inter')
+      const config = await page.evaluate(() => window.fixturePresetConfig)
+      assert.equal(config.codeThemeId, preset)
+      assert.equal(config.theme.fonts.code, 'JetBrains Mono')
+      const result = await page.evaluate((config) => {
+        const before = window.getComputedStyle(document.documentElement).getPropertyValue('--ref-surface-panel')
+        window.fixtureApplyConfig(config)
+        return {
+          before,
+          after: window.getComputedStyle(document.documentElement).getPropertyValue('--ref-surface-panel'),
+          font: window.getComputedStyle(document.documentElement).getPropertyValue('--font-ui')
+        }
+      }, config)
+      assert.equal(result.before, result.after)
+      assert.match(result.font, /Inter/)
+      await page.evaluate(() => window.fixtureSwitchVariant('dark'))
+      await page.waitForFunction(() => window.fixturePresetConfig.variant === 'dark')
+      const dark = await page.evaluate(() => window.fixturePresetConfig)
+      assert.equal(dark.codeThemeId, preset)
+      assert.deepEqual(dark.theme.fonts, config.theme.fonts)
+      const expected = await page.evaluate((preset) => window.fixturePresetConfigFor(preset, 'dark'), preset)
+      assert.equal(dark.theme.surface, expected.theme.surface, preset)
+      assert.deepEqual(dark.theme.semanticColors, expected.theme.semanticColors, preset)
+      assert.deepEqual(dark.theme.terminal, expected.theme.terminal, preset)
+      await page.evaluate(() => window.fixtureSwitchVariant('light'))
+      await page.waitForFunction(() => window.fixturePresetConfig.variant === 'light')
+      assert.deepEqual((await page.evaluate(() => window.fixturePresetConfig)).theme.fonts, config.theme.fonts)
+    }
+    await page.evaluate(() => window.fixtureSetThemeName('Font test'))
+    await page.waitForFunction(() => window.fixturePresetConfig.variant === 'light')
+    await page.evaluate(() => window.fixtureSaveTheme())
+    await page.waitForFunction(() => window.fixtureSavedThemes.length === 1)
+    const beforeSave = await page.evaluate(() => window.fixtureSavedThemes[0])
+    await page.evaluate(() => window.fixtureSetFont({ ui: 'Noto Sans SC', code: 'Cascadia Code' }))
+    await page.waitForFunction(() => window.fixturePresetConfig.theme.fonts.ui === 'Noto Sans SC')
+    await page.evaluate(() => window.fixtureSaveTheme())
+    await page.waitForFunction(() => window.fixtureSavedThemes[0]?.variants.dark.theme.fonts.ui === 'Noto Sans SC')
+    const saved = await page.evaluate(() => window.fixtureSavedThemes[0])
+    assert.deepEqual(saved.variants.dark.theme.fonts, { ui: 'Noto Sans SC', code: 'Cascadia Code' })
+    assert.deepEqual(saved.variants.light.theme.fonts, saved.variants.dark.theme.fonts)
+    assert.equal(saved.variants.dark.theme.surface, beforeSave.variants.dark.theme.surface)
+    await page.evaluate(() => window.fixtureSwitchVariant('dark'))
+    await page.waitForFunction(() => window.fixturePresetConfig.variant === 'dark')
+    assert.deepEqual(
+      (await page.evaluate(() => window.fixturePresetConfig)).theme.fonts,
+      saved.variants.dark.theme.fonts
+    )
+  }
+  for (const platform of process.argv.includes('--font-only') ? [] : ['darwin', 'win32', 'linux']) {
     await page.goto(`${address}/?platform=${platform}`)
+    await page.evaluate((platform) => (document.documentElement.dataset.platform = platform), platform)
+    await page.locator('.local-pane').waitFor()
+    const localName = page.locator('.local-pane .file-name-cell').filter({ hasText: 'local.txt' })
+    const remoteName = page.locator('.remote-pane .file-name-cell').filter({ hasText: 'note.txt' })
+    const dragTo = async (source, target) => {
+      const start = await source.boundingBox()
+      const end = await target.boundingBox()
+      await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(start.x + start.width / 2 + 10, start.y + start.height / 2, { steps: 3 })
+      await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 })
+      await page.mouse.up()
+    }
+    await dragTo(localName.locator('.file-row-main'), page.locator('.remote-pane'))
+    assert.deepEqual(
+      await page.evaluate(() => window.fixtureTransfers.splice(0)),
+      [{ direction: 'upload', paths: ['/Users/demo/local.txt'] }],
+      `${platform}: drag file name to upload`
+    )
+    await dragTo(remoteName.locator('.file-row-main'), page.locator('.local-pane'))
+    assert.deepEqual(
+      await page.evaluate(() => window.fixtureTransfers.splice(0)),
+      [{ direction: 'download', paths: ['/home/user/note.txt'], target: '/Users/demo' }],
+      `${platform}: drag file name to download`
+    )
+    await dragTo(localName.locator('.file-icon'), page.locator('.remote-pane'))
+    assert.equal(await page.evaluate(() => window.fixtureTransfers.splice(0).length), 1)
+    await dragTo(localName, page.locator('.local-pane'))
+    assert.deepEqual(await page.evaluate(() => window.fixtureTransfers), [], 'same pane is a no-op')
+    await localName.click()
+    await page
+      .locator('.local-pane .file-name-cell')
+      .filter({ hasText: 'Documents' })
+      .click({ modifiers: ['ControlOrMeta'] })
+    await dragTo(localName, page.locator('.remote-pane'))
+    assert.deepEqual(
+      await page.evaluate(() => window.fixtureTransfers.splice(0)),
+      [{ direction: 'upload', paths: ['/Users/demo/Documents', '/Users/demo/local.txt'] }],
+      'drag selected files together'
+    )
+    const start = await localName.boundingBox()
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(start.x + start.width / 2 + 15, start.y + start.height / 2)
+    await page.locator('.file-drag-preview').waitFor()
+    await page.evaluate(() => window.dispatchEvent(new window.PointerEvent('pointercancel', { pointerId: 1 })))
+    await page.locator('.file-drag-preview').waitFor({ state: 'hidden' })
+    await page.mouse.up()
+    assert.equal(await page.locator('.file-drag-preview').count(), 0, 'cancel clears the preview')
+    assert.deepEqual(await page.evaluate(() => window.fixtureTransfers), [], 'cancel never transfers files')
+    await page.evaluate(() => window.fixtureConnect(false))
+    await dragTo(localName, page.locator('.remote-pane'))
+    assert.deepEqual(await page.evaluate(() => window.fixtureTransfers), [], 'disconnected panes reject transfers')
+    if (process.argv.includes('--drag-only')) continue
+    await page.reload()
     await page.evaluate((platform) => (document.documentElement.dataset.platform = platform), platform)
     await page.locator('.local-pane').waitFor()
     assert.deepEqual(await page.evaluate(() => window.fixtureLegacyTheme()), {
@@ -323,6 +450,7 @@ try {
       hasSidebar: false
     })
     await page.locator('.file-pane-mode-select').click()
+    await page.mouse.move(0, 0)
     await page.waitForTimeout(250)
     const controlMetrics = await page.evaluate(() => {
       const control = document.querySelector('.file-pane-mode-select')
@@ -340,7 +468,15 @@ try {
         radius: style.borderRadius,
         borderTop: style.borderTopWidth,
         borderBottom: style.borderBottomWidth,
-        background: style.backgroundColor
+        background: style.backgroundColor,
+        expectedBackground: (() => {
+          const probe = document.createElement('span')
+          probe.style.backgroundColor = 'var(--surface-input)'
+          control.append(probe)
+          const color = window.getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return color
+        })()
       }
     })
     assert.equal(controlMetrics.height, controlMetrics.userHeight)
@@ -351,7 +487,7 @@ try {
     assert.notEqual(controlMetrics.radius, '0px')
     assert.equal(controlMetrics.borderTop, '1px')
     assert.equal(controlMetrics.borderBottom, '1px')
-    assert.equal(controlMetrics.background, 'rgb(26, 26, 26)')
+    assert.equal(controlMetrics.background, controlMetrics.expectedBackground)
     if (platform === 'darwin') await page.screenshot({ path: '/tmp/fileterm-mode-select-open.png' })
     await page.keyboard.press('Escape')
     await mode('remote-tree')
@@ -410,8 +546,12 @@ try {
           await page.locator('.remote-directory-pane').evaluate((node) => window.getComputedStyle(node).backgroundColor)
         )
       }
-      for (const width of [1100, 720]) {
-        await page.setViewportSize({ width, height: 560 })
+      for (const viewport of [
+        { width: 1100, height: 560 },
+        { width: 720, height: 560 },
+        { width: 800, height: 500 }
+      ]) {
+        await page.setViewportSize(viewport)
         const metrics = await page.evaluate(() => {
           const tree = document.querySelector('.remote-directory-row').getBoundingClientRect()
           const table = document
@@ -511,14 +651,17 @@ try {
       })
       await page.waitForFunction(() => typeof window.fixturePresetSyncRerender === 'function')
       await page.waitForTimeout(100)
-      await page.evaluate(() => window.fixturePresetSyncRerender())
+      await page.evaluate(() => {
+        window.fixtureThemeAttributeMutations = []
+        window.fixturePresetSyncRerender()
+      })
       await page.waitForTimeout(100)
       assert.equal(
         await page.evaluate(
           () => window.fixtureThemeAttributeMutations.filter((name) => name === 'data-theme-preset').length
         ),
-        2,
-        'preset settings sync should read the live theme only once after a rerender'
+        0,
+        'preset settings sync should not reread the live theme after an unchanged rerender'
       )
       await page.evaluate(() => window.fixtureThemeAttributeObserver.disconnect())
     }
@@ -535,7 +678,11 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    'Passed: layout modes, lazy expansion, navigation, errors/retry, keyboard/locate, persistence, reconnect and access-mode isolation; macOS/Windows/Linux controls and dark/light themes.'
+    process.argv.includes('--font-only')
+      ? 'Passed: font selection preserves theme identity and saved custom fonts across light/dark switches.'
+      : process.argv.includes('--drag-only')
+        ? 'Passed: name/icon uploads, name downloads, multi-selection, same-pane/cancelled/disconnected drops; macOS/Windows/Linux renderer branches.'
+        : 'Passed: file dragging, layout modes, lazy expansion, navigation, errors/retry, keyboard/locate, persistence, reconnect and access-mode isolation; macOS/Windows/Linux controls and dark/light themes.'
   )
 } finally {
   await browser.close()

@@ -1,6 +1,6 @@
 use std::sync::{atomic::Ordering, Arc};
 
-use tauri::{AppHandle, Emitter, Manager};
+use crate::runtime::AppHandle;
 
 pub const LOCAL_TERMINAL_STARTUP_TRANSCRIPT: &str = "Starting local shell...\r\n";
 
@@ -37,6 +37,37 @@ pub fn encode_terminal(value: &str, encoding: &str) -> Vec<u8> {
             encoding_rs::WINDOWS_1252.encode(value).0.into_owned()
         }
         _ => value.as_bytes().to_vec(),
+    }
+}
+
+pub(super) struct TextDecoder {
+    decoder: encoding_rs::Decoder,
+}
+
+impl TextDecoder {
+    pub(super) fn new(encoding: &str) -> Self {
+        let encoding = encoding_rs::Encoding::for_label(encoding.trim().as_bytes())
+            .unwrap_or(encoding_rs::UTF_8);
+        Self {
+            decoder: encoding.new_decoder_without_bom_handling(),
+        }
+    }
+
+    pub(super) fn decode(&mut self, bytes: &[u8]) -> String {
+        let capacity = self
+            .decoder
+            .max_utf8_buffer_length(bytes.len())
+            .unwrap_or(4)
+            .max(4);
+        let mut output = String::with_capacity(capacity);
+        let _ = self.decoder.decode_to_string(bytes, &mut output, false);
+        output
+    }
+
+    pub(super) fn finish(&mut self) -> String {
+        let mut output = String::with_capacity(4);
+        let _ = self.decoder.decode_to_string(&[], &mut output, true);
+        output
     }
 }
 
@@ -220,6 +251,15 @@ async fn set_terminal_state_with_snapshot(
         {
             let mut tabs = state.tabs.write().await;
             if let Some(tab) = tabs.iter_mut().find(|tab| tab.id == tab_id) {
+                if tab.status != status {
+                    crate::services::logging::session(
+                        app,
+                        "INFO",
+                        "app:connection",
+                        tab_id,
+                        format!("state={:?}->{status:?}", tab.status),
+                    );
+                }
                 tab.status = status;
             }
         }

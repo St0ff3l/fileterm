@@ -1,3 +1,5 @@
+import { trackRendererWork } from '../lib/renderer-work-log'
+import { useWorkspaceState } from './use-workspace-state'
 import { DIAGNOSTIC_SCOPES, writeDiagnosticLog } from '../lib/diagnostic-log'
 import type {
   UseWorkspaceIpcSyncOptions,
@@ -13,9 +15,12 @@ export type {
   WorkspaceSplitPaneRequest,
   WorkspacePaneFocusRequest
 } from './workspace-ipc-sync-types'
-import { applyMonitoringUpdate, mergeMonitoringSnapshot } from './workspace-monitoring'
-import { retainTransferHistory, updateTransferHistory } from '../features/transfers/transfer-history'
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  applyMonitoringUpdate as updateMonitoring,
+  mergeMonitoringSnapshot as mergeMonitoring
+} from './workspace-monitoring'
+import { retainTransferHistory, updateTransferHistory as updateTransfers } from '../features/transfers/transfer-history'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   type LocalFileItem,
   type RemoteFilesUpdate,
@@ -24,10 +29,16 @@ import {
   type WorkspaceSnapshot
 } from '@fileterm/core'
 import { emptyState, localPreviewFiles, previewLocalPath, previewState } from '../app/app-data'
-import { withParentRow } from '../app/app-utils'
 import { t } from '../i18n'
+import { setTerminalFontWeight, setTerminalLineHeight } from '../app/font-metrics'
+import { setTerminalRendererPreference } from '../app/terminal-renderer-preference'
+import { setTerminalZoomLockedPreference } from '../app/terminal-zoom-lock-preference'
 import { resolveRendererPlatform } from '../lib/renderer-platform'
 import type { ThemeMode } from './use-theme-mode'
+
+const updateTransferHistory = trackRendererWork('transfer-update', updateTransfers)
+const applyMonitoringUpdate = trackRendererWork('session-metrics', updateMonitoring)
+const mergeMonitoringSnapshot = trackRendererWork('workspace-snapshot', mergeMonitoring)
 
 function isThemeMode(val: unknown): val is ThemeMode {
   return (
@@ -54,6 +65,7 @@ export function useWorkspaceIpcSync({
   isConnectionFormWindow,
   isMainWorkspaceWindow,
   isConnectionManagerWindow,
+  followSystemTheme,
   themeMode,
   themeConfig,
   customThemes,
@@ -62,8 +74,10 @@ export function useWorkspaceIpcSync({
   terminalZoomLocked,
   uiZoomLocked,
   uiZoomPercent,
+  uiFontScalePercent,
   rememberWindowSize,
   filePanelRememberRatio,
+  transferSidebarCollapsedByDefault,
   resourceMonitoringMetrics,
   resourceMonitoringMetricOrder,
   overviewShowStats,
@@ -72,6 +86,7 @@ export function useWorkspaceIpcSync({
   overviewShowQuickActions,
   overviewSectionOrder,
   initialUiPreferencesLoaded,
+  onFollowSystemThemeChange,
   onThemeModeChange,
   onThemeConfigChange,
   onCustomThemesChange,
@@ -80,8 +95,10 @@ export function useWorkspaceIpcSync({
   onTerminalZoomLockedChange,
   onUiZoomLockedChange,
   onUiZoomPercentChange,
+  onUiFontScalePercentChange,
   onRememberWindowSizeChange,
   onFilePanelRememberRatioChange,
+  onTransferSidebarCollapsedByDefaultChange,
   onResourceMonitoringMetricsChange,
   onResourceMonitoringMetricOrderChange,
   onOverviewShowStatsChange,
@@ -92,7 +109,7 @@ export function useWorkspaceIpcSync({
   onError,
   onStatusMessage
 }: UseWorkspaceIpcSyncOptions): UseWorkspaceIpcSyncResult {
-  const [workspace, setWorkspace] = useState<WorkspaceSnapshot>(emptyState)
+  const [workspace, setWorkspace] = useWorkspaceState(emptyState)
   const [localPath, setLocalPath] = useState(previewLocalPath)
   const [localItems, setLocalItems] = useState<LocalFileItem[]>(localPreviewFiles)
   const [isLocalDirectoryLoading, setIsLocalDirectoryLoading] = useState(false)
@@ -111,6 +128,7 @@ export function useWorkspaceIpcSync({
   const [paneFocusRequest, setPaneFocusRequest] = useState<WorkspacePaneFocusRequest | null>(null)
 
   const desktopApiRef = useLatestRef(desktopApi)
+  const onFollowSystemThemeChangeRef = useLatestRef(onFollowSystemThemeChange)
   const onThemeModeChangeRef = useLatestRef(onThemeModeChange)
   const onThemeConfigChangeRef = useLatestRef(onThemeConfigChange)
   const onCustomThemesChangeRef = useLatestRef(onCustomThemesChange)
@@ -119,8 +137,10 @@ export function useWorkspaceIpcSync({
   const onTerminalZoomLockedChangeRef = useLatestRef(onTerminalZoomLockedChange)
   const onUiZoomLockedChangeRef = useLatestRef(onUiZoomLockedChange)
   const onUiZoomPercentChangeRef = useLatestRef(onUiZoomPercentChange)
+  const onUiFontScalePercentChangeRef = useLatestRef(onUiFontScalePercentChange)
   const onRememberWindowSizeChangeRef = useLatestRef(onRememberWindowSizeChange)
   const onFilePanelRememberRatioChangeRef = useLatestRef(onFilePanelRememberRatioChange)
+  const onTransferSidebarCollapsedByDefaultChangeRef = useLatestRef(onTransferSidebarCollapsedByDefaultChange)
   const onResourceMonitoringMetricsChangeRef = useLatestRef(onResourceMonitoringMetricsChange)
   const onResourceMonitoringMetricOrderChangeRef = useLatestRef(onResourceMonitoringMetricOrderChange)
   const onOverviewShowStatsChangeRef = useLatestRef(onOverviewShowStatsChange)
@@ -186,8 +206,8 @@ export function useWorkspaceIpcSync({
   }, [])
 
   const applyRemoteFilesUpdate = useCallback(({ tabId, path, files }: RemoteFilesUpdate) => {
-    startTransition(() => {
-      setWorkspace((current) => {
+    setWorkspace(
+      trackRendererWork('remote-files', (current: WorkspaceSnapshot) => {
         const currentSession = current.sessions[tabId]
         if (!currentSession || currentSession.remotePath !== path) {
           return current
@@ -205,19 +225,17 @@ export function useWorkspaceIpcSync({
           }
         }
       })
-    })
+    )
   }, [])
 
   const applyTransferUpdate = useCallback((transfer: TransferTask) => {
-    startTransition(() => {
-      setWorkspace((current) => {
-        const transfers = updateTransferHistory(current.transfers, transfer)
-        if (transfers === current.transfers) return current
-        return {
-          ...current,
-          transfers
-        }
-      })
+    setWorkspace((current) => {
+      const transfers = updateTransferHistory(current.transfers, transfer)
+      if (transfers === current.transfers) return current
+      return {
+        ...current,
+        transfers
+      }
     })
   }, [])
 
@@ -245,10 +263,15 @@ export function useWorkspaceIpcSync({
     }
 
     return desktopApi.onUiPreferencesChanged((preferences) => {
+      setTerminalRendererPreference(preferences.terminalRenderer)
+      setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
+      setTerminalFontWeight(preferences.terminalFontWeight)
+      setTerminalLineHeight(preferences.terminalLineHeight)
       lastPersistedUiPreferencesRef.current = syncedUiPreferencesFrom(preferences)
       if (isThemeMode(preferences.theme)) {
         onThemeModeChangeRef.current(preferences.theme)
       }
+      onFollowSystemThemeChangeRef.current(preferences.followSystemTheme ?? false)
       onThemeConfigChangeRef.current(preferences.themeConfig)
       onCustomThemesChangeRef.current(preferences.customThemes)
       if (preferences.locale === 'enUS' || preferences.locale === 'zhCN') {
@@ -258,8 +281,10 @@ export function useWorkspaceIpcSync({
       onTerminalZoomLockedChangeRef.current(preferences.terminalZoomLocked)
       onUiZoomLockedChangeRef.current(preferences.uiZoomLocked)
       onUiZoomPercentChangeRef.current(preferences.uiZoomPercent)
+      onUiFontScalePercentChangeRef.current(preferences.uiFontScalePercent)
       onRememberWindowSizeChangeRef.current(preferences.rememberWindowSize)
       onFilePanelRememberRatioChangeRef.current(preferences.filePanelRememberRatio)
+      onTransferSidebarCollapsedByDefaultChangeRef.current(preferences.transferSidebarCollapsedByDefault)
       onResourceMonitoringMetricsChangeRef.current(preferences.resourceMonitoringMetrics)
       onResourceMonitoringMetricOrderChangeRef.current(preferences.resourceMonitoringMetricOrder)
       onOverviewShowStatsChangeRef.current(preferences.overviewShowStats)
@@ -285,11 +310,16 @@ export function useWorkspaceIpcSync({
         if (canceled) {
           return
         }
+        setTerminalRendererPreference(preferences.terminalRenderer)
+        setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
+        setTerminalFontWeight(preferences.terminalFontWeight)
+        setTerminalLineHeight(preferences.terminalLineHeight)
         lastPersistedUiPreferencesRef.current = syncedUiPreferencesFrom(preferences)
         setCanPersistUiPreferences(true)
         if (isThemeMode(preferences.theme)) {
           onThemeModeChangeRef.current(preferences.theme)
         }
+        onFollowSystemThemeChangeRef.current(preferences.followSystemTheme ?? false)
         onThemeConfigChangeRef.current(preferences.themeConfig)
         onCustomThemesChangeRef.current(preferences.customThemes)
         if (preferences.locale === 'enUS' || preferences.locale === 'zhCN') {
@@ -299,8 +329,10 @@ export function useWorkspaceIpcSync({
         onTerminalZoomLockedChangeRef.current(preferences.terminalZoomLocked)
         onUiZoomLockedChangeRef.current(preferences.uiZoomLocked)
         onUiZoomPercentChangeRef.current(preferences.uiZoomPercent)
+        onUiFontScalePercentChangeRef.current(preferences.uiFontScalePercent)
         onRememberWindowSizeChangeRef.current(preferences.rememberWindowSize)
         onFilePanelRememberRatioChangeRef.current(preferences.filePanelRememberRatio)
+        onTransferSidebarCollapsedByDefaultChangeRef.current(preferences.transferSidebarCollapsedByDefault)
         onResourceMonitoringMetricsChangeRef.current(preferences.resourceMonitoringMetrics)
         onResourceMonitoringMetricOrderChangeRef.current(preferences.resourceMonitoringMetricOrder)
         onOverviewShowStatsChangeRef.current(preferences.overviewShowStats)
@@ -332,6 +364,7 @@ export function useWorkspaceIpcSync({
     }
 
     const nextPreferences: SyncedUiPreferences = {
+      followSystemTheme,
       theme: themeMode,
       themeConfig,
       customThemes,
@@ -340,8 +373,10 @@ export function useWorkspaceIpcSync({
       terminalZoomLocked,
       uiZoomLocked,
       uiZoomPercent,
+      uiFontScalePercent,
       rememberWindowSize,
       filePanelRememberRatio,
+      transferSidebarCollapsedByDefault,
       resourceMonitoringMetrics,
       resourceMonitoringMetricOrder,
       overviewShowStats,
@@ -388,12 +423,15 @@ export function useWorkspaceIpcSync({
     terminalZoomLocked,
     uiZoomLocked,
     uiZoomPercent,
+    uiFontScalePercent,
     rememberWindowSize,
     filePanelRememberRatio,
+    transferSidebarCollapsedByDefault,
     resourceMonitoringMetrics,
     resourceMonitoringMetricOrder,
     customThemes,
     themeConfig,
+    followSystemTheme,
     themeMode
   ])
 
@@ -546,23 +584,25 @@ export function useWorkspaceIpcSync({
     }
 
     const snapshotListenerRegistration = desktopApi
-      .onWorkspaceSnapshot((snapshot) => {
-        if (canceled) {
-          return
-        }
-        logWorkspaceDiagnostic(
-          'DEBUG',
-          `workspace snapshot event received workspace_revision=${typeof snapshot.workspaceRevision === 'number' ? snapshot.workspaceRevision : 'none'} sessions=${Object.keys(snapshot.sessions).length} active_tab_id=${snapshot.activeTabId ?? 'none'}`
-        )
-        const applied = applySnapshot(snapshot)
-        receivedSnapshotEvent = applied || receivedSnapshotEvent
-        if (applied) {
-          for (const tabId of lastMetricsDiagnosticAtByTab.keys()) {
-            if (!snapshot.sessions[tabId]) lastMetricsDiagnosticAtByTab.delete(tabId)
+      .onWorkspaceSnapshot(
+        trackRendererWork('workspace-snapshot-event', (snapshot) => {
+          if (canceled) {
+            return
           }
-        }
-        finishHydration()
-      })
+          logWorkspaceDiagnostic(
+            'DEBUG',
+            `workspace snapshot event received workspace_revision=${typeof snapshot.workspaceRevision === 'number' ? snapshot.workspaceRevision : 'none'} sessions=${Object.keys(snapshot.sessions).length} active_tab_id=${snapshot.activeTabId ?? 'none'}`
+          )
+          const applied = applySnapshot(snapshot)
+          receivedSnapshotEvent = applied || receivedSnapshotEvent
+          if (applied) {
+            for (const tabId of lastMetricsDiagnosticAtByTab.keys()) {
+              if (!snapshot.sessions[tabId]) lastMetricsDiagnosticAtByTab.delete(tabId)
+            }
+          }
+          finishHydration()
+        })
+      )
       .then((unsubscribe) => {
         if (canceled) {
           unsubscribe()
@@ -593,61 +633,67 @@ export function useWorkspaceIpcSync({
       })
     ])
     const unsubscribeSessionMetrics = isMainWorkspaceWindow
-      ? desktopApi.onSessionMetrics((payload) => {
-          if (canceled) {
-            return
-          }
-          receivedMetricsEventCount += 1
-          const now = performance.now()
-          const lastDiagnosticAt = lastMetricsDiagnosticAtByTab.get(payload.tabId)
-          const shouldLogMetricsEvent = lastDiagnosticAt === undefined || now - lastDiagnosticAt >= 10_000
-          if (shouldLogMetricsEvent) {
-            lastMetricsDiagnosticAtByTab.set(payload.tabId, now)
-            logWorkspaceDiagnostic(
-              'DEBUG',
-              `session metrics event received count=${receivedMetricsEventCount} tab_id=${payload.tabId} mode=${payload.mode ?? 'replace'} has_system_metrics=${payload.systemMetrics !== undefined} hydrated=${hydrated} generation=${payload.monitoring?.generation ?? 'none'} revision=${payload.monitoring?.revision ?? 'none'}`
-            )
-          }
-          if (!hydrated) {
-            pendingMetrics.push(payload)
-            logWorkspaceDiagnostic(
-              'DEBUG',
-              `session metrics event queued tab_id=${payload.tabId} reason=workspace-not-hydrated pending_count=${pendingMetrics.length}`
-            )
-            return
-          }
-          applySessionMetrics(payload)
-          if (shouldLogMetricsEvent) {
-            logWorkspaceDiagnostic(
-              'DEBUG',
-              `session metrics update scheduled count=${receivedMetricsEventCount} tab_id=${payload.tabId} mode=${payload.mode ?? 'replace'} generation=${payload.monitoring?.generation ?? 'none'} revision=${payload.monitoring?.revision ?? 'none'}`
-            )
-          }
-        })
+      ? desktopApi.onSessionMetrics(
+          trackRendererWork('session-metrics-event', (payload) => {
+            if (canceled) {
+              return
+            }
+            receivedMetricsEventCount += 1
+            const now = performance.now()
+            const lastDiagnosticAt = lastMetricsDiagnosticAtByTab.get(payload.tabId)
+            const shouldLogMetricsEvent = lastDiagnosticAt === undefined || now - lastDiagnosticAt >= 10_000
+            if (shouldLogMetricsEvent) {
+              lastMetricsDiagnosticAtByTab.set(payload.tabId, now)
+              logWorkspaceDiagnostic(
+                'DEBUG',
+                `session metrics event received count=${receivedMetricsEventCount} tab_id=${payload.tabId} mode=${payload.mode ?? 'replace'} has_system_metrics=${payload.systemMetrics !== undefined} hydrated=${hydrated} generation=${payload.monitoring?.generation ?? 'none'} revision=${payload.monitoring?.revision ?? 'none'}`
+              )
+            }
+            if (!hydrated) {
+              pendingMetrics.push(payload)
+              logWorkspaceDiagnostic(
+                'DEBUG',
+                `session metrics event queued tab_id=${payload.tabId} reason=workspace-not-hydrated pending_count=${pendingMetrics.length}`
+              )
+              return
+            }
+            applySessionMetrics(payload)
+            if (shouldLogMetricsEvent) {
+              logWorkspaceDiagnostic(
+                'DEBUG',
+                `session metrics update scheduled count=${receivedMetricsEventCount} tab_id=${payload.tabId} mode=${payload.mode ?? 'replace'} generation=${payload.monitoring?.generation ?? 'none'} revision=${payload.monitoring?.revision ?? 'none'}`
+              )
+            }
+          })
+        )
       : () => undefined
     const unsubscribeTransferUpdate = isMainWorkspaceWindow
-      ? desktopApi.onTransferUpdate((transfer) => {
-          if (canceled) {
-            return
-          }
-          if (!hydrated) {
-            pendingTransfers = updateTransferHistory(pendingTransfers, transfer)
-            return
-          }
-          processTransferUpdate(transfer)
-        })
+      ? desktopApi.onTransferUpdate(
+          trackRendererWork('transfer-update-event', (transfer) => {
+            if (canceled) {
+              return
+            }
+            if (!hydrated) {
+              pendingTransfers = updateTransferHistory(pendingTransfers, transfer)
+              return
+            }
+            processTransferUpdate(transfer)
+          })
+        )
       : () => undefined
     const unsubscribeRemoteFilesChanged = isMainWorkspaceWindow
-      ? desktopApi.onRemoteFilesChanged((payload) => {
-          if (canceled) {
-            return
-          }
-          if (!hydrated) {
-            pendingRemoteFiles.push(payload)
-            return
-          }
-          applyRemoteFilesUpdate(payload)
-        })
+      ? desktopApi.onRemoteFilesChanged(
+          trackRendererWork('remote-files-event', (payload) => {
+            if (canceled) {
+              return
+            }
+            if (!hydrated) {
+              pendingRemoteFiles.push(payload)
+              return
+            }
+            applyRemoteFilesUpdate(payload)
+          })
+        )
       : () => undefined
 
     const hydrateWorkspace = async () => {
@@ -703,29 +749,6 @@ export function useWorkspaceIpcSync({
     }
 
     void hydrateWorkspace()
-
-    if (isMainWorkspaceWindow) {
-      setIsLocalDirectoryLoading(true)
-      void desktopApi
-        .listLocalDirectory()
-        .then(({ path, items }) => {
-          if (canceled) {
-            return
-          }
-          setLocalPath(path)
-          setLocalItems(withParentRow(path, items))
-        })
-        .catch((error: unknown) => {
-          if (!canceled) {
-            onErrorRef.current('读取本机目录', error)
-          }
-        })
-        .finally(() => {
-          if (!canceled) {
-            setIsLocalDirectoryLoading(false)
-          }
-        })
-    }
 
     return () => {
       canceled = true

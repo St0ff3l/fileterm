@@ -3,9 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::runtime::AppHandle;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Manager};
 
 use crate::AppError;
 
@@ -167,4 +167,4 @@ struct PendingFile {
 include!("paths.rs");
 include!("migration/mod.rs");
 include!("json_io.rs");
-include!("tests.rs");
+include!("tests/mod.rs");

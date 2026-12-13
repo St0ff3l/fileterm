@@ -3,15 +3,24 @@ import { useRef, type MouseEvent, type ReactNode } from 'react'
 import type { WorkspaceTab } from '@fileterm/core'
 import { tabStatusClass } from '../../app/app-utils'
 import { t } from '../../i18n'
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { handleHorizontalWheelScroll } from '../common/horizontal-scroll'
 import { CloseButton } from '../common/close-button'
 import { AppIcon } from '../common/app-icon'
 import { StatusIndicator } from '../common/status-indicator'
 import { usePointerSortFallback } from '../../hooks/use-pointer-sort-fallback'
-import type { HostNavigation } from './use-host-navigation'
 
 export type OrderedTabEntry =
-  | { key: string; kind: 'local'; id: string; title: string; tabKind: 'home' | 'system'; sessionTabId?: string }
+  | {
+      key: string
+      kind: 'local'
+      id: string
+      title: string
+      tabKind: 'home' | 'system' | 'transfers'
+      backgroundSessionsRequest?: number
+      sessionTabId?: string
+      initialTabId?: string
+    }
   | { key: string; kind: 'session'; tab: WorkspaceTab }
 
 export type TabContextTarget =
@@ -36,12 +45,16 @@ const MIDDLE_MOUSE_BUTTON = 1
 export interface TabBarProps {
   activeHomeTabId: string | null
   activeSessionTabId: string | null
+  canLockNow?: boolean
+  onLockNow?(): void
   homeBrandContent?: ReactNode
   isAiCopilotAvailable: boolean
   isAiCopilotOpen: boolean
   showAiCopilotToggle?: boolean
+  systemSidebarToggle?: ReactNode
+  hostTools?: { open: boolean; pending: boolean; toggle(): void }
   isWorkspaceFocusMode: boolean
-  onAddHomeTab(): void
+  onAddTab(): void
   onActivateHome(id: string): void
   onActivateSession(id: string): void
   onCloseHomeTab(event: MouseEvent<HTMLElement>, id: string): void
@@ -55,8 +68,17 @@ export interface TabBarProps {
   onToggleWindowMaximize(): void
   onToggleWorkspaceFocus(): void
   orderedTabs: OrderedTabEntry[]
-  /** When set, only the active host's tabs are shown. */
-  hostNavigation?: HostNavigation
+  /** The management shell keeps the home workspace tab out of the tab bar. */
+  sessionOnly?: boolean
+}
+
+export function getHomeBrandContent(appName?: string, appVersion?: string): ReactNode {
+  return (
+    <>
+      <strong>{appName ?? 'FileTerm'}</strong>
+      <span>v{appVersion ?? '0.0.0'}</span>
+    </>
+  )
 }
 
 // Middle-button presses would otherwise start WebKit's autoscroll or paste on Linux.
@@ -68,11 +90,15 @@ export function TabBar({
   activeHomeTabId,
   activeSessionTabId,
   homeBrandContent,
+  canLockNow,
+  onLockNow,
   isAiCopilotAvailable,
   isAiCopilotOpen,
   showAiCopilotToggle = true,
+  systemSidebarToggle,
+  hostTools,
   isWorkspaceFocusMode,
-  onAddHomeTab,
+  onAddTab,
   onActivateHome,
   onActivateSession,
   onCloseHomeTab,
@@ -86,9 +112,13 @@ export function TabBar({
   onToggleWindowMaximize,
   onToggleWorkspaceFocus,
   orderedTabs,
-  hostNavigation
+  sessionOnly = false
 }: TabBarProps) {
-  const visibleTabs = hostNavigation ? hostNavigation.activeEntries : orderedTabs
+  // System and transfer pages belong to their server, so a grouped tab bar still
+  // shows them next to that server's sessions and only drops the home tab.
+  const visibleTabs = sessionOnly
+    ? orderedTabs.filter((entry) => entry.kind === 'session' || entry.tabKind !== 'home')
+    : orderedTabs
   const focusModeLabel = isWorkspaceFocusMode ? t.exitWorkspaceFocusMode : t.enterWorkspaceFocusMode
   const aiCopilotLabel = isAiCopilotOpen ? t.closeAiCopilot : t.openAiCopilot
   const suppressTabClickRef = useRef(false)
@@ -138,7 +168,7 @@ export function TabBar({
         className={`titlebar-brand ${homeBrandContent ? 'has-home-brand-content' : ''}`}
         data-tauri-drag-region="deep"
       >
-        <div className="window-controls-decorator" aria-hidden="true">
+        <div className="window-controls-decorator" aria-hidden="true" data-tauri-drag-region="false">
           <span className="dot dot-close" />
           <span className="dot dot-minimize" />
           <span className="dot dot-maximize" />
@@ -158,6 +188,7 @@ export function TabBar({
               <div
                 key={entry.key}
                 className={`fs-tab ${entry.tabKind === 'home' ? 'home-tab' : 'system-tab'} ${activeHomeTabId === entry.id ? 'active' : ''}`}
+                data-tauri-drag-region="false"
                 data-fileterm-sort-id={entry.key}
                 data-fileterm-sort-kind="tab"
                 onClick={() => {
@@ -199,6 +230,7 @@ export function TabBar({
               <div
                 key={entry.key}
                 className={`fs-tab session-tab ${entry.tab.id === activeSessionTabId && !activeHomeTabId ? 'active' : ''}`}
+                data-tauri-drag-region="false"
                 data-fileterm-sort-id={entry.key}
                 data-fileterm-sort-kind="tab"
                 onClick={() => {
@@ -241,11 +273,27 @@ export function TabBar({
               </div>
             )
           )}
-          <button aria-label={t.newTab} className="add-tab" type="button" onClick={onAddHomeTab}>
-            <AppIcon name="plus" size={16} />
-          </button>
+          {(!sessionOnly || activeSessionTabId) && (
+            <button aria-label={t.newTab} className="add-tab" title={t.newTab} type="button" onClick={onAddTab}>
+              <AppIcon name="plus" size={16} />
+            </button>
+          )}
         </div>
-        <div className="window-tools">
+        <div className="window-tools" data-tauri-drag-region="false">
+          {systemSidebarToggle}
+          {hostTools && (
+            <button
+              type="button"
+              data-host-tools-toggle
+              aria-label={t.hostToolsTitle}
+              aria-expanded={hostTools.open}
+              title={t.hostToolsTitle}
+              disabled={hostTools.pending}
+              onClick={hostTools.toggle}
+            >
+              <AppIcon name="server" size={16} />
+            </button>
+          )}
           <button
             aria-label={focusModeLabel}
             aria-pressed={isWorkspaceFocusMode}
@@ -269,7 +317,12 @@ export function TabBar({
               type="button"
               onClick={onToggleAiCopilot}
             >
-              <span aria-hidden="true" className="window-tool-icon window-tool-icon--auto-awesome" />
+              <MaterialIcon name="auto_awesome" />
+            </button>
+          ) : null}
+          {canLockNow && onLockNow ? (
+            <button aria-label={t.securityLockNow} title={t.securityLockNow} type="button" onClick={onLockNow}>
+              <MaterialIcon name="lock" />
             </button>
           ) : null}
           <button aria-label={t.settings} title={t.settings} type="button" onClick={onOpenSettings}>

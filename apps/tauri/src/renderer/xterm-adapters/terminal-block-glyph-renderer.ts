@@ -1,22 +1,27 @@
-import type { IBufferCell, Terminal } from '@xterm/xterm'
-import { drawBoxDrawingGlyph, isBoxDrawingGlyph } from './box-drawing'
+import { trackRendererWork } from '../lib/renderer-work-log'
+import type { IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
+import { drawTerminalGraphicGlyph, isGraphicGlyph } from './terminal-graphic-glyphs'
 
-const BLOCK_ELEMENT_START = 0x2580
-const BLOCK_ELEMENT_END = 0x259f
 const BLOCK_GLYPH_CLASS = 'xterm-block-glyph'
 const BLOCK_GLYPH_PLACEHOLDER_CLASS = 'xterm-block-glyph-placeholder'
 const BLOCK_GLYPH_SOURCE_CLASS = 'xterm-block-glyph-source'
 const BLOCK_GLYPH_TEXT_CLASS = 'xterm-block-glyph-text'
 
-type BlockGlyphRect = { x: number; y: number; width: number; height: number }
 type GlyphColor = { css: string; rgba: number }
 type GlyphPalette = { foreground: GlyphColor; background: GlyphColor; ansi: GlyphColor[] }
 type ThemeServiceView = { _core?: { _themeService?: { colors?: GlyphPalette } } }
+type TerminalDimensions = {
+  _core?: {
+    _renderService?: {
+      dimensions?: { css?: { cell?: { width?: number; height?: number }; canvas?: { width?: number } } }
+    }
+  }
+}
 type SourceBackground = { resolved: string; inline: string; priority: string }
 type BufferGlyph = { codepoint: number; column: number; color: string }
 
-function isGraphicGlyph(codepoint: number) {
-  return (codepoint >= BLOCK_ELEMENT_START && codepoint <= BLOCK_ELEMENT_END) || isBoxDrawingGlyph(codepoint)
+function isPositiveFinite(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
 function getGlyphForeground(cell: IBufferCell, palette: GlyphPalette, drawBoldTextInBrightColors: boolean) {
@@ -44,6 +49,29 @@ function getGlyphForeground(cell: IBufferCell, palette: GlyphPalette, drawBoldTe
   return color.css
 }
 
+function collectGraphicGlyphs(
+  bufferLine: IBufferLine | undefined,
+  columnCount: number,
+  reusableCell: IBufferCell,
+  palette: GlyphPalette,
+  drawBoldTextInBrightColors: boolean
+): BufferGlyph[] {
+  if (!bufferLine) return []
+  const glyphs: BufferGlyph[] = []
+  for (let column = 0; column < Math.min(columnCount, bufferLine.length); column++) {
+    const cell = bufferLine.getCell(column, reusableCell)
+    const codepoint = cell?.getCode() ?? 0
+    if (isGraphicGlyph(codepoint)) {
+      glyphs.push({
+        codepoint,
+        column,
+        color: getGlyphForeground(cell!, palette, drawBoldTextInBrightColors)
+      })
+    }
+  }
+  return glyphs
+}
+
 function restoreSourceBackground(source: HTMLElement, backgrounds: WeakMap<HTMLElement, SourceBackground>) {
   const background = backgrounds.get(source)
   if (!background) return
@@ -51,80 +79,6 @@ function restoreSourceBackground(source: HTMLElement, backgrounds: WeakMap<HTMLE
   else source.style.removeProperty('background-color')
   source.classList.remove(BLOCK_GLYPH_SOURCE_CLASS)
   backgrounds.delete(source)
-}
-
-function snapSize(size: number, fraction: number, pixelRatio: number) {
-  return Math.round(size * fraction * pixelRatio) / pixelRatio
-}
-
-function getBlockGlyphRects(codepoint: number, width: number, height: number, pixelRatio: number): BlockGlyphRect[] {
-  const halfWidth = snapSize(width, 0.5, pixelRatio)
-  const halfHeight = snapSize(height, 0.5, pixelRatio)
-  const full = [{ x: 0, y: 0, width, height }]
-  if (codepoint === 0x2580) {
-    return [{ x: 0, y: 0, width, height: halfHeight }]
-  }
-  if (codepoint >= 0x2581 && codepoint <= 0x2587) {
-    const blockHeight = snapSize(height, (codepoint - 0x2580) / 8, pixelRatio)
-    return [{ x: 0, y: height - blockHeight, width, height: blockHeight }]
-  }
-  if (codepoint === 0x2588) {
-    return full
-  }
-  if (codepoint >= 0x2589 && codepoint <= 0x258f) {
-    const blockWidth = snapSize(width, (0x2590 - codepoint) / 8, pixelRatio)
-    return [{ x: 0, y: 0, width: blockWidth, height }]
-  }
-  if (codepoint === 0x2590) {
-    return [{ x: width - halfWidth, y: 0, width: halfWidth, height }]
-  }
-  if (codepoint >= 0x2591 && codepoint <= 0x2593) {
-    const patterns = [
-      [{ x: 0, y: 0 }],
-      [
-        { x: 0, y: 0 },
-        { x: halfWidth, y: halfHeight }
-      ],
-      [
-        { x: 0, y: 0 },
-        { x: halfWidth, y: 0 },
-        { x: 0, y: halfHeight }
-      ]
-    ]
-    return patterns[codepoint - 0x2591].map(({ x, y }) => ({
-      x,
-      y,
-      width: halfWidth,
-      height: halfHeight
-    }))
-  }
-  if (codepoint === 0x2594) {
-    return [{ x: 0, y: 0, width, height: snapSize(height, 0.125, pixelRatio) }]
-  }
-  if (codepoint === 0x2595) {
-    const blockWidth = snapSize(width, 0.125, pixelRatio)
-    return [{ x: width - blockWidth, y: 0, width: blockWidth, height }]
-  }
-
-  const quadrants: Record<number, Array<'top left' | 'top right' | 'bottom left' | 'bottom right'>> = {
-    0x2596: ['bottom left'],
-    0x2597: ['bottom right'],
-    0x2598: ['top left'],
-    0x2599: ['top left', 'bottom left', 'bottom right'],
-    0x259a: ['top left', 'bottom right'],
-    0x259b: ['top left', 'top right', 'bottom left'],
-    0x259c: ['top left', 'top right', 'bottom right'],
-    0x259d: ['top right'],
-    0x259e: ['top right', 'bottom left'],
-    0x259f: ['top right', 'bottom left', 'bottom right']
-  }
-  const quadrantRects: Record<'top left' | 'top right' | 'bottom left' | 'bottom right', BlockGlyphRect> = {
-    'top left': { x: 0, y: 0, width: halfWidth, height: halfHeight },
-    'top right': { x: width - halfWidth, y: 0, width: halfWidth, height: halfHeight },
-    'bottom left': { x: 0, y: height - halfHeight, width: halfWidth, height: halfHeight },
-    'bottom right': { x: width - halfWidth, y: height - halfHeight, width: halfWidth, height: halfHeight }
-  }
-  return (quadrants[codepoint] ?? []).map((quadrant) => quadrantRects[quadrant])
 }
 
 function replaceBlockGlyphs(
@@ -136,8 +90,9 @@ function replaceBlockGlyphs(
   pixelRatio: number,
   bufferGlyphs: BufferGlyph[],
   sourceBackgrounds: WeakMap<HTMLElement, SourceBackground>,
-  screenBounds: DOMRect,
-  rowBounds: DOMRect,
+  screenWidth: number,
+  rowTopOffset: number,
+  rowHeight: number,
   lineThickness: number,
   existingCanvas: HTMLCanvasElement | undefined
 ) {
@@ -215,9 +170,9 @@ function replaceBlockGlyphs(
   // Snap once in the screen's local grid. Snapping the page origin and then
   // offsetting an absolutely positioned canvas can make the browser snap its
   // compositing layer a second time at fractional window/UI zoom positions.
-  const pixelTop = Math.round((rowBounds.top - screenBounds.top) * pixelRatio)
-  const pixelBottom = Math.round((rowBounds.bottom - screenBounds.top) * pixelRatio)
-  const pixelWidth = Math.round(screenBounds.width * pixelRatio)
+  const pixelTop = Math.round(rowTopOffset * pixelRatio)
+  const pixelBottom = Math.round((rowTopOffset + rowHeight) * pixelRatio)
+  const pixelWidth = Math.round(screenWidth * pixelRatio)
   const pixelHeight = pixelBottom - pixelTop
   const canvas = existingCanvas ?? document.createElement('canvas')
   canvas.className = `${BLOCK_GLYPH_CLASS} xterm-block-glyph-row`
@@ -239,23 +194,7 @@ function replaceBlockGlyphs(
     context.fillStyle = background
     context.fillRect(cellLeft, 0, cellRight - cellLeft, pixelHeight)
     context.fillStyle = color
-    if (isBoxDrawingGlyph(codepoint)) {
-      context.strokeStyle = color
-      const curved = codepoint >= 0x256d && codepoint <= 0x2573
-      if (curved) {
-        context.save()
-        context.beginPath()
-        context.rect(cellLeft, 0, cellRight - cellLeft, pixelHeight)
-        context.clip()
-      }
-      drawBoxDrawingGlyph(context, codepoint, cellLeft, cellRight - cellLeft, pixelHeight, lineThickness)
-      if (curved) context.restore()
-      continue
-    }
-    const rectangles = getBlockGlyphRects(codepoint, cellRight - cellLeft, pixelHeight, 1)
-    for (const rectangle of rectangles) {
-      context.fillRect(cellLeft + rectangle.x, rectangle.y, rectangle.width, rectangle.height)
-    }
+    drawTerminalGraphicGlyph(context, codepoint, cellLeft, cellRight - cellLeft, pixelHeight, lineThickness)
   }
 
   Object.assign(canvas.style, {
@@ -329,14 +268,20 @@ function replaceBlockGlyphs(
 export function registerTerminalBlockGlyphRenderer(terminal: Terminal) {
   const sourceBackgrounds = new WeakMap<HTMLElement, SourceBackground>()
   const reusableCell = terminal.buffer.active.getNullCell()
-  const renderRows = (start: number, end: number) => {
+  let rowGeometry: { cellHeight: number; pixelRatio: number; height: number } | undefined
+  const renderRows = trackRendererWork('block-layout', (start: number, end: number) => {
+    // xterm rewrites rows just before onRender, so this pass already covers them.
+    // Drop those records up front: ranges without graphic rows return early
+    // below, and leaving them queued would make the observer repeat the scan.
+    observer?.takeRecords()
     const element = terminal.element
     const screen = element?.querySelector<HTMLElement>('.xterm-screen')
-    const rows = element?.querySelector<HTMLElement>('.xterm-rows')?.children
+    const rowsElement = element?.querySelector<HTMLElement>('.xterm-rows')
+    const rows = rowsElement?.children
     // Guard this narrow xterm 6 internal access; a future incompatible version
     // falls back to its native DOM renderer rather than guessing palette colors.
     const palette = (terminal as unknown as ThemeServiceView)._core?._themeService?.colors
-    if (!screen || !rows?.length || !palette || terminal.cols < 1 || terminal.rows < 1) {
+    if (!screen || !rowsElement || !rows?.length || !palette || terminal.cols < 1 || terminal.rows < 1) {
       return
     }
 
@@ -348,81 +293,124 @@ export function registerTerminalBlockGlyphRenderer(terminal: Terminal) {
     })
     const first = Math.max(0, start)
     const last = Math.min(end, rows.length - 1)
-    const affected = []
+    const buffer = terminal.buffer.active
+    const drawBoldTextInBrightColors = terminal.options.drawBoldTextInBrightColors ?? true
+    const affected: Array<{ index: number; row: HTMLElement; bufferGlyphs: BufferGlyph[] }> = []
     for (let index = first; index <= last; index++) {
       const row = rows[index]
-      if (
-        row instanceof HTMLElement &&
-        (/[\u2500-\u259f]/u.test(row.textContent ?? '') ||
-          canvases.has(index) ||
-          row.querySelector(`.${BLOCK_GLYPH_SOURCE_CLASS}, .${BLOCK_GLYPH_PLACEHOLDER_CLASS}`))
+      if (!(row instanceof HTMLElement)) continue
+      const bufferGlyphs = collectGraphicGlyphs(
+        buffer.getLine(buffer.viewportY + index),
+        terminal.cols,
+        reusableCell,
+        palette,
+        drawBoldTextInBrightColors
       )
-        affected.push(index)
+      // A row that already carries a canvas must be revisited so a removed
+      // glyph run is cleaned up even when the buffer no longer lists one.
+      if (bufferGlyphs.length === 0 && !canvases.has(index)) continue
+      affected.push({ index, row, bufferGlyphs })
     }
     if (!affected.length) return
 
-    const bounds = screen.getBoundingClientRect()
-    const cellWidth = bounds.width / terminal.cols
-    const cellHeight = bounds.height / terminal.rows
-    if (cellWidth <= 0 || cellHeight <= 0) {
+    // Cache the browser's quantized row height so fractional layout rounding
+    // cannot accumulate down the screen; unchanged grids need no layout read.
+    const css = (terminal as unknown as TerminalDimensions)._core?._renderService?.dimensions?.css
+    const calibratedWidth = css?.cell?.width
+    const calibratedHeight = css?.cell?.height
+    const calibratedCanvasWidth = css?.canvas?.width
+    let cellWidth: number
+    let cellHeight: number
+    let rowHeight: number
+    let screenWidth: number
+    let rowTopBase = 0
+    const pixelRatio = window.devicePixelRatio || 1
+    if (
+      isPositiveFinite(calibratedWidth) &&
+      isPositiveFinite(calibratedHeight) &&
+      isPositiveFinite(calibratedCanvasWidth)
+    ) {
+      cellWidth = calibratedWidth
+      cellHeight = calibratedHeight
+      screenWidth = calibratedCanvasWidth
+      if (rowGeometry?.cellHeight !== calibratedHeight || rowGeometry.pixelRatio !== pixelRatio) {
+        const height = rows[0].getBoundingClientRect().height
+        if (!isPositiveFinite(height)) return
+        rowGeometry = { cellHeight: calibratedHeight, pixelRatio, height }
+      }
+      rowHeight = rowGeometry.height
+    } else {
+      const bounds = screen.getBoundingClientRect()
+      const rowsBounds = rowsElement.getBoundingClientRect()
+      cellWidth = bounds.width / terminal.cols
+      cellHeight = rowsBounds.height / terminal.rows
+      rowHeight = cellHeight
+      screenWidth = bounds.width
+      rowTopBase = rowsBounds.top - bounds.top
+    }
+    if (cellWidth <= 0 || cellHeight <= 0 || screenWidth <= 0) {
       return
     }
     // Use one nominal thickness across rows; fractional DPI can give adjacent
     // snapped rows different bitmap heights at a rounding threshold.
-    const pixelRatio = window.devicePixelRatio || 1
     // A fractional display scale must not shrink light rules below one CSS
     // pixel. Such hairlines can disappear during WebView2 composition/capture.
     const lineThickness = Math.max(Math.ceil(pixelRatio), Math.round((cellHeight * pixelRatio) / 16))
 
-    // Snapshot geometry before any row canvas/wrapper mutations force layout.
-    const rowBounds = new Map(affected.map((index) => [index, rows[index].getBoundingClientRect()]))
     const updates: Array<() => void> = []
-    for (const rowIndex of affected) {
-      const row = rows[rowIndex]
-      if (row instanceof HTMLElement) {
-        const buffer = terminal.buffer.active
-        const bufferLine = buffer.getLine(buffer.viewportY + rowIndex)
-        const bufferGlyphs: BufferGlyph[] = []
-        if (bufferLine) {
-          for (let column = 0; column < Math.min(terminal.cols, bufferLine.length); column++) {
-            const cell = bufferLine.getCell(column, reusableCell)
-            const codepoint = cell?.getCode() ?? 0
-            if (isGraphicGlyph(codepoint)) {
-              bufferGlyphs.push({
-                codepoint,
-                column,
-                color: getGlyphForeground(cell!, palette, terminal.options.drawBoldTextInBrightColors ?? true)
-              })
-            }
-          }
-        }
-        const update = replaceBlockGlyphs(
-          row,
-          screen,
-          rowIndex,
-          terminal.cols,
-          cellWidth,
-          window.devicePixelRatio || 1,
-          bufferGlyphs,
-          sourceBackgrounds,
-          bounds,
-          rowBounds.get(rowIndex)!,
-          lineThickness,
-          canvases.get(rowIndex)
-        )
-        if (update) updates.push(update)
-      }
+    for (const { index, row, bufferGlyphs } of affected) {
+      const update = replaceBlockGlyphs(
+        row,
+        screen,
+        index,
+        terminal.cols,
+        cellWidth,
+        pixelRatio,
+        bufferGlyphs,
+        sourceBackgrounds,
+        screenWidth,
+        rowTopBase + index * rowHeight,
+        rowHeight,
+        lineThickness,
+        canvases.get(index)
+      )
+      if (update) updates.push(update)
     }
     for (const update of updates) update()
-  }
+    // Our own row-level writes must not schedule another pass.
+    observer?.takeRecords()
+  })
 
   const renderAllRows = () => renderRows(0, terminal.rows - 1)
+  // xterm replaces a row's direct children when the selection or cursor state
+  // changes. Without re-wrapping them the canvas keeps painting while the fresh
+  // text is visible again, which reads as a heavier glyph until the next scroll.
+  // The symbol adapter observes the same rows and registers first, so its rewrite
+  // lands before this pass and the placeholders win.
+  const rowsElement = terminal.element?.querySelector<HTMLElement>('.xterm-rows')
+  const view = rowsElement?.ownerDocument?.defaultView
+  const observer =
+    rowsElement && view && typeof view.MutationObserver === 'function'
+      ? new view.MutationObserver((records) => {
+          const changed = new Set<HTMLElement>()
+          for (const record of records) {
+            if (record.target instanceof view.HTMLElement && record.target.parentElement === rowsElement) {
+              changed.add(record.target as HTMLElement)
+            }
+          }
+          const children = Array.from(rowsElement.children)
+          const indexes = [...changed].map((row) => children.indexOf(row)).filter((index) => index >= 0)
+          if (indexes.length) renderRows(Math.min(...indexes), Math.max(...indexes))
+        })
+      : null
+  if (observer && rowsElement) observer.observe(rowsElement, { childList: true, subtree: true })
   // xterm batches scroll/resize into onRender; their immediate events still have stale DOM rows.
   const disposable = terminal.onRender(({ start, end }) => renderRows(start, end))
   renderAllRows()
   return {
     dispose() {
       disposable.dispose()
+      observer?.disconnect()
       terminal.element?.querySelectorAll(`.${BLOCK_GLYPH_CLASS}`).forEach((glyph) => glyph.remove())
       terminal.element?.querySelectorAll(`.${BLOCK_GLYPH_PLACEHOLDER_CLASS}`).forEach((glyph) => {
         glyph.replaceWith(glyph.ownerDocument.createTextNode(glyph.textContent ?? ''))

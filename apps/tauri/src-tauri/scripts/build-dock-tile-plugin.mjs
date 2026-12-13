@@ -55,7 +55,17 @@ run('xcrun', [
   executablePath
 ])
 
-for (const variant of ['classic', 'material', 'clean']) {
+for (const variant of [
+  'glass-light',
+  'glass-dark',
+  'folder-straight',
+  'folder-stack',
+  'folder-parallel',
+  'folder-pocket',
+  'classic',
+  'material',
+  'clean'
+]) {
   fs.copyFileSync(
     path.join(sourceDirectory, `../src/renderer/assets/app-icons/dock-${variant}.png`),
     path.join(resourcesDirectory, `dock-${variant}.png`)

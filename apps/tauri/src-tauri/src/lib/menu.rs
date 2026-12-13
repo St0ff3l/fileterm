@@ -36,6 +36,7 @@ enum TrayMenuAction {
     OpenConnectionManager,
     OpenCommandManager,
     RequestQuit,
+    QuitDirectly,
 }
 
 fn tray_menu_action(id: &str) -> Option<TrayMenuAction> {
@@ -44,21 +45,23 @@ fn tray_menu_action(id: &str) -> Option<TrayMenuAction> {
         "tray-connection-manager" => Some(TrayMenuAction::OpenConnectionManager),
         "tray-command-manager" => Some(TrayMenuAction::OpenCommandManager),
         "tray-quit" => Some(TrayMenuAction::RequestQuit),
+        "tray-quit-directly" => Some(TrayMenuAction::QuitDirectly),
         _ => None,
     }
 }
 
-fn tray_menu_labels(is_english: bool) -> [&'static str; 4] {
+fn tray_menu_labels(is_english: bool) -> [&'static str; 5] {
     [
         localized(is_english, "Show Main Window", "显示主窗口"),
         localized(is_english, "Connection Manager", "连接管理器"),
         localized(is_english, "Command Manager", "命令管理器"),
         localized(is_english, "Quit FileTerm", "退出 FileTerm"),
+        localized(is_english, "Force Quit FileTerm", "强制退出 FileTerm"),
     ]
 }
 
 fn build_tray_menu(app: &AppHandle<Wry>, is_english: bool) -> Result<Menu<Wry>, AppError> {
-    let [show_main_label, connection_manager_label, command_manager_label, quit_label] =
+    let [show_main_label, connection_manager_label, command_manager_label, quit_label, quit_directly_label] =
         tray_menu_labels(is_english);
     let show_main = MenuItemBuilder::with_id("tray-show-main", show_main_label)
         .build(app)
@@ -74,6 +77,10 @@ fn build_tray_menu(app: &AppHandle<Wry>, is_english: bool) -> Result<Menu<Wry>, 
         .build(app)
         .map_err(|error| AppError::Window(error.to_string()))?;
 
+    let quit_directly = MenuItemBuilder::with_id("tray-quit-directly", quit_directly_label)
+        .build(app)
+        .map_err(|error| AppError::Window(error.to_string()))?;
+
     MenuBuilder::new(app)
         .item(&show_main)
         .separator()
@@ -81,6 +88,7 @@ fn build_tray_menu(app: &AppHandle<Wry>, is_english: bool) -> Result<Menu<Wry>, 
         .item(&command_manager)
         .separator()
         .item(&quit)
+        .item(&quit_directly)
         .build()
         .map_err(|error| AppError::Window(error.to_string()))
 }
@@ -101,7 +109,7 @@ fn build_application_menu(app: &AppHandle<Wry>, is_english: bool) -> Result<Menu
     let platform = std::env::consts::OS;
     let quit_accelerator = application_quit_accelerator(platform);
     let (terminal_zoom_locked, ui_zoom_locked) =
-        crate::commands::app_get_ui_preferences(app.clone())
+        crate::commands::app_get_ui_preferences(crate::runtime_app(app))
             .map(|preferences| (preferences.terminal_zoom_locked, preferences.ui_zoom_locked))
             .unwrap_or((false, false));
     let new_connection_menu = MenuItemBuilder::with_id(
@@ -391,11 +399,11 @@ fn build_application_menu(app: &AppHandle<Wry>, is_english: bool) -> Result<Menu
     let menu_builder = MenuBuilder::new(app);
     #[cfg(target_os = "macos")]
     let menu_builder = {
-        let about = PredefinedMenuItem::about(
-            app,
-            Some(localized(is_english, "About FileTerm", "关于 FileTerm")),
-            None,
+        let about = MenuItemBuilder::with_id(
+            "about",
+            localized(is_english, "About FileTerm", "关于 FileTerm"),
         )
+        .build(app)
         .map_err(|error| AppError::Window(error.to_string()))?;
         let services =
             PredefinedMenuItem::services(app, Some(localized(is_english, "Services", "服务")))

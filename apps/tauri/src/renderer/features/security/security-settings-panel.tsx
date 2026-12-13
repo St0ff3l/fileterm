@@ -1,3 +1,4 @@
+import { FeedbackBubble } from '../../components/common/feedback-bubble/feedback-bubble'
 import { useEffect, useRef, useState } from 'react'
 import type { FileTermDesktopApi, SecuritySettings } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -22,12 +23,14 @@ export function SecuritySettingsPanel({
   notice,
   focusBackupPasswordRequest = 0,
   onBackupPasswordFocusHandled,
+  onNoticeDismissed,
   onBackupPasswordSaved
 }: {
   desktopApi?: FileTermDesktopApi
   notice?: string | null
   focusBackupPasswordRequest?: number
   onBackupPasswordFocusHandled?: () => void
+  onNoticeDismissed?: () => void
   onBackupPasswordSaved?: () => void
 }) {
   const [settings, setSettings] = useState<SecuritySettings | null>(null)
@@ -329,11 +332,9 @@ export function SecuritySettingsPanel({
     ? { message: t.securityLoading, tone: 'loading' as const }
     : errorMessage && !actionFeedback
       ? { message: errorMessage, tone: 'error' as const }
-      : notice
-        ? { message: notice, tone: 'info' as const }
-        : feedbackMessage && !actionFeedback
-          ? { message: feedbackMessage, tone: 'success' as const }
-          : null
+      : feedbackMessage && !actionFeedback
+        ? { message: feedbackMessage, tone: 'success' as const }
+        : null
 
   return (
     <div className="settings-panel security-settings-panel">
@@ -342,6 +343,12 @@ export function SecuritySettingsPanel({
         <p className="settings-tools-hint">{t.securitySettingsHint}</p>
 
         {topFeedback ? <FeedbackText message={topFeedback.message} tone={topFeedback.tone} /> : null}
+        <FeedbackBubble
+          message={notice}
+          onClose={onNoticeDismissed}
+          sourceKey="settings.security.backup-password-required"
+          tone="info"
+        />
 
         <div className="security-card">
           <div className="security-card-header">
@@ -509,11 +516,7 @@ export function SecuritySettingsPanel({
               </button>
             ) : null}
             {actionFeedback?.target === 'session' ? (
-              <FeedbackText
-                className="security-inline-feedback"
-                message={actionFeedback.message}
-                tone={actionFeedback.kind}
-              />
+              <FeedbackBubble message={actionFeedback.message} tone={actionFeedback.kind} />
             ) : null}
           </div>
         </div>
@@ -646,11 +649,7 @@ export function SecuritySettingsPanel({
               </button>
             ) : null}
             {actionFeedback?.target === 'backup' ? (
-              <FeedbackText
-                className="security-inline-feedback"
-                message={actionFeedback.message}
-                tone={actionFeedback.kind}
-              />
+              <FeedbackBubble message={actionFeedback.message} tone={actionFeedback.kind} />
             ) : null}
           </div>
         </div>

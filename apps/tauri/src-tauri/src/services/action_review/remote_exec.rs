@@ -38,6 +38,7 @@ pub struct BackgroundRemoteCommandStartResult {
     pub command_id: String,
     pub tab_id: String,
     pub started_at: u64,
+    pub timeout_ms: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,7 +59,9 @@ pub async fn execute_remote_command(
     app: &AppHandle,
     request: RemoteExecRequest,
 ) -> Result<RemoteExecResult, AppError> {
-    match execute_remote_command_inner(app, request, true, None, RemoteExecMode::Synchronous).await? {
+    match execute_remote_command_inner(app, request, true, None, RemoteExecMode::Synchronous)
+        .await?
+    {
         RemoteExecOperationResult::Completed(result) => Ok(result),
         RemoteExecOperationResult::Started(_) => Err(AppError::Command(
             "Internal remote command mode mismatch".to_string(),
@@ -99,7 +102,9 @@ pub async fn execute_background_remote_command(
     app: &AppHandle,
     request: RemoteExecRequest,
 ) -> Result<RemoteExecResult, AppError> {
-    match execute_remote_command_inner(app, request, false, None, RemoteExecMode::Synchronous).await? {
+    match execute_remote_command_inner(app, request, false, None, RemoteExecMode::Synchronous)
+        .await?
+    {
         RemoteExecOperationResult::Completed(result) => Ok(result),
         RemoteExecOperationResult::Started(_) => Err(AppError::Command(
             "Internal remote command mode mismatch".to_string(),
@@ -139,7 +144,9 @@ pub async fn start_background_remote_command(
     app: &AppHandle,
     request: RemoteExecRequest,
 ) -> Result<BackgroundRemoteCommandStartResult, AppError> {
-    match execute_remote_command_inner(app, request, false, None, RemoteExecMode::Background).await? {
+    match execute_remote_command_inner(app, request, false, None, RemoteExecMode::Background)
+        .await?
+    {
         RemoteExecOperationResult::Started(result) => Ok(result),
         RemoteExecOperationResult::Completed(_) => Err(AppError::Command(
             "Internal remote command mode mismatch".to_string(),
@@ -393,7 +400,9 @@ async fn execute_remote_command_inner(
             )
             .await?;
             check_cancellation(cancellation)?;
-            RemoteExecOperationResult::Started(parse_background_remote_command_start(result)?)
+            RemoteExecOperationResult::Started(parse_background_remote_command_start(
+                result, timeout_ms,
+            )?)
         }
     };
     let RemoteExecOperationResult::Completed(parsed) = result else {
@@ -442,6 +451,7 @@ async fn execute_remote_command_inner(
 
 fn parse_background_remote_command_start(
     value: Value,
+    timeout_ms: u64,
 ) -> Result<BackgroundRemoteCommandStartResult, AppError> {
     let command_id = value
         .get("commandId")
@@ -469,6 +479,7 @@ fn parse_background_remote_command_start(
         command_id,
         tab_id,
         started_at,
+        timeout_ms,
     })
 }
 
@@ -551,6 +562,7 @@ pub async fn execute_visible_terminal_command(
     raw_tab_id: &str,
     raw_command: &str,
     timeout_ms: Option<u64>,
+    expected_revision: Option<&str>,
 ) -> Result<RemoteExecResult, AppError> {
     let command = validate_visible_terminal_command(raw_command)?;
     let timeout_ms = timeout_ms
@@ -559,7 +571,10 @@ pub async fn execute_visible_terminal_command(
     let (tab_id, network_device) = visible_terminal_session_context(app, raw_tab_id).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
 
-    let expected_session_revision = state.ai_session_revision(&tab_id).await.to_string();
+    let expected_session_revision = match expected_revision {
+        Some(revision) => revision.to_owned(),
+        None => state.ai_session_revision(&tab_id).await.to_string(),
+    };
     ensure_expected_session_revision(&state, &tab_id, Some(&expected_session_revision)).await?;
     if network_device {
         return execute_network_device_command(

@@ -15,6 +15,15 @@ async fn set_ftp_state(
         .iter_mut()
         .find(|tab| tab.id == tab_id)
     {
+        if tab.status != status {
+            crate::services::logging::session(
+                app,
+                "INFO",
+                "app:connection",
+                tab_id,
+                format!("state={:?}->{status:?}", tab.status),
+            );
+        }
         tab.status = status;
     }
     if let Some(session) = state.sessions.write().await.get_mut(tab_id) {
@@ -80,7 +89,15 @@ async fn client_noop(client: &mut FtpClient) -> Result<(), String> {
 async fn client_features(
     client: &mut FtpClient,
 ) -> Result<HashMap<String, Option<String>>, String> {
-    ftp_match!(client, ftp => ftp.feat()).map_err(|error| error.to_string())
+    match ftp_match!(client, ftp => ftp.feat()) {
+        // Legacy servers can transfer files without implementing optional FEAT.
+        Err(FtpError::UnexpectedResponse(response))
+            if matches!(response.status as u32, 500 | 502) =>
+        {
+            Ok(HashMap::new())
+        }
+        result => result.map_err(|error| error.to_string()),
+    }
 }
 
 async fn client_custom_command(client: &mut FtpClient, command: &str) -> Result<String, String> {
@@ -181,7 +198,7 @@ async fn client_sha256(
 
 async fn verify_ftp_transfer_checksum(
     client: &mut FtpClient,
-    local_path: &str,
+    local_hash: impl Future<Output = Result<String, String>>,
     remote_path: &str,
     io_timeout: Duration,
 ) -> Result<(), String> {
@@ -194,7 +211,7 @@ async fn verify_ftp_transfer_checksum(
     let Some(command) = ftp_sha256_command(&features) else {
         return Ok(());
     };
-    let local_hash = crate::sessions::file_integrity::sha256_file(local_path).await?;
+    let local_hash = local_hash.await?;
     let remote_hash = ftp_io_with_timeout(
         io_timeout,
         "read FTP remote checksum",
@@ -217,8 +234,13 @@ async fn client_list(
     ftp_match!(client, ftp => list_files_with_state(ftp, path, state))
 }
 
-async fn client_read(client: &mut FtpClient, path: &str, encoding: &str) -> Result<String, String> {
-    ftp_match!(client, ftp => read_file(ftp, path, encoding))
+async fn client_read(
+    client: &mut FtpClient,
+    path: &str,
+    encoding: &str,
+    max_bytes: usize,
+) -> Result<String, String> {
+    ftp_match!(client, ftp => read_file(ftp, path, encoding, max_bytes))
 }
 
 async fn client_write(
@@ -226,8 +248,20 @@ async fn client_write(
     path: &str,
     content: &str,
     encoding: &str,
+    profile: &Value,
+    cancellation: CancellationToken,
 ) -> Result<(), String> {
-    ftp_match!(client, ftp => write_file(ftp, path, content, encoding))
+    let staging = ftp_with_cancellation(profile, "write", cancellation.clone(), async {
+        ftp_match!(client, ftp => stage_editor_write(ftp, path, content, encoding))
+    })
+    .await?;
+    if cancellation.is_cancelled() {
+        return Err("远程文件操作已取消".to_string());
+    }
+    // Like transfer commits, replacement and rollback must settle before cancellation returns.
+    client_commit(client, &staging, path, true)
+        .await
+        .map(|_| ())
 }
 
 async fn client_ensure_dir(client: &mut FtpClient, path: &str) -> Result<(), String> {
@@ -248,6 +282,11 @@ async fn client_delete(
     target_type: &str,
     target_is_symlink: bool,
 ) -> Result<(), String> {
+    let normalized = path.replace('\\', "/");
+    crate::commands::validate_remote_delete_path(&normalized).map_err(|error| error.to_string())?;
+    if normalized.trim_matches('/').ends_with(':') || path.contains(['\r', '\n']) {
+        return Err("拒绝删除 FTP 设备根目录或无效路径".into());
+    }
     let mut visited = HashSet::new();
     let mut entries = 0;
     match client {
@@ -294,14 +333,15 @@ async fn client_stat(
 async fn client_upload(
     client: &mut FtpClient,
     local_path: &str,
+    source_size: u64,
     remote_path: &str,
     resume_offset: u64,
     transfer_id: &str,
     cancel: tokio_util::sync::CancellationToken,
     app: &AppHandle,
     io_timeout: Duration,
-) -> Result<(), String> {
-    ftp_match!(client, ftp => upload_file(ftp, local_path, remote_path, resume_offset, transfer_id, cancel, Some(app), io_timeout))
+) -> Result<String, String> {
+    ftp_match!(client, ftp => upload_file(ftp, local_path, source_size, remote_path, resume_offset, transfer_id, cancel, Some(app), io_timeout))
 }
 
 #[allow(clippy::too_many_arguments)] // Transfer state and its response channel are kept explicit at the worker boundary.
@@ -326,10 +366,29 @@ async fn client_replace(
     ftp_match!(client, ftp => replace_file(ftp, partial, destination))
 }
 
+async fn client_commit(
+    client: &mut FtpClient,
+    partial: &str,
+    destination: &str,
+    replace: bool,
+) -> Result<bool, String> {
+    ftp_match!(client, ftp => replace_file_with_policy(ftp, partial, destination, Some(replace)))
+}
+
 async fn client_remove(client: &mut FtpClient, path: &str) -> Result<(), String> {
     ftp_match!(client, ftp => remove_file(ftp, path))
 }
 
 async fn client_quit(client: &mut FtpClient) -> Result<(), String> {
     ftp_match!(client, ftp => quit(ftp))
+}
+
+async fn client_relay(
+    client: &mut FtpClient,
+    request: crate::sessions::relay_io::RelayRequest,
+    stream: &mut tokio::io::DuplexStream,
+    cancel: &tokio_util::sync::CancellationToken,
+    io_timeout: Duration,
+) -> Result<(), String> {
+    ftp_match!(client, ftp => relay_ftp_file(ftp, request, stream, cancel, io_timeout))
 }

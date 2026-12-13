@@ -1,4 +1,4 @@
-export type SessionType = 'ssh' | 'ftp' | 'telnet' | 'serial'
+export type SessionType = 'ssh' | 'sftp' | 'ftp' | 'telnet' | 'serial' | 'rdp' | 'vnc'
 
 /** Runtime workspace sessions may also be a local shell; connection profiles never are. */
 export type WorkspaceSessionType = SessionType | 'local'
@@ -23,12 +23,12 @@ export type TelnetTerminalType = 'xterm-256color' | 'vt100' | 'vt220' | 'ansi'
 /** SSH session target. `auto` resolves conservatively from the SSH identification. */
 export type SshDeviceMode = 'auto' | 'server' | 'network-device'
 /** Terminal type requested by an SSH PTY. Network devices commonly prefer vt100. */
-export type SshTerminalType = 'xterm-256color' | 'xterm' | 'vt100' | 'vt220' | 'ansi' | 'linux'
+export type SshTerminalType = 'auto' | 'xterm-256color' | 'xterm' | 'vt100' | 'vt220' | 'ansi' | 'linux'
 /** Optional vendor family hint for network-device terminal behavior. */
 export type SshNetworkDeviceVendor = 'auto' | 'generic' | 'cisco' | 'huawei' | 'h3c-comware' | 'custom'
 export type TelnetNewlineMode = 'none' | 'lf' | 'cr' | 'crlf'
 
-export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only'
+export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only' | 'desktop'
 
 /** 分屏方向：row = 左右分（垂直分屏），column = 上下分（水平分屏） */
 export type SplitDirection = 'row' | 'column'
@@ -89,14 +89,37 @@ export interface CommandTemplate extends BaseEntity {
 
 export type FilePaneMode = 'local' | 'remote-tree'
 
+export const CONNECTION_DEVICE_ROLES = [
+  'server',
+  'vm',
+  'workstation',
+  'router',
+  'switch',
+  'firewall',
+  'database',
+  'storage'
+] as const
+
+export type ConnectionDeviceRole = (typeof CONNECTION_DEVICE_ROLES)[number]
+
 export interface BaseProfile extends BaseEntity {
   type: SessionType
+  deviceRole?: ConnectionDeviceRole
+  tags?: string[]
   /** Serial profiles keep these inert placeholders; devicePath remains their only endpoint. */
   host: string
   port: number
   username: string
   remotePath: string
+  /** SSH file pane follows the terminal directory; absent preserves legacy path-based behavior. */
+  followShellCwd?: boolean
+  /** Initial local file directory for this connection; empty uses the system default. */
+  localPath?: string
   filePaneMode?: FilePaneMode
+  /** Sidebar default for this profile; absent inherits the workspace preference where applicable. */
+  transferSidebarCollapsedByDefault?: boolean
+  /** Protect existing remote targets when the server denies deletion. */
+  sftpNoDelete?: boolean
   group: string
   lastUsedAt?: number
   /** Persisted per-device terminal output logging preference. */
@@ -109,6 +132,8 @@ export interface BaseProfile extends BaseEntity {
   hasSavedSudoPassword?: boolean
   /** Non-secret indicator for a saved `su` password. */
   hasSavedSuPassword?: boolean
+  /** Non-secret indicator for a saved SSH TOTP key. */
+  hasSavedOtpSecret?: boolean
   /** Retry policy shared by network sessions. Zero/undefined means unlimited. */
   reconnectMode?: 'none' | 'enter' | 'auto'
   reconnectMaxAttempts?: number
@@ -148,6 +173,16 @@ export interface ProxyProfile {
   updatedAt?: number
 }
 
+export type SshProxySource =
+  | { kind: 'direct' }
+  | { kind: 'saved'; proxyId: string }
+  | ({ kind: 'custom' } & Pick<ProxyConfig, 'type' | 'host' | 'port' | 'username'>)
+
+export interface SshProxyAssignmentInput {
+  proxyId: string
+  changes: { profileId: string; assigned: boolean; expected: SshProxySource }[]
+}
+
 export interface CreateProxyProfileInput {
   name: string
   type: 'socks5' | 'http'
@@ -181,7 +216,19 @@ export interface SshForwardRule {
 /** A reusable tunnel definition. Proxy protocols intentionally do not live here. */
 export type TunnelProfileType = 'ssh' | 'http'
 
+export interface StandaloneTunnelConfig {
+  connectionId: string
+  autoStart: boolean
+}
+
+export interface StandaloneTunnelStatus {
+  status: 'stopped' | 'starting' | 'running' | 'stopping' | 'error'
+  error?: string
+}
+
 export interface TunnelProfile {
+  standalone?: StandaloneTunnelConfig | null
+  standaloneStatus?: StandaloneTunnelStatus
   id: string
   name: string
   type: TunnelProfileType
@@ -198,6 +245,7 @@ export interface TunnelProfile {
 }
 
 export interface CreateTunnelProfileInput {
+  standalone?: StandaloneTunnelConfig | null
   name: string
   type: TunnelProfileType
   forwards?: SshForwardRule[]
@@ -207,6 +255,7 @@ export interface CreateTunnelProfileInput {
 }
 
 export interface UpdateTunnelProfileInput {
+  standalone?: StandaloneTunnelConfig | null
   id: string
   name?: string
   type?: TunnelProfileType
@@ -327,6 +376,7 @@ export const DEFAULT_RESOURCE_MONITORING_METRIC_ORDER: ResourceMonitoringMetric[
 /** SSH connection behavior shared by newly created connections. */
 export interface SshConnectionDefaults {
   useEmptyPassword: boolean
+  terminalCommandCompletion: boolean
   enableExecChannel: boolean
   enableResourceMonitoring: boolean
   resourceMonitoringIntervalSeconds: ResourceMonitoringIntervalSeconds
@@ -345,6 +395,7 @@ export type SshConnectionOverrides = Partial<Omit<SshConnectionDefaults, 'sshAge
 
 export const DEFAULT_SSH_CONNECTION_DEFAULTS: SshConnectionDefaults = {
   useEmptyPassword: false,
+  terminalCommandCompletion: true,
   enableExecChannel: true,
   enableResourceMonitoring: true,
   resourceMonitoringIntervalSeconds: 1,
@@ -397,16 +448,17 @@ export const DEFAULT_MCP_AGENT_PREFERENCES: McpAgentPreferences = {
   operationPolicy: 'basic-safe-operations'
 }
 
-export type McpAgentClientId = 'claude-code' | 'codex-cli' | 'opencode'
+export type McpAgentClientId = 'claude-code' | 'codex-cli' | 'dsh' | 'opencode'
 
 /** Local client discovery result. Detection reads PATH and known install locations, never runs the client. */
 export interface McpAgentClientStatus {
   id: McpAgentClientId
   label: string
   command: string
+  launchCommand: string
   available: boolean
   path?: string
-  registrationCommand: string
+  setupText: string
 }
 
 /** Backend-generated configuration help for local stdio MCP clients. */
@@ -415,8 +467,57 @@ export interface McpAgentSetup {
   clients: McpAgentClientStatus[]
 }
 
+export interface SshNetworkInterfacePreference {
+  adapterId: string
+  displayName?: string
+}
+
+export interface SshNetworkInterfaceInfo {
+  id: string
+  name: string
+  online: boolean
+  ipv4: boolean
+  ipv6: boolean
+}
+
+export type SshRouteCandidate =
+  { type: 'direct' } | { type: 'proxy'; proxyId: string } | { type: 'interface'; adapterId: string }
+
+export type SshRouteRule =
+  | { mode: 'auto'; routes: SshRouteCandidate[] }
+  | { mode: 'preferred'; primary: SshRouteCandidate; fallback: SshRouteCandidate[] }
+  | { mode: 'fixed'; route: SshRouteCandidate }
+
+export interface SshRoutePolicy {
+  servers: Record<string, SshRouteRule>
+  tags: Record<string, { priority: number; rule: SshRouteRule }>
+  default: SshRouteRule | null
+}
+
+export interface SshRouteActivity {
+  id: number
+  profileId: string
+  tabId: string
+  scope: 'server' | 'tag' | 'default'
+  rule: string
+  route: SshRouteCandidate
+  stage: 'probe' | 'transport' | 'authenticated'
+  elapsedMs: number
+  observedAt: number
+  failure:
+    'missingProxy' | 'invalidProxy' | 'proxyStorage' | 'unsupportedInterface' | 'transportFailed' | 'timeout' | null
+  fallback: boolean
+}
+
+export interface SshRoutePolicySnapshot {
+  policy: SshRoutePolicy
+  activity: SshRouteActivity[]
+}
+
 export interface SshProfile extends NetworkProfile {
   type: 'ssh'
+  /** Disable the 24-hour ceiling for size-based SHA-256 transfer verification timeouts. */
+  disableChecksumTimeoutCap?: boolean
   /** Explicit session target. Missing keeps legacy server behavior; auto resolves after handshake. */
   deviceMode?: SshDeviceMode
   /** PTY terminal type sent during SSH shell setup. */
@@ -425,6 +526,10 @@ export interface SshProfile extends NetworkProfile {
   networkDeviceVendor?: SshNetworkDeviceVendor
   username: string
   authType: SshAuthType
+  /** Transient internally; redacted from desktop snapshots. */
+  otpSecret?: string
+  /** Optional case-insensitive text match for an SSH OTP challenge. */
+  otpPrompt?: string
   note?: string
   password?: string
   /** Explicitly authenticate with an empty SSH password instead of using a saved password. */
@@ -438,7 +543,9 @@ export interface SshProfile extends NetworkProfile {
   remotePath: string
   encoding?: string
   backspaceKey?: string
+  sshInputCompatibility?: boolean
   deleteKey?: string
+  terminalCommandCompletion?: boolean
   enableExecChannel?: boolean
   enableResourceMonitoring?: boolean
   resourceMonitoringIntervalSeconds?: ResourceMonitoringIntervalSeconds
@@ -448,6 +555,7 @@ export interface SshProfile extends NetworkProfile {
   resourceMonitoringMetricOrder?: ResourceMonitoringMetric[]
   reconnectMode?: 'none' | 'enter' | 'auto'
   connectionOverrides?: SshConnectionOverrides
+  sshNetworkInterface?: SshNetworkInterfacePreference
   proxy?: ProxyConfig
   proxyProfileId?: string
   tunnelProfileId?: string
@@ -458,6 +566,10 @@ export interface SshProfile extends NetworkProfile {
   disableShellIntegration?: boolean
   /** 兼容老服务器：追加 SHA-1 类 MAC/KEX 算法到偏好列表末尾（SHA-2 仍优先） */
   legacyAlgorithms?: boolean
+}
+
+export interface SftpProfile extends Omit<SshProfile, 'type' | 'sshNetworkInterface'> {
+  type: 'sftp'
 }
 
 export interface FtpProfile extends NetworkProfile {
@@ -472,6 +584,8 @@ export interface FtpProfile extends NetworkProfile {
   proxyProfileId?: string
   /** Optional SHA-256 pin for the FTPS server certificate. CA validation remains required. */
   certificateFingerprint?: string
+  /** Encoding used for FTP command paths and directory listings. Defaults to UTF-8. */
+  encoding?: string
   remotePath: string
 }
 
@@ -586,7 +700,80 @@ export interface SerialTransferProgress {
   message?: string
 }
 
-export type ConnectionProfile = SshProfile | FtpProfile | TelnetProfile | SerialProfile
+export type DesktopViewMode = 'fit' | 'actual' | 'stretch'
+export type RdpMonitorLayoutMode = 'single' | 'dual' | 'match-local'
+export type RdpGraphicsMode = 'quality' | 'smooth'
+export const RDP_GRAPHICS_MODES: readonly RdpGraphicsMode[] = ['quality', 'smooth']
+export const RDP_DESKTOP_SCALES = [100, 125, 150, 175, 200, 250, 300, 400, 500] as const
+export const DESKTOP_FRAME_RATES = [10, 15, 25, 30, 60] as const
+export const DEFAULT_DESKTOP_FRAME_RATE = 60
+export type DesktopFrameRate = (typeof DESKTOP_FRAME_RATES)[number]
+
+export interface RemoteDesktopProfile extends NetworkProfile {
+  type: 'rdp' | 'vnc'
+  note?: string
+  encoding?: string
+  password?: string
+  proxy?: ProxyConfig
+  proxyProfileId?: string
+  rdpDomain?: string
+  rdpFingerprint?: string
+  rdpTlsOnly?: boolean
+  rdpPromptForLogin?: boolean
+  desktopClipboard?: boolean
+  desktopSshProfileId?: string
+  desktopViewMode?: DesktopViewMode
+  desktopResolution?: string
+  desktopFrameRate?: DesktopFrameRate
+  rdpDesktopScale?: number
+  desktopRetinaScale?: boolean
+  desktopMapCmdToCtrl?: boolean
+  rdpMonitorLayout?: RdpMonitorLayoutMode
+  rdpGraphicsMode?: RdpGraphicsMode
+}
+
+export type DesktopClipboardFile = {
+  index: number
+  name: string
+  size: number
+  isDirectory: boolean
+}
+
+export type DesktopClipboardState = {
+  version: number
+  text: string | null
+  files: DesktopClipboardFile[]
+  offeredLocalFiles: number
+  syncSupported: boolean
+}
+
+export type RdpSharedFolder = {
+  id: string
+  name: string
+  path: string
+  shortName: string
+  readOnly: boolean
+}
+
+export type RdpShareStatus = {
+  folderId: string
+  state: 'pending' | 'accepted' | 'rejected' | 'unavailable' | 'unconfirmed'
+  code: number | null
+}
+
+export type ConnectionProfile =
+  SshProfile | SftpProfile | FtpProfile | TelnetProfile | SerialProfile | RemoteDesktopProfile
+
+export const isRemoteDesktop = (type: string | undefined): type is 'rdp' | 'vnc' => type === 'rdp' || type === 'vnc'
+
+export type DesktopInput =
+  | { kind: 'key'; code: number; extended: boolean; keysym: number; down: boolean }
+  | { kind: 'pointer'; x: number; y: number; buttons: number }
+  | { kind: 'scroll'; x: number; y: number; delta: number; horizontal: boolean }
+  | { kind: 'resize'; width: number; height: number; scale?: number }
+  | { kind: 'refresh' }
+  | { kind: 'text'; text: string }
+  | { kind: 'clipboard'; text: string }
 
 export const getConnectionCapabilities = (profile: {
   type: SessionType
@@ -612,7 +799,7 @@ export const getConnectionCapabilities = (profile: {
       tunnels: true
     }
   }
-  if (profile.type === 'ftp') {
+  if (profile.type === 'ftp' || profile.type === 'sftp') {
     return {
       terminal: false,
       files: true,
@@ -623,7 +810,7 @@ export const getConnectionCapabilities = (profile: {
     }
   }
   return {
-    terminal: true,
+    terminal: !isRemoteDesktop(profile.type),
     files: false,
     resourceMonitoring: false,
     shellIntegration: false,
@@ -740,7 +927,9 @@ export interface TransferManifest {
 
 export interface TransferTask {
   id: string
-  direction: 'upload' | 'download'
+  direction: 'upload' | 'download' | 'copy'
+  conflictPolicy?: 'skip' | 'replace'
+  copySource?: { profileId: string; tabId: string; name: string; targetName: string }
   name: string
   progress: number
   status: TransferStatus
@@ -774,6 +963,7 @@ export interface TransferProgress {
 }
 
 export interface TransferTargetOptions {
+  conflictPolicy?: 'skip' | 'replace'
   targetName?: string
 }
 
@@ -926,6 +1116,28 @@ export interface FileSystemRow {
   mountPoint: string
 }
 
+export interface NetworkSocket {
+  protocol: 'tcp' | 'udp'
+  state: string
+  localAddress: string
+  localPort: number
+  remoteAddress: string
+  remotePort: number
+  pid: number | null
+  process: string | null
+  /** Legacy ss may expose acknowledged bytes instead of total sent bytes. */
+  txBytesSource?: 'sent' | 'acked' | null
+  txBytes: number | null
+  rxBytes: number | null
+  listening: boolean
+}
+
+export interface NetworkConnectionsSnapshot {
+  source: 'ss' | 'netstat'
+  sockets: NetworkSocket[]
+  truncated: boolean
+}
+
 export interface SystemMetrics {
   platform?: RemoteSystemPlatform
   ip: string
@@ -965,6 +1177,19 @@ export interface SystemMetrics {
   networkRawByInterface?: Record<string, RawNetworkInterfaceMetrics>
   /** Union of global CPU/memory/command top 40 (at most 120); UI selects 40. */
   topProcesses: SidebarProcessItem[]
+}
+
+export interface TopologyTcpProbeTarget {
+  id: string
+  host: string
+  port: number
+}
+
+export interface TopologyTcpProbeResult {
+  id: string
+  status: 'reachable' | 'unreachable' | 'unknown'
+  latencyMs: number | null
+  checkedAt: number
 }
 
 export function mergeSystemMetricsHistory(
@@ -1060,6 +1285,7 @@ export interface SessionSnapshot {
   /** 登录用户（首次 OSC 1337 RemoteUser= 观察值或 profile.username） */
   loginUser?: string
   connected?: boolean
+  rdpResizeOnReconnect?: boolean
   monitoring?: ResourceMonitoringState
   systemMetrics?: SystemMetrics
   /** Explains a runtime capability downgrade without exposing remote output. */
@@ -1142,6 +1368,7 @@ export type ImportedFontFormat = 'ttf' | 'otf'
 export interface ImportedFont {
   id: string
   family: string
+  fontWeight: number
   format: ImportedFontFormat
   fileName: string
   contentHash: string
@@ -1220,6 +1447,7 @@ export interface S3BackupConfig {
   bucket: string
   remotePath: string
   pathStyleAccessEnabled: boolean
+  allowInvalidCertificates: boolean
   accessKeyId?: string
   hasSavedSecret: boolean
   lastSyncedAt?: string
@@ -1228,7 +1456,15 @@ export interface S3BackupConfig {
 
 export type S3BackupConfigInput = Pick<
   S3BackupConfig,
-  'enabled' | 'provider' | 'endpoint' | 'region' | 'bucket' | 'remotePath' | 'pathStyleAccessEnabled' | 'accessKeyId'
+  | 'enabled'
+  | 'provider'
+  | 'endpoint'
+  | 'region'
+  | 'bucket'
+  | 'remotePath'
+  | 'pathStyleAccessEnabled'
+  | 'allowInvalidCertificates'
+  | 'accessKeyId'
 > & {
   secretAccessKey?: string
 }
@@ -1278,17 +1514,37 @@ export interface SshKeyImportResult {
 }
 
 export interface CreateProfileInput {
+  /** Copy or test a saved login password in Rust without exposing it to the form. */
+  copyPasswordFromProfileId?: string
+  rdpDomain?: string
+  rdpFingerprint?: string
+  rdpTlsOnly?: boolean
+  rdpPromptForLogin?: boolean
+  desktopClipboard?: boolean
+  desktopSshProfileId?: string
   type: SessionType
+  deviceRole?: ConnectionDeviceRole
+  tags?: string[]
   name: string
   host: string
   port: number
   username: string
   group: string
   remotePath: string
+  followShellCwd?: boolean
+  /** Initial local file directory for this connection; empty uses the system default. */
+  localPath?: string
   filePaneMode?: FilePaneMode
+  /** Sidebar default for this profile; absent inherits the workspace preference where applicable. */
+  transferSidebarCollapsedByDefault?: boolean
+  /** Protect existing remote targets when the server denies deletion. */
+  sftpNoDelete?: boolean
   note?: string
   sessionLogEnabled?: boolean
   sessionLogDirectory?: string
+  /** Base32 TOTP key; empty preserves a saved key, null explicitly clears it. */
+  otpSecret?: string | null
+  otpPrompt?: string
   password?: string | null
   /** Explicitly authenticate with an empty SSH password instead of using a saved password. */
   useEmptyPassword?: boolean
@@ -1309,7 +1565,9 @@ export interface CreateProfileInput {
   crNul?: boolean
   loginScript?: string
   backspaceKey?: string
+  sshInputCompatibility?: boolean
   deleteKey?: string
+  terminalCommandCompletion?: boolean
   enableExecChannel?: boolean
   enableResourceMonitoring?: boolean
   resourceMonitoringIntervalSeconds?: ResourceMonitoringIntervalSeconds
@@ -1326,8 +1584,12 @@ export interface CreateProfileInput {
   keepaliveMaxMisses?: number
   connectTimeoutSeconds?: number
   operationTimeoutSeconds?: number
+  disableChecksumTimeoutCap?: boolean
   sftpEnabled?: boolean
   connectionOverrides?: SshConnectionOverrides
+  sshNetworkInterface?: SshNetworkInterfacePreference | null
+  /** Optional rule saved with a new SSH connection. */
+  sshRouteRule?: SshRouteRule
   proxy?: ProxyConfig
   proxyPassword?: string
   proxyProfileId?: string
@@ -1407,6 +1669,7 @@ interface SshInteractionEnvelope {
 
 export interface SshHostVerificationRequest extends SshInteractionEnvelope {
   kind: 'host-verification'
+  protocol?: 'rdp'
   host: string
   port: number
   fingerprint: string
@@ -1466,6 +1729,26 @@ export interface SudoPasswordRequest {
   cwd?: string
   command: string
 }
+
+export type ConfigInputKind = 'ipAddress' | 'username' | 'apiKey' | 'token' | 'password' | 'secret'
+
+export interface ConfigInputRequest {
+  kind: 'config'
+  requestId: string
+  tabId: string
+  host: string
+  path: string
+  service: string
+  field: string
+  fieldKind: ConfigInputKind
+  title?: string | null
+  purpose?: string | null
+  format?: 'raw' | 'json' | 'text'
+  position: number
+  total: number
+}
+
+export type LocalInputRequest = SudoPasswordRequest | ConfigInputRequest
 
 export interface SudoPasswordPromptCancelled {
   requestId: string
@@ -1624,12 +1907,50 @@ export type ConnectionFormMode = 'create' | 'edit'
 export type AppWindowMode =
   'main' | 'connection-manager' | 'connection-form' | 'command-manager' | 'command-form' | 'proxy-form' | 'tunnel-form'
 
+export type HostToolQuery =
+  | { kind: 'services' | 'containers' | 'containerStats' | 'processes' | 'tmux' }
+  | { kind: 'containerDetails' | 'containerLogs'; id: string }
+
+export interface HostToolResult {
+  output: string
+  exitCode: number | null
+  timedOut: boolean
+  outputTruncated: boolean
+}
+
 export interface CommandExecutionResult {
   renderedCommand: string
 }
 
 export interface CommandExecutionOptions {
   appendCarriageReturn?: boolean
+}
+
+export const COMMAND_BATCH_TARGET_LIMIT = 16
+
+export interface CommandBatchTarget {
+  profileId: string
+  tabId: string
+  sessionRevision: string
+}
+
+export interface CommandBatchResult {
+  profileId: string
+  name: string
+  status: 'unknown' | 'success' | 'failed' | 'timedOut' | 'inputRequired' | 'error'
+  exitCode: number | null
+  output?: string
+  error?: string
+  outputTruncated: boolean
+}
+
+export interface CommandBatchRun {
+  id: string
+  templateName: string
+  startedAt: number
+  finishedAt: number | null
+  results: CommandBatchResult[]
+  historyError?: string
 }
 
 export interface TerminalCommandHistoryEntry {
@@ -1772,7 +2093,7 @@ const DEFAULT_DARK_ANSI: TerminalAnsiPalette = {
 }
 
 const DEFAULT_LIGHT_ANSI: TerminalAnsiPalette = {
-  black: '#18181b',
+  black: '#2e2e32',
   red: '#dc2626',
   green: '#16a34a',
   yellow: '#ca8a04',
@@ -1789,18 +2110,18 @@ const DEFAULT_LIGHT_ANSI: TerminalAnsiPalette = {
   brightBlue: '#3b82f6',
   brightMagenta: '#a855f7',
   brightCyan: '#06b6d4',
-  brightWhite: '#111827'
+  brightWhite: '#2e2e32'
 }
 
 function defaultTerminalThemeConfig(variant: ThemeVariant): TerminalThemeConfig {
   const isLight = variant === 'light'
   return {
-    background: isLight ? '#f4f4f6' : '#181818',
-    foreground: isLight ? '#111827' : '#e0e0e0',
+    background: isLight ? '#fafafa' : '#181818',
+    foreground: isLight ? '#2e2e32' : '#e0e0e0',
     cursor: isLight ? '#3b82f6' : '#ffffff',
     cursorAccent: isLight ? '#ffffff' : '#181818',
     selectionBackground: isLight ? '#0969DA42' : '#388BFD85',
-    selectionForeground: isLight ? '#111827' : '#e0e0e0',
+    selectionForeground: isLight ? '#2e2e32' : '#e0e0e0',
     ansi: { ...(isLight ? DEFAULT_LIGHT_ANSI : DEFAULT_DARK_ANSI) },
     search: {
       matchBackground: isLight ? '#f6cf57' : '#4b5563',
@@ -1880,10 +2201,10 @@ export function createDefaultThemeConfig(variant: ThemeVariant = 'dark'): ThemeC
     baseThemeId: 'fileterm',
     variant,
     theme: {
-      accent: isLight ? '#3b82f6' : '#1687e8',
+      accent: isLight ? '#165ec2' : '#276bcc',
       contrast: isLight ? 52 : 60,
       fonts: { code: null, ui: null },
-      ink: isLight ? '#18181b' : '#e7e7e7',
+      ink: isLight ? '#2e2e32' : '#e7e7e7',
       opaqueWindows: true,
       semanticColors: {
         diffAdded: isLight ? '#168a53' : '#34d399',
@@ -1895,21 +2216,21 @@ export function createDefaultThemeConfig(variant: ThemeVariant = 'dark'): ThemeC
         ftp: isLight ? '#9333ea' : '#c084fc',
         networkRx: isLight ? '#3b82f6' : '#65a9ff',
         networkTx: isLight ? '#ef4444' : '#ff7474',
-        secondary: isLight ? '#3b82f6' : '#8bbfff',
+        secondary: isLight ? '#165ec2' : '#80b0f6',
         textSecondary: isLight ? '#5e5e61' : '#9b9b9b',
         info: isLight ? '#3b82f6' : '#38bdf8',
         warning: isLight ? '#d97706' : '#ffcc00',
         error: isLight ? '#d94e4e' : '#ff5f57',
         success: isLight ? '#168a53' : '#34d399',
-        primaryAction: isLight ? '#3b82f6' : '#1687e8',
+        primaryAction: isLight ? '#165ec2' : '#276bcc',
         dangerAction: isLight ? '#d32f2f' : '#c93b3b'
       },
-      surface: isLight ? '#F4F4F6' : '#151515',
-      surfaceSecondary: isLight ? '#ffffff' : '#1e1e1e',
-      surfaceElevated: isLight ? '#ffffff' : '#303030',
-      surfaceSidebar: isLight ? '#ffffff' : '#242424',
-      surfaceInput: isLight ? '#ffffff' : '#1a1a1a',
-      surfaceContextMenu: isLight ? '#ffffff' : '#1e2024',
+      surface: isLight ? '#FAFAFA' : '#151515',
+      surfaceSecondary: isLight ? '#FAFAFA' : '#1e1e1e',
+      surfaceElevated: isLight ? '#FAFAFA' : '#303030',
+      surfaceSidebar: isLight ? '#F0F0F2' : '#242424',
+      surfaceInput: isLight ? '#FAFAFA' : '#1a1a1a',
+      surfaceContextMenu: isLight ? '#FAFAFA' : '#1e2024',
       terminal: defaultTerminalThemeConfig(variant)
     }
   }
@@ -2143,18 +2464,75 @@ export const DEFAULT_UI_ZOOM_PERCENT = 100
 export const MIN_UI_ZOOM_PERCENT = 80
 export const MAX_UI_ZOOM_PERCENT = 200
 export const UI_ZOOM_PERCENT_STEP = 10
+export const DEFAULT_UI_FONT_SCALE_PERCENT = 100
+export const MIN_UI_FONT_SCALE_PERCENT = 80
+export const MAX_UI_FONT_SCALE_PERCENT = 150
+export const UI_FONT_SCALE_PERCENT_STEP = 10
+export const MAX_EFFECTIVE_UI_TEXT_SCALE_PERCENT = 200
 
-export type AppIconVariant = 'classic' | 'material' | 'clean'
+export type AppIconVariant =
+  | 'glass-light'
+  | 'glass-dark'
+  | 'folder-straight'
+  | 'folder-stack'
+  | 'folder-parallel'
+  | 'folder-pocket'
+  | 'classic'
+  | 'material'
+  | 'clean'
+export type TerminalRenderer = 'dom' | 'webgl'
+export type TerminalFontWeight = 400 | 500 | 600
+export const TERMINAL_LINE_HEIGHT_OPTIONS = [1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5] as const
+export type TerminalLineHeight = (typeof TERMINAL_LINE_HEIGHT_OPTIONS)[number]
+export const DEFAULT_TERMINAL_LINE_HEIGHT: TerminalLineHeight = 1.05
 
-/** Session tabs grouped under a host list, or every tab in one row. */
-export type TabBarLayout = 'host-groups' | 'single-row'
-export const DEFAULT_TAB_BAR_LAYOUT: TabBarLayout = 'single-row'
+export const DIAGNOSTIC_LOG_CATEGORIES = [
+  'app',
+  'workspace',
+  'connection',
+  'desktop',
+  'terminal',
+  'monitoring',
+  'performance',
+  'files',
+  'transfer',
+  'storage',
+  'security',
+  'updates',
+  'integration',
+  'logging',
+  'other'
+] as const
+export type DiagnosticLogCategory = (typeof DIAGNOSTIC_LOG_CATEGORIES)[number]
+export type DiagnosticLogCategories = Record<DiagnosticLogCategory, boolean>
+
+/** Independent workspace shells; server management keeps its own persistent navigation. */
+export type WorkspaceMode = 'standard' | 'server-management'
+export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = 'standard'
 /** Compact tab bars are 36px tall; the original height is 48px. */
 export const DEFAULT_COMPACT_TAB_BAR = false
+/** Rounded pill/squircle button shape across controls; classic stays the default. */
+export const DEFAULT_PILL_BUTTONS = false
+/**
+ * Obscure the private IP and access address in the connection summary. The
+ * values stay readable on screen but are blurred, so they cannot be captured
+ * by a screenshot or a shoulder-level glance.
+ */
+export const DEFAULT_MASK_CONNECTION_ADDRESSES = false
+export const TOPOLOGY_SERVICE_PROBE_INTERVAL_OPTIONS = [20, 30, 60, 120, 300] as const
+export type TopologyServiceProbeIntervalSeconds = (typeof TOPOLOGY_SERVICE_PROBE_INTERVAL_OPTIONS)[number]
+export const DEFAULT_TOPOLOGY_SERVICE_PROBE_INTERVAL_SECONDS: TopologyServiceProbeIntervalSeconds = 60
 
 export interface UiPreferences {
+  followSystemTheme: boolean
   theme: ThemeMode
   locale: 'zhCN' | 'enUS'
+  terminalRenderer: TerminalRenderer
+  terminalFontWeight: TerminalFontWeight
+  terminalLineHeight: TerminalLineHeight
+  basicLoggingEnabled: boolean
+  diagnosticLogCategories: DiagnosticLogCategories
+  diagnosticLogDefaultsVersion: number
   themeConfig: ThemeConfig
   filetermThemeResetAppVersion: string | null
   customThemes: SavedTheme[]
@@ -2162,14 +2540,21 @@ export interface UiPreferences {
   showMacosMenuBarIcon: boolean
   appIcon: AppIconVariant
   updateChannel: AppUpdateChannel
+  terminalCommandCompletion: boolean
   terminalZoomLocked: boolean
   uiZoomLocked: boolean
   uiZoomPercent: number
+  uiFontScalePercent: number
   rememberWindowSize: boolean
-  tabBarLayout: TabBarLayout
+  workspaceMode: WorkspaceMode
+  topologyServiceProbeIntervalSeconds: TopologyServiceProbeIntervalSeconds
   compactTabBar: boolean
+  pillButtons: boolean
+  maskConnectionAddresses: boolean
+  showLocalTerminalCommands: boolean
   localTerminalShells: LocalTerminalShellPreferences
   filePanelRememberRatio: boolean
+  transferSidebarCollapsedByDefault: boolean
   resourceMonitoringMetrics: ResourceMonitoringMetric[]
   resourceMonitoringMetricOrder: ResourceMonitoringMetric[]
   connectionDefaults: SshConnectionDefaults
@@ -2182,22 +2567,35 @@ export interface UiPreferences {
 }
 
 export interface UiPreferencesInput {
+  followSystemTheme?: boolean
   theme?: UiPreferences['theme']
   locale?: UiPreferences['locale']
+  terminalRenderer?: UiPreferences['terminalRenderer']
+  terminalFontWeight?: TerminalFontWeight
+  terminalLineHeight?: TerminalLineHeight
+  basicLoggingEnabled?: boolean
+  diagnosticLogCategories?: Partial<DiagnosticLogCategories>
   themeConfig?: ThemeConfig
   customThemes?: SavedTheme[]
   autoCheckUpdates?: boolean
   showMacosMenuBarIcon?: boolean
   appIcon?: AppIconVariant
   updateChannel?: UiPreferences['updateChannel']
+  terminalCommandCompletion?: boolean
   terminalZoomLocked?: boolean
   uiZoomLocked?: boolean
   uiZoomPercent?: number
+  uiFontScalePercent?: number
   rememberWindowSize?: boolean
-  tabBarLayout?: TabBarLayout
+  workspaceMode?: WorkspaceMode
+  topologyServiceProbeIntervalSeconds?: TopologyServiceProbeIntervalSeconds
   compactTabBar?: boolean
+  pillButtons?: boolean
+  maskConnectionAddresses?: boolean
+  showLocalTerminalCommands?: boolean
   localTerminalShells?: Partial<LocalTerminalShellPreferences>
   filePanelRememberRatio?: boolean
+  transferSidebarCollapsedByDefault?: boolean
   resourceMonitoringMetrics?: ResourceMonitoringMetric[]
   resourceMonitoringMetricOrder?: ResourceMonitoringMetric[]
   connectionDefaults?: Partial<SshConnectionDefaults>
@@ -2622,6 +3020,49 @@ export interface SerialPortInfo {
 
 export type LinuxWindowCornerStyle = 'square' | 'rounded'
 
+/** One entry of the local MCP/CLI call audit log (mcp-calls.jsonl). */
+export interface McpCallLogEntry {
+  id: string
+  schemaVersion: number
+  status: string
+  bridgeSessionId: string | null
+  target: {
+    tabId?: string | null
+    profileId?: string | null
+    host?: string | null
+    port?: number | null
+    protocol?: string | null
+  } | null
+  execution?: {
+    exitCode?: number | null
+    exitSignal?: string | null
+    timedOut?: boolean
+    cancelled?: boolean
+    running?: boolean
+    inputRequired?: boolean
+  }
+  ts: string
+  source: 'mcp' | 'cli'
+  clientId: string | null
+  action: string
+  approval: 'user' | 'not-required' | 'blocked-by-policy' | string
+  ok: boolean
+  callOk: boolean | null
+  error: string | null
+  command?: string | null
+  params: Record<string, unknown>
+  durationMs: number
+}
+
+/** A page of audit log entries, newest first. */
+export interface McpCallLogPage {
+  items: McpCallLogEntry[]
+  nextCursor: string | null
+  total: number
+  offset: number
+  hasMore: boolean
+}
+
 export interface FileTermDesktopApi {
   platform: string
   /** Conservative native desktop/session policy; absent metadata means square on Linux. */
@@ -2629,7 +3070,7 @@ export interface FileTermDesktopApi {
   arch: string
   appVersion: string
   appName: string
-  runtimeName: 'Electron' | 'Tauri'
+  runtimeName: 'Electron' | 'Tauri' | 'Web'
   runtimeVersion: string
   isDesktop: boolean
   getUpdateStatus(): Promise<AppUpdateStatus>
@@ -2653,6 +3094,7 @@ export interface FileTermDesktopApi {
   resetSecurityBackupPassword(): Promise<SecuritySettings>
   listLocalTerminalShells(): Promise<LocalTerminalShellOption[]>
   getMcpAgentSetup(): Promise<McpAgentSetup>
+  readMcpCallLog(limit?: number, offset?: number, before?: string): Promise<McpCallLogPage>
   listAiProviders(): Promise<AiProviderSummary[]>
   listAiModels(input: ListAiModelsInput): Promise<AiModelInfo[]>
   saveAiProvider(input: SaveAiProviderInput): Promise<AiProviderSummary>
@@ -2690,6 +3132,12 @@ export interface FileTermDesktopApi {
   openLogsDirectory(): Promise<void>
   writeDiagnosticLog(level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR', scope: string, message: string): Promise<void>
   listSerialPorts(): Promise<SerialPortInfo[]>
+  listSshNetworkInterfaces(): Promise<SshNetworkInterfaceInfo[]>
+  getSshRoutePolicy(): Promise<SshRoutePolicySnapshot>
+  saveSshRoutePolicy(expected: SshRoutePolicy, policy: SshRoutePolicy): Promise<SshRoutePolicySnapshot>
+  probeSshRoutePolicy(profileId: string): Promise<SshRoutePolicySnapshot>
+  onSshRouteActivity(listener: (activity: SshRouteActivity) => void): () => void
+  onSshRoutePolicyChanged(listener: () => void): () => void
   onSerialPortsChanged(listener: (ports: SerialPortInfo[]) => void): () => void
   serialControl(
     tabId: string,
@@ -2749,6 +3197,7 @@ export interface FileTermDesktopApi {
   saveTunnelProfile(input: CreateTunnelProfileInput | UpdateTunnelProfileInput): Promise<TunnelProfile>
   deleteTunnelProfile(id: string): Promise<void>
   openTunnelFormWindow?(mode: 'create' | 'edit', profileId?: string, tunnelType?: TunnelProfileType): Promise<void>
+  setStandaloneTunnelRunning(id: string, running: boolean): Promise<StandaloneTunnelStatus>
   onTunnelsChanged?(listener: () => void): () => void
   previewConnectionImport(source?: 'files' | 'folder'): Promise<ConnectionImportPlan | null>
   commitConnectionJsonImport(planId: string, options: ConnectionImportOptions): Promise<ConnectionImportResult>
@@ -2761,12 +3210,12 @@ export interface FileTermDesktopApi {
   deleteSshTunnel(tabId: string, ruleId: string): Promise<SshTunnelSnapshot[]>
   getWebDavSyncConfig(): Promise<WebDavSyncConfig>
   saveWebDavSyncConfig(input: WebDavSyncConfig & { password?: string }): Promise<WebDavSyncConfig>
-  testWebDavSync(): Promise<WebDavSyncResult>
+  testWebDavSync(input: WebDavSyncConfig & { password?: string }): Promise<WebDavSyncResult>
   uploadWebDavSync(mode: BackupUploadMode): Promise<WebDavSyncResult>
   downloadWebDavSync(mode: BackupDownloadMode): Promise<WebDavSyncResult>
   getS3BackupConfig(): Promise<S3BackupConfig>
   saveS3BackupConfig(input: S3BackupConfigInput): Promise<S3BackupConfig>
-  testS3Backup(): Promise<S3BackupResult>
+  testS3Backup(input: S3BackupConfigInput): Promise<S3BackupResult>
   uploadS3Backup(mode: BackupUploadMode): Promise<S3BackupResult>
   downloadS3Backup(mode: BackupDownloadMode): Promise<S3BackupResult>
   createFolder(name: string, parentId?: string): Promise<WorkspaceSnapshot>
@@ -2786,6 +3235,13 @@ export interface FileTermDesktopApi {
     args?: string[],
     options?: CommandExecutionOptions
   ): Promise<CommandExecutionResult>
+  runCommandBatch(
+    commandId: string,
+    expectedTemplate: string,
+    args: Record<number, string>,
+    targets: CommandBatchTarget[]
+  ): Promise<CommandBatchRun>
+  listCommandBatches(): Promise<CommandBatchRun[]>
   executeRemoteCommand(
     tabId: string,
     command: string,
@@ -2808,18 +3264,32 @@ export interface FileTermDesktopApi {
   setTerminalCommandHistory(profileId: string, entries: TerminalCommandHistoryEntry[]): Promise<void>
   getCommandSendPreferences(): Promise<CommandSendPreferences>
   setCommandSendPreferences(preferences: CommandSendPreferences): Promise<void>
-  createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot>
+  createProfile(input: CreateProfileInput): Promise<WorkspaceSnapshot & { createdProfileId: string }>
+  /** Returns whether the workspace snapshot refreshed after saving. */
+  assignSshProxy(input: SshProxyAssignmentInput): Promise<boolean>
   updateProfile(profileId: string, input: CreateProfileInput): Promise<WorkspaceSnapshot>
   setProfileFilePaneMode(profileId: string, mode: FilePaneMode): Promise<WorkspaceSnapshot>
+  setProfileDefaultDirectory(profileId: string, pane: 'local' | 'remote', path: string): Promise<WorkspaceSnapshot>
   clearTrustedHostFingerprint(profileId: string): Promise<WorkspaceSnapshot>
   testConnection(input: CreateProfileInput, profileId?: string): Promise<void>
   deleteProfile(profileId: string): Promise<WorkspaceSnapshot>
   openProfile(profileId: string): Promise<WorkspaceSnapshot>
+  openProfileBackground(profileId: string): Promise<WorkspaceSnapshot>
   openProfileFromManager(profileId: string): Promise<WorkspaceSnapshot>
   activateTab(tabId: string): Promise<WorkspaceSnapshot>
   attachBackgroundSession(tabId: string): Promise<WorkspaceSnapshot>
   detachSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
+  hideSessionToBackground(tabId: string): Promise<WorkspaceSnapshot>
   setMonitoringEnabled(tabId: string, generation: number, enabled: boolean): Promise<WorkspaceSnapshot>
+  queryHostTool(
+    tabId: string,
+    revision: string,
+    query: HostToolQuery,
+    asRoot?: boolean,
+    sudoPassword?: string
+  ): Promise<HostToolResult>
+  getNetworkConnections(tabId: string): Promise<NetworkConnectionsSnapshot>
+  probeTopologyServices(targets: TopologyTcpProbeTarget[]): Promise<TopologyTcpProbeResult[]>
   retryMonitoring(tabId: string, generation: number): Promise<void>
   reconnectTab(tabId: string): Promise<WorkspaceSnapshot>
   disconnectTab(tabId: string): Promise<WorkspaceSnapshot>
@@ -2828,6 +3298,14 @@ export interface FileTermDesktopApi {
   closePane(rootTabId: string, paneTabId: string): Promise<WorkspaceSnapshot>
   setActivePane(rootTabId: string, paneTabId: string): Promise<WorkspaceSnapshot>
   setPaneWeights(rootTabId: string, panePath: number[], weights: number[]): Promise<WorkspaceSnapshot>
+  browseTransferDirectory(tabId: string, path: string): Promise<RemoteFileItem[]>
+  copyBetweenServers(
+    sourceTabId: string,
+    targetTabId: string,
+    sourcePath: string,
+    targetDirectory: string,
+    replaceExisting: boolean
+  ): Promise<string>
   listLocalDirectory(dirPath?: string): Promise<DirectorySnapshot<LocalFileItem>>
   connectLocalNetworkShare?(
     path: string,
@@ -2878,7 +3356,7 @@ export interface FileTermDesktopApi {
     options?: RemoteFileAccessOptions
   ): Promise<WorkspaceSnapshot>
   openLocalTerminal(options?: LocalTerminalLaunchOptions): Promise<WorkspaceSnapshot>
-  writeTerminal(tabId: string, data: string): Promise<void>
+  writeTerminal(tabId: string, data: string, ime?: boolean, sessionRevision?: string): Promise<void>
   resizeTerminal(tabId: string, cols: number, rows: number, width: number, height: number): Promise<void>
   openRemotePath(tabId: string, targetPath: string): Promise<WorkspaceSnapshot>
   listRemoteDirectory(tabId: string, targetPath: string): Promise<RemoteFileItem[]>
@@ -2925,8 +3403,9 @@ export interface FileTermDesktopApi {
   onSessionMetrics(listener: (payload: SessionMetricsUpdate) => void): () => void
   onRemoteFilesChanged(listener: (payload: RemoteFilesUpdate) => void): () => void
   /** Resolves only after the SSH interaction listener is registered in Tauri. */
+  onStandaloneTunnelAuthEnded?(listener: (flowId: string) => void): () => void
   onSshInteraction(listener: (request: SshInteractionRequest) => void): Promise<() => void>
-  onSudoPasswordPrompt(listener: (request: SudoPasswordRequest) => void): Promise<() => void>
+  onSudoPasswordPrompt(listener: (request: LocalInputRequest) => void): Promise<() => void>
   onSudoPasswordPromptCancelled(listener: (payload: SudoPasswordPromptCancelled) => void): () => void
   /** Resolves only after the main renderer has registered the password prompt listener. */
   onBackupPasswordRequest(listener: (request: BackupPasswordRequest) => void): Promise<() => void>
@@ -3021,10 +3500,19 @@ export interface SshSessionController extends ShellSessionController, FileSessio
   readonly type: 'ssh'
 }
 
+export interface SftpSessionController extends FileSessionController {
+  readonly type: 'sftp'
+}
+
 export interface FtpSessionController extends FileSessionController {
   readonly type: 'ftp'
 }
 
 export const createTabLayout = (profile: ConnectionProfile): TabLayout => {
-  return profile.type === 'ssh' ? 'terminal-file' : profile.type === 'ftp' ? 'file-only' : 'terminal-only'
+  if (isRemoteDesktop(profile.type)) return 'desktop'
+  return profile.type === 'ssh'
+    ? 'terminal-file'
+    : profile.type === 'ftp' || profile.type === 'sftp'
+      ? 'file-only'
+      : 'terminal-only'
 }

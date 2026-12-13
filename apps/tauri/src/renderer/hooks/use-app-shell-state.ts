@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { resolveThemeModeForConfig } from '../app/theme-appearance'
 import {
   createCodexThemeConfig,
   createDefaultThemeConfig,
+  DEFAULT_UI_FONT_SCALE_PERCENT,
   DEFAULT_OVERVIEW_SECTION_ORDER,
   DEFAULT_UI_ZOOM_PERCENT,
   DEFAULT_RESOURCE_MONITORING_METRICS,
@@ -21,43 +23,28 @@ import {
 import { deriveThemeVariant, normalizeSavedTheme, themeVariantForMode } from '../app/theme-config'
 import { registerImportedFonts } from '../app/imported-fonts'
 import { applyUiZoomPercent } from '../app/ui-zoom'
+import { applyUiFontScalePercent } from '../app/ui-font-scale'
 import { formatAppError, reportError, type ErrorDetails } from '../app/app-error-utils'
 import { DEFAULT_SIDEBAR_WIDTH, FILE_PANEL_PREFERENCES_KEY, MAX_FILE_PANEL_RATIO } from '../app/app-shell-utils'
 import { getLocale, setLocale, type AppLocale } from '../i18n'
 import { resolveRendererPlatform } from '../lib/renderer-platform'
+import { detectDeflateRawSupport } from '../features/workspace/desktop-egfx-protocol'
+import { detectWebCodecsH264Support } from '../features/workspace/desktop-h264'
+import { setDesktopCapabilities } from '../../bridge/tauri-api'
 import { useWorkspaceIpcSync } from './use-workspace-ipc-sync'
 import { useSessionSecurity } from './use-session-security'
-import { useThemeMode, type ThemeMode } from './use-theme-mode'
-import { useTabBarLayout } from '../features/layout/use-tab-bar-layout'
+import { useResolvedTheme, useThemeMode, type ThemeMode } from './use-theme-mode'
+import { useWorkspaceMode } from '../features/layout/use-workspace-mode'
 import { useCompactTabBar } from '../features/layout/use-compact-tab-bar'
+import { usePillButtons } from '../features/layout/use-pill-buttons'
+import { useMaskConnectionAddresses } from '../features/layout/use-mask-connection-addresses'
 import {
   DEFAULT_FILE_PANEL_SNAP_TARGET,
   isFilePanelSnapTarget,
   type FilePanelSnapTarget
 } from '../features/workspace/file-panel-snap'
 
-export type InitialUiPreferences = Pick<
-  UiPreferences,
-  | 'theme'
-  | 'themeConfig'
-  | 'customThemes'
-  | 'locale'
-  | 'connectionDefaults'
-  | 'terminalZoomLocked'
-  | 'uiZoomLocked'
-  | 'uiZoomPercent'
-  | 'rememberWindowSize'
-  | 'tabBarLayout'
-  | 'compactTabBar'
-  | 'filePanelRememberRatio'
-  | 'resourceMonitoringMetrics'
-  | 'resourceMonitoringMetricOrder'
-  | 'overviewShowStats'
-  | 'overviewShowRecent'
-  | 'overviewShowAllConnections'
-  | 'overviewShowQuickActions'
-  | 'overviewSectionOrder'
->
+export type InitialUiPreferences = UiPreferences
 
 export type AppShellOptions = {
   searchParams: URLSearchParams
@@ -82,7 +69,7 @@ function isThemeMode(val: unknown): val is ThemeMode {
 
 function readInitialTheme(searchParams: URLSearchParams, persistedPreferences?: InitialUiPreferences): ThemeMode {
   const queryTheme = searchParams.get('theme')
-  if (isThemeMode(queryTheme)) {
+  if (!persistedPreferences?.followSystemTheme && isThemeMode(queryTheme)) {
     return queryTheme
   }
   if (isThemeMode(persistedPreferences?.theme)) {
@@ -121,8 +108,11 @@ export function useAppShellState({
 }: AppShellOptions) {
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => readInitialTheme(searchParams, initialUiPreferences))
-  const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() => {
+  const [followSystemTheme, setFollowSystemTheme] = useState(initialUiPreferences?.followSystemTheme ?? false)
+  const [storedThemeMode, setThemeMode] = useState<ThemeMode>(() =>
+    readInitialTheme(searchParams, initialUiPreferences)
+  )
+  const [storedThemeConfig, setStoredThemeConfig] = useState<ThemeConfig>(() => {
     const initialTheme = readInitialTheme(searchParams, initialUiPreferences)
     const variant = themeVariantForMode(initialTheme)
     return initialUiPreferences?.themeConfig
@@ -131,6 +121,9 @@ export function useAppShellState({
   })
   const [customThemes, setCustomThemes] = useState<SavedTheme[]>(() =>
     (initialUiPreferences?.customThemes ?? []).map(normalizeSavedTheme)
+  )
+  const [settingsUiPreferences, setSettingsUiPreferences] = useState<UiPreferences | undefined>(
+    () => initialUiPreferences
   )
   const [locale, setLocaleState] = useState<AppLocale>(() => readInitialLocale(searchParams, initialUiPreferences))
   const [connectionDefaults, setConnectionDefaults] = useState<SshConnectionDefaults>(() => ({
@@ -142,14 +135,28 @@ export function useAppShellState({
   const [uiZoomPercent, setUiZoomPercent] = useState(
     () => initialUiPreferences?.uiZoomPercent ?? DEFAULT_UI_ZOOM_PERCENT
   )
+  const [uiFontScalePercent, setUiFontScalePercent] = useState(
+    () => initialUiPreferences?.uiFontScalePercent ?? DEFAULT_UI_FONT_SCALE_PERCENT
+  )
   const [rememberWindowSize, setRememberWindowSize] = useState(() => initialUiPreferences?.rememberWindowSize ?? false)
-  const [tabBarLayout] = useTabBarLayout(desktopApi, initialUiPreferences?.tabBarLayout)
+  const [workspaceMode] = useWorkspaceMode(desktopApi, initialUiPreferences?.workspaceMode)
   const [compactTabBar] = useCompactTabBar(desktopApi, initialUiPreferences?.compactTabBar)
+  const [pillButtons] = usePillButtons(desktopApi, initialUiPreferences?.pillButtons)
+  const [maskConnectionAddresses] = useMaskConnectionAddresses(
+    desktopApi,
+    initialUiPreferences?.maskConnectionAddresses
+  )
   useLayoutEffect(() => {
     void applyUiZoomPercent(uiZoomPercent)
   }, [uiZoomPercent])
+  useLayoutEffect(() => {
+    applyUiFontScalePercent(uiFontScalePercent, uiZoomPercent)
+  }, [uiFontScalePercent, uiZoomPercent])
   const [filePanelRememberRatio, setFilePanelRememberRatio] = useState(
     () => initialUiPreferences?.filePanelRememberRatio ?? true
+  )
+  const [transferSidebarCollapsedByDefault, setTransferSidebarCollapsedByDefault] = useState(
+    () => initialUiPreferences?.transferSidebarCollapsedByDefault ?? true
   )
   const [resourceMonitoringMetrics, setResourceMonitoringMetrics] = useState<ResourceMonitoringMetric[]>(() => [
     ...(initialUiPreferences?.resourceMonitoringMetrics ?? DEFAULT_RESOURCE_MONITORING_METRICS)
@@ -169,6 +176,31 @@ export function useAppShellState({
     ...(initialUiPreferences?.overviewSectionOrder ?? DEFAULT_OVERVIEW_SECTION_ORDER)
   ])
 
+  useEffect(() => {
+    if (!desktopApi) return
+
+    let canceled = false
+    let receivedPreferenceChange = false
+    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
+      receivedPreferenceChange = true
+      setSettingsUiPreferences(preferences)
+    })
+
+    if (!initialUiPreferences) {
+      void desktopApi
+        .getUiPreferences()
+        .then((preferences) => {
+          if (!canceled && !receivedPreferenceChange) setSettingsUiPreferences(preferences)
+        })
+        .catch(() => undefined)
+    }
+
+    return () => {
+      canceled = true
+      unsubscribe()
+    }
+  }, [desktopApi, initialUiPreferences])
+
   const [connectionImportPlan, setConnectionImportPlan] = useState<ConnectionImportPlan | null>(null)
   const [actionApprovalRequests, setActionApprovalRequests] = useState<ActionApprovalRequest[]>([])
   const [resolvingActionApprovalId, setResolvingActionApprovalId] = useState<string | null>(null)
@@ -176,7 +208,6 @@ export function useAppShellState({
   const resolvingActionApprovalIdsRef = useRef(new Set<string>())
 
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH)
-  const [hostInfoWidth, setHostInfoWidth] = useState(DEFAULT_SIDEBAR_WIDTH)
   const [aiCopilotWidth, setAiCopilotWidth] = useState(368)
   const [filePanelHeights, setFilePanelHeights] = useState<Record<string, number>>({})
   const [filePanelRatios, setFilePanelRatios] = useState<Record<string, number>>({})
@@ -254,22 +285,38 @@ export function useAppShellState({
     }
   }
 
+  // Persist the chosen preset, never the transient OS appearance of a particular window.
+  const { themeMode, themeConfig } = useResolvedTheme(
+    storedThemeMode,
+    storedThemeConfig,
+    customThemes,
+    followSystemTheme
+  )
+  const setThemeConfig = useCallback((next: ThemeConfig) => {
+    setStoredThemeConfig(next)
+    setThemeMode(resolveThemeModeForConfig(next))
+  }, [])
+  const appearance = useMemo(() => ({ followSystemTheme, setFollowSystemTheme }), [followSystemTheme])
   useThemeMode(themeMode, themeConfig)
 
   const handleSetTheme = useCallback((nextTheme: ThemeMode) => {
     setThemeMode(nextTheme)
-    setThemeConfig((current) => {
+    setStoredThemeConfig((current) => {
       const nextVariant = themeVariantForMode(nextTheme)
       if (current.variant === nextVariant) return current
       if (current.codeThemeId === 'codex' || current.codeThemeId.startsWith('codex-')) {
-        return createCodexThemeConfig(nextVariant)
+        const next = createCodexThemeConfig(nextVariant)
+        next.theme.fonts = current.theme.fonts
+        return next
       }
       if (
         current.codeThemeId === 'fileterm' ||
         current.codeThemeId === 'fileterm-dark' ||
         current.codeThemeId === 'fileterm-light'
       ) {
-        return createDefaultThemeConfig(nextVariant)
+        const next = createDefaultThemeConfig(nextVariant)
+        next.theme.fonts = current.theme.fonts
+        return next
       }
       return deriveThemeVariant(current, nextVariant)
     })
@@ -279,6 +326,9 @@ export function useAppShellState({
     if (!desktopApi || !isMainWorkspaceWindow) {
       return
     }
+    void detectWebCodecsH264Support()
+      .then((supported) => setDesktopCapabilities(supported, detectDeflateRawSupport()))
+      .catch(() => undefined)
 
     return desktopApi.onActionApprovalRequest((request) => {
       // Copilot renders its approval inline beside the streamed tool call.
@@ -330,16 +380,19 @@ export function useAppShellState({
     isConnectionFormWindow,
     isMainWorkspaceWindow,
     isConnectionManagerWindow,
-    themeMode,
-    themeConfig,
+    themeMode: storedThemeMode,
+    themeConfig: storedThemeConfig,
+    followSystemTheme,
     customThemes,
     locale,
     connectionDefaults,
     terminalZoomLocked,
     uiZoomLocked,
     uiZoomPercent,
+    uiFontScalePercent,
     rememberWindowSize,
     filePanelRememberRatio,
+    transferSidebarCollapsedByDefault,
     resourceMonitoringMetrics,
     resourceMonitoringMetricOrder,
     overviewShowStats,
@@ -348,8 +401,9 @@ export function useAppShellState({
     overviewShowQuickActions,
     overviewSectionOrder,
     initialUiPreferencesLoaded: initialUiPreferences !== undefined,
+    onFollowSystemThemeChange: setFollowSystemTheme,
     onThemeModeChange: setThemeMode,
-    onThemeConfigChange: setThemeConfig,
+    onThemeConfigChange: setStoredThemeConfig,
     onCustomThemesChange: (nextThemes) => setCustomThemes(nextThemes.map(normalizeSavedTheme)),
     onLocaleChange: (nextLocale) => {
       setLocale(nextLocale)
@@ -361,8 +415,10 @@ export function useAppShellState({
     onTerminalZoomLockedChange: setTerminalZoomLocked,
     onUiZoomLockedChange: setUiZoomLocked,
     onUiZoomPercentChange: setUiZoomPercent,
+    onUiFontScalePercentChange: setUiFontScalePercent,
     onRememberWindowSizeChange: setRememberWindowSize,
     onFilePanelRememberRatioChange: setFilePanelRememberRatio,
+    onTransferSidebarCollapsedByDefaultChange: setTransferSidebarCollapsedByDefault,
     onResourceMonitoringMetricsChange: setResourceMonitoringMetrics,
     onResourceMonitoringMetricOrderChange: (nextOrder) => {
       setResourceMonitoringMetricOrder((currentOrder) =>
@@ -487,6 +543,7 @@ export function useAppShellState({
     setError,
     isBusy,
     setIsBusy,
+    appearance,
     themeMode,
     setThemeMode,
     themeConfig,
@@ -503,12 +560,19 @@ export function useAppShellState({
     setUiZoomLocked,
     uiZoomPercent,
     setUiZoomPercent,
+    uiFontScalePercent,
+    setUiFontScalePercent,
     rememberWindowSize,
     setRememberWindowSize,
-    tabBarLayout,
+    workspaceMode,
+    settingsUiPreferences,
     compactTabBar,
+    pillButtons,
+    maskConnectionAddresses,
     filePanelRememberRatio,
     setFilePanelRememberRatio,
+    transferSidebarCollapsedByDefault,
+    setTransferSidebarCollapsedByDefault,
     resourceMonitoringMetrics,
     setResourceMonitoringMetrics,
     resourceMonitoringMetricOrder,
@@ -538,8 +602,6 @@ export function useAppShellState({
     reportError: handleError,
     sidebarWidth,
     setSidebarWidth,
-    hostInfoWidth,
-    setHostInfoWidth,
     aiCopilotWidth,
     setAiCopilotWidth,
     filePanelHeights,

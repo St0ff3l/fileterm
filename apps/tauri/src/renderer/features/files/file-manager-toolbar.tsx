@@ -20,10 +20,12 @@ export function FileManagerToolbar({
   onChooseUploadFiles,
   onDownloadFiles,
   onOpenCommandManager,
+  onOpenFileTransfers,
+  onOpenRemoteItem,
   onRefresh,
   onToggleRemoteFileAccessMode,
   remoteFileAccessMode,
-  selectedRemoteDownloadItems,
+  selectedRemoteItems,
   setResetColumnsTrigger,
   switchActiveView
 }: {
@@ -38,15 +40,23 @@ export function FileManagerToolbar({
   clipboardStatusText: string | null
   isSshSession: boolean
   onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[]): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onOpenCommandManager(): void
+  onOpenFileTransfers(): void
+  onOpenRemoteItem(item: RemoteFileItem): void
   onRefresh(): void
   onToggleRemoteFileAccessMode(): void
   remoteFileAccessMode: 'user' | 'root'
-  selectedRemoteDownloadItems: RemoteFileItem[]
+  selectedRemoteItems: RemoteFileItem[]
   setResetColumnsTrigger: Dispatch<SetStateAction<number>>
   switchActiveView(nextView: 'file' | 'command' | 'tunnel'): void
 }) {
+  const selectedItem = selectedRemoteItems.length === 1 ? selectedRemoteItems[0] : undefined
+  const previewItem = selectedItem?.type === 'file' ? selectedItem : undefined
+  const downloadableItems = selectedRemoteItems.filter((item) => item.name !== '..')
+  const desktop = window.fileterm?.isDesktop
+  const downloadLabel = desktop ? t.downloadMore : t.download
+
   return (
     <div className="file-tabs">
       <div className="file-tabs-left">
@@ -76,7 +86,9 @@ export function FileManagerToolbar({
           </button>
         ) : null}
       </div>
-      <span className={`file-current-path ${clipboardStatusText ? 'is-status-hint' : ''}`}>
+      <span
+        className={`file-current-path ${activeView !== 'file' ? 'file-pane-view-label' : clipboardStatusText ? 'is-status-hint' : ''}`}
+      >
         {activeView === 'file'
           ? clipboardStatusText || activeSession.remotePath
           : activeView === 'command'
@@ -86,6 +98,7 @@ export function FileManagerToolbar({
       {activeView === 'file' ? (
         <div className="file-tab-actions">
           <button
+            className="file-tab-icon-action"
             title={t.refresh}
             type="button"
             disabled={!canUseRemoteFiles}
@@ -95,6 +108,15 @@ export function FileManagerToolbar({
             }}
           >
             <AppIcon name="refresh" />
+          </button>
+          <button
+            className="file-transfer-launch"
+            type="button"
+            title={t.fileTransferWorkspace}
+            onClick={onOpenFileTransfers}
+          >
+            <AppIcon name="transfer" />
+            {t.fileTransferWorkspace}
           </button>
           <DropdownSelect
             className="file-pane-mode-select"
@@ -128,14 +150,34 @@ export function FileManagerToolbar({
             </button>
           ) : null}
           <button
-            title={t.downloadTo}
+            className="file-tab-icon-action"
+            aria-label={t.previewEditRemoteFile}
+            title={t.previewEditRemoteFile}
             type="button"
-            disabled={!canUseRemoteFiles || !selectedRemoteDownloadItems.length}
-            onClick={() => onDownloadFiles(selectedRemoteDownloadItems)}
+            disabled={!canUseRemoteFiles || !previewItem}
+            onClick={() => {
+              if (previewItem) onOpenRemoteItem(previewItem)
+            }}
+          >
+            <AppIcon name="eye" />
+          </button>
+          <button
+            className="file-tab-icon-action"
+            aria-label={downloadLabel}
+            title={downloadLabel}
+            type="button"
+            disabled={!canUseRemoteFiles || !downloadableItems.length}
+            onClick={() => onDownloadFiles(downloadableItems, desktop ? null : undefined)}
           >
             <AppIcon name="download" />
           </button>
-          <button title={t.upload} type="button" disabled={!canUseRemoteFiles} onClick={onChooseUploadFiles}>
+          <button
+            className="file-tab-icon-action"
+            title={t.upload}
+            type="button"
+            disabled={!canUseRemoteFiles}
+            onClick={onChooseUploadFiles}
+          >
             <AppIcon name="upload" />
           </button>
         </div>

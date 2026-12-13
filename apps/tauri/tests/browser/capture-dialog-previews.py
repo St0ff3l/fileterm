@@ -1,0 +1,252 @@
+"""Capture FileTerm renderer dialog previews with local synthetic fixtures."""
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright
+
+
+config = json.loads(Path(sys.argv[1]).read_text())
+base = config["base"]
+preview_dir = Path(config["previewDir"])
+inventory = config["captureInventory"]
+full_inventory = config["inventory"]
+partial = config["partial"]
+titles = config["titles"]
+capture_targets = config["captureTargets"]
+metrics = []
+errors = []
+wide_cases = {
+    "settings",
+    "settings-local-terminal",
+    "settings-security",
+    "settings-sync",
+    "settings-ai",
+    "settings-ai-actions",
+    "settings-security-actions",
+    "connection-manager",
+    "command-manager",
+}
+
+
+def viewport_for(case_id):
+    if case_id == "file-editor":
+        return {"width": 1200, "height": 800}
+    if case_id == "ai-composer":
+        return {"width": 1200, "height": 700}
+    if case_id in wide_cases:
+        return {"width": 1440, "height": 760}
+    if case_id in {"network-toolbar", "network-toolbar-hover"}:
+        return {"width": 1120, "height": 720}
+    return {"width": 1200, "height": 900}
+
+
+def collect_dialog_metrics(locator):
+    return locator.evaluate(
+        """element => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          const header = element.querySelector(
+            '.modal-header, .root-access-modal__header, .file-permission-dialog__header, .connection-manager-header, .confirm-action-dialog__header, .ssh-tunnel-dialog-header'
+          );
+          const title = element.querySelector(
+            '.modal-header > span, .root-access-modal__title, .file-permission-dialog__title, .connection-manager-title, .confirm-action-dialog__title, .ssh-tunnel-dialog-title'
+          );
+          return {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+            background: style.backgroundColor,
+            borderRadius: style.borderRadius,
+            headerBackground: header ? getComputedStyle(header).backgroundColor : null,
+            titleFont: title ? getComputedStyle(title).font : null,
+            titleColor: title ? getComputedStyle(title).color : null
+          };
+        }"""
+    )
+
+
+with sync_playwright() as playwright:
+    browser_executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
+    if not browser_executable:
+        browser_executable = next(
+            (
+                path
+                for path in [
+                    shutil.which("chromium"),
+                    shutil.which("chromium-browser"),
+                    shutil.which("google-chrome"),
+                    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                    playwright.chromium.executable_path,
+                ]
+                if path and Path(path).is_file()
+            ),
+            None,
+        )
+    browser = playwright.chromium.launch(
+        executable_path=browser_executable,
+        headless=True,
+    )
+    page = browser.new_page(viewport={"width": 1200, "height": 900}, device_scale_factor=1)
+    page.set_default_timeout(20_000)
+    current_case = ["startup"]
+    def record_page_error(error):
+        errors.append(str(error))
+        print("[page error]", current_case[0], error, flush=True)
+
+    page.on("pageerror", record_page_error)
+    page.on("requestfailed", lambda request: print("[request failed]", request.url, request.failure, flush=True))
+    page.on(
+        "console",
+        lambda message: print("[browser console]", message.text, flush=True) if message.type == "error" else None,
+    )
+    page.goto(base, wait_until="domcontentloaded")
+    page.wait_for_function("typeof window.renderPreview === 'function'")
+
+    for mode in ["dark", "light"]:
+        for shape in ["pill", "classic"]:
+            folder = mode if shape == "pill" else f"{mode}-classic"
+            output_dir = preview_dir / folder
+            output_dir.mkdir(parents=True, exist_ok=True)
+            for case_id in inventory:
+                current_case[0] = f"{mode}/{shape}/{case_id}"
+                viewport = viewport_for(case_id)
+                page.set_viewport_size(viewport)
+
+                if case_id == "form-control-radius":
+                    page.goto(f"{base}/preview/form-control-radius.html?theme={mode}", wait_until="domcontentloaded")
+                    page.evaluate("shape => { document.documentElement.dataset.buttonShape = shape; }", shape)
+                    page.evaluate("async () => { await document.fonts.ready; return true; }")
+                    main = page.locator("main")
+                    box = main.evaluate(
+                        "element => { const r = element.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height,background:getComputedStyle(element).backgroundColor}; }"
+                    )
+                    image_path = output_dir / f"{case_id}.png"
+                    page.screenshot(path=str(image_path), full_page=True, animations="disabled")
+                    metrics.append(
+                        {
+                            "id": case_id,
+                            "title": titles.get(case_id, "表单与设置控件圆角"),
+                            "variant": mode,
+                            "shape": shape,
+                            "target": "main (full page)",
+                            **box,
+                            "viewport": viewport,
+                        }
+                    )
+                    continue
+
+                page.goto(base, wait_until="domcontentloaded")
+                page.wait_for_function("typeof window.renderPreview === 'function'")
+                page.evaluate(
+                    "args => window.renderPreview(args.id, args.mode, args.shape)",
+                    {"id": case_id, "mode": mode, "shape": shape},
+                )
+                page.evaluate("async () => { await document.fonts.ready; return true; }")
+                page.wait_for_timeout(100)
+
+                if case_id in {"bookmarks", "bookmarks-saved"}:
+                    page.locator(".path-bookmarks-trigger").click()
+                    page.locator(".path-bookmarks-dialog").wait_for(state="visible")
+                    page.wait_for_timeout(100)
+                elif case_id == "runtime-tunnel":
+                    page.locator(".ssh-tunnel-empty button").click()
+                    page.locator(".ssh-tunnel-dialog").wait_for(state="visible")
+                elif case_id == "connection-network":
+                    page.locator(".ssh-modal-nav button").filter(has_text="网络与代理").click()
+                    page.locator(".ssh-modal-nav button.active").filter(has_text="网络与代理").wait_for()
+                elif case_id == "call-detail":
+                    page.locator(".mcp-call-log-row").wait_for(state="visible")
+                    page.locator(".mcp-call-log-row").click()
+                    page.locator(".mcp-call-log-dialog").wait_for(state="visible")
+                elif case_id == "batch-history":
+                    page.locator(".server-command-batch-results").wait_for(state="visible")
+                elif case_id in {"network-toolbar", "network-toolbar-hover"}:
+                    refresh = page.locator(".network-connections-refresh")
+                    page.wait_for_function("() => !document.querySelector('.network-connections-refresh')?.disabled")
+                    if case_id.endswith("-hover"):
+                        refresh.hover()
+                        page.wait_for_timeout(180)
+                elif case_id == "file-editor":
+                    page.locator(".file-editor-modal .monaco-editor").wait_for(state="visible")
+                    page.wait_for_timeout(250)
+                elif case_id in {"close-confirm-hover", "close-confirm-danger-hover"}:
+                    selector = (
+                        ".confirm-action-dialog__button--danger"
+                        if case_id.endswith("danger-hover")
+                        else ".confirm-action-dialog__button--secondary"
+                    )
+                    page.locator(selector).hover()
+                    page.wait_for_timeout(180)
+
+                locator = page.locator(capture_targets[case_id]).first
+                try:
+                    locator.wait_for(state="visible")
+                except PlaywrightTimeoutError:
+                    root_html = page.locator("#root").inner_html()
+                    print(f"[capture target missing] {case_id}: {root_html[:1200]}", flush=True)
+                    raise
+                locator.evaluate(
+                    "element => Promise.all(element.getAnimations({subtree:true})"
+                    ".filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)"
+                    ".map(animation => animation.finished.catch(() => undefined)))"
+                )
+                image_path = output_dir / f"{case_id}.png"
+                entry = collect_dialog_metrics(locator)
+                locator.screenshot(path=str(image_path), animations="disabled")
+                metrics.append(
+                    {
+                        "id": case_id,
+                        "title": titles.get(case_id, case_id),
+                        "variant": mode,
+                        "shape": shape,
+                        "target": capture_targets[case_id],
+                        **entry,
+                        "viewport": viewport,
+                    }
+                )
+            print(f"Captured {mode} / {shape}: {len(inventory)} images", flush=True)
+
+    for mode in ["dark", "light"]:
+        for shape in ["pill", "classic"]:
+            gallery = browser.new_page(viewport={"width": 1600, "height": 1000}, device_scale_factor=1)
+            gallery.goto(f"{base}/preview/index.html?theme={mode}&shape={shape}", wait_until="domcontentloaded")
+            gallery.evaluate(
+                "async () => {"
+                "document.querySelectorAll('img').forEach(image => image.loading = 'eager');"
+                "await Promise.all(Array.from(document.images, image => image.decode().catch(() => undefined)));"
+                "await document.fonts.ready; return true;"
+                "}"
+            )
+            suffix = "" if shape == "pill" else "-classic"
+            gallery.screenshot(
+                path=str(preview_dir / f"overview-{mode}{suffix}.png"),
+                full_page=True,
+                animations="disabled",
+            )
+            gallery.close()
+
+    browser.close()
+
+expected_count = len(inventory) * 4
+if len(metrics) != expected_count:
+    raise RuntimeError(f"Expected {expected_count} metrics entries, got {len(metrics)}")
+if errors:
+    raise RuntimeError("Browser page errors: " + "; ".join(errors))
+
+metrics_path = preview_dir / "metrics.json"
+if partial and metrics_path.exists():
+    existing_metrics = json.loads(metrics_path.read_text())
+    captured_ids = set(inventory)
+    metrics = [entry for entry in existing_metrics if entry["id"] not in captured_ids] + metrics
+expected_total = len(full_inventory) * 4
+if len(metrics) != expected_total:
+    raise RuntimeError(f"Expected {expected_total} total metrics entries, got {len(metrics)}")
+metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n")
+print(f"Captured {len(metrics)} renderer previews and refreshed all four overview images.")

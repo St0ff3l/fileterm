@@ -18,6 +18,17 @@
     ]
   },
   "bundle": {
-    "icon": ["icons/app/linux/32x32.png", "icons/app/linux/128x128.png", "icons/app/linux/128x128@2x.png"]
+    "icon": [
+      "icons/app/linux/32x32.png",
+      "icons/app/linux/128x128.png",
+      "icons/app/linux/128x128@2x.png",
+      "icons/app/shared/glass-light-1024.png"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRDOUE1RTlGRDlGMzYxMzAKUldRd1lmUFpuMTZhVElTbnFaL0xjdWdvNThZcDBqUnA2T3dpaXB2VkF1M0NjRE56VjMxWXJ6VjIK",
+      "endpoints": ["https://github.com/St0ff3l/fileterm/releases/latest/download/latest.json"]
+    }
   }
 }

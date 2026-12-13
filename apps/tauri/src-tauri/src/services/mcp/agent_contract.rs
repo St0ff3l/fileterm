@@ -4,7 +4,7 @@
 // structures describe the public state machine instead: which identifier to
 // retain, which tool to call next, and when a retry could duplicate work.
 
-const FILETERM_AGENT_CONTRACT_VERSION: u32 = 2;
+const FILETERM_AGENT_CONTRACT_VERSION: u32 = 3;
 
 fn agent_contract() -> Value {
     json!({
@@ -66,13 +66,15 @@ fn agent_contract() -> Value {
         "responseShape": {
             "mcpToolCall": {
                 "successPath": "JSON-RPC result.structuredContent",
+                "interactionHistoryPath": "JSON-RPC result.structuredContent.interactionHistory",
                 "humanReadablePath": "JSON-RPC result.content[0].text",
                 "failurePath": "JSON-RPC result.structuredContent.error with result.isError=true"
             },
             "cliJsonl": {
                 "successPath": "response.result when response.ok=true",
                 "humanReadablePath": "response.error when response.ok=false",
-                "failureMetadataPath": "response.errorInfo"
+                "failureMetadataPath": "response.errorInfo",
+                "interactionHistoryPath": "response.interactionHistory"
             },
             "continuationPath": "agent.next"
         },
@@ -89,6 +91,33 @@ fn agent_contract() -> Value {
                 "severity": "must",
                 "do": "Use execute_remote_command for short bounded server commands; use start_remote_command for deployments, builds, migrations, and docker compose jobs.",
                 "never": "Use visible-terminal as a silent fallback or run a long deployment as repeated short commands."
+            },
+            {
+                "id": "local-input-single-card",
+                "severity": "must",
+                "when": "One input value is needed by a FileTerm operation that supports local input.",
+                "do": "Call fileterm_input_single (CLI input-single or JSONL action input_single) with the destination operation and one field descriptor. Generate a specific title and purpose for that field. FileTerm shows one card with Confirm. Wait for the current call.",
+                "never": "Ask for the value in chat or include it in the title or tool arguments."
+            },
+            {
+                "id": "local-input-multiple-cards",
+                "severity": "must",
+                "when": "Two or more input values are already known to be needed by the same FileTerm operation.",
+                "do": "Call fileterm_input_multiple (CLI input-multiple or JSONL action input_multiple) with the destination operation and all field descriptors in order. Generate a separate title and purpose for each field. FileTerm shows progress with Continue until the last card, which uses Confirm. Wait for the current call.",
+                "never": "Open one call per field, combine fields for different destinations, or ask for values in chat."
+            },
+            {
+                "id": "privileged-command-shape",
+                "severity": "must",
+                "when": "A server command relies on FileTerm saved sudo/su credentials.",
+                "do": "Start the command with sudo or su so FileTerm can inject a saved profile credential automatically; use cwd for its working directory and omit sudo -n/--non-interactive. If no safe saved credential is available, execute_remote_command and start_remote_command can wait for FileTerm's secure main-window password prompt; tell the user to enter it there and do not send another request while it is pending. Never ask for the password in chat. If the tool returns SUDO_PASSWORD_NEEDED or SU_PASSWORD_NEEDED, ask the user to restore the FileTerm prompt or save the credential in the profile, then wait for an explicit retry.",
+                "never": "Put sudo/su after cd, export, a shell operator, or in a script and expect FileTerm to inject credentials."
+            },
+            {
+                "id": "remote-paths-and-command-lookup",
+                "severity": "must",
+                "do": "Before path-sensitive work, check fileNamespace and pathRoots in fileterm_get_session_context. Shell commands use the server's shell namespace; file tools use the current file view (SSH user mode uses SFTP and root mode uses the privileged shell). Roots vary by server, so never hardcode one server's path translation. For list_remote_directory, read_remote_file, and download_file, FileTerm may try a matching path alias inferred from this session; use the returned resolvedPath and namespace. For upload_file, remote_directory must already use the current file view; FileTerm does not translate shell-path aliases for uploads. On Synology, /volumeN/docker may map to SFTP /docker, but this is only an observed example. Treat command -v as a PATH lookup only; inspect other evidence before concluding a service or its data is absent.",
+                "never": "Assume a shell path is an SFTP path, apply /volume1-to-/ translation to every server, or conclude a file is missing before checking the current file namespace."
             },
             {
                 "id": "read-background-command",
@@ -158,7 +187,8 @@ fn agent_contract() -> Value {
                     "mcpTool": "fileterm_start_remote_command",
                     "cliJsonlAction": "start_remote_command",
                     "cliCommand": "start-remote-command",
-                    "returns": "commandId"
+                    "returns": "commandId and effective timeoutMs",
+                    "timeout": "Omit timeout_ms for the 30-minute default unless the job needs an explicit execution deadline."
                 },
                 {
                     "step": 2,
@@ -166,7 +196,8 @@ fn agent_contract() -> Value {
                     "cliJsonlAction": "read_remote_command",
                     "cliCommand": "read-remote-command",
             "argumentNames": ["tab_id", "command_id", "offset=0 or previous nextOffset"],
-                    "repeatWhile": "running=true"
+                    "repeatWhile": "running=true",
+                    "timeout": "wait_ms only bounds one read; timedOut=true means the remote execution deadline expired."
                 },
                 {
                     "step": 3,
@@ -182,7 +213,7 @@ fn agent_contract() -> Value {
             "readOnlyOrReadCommand": "Retry the same read with the same identifiers and offset after bounded backoff.",
             "connectionWait": "Wait again with the same connectionOperationId; do not open a second connection.",
             "sideEffectRequest": "The outcome may be unknown. Inspect state first; never replay automatically.",
-            "interactiveInput": "Finish MFA, confirmation, installer, or REPL input in the visible SSH terminal.",
+            "interactiveInput": "The isolated background call has ended; no prompt is waiting in the visible terminal. Inspect partial effects before any retry. For sudo/su, submit separate commands beginning with sudo or su so FileTerm can use saved credentials or its secure prompt. For other interactive input, ask the user to choose visible-terminal before starting a new operation there.",
             "passwordPrompt": "Wait for the FileTerm main-window prompt or ask the user for an explicit retry; do not issue a second request while the prompt is pending.",
             "queueFull": "The request was not accepted; retry after bounded backoff while preserving the original arguments."
         }
@@ -239,7 +270,13 @@ fn agent_tool_description(name: &str, description: &str, read_only: bool) -> Str
     } else {
         "Side-effect rule: do not retry automatically after a timeout or bridge disconnect; the outcome may be unknown. Follow error.recovery and inspect state before repeating this tool."
     };
-    format!("{description} {instruction} {retry_hint}")
+    let privileged_instruction = match name {
+        "fileterm_execute_remote_command" | "fileterm_start_remote_command" => {
+            "Start the command with sudo/su so FileTerm can inject a saved profile credential; omit sudo -n/--non-interactive. If no safe credential is saved, FileTerm can wait for a secure FileTerm prompt in the main window; tell the user to enter it there and do not send another request while pending. Never ask for the password in chat. If the tool returns SUDO_PASSWORD_NEEDED or SU_PASSWORD_NEEDED, ask the user to restore the FileTerm prompt or save the credential in the profile, then wait for an explicit retry. Use cwd instead of a cd/export prefix."
+        }
+        _ => "",
+    };
+    format!("{description} {instruction} {privileged_instruction} {retry_hint}")
 }
 
 fn attach_agent_metadata(mut result: Value, metadata: Value) -> Value {
@@ -358,6 +395,7 @@ fn background_command_agent_metadata(result: &Value, operation: &str) -> Value {
         "contractVersion": FILETERM_AGENT_CONTRACT_VERSION,
         "state": if running { "command-running" } else { "command-finished" },
         "operation": operation,
+        "executionDeadlineExpired": result.get("timedOut").and_then(Value::as_bool).unwrap_or(false),
         "sameOffsetRetrySafe": true,
         "replayPolicy": "never-restart",
         "next": next,
@@ -399,7 +437,7 @@ fn synchronous_command_agent_metadata(result: &Value) -> Value {
         "retryPolicy": if timed_out || input_required { "never-repeat-automatically" } else { "repeat-only-if-user-requests" },
         "doNotCall": ["fileterm_execute_remote_command"],
         "next": if input_required {
-            json!({ "type": "finish-input-in-visible-terminal" })
+            json!({ "type": "inspect-before-new-operation", "reason": "The isolated background call has ended; no prompt is waiting in the visible terminal. Inspect partial effects before any retry. For sudo/su, submit separate commands beginning with sudo or su so FileTerm can use saved credentials or its secure prompt. For other interactive input, ask the user to choose visible-terminal before starting a new operation there." })
         } else if timed_out {
             json!({ "type": "inspect-remote-state-before-any-retry" })
         } else {
@@ -456,7 +494,7 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
     let admission_retry = code == FILETERM_REQUEST_QUEUE_FULL;
     let transport_retryable = mcp_error_is_retryable(code);
     let safe_to_retry = (read_safe || password_retry || admission_retry) && transport_retryable;
-    let outcome_unknown = matches!(
+    let outcome_unknown = code == CONFIG_INPUT_WRITE_FAILED || matches!(
         code,
         FILETERM_MCP_BRIDGE_DISCONNECTED
             | FILETERM_MCP_BRIDGE_BACKPRESSURE
@@ -464,10 +502,35 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
             | "FILETERM_APP_UNAVAILABLE"
             | "FILETERM_BRIDGE_BUSY"
             | "FILETERM_REQUEST_TIMEOUT"
+            | "FILETERM_STORAGE_OPERATION_FAILED"
+            | "FILETERM_RESPONSE_INVALID"
+            | FILETERM_CLI_JSONL_REQUEST_CANCELLED
     ) && !read_safe;
     let tab_id = params.get("tab_id").and_then(Value::as_str);
 
-    let recovery = if action == "read_remote_command" && read_safe && transport_retryable {
+    let reconnect_required = matches!(code, MCP_RECONNECT_REQUIRED | "FILETERM_SESSION_NOT_FOUND");
+    let recovery = if code == MCP_PATH_NOT_FOUND {
+        json!({
+            "type": "correct-path",
+            "reason": "Check fileNamespace and pathRoots in session context, then use the path for this server's file view. A Synology /volumeN alias is session-specific; do not apply it to other servers."
+        })
+    } else if reconnect_required {
+        json!({
+            "type": "refresh-session",
+            "mcpTool": "fileterm_get_session_context",
+            "cliJsonlAction": "get_session_context",
+            "cliCommand": "sessions",
+            "reason": "Find the current session. Reconnect an existing disconnected tab or open the saved connection through the normal approval flow if the tab is gone."
+        })
+    } else if code == FILETERM_REMOTE_COMMAND_STILL_RUNNING {
+        json!({
+            "type": "continue-reading",
+            "mcpTool": "fileterm_read_remote_command",
+            "cliJsonlAction": "read_remote_command",
+            "cliCommand": "read-remote-command",
+            "reason": "Reuse the same tab_id and command_id and pass the last nextOffset. Close only after the command finishes."
+        })
+    } else if action == "read_remote_command" && read_safe && transport_retryable {
         json!({
             "type": "retry-same-read",
             "mcpTool": "fileterm_read_remote_command",
@@ -522,15 +585,15 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
         })
     } else if interactive_input {
         json!({
-            "type": "finish-input-in-visible-terminal",
+            "type": "inspect-before-new-operation",
             "mustNotCall": [format!("fileterm_{action}")],
-            "reason": "Complete MFA, confirmation, installer, passwd, or REPL input before continuing."
+            "reason": "The isolated background call has ended; no prompt is waiting in the visible terminal. Inspect partial effects before any retry. For sudo/su, submit separate commands beginning with sudo or su so FileTerm can use saved credentials or its secure prompt. For other interactive input, ask the user to choose visible-terminal before starting a new operation there."
         })
     } else if password_retry || credential_retry {
         json!({
             "type": "user-input-then-retry",
             "mustNotCall": [format!("fileterm_{action}")],
-            "reason": "Wait for the FileTerm prompt or provide the requested credential before retrying."
+            "reason": "Restore the FileTerm main window or save the matching credential locally, then wait for an explicit user retry. Never request credentials in chat."
         })
     } else if safe_to_retry {
         json!({ "type": "retry-after-cooldown", "mustPreserveArguments": true })
@@ -550,6 +613,8 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
             "unknown"
         } else if interactive_input {
             "needs-user-input"
+        } else if code == MCP_PATH_NOT_FOUND || reconnect_required {
+            "not-accepted"
         } else {
             "not-accepted-or-needs-user-action"
         },

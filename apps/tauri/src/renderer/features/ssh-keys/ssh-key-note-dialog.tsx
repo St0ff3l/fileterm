@@ -1,8 +1,10 @@
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useState } from 'react'
 import type { SshKeyFileSelection, SshKeyImportSource } from '@fileterm/core'
 import { AppIcon } from '../common/app-icon'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { DropdownSelect } from '../common/dropdown-select'
+import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
 import { StableButtonContent } from '../common/stable-button-content'
 import { formatMessage, t } from '../../i18n'
 
@@ -116,28 +118,32 @@ export function SshKeyNoteDialog({
           ) : null}
           {mode === 'import' ? (
             <>
-              <div aria-label={t.sshKeyNoteInputMode} className="ssh-key-import-dialog__source-switch" role="tablist">
-                <button
-                  aria-selected={inputMode === 'file'}
-                  className={inputMode === 'file' ? 'is-active' : ''}
-                  onClick={() => selectInputMode('file')}
-                  role="tab"
-                  type="button"
-                >
-                  <AppIcon name="folder" size={14} />
-                  <span>{t.sshKeyNoteInputFile}</span>
-                </button>
-                <button
-                  aria-selected={inputMode === 'text'}
-                  className={inputMode === 'text' ? 'is-active' : ''}
-                  onClick={() => selectInputMode('text')}
-                  role="tab"
-                  type="button"
-                >
-                  <AppIcon name="edit" size={14} />
-                  <span>{t.sshKeyNoteInputText}</span>
-                </button>
-              </div>
+              <SegmentedControl
+                ariaLabel={t.sshKeyNoteInputMode}
+                variant="neutral"
+                value={inputMode}
+                options={[
+                  {
+                    value: 'file',
+                    label: (
+                      <>
+                        <AppIcon name="folder" size={14} />
+                        {t.sshKeyNoteInputFile}
+                      </>
+                    )
+                  },
+                  {
+                    value: 'text',
+                    label: (
+                      <>
+                        <AppIcon name="edit" size={14} />
+                        {t.sshKeyNoteInputText}
+                      </>
+                    )
+                  }
+                ]}
+                onChange={selectInputMode}
+              />
               {inputMode === 'file' ? (
                 <div className="ssh-key-note-dialog__field">
                   <span>{t.sshKeyNoteChooseFile}</span>
@@ -146,9 +152,7 @@ export function SshKeyNoteDialog({
                       className={`ssh-key-import-dialog__file-name${selectedFile ? ' has-file' : ''}`}
                       title={selectedFile?.sourcePath}
                     >
-                      <span aria-hidden="true" className="material-symbols-outlined">
-                        description
-                      </span>
+                      <AppIcon name="log" size={18} />
                       <span>{selectedFile?.fileName ?? t.sshKeyNoteNoFile}</span>
                     </div>
                     <button
@@ -169,9 +173,7 @@ export function SshKeyNoteDialog({
                   </div>
                   {selectedFile?.existingKey ? (
                     <div className="ssh-key-import-dialog__duplicate-notice">
-                      <span aria-hidden="true" className="material-symbols-outlined">
-                        info
-                      </span>
+                      <MaterialIcon name="info" aria-hidden="true" className="material-symbols-outlined" />
                       <div>
                         <strong>{t.sshKeyNoteDuplicateTitle}</strong>
                         <span>

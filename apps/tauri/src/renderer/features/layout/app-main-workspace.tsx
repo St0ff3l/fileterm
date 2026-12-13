@@ -1,20 +1,45 @@
 import './app-main-workspace.css'
-import { useEffect, useState, type CSSProperties, type MouseEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent
+} from 'react'
 import { DEFAULT_UI_ZOOM_PERCENT, MAX_UI_ZOOM_PERCENT, MIN_UI_ZOOM_PERCENT, UI_ZOOM_PERCENT_STEP } from '@fileterm/core'
+import { setHostToolsMinimumWidth } from '../../../bridge/tauri-api'
 import { AiCopilotPanel } from '../ai/ai-copilot-panel'
 import { CloseButton } from '../common/close-button'
+import { SidebarToggle } from '../../components/common/sidebar-toggle/sidebar-toggle'
 import { SystemSidebarShell } from '../system/system-sidebar-shell'
 import { resolveMonitoringSource } from '../system/shared-monitoring'
 import { TransferCenterHost } from '../transfers/transfer-center-host'
 import { KeepAliveWorkspaceStage } from '../workspace/workspace-stage'
-import { TabBar, type TabBarProps, type TabContextTarget } from './tab-bar'
+import { getHomeBrandContent, TabBar, type TabBarProps, type TabContextTarget } from './tab-bar'
 import type { AppViewModel } from './app-view-model'
 import { WindowMenubar } from './window-menubar'
 import { HostRail } from './host-rail'
-import { useHostNavigation } from './use-host-navigation'
-import { DEFAULT_SIDEBAR_WIDTH, STATUS_MESSAGE_TIMEOUT_MS } from '../../app/app-shell-utils'
+import { entryHostGroupKey, sessionHostGroupKey } from './host-groups'
+import { useWorkspaceTabShortcuts } from './use-workspace-tab-shortcuts'
+import {
+  COLLAPSED_SIDEBAR_WIDTH,
+  DEFAULT_SIDEBAR_WIDTH,
+  WING_GAP,
+  STATUS_MESSAGE_TIMEOUT_MS,
+  getWorkspacePaneWidths
+} from '../../app/app-shell-utils'
 import { t, setLocale } from '../../i18n'
 import { resolveSshJumpRoute } from '../../app/ssh-jump-route'
+import type { ServerManagementNavigation, ServerManagementPage } from '../server-management/server-management-types'
+import { HostToolsWing, useHostToolsWing } from './host-tools-wing'
+
+// Keep the host-tools entry available while the host panel is being previewed.
+function isHostToolsEntryVisible(): boolean {
+  return true
+}
 
 export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   const [isHostRailCollapsed, setIsHostRailCollapsed] = useState(false)
@@ -32,6 +57,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     themeMode,
     themeConfig,
     customThemes,
+    settingsUiPreferences,
     locale,
     setLocaleState,
     terminalZoomLocked,
@@ -42,10 +68,9 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     filePanelRememberRatio,
     sidebarWidth,
     setSidebarWidth,
-    hostInfoWidth,
-    setHostInfoWidth,
-    tabBarLayout,
+    workspaceMode,
     compactTabBar,
+    maskConnectionAddresses,
     aiCopilotWidth,
     isResizingSidebar,
     isResizingAiCopilot,
@@ -54,6 +79,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setSettingsInitialTab,
     sessionSecurity
   } = shell
+  const [serverManagementPage, setServerManagementPage] = useState<ServerManagementPage>('overview')
+  const [serverManagementFolderId, setServerManagementFolderId] = useState<string | null>(null)
   const {
     isWorkspaceTransitionActive,
     isWorkspaceSwitching,
@@ -76,6 +103,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     updateTerminalDockSendScope,
     updateTerminalDockSelectedTabIds,
     sendTerminalCommand,
+    connectProfile,
     openProfile,
     openLocalTerminal,
     activateSessionTab,
@@ -83,6 +111,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     detachSessionToBackground,
     closeBackgroundSession,
     reconnectSessionTab,
+    disconnectSessionTab,
     openTabContextMenu,
     startTabDrag,
     enterDraggedTab,
@@ -91,6 +120,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     closeHomeTab,
     closeSessionTab,
     openSystemInfo,
+    openNetworkConnections,
+    openFileTransfers,
     splitPane,
     closePane,
     closeActiveWorkspaceItem,
@@ -101,6 +132,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     activeFilePanelRatio,
     activeFilePanelSnapTarget,
     activeWorkspaceFocusKey,
+    activeSidebarWidth,
+    setActiveSidebarWidth,
     isWorkspaceFocusMode,
     activeWorkspaceView,
     activeCommandPaneWidth,
@@ -108,6 +141,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     activeSidebarMetricOrder,
     isResourceMonitoringAvailable,
     shouldShowSystemSidebar,
+    hasDesktopSystemSidebar,
     isSystemSidebarCollapsed,
     aiCopilotTargetTab,
     aiCopilotTargetSession,
@@ -196,59 +230,189 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setDismissedInteractiveGatewayNoticeTabId((current) => (current === activeTab.id ? null : current))
   }, [activeTab?.id, interactiveGatewayNoticeTabId])
 
-  const hasStatusMessage = Boolean(error || isInteractiveGatewayNoticeVisible)
-  const usesHostGroups = tabBarLayout === 'host-groups'
-  const resolvedSidebarWidth = isSystemSidebarCollapsed
+  const isDesktopSessionWorkspace =
+    !isHomeWorkspaceVisible && (activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc')
+  const showHostTools = isHostToolsEntryVisible() && !sessionSecurity.isLocked && !isDesktopSessionWorkspace
+  const hostTools = useHostToolsWing(
+    isHomeWorkspaceVisible || isDesktopSessionWorkspace,
+    (error) => shell.reportError('host-tools', error),
+    // With the Copilot open the wing's divider resizes it, not the terminal.
+    shouldShowAiCopilot ? { width: aiCopilotWidth, onResize: shell.setAiCopilotWidth } : undefined,
+    resize.syncViewportWidth
+  )
+  const { closeActiveRequestVersion } = shell
+  const handledCloseActiveRequestVersion = useRef(0)
+  const closeActiveItemFromShortcut = useEffectEvent(() => {
+    if (showHostTools && hostTools.open) {
+      void hostTools.toggle()
+      return
+    }
+    if (showHostTools && hostTools.pending) return
+    void closeActiveWorkspaceItem()
+  })
+  useEffect(() => {
+    if (closeActiveRequestVersion === handledCloseActiveRequestVersion.current) return
+    handledCloseActiveRequestVersion.current = closeActiveRequestVersion
+    closeActiveItemFromShortcut()
+  }, [closeActiveRequestVersion])
+  const isServerManagementMode = workspaceMode === 'server-management'
+  const managementHomeBrandContent =
+    isServerManagementMode && usesCustomWindowChrome
+      ? getHomeBrandContent(desktopApi?.appName, desktopApi?.appVersion)
+      : undefined
+  const preferredSidebarWidth = isSystemSidebarCollapsed
     ? 44
-    : usesHostGroups && !isHomeWorkspaceVisible
-      ? hostInfoWidth
-      : sidebarWidth
+    : isServerManagementMode && !isHomeWorkspaceVisible
+      ? activeSidebarWidth
+      : resize.expandedSidebarWidth
+  const showWorkspaceLeftFrame =
+    !isServerManagementMode &&
+    (isLocalTerminalWorkspace || activeLocalTab?.kind === 'transfers' || isDesktopSessionWorkspace)
+  const shellRef = useRef<HTMLDivElement>(null)
+  const wasWorkspaceLeftFrameRef = useRef(showWorkspaceLeftFrame)
+  const enteringHomeFromFrame = wasWorkspaceLeftFrameRef.current && isHomeWorkspaceVisible && !isServerManagementMode
+
+  useEffect(() => {
+    wasWorkspaceLeftFrameRef.current = showWorkspaceLeftFrame
+    const shell = shellRef.current
+    if (!shell || !enteringHomeFromFrame) return
+    void shell.offsetWidth
+    let frameId = 0
+    let innerFrameId = 0
+    frameId = window.requestAnimationFrame(() => {
+      innerFrameId = window.requestAnimationFrame(() => {
+        shell.classList.remove('is-entering-home-from-frame')
+      })
+    })
+    return () => {
+      if (frameId) window.cancelAnimationFrame(frameId)
+      if (innerFrameId) window.cancelAnimationFrame(innerFrameId)
+      shell.classList.remove('is-entering-home-from-frame')
+    }
+  }, [enteringHomeFromFrame, showWorkspaceLeftFrame])
+  const showTerminalRightFrame = !isHomeWorkspaceVisible && !isServerManagementMode && !shouldShowAiCopilot
   const activeJumpHosts =
     activeProfile?.type === 'ssh' ? resolveSshJumpRoute(activeProfile, workspace.profiles).jumpHosts : []
+  const hostToolTab = activePaneTab ?? activeTab
+  const hostToolSession = activePaneSession ?? activeSession
+  const hostToolTarget =
+    !isHomeWorkspaceVisible &&
+    hostToolTab?.sessionType === 'ssh' &&
+    hostToolSession?.connected &&
+    hostToolSession.deviceMode !== 'network-device' &&
+    hostToolSession.capabilities?.shellIntegration &&
+    hostToolSession.aiSessionRevision
+      ? {
+          tabId: hostToolTab.id,
+          revision: hostToolSession.aiSessionRevision,
+          title: hostToolTab.title,
+          sshUser: hostToolSession.loginUser,
+          hasSavedSudoPassword: workspace.profiles.some(
+            (profile) => profile.id === hostToolTab.profileId && profile.type === 'ssh' && profile.hasSavedSudoPassword
+          )
+        }
+      : null
   const activeRouteTarget = activeJumpHosts.length && activeProfile?.type === 'ssh' ? activeProfile : undefined
   // Home and session titlebars share the expanded sidebar's live width.
   // A collapsed sidebar keeps enough titlebar space for the native window controls.
-  // The host-groups layout puts the machine list on the left and machine info on the right.
-  const showHostRail = usesHostGroups && !isHomeWorkspaceVisible
+  // Management mode keeps the server navigator on the left and live system info on the right.
+  const showHostRail = isServerManagementMode
+  const toolsOpen = showHostTools && hostTools.open
+  const activeWingWidth = toolsOpen ? hostTools.width : 0
+  const effectiveViewportWidth =
+    !toolsOpen && hostTools.lockedWorkspaceWidth != null
+      ? Math.min(resize.viewportWidth, hostTools.lockedWorkspaceWidth)
+      : resize.viewportWidth
+  const paneWidths = getWorkspacePaneWidths({
+    viewportWidth: effectiveViewportWidth,
+    hostRailWidth: showHostRail ? (isHostRailCollapsed ? COLLAPSED_SIDEBAR_WIDTH : sidebarWidth) : 0,
+    systemSidebarWidth: shouldShowSystemSidebar ? preferredSidebarWidth : 0,
+    copilotWidth: shouldShowAiCopilot ? aiCopilotWidth : 0,
+    wingWidth: activeWingWidth,
+    workspaceWidthBeforeExpansion: toolsOpen && hostTools.expanded ? hostTools.workspaceWidthBeforeExpansion : null
+  })
+  const hostToolsMinimumWidth = toolsOpen ? Math.ceil(paneWidths.minimumWidth * (window.devicePixelRatio || 1)) : 0
+  useEffect(() => {
+    void setHostToolsMinimumWidth(hostToolsMinimumWidth).catch(() => undefined)
+  }, [hostToolsMinimumWidth])
+  const resolvedSidebarWidth = shouldShowSystemSidebar ? paneWidths.systemWidth : preferredSidebarWidth
+  const activeLocalEntry =
+    activeLocalTab && activeLocalTab.kind !== 'home'
+      ? (orderedTabs.find((entry) => entry.kind === 'local' && entry.id === activeLocalTab.id) ?? null)
+      : null
+  const activeSessionGroupKey = activeTab
+    ? sessionHostGroupKey(activeTab)
+    : activeLocalEntry
+      ? entryHostGroupKey(activeLocalEntry, visibleWorkspaceTabs)
+      : null
+  const tabBarEntries =
+    isServerManagementMode && activeSessionGroupKey !== null
+      ? orderedTabs.filter((entry) =>
+          entry.kind === 'session'
+            ? sessionHostGroupKey(entry.tab) === activeSessionGroupKey
+            : entry.tabKind !== 'home' && entryHostGroupKey(entry, visibleWorkspaceTabs) === activeSessionGroupKey
+        )
+      : isServerManagementMode
+        ? []
+        : orderedTabs
   const brandWidth = showHostRail
     ? isHostRailCollapsed
       ? DEFAULT_SIDEBAR_WIDTH
-      : sidebarWidth
+      : paneWidths.hostWidth
     : isSystemSidebarCollapsed
       ? DEFAULT_SIDEBAR_WIDTH
       : resolvedSidebarWidth
   const activateSession = (tabId: string) => {
     void activateSessionTab(tabId)
   }
-  const hostNavigation = useHostNavigation({
-    orderedTabs,
-    profiles: workspace.profiles,
-    activeHomeTabId: effectiveActiveLocalTabId,
-    activeSessionTabId: visibleActiveSessionTabId,
+  const addTabToActiveGroup = () => {
+    if (!activeTab) return
+    if (activeTab.sessionType === 'local') void openLocalTerminal()
+    else void openProfile(activeTab.profileId)
+  }
+  const navigateServerManagementPage = useCallback(
+    (page: ServerManagementPage, folderId?: string | null) => {
+      setServerManagementPage(page)
+      if (page === 'overview') setServerManagementFolderId(folderId ?? null)
+      if (activeLocalTab?.kind === 'home') return
+      const homeTab = orderedTabs.find((entry) => entry.kind === 'local' && entry.tabKind === 'home')
+      if (homeTab?.kind === 'local') void activateHomeTab(homeTab.id)
+      else addHomeTab()
+    },
+    [activeLocalTab?.kind, activateHomeTab, addHomeTab, orderedTabs]
+  )
+  const serverManagementNavigation = useMemo<ServerManagementNavigation>(
+    () => ({
+      page: serverManagementPage,
+      selectedFolderId: serverManagementFolderId,
+      navigate: navigateServerManagementPage
+    }),
+    [navigateServerManagementPage, serverManagementFolderId, serverManagementPage]
+  )
+  useWorkspaceTabShortcuts({
+    tabs: tabBarEntries,
+    activeKey: effectiveActiveLocalTabId
+      ? `home:${effectiveActiveLocalTabId}`
+      : visibleActiveSessionTabId
+        ? `session:${visibleActiveSessionTabId}`
+        : null,
     onActivateHome: activateHomeTab,
-    onActivateSession: activateSession,
-    onAddHomeTab: addHomeTab
+    onActivateSession: activateSession
   })
   // Sessions on one machine share a collector, so machine info shows the collecting tab's samples.
   const monitoringSource = resolveMonitoringSource(activeTab?.id ?? null, workspace.sessions)
-  const activeHostGroup = hostNavigation.groups.find((group) => group.key === hostNavigation.activeGroupKey)
-  // "+" opens another tab on the active machine.
-  const addTabToActiveHost = () => {
-    if (activeHostGroup?.kind === 'local') {
-      void openLocalTerminal()
-    } else if (activeHostGroup?.kind === 'profile' && activeHostGroup.profileId) {
-      void openProfile(activeHostGroup.profileId)
-    } else {
-      addHomeTab()
-    }
-  }
   const tabBarProps: Omit<TabBarProps, 'homeBrandContent'> = {
+    canLockNow:
+      sessionSecurity.status === 'ready' &&
+      sessionSecurity.settings?.hasLockPassword === true &&
+      !sessionSecurity.isLocked,
+    onLockNow: sessionSecurity.lockNow,
     activeHomeTabId: effectiveActiveLocalTabId,
     activeSessionTabId: visibleActiveSessionTabId,
     isAiCopilotAvailable,
     isAiCopilotOpen,
     isWorkspaceFocusMode,
-    onAddHomeTab: usesHostGroups ? addTabToActiveHost : addHomeTab,
+    onAddTab: isServerManagementMode ? addTabToActiveGroup : addHomeTab,
     onActivateHome: activateHomeTab,
     onActivateSession: activateSession,
     onCloseHomeTab: closeHomeTab,
@@ -263,6 +427,15 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
       workspaceState.setShowSettings(true)
     },
     onToggleAiCopilot: () => setIsAiCopilotOpen((current) => !current),
+    systemSidebarToggle: hasDesktopSystemSidebar ? (
+      <SidebarToggle
+        collapsed={isSystemSidebarCollapsed}
+        label={isSystemSidebarCollapsed ? t.showSystemSidebar : t.hideSystemSidebar}
+        side={isServerManagementMode ? 'right' : 'left'}
+        onClick={() => setIsSystemSidebarCollapsed(!isSystemSidebarCollapsed)}
+      />
+    ) : undefined,
+    hostTools: showHostTools && !isHomeWorkspaceVisible ? hostTools : undefined,
     onToggleWindowMaximize: () => {
       void desktopApi?.toggleMaximizeCurrentWindow()
     },
@@ -276,22 +449,39 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
         ...currentModes,
         [activeWorkspaceFocusKey]: nextFocusMode
       }))
-      if (!nextFocusMode) (usesHostGroups ? setHostInfoWidth : setSidebarWidth)(DEFAULT_SIDEBAR_WIDTH)
+      // Session pages react on their own, but the management shell also needs a
+      // visible response, so focus mode tucks the host rail away.
+      if (isServerManagementMode) {
+        setIsHostRailCollapsed(nextFocusMode)
+        // Exiting focus restores the resource sidebar even if it was collapsed
+        // by hand, so the window tool behaves as a master toggle.
+        if (!nextFocusMode && !hasDesktopSystemSidebar) setIsSystemSidebarCollapsed(false)
+      }
+      if (!nextFocusMode) setActiveSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
     },
     orderedTabs,
-    hostNavigation: usesHostGroups ? hostNavigation : undefined
+    sessionOnly: isServerManagementMode
   }
 
   return (
-    <>
+    <div
+      className="workspace-columns-viewport"
+      style={{ '--workspace-wing-gap': `${WING_GAP}px` } as CSSProperties}
+      role={resize.viewportWidth < paneWidths.minimumWidth ? 'region' : undefined}
+      aria-label={resize.viewportWidth < paneWidths.minimumWidth ? t.workspaceColumns : undefined}
+      tabIndex={resize.viewportWidth < paneWidths.minimumWidth ? 0 : undefined}
+    >
       <div
-        className={`fs-shell ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${compactTabBar ? 'is-compact-tabbar' : ''} ${isMaximized ? 'is-window-maximized' : ''} ${isHomeWorkspaceVisible ? 'is-home-active' : ''} ${isLocalTerminalWorkspace ? 'is-local-terminal' : ''} ${isSystemSidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${showHostRail ? 'has-host-rail' : ''} ${shouldShowSystemSidebar ? 'has-system-sidebar' : ''} ${isResizingSidebar || isResizingHostRail ? 'is-resizing-sidebar' : ''} ${isResizingAiCopilot ? 'is-resizing-copilot' : ''} ${shouldShowAiCopilot ? 'has-ai-copilot' : ''} ${usesCustomWindowChrome && sessionSecurity.isLocked ? 'is-session-locked' : ''}`}
+        ref={shellRef}
+        className={`fs-shell ${usesCustomWindowChrome ? 'has-window-menubar' : ''} ${compactTabBar ? 'is-compact-tabbar' : ''} ${isMaximized ? 'is-window-maximized' : ''} ${isHomeWorkspaceVisible && !isServerManagementMode ? 'is-home-active' : ''} ${enteringHomeFromFrame ? 'is-entering-home-from-frame' : ''} ${isLocalTerminalWorkspace ? 'is-local-terminal' : ''} ${isSystemSidebarCollapsed ? 'is-sidebar-collapsed' : ''} ${showHostRail ? 'has-host-rail' : ''} ${showWorkspaceLeftFrame ? 'has-workspace-left-frame' : ''} ${shouldShowSystemSidebar ? 'has-system-sidebar' : ''} ${isResizingSidebar || isResizingHostRail ? 'is-resizing-sidebar' : ''} ${isResizingAiCopilot ? 'is-resizing-copilot' : ''} ${shouldShowAiCopilot ? 'has-ai-copilot' : ''} ${usesCustomWindowChrome && sessionSecurity.isLocked ? 'is-session-locked' : ''}`}
+        data-host-tools-expanded={toolsOpen ? '' : undefined}
         style={
           {
+            '--workspace-shell-width': `${paneWidths.workspaceWidth}px`,
             '--sidebar-width': `${resolvedSidebarWidth}px`,
             '--brand-width': `${brandWidth}px`,
-            '--host-rail-width': `${isHostRailCollapsed ? 44 : sidebarWidth}px`,
-            '--ai-copilot-panel-width': `${aiCopilotWidth}px`
+            '--host-rail-width': `${paneWidths.hostWidth}px`,
+            '--ai-copilot-panel-width': `${paneWidths.aiWidth}px`
           } as CSSProperties
         }
       >
@@ -318,17 +508,34 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
             onToggleTerminalZoomLock={() => setTerminalZoomLocked((current) => !current)}
           />
         ) : null}
-        {!isHomeWorkspaceVisible && <TabBar {...tabBarProps} />}
+        {(isServerManagementMode || !isHomeWorkspaceVisible) && (
+          <TabBar
+            {...tabBarProps}
+            homeBrandContent={managementHomeBrandContent}
+            orderedTabs={tabBarEntries}
+            showAiCopilotToggle={!isHomeWorkspaceVisible}
+          />
+        )}
 
         {showHostRail ? (
           <HostRail
-            navigation={hostNavigation}
             collapsed={isHostRailCollapsed}
             width={sidebarWidth}
             isResizing={isResizingHostRail}
             onToggleCollapsed={() => setIsHostRailCollapsed((current) => !current)}
             onResizeStart={startHostRailResize}
             onWidthChange={setSidebarWidth}
+            management={{
+              page: serverManagementNavigation.page,
+              selectedFolderId: serverManagementNavigation.selectedFolderId,
+              navigate: serverManagementNavigation.navigate,
+              profiles: workspace.profiles,
+              folders: workspace.folders,
+              sessions: workspace.sessions,
+              workspaceTabs: visibleWorkspaceTabs,
+              activeSessionTabId: visibleActiveSessionTabId,
+              onActivateSession: activateSession
+            }}
           />
         ) : null}
 
@@ -341,19 +548,20 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
             collapsed={isSystemSidebarCollapsed}
             connectionStatus={activeTab?.status ?? null}
             showResourceMeters={isResourceMonitoringAvailable}
+            maskConnectionAddresses={maskConnectionAddresses}
             visibleMetrics={activeSidebarMetricOrder.filter((metric) => activeSidebarMetrics.includes(metric))}
             isResizing={isResizingSidebar}
+            toggleSide={isServerManagementMode ? 'right' : 'left'}
             onMonitoringSnapshot={shell.applySnapshot}
             onOpenSystemInfo={openSystemInfo}
+            onOpenNetworkConnections={openNetworkConnections}
             onResizeStart={startSidebarResize}
-            onRestoreWidth={() => (usesHostGroups ? setHostInfoWidth : setSidebarWidth)(DEFAULT_SIDEBAR_WIDTH)}
+            onRestoreWidth={() => setActiveSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
             onToggleCollapsed={setIsSystemSidebarCollapsed}
           />
         ) : null}
 
-        <main
-          className={`fs-main ${hasStatusMessage ? 'has-status' : 'no-status'} ${shouldShowSystemSidebar ? '' : 'full-width'}`}
-        >
+        <main className={`fs-main ${shouldShowSystemSidebar ? '' : 'full-width'}`}>
           {error ? (
             <div className="status-message" role="alert">
               <span className="status-message-text">{error}</span>
@@ -388,10 +596,15 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
               data-nav-direction={workspaceNavDirection}
             >
               <KeepAliveWorkspaceStage
+                serverManagement={isServerManagementMode ? serverManagementNavigation : undefined}
+                onApplySnapshot={shell.applySnapshot}
                 activeLocalTab={activeLocalTab}
+                fileTransferTab={workspaceState.localTabs.find((tab) => tab.kind === 'transfers')}
+                desktopApi={desktopApi}
                 activeHomeTabId={effectiveActiveLocalTabId}
                 activeProfile={activeProfile}
                 activeSession={activeSession}
+                maskConnectionAddresses={maskConnectionAddresses}
                 activeTab={activeTab}
                 terminalActiveTab={activePaneTab ?? activeTab}
                 terminalActiveSession={activePaneSession ?? activeSession}
@@ -449,9 +662,11 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 onTerminalDockSendScopeChange={updateTerminalDockSendScope}
                 onTerminalDockSelectedTabIdsChange={updateTerminalDockSelectedTabIds}
                 onOpenCommandManager={openCommandManager}
+                onOpenFileTransfers={openFileTransfers}
                 profiles={workspace.profiles}
                 backgroundTabs={backgroundWorkspaceTabs}
                 onAttachBackgroundSession={attachBackgroundSession}
+                onReconnectBackgroundSession={reconnectSessionTab}
                 onCloseBackgroundSession={closeBackgroundSession}
                 onChooseUploadFiles={handleChooseUploadFiles}
                 onDownloadFiles={handleDownloadFiles}
@@ -461,6 +676,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 onOpenLocalPath={handleOpenLocalPath}
                 onBackToLocalComputer={handleBackToLocalComputer}
                 onOpenProfile={openProfile}
+                onConnectProfile={connectProfile}
+                onDisconnectSession={disconnectSessionTab}
                 onOpenLocalTerminal={() => void openLocalTerminal()}
                 onLaunchLocalAgent={launchLocalAgent}
                 onReconnectLocalTerminal={reconnectSessionTab}
@@ -482,6 +699,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 theme={themeMode}
                 themeConfig={themeConfig}
                 customThemes={customThemes}
+                uiPreferences={settingsUiPreferences}
                 locale={locale}
                 overviewShowStats={shell.overviewShowStats}
                 overviewShowRecent={shell.overviewShowRecent}
@@ -519,12 +737,6 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 onOpenLogsDirectory={openLogsDirectory}
                 isSidebarCollapsed={isSystemSidebarCollapsed}
                 isWorkspaceFocusMode={isWorkspaceFocusMode}
-                canLockNow={
-                  sessionSecurity.status === 'ready' &&
-                  sessionSecurity.settings?.hasLockPassword === true &&
-                  !sessionSecurity.isLocked
-                }
-                onLockNow={sessionSecurity.lockNow}
                 tabBarProps={tabBarProps}
                 isResizingSidebar={isResizingSidebar}
                 onResizeStart={startSidebarResize}
@@ -544,29 +756,30 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 onSetPaneWeights={setPaneWeights}
               />
             </div>
-            {shouldShowAiCopilot ? (
-              <AiCopilotPanel
-                activeSession={aiCopilotTargetSession}
-                activeTab={aiCopilotTargetTab ?? null}
-                rootTab={activeTab ?? null}
-                isResizing={isResizingAiCopilot}
-                onClose={() => setIsAiCopilotOpen(false)}
-                onOpenSettings={() => {
-                  setSettingsInitialTab('ai')
-                  workspaceState.setShowSettings(true)
-                }}
-                onResizeStart={startAiCopilotResize}
-              />
-            ) : null}
           </div>
         </main>
 
-        {/* Machine info borders the terminal in the host-groups layout, so the edge frame would be a stray strip. */}
-        {!isHomeWorkspaceVisible && !isLocalTerminalWorkspace && !showHostRail && (
-          <div className="terminal-right-frame" aria-hidden="true" />
-        )}
+        {shouldShowAiCopilot ? (
+          <AiCopilotPanel
+            activeSession={aiCopilotTargetSession}
+            activeTab={aiCopilotTargetTab ?? null}
+            rootTab={activeTab ?? null}
+            isResizing={isResizingAiCopilot}
+            onClose={() => setIsAiCopilotOpen(false)}
+            onOpenSettings={() => {
+              setSettingsInitialTab('ai')
+              workspaceState.setShowSettings(true)
+            }}
+            onResizeStart={startAiCopilotResize}
+          />
+        ) : null}
+
+        {/* The management sidebar already frames the terminal and system info. */}
+        <div className="workspace-left-frame" aria-hidden="true" />
+        <div className={`terminal-right-frame ${showTerminalRightFrame ? 'is-visible' : ''}`} aria-hidden="true" />
 
         <TransferCenterHost
+          showAll={activeLocalTab?.kind === 'transfers'}
           activeProfileId={activeTab?.profileId}
           activeTabId={activeTab?.id ?? null}
           activeTabStatus={activeTab?.status ?? null}
@@ -584,6 +797,17 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
           visible={!isHomeWorkspaceVisible && !isLocalTerminalWorkspace}
         />
       </div>
-    </>
+      {toolsOpen && (
+        <HostToolsWing
+          target={hostToolTarget}
+          listCache={hostTools.listCache}
+          width={paneWidths.toolsWidth}
+          isResizing={hostTools.isResizing}
+          usesCustomWindowChrome={usesCustomWindowChrome}
+          onResizeStart={hostTools.startResize}
+          onClose={hostTools.toggle}
+        />
+      )}
+    </div>
   )
 }

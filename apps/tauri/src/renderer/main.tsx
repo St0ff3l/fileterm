@@ -1,14 +1,22 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { DEFAULT_UI_ZOOM_PERCENT } from '@fileterm/core'
+import { DEFAULT_TERMINAL_LINE_HEIGHT, DEFAULT_UI_FONT_SCALE_PERCENT, DEFAULT_UI_ZOOM_PERCENT } from '@fileterm/core'
 import { App } from './app'
 import { ErrorBoundary } from './features/common/error-boundary'
-import { createTauriApi } from '../bridge/tauri-api'
-import { getCurrentWindow } from '@tauri-apps/api/window'
+import { createRuntimeApi, isDesktopRuntime } from '../bridge/runtime-api'
+import { getWebLoginStatus } from '../bridge/web-login'
+import { WebLoginSettingsPanel } from './features/settings/settings-modal/panels/web-login-settings-panel'
 import { getLocale, setLocale, t } from './i18n'
 import { resolveRendererPlatform } from './lib/renderer-platform'
+import { resolveAppearance, systemThemeVariant } from './app/theme-appearance'
 import { applyThemeVariables, type ThemeMode } from './app/theme-config'
+import { applyButtonShapeAttribute, normalizePillButtons } from './features/layout/use-pill-buttons'
+import { dragMacWindow } from './features/layout/macos-window-drag'
 import { applyUiZoomPercent } from './app/ui-zoom'
+import { applyUiFontScalePercent } from './app/ui-font-scale'
+import { setTerminalFontWeight, setTerminalLineHeight } from './app/font-metrics'
+import { setTerminalRendererPreference } from './app/terminal-renderer-preference'
+import { setTerminalZoomLockedPreference } from './app/terminal-zoom-lock-preference'
 import { MainWindowReveal } from './lib/main-window-reveal'
 import './styles/index.css'
 import { installRendererErrorLogging, reportRendererError } from './lib/renderer-error-log'
@@ -23,10 +31,10 @@ const initialWindowMode = new URLSearchParams(window.location.search).get('windo
 // Keep renderer-only chrome adjustments scoped to the Tauri window model.
 // macOS Overlay uses a different native title-bar baseline than Electron's
 // hiddenInset, even when both apps render the same React title bar.
-document.documentElement.dataset.runtime = 'tauri'
-document.documentElement.classList.toggle('tauri-standalone-window', initialWindowMode !== 'main')
+const isDesktop = isDesktopRuntime()
+document.documentElement.dataset.runtime = isDesktop ? 'tauri' : 'web'
+document.documentElement.classList.toggle('tauri-standalone-window', isDesktop && initialWindowMode !== 'main')
 
-const currentWindow = getCurrentWindow()
 const syncWindowFocusState = (focused: boolean) => {
   document.documentElement.dataset.windowFocused = focused ? 'true' : 'false'
 }
@@ -34,11 +42,6 @@ const syncWindowFocusState = (focused: boolean) => {
 // DOM focus is not the same as native NSWindow focus. Keep the native state on
 // <html> so platform theme skins can turn off glass when the window is idle.
 document.documentElement.dataset.windowFocused = 'true'
-void currentWindow
-  .isFocused()
-  .then(syncWindowFocusState)
-  .catch(() => undefined)
-void currentWindow.onFocusChanged(({ payload }) => syncWindowFocusState(payload)).catch(() => undefined)
 
 const interactiveWindowSelector = [
   'button',
@@ -57,31 +60,64 @@ const interactiveWindowSelector = [
   '.window-controls-decorator'
 ].join(',')
 
-// Start a native drag only from an explicitly marked, non-interactive area.
-// The old ancestor walk treated large standalone containers as deep drag
-// regions on Windows and could consume clicks meant for form controls.
-const handleWindowMouseDown = (e: MouseEvent) => {
-  if (e.button !== 0) return
-  const target = e.target instanceof Element ? e.target : null
-  if (!target || target.closest(interactiveWindowSelector)) return
-  if (!target.closest('[data-tauri-drag-region]')) return
+if (isDesktop) {
+  void import('@tauri-apps/api/window')
+    .then(({ getCurrentWindow }) => {
+      const currentWindow = getCurrentWindow()
+      void currentWindow
+        .isFocused()
+        .then(syncWindowFocusState)
+        .catch(() => undefined)
+      void currentWindow.onFocusChanged(({ payload }) => syncWindowFocusState(payload)).catch(() => undefined)
 
-  void currentWindow.startDragging().catch((err) => console.error('Failed to start window dragging:', err))
+      // Start a native drag only from an explicitly marked, non-interactive area.
+      const handleWindowMouseDown = (e: MouseEvent) => {
+        if (e.button !== 0) return
+        const target = e.target instanceof Element ? e.target : null
+        if (!target || target.closest(interactiveWindowSelector)) return
+        const region = target.closest('[data-tauri-drag-region]')
+        if (!region || region.getAttribute('data-tauri-drag-region') === 'false') return
+
+        const workspace = region.closest('.workspace-columns-viewport')
+        const trackPointer =
+          document.documentElement.dataset.platform === 'darwin' &&
+          workspace &&
+          !workspace.querySelector('.fs-shell.is-window-maximized')
+        if (!trackPointer && e.detail > 1) return
+
+        // Tauri also listens on the document. Dispatch a single native drag
+        // so a second request cannot interrupt the first one.
+        e.preventDefault()
+        e.stopImmediatePropagation()
+
+        if (trackPointer) {
+          // WebKit can deliver the drag command after AppKit has lost its
+          // initiating mouse event. Track the main window from the pointer.
+          dragMacWindow(currentWindow, e)
+          return
+        }
+        void currentWindow.startDragging().catch((err) => console.error('Failed to start window dragging:', err))
+      }
+
+      window.addEventListener('mousedown', handleWindowMouseDown, true)
+    })
+    .catch(() => undefined)
+} else {
+  window.addEventListener('focus', () => syncWindowFocusState(true))
+  window.addEventListener('blur', () => syncWindowFocusState(false))
 }
-
-window.addEventListener('mousedown', handleWindowMouseDown, true)
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 const renderRoot = (content: React.ReactNode) => {
   root.render(
     <React.StrictMode>
-      {initialWindowMode === 'main' && <MainWindowReveal />}
+      {isDesktop && initialWindowMode === 'main' && <MainWindowReveal />}
       {content}
     </React.StrictMode>
   )
 }
 
-void createTauriApi()
+void createRuntimeApi()
   .then((api) => {
     // Runtime metadata is synchronous in the shared desktop contract. Mount
     // only after native metadata resolves so first-read consumers never see
@@ -90,6 +126,14 @@ void createTauriApi()
     document.documentElement.dataset.platform = resolveRendererPlatform(api.platform)
     if (api.platform === 'linux') {
       document.documentElement.dataset.linuxWindowCorners = api.linuxWindowCornerStyle ?? 'square'
+    }
+
+    const webLogin = isDesktop || api.isDesktop ? null : getWebLoginStatus()
+    if (webLogin?.mode === 'login' || webLogin?.mode === 'setup') {
+      applyButtonShapeAttribute(normalizePillButtons(undefined))
+      applyThemeVariables('fileterm-dark')
+      renderRoot(<WebLoginSettingsPanel status={webLogin} onSaved={() => window.location.reload()} standalone />)
+      return
     }
 
     // Read durable UI preferences before mounting React. App state is then
@@ -102,6 +146,10 @@ void createTauriApi()
         return undefined
       })
       .then(async (initialUiPreferences) => {
+        setTerminalRendererPreference(initialUiPreferences?.terminalRenderer ?? 'webgl')
+        setTerminalZoomLockedPreference(initialUiPreferences?.terminalZoomLocked ?? false)
+        setTerminalFontWeight(initialUiPreferences?.terminalFontWeight ?? 400)
+        setTerminalLineHeight(initialUiPreferences?.terminalLineHeight ?? DEFAULT_TERMINAL_LINE_HEIGHT)
         const searchParams = new URLSearchParams(window.location.search)
         const queryTheme = searchParams.get('theme')
         const isThemeMode = (val: unknown): val is ThemeMode =>
@@ -127,8 +175,24 @@ void createTauriApi()
 
         // Apply the loaded values before the first React render so CSS and the
         // proxy-backed translation table agree with App's initial state.
-        applyThemeVariables(initialTheme, initialUiPreferences?.themeConfig)
-        await applyUiZoomPercent(initialUiPreferences?.uiZoomPercent ?? DEFAULT_UI_ZOOM_PERCENT)
+        if (initialUiPreferences?.followSystemTheme) {
+          const { themeMode, themeConfig } = resolveAppearance(
+            initialUiPreferences.theme,
+            initialUiPreferences.themeConfig,
+            initialUiPreferences.customThemes,
+            systemThemeVariant()
+          )
+          applyThemeVariables(themeMode, themeConfig)
+        } else {
+          applyThemeVariables(initialTheme, initialUiPreferences?.themeConfig)
+        }
+        applyButtonShapeAttribute(normalizePillButtons(initialUiPreferences?.pillButtons))
+        const initialUiZoomPercent = initialUiPreferences?.uiZoomPercent ?? DEFAULT_UI_ZOOM_PERCENT
+        await applyUiZoomPercent(initialUiZoomPercent)
+        applyUiFontScalePercent(
+          initialUiPreferences?.uiFontScalePercent ?? DEFAULT_UI_FONT_SCALE_PERCENT,
+          initialUiZoomPercent
+        )
         setLocale(initialLocale)
 
         renderRoot(

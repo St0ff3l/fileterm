@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>FileTerm · Dark · folder-tab</title>
+  <defs>
+    <linearGradient id="folder-tab-blue" gradientUnits="userSpaceOnUse" x1="0" y1="-20.56" x2="0" y2="534.56">
+      <stop offset="0" stop-color="#009bff"/>
+      <stop offset="1" stop-color="#005aca"/>
+    </linearGradient>
+  </defs>
+  <g id="folder-tab" opacity="1"><path transform="translate(123.355 193.135) scale(0.9320388)" fill="url(#folder-tab-blue)" d="M30 54.44C30 7.44 58 -20.56 105 -20.56H244C306 -20.56 307 49.44 368 49.44V55H30Z"/></g>
+</svg>

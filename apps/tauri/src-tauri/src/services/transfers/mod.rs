@@ -10,19 +10,27 @@ include!("remote.rs");
 include!("error_classify.rs");
 include!("path_validation.rs");
 include!("creation.rs");
+include!("copy_creation.rs");
+include!("copy_execution.rs");
+include!("copy_queue.rs");
+include!("copy_stream.rs");
+include!("conflict_policy.rs");
 include!("run_lifecycle.rs");
 include!("directory_execution.rs");
 include!("directory_entry.rs");
 include!("cleanup.rs");
-include!("tests.rs");
+include!("tests/mod.rs");
 
 mod power;
 
 #[cfg(test)]
+#[path = "tests/journal.rs"]
 mod journal_tests;
 
 #[cfg(test)]
+#[path = "tests/cancellation.rs"]
 mod cancellation_tests;
 
 #[cfg(test)]
+#[path = "tests/local_download.rs"]
 mod local_download_tests;

@@ -44,7 +44,7 @@ pub(crate) fn show_window_context_menu(
             "Window menu position is invalid".to_string(),
         ));
     }
-    let is_english = crate::commands::app_get_ui_preferences(app.clone())
+    let is_english = crate::commands::app_get_ui_preferences(crate::runtime_app(app))
         .map(|preferences| preferences.locale == "enUS")
         .unwrap_or(false);
     let quit_accelerator = application_quit_accelerator(std::env::consts::OS);
@@ -297,7 +297,7 @@ fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>)
     let label = child.label();
     let Some(main) = app.get_webview_window("main") else {
         crate::services::logging::warn(
-            app,
+            &crate::runtime_app(app),
             "window",
             format!("center skipped label={label}: main window unavailable"),
         );
@@ -308,7 +308,7 @@ fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>)
         Ok(position) => position,
         Err(error) => {
             crate::services::logging::warn(
-                app,
+                &crate::runtime_app(app),
                 "window",
                 format!("center skipped label={label}: main position unavailable: {error}"),
             );
@@ -319,7 +319,7 @@ fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>)
         Ok(size) => size,
         Err(error) => {
             crate::services::logging::warn(
-                app,
+                &crate::runtime_app(app),
                 "window",
                 format!("center skipped label={label}: main size unavailable: {error}"),
             );
@@ -330,7 +330,7 @@ fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>)
         Ok(size) => size,
         Err(error) => {
             crate::services::logging::warn(
-                app,
+                &crate::runtime_app(app),
                 "window",
                 format!("center skipped label={label}: child size unavailable: {error}"),
             );
@@ -345,7 +345,7 @@ fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>)
         Ok(None) => None,
         Err(error) => {
             crate::services::logging::warn(
-                app,
+                &crate::runtime_app(app),
                 "window",
                 format!("work area unavailable label={label}: {error}"),
             );
@@ -356,7 +356,7 @@ fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>)
     let position = center_child_window_position(main_position, main_size, child_size, work_area);
     if let Err(error) = child.set_position(position) {
         crate::services::logging::warn(
-            app,
+            &crate::runtime_app(app),
             "window",
             format!("center failed label={label} position={position:?}: {error}"),
         );
@@ -365,12 +365,7 @@ fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>)
 
 #[cfg(target_os = "windows")]
 fn windows_icon_image() -> Result<Image<'static>, AppError> {
-    // Keep the Windows runtime on the same source as Electron: the original
-    // high-resolution FileTerm icon, packaged as a multi-size ICO. Tauri's
-    // icon generator places the 32px frame first, which is the frame used by
-    // its dev-time context loader. The previous ICO had a 16px first frame,
-    // so npm dev loaded that bitmap and Windows enlarged it for the taskbar.
-    Image::from_bytes(include_bytes!("../../icons/app/windows/classic.ico"))
+    Image::from_bytes(crate::app_icon::platform_icon_bytes(crate::commands::DEFAULT_APP_ICON, 256))
         .map_err(|error| AppError::Window(error.to_string()))
 }
 
@@ -407,11 +402,11 @@ fn prefer_windows_native_rounded_corners(window: &WebviewWindow<Wry>) {
     }
 }
 
-/// Keep browser zoom disabled in the main WebView. Wry configures both switches
-/// from zoomHotkeysEnabled=false; the terminal interaction layer handles wheel
-/// gestures only over xterm instead of scaling the whole application.
+/// Keep browser zoom disabled while allowing the renderer to handle touchpad
+/// pinch input. WebView2 exposes Windows pinch as Ctrl+wheel; the main renderer
+/// prevents its page-scale default and lets the topology canvas consume it.
 #[cfg(target_os = "windows")]
-fn disable_windows_webview_zoom(window: &WebviewWindow<Wry>) {
+fn configure_windows_webview_zoom(window: &WebviewWindow<Wry>) {
     let install_result = window.with_webview(|webview| {
         let controller = webview.controller();
 
@@ -423,24 +418,22 @@ fn disable_windows_webview_zoom(window: &WebviewWindow<Wry>) {
                 return;
             };
 
-            // Enabling zoom here bypasses zoomHotkeysEnabled=false and makes
-            // Ctrl+wheel over any pane briefly resize the whole WebView.
             let _ = settings.SetIsZoomControlEnabled(false);
             if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
                 // Leave terminal shortcuts to the renderer/native menu.
                 let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
             }
             if let Ok(settings5) = settings.cast::<ICoreWebView2Settings5>() {
-                // Native pinch uses Page Scale, which is independent of
-                // ZoomFactor and cannot be undone by ZoomFactorChanged.
-                let _ = settings5.SetIsPinchZoomEnabled(false);
+                // Wry mirrors zoomHotkeysEnabled=false here. Re-enable pinch
+                // so Windows touchpad gestures reach the renderer as Ctrl+wheel.
+                let _ = settings5.SetIsPinchZoomEnabled(true);
             }
         }
     });
 
     if let Err(error) = install_result {
         crate::services::logging::warn(
-            window.app_handle(),
+            &crate::runtime_app(window.app_handle()),
             "window",
             format!("failed to disable WebView2 page zoom: {error}"),
         );

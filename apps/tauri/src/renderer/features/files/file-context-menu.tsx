@@ -1,8 +1,11 @@
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { t } from '../../i18n'
-import { ContextMenu } from '../common/context-menu'
+import { ContextMenu, type ContextMenuEntry } from '../common/context-menu'
 
 export function FileContextMenu({
+  transferAction,
+  disabled = false,
+  downloadLabel = t.download,
   onBookmark,
   canChangePermissions,
   canCopy,
@@ -24,6 +27,7 @@ export function FileContextMenu({
   onDelete,
   onDeleteFast,
   onDownload,
+  onDownloadToLocalFolder,
   onNewFile,
   onNewFolder,
   onOpen,
@@ -34,6 +38,9 @@ export function FileContextMenu({
   pane,
   position
 }: {
+  transferAction?: ContextMenuEntry
+  disabled?: boolean
+  downloadLabel?: string
   onBookmark(item: RemoteFileItem): void
   canChangePermissions: boolean
   canCopy: boolean
@@ -55,6 +62,7 @@ export function FileContextMenu({
   onDelete(): void
   onDeleteFast(): void
   onDownload(): void
+  onDownloadToLocalFolder?(): void
   onNewFile(): void
   onNewFolder(): void
   onOpen(): void
@@ -69,6 +77,7 @@ export function FileContextMenu({
   const canMutateItem = Boolean(item && item.name !== '..')
   const items = [
     { label: t.refresh, action: onRefresh },
+    ...(transferAction ? [transferAction] : []),
     { separator: true },
     {
       label: t.bookmarkAdd,
@@ -77,13 +86,20 @@ export function FileContextMenu({
         if (item) onBookmark(item)
       }
     },
-    { label: t.open, disabled: !canOpen, action: onOpen },
+    {
+      label: pane === 'remote' && item?.type === 'file' ? t.previewEditRemoteFile : t.open,
+      disabled: !canOpen,
+      action: onOpen
+    },
     { label: t.copy, disabled: !canCopy, action: onCopy },
     { label: t.cut, disabled: !canCut, action: onCut },
     { label: t.paste, disabled: !canPaste, action: onPaste },
     { separator: true },
     { label: t.copyPath, disabled: !canCopyPath, action: onCopyPath },
-    { label: t.download, disabled: !canDownload, action: onDownload },
+    { label: downloadLabel, disabled: !canDownload, action: onDownload },
+    ...(onDownloadToLocalFolder
+      ? [{ label: t.downloadToLocalFolder, disabled: !canDownload, action: onDownloadToLocalFolder }]
+      : []),
     { label: uploadLabel, disabled: !canUpload, action: onUpload },
     { separator: true },
     { label: t.newFolder, disabled: !canCreate, action: onNewFolder },
@@ -97,6 +113,12 @@ export function FileContextMenu({
   ]
 
   return (
-    <ContextMenu autoFocus={false} className="file-context-menu" items={items} onClose={onClose} position={position} />
+    <ContextMenu
+      autoFocus={false}
+      className="file-context-menu"
+      items={disabled ? items.map((item) => ({ ...item, disabled: true })) : items}
+      onClose={onClose}
+      position={position}
+    />
   )
 }

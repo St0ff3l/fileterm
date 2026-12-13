@@ -8,7 +8,7 @@
   align-items: center;
   position: relative;
   width: 100%;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
   transition:
@@ -22,11 +22,9 @@
 }
 
 .ft-input-wrapper:focus-within:not(.ft-input-wrapper--disabled) {
-  border-color: var(--border-focus);
-  box-shadow:
-    0 0 0 2px var(--surface-canvas),
-    0 0 0 4px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
   background-color: var(--surface-input-focus);
+  outline: none;
 }
 
 .ft-input-wrapper.ft-input-wrapper--error {
@@ -49,9 +47,10 @@
   cursor: not-allowed;
 }
 
+/* Deduct 2px for .ft-input-wrapper top/bottom borders so total control height matches 36px/28px/32px/40px */
 .ft-input {
   width: 100%;
-  height: var(--control-height-md);
+  height: calc(var(--control-height-md) - 2px);
   padding: 0 var(--control-padding-x-sm);
   background: transparent;
   border: none;
@@ -71,12 +70,17 @@
 }
 
 .ft-input--sm {
-  height: var(--control-height-sm);
+  height: calc(var(--control-height-sm) - 2px);
   font-size: var(--font-size-xs);
 }
 
+/* 30px inner height + 2px wrapper border = 32px total panel height */
+.ft-input--panel {
+  height: 30px;
+}
+
 .ft-input--lg {
-  height: var(--control-height-lg);
+  height: calc(var(--control-height-lg) - 2px);
   font-size: var(--font-size-md);
 }
 
@@ -95,7 +99,7 @@
   padding: 8px 10px;
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   outline: none;
   font-family: var(--font-ui);
   font-size: var(--font-size-sm);
@@ -115,11 +119,9 @@
 }
 
 .ft-textarea:focus {
-  border-color: var(--border-focus);
-  box-shadow:
-    0 0 0 2px var(--surface-canvas),
-    0 0 0 4px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
   background-color: var(--surface-input-focus);
+  outline: none;
 }
 
 .ft-textarea.ft-textarea--error {

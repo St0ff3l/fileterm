@@ -1,3 +1,9 @@
+import {
+  ManagerSortHeader,
+  managerSortColumnLabel
+} from '../../components/common/manager-sort-header/manager-sort-header'
+import { useManagerSort } from '../../hooks/use-manager-sort'
+import { sortManagerRows } from '../common/manager-sort-model'
 import type { ConnectionProfile, SessionSnapshot, WorkspaceTab } from '@fileterm/core'
 import { useMemo, useState } from 'react'
 import { t } from '../../i18n'
@@ -13,7 +19,7 @@ function resolveSessionState(tab: WorkspaceTab, session: SessionSnapshot | undef
   if (tab.status === 'error') {
     return 'error'
   }
-  if (tab.status === 'connected' && session?.connected !== false) {
+  if (tab.status === 'connected' && session?.connected === true) {
     return 'connected'
   }
   return 'inactive'
@@ -64,15 +70,24 @@ export function BackgroundSessionsPage({
   tabs,
   sessions,
   onAttach,
+  onReconnect,
   onClose
 }: {
   profiles: ConnectionProfile[]
   tabs: WorkspaceTab[]
   sessions: Record<string, SessionSnapshot>
   onAttach(tabId: string): void | Promise<void>
+  onReconnect(tabId: string): void | Promise<void>
   onClose(tabId: string): void | Promise<void>
 }) {
   const [searchQuery, setSearchQuery] = useState('')
+  const { sort, headerProps } = useManagerSort('fileterm.background-sessions.sort', t.managerDefaultOrder, [
+    ['name', t.name],
+    ['host', t.host],
+    ['type', t.type],
+    ['source', t.sessionSource],
+    ['status', t.backgroundSessionStatus]
+  ])
   const [pendingClose, setPendingClose] = useState<WorkspaceTab | null>(null)
   const profileById = useMemo(() => new Map(profiles.map((profile) => [profile.id, profile])), [profiles])
 
@@ -83,7 +98,7 @@ export function BackgroundSessionsPage({
 
   const visibleTabs = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase()
-    return tabs.filter((tab) => {
+    const filtered = tabs.filter((tab) => {
       if (!query) {
         return true
       }
@@ -94,13 +109,24 @@ export function BackgroundSessionsPage({
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase().includes(query))
     })
-  }, [profileById, searchQuery, sessions, tabs])
+    const statusOrder = { connected: 0, connecting: 1, error: 2, inactive: 3 }
+    return sortManagerRows(filtered, sort, (tab, column) => {
+      if (column === 'host') {
+        const address = resolveSessionAddress(profileById.get(tab.profileId), sessions[tab.id])
+        return address === '—' ? undefined : address
+      }
+      if (column === 'type') return profileById.get(tab.profileId)?.type ?? tab.sessionType
+      if (column === 'source') return tab.source
+      if (column === 'status') return statusOrder[stateByTabId.get(tab.id) ?? 'inactive']
+      return tab.title
+    })
+  }, [profileById, searchQuery, sessions, sort, stateByTabId, tabs])
 
   return (
     <section className="background-sessions-page manager-inline connection-manager-modal">
       <div className="connection-manager-header">
         <span className="connection-manager-title">
-          <AppIcon name="history" size={20} />
+          <AppIcon name="history" size={20} strokeWidth={1.4} />
           <span>{t.backgroundSessions}</span>
         </span>
         <label className="connection-manager-search">
@@ -119,11 +145,11 @@ export function BackgroundSessionsPage({
         <section className="connection-manager-main">
           <div className="manager-table connection-manager-table background-sessions-table">
             <div className="manager-head">
-              <span>{t.name}</span>
-              <span>{t.host}</span>
-              <span>{t.type}</span>
-              <span>{t.sessionSource}</span>
-              <span>{t.backgroundSessionStatus}</span>
+              <ManagerSortHeader {...headerProps} />
+              <span>{managerSortColumnLabel(sort, 'host', t.host)}</span>
+              <span>{managerSortColumnLabel(sort, 'type', t.type)}</span>
+              <span>{managerSortColumnLabel(sort, 'source', t.sessionSource)}</span>
+              <span>{managerSortColumnLabel(sort, 'status', t.backgroundSessionStatus)}</span>
               <span>{t.sessionId}</span>
               <span>{t.actions}</span>
             </div>
@@ -168,18 +194,33 @@ export function BackgroundSessionsPage({
                       {tab.id}
                     </span>
                     <span className="manager-actions background-session-actions">
-                      <button
-                        aria-label={`${t.openBackgroundSession}: ${tab.title}`}
-                        className="manager-icon-action"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          void onAttach(tab.id)
-                        }}
-                        title={t.openBackgroundSession}
-                        type="button"
-                      >
-                        <AppIcon name="play" size={14} />
-                      </button>
+                      {state === 'inactive' || state === 'error' ? (
+                        <button
+                          aria-label={`${t.reconnect}: ${tab.title}`}
+                          className="manager-icon-action"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            void onReconnect(tab.id)
+                          }}
+                          title={t.reconnect}
+                          type="button"
+                        >
+                          <AppIcon name="refresh" size={14} />
+                        </button>
+                      ) : (
+                        <button
+                          aria-label={`${t.openBackgroundSession}: ${tab.title}`}
+                          className="manager-icon-action"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            void onAttach(tab.id)
+                          }}
+                          title={t.openBackgroundSession}
+                          type="button"
+                        >
+                          <AppIcon name="play" size={14} />
+                        </button>
+                      )}
                       <button
                         aria-label={`${t.closeBackgroundSession}: ${tab.title}`}
                         className="manager-icon-action danger"

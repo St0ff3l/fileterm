@@ -2,10 +2,15 @@ async fn run_worker_loop(
     tab_id: &str,
     profile: &Value,
     cmd_rx: &mut mpsc::Receiver<WorkerCmd>,
-    terminal_input_rx: &mut mpsc::UnboundedReceiver<TerminalInput<String>>,
+    terminal_input_rx: Option<&mut mpsc::UnboundedReceiver<TerminalInput<String>>>,
     app: &AppHandle,
     cancellation: CancellationToken,
 ) -> Result<SshWorkerExit, String> {
+    if profile.get("type").and_then(Value::as_str) == Some("sftp") {
+        return run_sftp_only_worker_loop(tab_id, profile, cmd_rx, app, cancellation).await;
+    }
+    let terminal_input_rx = terminal_input_rx
+        .ok_or_else(|| "SSH worker requires a terminal input channel".to_string())?;
     // Every detached channel task belongs to this connection attempt. Drop
     // cancels pending listings/writers even when the remote shell exits first.
     let cancellation = cancellation.child_token();
@@ -50,7 +55,12 @@ async fn run_worker_loop(
         .get("jumpProfileIds")
         .and_then(Value::as_array)
         .map(|ids| !ids.is_empty())
-        .unwrap_or_else(|| profile.get("jumpProfileId").and_then(Value::as_str).is_some());
+        .unwrap_or_else(|| {
+            profile
+                .get("jumpProfileId")
+                .and_then(Value::as_str)
+                .is_some()
+        });
     let direct_login_hint =
         crate::sessions::system_metrics::jumpserver_direct_login_hint(&username);
     let route_hint = if jump_host_configured {
@@ -94,6 +104,7 @@ async fn run_worker_loop(
             Some("main".to_string()),
             SshInteractionFlow::new(),
             cancellation.clone(),
+            None,
         ) => result,
     } {
         Ok(h) => h,
@@ -118,6 +129,7 @@ async fn run_worker_loop(
             startup_started_at.elapsed().as_millis()
         ),
     );
+    let transfer_endpoint = session.transfer_endpoint;
     let agent_forwarding = session.agent_forwarding;
     let remote_sshid = session.remote_sshid;
     let disconnect_reason = session.disconnect_reason;
@@ -148,13 +160,14 @@ async fn run_worker_loop(
     // when the user closes the tab during startup.
     // Slow hosts need the configured connection budget after authentication too.
     let shell_startup_timeout = ssh_connect_timeout(profile);
-    let shell_channel = wait_for_shell_startup_step(
+    let mut shell_channel = wait_for_shell_startup_step(
         "channel_open_session",
         shell_startup_timeout,
         &cancellation,
         handle.channel_open_session(),
     )
     .await?;
+    let mut early_messages = std::collections::VecDeque::new();
     if agent_forwarding {
         // Like `ssh -A`: the remote side opens auth-agent channels back to us,
         // which the client handler bridges to the local agent.
@@ -185,6 +198,13 @@ async fn run_worker_loop(
         ),
     )
     .await?;
+    wait_for_shell_startup_step(
+        "PTY acknowledgement",
+        shell_startup_timeout,
+        &cancellation,
+        expect_shell_startup_reply(&mut shell_channel, &mut early_messages),
+    )
+    .await?;
     crate::services::logging::session(
         app,
         "INFO",
@@ -197,6 +217,13 @@ async fn run_worker_loop(
         shell_startup_timeout,
         &cancellation,
         shell_channel.request_shell(true),
+    )
+    .await?;
+    wait_for_shell_startup_step(
+        "Shell acknowledgement",
+        shell_startup_timeout,
+        &cancellation,
+        expect_shell_startup_reply(&mut shell_channel, &mut early_messages),
     )
     .await?;
     crate::services::logging::session(
@@ -215,19 +242,37 @@ async fn run_worker_loop(
     // Normal terminal bytes are serialized here so a slow SSH channel cannot
     // block the session event loop. Ctrl+C bypasses this queue below via the
     // SSH SIGINT request and also keeps its raw 0x03 byte as a fallback.
-    let (terminal_write_tx, mut terminal_write_rx) = mpsc::unbounded_channel::<TerminalInput<Vec<u8>>>();
+    let (terminal_write_tx, mut terminal_write_rx) =
+        mpsc::unbounded_channel::<TerminalInput<Vec<u8>>>();
     let terminal_writer = Arc::clone(&shell_writer);
     let terminal_writer_cancellation = cancellation.clone();
     let terminal_writer_app = app.clone();
     let terminal_writer_tab_id = tab_id.to_string();
+    let input_options = SshInteractiveInputOptions::from_profile(profile);
     let _terminal_writer_task = tokio::spawn(async move {
         loop {
             tokio::select! {
                 _ = terminal_writer_cancellation.cancelled() => break,
                 data = terminal_write_rx.recv() => {
                     let Some(data) = data else { break };
-                    let data = coalesce_terminal_writes(data, &mut terminal_write_rx);
-                    if let Err(error) = write_shell_data(&terminal_writer, data).await {
+                    let mut data = if input_options.character_input || input_options.encoding != "utf-8" {
+                        data
+                    } else {
+                        coalesce_terminal_writes(data, &mut terminal_write_rx)
+                    };
+                    let receipts = std::mem::take(&mut data.write_receipts);
+                    let result = write_ssh_interactive_input(&terminal_writer, data, input_options.encoding, &terminal_writer_cancellation).await;
+                    for receipt in receipts {
+                        let _ = receipt.send(result.clone());
+                    }
+                    if let Err(error) = result {
+                        if error.ends_with("cannot encode one or more characters") {
+                            crate::sessions::terminal::emit_terminal_data(
+                                &terminal_writer_app,
+                                &terminal_writer_tab_id,
+                                &format!("\r\n[SSH] {error}; input was not sent\r\n"),
+                            ).await;
+                        }
                         crate::services::logging::session(
                             &terminal_writer_app,
                             "WARN",
@@ -264,6 +309,9 @@ async fn run_worker_loop(
         state: &state,
     };
     initialize_ssh_session_snapshot(&startup).await;
+    if let Some(session) = state.sessions.write().await.get_mut(tab_id) {
+        session.transfer_endpoint = Some(transfer_endpoint);
+    }
     update_tab_status_and_emit_without_snapshot(app, tab_id, WorkspaceTabStatus::Connected).await;
     schedule_workspace_snapshot_emit(app);
     emit_terminal_data(app, tab_id, "连接主机成功\r\n").await;
@@ -307,6 +355,7 @@ async fn run_worker_loop(
         run_worker_event_loop(
             context,
             shell_reader,
+            early_messages,
             cmd_rx,
             terminal_input_rx,
             auxiliary_rx,

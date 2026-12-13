@@ -15,16 +15,17 @@ FileTerm 是 Rust + Tauri + React + TypeScript 桌面远程工作台。仅维护
 
 只读取当前任务需要的资料；小修正不要求先读全部文档。
 
-| 任务                                                      | 入口                                                                                                       |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| 跨 Rust / bridge / renderer / packages 层，或改变服务边界 | [架构](docs/architecture.md) 与相关 [进行中计划](docs/plans/active/)                                       |
-| React/TSX、组件 CSS、主题、控件或独立窗口 UI              | [通用组件 skill](.agents/skills/common-components-skill/SKILL.md)；视觉设计另见 [设计规范](docs/design.md) |
-| 平台差异、原生窗口/菜单、快捷键、终端手势/字体            | [跨平台 skill](.agents/skills/multiplatform-desktop-skill/SKILL.md)                                        |
-| 图标/tray、SSH 平台探测、CWD、sudo/root、凭据与旧 Comware | [平台与协议约束](docs/quality/agent-platform-contracts.md)                                                 |
-| 运行或截图验证桌面 UI                                     | [开发版识别与预览](docs/quality/desktop-ui-preview.md)                                                     |
-| UI/UX 方案、配色/布局探索或体验审查                       | [设计检索 skill](.agents/skills/ui-ux-pro-max/SKILL.md)                                                    |
-| 版本说明、tag、Release 与发布流水线                       | [发布 skill](.agents/skills/fileterm-release/SKILL.md)                                                     |
-| 阶段目标 / 隐藏入口 / 架构决策                            | [路线图](docs/roadmap.md)、[隐藏功能](docs/hidden-features.md)、[决策](docs/decisions/)                    |
+| 任务                                                           | 入口                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 跨 Rust / bridge / renderer / packages 层，或改变服务边界      | [架构](docs/architecture.md) 与相关 [进行中计划](docs/plans/active/)                                               |
+| React/TSX、组件 CSS、主题、控件或独立窗口 UI                   | [通用组件 skill](.agents/skills/fileterm-common-components/SKILL.md)；视觉设计另见 [设计规范](docs/design.md)      |
+| 平台差异、原生窗口/菜单、快捷键、终端手势/字体                 | [跨平台 skill](.agents/skills/fileterm-multiplatform-desktop/SKILL.md)                                             |
+| FileTerm 应用图标、Dock、任务栏、Linux 启动器、tray 与尺寸问题 | [应用图标 skill](.agents/skills/fileterm-app-icons/SKILL.md)；[平台约束](docs/quality/agent-platform-contracts.md) |
+| SSH 平台探测、CWD、sudo/root、凭据与旧 Comware                 | [平台与协议约束](docs/quality/agent-platform-contracts.md)                                                         |
+| 运行或截图验证桌面 UI                                          | [开发版识别与预览](docs/quality/desktop-ui-preview.md)                                                             |
+| UI/UX 方案、配色/布局探索或体验审查                            | [设计检索 skill](.agents/skills/ui-ux-pro-max/SKILL.md)                                                            |
+| 版本说明、tag、Release 与发布流水线                            | [发布 skill](.agents/skills/fileterm-release/SKILL.md)                                                             |
+| 阶段目标 / 隐藏入口 / 架构决策                                 | [路线图](docs/roadmap.md)、[隐藏功能](docs/hidden-features.md)、[决策](docs/decisions/)                            |
 
 ## 架构与数据边界
 
@@ -64,6 +65,10 @@ FileTerm 是 Rust + Tauri + React + TypeScript 桌面远程工作台。仅维护
 | Rust 静态          | `cargo clippy --manifest-path apps/tauri/src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings` |
 
 `pre-commit` 运行 lint-staged（脚本、TS、JSON、Markdown、CSS、YAML 等暂存文件）；`pre-push` 只运行 `npm run typecheck`，不代替其他门禁。CI 实际覆盖以 `.github/workflows/ci.yml` 为准。
+
+- 每次按用户要求测试后，更新根目录本机记录 `LOCAL_TEST_TOOLS.md`：记录日期、目标、方法和结果，以及新增或复用的工具、依赖、运行时、设备、测试数据、配置和产物；尽量注明版本、位置、运行状态及清理影响。没有新增内容也记录方法和结果，不记录密钥或个人隐私。
+- 按用户要求清理测试工具、依赖、数据或产物后，记录清理日期、实际移除和保留的内容、位置、相关配置及剩余影响；部分清理或失败时记录实际结果。
+- `LOCAL_TEST_TOOLS.md` 是本机记录，必须由根目录 `.gitignore` 忽略，不纳入提交；文件或忽略规则缺失时分别重新创建或补充。
 
 ## 文档与发布
 

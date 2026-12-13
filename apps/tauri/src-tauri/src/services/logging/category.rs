@@ -4,8 +4,10 @@ pub enum LogCategory {
     App,
     Workspace,
     Connection,
+    Desktop,
     Terminal,
     Monitoring,
+    Performance,
     Files,
     Transfer,
     Storage,
@@ -22,6 +24,9 @@ impl LogCategory {
     }
 
     pub fn from_scope(scope: &str) -> Self {
+        if matches!(scope, "renderer:performance" | "app:windows-performance") {
+            return Self::Performance;
+        }
         if scope == "renderer:monitoring" {
             return Self::Monitoring;
         }
@@ -46,16 +51,18 @@ impl LogCategory {
             "app" => Some(Self::App),
             "window" | "fonts" | "panic" => Some(Self::App),
             "workspace" | "renderer" => Some(Self::Workspace),
-            "connection" | "ssh" | "ssh-probe" | "ssh-interaction" | "ftp" | "telnet"
-            | "serial" | "connection-test" | "worker" => Some(Self::Connection),
+            "russh" | "russh_sftp" | "connection" | "ssh" | "ssh-probe" | "ssh-interaction"
+            | "ftp" | "telnet" | "serial" | "connection-test" | "worker" => Some(Self::Connection),
+            "desktop" | "rdp" | "vnc" => Some(Self::Desktop),
             "terminal" | "local" => Some(Self::Terminal),
+            "performance" => Some(Self::Performance),
             "metrics" | "monitoring" => Some(Self::Monitoring),
             "sftp" | "files" | "local-files" => Some(Self::Files),
             "transfer" => Some(Self::Transfer),
             "storage" | "profile" => Some(Self::Storage),
             "security" => Some(Self::Security),
             "update" | "updates" => Some(Self::Updates),
-            "mcp" | "ai" | "webdav" | "s3" => Some(Self::Integration),
+            "integration" | "mcp" | "ai" | "webdav" | "s3" | "s3-backup" => Some(Self::Integration),
             "logging" => Some(Self::Logging),
             _ => None,
         }
@@ -66,8 +73,10 @@ impl LogCategory {
             Self::App => "app",
             Self::Workspace => "workspace",
             Self::Connection => "connection",
+            Self::Desktop => "desktop",
             Self::Terminal => "terminal",
             Self::Monitoring => "monitoring",
+            Self::Performance => "performance",
             Self::Files => "files",
             Self::Transfer => "transfer",
             Self::Storage => "storage",
@@ -77,5 +86,19 @@ impl LogCategory {
             Self::Logging => "logging",
             Self::Other => "other",
         }
+    }
+}
+
+#[cfg(test)]
+mod backup_scope_tests {
+    use super::LogCategory;
+
+    #[test]
+    fn backup_scopes_share_the_integration_log_filter() {
+        assert_eq!(LogCategory::from_scope("webdav"), LogCategory::Integration);
+        assert_eq!(
+            LogCategory::from_scope("s3-backup"),
+            LogCategory::Integration
+        );
     }
 }

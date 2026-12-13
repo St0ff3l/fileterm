@@ -129,6 +129,7 @@ fn expand_ssh_config_route_with(
 fn apply_ssh_config_host(profile: &mut Value, host: &crate::services::ssh_config::ResolvedSshHost) {
     use crate::services::ssh_config::SshConfigAgent;
 
+    let saved_port = profile["port"].as_u64().unwrap_or(22);
     profile["host"] = Value::String(host.hostname.clone());
     profile["port"] = Value::from(host.port);
     profile["username"] = Value::String(host.user.clone());
@@ -157,6 +158,7 @@ fn apply_ssh_config_host(profile: &mut Value, host: &crate::services::ssh_config
     };
     profile[SSH_CONFIG_RESOLVED_KEY] = serde_json::json!({
         "alias": host.alias,
+        "savedPort": saved_port,
         "forwardAgent": forward_agent,
         "forwardAgentSocket": forward_agent_socket,
         "identityFiles": path_list(&host.identity_files),
@@ -250,23 +252,14 @@ fn ssh_config_known_hosts_match(
 }
 
 fn ssh_config_learn_known_host(
-    app: &AppHandle,
-    tab_id: &str,
     files: &[std::path::PathBuf],
     host: &str,
     port: u16,
     key: &russh::keys::PublicKey,
-) {
-    let Some(file) = files.first() else {
-        return;
-    };
-    if let Err(error) = russh::keys::known_hosts::learn_known_hosts_path(host, port, key, file) {
-        crate::services::logging::session(
-            app,
-            "WARN",
-            "ssh",
-            tab_id,
-            format!("failed to record host key in OpenSSH known_hosts: {error}"),
-        );
-    }
+) -> Result<(), String> {
+    let file = files
+        .first()
+        .ok_or_else(|| "SSH config has no writable known_hosts destination".to_string())?;
+    russh::keys::known_hosts::learn_known_hosts_path(host, port, key, file)
+        .map_err(|error| format!("failed to record host key in OpenSSH known_hosts: {error}"))
 }

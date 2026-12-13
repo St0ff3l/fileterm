@@ -7,7 +7,7 @@ import type {
   FileTermDesktopApi,
   SshConnectionDefaults
 } from '@fileterm/core'
-import { defaultForm, profileToForm } from '../app/app-data'
+import { defaultForm, profileToCopyForm, profileToForm } from '../app/app-data'
 import { t } from '../i18n'
 import { invalidateChangedConnectionHostTrust } from './connection-host-trust'
 
@@ -102,7 +102,11 @@ export function useWorkspaceModals({
     }
 
     const formKey = `${formWindowMode}:${formWindowProfileId ?? ''}`
-    if (formWindowMode === 'edit') {
+    if (initializedConnectionFormKeyRef.current === formKey) {
+      return
+    }
+
+    if (formWindowMode === 'edit' || formWindowProfileId) {
       const profile = profiles.find((item) => item.id === formWindowProfileId)
       if (!profile) {
         // A standalone edit window renders once before its workspace snapshot
@@ -113,18 +117,15 @@ export function useWorkspaceModals({
         return
       }
 
-      if (initializedConnectionFormKeyRef.current === formKey) {
-        return
-      }
-
-      setEditingProfileId(profile.id)
-      setForm(profileToForm(profile, connectionDefaultsRef.current))
+      const copy = formWindowMode === 'create'
+      setEditingProfileId(copy ? null : profile.id)
+      setForm(
+        copy
+          ? profileToCopyForm(profile, connectionDefaultsRef.current)
+          : profileToForm(profile, connectionDefaultsRef.current)
+      )
       setFormError(null)
       initializedConnectionFormKeyRef.current = formKey
-      return
-    }
-
-    if (initializedConnectionFormKeyRef.current === formKey) {
       return
     }
 
@@ -152,9 +153,13 @@ export function useWorkspaceModals({
     setShowConnectionForm(true)
   }
 
-  const openEditModal = (profile: ConnectionProfile) => {
-    setEditingProfileId(profile.id)
-    setForm(profileToForm(profile, connectionDefaultsRef.current))
+  const openEditModal = (profile: ConnectionProfile, copy = false) => {
+    setEditingProfileId(copy ? null : profile.id)
+    setForm(
+      copy
+        ? profileToCopyForm(profile, connectionDefaultsRef.current)
+        : profileToForm(profile, connectionDefaultsRef.current)
+    )
     setFormError(null)
     setShowConnectionForm(true)
   }
@@ -167,11 +172,11 @@ export function useWorkspaceModals({
     openCreateModal()
   }
 
-  const openEditConnection = (profile: ConnectionProfile) => {
+  const openEditConnection = (profile: ConnectionProfile, copy = false) => {
     if (desktopApi) {
-      return desktopApi.openConnectionFormWindow('edit', profile.id)
+      return desktopApi.openConnectionFormWindow(copy ? 'create' : 'edit', profile.id)
     }
-    openEditModal(profile)
+    openEditModal(profile, copy)
   }
 
   const closeConnectionForm = () => {
@@ -210,16 +215,6 @@ export function useWorkspaceModals({
     void desktopApi?.confirmCloseWindow(action)
   }
 
-  const openCommandManagerFromSettings = () => {
-    setShowSettings(false)
-    openCommandManager()
-  }
-
-  const openConnectionManagerFromSettings = () => {
-    setShowSettings(false)
-    openConnectionManager()
-  }
-
   return {
     closeConnectionForm,
     connectionGroupOptions,
@@ -227,15 +222,14 @@ export function useWorkspaceModals({
     form,
     formError,
     openCommandManager,
-    openCommandManagerFromSettings,
     openConnectionManager,
-    openConnectionManagerFromSettings,
     openCreateConnection,
     openCreateModal,
     openEditConnection,
     openEditModal,
     requestWindowCloseConfirmation,
     resolveWindowCloseConfirmation,
+    setEditingProfileId,
     setForm,
     setFormError,
     setShowCommandManager,

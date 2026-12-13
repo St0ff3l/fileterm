@@ -3,7 +3,32 @@ pub fn get_config(app: &AppHandle) -> Result<Value, AppError> {
 }
 
 pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
-    let previous = read_config(app)?;
+    let next = config_from_input(read_config(app)?, &input)?;
+    if next.enabled {
+        normalize_endpoint(&next.endpoint)?;
+        normalize_bucket(&next.bucket)?;
+        normalize_remote_path(&next.remote_path)?;
+        if next.access_key_id.as_deref().is_none_or(str::is_empty)
+            || next.secret_access_key.as_deref().is_none_or(str::is_empty)
+        {
+            return Err(command_error(
+                "启用 S3 备份前请填写 Access Key ID 和 Secret Access Key",
+            ));
+        }
+    }
+    write_config(app, &next)?;
+    crate::services::logging::info(
+        app,
+        "s3-backup",
+        format!(
+            "configuration saved enabled={} provider={} path_style={}",
+            next.enabled, next.provider, next.path_style_access_enabled
+        ),
+    );
+    Ok(public_config(&next))
+}
+
+fn config_from_input(previous: StoredConfig, input: &Value) -> Result<StoredConfig, AppError> {
     let enabled = input
         .get("enabled")
         .and_then(Value::as_bool)
@@ -50,6 +75,10 @@ pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
         .get("pathStyleAccessEnabled")
         .and_then(Value::as_bool)
         .unwrap_or(previous.path_style_access_enabled);
+    let allow_invalid_certificates = input
+        .get("allowInvalidCertificates")
+        .and_then(Value::as_bool)
+        .unwrap_or(previous.allow_invalid_certificates);
     let mut next = StoredConfig {
         enabled,
         provider,
@@ -58,6 +87,7 @@ pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
         bucket,
         remote_path,
         path_style_access_enabled,
+        allow_invalid_certificates,
         access_key_id,
         secret_access_key,
         last_synced_at: previous.last_synced_at,
@@ -65,35 +95,15 @@ pub fn save_config(app: &AppHandle, input: Value) -> Result<Value, AppError> {
         content_hash: previous.content_hash,
     };
     apply_provider_defaults(&mut next);
-    if next.enabled {
-        normalize_endpoint(&next.endpoint)?;
-        normalize_bucket(&next.bucket)?;
-        normalize_remote_path(&next.remote_path)?;
-        if next.access_key_id.as_deref().is_none_or(str::is_empty)
-            || next.secret_access_key.as_deref().is_none_or(str::is_empty)
-        {
-            return Err(command_error(
-                "启用 S3 备份前请填写 Access Key ID 和 Secret Access Key",
-            ));
-        }
-    }
-    write_config(app, &next)?;
-    crate::services::logging::info(
-        app,
-        "s3-backup",
-        format!(
-            "configuration saved enabled={} provider={} path_style={}",
-            next.enabled, next.provider, next.path_style_access_enabled
-        ),
-    );
-    Ok(public_config(&next))
+    Ok(next)
 }
 
-pub async fn test_connection(app: &AppHandle) -> Result<Value, AppError> {
+pub async fn test_connection(app: &AppHandle, input: &Value) -> Result<Value, AppError> {
     crate::services::logging::info(app, "s3-backup", "connection test started");
     let result = async {
-        let config = configured(app, false)?;
-        let client = client()?;
+        let config = config_from_input(read_config(app)?, input)?;
+        validate_config(&config, false)?;
+        let client = client(&config)?;
         head_bucket(&client, &config).await?;
         let _ = head_object(&client, &config).await?;
         Ok(serde_json::json!({ "action": "test", "message": "S3 连接成功。" }))
@@ -124,32 +134,35 @@ pub async fn upload(app: &AppHandle, mode: Option<&str>) -> Result<Value, AppErr
 
 async fn upload_inner(app: &AppHandle, mode: webdav::UploadMode) -> Result<Value, AppError> {
     let mut config = configured(app, true)?;
-    let client = client()?;
-    let mut remote_etag = head_object(&client, &config).await?;
-    if let Some(last_etag) = config.last_etag.as_deref() {
-        if remote_etag.as_deref() != Some(last_etag) {
-            return Err(command_error(
-                "远端配置自上次同步后已变更。请先下载并确认冲突，再上传。",
-            ));
-        }
-    }
+    let client = client(&config)?;
+    let (remote_exists, mut remote_etag) = head_object(&client, &config).await?;
+    tracing::info!(
+        category = "integration", scope = "s3-backup",
+        remote_exists, etag_present = remote_etag.is_some(),
+        saved_etag_present = config.last_etag.is_some(), mode = ?mode,
+        strategy = if remote_exists { "match-existing-version" } else { "create-if-absent" },
+        "upload preflight"
+    );
+    webdav::validate_upload_version(
+        config.last_etag.as_deref(),
+        remote_exists,
+        remote_etag.as_deref(),
+    )?;
     let password = backup_prompt::request(app, "upload", "S3").await?;
     let (payload, content_hash) = if mode == webdav::UploadMode::MergeCloud {
-        if remote_etag.is_some() {
+        if remote_exists {
             // The object can change after HEAD. Bind the conditional PUT to
             // the exact version returned with the bytes we merged.
             let (remote_bytes, downloaded_etag) = download_payload(&client, &config).await?;
             remote_etag = Some(downloaded_etag.ok_or_else(|| {
-                command_error(
-                    "S3 合并需要服务器返回 ETag，已停止上传以避免覆盖其他设备的更新",
-                )
+                command_error("S3 合并需要服务器返回 ETag，已停止上传以避免覆盖其他设备的更新")
             })?);
-            webdav::merge_bundle_with_local(app, &remote_bytes, &password)?
+            webdav::merge_bundle_with_local(app, &remote_bytes, &password).await?
         } else {
-            webdav::export_bundle(app, &password)?
+            webdav::export_bundle(app, &password).await?
         }
     } else {
-        webdav::export_bundle(app, &password)?
+        webdav::export_bundle(app, &password).await?
     };
     let mut headers = BTreeMap::new();
     headers.insert(
@@ -225,7 +238,7 @@ pub async fn download(app: &AppHandle, mode: Option<&str>) -> Result<Value, AppE
 
 async fn download_inner(app: &AppHandle, mode: webdav::DownloadMode) -> Result<Value, AppError> {
     let mut config = configured(app, true)?;
-    let client = client()?;
+    let client = client(&config)?;
     let (bytes, remote_etag) = download_payload(&client, &config).await?;
     let password = if backup_crypto::requires_password(&bytes)
         .map_err(|error| command_error(error.to_string()))?
@@ -239,7 +252,8 @@ async fn download_inner(app: &AppHandle, mode: webdav::DownloadMode) -> Result<V
         &bytes,
         password.as_ref().map(|value| value.as_str()),
         mode,
-    )?;
+    )
+    .await?;
     config.last_etag = remote_etag;
     config.last_synced_at = Some(webdav::export_timestamp());
     config.content_hash = Some(sha256_hex(&bytes));
@@ -297,11 +311,8 @@ async fn download_payload(
         return Err(response_error("下载", response.status()));
     }
     let remote_etag = etag(response.headers());
-    let bytes = crate::services::webdav::read_bounded_bundle(
-        response,
-        webdav::MAX_BUNDLE_BYTES,
-        "S3",
-    )
-    .await?;
+    let bytes =
+        crate::services::webdav::read_bounded_bundle(response, webdav::MAX_BUNDLE_BYTES, "S3")
+            .await?;
     Ok((bytes, remote_etag))
 }

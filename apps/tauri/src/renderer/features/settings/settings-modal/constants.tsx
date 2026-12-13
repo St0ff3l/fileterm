@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
+import type { MaterialIconName } from '../../../components/common/material-icon/material-icon'
 import {
-  createCodexThemeConfig,
-  createDefaultThemeConfig,
-  normalizeThemeConfig,
   type AiProviderDraft,
   type AiProviderKind,
   type AiProviderSummary,
@@ -10,26 +8,39 @@ import {
   type LocalTerminalPlatform,
   type LocalTerminalShellOption,
   type OverviewSectionId,
-  type SavedTheme,
-  type TerminalAnsiColorName,
-  type ThemeConfig
+  type TerminalAnsiColorName
 } from '@fileterm/core'
-import { getSavedThemeConfig, getThemeConfigFromTokenPreset, type Iterm2ThemePresetId } from '../../../app/theme-config'
+export {
+  THEME_PRESETS,
+  findMatchingThemePreset,
+  sameThemeConfig,
+  findSavedThemeForConfig,
+  themeBaseIdForConfig,
+  type ThemePresetFamily,
+  type ThemePresetVariant
+} from '../../../app/theme-presets'
 import { type LocaleMessages } from '../../../i18n'
+import { type WebLoginStatus } from '../../../../bridge/web-login'
 import { type AppIconName } from '../../common/app-icon'
 
 export type SettingsTab =
+  | 'web-login'
   | 'ai'
   | 'agent'
   | 'connections'
   | 'interface'
+  | 'workspace-mode'
   | 'local-terminal'
   | 'security'
   | 'sync'
-  | 'tools'
   | 'updates'
-  | 'system'
+  | 'logs'
   | 'language'
+  | 'about'
+
+export function isWebLoginTabAvailable(isDesktop: boolean, webLoginStatus: WebLoginStatus | null): boolean {
+  return !isDesktop && webLoginStatus !== null
+}
 
 export type SyncFeedback = {
   kind: 'success' | 'error'
@@ -44,54 +55,45 @@ export type AiFeedback = {
 export type SettingsSidebarItem = {
   tab: SettingsTab
   labelKey: keyof LocaleMessages
-  materialIcon?: string
-  appIcon?: AppIconName
-}
+} & ({ materialIcon: MaterialIconName; appIcon?: never } | { appIcon: AppIconName; materialIcon?: never })
 
 export const SETTINGS_SIDEBAR_ITEMS: SettingsSidebarItem[] = [
+  { tab: 'web-login', labelKey: 'webLoginSettings', appIcon: 'shield-check' },
   { tab: 'interface', labelKey: 'interfaceSettings', materialIcon: 'palette' },
-  { tab: 'local-terminal', labelKey: 'localTerminalSettings', appIcon: 'terminal-file' },
+  { tab: 'workspace-mode', labelKey: 'workspaceMode', appIcon: 'workspace-mode' },
+  { tab: 'local-terminal', labelKey: 'terminalSettings', appIcon: 'terminal-file' },
   { tab: 'ai', labelKey: 'aiSettings', materialIcon: 'auto_awesome' },
   { tab: 'agent', labelKey: 'agentMcpSettings', appIcon: 'terminal-file' },
   { tab: 'connections', labelKey: 'connectionDefaults', materialIcon: 'settings_ethernet' },
   { tab: 'security', labelKey: 'securitySettings', appIcon: 'shield-check' },
   { tab: 'sync', labelKey: 'configSync', materialIcon: 'cloud_sync' },
   { tab: 'updates', labelKey: 'appUpdates', materialIcon: 'system_update_alt' },
-  { tab: 'tools', labelKey: 'managerToolsShortcut', materialIcon: 'apps' },
-  { tab: 'system', labelKey: 'systemLogsInfo', materialIcon: 'info' },
-  { tab: 'language', labelKey: 'languageSidebarLabel', materialIcon: 'translate' }
+  { tab: 'logs', labelKey: 'logsSettings', appIcon: 'log' },
+  { tab: 'language', labelKey: 'languageSidebarLabel', materialIcon: 'translate' },
+  { tab: 'about', labelKey: 'aboutSettings', materialIcon: 'info' }
 ]
 
 export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
+  'web-login': 'docker web login username password 登录 账号 用户名 密码',
   interface:
-    'appearance overview theme color font ui window startup size menu bar tray icon macos 外观 概览 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 layout tab tabs host group row compact height titlebar 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏',
-  'local-terminal': 'terminal shell powershell pwsh bash zsh fish nushell 本地终端 shell',
+    'appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域',
+  'workspace-mode':
+    'work mode workspace mode standard mode server management multi-server overview recent connections quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作',
+  'local-terminal':
+    'terminal display renderer dom webgl font weight zoom local shell powershell pwsh bash zsh fish nushell 终端显示 渲染器 字重 终端缩放 本地终端 本地 Shell',
   ai: 'ai provider model api key openai anthropic 模型 服务 密钥',
   agent: 'agent mcp cli command tool automation 代理 命令 工具',
-  connections: 'connection ssh sftp ftp telnet reconnect resource monitor 连接 默认值 重连 监控',
+  connections:
+    'autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor 连接 默认值 重连 监控',
   security: 'security session lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据',
   sync: 'sync webdav s3 backup cloud configuration 同步 备份 云端',
   updates: 'update release version beta stable 更新 版本 发布',
-  tools: 'manager connection command key shortcut 管理器 连接 命令 密钥 快捷键',
-  system: 'system log diagnostics platform version 系统 日志 诊断 平台 版本',
-  language: 'language locale chinese english 中文 英文 语言'
+  logs: 'log diagnostics category performance ssh monitoring transfer 日志 诊断 分类 开关 性能 监控 传输',
+  language: 'language locale chinese english 中文 英文 语言',
+  about: 'about fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源'
 }
 
-const ITERM2_THEME_PRESETS: Array<{ id: Iterm2ThemePresetId; labelKey: keyof LocaleMessages }> = [
-  { id: 'iterm2-dracula', labelKey: 'themePresetDracula' },
-  { id: 'iterm2-nord', labelKey: 'themePresetNord' },
-  { id: 'iterm2-gruvbox', labelKey: 'themePresetGruvbox' },
-  { id: 'iterm2-catppuccin', labelKey: 'themePresetCatppuccin' },
-  { id: 'iterm2-solarized', labelKey: 'themePresetSolarized' },
-  { id: 'iterm2-tokyonight', labelKey: 'themePresetTokyoNight' }
-]
-
-export type ThemePresetFamily = 'fileterm' | 'codex' | Iterm2ThemePresetId
-export type ThemePresetVariant = ThemeConfig['variant']
-
 export const THEME_HEX_COLOR_PATTERN = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i
-export const THEME_CONFIG_EXPORT_PREFIX = 'fileterm-theme-v1:'
-export const THEME_CONFIG_IMPORT_PREFIXES = [THEME_CONFIG_EXPORT_PREFIX, 'codex-theme-v1:'] as const
 export const FILETERM_CLI_SKILL_URL = 'https://github.com/St0ff3l/fileterm/blob/main/docs/fileterm-cli.md'
 
 export const ANSI_COLOR_NAMES: TerminalAnsiColorName[] = [
@@ -173,65 +175,6 @@ export function localTerminalShellOptionsFor(detectedOptions: LocalTerminalShell
     .map((option) => ({ value: option.shell, label: option.label }))
 }
 
-export const THEME_PRESETS: Array<{
-  id: ThemePresetFamily
-  labelKey: keyof LocaleMessages
-  getConfig: (variant: ThemePresetVariant) => ThemeConfig
-}> = [
-  {
-    id: 'fileterm',
-    labelKey: 'themePresetFileTerm',
-    getConfig: (variant) => createDefaultThemeConfig(variant)
-  },
-  {
-    id: 'codex',
-    labelKey: 'themePresetCodex',
-    getConfig: (variant) => createCodexThemeConfig(variant)
-  },
-  ...ITERM2_THEME_PRESETS.map((preset) => ({
-    ...preset,
-    getConfig: (variant: ThemePresetVariant) => getThemeConfigFromTokenPreset(preset.id, variant)
-  }))
-]
-
-export function findMatchingThemePreset(themeConfig: ThemeConfig): (typeof THEME_PRESETS)[number] | undefined {
-  if (!themeConfig) return undefined
-  const normalizedTheme = normalizeThemeConfig(themeConfig, themeConfig.variant ?? 'dark')
-  return THEME_PRESETS.find((preset) => {
-    const matchesId =
-      preset.id === 'fileterm'
-        ? normalizedTheme.codeThemeId === 'fileterm' ||
-          normalizedTheme.codeThemeId === 'fileterm-dark' ||
-          normalizedTheme.codeThemeId === 'fileterm-light'
-        : preset.id === 'codex'
-          ? normalizedTheme.codeThemeId === 'codex' ||
-            normalizedTheme.codeThemeId === 'codex-dark' ||
-            normalizedTheme.codeThemeId === 'codex-light'
-          : normalizedTheme.codeThemeId === preset.id
-    // Preset identity is authoritative. User edits and saved/imported custom
-    // themes are assigned `custom`, while legacy FileTerm/Codex color tokens
-    // can legitimately differ from the current renderer defaults.
-    return matchesId
-  })
-}
-
-export function sameThemeConfig(left: ThemeConfig, right: ThemeConfig) {
-  return JSON.stringify(left) === JSON.stringify(right)
-}
-
-export function findSavedThemeForConfig(savedThemes: SavedTheme[], themeConfig: ThemeConfig) {
-  if (!themeConfig) return undefined
-  const normalizedTheme = normalizeThemeConfig(themeConfig, themeConfig.variant ?? 'dark')
-  return savedThemes.find((candidate) =>
-    sameThemeConfig(getSavedThemeConfig(candidate, normalizedTheme.variant), normalizedTheme)
-  )
-}
-
-export function themeBaseIdForConfig(themeConfig: ThemeConfig): 'fileterm' | 'codex' {
-  if (themeConfig.baseThemeId) return themeConfig.baseThemeId
-  return themeConfig.codeThemeId === 'codex' || themeConfig.codeThemeId.startsWith('codex-') ? 'codex' : 'fileterm'
-}
-
 export function createCustomThemeId() {
   const randomId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : null
   return `custom-${randomId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`
@@ -305,31 +248,33 @@ export function ThemeColorField({
   )
 }
 
-export function clipboardUnavailableError(lastError: unknown) {
-  return lastError instanceof Error ? lastError : new Error('Clipboard is unavailable')
-}
-
 export function sameOverviewSectionOrder(left: OverviewSectionId[], right: OverviewSectionId[]) {
   return left.length === right.length && left.every((sectionId, index) => sectionId === right[index])
 }
 
 export const DEFAULT_MODELS_BY_KIND: Record<AiProviderKind, string[]> = {
   'openai-compatible-chat': [
-    'deepseek-v4-flash',
+    'deepseek-flash',
     'deepseek-v4-pro',
-    'deepseek-v4-flash-vision-exp',
+    'kimi-k3.1-pro',
+    'kimi-k3.1-pro-highspeed',
     'kimi-k3',
-    'kimi-k2.7-code',
-    'kimi-k2.7-code-highspeed',
-    'kimi-k2.6',
+    'glm-5.3-flash',
+    'glm-5.3-flashx',
     'glm-5.2',
     'glm-5.1',
     'glm-5',
     'glm-4.7',
-    'doubao-seed-2-0-pro-260215',
-    'doubao-seed-2-0-code-260215'
+    'doubao-seed-evolving',
+    'doubao-seed-2-1-pro-260915',
+    'doubao-seed-2-1-lite-260915',
+    'doubao-seed-2-1-turbo-260628'
   ],
   'openai-responses': [
+    'gpt-6.2-astra',
+    'gpt-6.2-sol',
+    'gpt-6.1-terra',
+    'gpt-6-luna',
     'gpt-5.6',
     'gpt-5.6-sol',
     'gpt-5.6-terra',
@@ -343,6 +288,10 @@ export const DEFAULT_MODELS_BY_KIND: Record<AiProviderKind, string[]> = {
     'gpt-5.2'
   ],
   'anthropic-messages': [
+    'claude-fable-5-2',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
     'claude-fable-5',
     'claude-opus-5',
     'claude-opus-4-8',
@@ -397,8 +346,12 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       name: 'Anthropic',
       kind: 'anthropic-messages',
       baseUrl: 'https://api.anthropic.com/v1',
-      model: 'claude-fable-5',
+      model: 'claude-opus-5-5',
       models: [
+        'claude-fable-5-2',
+        'claude-opus-5-5',
+        'claude-sonnet-5-5',
+        'claude-haiku-5-5',
         'claude-fable-5',
         'claude-opus-5',
         'claude-opus-4-8',
@@ -421,8 +374,12 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       name: 'OpenAI Responses',
       kind: 'openai-responses',
       baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-5.6-sol',
+      model: 'gpt-6.2-sol',
       models: [
+        'gpt-6.2-astra',
+        'gpt-6.2-sol',
+        'gpt-6.1-terra',
+        'gpt-6-luna',
         'gpt-5.6',
         'gpt-5.6-sol',
         'gpt-5.6-terra',
@@ -447,8 +404,8 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       name: 'DeepSeek',
       kind: 'openai-compatible-chat',
       baseUrl: 'https://api.deepseek.com',
-      model: 'deepseek-v4-flash',
-      models: ['deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-v4-flash-vision-exp'],
+      model: 'deepseek-flash',
+      models: ['deepseek-flash', 'deepseek-v4-pro'],
       allowNoAuth: false,
       allowInsecureHttp: false
     }
@@ -460,8 +417,8 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       name: 'Kimi (Moonshot)',
       kind: 'openai-compatible-chat',
       baseUrl: 'https://api.moonshot.ai/v1',
-      model: 'kimi-k3',
-      models: ['kimi-k3', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k2.6'],
+      model: 'kimi-k3.1-pro',
+      models: ['kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3'],
       allowNoAuth: false,
       allowInsecureHttp: false
     }
@@ -473,8 +430,10 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       name: 'GLM (智谱)',
       kind: 'openai-compatible-chat',
       baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-      model: 'glm-5.2',
+      model: 'glm-5.3-flash',
       models: [
+        'glm-5.3-flash',
+        'glm-5.3-flashx',
         'glm-5.2',
         'glm-5.1',
         'glm-5-turbo',
@@ -503,14 +462,14 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       name: '火山方舟 (Ark)',
       kind: 'openai-compatible-chat',
       baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-      model: 'doubao-seed-2-0-pro-260215',
+      model: 'doubao-seed-2-1-pro-260915',
       models: [
+        'doubao-seed-evolving',
+        'doubao-seed-2-1-pro-260915',
+        'doubao-seed-2-1-lite-260915',
         'doubao-seed-2-1-pro-260628',
         'doubao-seed-2-1-turbo-260628',
-        'doubao-seed-2-0-pro-260215',
-        'doubao-seed-2-0-lite-260215',
-        'doubao-seed-2-0-mini-260215',
-        'doubao-seed-2-0-code-260215'
+        'doubao-seed-2-0-lite-260428'
       ],
       allowNoAuth: false,
       allowInsecureHttp: false
@@ -525,15 +484,15 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       baseUrl: 'https://api.siliconflow.cn/v1',
       // SiliconFlow's model directory changes independently of FileTerm.
       // Keep these as suggestions only; the input above accepts any current ID.
-      model: 'deepseek-ai/DeepSeek-V3.2',
+      model: 'deepseek-ai/DeepSeek-V4.1-Flash',
       models: [
+        'deepseek-ai/DeepSeek-V4.1-Flash',
         'deepseek-ai/DeepSeek-V3.2',
         'deepseek-ai/DeepSeek-V3.1-Terminus',
         'deepseek-ai/DeepSeek-R1',
+        'moonshotai/Kimi-K2.7-Code',
         'moonshotai/Kimi-K2.6',
         'zai-org/GLM-5.1',
-        'zai-org/GLM-4.7',
-        'MiniMaxAI/MiniMax-M2.5',
         'Qwen/Qwen3-VL-235B-A22B-Instruct'
       ],
       allowNoAuth: false,

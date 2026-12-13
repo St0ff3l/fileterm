@@ -2,7 +2,6 @@
 struct RemoteUploadPlan {
     upload_path: String,
     resume_offset: u64,
-    upload_needed: bool,
     partial_ready: bool,
 }
 
@@ -98,9 +97,8 @@ async fn prepare_remote_upload(
             stat_remote_transfer_size(app, tab_id, partial_path, cancellation).await?;
         if partial_size == Some(source_size) {
             return Ok(RemoteUploadPlan {
-                upload_path: staging_path.to_string(),
+                upload_path: partial_path.to_string(),
                 resume_offset: source_size,
-                upload_needed: false,
                 partial_ready: true,
             });
         }
@@ -119,7 +117,6 @@ async fn prepare_remote_upload(
         return Ok(RemoteUploadPlan {
             upload_path: staging_path.to_string(),
             resume_offset,
-            upload_needed: staging_size != Some(source_size),
             partial_ready: false,
         });
     }
@@ -132,7 +129,6 @@ async fn prepare_remote_upload(
     Ok(RemoteUploadPlan {
         upload_path: partial_path.to_string(),
         resume_offset,
-        upload_needed: partial_size != Some(source_size),
         partial_ready: partial_size == Some(source_size),
     })
 }
@@ -182,19 +178,51 @@ async fn finalize_remote_upload(
     }
 }
 
-async fn find_connected_tab(app: &AppHandle, profile_id: &str) -> Option<String> {
-    let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let tabs = state.tabs.read().await.clone();
+async fn ensure_bound_transfer_session(
+    state: &crate::services::workspace::WorkspaceState,
+    task: &TransferTask,
+    tab_id: &str,
+) -> Result<(), AppError> {
+    let endpoint = task
+        .endpoint
+        .as_deref()
+        .ok_or_else(|| transfer_error("旧任务缺少可验证的服务器身份，请重新创建传输"))?;
     let sessions = state.sessions.read().await;
-    tabs.into_iter().find_map(|tab| {
-        (tab.profile_id == profile_id
-            && matches!(tab.session_type.as_str(), "ssh" | "ftp")
-            && sessions
-                .get(&tab.id)
-                .map(|session| session.connected)
-                .unwrap_or(false))
-        .then_some(tab.id)
-    })
+    let session = sessions
+        .get(tab_id)
+        .filter(|session| session.connected)
+        .ok_or_else(|| transfer_error("连接已断开，可在重连后继续传输"))?;
+    if session.transfer_endpoint.as_deref() != Some(endpoint)
+        || task.profile_id.as_deref() != Some(session.profile_id.as_str())
+    {
+        return Err(transfer_error("传输连接的服务器身份已改变"));
+    }
+    if task.file_access_mode.as_deref() != Some(session.file_access_mode.as_str()) {
+        return Err(transfer_error(
+            "文件访问权限模式已变化，请切换回创建任务时的视图",
+        ));
+    }
+    Ok(())
+}
+
+async fn find_connected_tab(
+    app: &AppHandle,
+    profile_id: &str,
+    task: &TransferTask,
+) -> Option<String> {
+    let endpoint = task
+        .copy_source
+        .as_ref()
+        .map(|copy| copy.target_endpoint.as_str())
+        .or(task.endpoint.as_deref())?;
+    find_refreshable_tab(
+        app,
+        profile_id,
+        task.file_access_mode.as_deref(),
+        endpoint,
+        task.tab_id.as_deref(),
+    )
+    .await
 }
 
 async fn task_for(app: &AppHandle, transfer_id: &str) -> Result<TransferTask, AppError> {
@@ -255,9 +283,9 @@ fn windows_reparse_tag(path: &Path) -> std::io::Result<u32> {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
-        GetFileInformationByHandleEx, FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        FileAttributeTagInfo,
+        FileAttributeTagInfo, GetFileInformationByHandleEx, FILE_ATTRIBUTE_TAG_INFO,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE,
     };
 
     // Open the directory entry itself. Without OPEN_REPARSE_POINT Windows may
@@ -282,8 +310,32 @@ fn windows_reparse_tag(path: &Path) -> std::io::Result<u32> {
     Ok(info.ReparseTag)
 }
 
+const UPLOAD_SCAN_IO_TIMEOUT: Duration = Duration::from_secs(30);
+
+async fn upload_scan_io<T>(
+    path: &Path,
+    operation: &str,
+    io: impl std::future::Future<Output = std::io::Result<T>>,
+    timeout: Duration,
+) -> Result<T, AppError> {
+    // shortcut: a timeout releases the caller; use cancellable OS I/O if stuck worker threads need reclaiming.
+    tokio::time::timeout(timeout, io)
+        .await
+        .map_err(|_| {
+            transfer_error(format!(
+                "{operation}超时（{} 秒）：{}",
+                timeout.as_secs(),
+                path.display()
+            ))
+        })?
+        .map_err(|error| transfer_error(format!("无法{operation} {}: {error}", path.display())))
+}
+
 #[cfg(windows)]
-fn windows_reparse_rejection(path: &Path, metadata: &std::fs::Metadata) -> Option<String> {
+async fn windows_reparse_rejection(
+    path: &Path,
+    metadata: &std::fs::Metadata,
+) -> Result<Option<String>, AppError> {
     use std::os::windows::fs::MetadataExt;
     use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
     use windows_sys::Win32::System::SystemServices::{
@@ -296,54 +348,49 @@ fn windows_reparse_rejection(path: &Path, metadata: &std::fs::Metadata) -> Optio
 
     let attributes = metadata.file_attributes();
     if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
-        return None;
+        return Ok(None);
     }
-    let tag = match windows_reparse_tag(path) {
-        Ok(tag) => tag,
-        Err(error) => {
-            return Some(format!(
-                "Windows 重解析点无法读取 tag: path={} attributes=0x{attributes:08x} error={error}",
-                path.display()
-            ));
-        }
+    let reparse_path = path.to_path_buf();
+    let tag = upload_scan_io(
+        path,
+        "读取 Windows 重解析点标签",
+        async move {
+            tokio::task::spawn_blocking(move || windows_reparse_tag(&reparse_path))
+                .await
+                .map_err(std::io::Error::other)?
+        },
+        UPLOAD_SCAN_IO_TIMEOUT,
+    )
+    .await?;
+    let cloud_placeholder =
+        (tag & !IO_REPARSE_TAG_CLOUD_MASK) == (IO_REPARSE_TAG_CLOUD & !IO_REPARSE_TAG_CLOUD_MASK);
+    if matches!(tag, IO_REPARSE_TAG_FILE_PLACEHOLDER | IO_REPARSE_TAG_WOF) || cloud_placeholder {
+        return Ok(None);
+    }
+    let kind = if tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT {
+        "Windows 符号链接/Junction"
+    } else {
+        "Windows 不支持的重解析点"
     };
-    let cloud_placeholder = (tag & !IO_REPARSE_TAG_CLOUD_MASK)
-        == (IO_REPARSE_TAG_CLOUD & !IO_REPARSE_TAG_CLOUD_MASK);
-    if matches!(tag, IO_REPARSE_TAG_FILE_PLACEHOLDER | IO_REPARSE_TAG_WOF)
-        || cloud_placeholder
-    {
-        return None;
-    }
-    if tag == IO_REPARSE_TAG_SYMLINK || tag == IO_REPARSE_TAG_MOUNT_POINT {
-        return Some(format!(
-            "Windows 符号链接/Junction: path={} tag=0x{tag:08x} attributes=0x{attributes:08x}",
-            path.display()
-        ));
-    }
-    Some(format!(
-        "Windows 不支持的重解析点: path={} tag=0x{tag:08x} attributes=0x{attributes:08x}",
+    Ok(Some(format!(
+        "{kind}: path={} tag=0x{tag:08x} attributes=0x{attributes:08x}",
         path.display()
-    ))
-}
-
-#[cfg(not(windows))]
-fn windows_reparse_rejection(_path: &Path, _metadata: &std::fs::Metadata) -> Option<String> {
-    None
+    )))
 }
 
 async fn collect_local_tree(
     root: &Path,
 ) -> Result<(Vec<PathBuf>, Vec<(PathBuf, TransferFileIdentity)>), AppError> {
-    let root_metadata = tokio::fs::symlink_metadata(root).await.map_err(|error| {
-        transfer_error(format!(
-            "无法读取本地目录 {}: {error}",
-            root.display()
-        ))
-    })?;
-    if let Some(reason) = windows_reparse_rejection(root, &root_metadata) {
-        return Err(transfer_error(format!(
-            "无法递归扫描本地目录：{reason}"
-        )));
+    let root_metadata = upload_scan_io(
+        root,
+        "读取本地目录",
+        tokio::fs::symlink_metadata(root),
+        UPLOAD_SCAN_IO_TIMEOUT,
+    )
+    .await?;
+    #[cfg(windows)]
+    if let Some(reason) = windows_reparse_rejection(root, &root_metadata).await? {
+        return Err(transfer_error(format!("无法递归扫描本地目录：{reason}")));
     }
     if root_metadata.file_type().is_symlink() {
         return Err(transfer_error(format!(
@@ -361,39 +408,41 @@ async fn collect_local_tree(
     let mut files = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(directory) = pending.pop() {
-        let mut entries = tokio::fs::read_dir(&directory).await.map_err(|error| {
-            transfer_error(format!("无法读取本地目录 {}: {error}", directory.display()))
-        })?;
-        while let Some(entry) = entries.next_entry().await.map_err(|error| {
-            transfer_error(format!(
-                "无法读取本地目录项 {}: {error}",
-                directory.display()
-            ))
-        })? {
+        let mut entries = upload_scan_io(
+            &directory,
+            "读取本地目录",
+            tokio::fs::read_dir(&directory),
+            UPLOAD_SCAN_IO_TIMEOUT,
+        )
+        .await?;
+        while let Some(entry) = upload_scan_io(
+            &directory,
+            "读取本地目录项",
+            entries.next_entry(),
+            UPLOAD_SCAN_IO_TIMEOUT,
+        )
+        .await?
+        {
             let path = entry.path();
-            let file_type = entry.file_type().await.map_err(|error| {
-                transfer_error(format!("无法读取本地文件类型 {}: {error}", path.display()))
-            })?;
-            // Inspect the directory entry itself before following it for
-            // metadata. On Windows a Junction/reparse point can otherwise
-            // resolve to an ordinary directory and escape the scanned tree.
-            let link_metadata = tokio::fs::symlink_metadata(&path).await.map_err(|error| {
-                transfer_error(format!("无法读取本地文件属性 {}: {error}", path.display()))
-            })?;
-            if let Some(reason) = windows_reparse_rejection(&path, &link_metadata) {
-                return Err(transfer_error(format!(
-                    "无法递归扫描本地目录：{reason}"
-                )));
+            // Use a single no-follow lookup for both the entry type and identity.
+            let metadata = upload_scan_io(
+                &path,
+                "读取本地文件属性",
+                tokio::fs::symlink_metadata(&path),
+                UPLOAD_SCAN_IO_TIMEOUT,
+            )
+            .await?;
+            #[cfg(windows)]
+            if let Some(reason) = windows_reparse_rejection(&path, &metadata).await? {
+                return Err(transfer_error(format!("无法递归扫描本地目录：{reason}")));
             }
-            if link_metadata.file_type().is_symlink() || file_type.is_symlink() {
+            let file_type = metadata.file_type();
+            if file_type.is_symlink() {
                 return Err(transfer_error(format!(
                     "无法递归扫描本地目录：不支持符号链接或 Windows Junction：{}",
                     path.display()
                 )));
             }
-            let metadata = entry.metadata().await.map_err(|error| {
-                transfer_error(format!("无法读取本地文件信息 {}: {error}", path.display()))
-            })?;
             if file_type.is_dir() {
                 directories.push(path.clone());
                 pending.push(path);

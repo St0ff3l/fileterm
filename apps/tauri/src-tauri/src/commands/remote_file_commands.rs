@@ -26,12 +26,64 @@ fn remote_parent_path(path: &str) -> String {
 
 fn validate_remote_directory_path(path: &str) -> Result<(), AppError> {
     if path.is_empty() || path.len() > 4096 || path.contains('\0') {
-        return Err(AppError::Command("Invalid remote directory path".to_string()));
+        return Err(AppError::Command(
+            "Invalid remote directory path".to_string(),
+        ));
     }
     Ok(())
 }
 
-#[tauri::command]
+async fn refresh_mutated_remote_directory(
+    app: &AppHandle,
+    tab_id: &str,
+    directory: &str,
+) -> Result<(), AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let visible = state
+        .sessions
+        .read()
+        .await
+        .get(tab_id)
+        .map(|session| session.remote_path.clone());
+    // Independent transfer/tree panes must not replace the terminal pane's listing with a different directory.
+    if !visible
+        .as_deref()
+        .is_some_and(|visible| visible.trim_end_matches('/') == directory.trim_end_matches('/'))
+    {
+        return Ok(());
+    }
+    let files = send_worker_file_cmd(app, tab_id, |respond_to, cancellation| {
+        WorkerCmd::ListRemoteFiles {
+            path: directory.to_string(),
+            cancellation,
+            respond_to,
+        }
+    })
+    .await?;
+    if let Some(session) = state.sessions.write().await.get_mut(tab_id) {
+        if session.connected {
+            apply_remote_mutation_listing(
+                &session.remote_path,
+                directory,
+                &mut session.remote_files,
+                files,
+            );
+        }
+    }
+    Ok(())
+}
+
+fn apply_remote_mutation_listing(
+    visible: &str,
+    requested: &str,
+    current: &mut Vec<serde_json::Value>,
+    incoming: Vec<serde_json::Value>,
+) {
+    if visible.trim_end_matches('/') == requested.trim_end_matches('/') {
+        *current = incoming;
+    }
+}
+
 pub async fn app_list_remote_directory(
     app: AppHandle,
     tab_id: String,
@@ -45,19 +97,22 @@ pub async fn app_list_remote_directory(
             .get(&tab_id)
             .ok_or_else(|| AppError::Command("Session not found".to_string()))?;
         if !session.connected || !session.capabilities.files {
-            return Err(AppError::Command("Remote file access is unavailable".to_string()));
+            return Err(AppError::Command(
+                "Remote file access is unavailable".to_string(),
+            ));
         }
     }
     // Tree expansion must not replace the workspace's current directory or files.
-    send_worker_file_cmd(&app, &tab_id, |respond_to, cancellation| WorkerCmd::ListRemoteFiles {
-        path: target_path,
-        cancellation,
-        respond_to,
+    send_worker_file_cmd(&app, &tab_id, |respond_to, cancellation| {
+        WorkerCmd::ListRemoteFiles {
+            path: target_path,
+            cancellation,
+            respond_to,
+        }
     })
     .await
 }
 
-#[tauri::command]
 pub async fn app_open_remote_path(
     app: AppHandle,
     tab_id: String,
@@ -84,7 +139,6 @@ pub async fn app_open_remote_path(
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_set_follow_shell_cwd(
     app: AppHandle,
     tab_id: String,
@@ -168,26 +222,40 @@ pub async fn app_set_follow_shell_cwd(
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_read_remote_file(
     app: AppHandle,
     tab_id: String,
     target_path: String,
     encoding: Option<String>,
 ) -> Result<String, AppError> {
+    read_remote_file_bounded(
+        &app,
+        &tab_id,
+        target_path,
+        encoding,
+        crate::sessions::file_read::TEXT_EDITOR_MAX_BYTES,
+    )
+    .await
+}
+
+pub(crate) async fn read_remote_file_bounded(
+    app: &AppHandle,
+    tab_id: &str,
+    target_path: String,
+    encoding: Option<String>,
+    max_bytes: usize,
+) -> Result<String, AppError> {
     let enc = encoding.unwrap_or_else(|| "utf-8".to_string());
-    send_worker_file_cmd(&app, &tab_id, |tx, cancellation| {
-        WorkerCmd::ReadRemoteFile {
-            path: target_path,
-            encoding: enc,
-            cancellation,
-            respond_to: tx,
-        }
+    send_worker_file_cmd(app, tab_id, |tx, cancellation| WorkerCmd::ReadRemoteFile {
+        path: target_path,
+        encoding: enc,
+        max_bytes,
+        cancellation,
+        respond_to: tx,
     })
     .await
 }
 
-#[tauri::command]
 pub async fn app_write_remote_file(
     app: AppHandle,
     tab_id: String,
@@ -208,11 +276,10 @@ pub async fn app_write_remote_file(
     .await?;
 
     let parent = remote_parent_path(&target_path);
-    let _ = refresh_remote_files(&app, &tab_id, &parent).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent).await;
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_create_remote_directory(
     app: AppHandle,
     tab_id: String,
@@ -230,11 +297,10 @@ pub async fn app_create_remote_directory(
     })
     .await?;
 
-    let _ = refresh_remote_files(&app, &tab_id, &parent_path).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent_path).await;
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_create_remote_file(
     app: AppHandle,
     tab_id: String,
@@ -252,11 +318,10 @@ pub async fn app_create_remote_file(
     })
     .await?;
 
-    let _ = refresh_remote_files(&app, &tab_id, &parent_path).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent_path).await;
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_copy_remote_path(
     app: AppHandle,
     tab_id: String,
@@ -276,11 +341,10 @@ pub async fn app_copy_remote_path(
     .await?;
 
     let parent = remote_parent_path(&destination_path);
-    let _ = refresh_remote_files(&app, &tab_id, &parent).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent).await;
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_move_remote_path(
     app: AppHandle,
     tab_id: String,
@@ -300,14 +364,13 @@ pub async fn app_move_remote_path(
     let parent_src = remote_parent_path(&target_path);
     let parent_dest = remote_parent_path(&destination_path);
 
-    let _ = refresh_remote_files(&app, &tab_id, &parent_src).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent_src).await;
     if parent_src != parent_dest {
-        let _ = refresh_remote_files(&app, &tab_id, &parent_dest).await;
+        let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent_dest).await;
     }
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_rename_remote_path(
     app: AppHandle,
     tab_id: String,
@@ -326,11 +389,72 @@ pub async fn app_rename_remote_path(
     .await?;
 
     let parent = remote_parent_path(&target_path);
-    let _ = refresh_remote_files(&app, &tab_id, &parent).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent).await;
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
+pub(crate) fn validate_remote_delete_path(path: &str) -> Result<(), AppError> {
+    if !path.split('/').any(|part| !part.is_empty() && part != ".")
+        || path.split('/').any(|part| part == "..")
+        || path.trim_end_matches('/').ends_with("/.")
+        || path.contains('\0')
+    {
+        return Err(AppError::Command("拒绝删除根目录或不明确的远端路径".into()));
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_delete_entry(
+    files: &[serde_json::Value],
+    path: &str,
+    kind: &str,
+    link: bool,
+) -> Result<(), AppError> {
+    let mut matches = files
+        .iter()
+        .filter(|entry| entry["path"].as_str() == Some(path));
+    if matches.next().is_some_and(|entry| {
+        entry["isSymlink"].as_bool() == Some(link) && (link || entry["type"].as_str() == Some(kind))
+    }) && matches.next().is_none()
+    {
+        return Ok(());
+    }
+    Err(AppError::Command(
+        "无法确认删除目标或类型已改变，请刷新后重试".into(),
+    ))
+}
+
+pub(crate) async fn verify_delete_request(
+    app: &AppHandle,
+    tab: &str,
+    path: &str,
+    kind: &str,
+    link: bool,
+) -> Result<(), AppError> {
+    validate_remote_delete_path(path)?;
+    if path.contains(['\r', '\n']) || path.ends_with('/') {
+        return Err(AppError::Command("无法确认删除路径".into()));
+    }
+    let files = send_worker_file_cmd(app, tab, |respond_to, cancellation| {
+        WorkerCmd::ListRemoteFiles {
+            path: remote_parent_path(path),
+            cancellation,
+            respond_to,
+        }
+    })
+    .await?;
+    verify_delete_entry(&files, path, kind, link)
+}
+
+#[test]
+fn deletion_requires_verified_link_identity() {
+    let files = [serde_json::json!({"path":"/a","type":"file","isSymlink":false})];
+    assert!(verify_delete_entry(&files, "/a", "file", false).is_ok());
+    assert!(verify_delete_entry(&files, "/a", "file", true).is_err());
+    assert!(verify_delete_entry(&files, "/a", "folder", false).is_err());
+    assert!(verify_delete_entry(&files, "/b", "file", false).is_err());
+}
+
 pub async fn app_delete_remote_path(
     app: AppHandle,
     tab_id: String,
@@ -338,6 +462,16 @@ pub async fn app_delete_remote_path(
     target_type: String,
     target_is_symlink: bool,
 ) -> Result<serde_json::Value, AppError> {
+    validate_remote_delete_path(&target_path)?;
+    if target_path.ends_with('/') {
+        return Err(AppError::Command("请使用不带尾部分隔符的删除路径".into()));
+    }
+    // A request to remove a link must remain non-recursive if the target changed.
+    let target_type = if target_is_symlink {
+        "file".into()
+    } else {
+        target_type
+    };
     send_worker_file_cmd(&app, &tab_id, |tx, cancellation| {
         WorkerCmd::DeleteRemotePath {
             target_path: target_path.clone(),
@@ -350,7 +484,7 @@ pub async fn app_delete_remote_path(
     .await?;
 
     let parent = remote_parent_path(&target_path);
-    let _ = refresh_remote_files(&app, &tab_id, &parent).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent).await;
     get_workspace_snapshot(app).await
 }
 
@@ -396,7 +530,6 @@ fn parse_remote_permission_mode(mode: &str) -> Result<u32, AppError> {
     u32::from_str_radix(trimmed, 8).map_err(|error| AppError::Command(error.to_string()))
 }
 
-#[tauri::command]
 pub async fn app_change_remote_permissions(
     app: AppHandle,
     tab_id: String,
@@ -423,11 +556,10 @@ pub async fn app_change_remote_permissions(
     .await?;
 
     let parent = remote_parent_path(&target_path);
-    let _ = refresh_remote_files(&app, &tab_id, &parent).await;
+    let _ = refresh_mutated_remote_directory(&app, &tab_id, &parent).await;
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_set_remote_file_access_mode(
     app: AppHandle,
     tab_id: String,
@@ -500,30 +632,17 @@ pub async fn app_set_remote_file_access_mode(
 }
 
 #[cfg(test)]
-mod remote_name_tests {
-    use super::{remote_parent_path, validate_remote_name};
+#[path = "tests/independent_mutation_listing_tests.rs"]
+mod independent_mutation_listing_tests;
+#[cfg(test)]
+#[path = "tests/remote_name_tests.rs"]
+mod remote_name_tests;
 
-    #[test]
-    fn remote_name_operations_cannot_escape_the_parent_directory() {
-        for name in [
-            "",
-            ".",
-            "..",
-            "../outside",
-            "nested/file",
-            "bad\0name",
-            "line\nfeed",
-        ] {
-            assert!(validate_remote_name(name).is_err(), "{name:?}");
-        }
-        assert!(validate_remote_name("safe name.txt").is_ok());
-        assert!(validate_remote_name(r"literal\name").is_ok());
+#[cfg(test)]
+#[test]
+fn rejects_remote_delete_roots_before_dispatch() {
+    for path in ["", "/", ".", "//./", "/root/..", "/root/.", "../file"] {
+        assert!(validate_remote_delete_path(path).is_err(), "{path:?}");
     }
-
-    #[test]
-    fn remote_parent_paths_ignore_host_platform_separators() {
-        assert_eq!(remote_parent_path("/srv/literal\\name"), "/srv");
-        assert_eq!(remote_parent_path("/srv/dir/file"), "/srv/dir");
-        assert_eq!(remote_parent_path("file"), "/");
-    }
+    assert!(validate_remote_delete_path("/root/report.txt").is_ok());
 }

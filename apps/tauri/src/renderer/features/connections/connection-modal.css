@@ -24,5 +24,63 @@
 
 :root[data-theme*='light'] .modal-card.ssh-modal .ssh-actions {
   border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
+  padding-top: 10px;
+}
+
+.ssh-grid-auth {
+  align-items: start;
+}
+
+.ssh-grid-auth > .ssh-form-field,
+.ssh-grid-auth > .ssh-secret-field:not(.ssh-secret-field--inline) {
+  align-self: stretch;
+  grid-template-rows: minmax(22px, 1fr) auto;
+}
+
+.modal-card.ssh-modal .ssh-fieldset {
+  padding-bottom: 20px;
+}
+
+.network-interface-fieldset .network-card__body {
+  gap: 8px;
+}
+
+.network-interface-fieldset .network-field-hint {
+  padding-left: 0;
+}
+
+.network-interface-fieldset .network-interface-refresh {
+  flex: 0 0 auto;
+}
+
+.ssh-modal-nav {
+  position: relative;
+  isolation: isolate;
+  --selection-indicator-bg: var(--surface-hover);
+}
+.ssh-modal-nav > .selection-indicator {
+  border-radius: 6px;
+}
+.ssh-modal-nav > button {
+  position: relative;
+}
+.modal-card.ssh-modal .ssh-modal-nav[data-selection-motion='ready'] > button.active {
+  background: transparent;
+}
+.connection-section-transition {
+  min-width: 0;
+  animation: connection-section-enter var(--duration-sm) var(--ease-out);
+}
+@keyframes connection-section-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connection-section-transition {
+    animation-duration: var(--duration-fade);
+  }
 }

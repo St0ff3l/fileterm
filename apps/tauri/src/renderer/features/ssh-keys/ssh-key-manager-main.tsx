@@ -1,5 +1,11 @@
 import {
+  ManagerSortHeader,
+  managerSortColumnLabel
+} from '../../components/common/manager-sort-header/manager-sort-header'
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
+import {
   Fragment,
+  type ComponentProps,
   type DragEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent
@@ -20,6 +26,7 @@ import type {
 
 export function SshKeyManagerMain({
   query,
+  sortHeader,
   onQueryChange,
   activeFolderId,
   onActiveFolderChange,
@@ -72,6 +79,7 @@ export function SshKeyManagerMain({
   renderKeyRow
 }: {
   query: string
+  sortHeader: ComponentProps<typeof ManagerSortHeader>
   onQueryChange(value: string): void
   activeFolderId: 'all' | string
   onActiveFolderChange(folderId: string): void
@@ -127,9 +135,7 @@ export function SshKeyManagerMain({
     <>
       <header className="connection-manager-header ssh-key-manager-header">
         <span className="connection-manager-title ssh-key-manager-title">
-          <span aria-hidden="true" className="material-symbols-outlined">
-            key
-          </span>
+          <MaterialIcon name="key" aria-hidden="true" className="material-symbols-outlined" />
           <span>{t.sshKeyManager}</span>
         </span>
         <label className="connection-manager-search ssh-key-manager-search">
@@ -187,11 +193,11 @@ export function SshKeyManagerMain({
         <section className="connection-manager-main ssh-key-manager-main">
           <div className="manager-table connection-manager-table ssh-key-manager-table">
             <div className="manager-head">
-              <span>{t.name}</span>
-              <span>{t.keyAlgorithmFingerprint}</span>
+              <ManagerSortHeader {...sortHeader} />
+              <span>{managerSortColumnLabel(sortHeader.value, 'type', t.keyAlgorithmFingerprint)}</span>
               <span>{t.keyNote}</span>
-              <span>{t.importedAt}</span>
-              <span>{t.keyReferences}</span>
+              <span>{managerSortColumnLabel(sortHeader.value, 'imported', t.importedAt)}</span>
+              <span>{managerSortColumnLabel(sortHeader.value, 'references', t.keyReferences)}</span>
               <span>{t.actions}</span>
             </div>
             <div className="manager-body connection-manager-body">
@@ -322,9 +328,7 @@ export function SshKeyManagerMain({
               {activeFolderId !== 'all' ? visibleKeys.map((key) => renderKeyRow(key)) : null}
               {!loading && !hasVisibleRows ? (
                 <div className="connection-manager-empty ssh-key-manager-empty">
-                  <span aria-hidden="true" className="material-symbols-outlined">
-                    key_off
-                  </span>
+                  <MaterialIcon name="key_off" aria-hidden="true" className="material-symbols-outlined" />
                   <strong>{query ? t.noMatchingKeys : t.noKeysImported}</strong>
                   <span>{query ? t.tryAnotherSearch : t.noKeysHint}</span>
                 </div>

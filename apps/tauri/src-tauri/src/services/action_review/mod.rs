@@ -10,9 +10,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
@@ -25,7 +25,7 @@ pub const ACTION_APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
 /// switch back to FileTerm, enter the password, and submit it. This is still
 /// bounded so an abandoned request cannot wait forever.
 pub const PRIVILEGED_PASSWORD_PROMPT_TIMEOUT: Duration = Duration::from_secs(300);
-const MAX_REMOTE_EXEC_COMMAND_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_REMOTE_EXEC_COMMAND_BYTES: usize = 64 * 1024;
 const MAX_REMOTE_EXEC_CWD_BYTES: usize = 4 * 1024;
 const MAX_REMOTE_EXEC_TAB_ID_BYTES: usize = 256;
 pub const DEFAULT_REMOTE_EXEC_TIMEOUT_MS: u64 = 60_000;
@@ -77,11 +77,8 @@ pub const AI_TERMINAL_HANDOFF_NOT_PENDING: &str = "AI_TERMINAL_HANDOFF_NOT_PENDI
 /// Stable cancellation code shared by the Copilot prompt and exec boundary.
 pub const AI_REQUEST_CANCELLED: &str = "AI_REQUEST_CANCELLED";
 
-/// Optional progress callback fired after FileTerm has restored the main
-/// window and before the local sudo/su prompt starts waiting. AI Copilot and
-/// the MCP/CLI bridge use it to tell their caller that the foreground prompt
-/// is ready for the user.
-pub type PrivilegedPromptNotice = Arc<dyn Fn(&str) + Send + Sync>;
+/// Local-only prompt lifecycle (credential kind code, status); never includes input.
+pub type PrivilegedPromptNotice = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -140,4 +137,4 @@ include!("approval.rs");
 include!("remote_exec.rs");
 include!("privileged_exec.rs");
 include!("validation.rs");
-include!("tests.rs");
+include!("tests/mod.rs");

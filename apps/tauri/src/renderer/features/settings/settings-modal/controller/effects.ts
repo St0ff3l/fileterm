@@ -13,22 +13,24 @@ import type { SettingsModalState } from './state'
 export function useSettingsModalEffects({
   state,
   initialTab,
-  visibleSettingsTabs
+  visibleSettingsTabs,
+  uiPreferences
 }: {
   state: SettingsModalState
   initialTab: SettingsTab
   visibleSettingsTabs: Set<SettingsTab>
+  uiPreferences?: UiPreferences
 }) {
   const {
     activeTab,
     setActiveTab,
-    settingsSearchQuery,
     desktopApi,
     updatePreviewState,
     setUpdateStatus,
     setAutoCheckUpdates,
     setUpdateChannel,
     setTerminalZoomLocked,
+    setTerminalRenderer,
     setUiZoomLocked,
     setLocalTerminalShells,
     setLocalTerminalShellDrafts,
@@ -37,16 +39,20 @@ export function useSettingsModalEffects({
     setShowMacosMenuBarIcon,
     setAppIcon,
     setUiZoomPercent,
+    setUiFontScalePercent,
+    setMaskConnectionAddresses,
+    setTopologyServiceProbeIntervalSeconds,
     setMcpAgentPreferences,
     setConnectionDefaults,
+    setTransferSidebarCollapsedByDefault,
     setOverviewShowStats,
     setOverviewShowRecent,
     setOverviewShowAllConnections,
     setOverviewShowQuickActions,
     setOverviewSectionOrder,
-    setUpdatePreferenceError,
+    setUpdatePreferenceLoadError,
     setImportedFonts,
-    setFontImportError,
+    setFontImportLoadError,
     localTerminalShellScanVersion,
     setLocalTerminalShellOptions,
     setIsLoadingLocalTerminalShellOptions,
@@ -57,6 +63,7 @@ export function useSettingsModalEffects({
     if (!desktopApi) return
 
     let canceled = false
+    setFontImportLoadError(null)
     void desktopApi
       .listImportedFonts()
       .then(async (fonts) => {
@@ -68,13 +75,14 @@ export function useSettingsModalEffects({
         )
         if (canceled) return
         setImportedFonts(fonts)
+        setFontImportLoadError(null)
         registerImportedFonts(
           entries.filter((entry): entry is { font: (typeof fonts)[number]; dataUrl: string } => entry !== null)
         )
       })
       .catch((cause: unknown) => {
         console.error('[FileTerm] 加载导入字体', cause)
-        if (!canceled) setFontImportError(t.themeFontImportFailed)
+        if (!canceled) setFontImportLoadError(t.themeFontImportFailed)
       })
 
     return () => {
@@ -87,7 +95,7 @@ export function useSettingsModalEffects({
   }, [initialTab])
 
   useEffect(() => {
-    if (!settingsSearchQuery.trim() || visibleSettingsTabs.has(activeTab)) {
+    if (visibleSettingsTabs.has(activeTab) || visibleSettingsTabs.size === 0) {
       return
     }
 
@@ -95,7 +103,7 @@ export function useSettingsModalEffects({
     if (nextTab) {
       setActiveTab(nextTab)
     }
-  }, [activeTab, settingsSearchQuery, visibleSettingsTabs])
+  }, [activeTab, visibleSettingsTabs])
 
   useEffect(() => {
     if (updatePreviewState) {
@@ -124,11 +132,14 @@ export function useSettingsModalEffects({
     }
 
     let canceled = false
+    let receivedPreferenceChange = false
     const applyUiPreferences = (preferences: UiPreferences) => {
       if (canceled) return
+      setUpdatePreferenceLoadError(null)
       setAutoCheckUpdates(preferences.autoCheckUpdates)
       setUpdateChannel(preferences.updateChannel)
       setTerminalZoomLocked(preferences.terminalZoomLocked)
+      setTerminalRenderer(preferences.terminalRenderer)
       setUiZoomLocked(preferences.uiZoomLocked)
       setLocalTerminalShells({ ...DEFAULT_LOCAL_TERMINAL_SHELLS, ...preferences.localTerminalShells })
       setLocalTerminalShellDrafts({ ...DEFAULT_LOCAL_TERMINAL_SHELLS, ...preferences.localTerminalShells })
@@ -137,8 +148,12 @@ export function useSettingsModalEffects({
       setShowMacosMenuBarIcon(preferences.showMacosMenuBarIcon)
       setAppIcon(preferences.appIcon)
       setUiZoomPercent(preferences.uiZoomPercent)
+      setUiFontScalePercent(preferences.uiFontScalePercent)
+      setMaskConnectionAddresses(preferences.maskConnectionAddresses)
+      setTopologyServiceProbeIntervalSeconds(preferences.topologyServiceProbeIntervalSeconds)
       setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
       setConnectionDefaults({ ...DEFAULT_SSH_CONNECTION_DEFAULTS, ...preferences.connectionDefaults })
+      setTransferSidebarCollapsedByDefault(preferences.transferSidebarCollapsedByDefault)
       setOverviewShowStats(preferences.overviewShowStats)
       setOverviewShowRecent(preferences.overviewShowRecent)
       setOverviewShowAllConnections(preferences.overviewShowAllConnections)
@@ -150,22 +165,29 @@ export function useSettingsModalEffects({
       )
     }
 
-    void desktopApi
-      .getUiPreferences()
-      .then(applyUiPreferences)
-      .catch(() => {
-        if (!canceled) {
-          setUpdatePreferenceError(t.updatePreferenceLoadFailed)
-        }
-      })
+    const unsubscribe = desktopApi.onUiPreferencesChanged((preferences) => {
+      receivedPreferenceChange = true
+      applyUiPreferences(preferences)
+    })
 
-    const unsubscribe = desktopApi.onUiPreferencesChanged(applyUiPreferences)
+    if (!uiPreferences) {
+      void desktopApi
+        .getUiPreferences()
+        .then((preferences) => {
+          if (!receivedPreferenceChange) applyUiPreferences(preferences)
+        })
+        .catch(() => {
+          if (!canceled) {
+            setUpdatePreferenceLoadError(t.updatePreferenceLoadFailed)
+          }
+        })
+    }
 
     return () => {
       canceled = true
       unsubscribe()
     }
-  }, [desktopApi])
+  }, [desktopApi, uiPreferences])
 
   useEffect(() => {
     if (activeTab !== 'local-terminal' || !desktopApi) {

@@ -31,7 +31,7 @@ use russh_sftp::client::fs::Metadata as SftpMetadata;
 use russh_sftp::client::{Config as SftpConfig, SftpSession};
 use russh_sftp::protocol::{OpenFlags, StatusCode};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, EventTarget, Manager};
+use crate::runtime::{AppHandle, EventTarget};
 use tokio::io::{
     copy_bidirectional, AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt,
 };
@@ -133,6 +133,7 @@ struct SshDisconnectInfo {
 type SharedSshDisconnectReason = Arc<StdMutex<Option<SshDisconnectInfo>>>;
 
 struct OpenSshSession {
+    transfer_endpoint: String,
     handle: Arc<Handle<ClientHandler>>,
     cleanup: SshSessionCleanup<ClientHandler>,
     remote_sshid: Vec<u8>,
@@ -176,6 +177,7 @@ impl SshAuthenticationTarget {
 struct SshInteractionFlow {
     flow_id: String,
     next_sequence: Arc<AtomicU64>,
+    unattended_prompt: Option<Arc<StdMutex<Option<String>>>>,
 }
 
 impl SshInteractionFlow {
@@ -183,6 +185,7 @@ impl SshInteractionFlow {
         Self {
             flow_id: uuid::Uuid::new_v4().to_string(),
             next_sequence: Arc::new(AtomicU64::new(0)),
+            unattended_prompt: None,
         }
     }
 
@@ -503,46 +506,93 @@ async fn inspect_ssh_exec_capabilities(
 #[allow(clippy::too_many_arguments)] // Root-mode verification needs the same explicit credential context as the transfer.
 async fn verify_sftp_transfer_sha256(
     handle: &Handle<ClientHandler>,
-    local_path: &str,
-    remote_path: &str,
+    local_hash: &str,
+    remote_paths: &[String],
     file_access_mode: &str,
     access_method: RootFileAccessMethod,
     sudo_user: &Option<String>,
     sudo_password: &Option<String>,
-    operation_timeout: Duration,
-) -> Result<(), String> {
-    let local_hash = crate::sessions::file_integrity::sha256_file(local_path).await?;
-    let command = format!(
-        "if command -v sha256sum >/dev/null 2>&1; then sha256sum -- {}; elif command -v shasum >/dev/null 2>&1; then shasum -a 256 -- {}; else printf '__FILETERM_SHA256_UNAVAILABLE__\\n'; fi",
-        shell_quote(remote_path),
-        shell_quote(remote_path),
-    );
-    let output = if file_access_mode == "root" {
-        match timeout(
-            operation_timeout,
-            exec_shell_file_command(handle, &command, access_method, sudo_user, sudo_password),
+    checksum_timeout: Duration,
+) -> Result<bool, String> {
+    let command = remote_sha256_command(remote_paths);
+    let (output, exit_status) = if file_access_mode == "root" {
+        match exec_shell_file_command_with_timeout(
+            handle,
+            &command,
+            access_method,
+            sudo_user,
+            sudo_password,
+            checksum_timeout,
+            "远端 SHA-256 校验超时",
         )
         .await
         {
-            Ok(result) => result?,
-            Err(_) => return Err("远端 SHA-256 校验超时".to_string()),
+            Ok(output) => (output, Some(0)),
+            Err(error) if error == "远端 SHA-256 校验超时" => return Err(error),
+            Err(error) => return Err(format!("远端 SHA-256 校验失败: {error}")),
         }
     } else {
         match timeout(
-            operation_timeout,
+            checksum_timeout,
             crate::sessions::system_metrics::exec_command_with_status(handle, &command),
         )
         .await
         {
-            Ok(Ok((output, _))) => output,
+            Ok(Ok(result)) => result,
             Ok(Err(error)) => return Err(format!("远端 SHA-256 校验失败: {error}")),
             Err(_) => return Err("远端 SHA-256 校验超时".to_string()),
         }
     };
-    if output.contains("__FILETERM_SHA256_UNAVAILABLE__") {
-        return Ok(());
+    validate_transfer_sha256_output(local_hash, &output, exit_status)
+}
+
+fn remote_sha256_command(remote_paths: &[String]) -> String {
+    let candidates = remote_paths
+        .iter()
+        .map(|path| shell_quote(path))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        "for candidate in {candidates}; do if [ -f \"$candidate\" ]; then if command -v sha256sum >/dev/null 2>&1; then sha256sum -- \"$candidate\"; elif command -v shasum >/dev/null 2>&1; then shasum -a 256 -- \"$candidate\"; else printf '__FILETERM_SHA256_UNAVAILABLE__\\n'; fi; exit $?; fi; done; printf '__FILETERM_CHECKSUM_PATH_NOT_FOUND__\\n'; exit 1"
+    )
+}
+
+/// SFTP aliases need an observed shell path for checksums run through SSH exec.
+fn sftp_transfer_checksum_paths(
+    remote_path: &str,
+    file_access_mode: &str,
+    shell_cwd: Option<&str>,
+) -> Vec<String> {
+    if file_access_mode == "user" {
+        let mut candidates = shell_file_path_candidates(remote_path, shell_cwd);
+        if let Some(shell_root) = shell_cwd.and_then(synology_volume_prefix) {
+            let shell_path = format!("{shell_root}/{}", remote_path.trim_start_matches('/'));
+            if let Some(index) = candidates.iter().position(|path| path == &shell_path) {
+                candidates.swap(0, index);
+            }
+        }
+        candidates
+    } else {
+        vec![remote_path.to_string()]
     }
-    let Some(remote_hash) = crate::sessions::file_integrity::parse_sha256_output(&output) else {
+}
+
+fn validate_transfer_sha256_output(
+    local_hash: &str,
+    output: &str,
+    exit_status: Option<u32>,
+) -> Result<bool, String> {
+    let status = exit_status.ok_or_else(|| "远端 SHA-256 校验失败：命令未返回退出状态".to_string())?;
+    if output.trim() == "__FILETERM_CHECKSUM_PATH_NOT_FOUND__" {
+        return Err("远端 SHA-256 校验失败：SFTP 路径在 SSH shell 命名空间中不存在".to_string());
+    }
+    if status != 0 {
+        return Err(format!("远端 SHA-256 校验失败：命令退出码 {status}"));
+    }
+    if output.trim() == "__FILETERM_SHA256_UNAVAILABLE__" {
+        return Ok(false);
+    }
+    let Some(remote_hash) = crate::sessions::file_integrity::parse_sha256_output(output) else {
         return Err("远端未返回可识别的 SHA-256 校验和".to_string());
     };
     if remote_hash != local_hash {
@@ -550,7 +600,7 @@ async fn verify_sftp_transfer_sha256(
             "SFTP 传输校验失败：本地 {local_hash}，远端 {remote_hash}"
         ));
     }
-    Ok(())
+    Ok(true)
 }
 
 async fn write_shell_data(

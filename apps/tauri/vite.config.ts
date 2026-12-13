@@ -16,6 +16,19 @@ export default defineConfig({
   },
   server: {
     port: 5188,
-    strictPort: true
+    strictPort: true,
+    proxy: {
+      '/api': {
+        target: process.env.FILETERM_WEB_ORIGIN || 'http://127.0.0.1:18420',
+        // Preserve the browser's Host so the Web runtime's Origin check sees
+        // the same authority on proxied RPC and WebSocket requests.
+        changeOrigin: false,
+        ws: true
+      },
+      '/healthz': {
+        target: process.env.FILETERM_WEB_ORIGIN || 'http://127.0.0.1:18420',
+        changeOrigin: true
+      }
+    }
   }
 })

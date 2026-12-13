@@ -1,0 +1,396 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+          "extended-srgb:0.95100,0.96500,0.99000,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "terminal",
+      "layers": [
+        {
+          "image-name": "cursor.png",
+          "name": "cursor",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "chevron.png",
+          "name": "chevron",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "terminal-rim.png",
+          "name": "terminal-rim",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "tab-divider-bottom.png",
+          "name": "tab-divider-bottom",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.84706,0.92941,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "tab-divider-right.png",
+          "name": "tab-divider-right",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.84706,0.92941,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "tab-divider-left.png",
+          "name": "tab-divider-left",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.84706,0.92941,1.00000,1.00000"
+          }
+        },
+        {
+          "image-name": "tab-highlight.png",
+          "name": "tab-highlight",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "tab-right.png",
+          "name": "tab-right",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.27843,0.36863,0.50980,1.00000"
+          }
+        },
+        {
+          "image-name": "tab-middle.png",
+          "name": "tab-middle",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.41569,0.52157,0.67843,1.00000"
+          }
+        },
+        {
+          "image-name": "tab-left.png",
+          "name": "tab-left",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.62353,0.71765,0.84314,1.00000"
+          }
+        },
+        {
+          "image-name": "terminal-surface.png",
+          "name": "terminal-surface",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "terminal-shadow.png",
+          "name": "terminal-shadow",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.00000,0.06667,0.25098,1.00000"
+          },
+          "opacity": 0.26
+        },
+        {
+          "image-name": "terminal-contact-shadow.png",
+          "name": "terminal-contact-shadow",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.00000,0.07451,0.40784,1.00000"
+          },
+          "opacity": 0.58
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "folder",
+      "layers": [
+        {
+          "image-name": "folder-rim.png",
+          "name": "folder-rim",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "folder-highlight.png",
+          "name": "folder-highlight",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "folder-front.png",
+          "name": "folder-front",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "paper.png",
+          "name": "paper",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "paper-shadow.png",
+          "name": "paper-shadow",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.00000,0.24706,0.54510,1.00000"
+          },
+          "opacity": 0.45
+        },
+        {
+          "image-name": "folder-back.png",
+          "name": "folder-back",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "folder-tab.png",
+          "name": "folder-tab",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "image-name": "folder-shadow.png",
+          "name": "folder-shadow",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          },
+          "fill": {
+            "solid": "extended-srgb:0.00000,0.17647,0.60000,1.00000"
+          },
+          "opacity": 0.2
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "tile",
+      "layers": [
+        {
+          "name": "tile-highlight",
+          "image-name": "tile-highlight.png",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        },
+        {
+          "name": "tile-contour",
+          "image-name": "tile-contour.png",
+          "glass-specializations": [
+            {
+              "value": false
+            }
+          ],
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [0, 0]
+          }
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": ["watchOS"],
+    "squares": "shared"
+  }
+}

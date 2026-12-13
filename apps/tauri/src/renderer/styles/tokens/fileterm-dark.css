@@ -9,6 +9,8 @@
 :root[data-theme='default'] {
   color-scheme: dark;
 
+  --ref-feedback-bubble-text: #f3f3f3;
+
   /* Surfaces & Canvas */
   --ref-surface-canvas: #151515;
   --ref-surface-sidebar: #242424;
@@ -20,7 +22,7 @@
   --ref-surface-modal: #1e1e1e;
   --ref-surface-context-menu: #1e2024;
   --ref-surface-overlay: rgba(0, 0, 0, 0.65);
-  --ref-surface-hover: #303030;
+  --ref-surface-hover: #2a2a2a;
   --ref-surface-active: #3a3d42;
   --ref-surface-input: #1a1a1a;
   --ref-surface-input-focus: #181818;
@@ -47,13 +49,15 @@
   --ref-border-context-menu: rgba(255, 255, 255, 0.08);
 
   /* Accents & Brand Actions */
-  --ref-accent: #1687e8;
-  --ref-accent-hover: #1994fe;
-  --ref-accent-active: #0f75cc;
-  --ref-accent-muted: rgba(139, 191, 255, 0.15);
-  --ref-accent-focus: rgba(139, 191, 255, 0.28);
-  --ref-accent-secondary: #8bbfff;
-  --ref-focus-outline: #8bbfff;
+  --ref-accent: #276bcc;
+  --ref-accent-hover: #195cb9;
+  --ref-accent-active: #0f4ea3;
+  --ref-accent-muted: rgba(128, 176, 246, 0.14);
+  --ref-accent-focus: rgba(128, 176, 246, 0.26);
+  --ref-accent-secondary: #80b0f6;
+  --ref-input-focus-inset: rgba(255, 255, 255, 0.38);
+  --ref-input-focus-outer: transparent;
+  --ref-focus-outline: #80b0f6;
 
   /* Status Colors */
   --ref-status-success: #34d399;
@@ -80,9 +84,9 @@
   --ref-color-keyword: #fbbf24;
 
   /* Controls & System */
-  --ref-action-primary-bg: #1687e8;
-  --ref-action-primary-hover: #1179d4;
-  --ref-action-primary-active: #0c68b8;
+  --ref-action-primary-bg: #276bcc;
+  --ref-action-primary-hover: #195cb9;
+  --ref-action-primary-active: #0f4ea3;
   --ref-action-primary-text: #ffffff;
   --ref-action-danger-bg: #c93b3b;
   --ref-action-danger-hover: #b13434;
@@ -98,7 +102,7 @@
   --ref-traffic-maximize: #27c93f;
   --ref-window-control-danger-bg: #c42b1c;
   --ref-window-control-danger-text: #ffffff;
-  --ref-file-editor-primary-shadow: 0 2px 10px rgba(22, 135, 232, 0.26);
+  --ref-file-editor-primary-shadow: 0 2px 10px rgba(39, 107, 204, 0.24);
 
   /* Monaco Editor */
   --ref-monaco-editor-bg: #111316;
@@ -120,13 +124,18 @@
 
   /* Static swatches used by the light/dark theme picker preview. */
   --ref-preview-dark-canvas: #141414;
-  --ref-preview-light-canvas: #f5f5f5;
+  --ref-preview-light-canvas: #fafafa;
   --ref-preview-dark-header: #1e1e1e;
   --ref-preview-dark-divider: #303030;
-  --ref-preview-light-header: #e8e8e8;
-  --ref-preview-light-divider: #dcdcdc;
+  --ref-preview-light-header: #f0f0f2;
+  --ref-preview-light-divider: #e2e2e6;
   --ref-preview-dark-sidebar: #1a1a1a;
-  --ref-preview-light-sidebar: #f0f0f0;
+  --ref-preview-light-sidebar: #f0f0f2;
   --ref-preview-dark-content: #303030;
-  --ref-preview-light-content: #dcdcdc;
+  --ref-preview-light-content: #ebebee;
+}
+
+:root:not([data-theme*='light']):not([data-theme-preset]) {
+  --ref-sidebar-navigation-highlight: #303030;
+  --ref-toolbar-control-hover: #303030;
 }

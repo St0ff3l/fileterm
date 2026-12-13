@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import type { WorkspaceSnapshot } from '@fileterm/core'
 import {
+  AI_COPILOT_MIN_WIDTH,
   DEFAULT_SIDEBAR_WIDTH,
+  MONITOR_SIDEBAR_MIN_WIDTH,
+  WORKSPACE_MIN_WIDTH,
   SIDEBAR_MIN_WIDTH,
   SIDEBAR_SNAP_THRESHOLD,
   STATUS_MESSAGE_TIMEOUT_MS,
@@ -13,13 +16,11 @@ export type AppResizeOptions = {
   isResizingSidebar: boolean
   setIsResizingSidebar: Dispatch<SetStateAction<boolean>>
   setSidebarWidth: Dispatch<SetStateAction<number>>
-  setHostInfoWidth: Dispatch<SetStateAction<number>>
+  setActiveSidebarWidth(width: number): void
+  activeSidebarWidth: number
   isResizingAiCopilot: boolean
   setIsResizingAiCopilot: Dispatch<SetStateAction<boolean>>
-  isSystemSidebarCollapsed: boolean
-  sidebarWidth: number
   setAiCopilotWidth: Dispatch<SetStateAction<number>>
-  shouldShowAiCopilot: boolean
   error: string | null
   setError: Dispatch<SetStateAction<string | null>>
   windowCloseRequest: { isQuit: boolean } | null
@@ -33,13 +34,11 @@ export function useAppResize({
   isResizingSidebar,
   setIsResizingSidebar,
   setSidebarWidth,
-  setHostInfoWidth,
+  setActiveSidebarWidth,
+  activeSidebarWidth,
   isResizingAiCopilot,
   setIsResizingAiCopilot,
-  isSystemSidebarCollapsed,
-  sidebarWidth,
   setAiCopilotWidth,
-  shouldShowAiCopilot,
   error,
   setError,
   windowCloseRequest,
@@ -48,6 +47,7 @@ export function useAppResize({
   clearWindowCloseRequest
 }: AppResizeOptions) {
   const [isResizingHostRail, setIsResizingHostRail] = useState(false)
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   const startHostRailResize = useCallback(() => {
     window.getSelection()?.removeAllRanges()
     setIsResizingHostRail(true)
@@ -63,19 +63,22 @@ export function useAppResize({
       return
     }
     const onMouseMove = (event: globalThis.MouseEvent) => {
-      const maxWidth = getSidebarMaxWidth(window.innerWidth, isHomeWorkspaceVisible)
-      // Session workspaces dock the machine info sidebar on the right, so it grows leftwards.
-      const rightDockedSidebar =
-        isHomeWorkspaceVisible || isResizingHostRail
-          ? null
-          : document.querySelector<HTMLElement>('.fs-shell.has-host-rail > .fs-sidebar')
-      const rawWidth = rightDockedSidebar
-        ? rightDockedSidebar.getBoundingClientRect().right - event.clientX
-        : event.clientX
-      const nextWidth = Math.min(maxWidth, Math.max(SIDEBAR_MIN_WIDTH, rawWidth))
-      const setWidth = rightDockedSidebar ? setHostInfoWidth : setSidebarWidth
+      const systemSidebar =
+        !isHomeWorkspaceVisible && !isResizingHostRail
+          ? document.querySelector<HTMLElement>('.fs-shell > .fs-sidebar')
+          : null
+      const sidebar = isResizingHostRail ? document.querySelector<HTMLElement>('.fs-host-rail') : systemSidebar
+      const bounds = sidebar?.getBoundingClientRect()
+      const isRightDocked = systemSidebar?.parentElement?.classList.contains('has-host-rail')
+      const maxWidth = getSidebarMaxWidth(window.innerWidth, isHomeWorkspaceVisible && !isResizingHostRail)
+      const rawWidth = isRightDocked && bounds ? bounds.right - event.clientX : event.clientX - (bounds?.left ?? 0)
+      const minWidth = systemSidebar ? MONITOR_SIDEBAR_MIN_WIDTH : SIDEBAR_MIN_WIDTH
+      const nextWidth = Math.min(maxWidth, Math.max(minWidth, rawWidth))
+      const setWidth = isResizingHostRail ? setSidebarWidth : setActiveSidebarWidth
       setWidth(
-        Math.abs(nextWidth - DEFAULT_SIDEBAR_WIDTH) <= SIDEBAR_SNAP_THRESHOLD ? DEFAULT_SIDEBAR_WIDTH : nextWidth
+        Math.abs(nextWidth - DEFAULT_SIDEBAR_WIDTH) <= SIDEBAR_SNAP_THRESHOLD
+          ? Math.max(DEFAULT_SIDEBAR_WIDTH, minWidth)
+          : nextWidth
       )
     }
     const onMouseUp = () => {
@@ -97,20 +100,14 @@ export function useAppResize({
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
     }
-  }, [isHomeWorkspaceVisible, isResizingSidebar, isResizingHostRail])
+  }, [isHomeWorkspaceVisible, isResizingSidebar, isResizingHostRail, setActiveSidebarWidth])
 
   useEffect(() => {
-    if (!isHomeWorkspaceVisible) {
-      return
-    }
-    const clampSidebarWidth = () => {
-      const maxWidth = getSidebarMaxWidth(window.innerWidth, true)
-      setSidebarWidth((currentWidth) => (currentWidth > maxWidth ? maxWidth : currentWidth))
-    }
-    clampSidebarWidth()
-    window.addEventListener('resize', clampSidebarWidth)
-    return () => window.removeEventListener('resize', clampSidebarWidth)
-  }, [isHomeWorkspaceVisible])
+    const updateViewportWidth = () => setViewportWidth(window.innerWidth)
+    updateViewportWidth()
+    window.addEventListener('resize', updateViewportWidth)
+    return () => window.removeEventListener('resize', updateViewportWidth)
+  }, [])
 
   const startAiCopilotResize = useCallback(() => {
     window.getSelection()?.removeAllRanges()
@@ -123,18 +120,19 @@ export function useAppResize({
       return
     }
     const onMouseMove = (event: globalThis.MouseEvent) => {
-      const windowWidth = window.innerWidth
-      const rawWidth = windowWidth - event.clientX
-      const hostRail = document.querySelector<HTMLElement>('.fs-host-rail')
-      const currentLeftWidth = hostRail
-        ? hostRail.getBoundingClientRect().width +
-          (document.querySelector<HTMLElement>('.fs-shell > .fs-sidebar')?.getBoundingClientRect().width ?? 0)
-        : isSystemSidebarCollapsed
-          ? 44
-          : sidebarWidth
-      const minMainWorkspaceWidth = 460
-      const maxAllowedWidth = Math.max(340, Math.min(600, windowWidth - currentLeftWidth - minMainWorkspaceWidth))
-      const nextWidth = Math.min(maxAllowedWidth, Math.max(340, rawWidth))
+      const shell = document.querySelector<HTMLElement>('.fs-shell')
+      const right = shell?.getBoundingClientRect().right ?? window.innerWidth
+      const rawWidth = right - event.clientX
+      const hostRailWidth = shell?.querySelector<HTMLElement>('.fs-host-rail')?.getBoundingClientRect().width ?? 0
+      const systemSidebarWidth =
+        shell?.querySelector<HTMLElement>(':scope > .fs-sidebar')?.getBoundingClientRect().width ?? 0
+      const currentLeftWidth = hostRailWidth + systemSidebarWidth
+      const available = shell?.getBoundingClientRect().width ?? window.innerWidth
+      const maxAllowedWidth = Math.max(
+        AI_COPILOT_MIN_WIDTH,
+        Math.min(600, available - currentLeftWidth - WORKSPACE_MIN_WIDTH)
+      )
+      const nextWidth = Math.min(maxAllowedWidth, Math.max(AI_COPILOT_MIN_WIDTH, rawWidth))
       const defaultCopilotWidth = 368
       setAiCopilotWidth(Math.abs(nextWidth - defaultCopilotWidth) <= 12 ? defaultCopilotWidth : nextWidth)
     }
@@ -156,26 +154,7 @@ export function useAppResize({
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
     }
-  }, [isResizingAiCopilot, isSystemSidebarCollapsed, sidebarWidth])
-
-  useEffect(() => {
-    if (!shouldShowAiCopilot) return
-    const handleWindowResize = () => {
-      const windowWidth = window.innerWidth
-      const hostRail = document.querySelector<HTMLElement>('.fs-host-rail')
-      const currentLeftWidth = hostRail
-        ? hostRail.getBoundingClientRect().width +
-          (document.querySelector<HTMLElement>('.fs-shell > .fs-sidebar')?.getBoundingClientRect().width ?? 0)
-        : isSystemSidebarCollapsed
-          ? 44
-          : sidebarWidth
-      const minMainWorkspaceWidth = 460
-      const maxAllowed = Math.max(340, Math.min(600, windowWidth - currentLeftWidth - minMainWorkspaceWidth))
-      setAiCopilotWidth((prev) => (prev > maxAllowed ? maxAllowed : prev))
-    }
-    window.addEventListener('resize', handleWindowResize)
-    return () => window.removeEventListener('resize', handleWindowResize)
-  }, [shouldShowAiCopilot, isSystemSidebarCollapsed, sidebarWidth])
+  }, [isResizingAiCopilot, setAiCopilotWidth])
 
   useEffect(() => {
     if (!error) {
@@ -198,5 +177,19 @@ export function useAppResize({
     clearWindowCloseRequest()
   }, [windowCloseRequest, workspace.tabs, requestWindowCloseConfirmation, clearWindowCloseRequest])
 
-  return { startSidebarResize, startHostRailResize, isResizingHostRail, startAiCopilotResize }
+  const syncViewportWidth = useCallback((nextWidth = window.innerWidth) => {
+    setViewportWidth(nextWidth)
+  }, [])
+
+  // A hidden WebView's temporary viewport must not overwrite the preferred sidebar width.
+  const expandedSidebarWidth = Math.min(activeSidebarWidth, getSidebarMaxWidth(viewportWidth, isHomeWorkspaceVisible))
+  return {
+    startSidebarResize,
+    startHostRailResize,
+    isResizingHostRail,
+    startAiCopilotResize,
+    expandedSidebarWidth,
+    viewportWidth,
+    syncViewportWidth
+  }
 }

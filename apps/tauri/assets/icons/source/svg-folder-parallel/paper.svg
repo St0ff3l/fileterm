@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · parallel · paper</title>
+  <defs>
+    <linearGradient id="sheet" gradientUnits="userSpaceOnUse" gradientTransform="matrix(410 0 0 112 74 91.44)" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".45" stop-color="#cef4ff"/>
+      <stop offset="1" stop-color="#65aff8"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(114.352 207.484) scale(0.9320388)">
+    <rect x="74" y="91.44" width="410" height="354" rx="34" fill="url(#sheet)"/>
+  </g>
+</svg>

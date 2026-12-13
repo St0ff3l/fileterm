@@ -1,5 +1,35 @@
 .file-manager .file-tab-actions {
   align-items: center;
+  gap: 2px;
+}
+
+.file-manager .file-tab-actions .file-tab-icon-action {
+  width: 24px;
+  min-width: 24px;
+  padding: 0;
+}
+
+.file-manager .file-tabs .file-tab-actions :is(.command-manager-launch, .file-transfer-launch) {
+  color: var(--file-tab-label-color, var(--action-secondary-text));
+}
+
+:root:not([data-theme*='light'])
+  .file-tabs
+  .file-tab-actions
+  :is(.command-manager-launch, .file-transfer-launch):not(:hover) {
+  --file-tab-label-color: var(--text-secondary);
+}
+
+:root:not([data-theme*='light']) .file-manager .file-tabs .file-pane-view-label {
+  color: var(--text-secondary);
+}
+
+.file-manager .file-tabs .file-tab-actions .command-manager-launch:hover:not(:disabled) {
+  background: var(--action-secondary-hover);
+}
+
+.file-manager .file-tab-actions .file-transfer-launch {
+  gap: 6px;
 }
 
 .file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger {
@@ -19,17 +49,23 @@
   border-radius: var(--radius-sm);
   background: var(--surface-input);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   box-shadow: none;
 }
 
-.file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger:hover,
-.file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger:focus-visible,
-.file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger[aria-expanded='true'] {
+.file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger:hover {
   border-color: var(--focus-outline);
   color: var(--accent-secondary);
   background: var(--surface-input);
   box-shadow: none;
+}
+
+.file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger:focus-visible,
+.file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger[aria-expanded='true'] {
+  color: var(--accent-secondary);
+  background: var(--surface-input);
+  box-shadow: var(--input-focus-shadow);
+  outline: none;
 }
 
 .file-pane-mode-select .dropdown-select-value {
@@ -42,11 +78,20 @@
 
 .file-pane-mode-error {
   color: var(--status-danger);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
 }
 
 .file-manager .file-tabs .file-tab-actions button[aria-pressed],
 .file-manager .file-tabs .file-tab-actions button[aria-pressed]:hover,
 .file-manager .file-tabs .file-tab-actions button[aria-pressed].active {
   background: var(--surface-input);
+}
+
+:root:not([data-theme*='light'])
+  .file-manager
+  .file-tabs
+  :is(.file-tabs-left, .file-tab-actions)
+  > button:hover:is(:enabled, .file-tab-icon-action) {
+  --file-tab-hover-bg: var(--toolbar-control-hover);
+  background-color: var(--file-tab-hover-bg);
 }

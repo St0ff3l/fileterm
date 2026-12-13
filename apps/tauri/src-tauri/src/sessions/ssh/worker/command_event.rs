@@ -8,11 +8,14 @@
 async fn handle_worker_command_event(
     cmd: Option<WorkerCmd>,
     network_device_mode: bool,
+    terminal_encoding: &str,
+    terminal_write_tx: &mpsc::UnboundedSender<TerminalInput<Vec<u8>>>,
     handle: &Arc<Handle<ClientHandler>>,
     shell_writer: &Arc<SshShellWriteHalf>,
     sftp: Option<&SharedSftpSession>,
     transfer_sftp_slot: &TransferSftpSlot,
     operation_timeout: Duration,
+    checksum_timeout_cap_disabled: bool,
     file_access_mode: &mut String,
     root_file_access_method: &mut RootFileAccessMethod,
     sudo_user: &mut Option<String>,
@@ -21,7 +24,7 @@ async fn handle_worker_command_event(
     su_password: &mut Option<String>,
     tab_id: &str,
     app: &AppHandle,
-    state: &tauri::State<'_, crate::services::workspace::WorkspaceState>,
+    state: &crate::runtime::State<'_, crate::services::workspace::WorkspaceState>,
     tunnel_command_tx: &mpsc::UnboundedSender<TunnelCommand>,
     unavailable_reason: &str,
     exec_channel_enabled: bool,
@@ -76,6 +79,15 @@ async fn handle_worker_command_event(
         }
     }
 
+    let cmd = match cmd {
+        WorkerCmd::WriteTerminal(data) if terminal_encoding != "utf-8" => {
+            terminal_write_tx
+                .send(data.into_bytes())
+                .map_err(|_| "Terminal writer stopped".to_string())?;
+            return Ok(false);
+        }
+        cmd => cmd,
+    };
     let result = if let Some(sftp) = sftp {
         handle_worker_cmd(
             cmd,
@@ -84,6 +96,7 @@ async fn handle_worker_command_event(
             sftp,
             transfer_sftp_slot,
             operation_timeout,
+            checksum_timeout_cap_disabled,
             file_access_mode,
             root_file_access_method,
             sudo_user,

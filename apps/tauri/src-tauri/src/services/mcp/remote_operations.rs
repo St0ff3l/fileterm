@@ -109,14 +109,17 @@ async fn rename_remote_path(app: &AppHandle, params: &Value) -> Result<Value, St
     ))
 }
 
+fn delete_remote_target(params: &Value) -> Result<(String, String, bool), String> {
+    let path = required_string(params, "target_path", 4_096)?;
+    crate::commands::validate_remote_delete_path(&path).map_err(public_app_error)?;
+    let kind = required_target_type(params)?;
+    let is_symlink = optional_bool(params, "target_is_symlink")?.unwrap_or(false);
+    Ok((path, kind, is_symlink))
+}
+
 async fn delete_remote_path(app: &AppHandle, params: &Value) -> Result<Value, String> {
     let tab_id = required_string(params, "tab_id", 256)?;
-    let target_path = required_string(params, "target_path", 4_096)?;
-    let target_type = required_target_type(params)?;
-    let target_is_symlink = params
-        .get("target_is_symlink")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let (target_path, target_type, target_is_symlink) = delete_remote_target(params)?;
     let snapshot = crate::commands::app_delete_remote_path(
         app.clone(),
         tab_id.clone(),
@@ -205,21 +208,22 @@ async fn download_file(app: &AppHandle, params: &Value) -> Result<Value, String>
     let tab_id = required_string(params, "tab_id", 256)?;
     let remote_path = required_string(params, "remote_path", 4_096)?;
     let local_directory = required_string(params, "local_directory", 4_096)?;
-    let snapshot = crate::commands::app_download_file(
-        app.clone(),
-        tab_id.clone(),
-        remote_path,
-        local_directory,
-        transfer_options(params)?,
-    )
-    .await
-    .map_err(public_app_error)?;
-    Ok(transfer_snapshot(
-        &snapshot,
-        &tab_id,
-        "download_file",
-        "download",
-    ))
+    let options = transfer_options(params)?;
+    let (snapshot, resolved_path, namespace) =
+        with_mcp_file_path(app, &tab_id, Some(remote_path), |path| {
+            crate::commands::app_download_file(
+                app.clone(),
+                tab_id.clone(),
+                path,
+                local_directory.clone(),
+                options.clone(),
+            )
+        })
+        .await?;
+    let mut result = transfer_snapshot(&snapshot, &tab_id, "download_file", "download");
+    result["resolvedPath"] = json!(resolved_path);
+    result["namespace"] = json!(namespace);
+    Ok(result)
 }
 
 async fn download_remote_directory(app: &AppHandle, params: &Value) -> Result<Value, String> {
@@ -246,11 +250,13 @@ async fn download_remote_directory(app: &AppHandle, params: &Value) -> Result<Va
 
 async fn transfer_action(app: &AppHandle, params: &Value, action: &str) -> Result<Value, String> {
     let transfer_id = required_string(params, "transfer_id", 256)?;
-    ensure_transfer_in_mcp_scope(app, &transfer_id).await?;
+    ensure_transfers_in_mcp_scope(app, std::slice::from_ref(&transfer_id)).await?;
     let snapshot = match action {
         "pause" => crate::commands::app_pause_transfer(app.clone(), transfer_id.clone()).await,
         "resume" => crate::commands::app_resume_transfer(app.clone(), transfer_id.clone()).await,
-        "discard" => crate::commands::app_discard_transfer(app.clone(), transfer_id.clone(), None).await,
+        "discard" => {
+            crate::commands::app_discard_transfer(app.clone(), transfer_id.clone(), None).await
+        }
         _ => return Err("Unsupported transfer action".to_string()),
     }
     .map_err(public_app_error)?;
@@ -263,33 +269,39 @@ async fn transfer_action(app: &AppHandle, params: &Value, action: &str) -> Resul
 
 async fn clear_transfers(app: &AppHandle, params: &Value) -> Result<Value, String> {
     let transfer_ids = required_string_array(params, "transfer_ids", 256, 256)?;
-    for transfer_id in &transfer_ids {
-        ensure_transfer_in_mcp_scope(app, transfer_id).await?;
-    }
+    ensure_transfers_in_mcp_scope(app, &transfer_ids).await?;
     let snapshot = crate::commands::app_clear_transfers(app.clone(), transfer_ids.clone())
         .await
         .map_err(public_app_error)?;
+    let visibility = mcp_visibility(app).await?;
     Ok(json!({
         "operation": "clear_transfers",
         "transferIds": transfer_ids,
-        "remaining": snapshot.get("transfers").cloned().unwrap_or_else(|| json!([])),
+        "remaining": visibility.visible_transfers(&snapshot)?,
     }))
 }
 
-async fn ensure_transfer_in_mcp_scope(app: &AppHandle, transfer_id: &str) -> Result<(), String> {
+async fn ensure_transfers_in_mcp_scope(
+    app: &AppHandle,
+    transfer_ids: &[String],
+) -> Result<(), String> {
     let visibility = mcp_visibility(app).await?;
-    let task = crate::services::transfers::list(app)
+    let tasks = crate::services::transfers::list(app)
         .await
-        .map_err(public_app_error)?
-        .into_iter()
-        .find(|task| task.id == transfer_id)
-        .ok_or_else(|| format!("{MCP_TRANSFER_NOT_FOUND}: transfer was not found"))?;
-    visibility
-        .allows_transfer_task(&task)
-        .then_some(())
-        .ok_or_else(|| {
-            format!("{MCP_SCOPE_DENIED}: this Agent cannot access the requested transfer")
-        })
+        .map_err(public_app_error)?;
+    let by_id: std::collections::HashMap<_, _> =
+        tasks.iter().map(|task| (task.id.as_str(), task)).collect();
+    for id in transfer_ids {
+        let task = by_id
+            .get(id.as_str())
+            .ok_or_else(|| format!("{MCP_TRANSFER_NOT_FOUND}: transfer was not found"))?;
+        if !visibility.allows_transfer_task(task) {
+            return Err(format!(
+                "{MCP_SCOPE_DENIED}: this Agent cannot access the requested transfer"
+            ));
+        }
+    }
+    Ok(())
 }
 
 async fn create_ssh_tunnel(app: &AppHandle, params: &Value) -> Result<Value, String> {

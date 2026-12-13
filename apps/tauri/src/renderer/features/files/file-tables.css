@@ -1,0 +1,46 @@
+.file-name-cell.is-draggable {
+  cursor: grab;
+  -webkit-user-drag: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.file-name-cell.is-draggable:active {
+  cursor: grabbing;
+}
+
+.fs-file-table th {
+  overflow: visible;
+}
+
+.fs-file-table .file-table-heading {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.fs-file-table .file-table-heading > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-file-table tbody tr.is-drop-target > td {
+  box-shadow:
+    inset 0 1px var(--focus-outline),
+    inset 0 -1px var(--focus-outline);
+}
+
+.fs-file-table tbody tr.is-drop-target > td:first-child {
+  box-shadow:
+    inset 1px 0 var(--focus-outline),
+    inset 0 1px var(--focus-outline),
+    inset 0 -1px var(--focus-outline);
+}
+
+.fs-file-table tbody tr.is-drop-target > td:last-child {
+  box-shadow:
+    inset -1px 0 var(--focus-outline),
+    inset 0 1px var(--focus-outline),
+    inset 0 -1px var(--focus-outline);
+}

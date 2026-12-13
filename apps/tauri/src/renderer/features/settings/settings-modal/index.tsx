@@ -1,4 +1,9 @@
-import type { McpAgentClientStatus, SavedTheme, ThemeConfig } from '@fileterm/core'
+import { isDesktopRuntime } from '../../../../bridge/runtime-api'
+import { getWebLoginStatus } from '../../../../bridge/web-login'
+import { WebLoginSettingsPanel } from './panels/web-login-settings-panel'
+import { MaterialIcon } from '../../../components/common/material-icon/material-icon'
+import { SidebarAlignedLabel } from '../../../components/common/icon-label/icon-label'
+import type { McpAgentClientStatus, SavedTheme, ThemeConfig, UiPreferences, WorkspaceMode } from '@fileterm/core'
 import type { ThemeMode } from '../../../app/theme-config'
 import { t } from '../../../i18n'
 import { AppIcon } from '../../common/app-icon'
@@ -13,9 +18,10 @@ import { InterfaceSettingsPanel } from './panels/interface-settings-panel'
 import { LanguageSettingsPanel } from './panels/language-settings-panel'
 import { LocalTerminalSettingsPanel } from './panels/local-terminal-settings-panel'
 import { SyncSettingsPanel } from './panels/sync-settings-panel'
-import { SystemSettingsPanel } from './panels/system-settings-panel'
-import { ToolsSettingsPanel } from './panels/tools-settings-panel'
+import { AboutSettingsPanel } from './panels/about-settings-panel'
+import { LogsSettingsPanel } from './panels/logs-settings-panel'
 import { UpdatesSettingsPanel } from './panels/updates-settings-panel'
+import { WorkspaceModeSettingsPanel } from './panels/workspace-mode-settings-panel'
 
 import { SETTINGS_SIDEBAR_ITEMS, type SettingsTab } from './constants'
 
@@ -28,10 +34,10 @@ export function SettingsModal({
   onSetCustomThemes,
   locale,
   onSetLocale,
-  onOpenCommandManager,
-  onOpenConnectionManager,
   onOpenLogsDirectory,
   onLaunchLocalAgent,
+  workspaceMode,
+  uiPreferences,
   onClose,
   initialTab = 'interface',
   standalone = false,
@@ -45,11 +51,11 @@ export function SettingsModal({
   onSetCustomThemes(value: SavedTheme[]): void
   locale: 'zhCN' | 'enUS'
   onSetLocale(value: 'zhCN' | 'enUS'): void
-  onOpenCommandManager(): void
-  onOpenConnectionManager(): void
   onOpenLogsDirectory(): void
   /** Opens an Agent in a visible local terminal; secrets never pass through MCP. */
   onLaunchLocalAgent?(client: McpAgentClientStatus): void
+  workspaceMode: WorkspaceMode
+  uiPreferences: UiPreferences | undefined
   onClose(): void
   initialTab?: SettingsTab
   standalone?: boolean
@@ -77,14 +83,14 @@ export function SettingsModal({
     onSetCustomThemes,
     locale,
     onSetLocale,
-    onOpenCommandManager,
-    onOpenConnectionManager,
     onOpenLogsDirectory,
     onLaunchLocalAgent,
-    initialTab,
-    inline
+    workspaceMode,
+    uiPreferences,
+    initialTab
   })
 
+  const webLogin = !isDesktopRuntime() && !desktopApi?.isDesktop ? getWebLoginStatus() : null
   const content = (
     <SettingsModalProvider value={settingsPanelContext}>
       <div
@@ -93,7 +99,7 @@ export function SettingsModal({
       >
         <div className="connection-manager-header">
           <span className="connection-manager-title">
-            <span className="material-symbols-outlined">settings</span>
+            <MaterialIcon name="settings" className="material-symbols-outlined" />
             <span>{t.settings}</span>
           </span>
           <label className="connection-manager-search settings-search">
@@ -117,6 +123,7 @@ export function SettingsModal({
             {SETTINGS_SIDEBAR_ITEMS.filter((item) => visibleSettingsTabs.has(item.tab)).map((item) => (
               <button
                 className={`connection-manager-sidebar-item ${activeTab === item.tab ? 'active' : ''}`}
+                aria-current={activeTab === item.tab ? true : undefined}
                 key={item.tab}
                 type="button"
                 onClick={() => setActiveTab(item.tab)}
@@ -125,17 +132,25 @@ export function SettingsModal({
                   {item.appIcon ? (
                     <AppIcon name={item.appIcon} size={17} />
                   ) : (
-                    <span className="material-symbols-outlined">{item.materialIcon}</span>
+                    <MaterialIcon name={item.materialIcon} className="material-symbols-outlined" />
                   )}
                 </span>
-                <span className="connection-manager-sidebar-label">{t[item.labelKey]}</span>
+                <SidebarAlignedLabel className="connection-manager-sidebar-label">
+                  {t[item.labelKey]}
+                </SidebarAlignedLabel>
               </button>
             ))}
             {visibleSettingsTabs.size === 0 ? <p className="settings-sidebar-empty">{t.noMatchingSettings}</p> : null}
           </aside>
 
           <main className="connection-manager-main">
-            {activeTab === 'local-terminal' ? <LocalTerminalSettingsPanel /> : null}
+            {activeTab === 'web-login' && webLogin && (
+              <WebLoginSettingsPanel status={webLogin} onSaved={() => window.location.reload()} />
+            )}
+
+            {activeTab === 'local-terminal' ? (
+              <LocalTerminalSettingsPanel showCommands={uiPreferences?.showLocalTerminalCommands} />
+            ) : null}
 
             {activeTab === 'ai' ? <AiSettingsPanel /> : null}
 
@@ -145,7 +160,7 @@ export function SettingsModal({
 
             {activeTab === 'interface' ? <InterfaceSettingsPanel /> : null}
 
-            {activeTab === 'tools' ? <ToolsSettingsPanel /> : null}
+            {activeTab === 'workspace-mode' ? <WorkspaceModeSettingsPanel /> : null}
 
             {activeTab === 'security' ? (
               <SecuritySettingsPanel
@@ -153,6 +168,7 @@ export function SettingsModal({
                 focusBackupPasswordRequest={securityFocusRequest}
                 notice={securityNotice}
                 onBackupPasswordFocusHandled={handleSecurityBackupPasswordFocusHandled}
+                onNoticeDismissed={() => setSecurityNotice(null)}
                 onBackupPasswordSaved={() => setSecurityNotice(null)}
               />
             ) : null}
@@ -161,9 +177,11 @@ export function SettingsModal({
 
             {activeTab === 'updates' ? <UpdatesSettingsPanel /> : null}
 
-            {activeTab === 'system' ? <SystemSettingsPanel /> : null}
+            {activeTab === 'logs' ? <LogsSettingsPanel uiPreferences={uiPreferences} /> : null}
 
             {activeTab === 'language' ? <LanguageSettingsPanel /> : null}
+
+            {activeTab === 'about' ? <AboutSettingsPanel /> : null}
           </main>
         </div>
       </div>

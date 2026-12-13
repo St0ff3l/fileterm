@@ -7,7 +7,7 @@
   padding: 0;
   list-style: none;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
 }
 
 .ssh-jump-route li {
@@ -50,7 +50,7 @@
 
 .ssh-jump-hop__label {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
 }
 
 .ssh-jump-hop__select {
@@ -71,7 +71,7 @@
   justify-content: center;
   padding: 0;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius-icon);
   background: var(--action-secondary-bg);
   color: var(--text-secondary);
   cursor: pointer;
@@ -99,12 +99,12 @@
   gap: 6px;
   padding: 0 9px;
   border: 1px dashed var(--border-subtle);
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   margin-left: var(--ssh-jump-control-offset);
 }
 

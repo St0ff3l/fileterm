@@ -25,6 +25,11 @@ async fn spawn_session_for_profile(
         .get("type")
         .and_then(|t| t.as_str())
         .unwrap_or("ssh");
+    if matches!(profile_type, "rdp" | "vnc")
+        && (options.is_background || options.source.is_some() || pane_root_tab_id.is_some() || app.is_web())
+    {
+        return Err(AppError::Command("Remote desktops require a visible desktop tab".into()));
+    }
     let name = profile
         .get("name")
         .and_then(|n| n.as_str())
@@ -52,10 +57,12 @@ async fn spawn_session_for_profile(
         .or_else(|| profile.get("devicePath").and_then(Value::as_str))
         .unwrap_or("127.0.0.1");
     let port = match profile_type {
-        "ssh" => crate::sessions::reconnect::port_from_profile(profile, 22, "SSH")
+        "ssh" | "sftp" => crate::sessions::reconnect::port_from_profile(profile, 22, "SSH")
             .map_err(AppError::Command)?,
         "ftp" => crate::sessions::reconnect::port_from_profile(profile, 21, "FTP")
             .map_err(AppError::Command)?,
+        "rdp" => crate::sessions::reconnect::port_from_profile(profile, 3389, "RDP").map_err(AppError::Command)?,
+        "vnc" => crate::sessions::reconnect::port_from_profile(profile, 5900, "VNC").map_err(AppError::Command)?,
         "telnet" => crate::sessions::reconnect::port_from_profile(profile, 23, "Telnet")
             .map_err(AppError::Command)?,
         // Serial profiles do not use the network port field. Keep the legacy
@@ -87,6 +94,8 @@ async fn spawn_session_for_profile(
         sessions.insert(
             tab_id.clone(),
             crate::services::SessionSnapshot {
+                sftp_no_delete: profile.get("sftpNoDelete").and_then(serde_json::Value::as_bool).unwrap_or(false),
+                transfer_endpoint: None,
                 profile_id: profile_id.to_string(),
                 ai_session_revision: "0".to_string(),
                 device_mode: crate::services::workspace::configured_device_mode_for_profile(
@@ -97,7 +106,8 @@ async fn spawn_session_for_profile(
                 terminal_transcript: "连接主机...\r\n".to_string(),
                 remote_path: initial_remote_path,
                 shell_cwd: None,
-                follow_shell_cwd: capabilities.shell_integration,
+                follow_shell_cwd: capabilities.shell_integration
+                    && crate::services::workspace::should_follow_shell_cwd_by_default(profile),
                 remote_files_loading: false,
                 remote_files: Vec::new(),
                 sftp_unavailable_reason: None,
@@ -107,6 +117,7 @@ async fn spawn_session_for_profile(
                 login_user: None,
                 shell_user: None,
                 connected: false,
+                rdp_resize_on_reconnect: None,
                 monitoring: None,
                 system_metrics: None,
                 resource_monitoring_unavailable_reason: None,
@@ -213,6 +224,8 @@ async fn spawn_local_terminal_tab(
         sessions.insert(
             tab_id.clone(),
             crate::services::SessionSnapshot {
+                sftp_no_delete: false,
+                transfer_endpoint: None,
                 profile_id: "__local_terminal__".to_string(),
                 ai_session_revision: "0".to_string(),
                 device_mode: None,
@@ -232,6 +245,7 @@ async fn spawn_local_terminal_tab(
                 login_user: None,
                 shell_user: None,
                 connected: false,
+                rdp_resize_on_reconnect: None,
                 monitoring: None,
                 system_metrics: None,
                 resource_monitoring_unavailable_reason: None,
@@ -249,7 +263,7 @@ async fn spawn_local_terminal_tab(
         Ok(startup) => {
             let startup_app = app.clone();
             let startup_tab_id = tab_id.clone();
-            tauri::async_runtime::spawn(async move {
+            crate::runtime::spawn(async move {
                 finish_local_terminal_startup(&startup_app, &startup_tab_id, startup, true).await;
             });
         }

@@ -2,26 +2,39 @@
 //!
 //! Windows installers use Tauri's signed updater and keep a verified package
 //! in memory until the user confirms the restart. Portable Windows builds
-//! download a separately signed EXE and replace it after exit; macOS/Linux
-//! keep the GitHub Release-page path.
+//! download a separately signed EXE and replace it after exit. macOS uses the
+//! same signed download flow with a recoverable app backup. Linux AppImage, DEB
+//! and RPM packages use signed, format-specific updates; other builds open Releases.
 
+use crate::runtime::AppHandle;
 use semver::Version;
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter, Manager};
 
 use crate::AppError;
 
-#[cfg(any(test, target_os = "windows"))]
+#[cfg(all(feature = "desktop", any(test, target_os = "windows")))]
 pub mod portable;
+
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod macos;
+
+#[cfg(all(feature = "desktop", any(target_os = "linux", all(test, unix))))]
+mod linux;
 
 const RELEASES_API: &str = "https://api.github.com/repos/St0ff3l/fileterm/releases?per_page=100";
 const LATEST_RELEASE_PAGE: &str = "https://github.com/St0ff3l/fileterm/releases/latest";
 const ALL_RELEASES_PAGE: &str = "https://github.com/St0ff3l/fileterm/releases";
-#[cfg(target_os = "windows")]
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
 const RELEASE_DOWNLOAD_BASE: &str = "https://github.com/St0ff3l/fileterm/releases/download";
 const DEFAULT_UPDATE_CHANNEL: &str = "beta";
 const RELEASE_PAGE_UPDATE_MODE: &str = "release-page";
-#[cfg(target_os = "windows")]
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
 const IN_APP_UPDATE_MODE: &str = "in-app";
 
 #[derive(Clone, Debug, Deserialize)]
@@ -49,8 +62,11 @@ struct UpdateSelection {
     release: SelectedRelease,
 }
 
-#[cfg(target_os = "windows")]
-pub struct WindowsDownloadedUpdate {
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+pub struct DownloadedUpdate {
     update: tauri_plugin_updater::Update,
     bytes: Vec<u8>,
 }
@@ -97,33 +113,42 @@ const fn is_portable_build() -> bool {
     false
 }
 
-#[cfg(target_os = "windows")]
-const fn primary_update_mode() -> &'static str {
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+fn primary_update_mode(app: &AppHandle) -> &'static str {
+    if app.is_web() {
+        return RELEASE_PAGE_UPDATE_MODE;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(tauri_app) = app.tauri() {
+        if linux::update_target(tauri_app).is_none() {
+            return RELEASE_PAGE_UPDATE_MODE;
+        }
+    }
     IN_APP_UPDATE_MODE
 }
 
-#[cfg(not(target_os = "windows"))]
-const fn primary_update_mode() -> &'static str {
+#[cfg(not(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+)))]
+const fn primary_update_mode(_: &AppHandle) -> &'static str {
     RELEASE_PAGE_UPDATE_MODE
 }
 
-#[cfg(target_os = "windows")]
 fn initial_update_message(update_mode: &str) -> &'static str {
     if update_mode == RELEASE_PAGE_UPDATE_MODE {
-        "Windows 便携版将打开 GitHub Release 下载页面。"
+        "检查 GitHub Release；安装将通过发布页完成。"
     } else {
-        "Windows 将下载并验证签名，重启后安装更新。"
+        "下载并验证签名，确认重启后安装更新。"
     }
-}
-
-#[cfg(not(target_os = "windows"))]
-const fn initial_update_message(_: &str) -> &'static str {
-    "检查 GitHub Release；安装将通过发布页完成。"
 }
 
 fn initial_status(app: &AppHandle) -> serde_json::Value {
     let channel = update_channel(app);
-    let update_mode = primary_update_mode();
+    let update_mode = primary_update_mode(app);
 
     #[cfg(target_os = "windows")]
     if is_portable_build() {
@@ -170,7 +195,10 @@ fn is_newer(candidate: &str, current: &str) -> bool {
     }
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
 fn fallback_release_page(channel: &str) -> &'static str {
     if channel == "beta" {
         ALL_RELEASES_PAGE
@@ -282,7 +310,10 @@ async fn check_release_page_update(app: &AppHandle) -> serde_json::Value {
     })
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
 fn updater_manifest_url(tag: &str) -> Result<url::Url, String> {
     let mut endpoint =
         url::Url::parse(RELEASE_DOWNLOAD_BASE).map_err(|error| format!("更新地址无效: {error}"))?;
@@ -295,21 +326,37 @@ fn updater_manifest_url(tag: &str) -> Result<url::Url, String> {
     Ok(endpoint)
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
 fn updater_for_release(
     app: &AppHandle,
     tag: &str,
 ) -> Result<tauri_plugin_updater::Updater, String> {
     use tauri_plugin_updater::UpdaterExt;
 
+    let tauri_app = app
+        .tauri()
+        .ok_or_else(|| "当前运行环境不支持应用内更新".to_string())?;
     let endpoint = updater_manifest_url(tag)?;
-    let builder = app.updater_builder();
+    let builder = tauri_app.updater_builder();
+    #[cfg(target_os = "windows")]
     let builder =
         match windows_update_target_for_portable(is_portable_build(), std::env::consts::ARCH) {
             Some(target) => builder.target(target),
             None => builder,
         };
+    #[cfg(target_os = "linux")]
+    let builder =
+        builder.target(linux::update_target(tauri_app).ok_or("当前安装格式不支持应用内更新")?);
     let updater = builder
+        .timeout(std::time::Duration::from_secs(20))
+        .configure_client(|client| {
+            client
+                .connect_timeout(std::time::Duration::from_secs(15))
+                .read_timeout(std::time::Duration::from_secs(60))
+        })
         .endpoints(vec![endpoint])
         .map_err(|error| format!("更新地址配置失败: {error}"))?
         .build()
@@ -317,8 +364,11 @@ fn updater_for_release(
     Ok(updater)
 }
 
-#[cfg(target_os = "windows")]
-async fn check_windows_update(app: &AppHandle) -> serde_json::Value {
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+async fn check_signed_update(app: &AppHandle) -> serde_json::Value {
     let selection = match fetch_release_selection(app).await {
         Ok(selection) => selection,
         Err(error) => {
@@ -343,7 +393,7 @@ async fn check_windows_update(app: &AppHandle) -> serde_json::Value {
             let mut fallback = check_release_page_update(app).await;
             if fallback.get("state").and_then(serde_json::Value::as_str) == Some("available") {
                 fallback["message"] = serde_json::Value::String(
-                    "Windows 自动更新暂不可用，已切换到 GitHub 下载。".to_string(),
+                    "自动更新暂不可用，已切换到 GitHub 下载。".to_string(),
                 );
             }
             return fallback;
@@ -370,7 +420,7 @@ async fn check_windows_update(app: &AppHandle) -> serde_json::Value {
             let mut fallback = check_release_page_update(app).await;
             if fallback.get("state").and_then(serde_json::Value::as_str) == Some("available") {
                 fallback["message"] = serde_json::Value::String(
-                    "Windows 自动更新暂不可用，已切换到 GitHub 下载。".to_string(),
+                    "自动更新暂不可用，已切换到 GitHub 下载。".to_string(),
                 );
             }
             fallback
@@ -394,10 +444,19 @@ pub async fn check(app: &AppHandle) -> Result<serde_json::Value, AppError> {
         }
     };
 
-    #[cfg(target_os = "windows")]
+    let operation = app
+        .state::<crate::services::workspace::WorkspaceState>()
+        .update_operation
+        .clone();
+    let _operation_guard = operation.lock().await;
+
+    #[cfg(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    ))]
     {
         app.state::<crate::services::workspace::WorkspaceState>()
-            .windows_downloaded_update
+            .downloaded_update
             .lock()
             .await
             .take();
@@ -410,15 +469,25 @@ pub async fn check(app: &AppHandle) -> Result<serde_json::Value, AppError> {
         serde_json::json!({
             "state": "checking",
             "currentVersion": current_version(app),
-            "updateMode": primary_update_mode(),
+            "updateMode": primary_update_mode(app),
             "updateChannel": channel,
         }),
     )
     .await;
 
-    #[cfg(target_os = "windows")]
-    let status = check_windows_update(app).await;
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    ))]
+    let status = if primary_update_mode(app) == IN_APP_UPDATE_MODE {
+        check_signed_update(app).await
+    } else {
+        check_release_page_update(app).await
+    };
+    #[cfg(not(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    )))]
     let status = check_release_page_update(app).await;
 
     let state = status
@@ -453,7 +522,10 @@ pub async fn open_release_page(app: &AppHandle) -> Result<(), AppError> {
     result
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
 fn current_update_mode(status: &serde_json::Value) -> &str {
     status
         .get("updateMode")
@@ -461,15 +533,18 @@ fn current_update_mode(status: &serde_json::Value) -> &str {
         .unwrap_or("in-app")
 }
 
-#[cfg(target_os = "windows")]
-async fn download_windows_update(app: &AppHandle) -> Result<(), AppError> {
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+async fn download_signed_update(app: &AppHandle) -> Result<(), AppError> {
     let update_operation = app
         .state::<crate::services::workspace::WorkspaceState>()
         .update_operation
         .clone();
     let _operation_guard = update_operation.lock().await;
     let existing_status = get_status(app).await;
-    if primary_update_mode() == RELEASE_PAGE_UPDATE_MODE
+    if primary_update_mode(app) == RELEASE_PAGE_UPDATE_MODE
         || current_update_mode(&existing_status) == RELEASE_PAGE_UPDATE_MODE
     {
         return open_release_page(app).await;
@@ -600,9 +675,9 @@ async fn download_windows_update(app: &AppHandle) -> Result<(), AppError> {
     };
 
     *app.state::<crate::services::workspace::WorkspaceState>()
-        .windows_downloaded_update
+        .downloaded_update
         .lock()
-        .await = Some(WindowsDownloadedUpdate { update, bytes });
+        .await = Some(DownloadedUpdate { update, bytes });
     let status = serde_json::json!({
         "state": "downloaded", "currentVersion": current_version(app), "updateMode": "in-app",
         "updateChannel": channel, "availableVersion": version, "releaseTag": release_tag,
@@ -613,9 +688,9 @@ async fn download_windows_update(app: &AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(feature = "desktop", target_os = "windows"))]
 async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
-    if primary_update_mode() == RELEASE_PAGE_UPDATE_MODE {
+    if primary_update_mode(app) == RELEASE_PAGE_UPDATE_MODE {
         return open_release_page(app).await;
     }
 
@@ -624,12 +699,15 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
         .update_operation
         .clone();
     let _operation_guard = update_operation.lock().await;
-    if is_portable_build() && !crate::request_file_editors_for_quit(app).await? {
+    let Some(tauri_app) = app.tauri() else {
+        return open_release_page(app).await;
+    };
+    if is_portable_build() && !crate::request_file_editors_for_quit(tauri_app).await? {
         return Ok(());
     }
     let pending = app
         .state::<crate::services::workspace::WorkspaceState>()
-        .windows_downloaded_update
+        .downloaded_update
         .lock()
         .await
         .take();
@@ -644,7 +722,7 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
 
     let result = if is_portable_build() {
         async {
-            let prepared = portable::install(&pending.bytes).await?;
+            let prepared = portable::install(&pending.bytes, &pending.update.version).await?;
             // Match normal quit: persist resumable transfer checkpoints and
             // stop session workers before the helper replaces the executable.
             crate::services::transfers::shutdown(app)
@@ -669,108 +747,55 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
         set_status(app, status).await;
     } else if is_portable_build() {
         crate::services::logging::info(app, "update", "portable helper ready; exiting for update");
-        app.exit(0);
+        tauri_app.exit(0);
     }
     Ok(())
 }
 
 pub async fn download(app: &AppHandle) -> Result<(), AppError> {
-    #[cfg(target_os = "windows")]
-    {
-        return download_windows_update(app).await;
+    if app.is_web() {
+        return open_release_page(app).await;
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    ))]
+    {
+        return download_signed_update(app).await;
+    }
+    #[cfg(not(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    )))]
     {
         open_release_page(app).await
     }
 }
 
 pub async fn install(app: &AppHandle) -> Result<(), AppError> {
-    #[cfg(target_os = "windows")]
+    if app.is_web() {
+        return open_release_page(app).await;
+    }
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    {
+        return macos::install(app).await;
+    }
+    #[cfg(all(feature = "desktop", target_os = "windows"))]
     {
         return install_windows_update(app).await;
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(feature = "desktop", target_os = "linux"))]
+    {
+        return linux::install(app).await;
+    }
+    #[cfg(not(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    )))]
     {
         open_release_page(app).await
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{is_newer, select_release, windows_update_target_for_portable, GithubRelease};
-
-    #[test]
-    fn portable_updates_cannot_select_the_installer_payload() {
-        assert_eq!(
-            windows_update_target_for_portable(true, "x86_64"),
-            Some("windows-x86_64-portable")
-        );
-        assert_eq!(
-            windows_update_target_for_portable(true, "aarch64"),
-            Some("windows-aarch64-portable")
-        );
-        assert_eq!(windows_update_target_for_portable(false, "x86_64"), None);
-    }
-
-    #[test]
-    fn compares_release_tags_numerically() {
-        assert!(is_newer("v1.10.0", "1.9.9"));
-        assert!(!is_newer("v1.1.1", "1.1.1"));
-        assert!(is_newer("v2.2.0-beta.3", "2.2.0-beta.2"));
-        assert!(is_newer("v2.2.0", "2.2.0-beta.2"));
-        assert!(!is_newer("v2.2.0-beta.2", "2.2.0"));
-    }
-
-    fn release(tag_name: &str, prerelease: bool) -> GithubRelease {
-        GithubRelease {
-            tag_name: tag_name.to_string(),
-            html_url: format!("https://github.com/St0ff3l/fileterm/releases/tag/{tag_name}"),
-            prerelease,
-            draft: false,
-        }
-    }
-
-    #[test]
-    fn stable_channel_ignores_prereleases() {
-        let selected = select_release(
-            vec![
-                release("v2.2.0-beta.3", true),
-                release("v2.2.0-beta.2", false),
-                release("v2.1.8", false),
-            ],
-            "stable",
-        )
-        .expect("stable release should be selected");
-
-        assert_eq!(selected.tag_name, "v2.1.8");
-    }
-
-    #[test]
-    fn beta_channel_includes_stable_releases() {
-        let selected = select_release(
-            vec![release("v2.2.0-beta.3", true), release("v2.2.0", false)],
-            "beta",
-        )
-        .expect("beta release should be selected");
-
-        assert_eq!(selected.tag_name, "v2.2.0");
-    }
-
-    #[test]
-    fn draft_and_invalid_tags_are_ignored() {
-        let mut draft = release("v9.0.0", false);
-        draft.draft = true;
-        let selected = select_release(
-            vec![
-                draft,
-                release("not-a-version", true),
-                release("v2.2.0-beta.2", true),
-            ],
-            "beta",
-        )
-        .expect("valid prerelease should be selected");
-
-        assert_eq!(selected.tag_name, "v2.2.0-beta.2");
-    }
-}
+mod tests;

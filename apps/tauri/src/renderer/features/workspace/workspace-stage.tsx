@@ -1,3 +1,4 @@
+import { RemoteDesktopWorkspace } from './remote-desktop-workspace'
 import type {
   CommandExecutionOptions,
   CommandFolder,
@@ -6,6 +7,7 @@ import type {
   ConnectionFolder,
   ConnectionProfile,
   FilePaneMode,
+  FileTermDesktopApi,
   McpAgentClientStatus,
   LocalFileItem,
   OverviewSectionId,
@@ -13,16 +15,23 @@ import type {
   SavedTheme,
   SessionSnapshot,
   ThemeConfig,
-  WorkspaceTab
+  UiPreferences,
+  WorkspaceTab,
+  WorkspaceSnapshot
 } from '@fileterm/core'
 import { useEffect, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react'
 import type { SendScope, SessionSendTarget } from '../common/session-send-targets'
 import { peekHomeTabTransition } from './home-transition'
 import type { TabBarProps } from '../layout/tab-bar'
+import { FileTransferWorkspace } from '../file-transfer/file-transfer-workspace'
+import type { LocalTab } from '../../hooks/workspace-tabs-types'
+import { NetworkConnectionsWorkspace } from '../system/network-connections-workspace'
+import { TableColumnLayoutProvider } from '../common/table-column-layout/table-column-layout'
 import { SystemInfoWorkspace } from '../system/system-info-workspace'
 import { resolveMonitoringSource } from '../system/shared-monitoring'
 import type { ThemeMode } from '../../app/theme-config'
 import { HomeWorkspace } from './home-workspace'
+import type { ServerManagementNavigation } from '../server-management/server-management-types'
 import { LocalTerminalWorkspace } from './local-terminal-workspace'
 import { SessionWorkspace } from './session-workspace'
 import { DEFAULT_FILE_PANEL_SNAP_TARGET, type FilePanelSnapTarget } from './file-panel-snap'
@@ -32,15 +41,21 @@ const DEFAULT_FILE_PANEL_RATIO = 30
 const DEFAULT_COMMAND_PANE_WIDTH = 300
 
 type ActiveLocalTab = {
-  kind: 'home' | 'system'
+  kind: 'home' | 'system' | 'transfers'
+  backgroundSessionsRequest?: number
+  view?: 'network'
   sessionTabId?: string
 } | null
 
-export function WorkspaceStage({
+function WorkspaceStageContent({
   activeLocalTab,
+  fileTransferTab,
+  desktopApi,
+  onApplySnapshot,
   activeHomeTabId,
   activeProfile,
   activeSession,
+  maskConnectionAddresses,
   activeTab,
   terminalActiveTab,
   terminalActiveSession,
@@ -79,10 +94,12 @@ export function WorkspaceStage({
   profiles,
   backgroundTabs,
   onAttachBackgroundSession,
+  onReconnectBackgroundSession,
   onCloseBackgroundSession,
   theme,
   themeConfig,
   customThemes,
+  uiPreferences,
   locale,
   overviewShowStats,
   overviewShowRecent,
@@ -98,6 +115,7 @@ export function WorkspaceStage({
   onTerminalDockSendScopeChange,
   onTerminalDockSelectedTabIdsChange,
   onOpenCommandManager,
+  onOpenFileTransfers,
   onChooseUploadFiles,
   onDownloadFiles,
   onDownloadLocalNetworkFiles,
@@ -106,6 +124,8 @@ export function WorkspaceStage({
   onOpenLocalPath,
   onBackToLocalComputer,
   onOpenProfile,
+  onConnectProfile,
+  onDisconnectSession,
   onOpenLocalTerminal,
   onReconnectLocalTerminal,
   onOpenRemoteItem,
@@ -145,9 +165,8 @@ export function WorkspaceStage({
   onSetLocale,
   onOpenLogsDirectory,
   onLaunchLocalAgent,
-  canLockNow,
-  onLockNow,
   isSidebarCollapsed,
+  serverManagement,
   isWorkspaceFocusMode,
   isWorkspaceActive = true,
   suppressHomeEntrance = false,
@@ -163,9 +182,13 @@ export function WorkspaceStage({
   onSetPaneWeights
 }: {
   activeLocalTab: ActiveLocalTab
+  fileTransferTab?: Extract<LocalTab, { kind: 'transfers' }>
+  desktopApi?: FileTermDesktopApi
+  onApplySnapshot?(snapshot: WorkspaceSnapshot): void
   activeHomeTabId: string | null
   activeProfile: ConnectionProfile | null
   activeSession: SessionSnapshot | null
+  maskConnectionAddresses: boolean
   activeTab: WorkspaceTab | null
   terminalActiveTab: WorkspaceTab | null
   terminalActiveSession: SessionSnapshot | null
@@ -204,10 +227,12 @@ export function WorkspaceStage({
   profiles: ConnectionProfile[]
   backgroundTabs: WorkspaceTab[]
   onAttachBackgroundSession(tabId: string): void | Promise<void>
+  onReconnectBackgroundSession(tabId: string): void | Promise<void>
   onCloseBackgroundSession(tabId: string): void | Promise<void>
   theme: ThemeMode
   themeConfig: ThemeConfig
   customThemes: SavedTheme[]
+  uiPreferences: UiPreferences | undefined
   locale: 'zhCN' | 'enUS'
   overviewShowStats: boolean
   overviewShowRecent: boolean
@@ -224,20 +249,28 @@ export function WorkspaceStage({
     scope: SendScope,
     selectedTabIds: string[]
   ): void
-  onSendTerminalCommand(command: string): Promise<void>
+  onSendTerminalCommand(
+    command: string,
+    options?: CommandExecutionOptions,
+    scope?: SendScope,
+    selectedTabIds?: string[]
+  ): Promise<void>
   onSaveTemporaryCommand(command: string, appendCarriageReturn: boolean): Promise<boolean> | boolean | void
   onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
   onTerminalDockSendScopeChange(scope: SendScope, rememberSelection: boolean): void
   onTerminalDockSelectedTabIdsChange(tabIds: string[], rememberSelection: boolean): void
   onOpenCommandManager(): void
+  onOpenFileTransfers(): void
   onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
-  onDropUpload(event: DragEvent<HTMLDivElement>): void
+  onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   onOpenLocalItem(item: LocalFileItem): void
   onOpenLocalPath(path: string): void
   onBackToLocalComputer(): void
   onOpenProfile(profileId: string): void
+  onConnectProfile(profileId: string): void
+  onDisconnectSession(tabId: string): void | Promise<void>
   onOpenLocalTerminal(): void
   onReconnectLocalTerminal(tabId: string): Promise<void>
   onOpenRemoteItem(item: RemoteFileItem): void
@@ -254,7 +287,7 @@ export function WorkspaceStage({
   remoteFileAccessMode: 'user' | 'root'
   isRemoteDirectoryLoading: boolean
   onRefresh(): void
-  onUploadFiles(items: LocalFileItem[]): void
+  onUploadFiles(items: LocalFileItem[], targetDirectory?: string): void
   onCreateConnection(): void
   onEditConnection(profile: ConnectionProfile): void
   onDeleteConnection(profileId: string): Promise<boolean> | boolean | void
@@ -281,9 +314,8 @@ export function WorkspaceStage({
   onSetLocale(value: 'zhCN' | 'enUS'): void
   onOpenLogsDirectory(): void
   onLaunchLocalAgent?(client: McpAgentClientStatus): void
-  canLockNow: boolean
-  onLockNow(): void
   isSidebarCollapsed: boolean
+  serverManagement?: ServerManagementNavigation
   isWorkspaceFocusMode: boolean
   isWorkspaceActive?: boolean
   suppressHomeEntrance?: boolean
@@ -298,7 +330,36 @@ export function WorkspaceStage({
   onActivatePane(paneTabId: string): void
   onSetPaneWeights(panePath: number[], weights: number[]): void
 }) {
+  if (activeLocalTab?.kind === 'transfers') {
+    return (
+      <FileTransferWorkspace
+        api={desktopApi}
+        onApplySnapshot={onApplySnapshot}
+        tabs={[]}
+        sessions={sessions}
+        initialTabId={fileTransferTab?.initialTabId}
+        initialPath={fileTransferTab?.initialPath}
+        isActive={Boolean(isWorkspaceActive)}
+      />
+    )
+  }
   const activeTabProfile = profiles.find((profile) => profile.id === activeTab?.profileId) ?? null
+
+  if (activeLocalTab?.kind === 'system' && activeLocalTab.view === 'network') {
+    return (
+      <NetworkConnectionsWorkspace
+        key={activeTab?.id}
+        tabId={activeTab?.id ?? ''}
+        connected={Boolean(activeSession?.connected)}
+        isActive={Boolean(isWorkspaceActive)}
+        maskConnectionAddresses={maskConnectionAddresses}
+        accessMode={remoteFileAccessMode}
+        accessUser={activeSession?.sudoUser ?? 'root'}
+        privilegeBusy={isBusy}
+        onToggleAccessMode={onToggleRemoteFileAccessMode}
+      />
+    )
+  }
 
   if (activeLocalTab?.kind === 'system') {
     return (
@@ -306,6 +367,34 @@ export function WorkspaceStage({
         activeProfile={activeProfile}
         activeSession={resolveMonitoringSource(activeTab?.id ?? null, sessions).session ?? activeSession}
         connectionStatus={activeTab?.status ?? null}
+        maskConnectionAddresses={maskConnectionAddresses}
+      />
+    )
+  }
+
+  if (
+    activeTab &&
+    activeSession &&
+    !activeLocalTab &&
+    (activeTab.sessionType === 'rdp' || activeTab.sessionType === 'vnc')
+  ) {
+    return (
+      <RemoteDesktopWorkspace
+        key={activeTab.id}
+        tab={activeTab}
+        session={activeSession}
+        active={Boolean(isWorkspaceActive)}
+        displaySettings={activeTabProfile?.type === 'rdp' || activeTabProfile?.type === 'vnc' ? activeTabProfile : null}
+        clipboardEnabled={
+          (activeTabProfile?.type === 'rdp' || activeTabProfile?.type === 'vnc') &&
+          Boolean(activeTabProfile.desktopClipboard)
+        }
+        reconnect={async () => {
+          if (desktopApi) onApplySnapshot?.(await desktopApi.reconnectTab(activeTab.id))
+        }}
+        disconnect={async () => {
+          if (desktopApi) onApplySnapshot?.(await desktopApi.disconnectTab(activeTab.id))
+        }}
       />
     )
   }
@@ -315,7 +404,26 @@ export function WorkspaceStage({
       <LocalTerminalWorkspace
         activeSession={activeSession}
         activeTab={activeTab}
+        terminalTab={terminalActiveTab ?? activeTab}
+        terminalSession={terminalActiveSession ?? activeSession}
         isActive={isWorkspaceActive}
+        commandsOpen={activeView === 'command'}
+        onToggleCommands={() => onActiveViewChange(activeView === 'command' ? 'file' : 'command')}
+        onOpenCommandManager={onOpenCommandManager}
+        commandProps={
+          isWorkspaceFocusMode || !uiPreferences?.showLocalTerminalCommands
+            ? undefined
+            : {
+                commandFolders,
+                commandTemplates,
+                isBusy,
+                onSendTerminalCommand,
+                onSaveTemporaryCommand,
+                onUpdateCommand,
+                paneWidth: commandPaneWidth,
+                onPaneWidthChange: onCommandPaneWidthChange
+              }
+        }
         onCloseTab={onCloseTab}
         onRestart={onReconnectLocalTerminal}
         splitRootTab={splitRootTab}
@@ -385,6 +493,7 @@ export function WorkspaceStage({
         onTerminalDockSendScopeChange={onTerminalDockSendScopeChange}
         onTerminalDockSelectedTabIdsChange={onTerminalDockSelectedTabIdsChange}
         onOpenCommandManager={onOpenCommandManager}
+        onOpenFileTransfers={onOpenFileTransfers}
         onChooseUploadFiles={onChooseUploadFiles}
         onDownloadFiles={onDownloadFiles}
         onDownloadLocalNetworkFiles={onDownloadLocalNetworkFiles}
@@ -417,22 +526,29 @@ export function WorkspaceStage({
     <HomeWorkspace
       key={activeHomeTabId ?? 'home-root'}
       suppressEntrance={suppressHomeEntrance}
+      backgroundSessionsRequest={activeLocalTab?.backgroundSessionsRequest}
       folders={folders}
       commandFolders={commandFolders}
       commandTemplates={commandTemplates}
       theme={theme}
       themeConfig={themeConfig}
       customThemes={customThemes}
+      uiPreferences={uiPreferences}
       locale={locale}
+      maskConnectionAddresses={maskConnectionAddresses}
       overviewShowStats={overviewShowStats}
       overviewShowRecent={overviewShowRecent}
       overviewShowAllConnections={overviewShowAllConnections}
       overviewShowQuickActions={overviewShowQuickActions}
       overviewSectionOrder={overviewSectionOrder}
       onOpen={onOpenProfile}
+      onConnectProfile={onConnectProfile}
+      onDisconnectSession={onDisconnectSession}
+      onOpenFileTransfers={onOpenFileTransfers}
       backgroundTabs={backgroundTabs}
       sessions={sessions}
       onAttachBackgroundSession={onAttachBackgroundSession}
+      onReconnectBackgroundSession={onReconnectBackgroundSession}
       onCloseBackgroundSession={onCloseBackgroundSession}
       onOpenLocalTerminal={onOpenLocalTerminal}
       onCreateConnection={onCreateConnection}
@@ -457,14 +573,26 @@ export function WorkspaceStage({
       onSetLocale={onSetLocale}
       onOpenLogsDirectory={onOpenLogsDirectory}
       onLaunchLocalAgent={onLaunchLocalAgent}
-      canLockNow={canLockNow}
-      onLockNow={onLockNow}
       isSidebarCollapsed={isSidebarCollapsed}
+      isWorkspaceActive={isWorkspaceActive}
+      serverManagement={serverManagement}
       profiles={profiles}
       tabBarProps={tabBarProps}
       isResizingSidebar={isResizingSidebar}
       onResizeStart={onResizeStart}
     />
+  )
+}
+
+export function WorkspaceStage(props: Parameters<typeof WorkspaceStageContent>[0]) {
+  return (
+    <TableColumnLayoutProvider
+      profileId={props.activeTab?.profileId ?? null}
+      remember={props.rememberFilePanelRatio}
+      api={props.desktopApi}
+    >
+      <WorkspaceStageContent {...props} />
+    </TableColumnLayoutProvider>
   )
 }
 
@@ -573,7 +701,7 @@ export function KeepAliveWorkspaceStage({
     entry.kind === 'local' && entry.tabKind === 'home' ? [entry.id] : []
   )
   const activeHomeId =
-    showBaseWorkspace && stageProps.activeLocalTab?.kind !== 'system' ? stageProps.activeHomeTabId : null
+    showBaseWorkspace && stageProps.activeLocalTab?.kind === 'home' ? stageProps.activeHomeTabId : null
   const [initialHomeEntrancePending, setInitialHomeEntrancePending] = useState(true)
   useEffect(() => {
     if (activeHomeId && initialHomeEntrancePending) setInitialHomeEntrancePending(false)
@@ -604,7 +732,12 @@ export function KeepAliveWorkspaceStage({
         >
           <WorkspaceStage
             {...stageProps}
-            activeLocalTab={{ kind: 'home' }}
+            activeLocalTab={{
+              kind: 'home',
+              backgroundSessionsRequest: stageProps.tabBarProps.orderedTabs.flatMap((entry) =>
+                entry.kind === 'local' && entry.id === id ? [entry.backgroundSessionsRequest] : []
+              )[0]
+            }}
             activeHomeTabId={id}
             isWorkspaceActive={isActive}
             suppressHomeEntrance={!shouldAnimateEntrance}
@@ -612,13 +745,33 @@ export function KeepAliveWorkspaceStage({
         </div>
       )
     })
-  const showUncachedBaseWorkspace = showBaseWorkspace && !homeTabIds.includes(activeHomeId ?? '')
+  const showUncachedBaseWorkspace =
+    showBaseWorkspace && stageProps.activeLocalTab?.kind !== 'transfers' && !homeTabIds.includes(activeHomeId ?? '')
 
   return (
     <div className="workspace-content-stack">
       {showUncachedBaseWorkspace ? (
         <div key="base-workspace" className="workspace-content-stack__item is-active" aria-hidden="false">
           <WorkspaceStage {...stageProps} />
+        </div>
+      ) : null}
+      {stageProps.fileTransferTab ? (
+        <div
+          className={
+            'workspace-content-stack__item ' + (stageProps.activeLocalTab?.kind === 'transfers' ? 'is-active' : '')
+          }
+          aria-hidden={stageProps.activeLocalTab?.kind !== 'transfers'}
+          inert={stageProps.activeLocalTab?.kind !== 'transfers'}
+        >
+          <FileTransferWorkspace
+            api={stageProps.desktopApi}
+            onApplySnapshot={stageProps.onApplySnapshot}
+            tabs={workspaceTabs}
+            sessions={stageProps.sessions}
+            initialTabId={stageProps.fileTransferTab.initialTabId}
+            initialPath={stageProps.fileTransferTab.initialPath}
+            isActive={stageProps.activeLocalTab?.kind === 'transfers'}
+          />
         </div>
       ) : null}
       {homeWorkspaceItems}

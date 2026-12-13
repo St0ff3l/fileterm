@@ -10,6 +10,7 @@ import type {
   SshConnectionDefaults,
   SshConnectionOverrides,
   SshProfile,
+  SftpProfile,
   WorkspaceSnapshot
 } from '@fileterm/core'
 import { t } from '../i18n'
@@ -42,6 +43,8 @@ export const defaultForm: CreateProfileInput = {
   // bridge resolves this to a canonical SFTP path after the subsystem opens;
   // FTP keeps its protocol root via the connection-type defaults.
   remotePath: '.',
+  followShellCwd: true,
+  deviceRole: 'server',
   note: '',
   filePaneMode: 'local',
   sessionLogEnabled: false,
@@ -58,6 +61,7 @@ export const defaultForm: CreateProfileInput = {
   encoding: 'UTF-8',
   backspaceKey: 'ASCII',
   deleteKey: 'VT220',
+  terminalCommandCompletion: true,
   enableExecChannel: true,
   enableResourceMonitoring: true,
   resourceMonitoringIntervalSeconds: 1,
@@ -125,7 +129,7 @@ export const defaultForm: CreateProfileInput = {
   sessionLogRaw: false
 }
 
-function connectionOverridesForProfile(profile: SshProfile): SshConnectionOverrides {
+function connectionOverridesForProfile(profile: SshProfile | SftpProfile): SshConnectionOverrides {
   if (profile.connectionOverrides) {
     return { ...profile.connectionOverrides }
   }
@@ -135,6 +139,8 @@ function connectionOverridesForProfile(profile: SshProfile): SshConnectionOverri
   // introducing global defaults does not silently change existing hosts.
   const overrides: SshConnectionOverrides = {}
   if (profile.useEmptyPassword !== undefined) overrides.useEmptyPassword = profile.useEmptyPassword
+  if (profile.terminalCommandCompletion !== undefined)
+    overrides.terminalCommandCompletion = profile.terminalCommandCompletion
   if (profile.enableExecChannel !== undefined) overrides.enableExecChannel = profile.enableExecChannel
   if (profile.enableResourceMonitoring !== undefined) {
     overrides.enableResourceMonitoring = profile.enableResourceMonitoring
@@ -147,9 +153,13 @@ function connectionOverridesForProfile(profile: SshProfile): SshConnectionOverri
   return overrides
 }
 
-function connectionSettingsForProfile(profile: SshProfile, defaults: SshConnectionDefaults): SshConnectionDefaults {
+function connectionSettingsForProfile(
+  profile: SshProfile | SftpProfile,
+  defaults: SshConnectionDefaults
+): SshConnectionDefaults {
   const overrides = connectionOverridesForProfile(profile)
   return {
+    terminalCommandCompletion: overrides.terminalCommandCompletion ?? profile.terminalCommandCompletion ?? true,
     useEmptyPassword: overrides.useEmptyPassword ?? profile.useEmptyPassword ?? defaults.useEmptyPassword,
     enableExecChannel: overrides.enableExecChannel ?? profile.enableExecChannel ?? defaults.enableExecChannel,
     enableResourceMonitoring:
@@ -168,13 +178,33 @@ function connectionSettingsForProfile(profile: SshProfile, defaults: SshConnecti
   }
 }
 
+export function profileToCopyForm(profile: ConnectionProfile, defaults: SshConnectionDefaults): CreateProfileInput {
+  const form = profileToForm(profile, defaults)
+  return {
+    ...form,
+    name: `${profile.name} (${t.copy})`,
+    copyPasswordFromProfileId: profile.hasSavedPassword ? profile.id : undefined,
+    password: '',
+    passphrase: '',
+    sudoPassword: '',
+    suPassword: '',
+    otpSecret: '',
+    proxyPassword: '',
+    proxy: form.proxy && { ...form.proxy, password: undefined },
+    trustedHostFingerprint: '',
+    certificateFingerprint: '',
+    rdpFingerprint: ''
+  }
+}
+
 export function profileToForm(
   profile: ConnectionProfile,
   connectionDefaults: SshConnectionDefaults = DEFAULT_SSH_CONNECTION_DEFAULTS
 ): CreateProfileInput {
-  const sshConnectionSettings =
-    profile.type === 'ssh' ? connectionSettingsForProfile(profile, connectionDefaults) : DEFAULT_SSH_CONNECTION_DEFAULTS
-  const isNetworkDevice = profile.type === 'ssh' && profile.deviceMode === 'network-device'
+  const isSshTransport = profile.type === 'ssh' || profile.type === 'sftp'
+  const sshConnectionSettings = isSshTransport
+    ? connectionSettingsForProfile(profile, connectionDefaults)
+    : DEFAULT_SSH_CONNECTION_DEFAULTS
   return {
     type: profile.type,
     name: profile.name,
@@ -183,34 +213,56 @@ export function profileToForm(
     username: profile.username,
     group: profile.group,
     remotePath: profile.remotePath,
+    followShellCwd: profile.followShellCwd ?? ['', '.', '/'].includes(profile.remotePath.trim()),
+    localPath: profile.localPath ?? '',
     filePaneMode: profile.filePaneMode ?? 'local',
+    transferSidebarCollapsedByDefault: profile.transferSidebarCollapsedByDefault,
+    sftpNoDelete: profile.sftpNoDelete ?? false,
     note: profile.note ?? '',
+    deviceRole: profile.deviceRole ?? 'server',
+    tags: profile.tags,
     sessionLogEnabled: profile.sessionLogEnabled ?? false,
     sessionLogDirectory: profile.sessionLogDirectory ?? '',
-    password: profile.type === 'ssh' || profile.type === 'ftp' ? (profile.password ?? '') : '',
-    useEmptyPassword: profile.type === 'ssh' ? sshConnectionSettings.useEmptyPassword : false,
-    trustedHostFingerprint: profile.type === 'ssh' ? (profile.trustedHostFingerprint ?? '') : '',
-    authType: profile.type === 'ssh' ? (profile.authType === 'system' ? 'password' : profile.authType) : 'password',
+    otpSecret: '',
+    otpPrompt: isSshTransport ? (profile.otpPrompt ?? '') : '',
+    password:
+      isSshTransport || profile.type === 'ftp' || profile.type === 'rdp' || profile.type === 'vnc'
+        ? (profile.password ?? '')
+        : '',
+    ...(profile.type === 'rdp' || profile.type === 'vnc'
+      ? {
+          rdpDomain: profile.rdpDomain,
+          rdpFingerprint: profile.rdpFingerprint,
+          rdpTlsOnly: profile.rdpTlsOnly,
+          rdpPromptForLogin: profile.rdpPromptForLogin,
+          desktopClipboard: profile.desktopClipboard,
+          desktopSshProfileId: profile.desktopSshProfileId
+        }
+      : {}),
+    useEmptyPassword: isSshTransport ? sshConnectionSettings.useEmptyPassword : false,
+    trustedHostFingerprint: isSshTransport ? (profile.trustedHostFingerprint ?? '') : '',
+    authType: isSshTransport ? (profile.authType === 'system' ? 'password' : profile.authType) : 'password',
     deviceMode: profile.type === 'ssh' ? (profile.deviceMode ?? 'server') : undefined,
     networkDeviceVendor: profile.type === 'ssh' ? (profile.networkDeviceVendor ?? 'auto') : undefined,
-    privateKeyId: profile.type === 'ssh' ? (profile.privateKeyId ?? '') : '',
-    privateKeyPath: profile.type === 'ssh' ? (profile.privateKeyPath ?? '') : '',
-    passphrase: profile.type === 'ssh' ? (profile.passphrase ?? '') : '',
-    encoding:
-      profile.type === 'ssh' || profile.type === 'telnet' || profile.type === 'serial'
-        ? (profile.encoding ?? 'UTF-8')
-        : 'UTF-8',
+    privateKeyId: isSshTransport ? (profile.privateKeyId ?? '') : '',
+    privateKeyPath: isSshTransport ? (profile.privateKeyPath ?? '') : '',
+    passphrase: isSshTransport ? (profile.passphrase ?? '') : '',
+    encoding: profile.encoding ?? 'UTF-8',
     backspaceKey: profile.type === 'ssh' ? (profile.backspaceKey ?? 'ASCII') : 'ASCII',
+    sshInputCompatibility: profile.type === 'ssh' && profile.sshInputCompatibility === true,
     deleteKey: profile.type === 'ssh' ? (profile.deleteKey ?? 'VT220') : 'VT220',
-    enableExecChannel: profile.type === 'ssh' ? sshConnectionSettings.enableExecChannel : true,
-    enableResourceMonitoring: profile.type === 'ssh' ? sshConnectionSettings.enableResourceMonitoring : true,
+    terminalCommandCompletion: profile.type === 'ssh' ? sshConnectionSettings.terminalCommandCompletion : true,
+    enableExecChannel:
+      profile.type === 'sftp' ? false : profile.type === 'ssh' ? sshConnectionSettings.enableExecChannel : true,
+    enableResourceMonitoring:
+      profile.type === 'sftp' ? false : profile.type === 'ssh' ? sshConnectionSettings.enableResourceMonitoring : true,
     resourceMonitoringIntervalSeconds:
       profile.type === 'ssh' ? sshConnectionSettings.resourceMonitoringIntervalSeconds : 1,
     // Sidebar metrics stay pass-through: a profile without saved values keeps
     // its legacy fallback instead of being rewritten with current defaults.
     resourceMonitoringMetrics: profile.type === 'ssh' ? profile.resourceMonitoringMetrics : undefined,
     resourceMonitoringMetricOrder: profile.type === 'ssh' ? profile.resourceMonitoringMetricOrder : undefined,
-    reconnectMode: profile.type === 'ssh' ? sshConnectionSettings.reconnectMode : (profile.reconnectMode ?? 'none'),
+    reconnectMode: isSshTransport ? sshConnectionSettings.reconnectMode : (profile.reconnectMode ?? 'none'),
     reconnectMaxAttempts: profile.reconnectMaxAttempts ?? 0,
     reconnectInitialDelayMs: profile.reconnectInitialDelayMs ?? 2000,
     reconnectMaxDelayMs: profile.reconnectMaxDelayMs ?? 30000,
@@ -219,35 +271,47 @@ export function profileToForm(
     keepaliveMaxMisses: profile.keepaliveMaxMisses ?? 3,
     connectTimeoutSeconds: profile.connectTimeoutSeconds ?? 30,
     operationTimeoutSeconds: profile.operationTimeoutSeconds ?? 60,
-    sftpEnabled: profile.type === 'ssh' ? (profile.sftpEnabled ?? true) : false,
-    legacyAlgorithms: profile.type === 'ssh' ? sshConnectionSettings.legacyAlgorithms : false,
+    disableChecksumTimeoutCap: isSshTransport ? (profile.disableChecksumTimeoutCap ?? false) : false,
+    sftpEnabled: profile.type === 'sftp' ? true : profile.type === 'ssh' ? (profile.sftpEnabled ?? true) : false,
+    legacyAlgorithms: isSshTransport ? sshConnectionSettings.legacyAlgorithms : false,
     secure: profile.type === 'ftp' ? profile.secure : false,
     securityMode: profile.type === 'ftp' ? (profile.securityMode ?? (profile.secure ? 'explicit' : 'none')) : 'none',
     transferMode: profile.type === 'ftp' ? (profile.transferMode ?? 'passive') : 'passive',
     certificateFingerprint: profile.type === 'ftp' ? (profile.certificateFingerprint ?? '') : '',
     terminalType:
       profile.type === 'ssh'
-        ? profile.deviceMode === 'auto'
-          ? profile.terminalType
-          : (profile.terminalType ?? (isNetworkDevice ? 'vt100' : 'xterm-256color'))
+        ? profile.terminalType
         : profile.type === 'telnet'
           ? (profile.terminalType ?? 'xterm-256color')
           : 'xterm-256color',
     crNul: profile.type === 'telnet' ? (profile.crNul ?? true) : true,
     loginScript: profile.type === 'telnet' ? (profile.loginScript ?? '') : '',
     proxy:
-      profile.type === 'ssh' || profile.type === 'telnet' || profile.type === 'ftp'
+      isSshTransport ||
+      profile.type === 'telnet' ||
+      profile.type === 'ftp' ||
+      profile.type === 'rdp' ||
+      profile.type === 'vnc'
         ? (profile.proxy ?? { type: 'none', host: '', port: 1080 })
         : { type: 'none', host: '', port: 1080 },
     proxyPassword:
-      profile.type === 'ssh' || profile.type === 'telnet' || profile.type === 'ftp'
+      isSshTransport ||
+      profile.type === 'telnet' ||
+      profile.type === 'ftp' ||
+      profile.type === 'rdp' ||
+      profile.type === 'vnc'
         ? (profile.proxy?.password ?? '')
         : '',
     proxyProfileId:
-      profile.type === 'ssh' || profile.type === 'telnet' || profile.type === 'ftp'
+      isSshTransport ||
+      profile.type === 'telnet' ||
+      profile.type === 'ftp' ||
+      profile.type === 'rdp' ||
+      profile.type === 'vnc'
         ? profile.proxyProfileId
         : undefined,
     tunnelProfileId: profile.type === 'ssh' ? profile.tunnelProfileId : undefined,
+    sshNetworkInterface: profile.type === 'ssh' ? profile.sshNetworkInterface : undefined,
     sudoPassword: '',
     suPassword: '',
     jumpProfileId: profile.type === 'ssh' ? profile.jumpProfileId : undefined,

@@ -1,8 +1,15 @@
+#[cfg(feature = "desktop")]
+pub(crate) mod desktop;
+pub(crate) mod desktop_settings;
+mod file_encoding;
 pub(crate) mod file_integrity;
+pub(crate) mod file_read;
 pub mod ftp;
 pub mod local_files;
 pub mod local_terminal;
+pub(crate) mod network_connections;
 pub(crate) mod reconnect;
+pub(crate) mod relay_io;
 pub mod serial;
 pub mod ssh;
 pub mod system_metrics;
@@ -10,7 +17,9 @@ pub mod telnet;
 mod telnet_direct;
 pub mod terminal;
 pub(crate) mod terminal_input;
+pub(crate) mod transfer_endpoint;
 pub(crate) mod transfer_file_safety;
+mod upload_source;
 
 /// 传输数据块的读取/写入缓冲大小。
 ///
@@ -39,6 +48,15 @@ pub enum WorkerCmd {
         width: u32,
         height: u32,
     },
+    ReadNetworkConnections {
+        respond_to: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
+    },
+    ReadRootHostTool {
+        command: String,
+        revision: String,
+        password: Option<String>,
+        respond_to: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
+    },
     ExecuteRemoteCommand {
         command: String,
         cwd: Option<String>,
@@ -66,6 +84,7 @@ pub enum WorkerCmd {
     ReadRemoteFile {
         path: String,
         encoding: String,
+        max_bytes: usize,
         cancellation: tokio_util::sync::CancellationToken,
         respond_to: tokio::sync::oneshot::Sender<Result<String, String>>,
     },
@@ -73,6 +92,12 @@ pub enum WorkerCmd {
         path: String,
         content: String,
         encoding: String,
+        cancellation: tokio_util::sync::CancellationToken,
+        respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
+    },
+    CreatePrivateConfigFile {
+        path: String,
+        content: String,
         cancellation: tokio_util::sync::CancellationToken,
         respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
     },
@@ -154,8 +179,15 @@ pub enum WorkerCmd {
         cancellation: tokio_util::sync::CancellationToken,
         respond_to: tokio::sync::oneshot::Sender<Result<Option<TransferFileStat>, String>>,
     },
+    RelayFile {
+        request: relay_io::RelayRequest,
+        stream: tokio::io::DuplexStream,
+        cancellation: tokio_util::sync::CancellationToken,
+        respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
+    },
     UploadLocalFile {
         local_path: String,
+        source_size: u64,
         remote_path: String,
         resume_offset: u64,
         transfer_id: String,
@@ -177,6 +209,13 @@ pub enum WorkerCmd {
         destination_path: String,
         cancellation: tokio_util::sync::CancellationToken,
         respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
+    },
+    CommitRemoteFile {
+        partial_path: String,
+        destination_path: String,
+        replace_existing: bool,
+        cancellation: tokio_util::sync::CancellationToken,
+        respond_to: tokio::sync::oneshot::Sender<Result<bool, String>>,
     },
     CommitRemoteStaging {
         staging_path: String,

@@ -1,3 +1,5 @@
+import { createTerminalUiState } from './terminal-ui-state'
+import { trackRendererWork } from '../lib/renderer-work-log'
 import {
   observeTerminalFontMetrics,
   registerTerminalBufferRenderRecovery
@@ -16,7 +18,11 @@ import {
   TERMINAL_RESIZE_PIXEL_EPSILON,
   TERMINAL_RESIZE_SETTLE_MS
 } from './terminal-view-utils'
-import type { TerminalLifecycleResizeHandlers, TerminalLifecycleRuntime } from './terminal-lifecycle-types'
+import type {
+  TerminalLifecycleResizeHandlers,
+  TerminalLifecycleRuntime,
+  TerminalResizeOptions
+} from './terminal-lifecycle-types'
 
 export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime): TerminalLifecycleResizeHandlers {
   const {
@@ -63,6 +69,10 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     syncTerminalSize
   } = runtime
   const host = hostRef.current!
+  let disposed = false
+  let surfaceRefreshFrame: number | null = null
+  let pendingPreserveVisibleBuffer = false
+  let pendingObservedLayout: TerminalResizeOptions['observedLayout']
 
   const screenBufferRenderDisposable = registerTerminalBufferRenderRecovery(
     terminal,
@@ -75,13 +85,19 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     }
   )
 
-  const searchResultsDisposable = searchAddon.onDidChangeResults(({ resultIndex, resultCount }) => {
-    setFindMatchCount(resultCount)
-    setActiveFindIndex(resultIndex)
-    setFindMiss(resultCount === 0)
+  const uiState = createTerminalUiState({
+    setHasSelection,
+    setFindMatchCount,
+    setActiveFindIndex,
+    setFindMiss,
+    findOpenRef: runtime.findOpenRef
   })
+  const searchResultsDisposable = searchAddon.onDidChangeResults(
+    trackRendererWork('terminal-search-results', uiState.search)
+  )
 
   const osc52Disposable = terminal.parser.registerOscHandler(52, async (payload) => {
+    if (disposed) return true
     const parsed = splitOscPayload(payload)
     if (!parsed || !isOsc52TargetSupported(parsed.target)) {
       return false
@@ -92,14 +108,16 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     }
 
     if (parsed.data === '?') {
+      const tabId = tabIdRef.current
       let clipboardText = ''
       try {
         clipboardText = await readClipboardText()
       } catch {
         clipboardText = ''
       }
+      if (disposed || tabIdRef.current !== tabId) return true
       const encoded = encodeBase64Utf8(clipboardText)
-      await window.fileterm?.writeTerminal(tabIdRef.current, `\u001b]52;${parsed.target || 'c'};${encoded}\u0007`)
+      await window.fileterm?.writeTerminal(tabId, `\u001b]52;${parsed.target || 'c'};${encoded}\u0007`)
       return true
     }
 
@@ -115,15 +133,27 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
   syncTerminalSize(fitAddon, terminal)
   activeTerminalTabIdRef.current = tabIdRef.current
 
-  const resize = (force = false, freezeCols = false, preserveVisibleBuffer = false) => {
-    syncTerminalSize(fitAddon, terminal, { force, freezeCols, preserveVisibleBuffer })
+  const resize = (
+    force = false,
+    freezeCols = false,
+    preserveVisibleBuffer = false,
+    observedLayout?: TerminalResizeOptions['observedLayout']
+  ) => {
+    if (!disposed) syncTerminalSize(fitAddon, terminal, { force, freezeCols, preserveVisibleBuffer, observedLayout })
   }
-  const scheduleResize = (force = false, freezeCols = false, preserveVisibleBuffer = false) => {
-    if (!isActiveRef.current) {
+  const scheduleResize = (
+    force = false,
+    freezeCols = false,
+    preserveVisibleBuffer = false,
+    observedLayout?: TerminalResizeOptions['observedLayout']
+  ) => {
+    if (disposed || !isActiveRef.current) {
       return
     }
     pendingResizeForceRef.current = pendingResizeForceRef.current || force
     pendingResizeFreezeColsRef.current = pendingResizeFreezeColsRef.current || freezeCols
+    pendingPreserveVisibleBuffer ||= preserveVisibleBuffer
+    pendingObservedLayout = observedLayout
 
     if (resizeTimerRef.current !== null) {
       window.cancelAnimationFrame(resizeTimerRef.current)
@@ -133,15 +163,20 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
       resizeTimerRef.current = null
       const shouldForce = pendingResizeForceRef.current
       const shouldFreezeCols = pendingResizeFreezeColsRef.current
+      const shouldPreserveVisibleBuffer = pendingPreserveVisibleBuffer
       pendingResizeForceRef.current = false
       pendingResizeFreezeColsRef.current = false
-      resize(shouldForce, shouldFreezeCols, preserveVisibleBuffer)
+      pendingPreserveVisibleBuffer = false
+      const layout = pendingObservedLayout
+      pendingObservedLayout = undefined
+      resize(shouldForce, shouldFreezeCols, shouldPreserveVisibleBuffer, layout)
     })
   }
 
   const disposeCanvasTextMetrics = observeTerminalFontMetrics(terminal, () => scheduleResize(true))
 
   const scheduleSettledHorizontalResize = () => {
+    if (disposed) return
     if (resizeSettleTimerRef.current !== null) {
       window.clearTimeout(resizeSettleTimerRef.current)
     }
@@ -149,11 +184,12 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     resizeSettleTimerRef.current = window.setTimeout(() => {
       resizeSettleTimerRef.current = null
       isHorizontalResizeActiveRef.current = false
-      window.requestAnimationFrame(() => scheduleResize(true, false, true))
+      scheduleResize(true, false, true)
     }, TERMINAL_RESIZE_SETTLE_MS)
   }
 
   const resizeObserver = new ResizeObserver(() => {
+    if (disposed) return
     const host = hostRef.current
     if (!host) {
       return
@@ -163,6 +199,8 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     const lastObservedRect = lastObservedHostRectRef.current
     lastObservedHostRectRef.current = { left, top, right, bottom, width, height }
 
+    const dimensions = isActiveRef.current && width > 0 && height > 0 ? fitAddon.proposeDimensions() : undefined
+    const observedLayout = dimensions ? { width, height, ...dimensions } : undefined
     const hostBecameUsable =
       isActiveRef.current &&
       width > 0 &&
@@ -174,9 +212,11 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
       // Rebuild the cached glyph atlas at that boundary instead of waiting
       // for another terminal write to make the missing canvas repaint.
       terminal.clearTextureAtlas()
-      scheduleResize(true)
-      window.requestAnimationFrame(() => {
-        if (isActiveRef.current) {
+      scheduleResize(true, false, false, observedLayout)
+      if (surfaceRefreshFrame !== null) window.cancelAnimationFrame(surfaceRefreshFrame)
+      surfaceRefreshFrame = window.requestAnimationFrame(() => {
+        surfaceRefreshFrame = null
+        if (!disposed && isActiveRef.current) {
           terminal.refresh(0, Math.max(terminal.rows - 1, 0))
         }
       })
@@ -188,40 +228,40 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     )
     if (widthChanged) {
       isHorizontalResizeActiveRef.current = true
-      scheduleResize(false, true)
+      scheduleResize(false, true, false, observedLayout)
       scheduleSettledHorizontalResize()
       return
     }
     if (isHorizontalResizeActiveRef.current) {
-      scheduleResize(false, true)
+      scheduleResize(false, true, false, observedLayout)
       scheduleSettledHorizontalResize()
       return
     }
 
-    scheduleResize()
+    scheduleResize(false, false, false, observedLayout)
   })
   resizeObserver.observe(host)
 
   const onWindowFocus = () => {
-    window.requestAnimationFrame(() => scheduleResize(true))
+    scheduleResize(true)
   }
   const onVisibilityChange = () => {
     if (document.visibilityState === 'visible') {
-      window.requestAnimationFrame(() => scheduleResize(true))
+      scheduleResize(true)
     }
   }
 
   const registerSessionEvents = () => {
-    const onSelectionDispose = terminal.onSelectionChange(() => {
-      const nextHasSelection = terminal.hasSelection() || Boolean(getVimVisualSelection(terminal))
-      setHasSelection(nextHasSelection)
-      logTerminalClipboard(terminal, 'selection-changed', { nextHasSelection })
-    })
+    const onSelectionDispose = terminal.onSelectionChange(
+      trackRendererWork('terminal-selection-change', () => {
+        const nextHasSelection = terminal.hasSelection() || Boolean(getVimVisualSelection(terminal))
+        uiState.selection(nextHasSelection)
+        logTerminalClipboard(terminal, 'selection-changed', { nextHasSelection })
+      })
+    )
 
-    const offData = window.fileterm?.onTerminalData(({ tabId: nextTabId, chunk }) => {
-      if (nextTabId !== tabIdRef.current) {
-        return
-      }
+    const prepareOutput = trackRendererWork('output-prepare', (chunk: string) => {
+      if (disposed) return
       const shouldTrimHydratedBacklog = Date.now() < suppressHydratedChunksUntilRef.current
       if (shouldTrimHydratedBacklog) {
         // IPC ordering can leave one queued batch behind an authoritative
@@ -240,10 +280,13 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
       const parsed = scheduleTerminalWrite(formatTerminalChunk(terminal, visibleChunk))
       return parsed
     })
+    const offData = window.fileterm?.onTerminalData(({ tabId: nextTabId, chunk }) => {
+      if (nextTabId === tabIdRef.current) return prepareOutput(chunk)
+    })
 
     const offState = window.fileterm?.onTerminalState(
-      ({ tabId: nextTabId, summary, transcript, connected, status }) => {
-        if (nextTabId !== tabIdRef.current) {
+      trackRendererWork('terminal-status', ({ tabId: nextTabId, summary, transcript, connected, status }) => {
+        if (disposed || nextTabId !== tabIdRef.current) {
           return
         }
         onStatusRef.current?.(localizeTerminalText(summary))
@@ -259,10 +302,11 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
         if (!wasConnectedRef.current && connected) {
           lastSyncedSizeRef.current = null
           preserveVisibleBufferRef.current = false
-          window.requestAnimationFrame(() => scheduleResize(true))
+          scheduleResize(true)
         }
         if (isDisconnecting) {
           terminal.write(buildExitAlternateScreenSequence(), () => {
+            if (disposed) return
             const visibleTranscript = snapshotTerminalBuffer(terminal)
             const reconnectHint = onReconnectRef.current ? `\r\n${reconnectHintRef.current}` : ''
             if (reconnectHint) {
@@ -285,7 +329,7 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
           inputSendFailedRef.current = false
           reconnectHintShownRef.current = false
         }
-      }
+      })
     )
 
     return () => {
@@ -303,8 +347,13 @@ export function registerTerminalOutputHandlers(runtime: TerminalLifecycleRuntime
     onVisibilityChange,
     registerSessionEvents,
     dispose: () => {
+      if (disposed) return
+      disposed = true
+      if (surfaceRefreshFrame !== null) window.cancelAnimationFrame(surfaceRefreshFrame)
+      surfaceRefreshFrame = null
       screenBufferRenderDisposable.dispose()
       searchResultsDisposable.dispose()
+      uiState.dispose()
       osc52Disposable.dispose()
       disposeCanvasTextMetrics()
       resizeObserver.disconnect()

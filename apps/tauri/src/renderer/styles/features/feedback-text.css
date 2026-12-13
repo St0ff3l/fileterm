@@ -5,7 +5,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: var(--ui-font-size-11-5px, 11.5px);
   line-height: 18px;
 }
 
@@ -41,17 +41,4 @@
 
 .feedback-text--loading {
   color: var(--text-muted);
-}
-
-.sync-feedback-text {
-  min-width: 0;
-  max-width: 36ch;
-  flex: 0 1 36ch;
-}
-
-@media (max-width: 720px) {
-  .sync-feedback-text {
-    max-width: 100%;
-    flex-basis: auto;
-  }
 }

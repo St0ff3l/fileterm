@@ -4,6 +4,7 @@ fn delete_remote_path_command(
     target_path: &str,
     target_type: &str,
     shell_cwd: Option<&str>,
+    link: bool,
 ) -> String {
     let normalized = target_path.trim_matches('/');
     if normalized.is_empty() || normalized == "." || normalized == ".." {
@@ -23,8 +24,15 @@ fn delete_remote_path_command(
             continue;
         }
         let quoted = shell_quote(&candidate);
+        let check = if link {
+            format!("[ -L {quoted} ]")
+        } else if target_type == "folder" {
+            format!("[ ! -L {quoted} ] && [ -d {quoted} ]")
+        } else {
+            format!("[ ! -L {quoted} ] && [ -f {quoted} ]")
+        };
         command.push_str(&format!(
-            "if [ -e {quoted} ] || [ -L {quoted} ]; then {rm} {quoted}; exit $?; fi\n"
+            "if [ -e {quoted} ] || [ -L {quoted} ]; then {check} || exit 1; {rm} {quoted}; exit $?; fi\n"
         ));
     }
     command.push_str(&format!(
@@ -34,12 +42,105 @@ fn delete_remote_path_command(
     command
 }
 
+async fn remove_remote_path_sftp(
+    sftp: &SftpSession,
+    path: &str,
+    target_type: &str,
+    target_is_symlink: bool,
+) -> Result<(), String> {
+    let normalized = path.trim_matches('/');
+    if normalized.is_empty() || normalized == "." || normalized == ".." {
+        return Err("拒绝删除 SFTP 根目录".to_string());
+    }
+    let metadata = sftp
+        .symlink_metadata(path)
+        .await
+        .map_err(|error| error.to_string())?;
+    if target_is_symlink != metadata.is_symlink()
+        || (!target_is_symlink && metadata.is_dir() != (target_type == "folder"))
+    {
+        return Err("删除目标类型已改变".into());
+    }
+    if target_is_symlink || target_type != "folder" {
+        return sftp
+            .remove_file(path)
+            .await
+            .map_err(|error| error.to_string());
+    }
+    let mut pending = vec![(path.to_string(), false)];
+    while let Some((current_path, visited)) = pending.pop() {
+        let metadata = sftp
+            .symlink_metadata(&current_path)
+            .await
+            .map_err(|error| error.to_string())?;
+        if metadata.is_dir() && !metadata.is_symlink() {
+            if visited {
+                sftp.remove_dir(&current_path)
+                    .await
+                    .map_err(|error| error.to_string())?;
+            } else {
+                pending.push((current_path.clone(), true));
+                let entries = sftp
+                    .read_dir(&current_path)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                pending.extend(entries.map(|entry| (entry.path(), false)));
+            }
+        } else {
+            sftp.remove_file(&current_path)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+async fn set_remote_permissions_sftp(
+    sftp: &SftpSession,
+    path: &str,
+    permissions: u32,
+    recursive: bool,
+    apply_to: &str,
+) -> Result<(), String> {
+    let mut pending = vec![path.to_string()];
+    let mut paths = Vec::new();
+    while let Some(current_path) = pending.pop() {
+        let metadata = sftp
+            .symlink_metadata(&current_path)
+            .await
+            .map_err(|error| error.to_string())?;
+        let is_directory = metadata.is_dir() && !metadata.is_symlink();
+        paths.push((current_path.clone(), is_directory));
+        if recursive && is_directory {
+            let entries = sftp
+                .read_dir(&current_path)
+                .await
+                .map_err(|error| error.to_string())?;
+            pending.extend(entries.map(|entry| entry.path()));
+        }
+    }
+    for (current_path, is_directory) in paths.into_iter().rev() {
+        let should_set = !recursive
+            || apply_to == "all"
+            || (apply_to == "files" && !is_directory)
+            || (apply_to == "directories" && is_directory)
+            || !matches!(apply_to, "files" | "directories" | "all");
+        if should_set {
+            let mut attributes = russh_sftp::protocol::FileAttributes::empty();
+            attributes.permissions = Some(permissions);
+            sftp.set_metadata(&current_path, attributes)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 /// Dispatch the SSH worker commands owned by the file group.
 #[allow(clippy::too_many_arguments)]
 async fn dispatch_file_cmd(
     cmd: WorkerCmd,
     handle: &Arc<Handle<ClientHandler>>,
-    _shell_writer: &SshShellWriteHalf,
     sftp: &SharedSftpSession,
     _transfer_sftp_slot: &TransferSftpSlot,
     operation_timeout: Duration,
@@ -51,10 +152,25 @@ async fn dispatch_file_cmd(
     saved_su_password: &mut Option<String>,
     tab_id: &str,
     app: &AppHandle,
-    state: &tauri::State<'_, crate::services::workspace::WorkspaceState>,
+    state: &crate::runtime::State<'_, crate::services::workspace::WorkspaceState>,
     _tunnel_commands: &mpsc::UnboundedSender<TunnelCommand>,
     exec_channel_enabled: bool,
 ) -> Result<bool, String> {
+    let cmd = match cmd {
+        WorkerCmd::CreateRemoteFile {
+            parent_path,
+            name,
+            cancellation,
+            respond_to,
+        } => WorkerCmd::WriteRemoteFile {
+            path: format!("{}/{}", parent_path.trim_end_matches('/'), name),
+            content: String::new(),
+            encoding: "utf-8".into(),
+            cancellation,
+            respond_to,
+        },
+        command => command,
+    };
     match cmd {
         WorkerCmd::ListRemoteFiles {
             path,
@@ -93,6 +209,7 @@ async fn dispatch_file_cmd(
         WorkerCmd::ReadRemoteFile {
             path,
             encoding,
+            max_bytes,
             cancellation,
             respond_to,
         } => {
@@ -106,7 +223,9 @@ async fn dispatch_file_cmd(
                 let res = if fam == "root" {
                     match timeout(
                         operation_timeout,
-                        exec_read_file_via_shell(&handle, &path, &encoding, method, &su, &sp),
+                        exec_read_file_via_shell(
+                            &handle, &path, &encoding, max_bytes, method, &su, &sp, operation_timeout,
+                        ),
                     )
                     .await
                     {
@@ -115,7 +234,11 @@ async fn dispatch_file_cmd(
                     }
                 } else {
                     let sftp_guard = sftp.write().await;
-                    match timeout(operation_timeout, read_file(&sftp_guard, &path, &encoding)).await
+                    match timeout(
+                        operation_timeout,
+                        read_file(&sftp_guard, &path, &encoding, max_bytes),
+                    )
+                    .await
                     {
                         Ok(inner) => inner,
                         Err(_) => Err(format!("读取文件{}超时", path)),
@@ -138,32 +261,56 @@ async fn dispatch_file_cmd(
             let method = *root_file_access_method;
             let su = sudo_user.clone();
             let sp = sudo_password.clone();
-            spawn_cancellable_file_operation(cancellation, respond_to, async move {
-                let res = if fam == "root" {
-                    match timeout(
-                        operation_timeout,
-                        exec_write_file_via_shell(
+            tokio::spawn(async move {
+                let result = if fam == "root" {
+                    tokio::select! {
+                        _ = cancellation.cancelled() => Err("远程文件操作已取消".to_string()),
+                        result = timeout(operation_timeout, exec_write_file_via_shell(
                             &handle, &path, &content, &encoding, method, &su, &sp,
-                        ),
-                    )
-                    .await
-                    {
-                        Ok(inner) => inner,
-                        Err(_) => Err(format!("写入文件{}超时", path)),
+                        )) => match result {
+                            Ok(inner) => inner,
+                            Err(_) => Err(format!("写入文件{path}超时")),
+                        }
                     }
                 } else {
-                    let sftp_guard = sftp.write().await;
-                    match timeout(
+                    let guard = tokio::select! {
+                        _ = cancellation.cancelled() => {
+                            let _ = respond_to.send(Err("远程文件操作已取消".to_string()));
+                            return;
+                        },
+                        guard = sftp.write() => guard,
+                    };
+                    write_file(
+                        &guard,
+                        &path,
+                        &content,
+                        &encoding,
+                        &cancellation,
                         operation_timeout,
-                        write_file(&sftp_guard, &path, &content, &encoding),
                     )
                     .await
-                    {
-                        Ok(inner) => inner,
-                        Err(_) => Err(format!("写入文件{}超时", path)),
-                    }
                 };
-                res
+                let _ = respond_to.send(result);
+            });
+            Ok(false)
+        }
+        WorkerCmd::CreatePrivateConfigFile {
+            path,
+            content,
+            cancellation,
+            respond_to,
+        } => {
+            if file_access_mode == "root" {
+                let _ = respond_to.send(Err("Private configuration files require SSH user-mode SFTP".into()));
+                return Ok(false);
+            }
+            let sftp = Arc::clone(sftp);
+            tokio::spawn(async move {
+                let result = tokio::select! {
+                    _ = cancellation.cancelled() => Err("Private file creation cancelled".into()),
+                    guard = sftp.write() => create_private_config_file(&guard, &path, &content, &cancellation).await,
+                };
+                let _ = respond_to.send(result);
             });
             Ok(false)
         }
@@ -208,48 +355,6 @@ async fn dispatch_file_cmd(
             });
             Ok(false)
         }
-        WorkerCmd::CreateRemoteFile {
-            parent_path,
-            name,
-            cancellation,
-            respond_to,
-        } => {
-            let handle = Arc::clone(handle);
-            let sftp = Arc::clone(sftp);
-            let fam = file_access_mode.clone();
-            let method = *root_file_access_method;
-            let su = sudo_user.clone();
-            let sp = sudo_password.clone();
-            spawn_cancellable_file_operation(cancellation, respond_to, async move {
-                let full_path = format!("{}/{}", parent_path.trim_end_matches('/'), name);
-                let res = if fam == "root" {
-                    match timeout(
-                        operation_timeout,
-                        exec_write_file_via_shell(
-                            &handle, &full_path, "", "utf-8", method, &su, &sp,
-                        ),
-                    )
-                    .await
-                    {
-                        Ok(inner) => inner,
-                        Err(_) => Err(format!("创建文件{}超时", full_path)),
-                    }
-                } else {
-                    let sftp_guard = sftp.write().await;
-                    match timeout(
-                        operation_timeout,
-                        write_file(&sftp_guard, &full_path, "", "utf-8"),
-                    )
-                    .await
-                    {
-                        Ok(inner) => inner,
-                        Err(_) => Err(format!("创建文件{}超时", full_path)),
-                    }
-                };
-                res
-            });
-            Ok(false)
-        }
         WorkerCmd::CopyRemotePath {
             target_path,
             destination_path,
@@ -287,6 +392,9 @@ async fn dispatch_file_cmd(
                         Ok(inner) => inner.map(|_| ()).map_err(|e| e.to_string()),
                         Err(_) => Err("复制超时".to_string()),
                     }
+                } else if !exec_channel_enabled {
+                    // shortcut: standalone SFTP remote copy has no streaming implementation; add one if needed.
+                    Err("独立 SFTP 模式不支持服务器端复制".to_string())
                 } else {
                     match timeout(
                         operation_timeout,
@@ -396,7 +504,7 @@ async fn dispatch_file_cmd(
         WorkerCmd::DeleteRemotePath {
             target_path,
             target_type,
-            target_is_symlink: _,
+            target_is_symlink,
             cancellation,
             respond_to,
         } => {
@@ -406,13 +514,18 @@ async fn dispatch_file_cmd(
                     .get(tab_id)
                     .and_then(|session| session.shell_cwd.clone())
             };
-            let cmd_str =
-                delete_remote_path_command(&target_path, &target_type, shell_cwd.as_deref());
+            let cmd_str = delete_remote_path_command(
+                &target_path,
+                &target_type,
+                shell_cwd.as_deref(),
+                target_is_symlink,
+            );
             let handle = Arc::clone(handle);
             let fam = file_access_mode.clone();
             let method = *root_file_access_method;
             let su = sudo_user.clone();
             let sp = sudo_password.clone();
+            let sftp = Arc::clone(sftp);
             spawn_cancellable_file_operation(cancellation, respond_to, async move {
                 let res = if fam == "root" {
                     match timeout(
@@ -422,6 +535,17 @@ async fn dispatch_file_cmd(
                     .await
                     {
                         Ok(inner) => inner.map(|_| ()).map_err(|e| e.to_string()),
+                        Err(_) => Err("删除超时".to_string()),
+                    }
+                } else if !exec_channel_enabled {
+                    let sftp = sftp.write().await;
+                    match timeout(
+                        operation_timeout,
+                        remove_remote_path_sftp(&sftp, &target_path, &target_type, target_is_symlink),
+                    )
+                    .await
+                    {
+                        Ok(result) => result,
                         Err(_) => Err("删除超时".to_string()),
                     }
                 } else {
@@ -473,6 +597,7 @@ async fn dispatch_file_cmd(
             let method = *root_file_access_method;
             let su = sudo_user.clone();
             let sp = sudo_password.clone();
+            let sftp = Arc::clone(sftp);
             spawn_cancellable_file_operation(cancellation, respond_to, async move {
                 let mode_str = format!("{:o}", permissions);
                 let cmd_str = if !recursive {
@@ -506,6 +631,23 @@ async fn dispatch_file_cmd(
                     .await
                     {
                         Ok(inner) => inner.map(|_| ()).map_err(|e| e.to_string()),
+                        Err(_) => Err("修改权限超时".to_string()),
+                    }
+                } else if !exec_channel_enabled {
+                    let sftp = sftp.write().await;
+                    match timeout(
+                        operation_timeout,
+                        set_remote_permissions_sftp(
+                            &sftp,
+                            &target_path,
+                            permissions,
+                            recursive,
+                            &apply_to,
+                        ),
+                    )
+                    .await
+                    {
+                        Ok(result) => result,
                         Err(_) => Err("修改权限超时".to_string()),
                     }
                 } else {

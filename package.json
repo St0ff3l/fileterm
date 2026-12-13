@@ -1,6 +1,6 @@
 {
   "name": "fileterm",
-  "version": "2.3.1-beta.10",
+  "version": "2.3.5-beta.1",
   "private": true,
   "license": "MIT",
   "description": "Modern remote workspace for SSH, SFTP, and FTP.",
@@ -11,7 +11,9 @@
   "scripts": {
     "dev": "npm run dev:tauri",
     "dev:tauri": "node ./scripts/workspace-run.mjs dev apps/tauri",
+    "dev:web": "node ./scripts/dev-web.mjs",
     "lint": "eslint apps/tauri packages/core packages/shared packages/storage --max-warnings=0",
+    "lint:md": "markdownlint-cli2",
     "lint:fix": "eslint apps/tauri packages/core packages/shared packages/storage --fix --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -22,15 +24,15 @@
     "typecheck": "npm run build:packages && node ./scripts/workspace-run.mjs typecheck packages/core packages/shared packages/storage apps/tauri",
     "test": "npm run test:tauri",
     "test:tauri": "node ./scripts/workspace-run.mjs test apps/tauri",
-    "test:local": "npm run typecheck && npm run lint && npx prettier --check apps/tauri packages/core packages/shared packages/storage && npm run test:renderer -w @fileterm/tauri && npm run test:tauri",
+    "test:local": "npm run typecheck && npm run lint && npx prettier --check apps/tauri packages/core packages/shared packages/storage && npm run test:renderer -w @fileterm/tauri && npm run test:build -w @fileterm/tauri && npm run test:tauri",
     "prepare": "husky",
     "version:bump": "node ./scripts/bump-version.mjs",
     "release:mac": "node ./scripts/workspace-run.mjs release:mac apps/tauri",
     "release:win": "node ./scripts/workspace-run.mjs release:win apps/tauri",
     "release:linux": "node ./scripts/workspace-run.mjs release:linux apps/tauri",
-    "qa:ai-copilot-fixture": "node ./scripts/ai-copilot-fixture-provider.mjs",
-    "qa:ai-copilot-fixture-smoke": "node ./scripts/ai-copilot-fixture-smoke.mjs",
-    "qa:mcp-stdio-smoke": "node ./scripts/mcp-stdio-smoke.mjs"
+    "qa:ai-copilot-fixture": "node ./tests/local/ai-copilot-fixture-provider.mjs",
+    "qa:ai-copilot-fixture-smoke": "node ./tests/local/ai-copilot-fixture-smoke.mjs",
+    "qa:mcp-stdio-smoke": "node ./tests/ci/mcp-stdio-smoke.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -41,6 +43,11 @@
       "eslint --fix --max-warnings=0"
     ],
     "*.{json,md,css,yml,yaml}": "prettier --write"
+  },
+  "overrides": {
+    "micromark-extension-math": {
+      "katex": "0.18.2"
+    }
   },
   "devDependencies": {
     "@eslint-react/eslint-plugin": "^5.18.0",
@@ -54,6 +61,7 @@
     "globals": "^16.5.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
+    "markdownlint-cli2": "^0.24.0",
     "prettier": "^3.9.5"
   }
 }

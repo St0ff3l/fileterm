@@ -12,6 +12,7 @@ pub async fn create_upload(
     local_path: String,
     remote_directory: String,
     target_name: Option<String>,
+    conflict_policy: Option<TransferConflictPolicy>,
 ) -> Result<(), AppError> {
     let request_id = format!("transfer-{}", uuid::Uuid::new_v4());
     let started = std::time::Instant::now();
@@ -25,6 +26,7 @@ pub async fn create_upload(
         local_path,
         remote_directory,
         target_name,
+        conflict_policy,
         request_id.clone(),
     )
     .await;
@@ -46,25 +48,31 @@ pub async fn create_upload(
     result
 }
 
+#[allow(clippy::too_many_arguments)] // Durable conflict policy is independent of the optional target name.
 async fn create_upload_task(
     app: &AppHandle,
     tab_id: String,
     local_path: String,
     remote_directory: String,
     target_name: Option<String>,
+    conflict_policy: Option<TransferConflictPolicy>,
     task_id: String,
 ) -> Result<(), AppError> {
     ensure_loaded(app).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let _lifecycle = state.transfer_lifecycle.lock().await;
-    let metadata = tokio::fs::symlink_metadata(&local_path)
-        .await
-        .map_err(|error| transfer_error(format!("无法读取本地上传路径 {local_path}: {error}")))?;
+    let metadata = upload_scan_io(
+        Path::new(&local_path),
+        "读取本地上传路径",
+        tokio::fs::symlink_metadata(&local_path),
+        UPLOAD_SCAN_IO_TIMEOUT,
+    )
+    .await?;
     if metadata.file_type().is_symlink() {
         return Err(transfer_error(
             "不支持通过符号链接上传，请选择其实际文件或目录",
         ));
     }
+    let (endpoint, file_access_mode, worker) = transfer_creation_session(&state, &tab_id).await?;
     let tab = state
         .tabs
         .read()
@@ -76,13 +84,6 @@ async fn create_upload_task(
     let name = target_name.unwrap_or_else(|| task_name(&local_path));
     validate_transfer_name(&name, false)?;
     let destination_path = join_remote_path(&remote_directory, &name);
-    let file_access_mode = state
-        .sessions
-        .read()
-        .await
-        .get(&tab_id)
-        .map(|session| session.file_access_mode.clone())
-        .unwrap_or_else(|| "user".to_string());
     if metadata.is_dir() {
         crate::services::logging::info(app, &format!("transfer:{task_id}"), format!("local directory scan started source={local_path:?} protocol={} access={file_access_mode}", tab.session_type));
         let scan_started = std::time::Instant::now();
@@ -130,9 +131,11 @@ async fn create_upload_task(
         };
         let (_, total) = manifest_totals(&manifest);
         let now = now_ms();
-        let task = TransferTask {
+        let mut task = TransferTask {
             id: task_id,
             direction: "upload".to_string(),
+            copy_source: None,
+            conflict_policy: None,
             name,
             progress: 0.0,
             status: "queued".to_string(),
@@ -143,6 +146,8 @@ async fn create_upload_task(
             tab_id: Some(tab_id),
             profile_id: Some(tab.profile_id),
             session_type: Some(tab.session_type),
+            endpoint: Some(endpoint),
+            download_root: None,
             file_access_mode: Some(file_access_mode),
             target_type: Some("folder".to_string()),
             source_path: Some(local_path),
@@ -157,10 +162,8 @@ async fn create_upload_task(
             created_at: Some(now),
             updated_at: Some(now),
         };
-        state.transfers.write().await.push(task.clone());
-        persist(app).await?;
-        emit_task(app, &task).await;
-        start(app.clone(), task.id).await?;
+        prepare_conflict_task(&mut task, conflict_policy)?;
+        enqueue_transfer(app, task, &worker).await?;
         return Ok(());
     }
     if !metadata.is_file() {
@@ -169,9 +172,11 @@ async fn create_upload_task(
     let partial = partial_path(&destination_path);
     let staging = (file_access_mode == "root").then(|| root_staging_path(&name));
     let now = now_ms();
-    let task = TransferTask {
+    let mut task = TransferTask {
         id: task_id,
         direction: "upload".to_string(),
+        copy_source: None,
+        conflict_policy: None,
         name,
         progress: 0.0,
         status: "queued".to_string(),
@@ -182,6 +187,8 @@ async fn create_upload_task(
         tab_id: Some(tab_id.clone()),
         profile_id: Some(tab.profile_id),
         session_type: Some(tab.session_type),
+        endpoint: Some(endpoint),
+        download_root: None,
         file_access_mode: Some(file_access_mode),
         target_type: Some("file".to_string()),
         source_path: Some(local_path),
@@ -203,12 +210,12 @@ async fn create_upload_task(
         created_at: Some(now),
         updated_at: Some(now),
     };
-    state.transfers.write().await.push(task.clone());
-    persist(app).await?;
-    emit_task(app, &task).await;
-    start(app.clone(), task.id).await?;
+    prepare_conflict_task(&mut task, conflict_policy)?;
+    enqueue_transfer(app, task, &worker).await?;
     Ok(())
 }
+
+pub(crate) const DOWNLOAD_REMOTE_FILE_NOT_FOUND: &str = "远端下载文件不存在";
 
 pub async fn create_download(
     app: &AppHandle,
@@ -216,10 +223,11 @@ pub async fn create_download(
     remote_path: String,
     local_directory: String,
     target_name: Option<String>,
+    conflict_policy: Option<TransferConflictPolicy>,
 ) -> Result<String, AppError> {
     ensure_loaded(app).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let _lifecycle = state.transfer_lifecycle.lock().await;
+    let (endpoint, file_access_mode, worker) = transfer_creation_session(&state, &tab_id).await?;
     let tab = state
         .tabs
         .read()
@@ -236,16 +244,16 @@ pub async fn create_download(
         }
     })
     .await?
-    .ok_or_else(|| transfer_error("远端下载文件不存在"))?;
+    .ok_or_else(|| transfer_error(DOWNLOAD_REMOTE_FILE_NOT_FOUND))?;
     let name = download_target_name(&remote_path, target_name, cfg!(windows))?;
-    let destination_path = Path::new(&local_directory)
-        .join(&name)
-        .to_string_lossy()
-        .into_owned();
+    let local_directory = resolve_download_root(&local_directory).await?;
+    let destination_path = local_directory.join(&name).to_string_lossy().into_owned();
     let now = now_ms();
-    let task = TransferTask {
+    let mut task = TransferTask {
         id: format!("transfer-{}", uuid::Uuid::new_v4()),
         direction: "download".to_string(),
+        copy_source: None,
+        conflict_policy: None,
         name,
         progress: 0.0,
         status: "queued".to_string(),
@@ -256,12 +264,9 @@ pub async fn create_download(
         tab_id: Some(tab_id.clone()),
         profile_id: Some(tab.profile_id),
         session_type: Some(tab.session_type),
-        file_access_mode: state
-            .sessions
-            .read()
-            .await
-            .get(&tab_id)
-            .map(|session| session.file_access_mode.clone()),
+        endpoint: Some(endpoint),
+        download_root: Some(local_directory),
+        file_access_mode: Some(file_access_mode),
         target_type: Some("file".to_string()),
         source_path: Some(remote_path),
         partial_path: Some(partial_path(&destination_path)),
@@ -278,11 +283,8 @@ pub async fn create_download(
         created_at: Some(now),
         updated_at: Some(now),
     };
-    state.transfers.write().await.push(task.clone());
-    persist(app).await?;
-    emit_task(app, &task).await;
-    let task_id = task.id.clone();
-    start(app.clone(), task_id.clone()).await?;
+    prepare_conflict_task(&mut task, conflict_policy)?;
+    let task_id = enqueue_transfer(app, task, &worker).await?;
     Ok(task_id)
 }
 
@@ -292,10 +294,11 @@ pub async fn create_download_directory(
     remote_path: String,
     local_directory: String,
     target_name: Option<String>,
+    conflict_policy: Option<TransferConflictPolicy>,
 ) -> Result<String, AppError> {
     ensure_loaded(app).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let _lifecycle = state.transfer_lifecycle.lock().await;
+    let (endpoint, file_access_mode, worker) = transfer_creation_session(&state, &tab_id).await?;
     let tab = state
         .tabs
         .read()
@@ -305,13 +308,8 @@ pub async fn create_download_directory(
         .cloned()
         .ok_or_else(|| transfer_error("目标标签页不存在"))?;
     let name = download_target_name(&remote_path, target_name, cfg!(windows))?;
-    let destination_root = Path::new(&local_directory).join(&name);
-    let file_access_mode = state
-        .sessions
-        .read()
-        .await
-        .get(&tab_id)
-        .map(|session| session.file_access_mode.clone());
+    let local_directory = resolve_download_root(&local_directory).await?;
+    let destination_root = local_directory.join(&name);
     let (directories, files) = collect_remote_tree(app, &tab_id, &remote_path).await?;
     let mut manifest_directories = vec![destination_root.to_string_lossy().into_owned()];
     for directory in directories {
@@ -350,9 +348,11 @@ pub async fn create_download_directory(
     };
     let (_, total) = manifest_totals(&manifest);
     let now = now_ms();
-    let task = TransferTask {
+    let mut task = TransferTask {
         id: format!("transfer-{}", uuid::Uuid::new_v4()),
         direction: "download".to_string(),
+        copy_source: None,
+        conflict_policy: None,
         name,
         progress: 0.0,
         status: "queued".to_string(),
@@ -363,7 +363,9 @@ pub async fn create_download_directory(
         tab_id: Some(tab_id),
         profile_id: Some(tab.profile_id),
         session_type: Some(tab.session_type),
-        file_access_mode,
+        endpoint: Some(endpoint),
+        download_root: Some(local_directory),
+        file_access_mode: Some(file_access_mode),
         target_type: Some("folder".to_string()),
         source_path: Some(remote_path),
         destination_path: Some(destination_root.to_string_lossy().into_owned()),
@@ -377,10 +379,69 @@ pub async fn create_download_directory(
         created_at: Some(now),
         updated_at: Some(now),
     };
-    state.transfers.write().await.push(task.clone());
-    persist(app).await?;
-    emit_task(app, &task).await;
-    let task_id = task.id.clone();
-    start(app.clone(), task_id.clone()).await?;
+    prepare_conflict_task(&mut task, conflict_policy)?;
+    let task_id = enqueue_transfer(app, task, &worker).await?;
     Ok(task_id)
+}
+
+async fn transfer_creation_session(
+    state: &crate::services::workspace::WorkspaceState,
+    tab_id: &str,
+) -> Result<(String, String, tokio::sync::mpsc::Sender<WorkerCmd>), AppError> {
+    let worker = state
+        .workers
+        .read()
+        .await
+        .get(tab_id)
+        .cloned()
+        .ok_or_else(|| transfer_error("传输会话未连接"))?;
+    let sessions = state.sessions.read().await;
+    let session = sessions
+        .get(tab_id)
+        .filter(|session| session.connected)
+        .ok_or_else(|| transfer_error("传输会话未连接"))?;
+    let endpoint = session
+        .transfer_endpoint
+        .clone()
+        .ok_or_else(|| transfer_error("未能确认传输会话身份"))?;
+    Ok((endpoint, session.file_access_mode.clone(), worker))
+}
+
+async fn enqueue_transfer(
+    app: &AppHandle,
+    task: TransferTask,
+    scanned_worker: &tokio::sync::mpsc::Sender<WorkerCmd>,
+) -> Result<String, AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let _lifecycle = state.transfer_lifecycle.lock().await;
+    let tab_id = task.tab_id.as_deref().unwrap_or_default();
+    let (endpoint, mode, worker) = transfer_creation_session(&state, tab_id).await?;
+    if !worker.same_channel(scanned_worker)
+        || task.endpoint.as_deref() != Some(&endpoint)
+        || task.file_access_mode.as_deref() != Some(&mode)
+    {
+        return Err(transfer_error("准备传输时会话已改变，请重新创建任务"));
+    }
+    insert_and_start_transfer(app, task).await
+}
+
+// Caller holds transfer_lifecycle until the job is durable and started.
+async fn insert_and_start_transfer(app: &AppHandle, task: TransferTask) -> Result<String, AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    {
+        let mut tasks = state.transfers.write().await;
+        ensure_transfer_target_is_free(&tasks, &task)?;
+        tasks.push(task.clone());
+    }
+    if let Err(error) = persist(app).await {
+        state
+            .transfers
+            .write()
+            .await
+            .retain(|queued| queued.id != task.id);
+        return Err(error);
+    }
+    emit_task(app, &task).await;
+    start(app.clone(), task.id.clone(), TransferStart::Fresh).await?;
+    Ok(task.id)
 }

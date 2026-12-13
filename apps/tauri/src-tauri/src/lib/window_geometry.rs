@@ -32,12 +32,561 @@ impl Default for MainWindowGeometry {
 struct MainWindowGeometryPersistence {
     revision: std::sync::atomic::AtomicU64,
     write_lock: std::sync::Mutex<()>,
+    tools_width: std::sync::atomic::AtomicU32,
+    tools_minimum_width: std::sync::atomic::AtomicU32,
+    tools_shift_x: std::sync::atomic::AtomicI32,
+    tools_shifted_to_x: std::sync::atomic::AtomicI32,
+    tools_close_pending: std::sync::atomic::AtomicBool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HostToolsExpandPlan {
+    shift_x: i32,
+    grow_width: u32,
+}
+
+fn compute_host_tools_expand_plan(
+    outer_pos: PhysicalPosition<i32>,
+    outer_size: PhysicalSize<u32>,
+    area_pos: PhysicalPosition<i32>,
+    area_size: PhysicalSize<u32>,
+    tools_width: u32,
+) -> Option<HostToolsExpandPlan> {
+    let area_left = i64::from(area_pos.x);
+    let area_right = area_left + i64::from(area_size.width);
+    let current_right = i64::from(outer_pos.x) + i64::from(outer_size.width);
+    let overflow = current_right + i64::from(tools_width) - area_right;
+    if overflow <= 0 {
+        return Some(HostToolsExpandPlan {
+            shift_x: 0,
+            grow_width: tools_width,
+        });
+    }
+    let max_left_shift = (i64::from(outer_pos.x) - area_left).max(0);
+    let shift_x = overflow.min(max_left_shift);
+    let shifted_right = current_right - shift_x;
+    let available_grow = (area_right - shifted_right).clamp(0, i64::from(tools_width));
+    Some(HostToolsExpandPlan {
+        shift_x: i32::try_from(shift_x).ok()?,
+        grow_width: u32::try_from(available_grow).ok()?,
+    })
+}
+
+fn host_tools_drag_reservation(requested: u32, reserved: u32, right_room: i64) -> u32 {
+    requested.min(reserved.saturating_add(u32::try_from(right_room.max(0)).unwrap_or(u32::MAX)))
+}
+
+fn compute_host_tools_restore_x(
+    outer_pos_x: i32,
+    outer_width: u32,
+    area_pos: PhysicalPosition<i32>,
+    area_size: PhysicalSize<u32>,
+    reserved_width: u32,
+    shift_x: i32,
+    shifted_to_x: i32,
+) -> Option<i32> {
+    if shift_x <= 0 || (outer_pos_x - shifted_to_x).abs() > 2 {
+        return None;
+    }
+    let area_right = i64::from(area_pos.x) + i64::from(area_size.width);
+    let restored_x = i64::from(outer_pos_x) + i64::from(shift_x);
+    let restored_width = i64::from(outer_width.saturating_sub(reserved_width));
+    if restored_x + restored_width > area_right {
+        return None;
+    }
+    i32::try_from(restored_x).ok()
+}
+
+fn host_tools_window_is_fixed(window: &WebviewWindow<Wry>) -> tauri::Result<bool> {
+    if window.is_fullscreen()? {
+        return Ok(true);
+    }
+    if !window.is_maximized()? {
+        return Ok(false);
+    }
+    if cfg!(target_os = "macos") {
+        if let Some(monitor) = window.current_monitor()? {
+            // AppKit can report a window as zoomed at its standard frame, even
+            // when the display still has horizontal space for the wing.
+            let (_, area) = monitor_work_area(&monitor);
+            return Ok(window.outer_size()?.width.saturating_add(2) >= area.width);
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(target_os = "windows")]
+fn win32_hwnd(window: &WebviewWindow<Wry>) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let handle = window.window_handle().ok()?;
+    match handle.as_raw() {
+        RawWindowHandle::Win32(raw) => Some(raw.hwnd.get()),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn run_on_win32_window_thread(
+    window: &WebviewWindow<Wry>,
+    f: impl FnOnce(&WebviewWindow<Wry>, windows_sys::Win32::Foundation::HWND) -> tauri::Result<()>
+        + Send
+        + 'static,
+) -> tauri::Result<()> {
+    use windows_sys::Win32::{
+        Foundation::HWND,
+        System::Threading::GetCurrentThreadId,
+        UI::WindowsAndMessaging::GetWindowThreadProcessId,
+    };
+
+    let Some(hwnd_raw) = win32_hwnd(window) else {
+        return Ok(());
+    };
+    let hwnd = hwnd_raw as HWND;
+    let is_window_thread =
+        unsafe { GetCurrentThreadId() == GetWindowThreadProcessId(hwnd, std::ptr::null_mut()) };
+    if is_window_thread {
+        return f(window, hwnd);
+    }
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let cloned = window.clone();
+    window.run_on_main_thread(move || {
+        let _ = tx.send(f(&cloned, hwnd_raw as HWND));
+    })?;
+    rx.recv().map_err(|_| tauri::Error::FailedToReceiveMessage)?
+}
+
+#[cfg(target_os = "windows")]
+mod win32_min_size_guard {
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+    use windows_sys::Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+        UI::WindowsAndMessaging::{
+            CallWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, GWLP_WNDPROC, SWP_NOSIZE,
+            WINDOWPOS, WM_NCDESTROY, WM_WINDOWPOSCHANGING,
+        },
+    };
+
+    type RawWndProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
+
+    static HOOKED_HWND: AtomicIsize = AtomicIsize::new(0);
+    static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+    static SUPPRESS_RESIZE: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn wndproc_hook(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_WINDOWPOSCHANGING && SUPPRESS_RESIZE.load(Ordering::Acquire) {
+            let wp = lparam as *mut WINDOWPOS;
+            if !wp.is_null() {
+                unsafe {
+                    (*wp).flags |= SWP_NOSIZE;
+                }
+            }
+        }
+        let prev = PREV_WNDPROC.load(Ordering::Acquire);
+        if msg == WM_NCDESTROY {
+            HOOKED_HWND.store(0, Ordering::Release);
+            PREV_WNDPROC.store(0, Ordering::Release);
+            if prev != 0 {
+                unsafe {
+                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, prev);
+                }
+            }
+        }
+        if prev != 0 {
+            let prev_fn: RawWndProc = unsafe { std::mem::transmute(prev) };
+            unsafe { CallWindowProcW(Some(prev_fn), hwnd, msg, wparam, lparam) }
+        } else {
+            0
+        }
+    }
+
+    pub(super) fn with_suppressed_resize<R>(hwnd: HWND, f: impl FnOnce() -> R) -> R {
+        let hwnd_val = hwnd as isize;
+        let hook_ptr = wndproc_hook as RawWndProc as usize as isize;
+        if HOOKED_HWND.load(Ordering::Acquire) != hwnd_val {
+            let current = unsafe { GetWindowLongPtrW(hwnd, GWLP_WNDPROC) };
+            if current != 0 && current != hook_ptr {
+                PREV_WNDPROC.store(current, Ordering::Release);
+                HOOKED_HWND.store(hwnd_val, Ordering::Release);
+                unsafe {
+                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, hook_ptr);
+                }
+            }
+        }
+        SUPPRESS_RESIZE.store(true, Ordering::Release);
+        let result = f();
+        SUPPRESS_RESIZE.store(false, Ordering::Release);
+        result
+    }
+}
+
+fn set_window_min_size_preserving_height(
+    window: &WebviewWindow<Wry>,
+    minimum: LogicalSize<f64>,
+) -> tauri::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        run_on_win32_window_thread(window, move |window, hwnd| {
+            use windows_sys::Win32::{
+                Foundation::RECT,
+                UI::WindowsAndMessaging::{
+                    GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
+                },
+            };
+
+            let fixed = window.is_maximized().unwrap_or(false)
+                || window.is_fullscreen().unwrap_or(false);
+            if fixed {
+                return Ok(());
+            }
+
+            let mut before_rect = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            let has_before = unsafe { GetWindowRect(hwnd, &mut before_rect) } != 0;
+
+            // `tao::Window::set_min_inner_size` calls `set_inner_size(self.inner_size())`,
+            // which adds non-client insets on undecorated shadow windows and bounces the height.
+            win32_min_size_guard::with_suppressed_resize(hwnd, || window.set_min_size(Some(minimum)))?;
+
+            if has_before {
+                let mut after_rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
+                if unsafe { GetWindowRect(hwnd, &mut after_rect) } != 0 {
+                    let before_height = (before_rect.bottom - before_rect.top).max(1);
+                    let after_width = (after_rect.right - after_rect.left).max(1);
+                    let after_height = (after_rect.bottom - after_rect.top).max(1);
+                    if after_height != before_height {
+                        let _ = unsafe {
+                            SetWindowPos(
+                                hwnd,
+                                std::ptr::null_mut(),
+                                0,
+                                0,
+                                after_width,
+                                before_height,
+                                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE,
+                            )
+                        };
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    window.set_min_size(Some(minimum))
+}
+
+fn resize_host_tools_window_width(
+    window: &WebviewWindow<Wry>,
+    width_delta: i32,
+    next_inner_width: u32,
+    current_inner_height: u32,
+    next_x: Option<i32>,
+    current_outer_y: Option<i32>,
+) -> tauri::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (next_inner_width, current_inner_height);
+        run_on_win32_window_thread(window, move |_window, hwnd| {
+            use windows_sys::Win32::{
+                Foundation::RECT,
+                UI::WindowsAndMessaging::{
+                    GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
+                },
+            };
+            let mut rect = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if unsafe { GetWindowRect(hwnd, &mut rect) } != 0 {
+                let outer_width = (rect.right - rect.left).saturating_add(width_delta).max(1);
+                let outer_height = (rect.bottom - rect.top).max(1);
+                let (x, y, flags) = match next_x {
+                    Some(x) => (
+                        x,
+                        current_outer_y.unwrap_or(rect.top),
+                        SWP_NOZORDER | SWP_NOACTIVATE,
+                    ),
+                    None => (0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE),
+                };
+                if unsafe {
+                    SetWindowPos(
+                        hwnd,
+                        std::ptr::null_mut(),
+                        x,
+                        y,
+                        outer_width,
+                        outer_height,
+                        flags,
+                    )
+                } == 0
+                {
+                    return Err(tauri::Error::Io(std::io::Error::last_os_error()));
+                }
+            }
+            Ok(())
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = width_delta;
+        window.set_size(PhysicalSize::new(next_inner_width, current_inner_height))?;
+        if let (Some(x), Some(y)) = (next_x, current_outer_y) {
+            window.set_position(PhysicalPosition::new(x, y))?;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn resize_host_tools(
+    app: &AppHandle<Wry>,
+    window: &WebviewWindow<Wry>,
+    width: u32,
+    sync: bool,
+    opening: bool,
+) -> tauri::Result<u32> {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let state = app.state::<MainWindowGeometryPersistence>();
+    if sync {
+        // The renderer already absorbed the new width, only the reservation
+        // has to follow so closing restores the right workspace width.
+        state.tools_width.store(width, Relaxed);
+        return Ok(width);
+    }
+    if opening {
+        // A newly mounted renderer has no open wing. Rebase on the current
+        // window even if native state survived a webview reload.
+        state.tools_width.store(0, Relaxed);
+        state.tools_shift_x.store(0, Relaxed);
+        state.tools_shifted_to_x.store(0, Relaxed);
+        state.tools_close_pending.store(false, Relaxed);
+    }
+    let reserved = state.tools_width.load(Relaxed);
+    let fixed = host_tools_window_is_fixed(window)?;
+    if width == 0 {
+        set_host_tools_minimum_width(window, 0)?;
+        if fixed {
+            state.tools_close_pending.store(reserved != 0, Relaxed);
+        } else if reserved != 0 {
+            let size = window.inner_size()?;
+            let scale = window.scale_factor()?;
+            let monitor = window.current_monitor()?;
+            let minimum = LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
+            let fitted_minimum = monitor
+                .as_ref()
+                .map(|monitor| {
+                    let (_, area) = monitor_work_area(monitor);
+                    fit_window_size(minimum, minimum, area.to_logical(monitor.scale_factor())).1
+                })
+                .unwrap_or(minimum);
+            let min_width = fitted_minimum.to_physical::<u32>(scale).width;
+            let next_width = size
+                .width
+                .saturating_sub(reserved)
+                .max(min_width.min(size.width));
+            let restore_position = match (window.outer_position(), window.outer_size(), monitor) {
+                (Ok(pos), Ok(outer), Some(monitor)) => {
+                    let (area_pos, area_size) = monitor_work_area(&monitor);
+                    compute_host_tools_restore_x(
+                        pos.x,
+                        outer.width,
+                        area_pos,
+                        area_size,
+                        size.width - next_width,
+                        state.tools_shift_x.load(Relaxed),
+                        state.tools_shifted_to_x.load(Relaxed),
+                    )
+                    .map(|x| PhysicalPosition::new(x, pos.y))
+                }
+                _ => None,
+            };
+            let width_delta = -i32::try_from(size.width.saturating_sub(next_width)).unwrap_or(0);
+            resize_host_tools_window_width(
+                window,
+                width_delta,
+                next_width,
+                size.height,
+                restore_position.map(|pos| pos.x),
+                restore_position.map(|pos| pos.y),
+            )?;
+            state.tools_width.store(0, Relaxed);
+            state.tools_close_pending.store(false, Relaxed);
+            state.tools_shift_x.store(0, Relaxed);
+            state.tools_shifted_to_x.store(0, Relaxed);
+        }
+        return Ok(0);
+    }
+
+    if fixed || cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return Ok(0);
+    }
+    if reserved != 0 {
+        // Dragging the wing divider re-allocates window width between the
+        // workspace and the tool sidebar: the divider follows the pointer, the
+        // window right edge stays and the left edge moves.
+        state.tools_close_pending.store(false, Relaxed);
+        let next_reserved = if width <= reserved {
+            width
+        } else if let Some(monitor) = window.current_monitor()? {
+            let (area_position, _) = monitor_work_area(&monitor);
+            let left_room = i64::from(window.outer_position()?.x) - i64::from(area_position.x);
+            host_tools_drag_reservation(width, reserved, left_room)
+        } else {
+            reserved
+        };
+        if next_reserved != reserved {
+            let size = window.inner_size()?;
+            let minimum = main_window_minimum_for_tools(state.tools_minimum_width.load(Relaxed))
+                .to_physical::<u32>(window.scale_factor()?)
+                .width
+                .min(size.width);
+            let next_reserved = next_reserved.max(reserved.saturating_sub(size.width - minimum));
+            if next_reserved == reserved {
+                return Ok(reserved);
+            }
+            let outer_pos = window.outer_position()?;
+            let outer_size = window.outer_size()?;
+            let delta = i64::from(next_reserved) - i64::from(reserved);
+            let next_inner_width = (i64::from(size.width) + delta).max(1);
+            let right = i64::from(outer_pos.x) + i64::from(outer_size.width);
+            let next_x = i32::try_from(right - (i64::from(outer_size.width) + delta)).ok();
+            resize_host_tools_window_width(
+                window,
+                i32::try_from(delta).unwrap_or(0),
+                u32::try_from(next_inner_width).unwrap_or(u32::MAX),
+                size.height,
+                next_x,
+                Some(outer_pos.y),
+            )?;
+            state.tools_width.store(next_reserved, Relaxed);
+            return Ok(next_reserved);
+        }
+        return Ok(next_reserved);
+    }
+    let Some(monitor) = window.current_monitor()? else {
+        return Ok(0);
+    };
+    let (area_position, area_size) = monitor_work_area(&monitor);
+    let outer_pos = window.outer_position()?;
+    let outer_size = window.outer_size()?;
+    let Some(plan) =
+        compute_host_tools_expand_plan(outer_pos, outer_size, area_position, area_size, width)
+    else {
+        return Ok(0);
+    };
+    if plan.grow_width == 0 {
+        return Ok(0);
+    }
+    let size = window.inner_size()?;
+    let next_x = if plan.shift_x > 0 {
+        let shifted_x = outer_pos.x - plan.shift_x;
+        state.tools_shift_x.store(plan.shift_x, Relaxed);
+        state.tools_shifted_to_x.store(shifted_x, Relaxed);
+        Some(shifted_x)
+    } else {
+        state.tools_shift_x.store(0, Relaxed);
+        state.tools_shifted_to_x.store(0, Relaxed);
+        None
+    };
+    resize_host_tools_window_width(
+        window,
+        i32::try_from(plan.grow_width).unwrap_or(i32::MAX),
+        size.width + plan.grow_width,
+        size.height,
+        next_x,
+        Some(outer_pos.y),
+    )?;
+    state.tools_width.store(plan.grow_width, Relaxed);
+    Ok(plan.grow_width)
+}
+
+pub(crate) fn set_host_tools_minimum_width(
+    window: &WebviewWindow<Wry>,
+    physical_width: u32,
+) -> tauri::Result<()> {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let state = window.app_handle().state::<MainWindowGeometryPersistence>();
+    let scale = window.scale_factor()?;
+    let width = PhysicalSize::new(physical_width, 0)
+        .to_logical::<u32>(scale)
+        .width;
+    state.tools_minimum_width.store(width, Relaxed);
+    let requested = main_window_minimum_for_tools(width);
+    let Some(monitor) = window.current_monitor()? else {
+        return set_window_min_size_preserving_height(window, requested);
+    };
+    let (area_position, area_size) = monitor_work_area(&monitor);
+    let (_, minimum) = fit_window_size(
+        requested,
+        requested,
+        area_size.to_logical(monitor.scale_factor()),
+    );
+    let size = window.inner_size()?;
+    let missing_width = minimum
+        .to_physical::<u32>(scale)
+        .width
+        .saturating_sub(size.width);
+    if physical_width > 0
+        && missing_width > 0
+        && !host_tools_window_is_fixed(window)?
+        && !(cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some())
+    {
+        let pos = window.outer_position()?;
+        if let Some(plan) = compute_host_tools_expand_plan(
+            pos,
+            window.outer_size()?,
+            area_position,
+            area_size,
+            missing_width,
+        ) {
+            if plan.grow_width > 0 {
+                let next_x = (plan.shift_x > 0).then(|| pos.x - plan.shift_x);
+                resize_host_tools_window_width(
+                    window,
+                    i32::try_from(plan.grow_width).unwrap_or(i32::MAX),
+                    size.width + plan.grow_width,
+                    size.height,
+                    next_x,
+                    Some(pos.y),
+                )?;
+                state.tools_width.fetch_add(plan.grow_width, Relaxed);
+            } else if plan.shift_x > 0 {
+                window.set_position(PhysicalPosition::new(pos.x - plan.shift_x, pos.y))?;
+            }
+        }
+    }
+    set_window_min_size_preserving_height(window, minimum)
+}
+
+fn main_window_minimum_for_tools(width: u32) -> LogicalSize<f64> {
+    LogicalSize::new(
+        MAIN_WINDOW_MIN_WIDTH.max(f64::from(width)),
+        MAIN_WINDOW_MIN_HEIGHT,
+    )
 }
 
 fn read_main_window_geometry(
     app: &AppHandle<Wry>,
 ) -> Result<Option<MainWindowGeometry>, crate::AppError> {
-    let path = crate::storage::workspace_file(app, MAIN_WINDOW_STATE_FILE)?;
+    let path = crate::storage::workspace_file(&crate::runtime_app(app), MAIN_WINDOW_STATE_FILE)?;
     let content = match fs::read_to_string(path) {
         Ok(content) => content,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -116,9 +665,19 @@ fn watch_window_display_changes(window: &WebviewWindow<Wry>, minimum: LogicalSiz
             // macOS scaled modes can change the work area while backingScaleFactor stays 2.
             *previous = Some(display);
         }
+        let tools_minimum_width = tracked
+            .app_handle()
+            .state::<MainWindowGeometryPersistence>()
+            .tools_minimum_width
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let minimum = if tools_minimum_width == 0 {
+            minimum
+        } else {
+            main_window_minimum_for_tools(tools_minimum_width)
+        };
         if let Err(error) = fit_existing_window_to_display(&tracked, minimum, display) {
             crate::services::logging::warn(
-                tracked.app_handle(),
+                &crate::runtime_app(tracked.app_handle()),
                 "window",
                 format!(
                     "unable to adapt display change label={}: {error}",
@@ -136,7 +695,7 @@ fn fit_existing_window_to_display(
 ) -> tauri::Result<()> {
     let current = window.inner_size()?.to_logical(window.scale_factor()?);
     let (size, minimum) = fit_window_size(current, minimum, area.to_logical(scale));
-    window.set_min_size(Some(minimum))?;
+    set_window_min_size_preserving_height(window, minimum)?;
     if window.is_maximized()? || window.is_fullscreen()? {
         return Ok(());
     }
@@ -168,7 +727,7 @@ fn restore_main_window_geometry(
             Ok(None) => MainWindowGeometry::default(),
             Err(error) => {
                 crate::services::logging::warn(
-                    app,
+                    &crate::runtime_app(app),
                     "window",
                     format!("unable to read saved main window size: {error}"),
                 );
@@ -191,9 +750,9 @@ fn restore_main_window_geometry(
             LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT),
             area.to_logical(monitor.scale_factor()),
         );
-        if let Err(error) = window.set_min_size(Some(minimum)) {
+        if let Err(error) = set_window_min_size_preserving_height(window, minimum) {
             crate::services::logging::warn(
-                app,
+                &crate::runtime_app(app),
                 "window",
                 format!("unable to adapt minimum window size: {error}"),
             );
@@ -203,7 +762,7 @@ fn restore_main_window_geometry(
     if !geometry.maximized && window.is_maximized().unwrap_or(false) {
         if let Err(error) = window.unmaximize() {
             crate::services::logging::warn(
-                app,
+                &crate::runtime_app(app),
                 "window",
                 format!("unable to unmaximize fixed-size main window: {error}"),
             );
@@ -211,7 +770,7 @@ fn restore_main_window_geometry(
     }
     if let Err(error) = window.set_size(size) {
         crate::services::logging::warn(
-            app,
+            &crate::runtime_app(app),
             "window",
             format!("unable to restore main window size: {error}"),
         );
@@ -220,7 +779,7 @@ fn restore_main_window_geometry(
     if geometry.maximized {
         if let Err(error) = window.maximize() {
             crate::services::logging::warn(
-                app,
+                &crate::runtime_app(app),
                 "window",
                 format!("unable to restore maximized main window: {error}"),
             );
@@ -232,7 +791,7 @@ fn restore_main_window_geometry(
                 center_child_window_position(position, area, outer_size, Some((position, area)));
             if let Err(error) = window.set_position(centered) {
                 crate::services::logging::warn(
-                    app,
+                    &crate::runtime_app(app),
                     "window",
                     format!("unable to position main window in work area: {error}"),
                 );
@@ -265,7 +824,11 @@ fn schedule_main_window_geometry_save(app: &AppHandle<Wry>) {
 fn persist_main_window_geometry(app: &AppHandle<Wry>) {
     let persistence = app.state::<MainWindowGeometryPersistence>();
     let Ok(_guard) = persistence.write_lock.lock() else {
-        crate::services::logging::warn(app, "window", "main window size write lock is poisoned");
+        crate::services::logging::warn(
+            &crate::runtime_app(app),
+            "window",
+            "main window size write lock is poisoned",
+        );
         return;
     };
     let Some(window) = app.get_webview_window("main") else {
@@ -279,9 +842,17 @@ fn persist_main_window_geometry(app: &AppHandle<Wry>) {
     let maximized = window.is_maximized().unwrap_or(false);
     if !maximized {
         let scale_factor = window.scale_factor().unwrap_or(1.0);
-        let Ok(size) = window.inner_size() else {
+        let Ok(mut size) = window.inner_size() else {
             return;
         };
+        size.width = size
+            .width
+            .saturating_sub(
+                persistence
+                    .tools_width
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            )
+            .max(1);
         let logical_size = size.to_logical::<f64>(scale_factor);
         geometry.width = logical_size.width;
         geometry.height = logical_size.height;
@@ -290,7 +861,7 @@ fn persist_main_window_geometry(app: &AppHandle<Wry>) {
 
     if let Err(error) = write_main_window_geometry(app, &geometry) {
         crate::services::logging::warn(
-            app,
+            &crate::runtime_app(app),
             "window",
             format!("unable to save main window size: {error}"),
         );
@@ -308,7 +879,7 @@ fn write_main_window_geometry(
     app: &AppHandle<Wry>,
     geometry: &MainWindowGeometry,
 ) -> Result<(), crate::AppError> {
-    let path = crate::storage::workspace_file(app, MAIN_WINDOW_STATE_FILE)?;
+    let path = crate::storage::workspace_file(&crate::runtime_app(app), MAIN_WINDOW_STATE_FILE)?;
     let temporary = path.with_file_name(format!(
         ".{MAIN_WINDOW_STATE_FILE}.{}.tmp",
         uuid::Uuid::new_v4()
@@ -324,216 +895,5 @@ fn write_main_window_geometry(
 }
 
 #[cfg(test)]
-mod window_geometry_tests {
-    use super::*;
-
-    #[test]
-    fn high_dpi_work_area_limits_default_and_saved_sizes_and_native_minimum() {
-        let area = PhysicalSize::new(1920_u32, 1040_u32).to_logical(1.75);
-        for desired in [
-            LogicalSize::new(MAIN_WINDOW_DEFAULT_WIDTH, MAIN_WINDOW_DEFAULT_HEIGHT),
-            LogicalSize::new(3000.0, 2000.0),
-        ] {
-            let (size, minimum) = fit_window_size(
-                desired,
-                LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT),
-                area,
-            );
-            assert!(size.width < area.width && size.height < area.height);
-            assert!(minimum.width <= size.width && minimum.height <= size.height);
-            assert!(minimum.width < MAIN_WINDOW_MIN_WIDTH);
-            assert!(minimum.height < MAIN_WINDOW_MIN_HEIGHT);
-        }
-    }
-
-    #[test]
-    fn normal_screen_keeps_default_and_saved_sizes() {
-        let minimum = LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
-        for desired in [
-            LogicalSize::new(1280.0, 820.0),
-            LogicalSize::new(1600.0, 950.0),
-        ] {
-            assert_eq!(
-                fit_window_size(desired, minimum, LogicalSize::new(1920.0, 1040.0)),
-                (desired, minimum)
-            );
-        }
-    }
-
-    #[test]
-    fn four_k_keeps_default_logical_size_at_common_scales() {
-        let desired = LogicalSize::new(MAIN_WINDOW_DEFAULT_WIDTH, MAIN_WINDOW_DEFAULT_HEIGHT);
-        let minimum = LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
-        let physical_area = PhysicalSize::new(3840_u32, 2080_u32);
-        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
-            let (size, fitted_minimum) =
-                fit_window_size(desired, minimum, physical_area.to_logical(scale));
-            assert_eq!(size, desired, "4K scale={scale}");
-            assert_eq!(fitted_minimum, minimum, "4K scale={scale}");
-            let physical_size = size.to_physical::<u32>(scale);
-            assert_eq!(physical_size.width, (1280.0 * scale) as u32);
-            assert_eq!(physical_size.height, (820.0 * scale) as u32);
-        }
-    }
-
-    #[test]
-    fn four_k_extreme_scaling_and_saved_large_windows_fit_work_area() {
-        let physical_area = PhysicalSize::new(3840_u32, 2080_u32);
-        let minimum = LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
-        for scale in [1.0, 1.5, 2.0, 2.5, 3.0, 4.0] {
-            let area = physical_area.to_logical::<f64>(scale);
-            for desired in [
-                LogicalSize::new(1280.0, 820.0),
-                LogicalSize::new(3000.0, 1800.0),
-            ] {
-                let (size, fitted_minimum) = fit_window_size(desired, minimum, area);
-                assert!(size.width <= area.width - 24.0, "4K scale={scale}");
-                assert!(size.height <= area.height - 48.0, "4K scale={scale}");
-                assert!(fitted_minimum.width <= size.width && fitted_minimum.height <= size.height);
-                let physical_size = size.to_physical::<u32>(scale);
-                assert!(physical_size.width <= physical_area.width);
-                assert!(physical_size.height <= physical_area.height);
-            }
-        }
-    }
-
-    #[test]
-    fn saved_four_k_window_fits_smaller_screen_and_negative_origin_display() {
-        let desired = LogicalSize::new(3000.0, 1800.0);
-        let minimum = LogicalSize::new(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
-        for (area, scale) in [
-            (PhysicalSize::new(3840_u32, 2080_u32), 2.0),
-            (PhysicalSize::new(1920_u32, 1040_u32), 1.75),
-        ] {
-            let (size, _) = fit_window_size(desired, minimum, area.to_logical(scale));
-            let physical_size = size.to_physical(scale);
-            for origin in [
-                PhysicalPosition::new(-3840, 80),
-                PhysicalPosition::new(1920, 0),
-            ] {
-                let position =
-                    center_child_window_position(origin, area, physical_size, Some((origin, area)));
-                assert!(position.x >= origin.x && position.y >= origin.y);
-                assert!(
-                    i64::from(position.x) + i64::from(physical_size.width)
-                        <= i64::from(origin.x) + i64::from(area.width)
-                );
-                assert!(
-                    i64::from(position.y) + i64::from(physical_size.height)
-                        <= i64::from(origin.y) + i64::from(area.height)
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn small_work_area_also_fits_editor_and_connection_windows() {
-        for (desired, minimum) in [
-            (
-                LogicalSize::new(1220.0, 780.0),
-                LogicalSize::new(1040.0, 620.0),
-            ),
-            (
-                LogicalSize::new(860.0, 680.0),
-                LogicalSize::new(760.0, 620.0),
-            ),
-        ] {
-            let (size, minimum) = fit_window_size(desired, minimum, LogicalSize::new(800.0, 550.0));
-            assert!(size.width <= 776.0 && size.height <= 502.0);
-            assert!(minimum.width <= size.width && minimum.height <= size.height);
-        }
-    }
-
-    #[test]
-    fn resolution_scale_and_desktop_work_area_matrix() {
-        let resolutions = [
-            (1280_u32, 720_u32),
-            (1366, 768),
-            (1920, 1080),
-            (2048, 1080),
-            (2560, 1440),
-            (2560, 1600),
-            (2880, 1800),
-            (3024, 1964),
-            (3456, 2234),
-            (3840, 2160),
-            (5120, 2880),
-            (3440, 1440),
-            (1080, 1920),
-        ];
-        let windows = [
-            ("main", (1280.0, 820.0), (1150.0, 790.0)),
-            ("editor", (1220.0, 780.0), (1040.0, 620.0)),
-            ("connection", (860.0, 680.0), (760.0, 620.0)),
-            ("saved-large", (3000.0, 1800.0), (1150.0, 790.0)),
-        ];
-        // Insets are fixture inputs, not claims about native desktop reporting.
-        let desktop_insets = [
-            ("unreserved", (0.0, 0.0, 0.0)),
-            ("bottom-taskbar", (0.0, 0.0, 48.0)),
-            ("left-taskbar", (64.0, 0.0, 0.0)),
-            ("menu-and-dock", (0.0, 32.0, 80.0)),
-            ("top-bottom-panels", (0.0, 32.0, 48.0)),
-        ];
-        let mut checked = 0;
-        for (width, height) in resolutions {
-            for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 4.0] {
-                for (desktop, (left, top, bottom)) in desktop_insets {
-                    let reserved = LogicalSize::new(left, top + bottom).to_physical::<u32>(scale);
-                    let area = PhysicalSize::new(width - reserved.width, height - reserved.height);
-                    for (kind, desired, minimum) in windows {
-                        let context = format!("{width}x{height} scale={scale} {desktop} {kind}");
-                        let (size, minimum) = fit_window_size(
-                            LogicalSize::new(desired.0, desired.1),
-                            LogicalSize::new(minimum.0, minimum.1),
-                            area.to_logical(scale),
-                        );
-                        assert!(size.width > 0.0 && size.height > 0.0, "{context}");
-                        assert!(
-                            minimum.width <= size.width && minimum.height <= size.height,
-                            "{context}"
-                        );
-                        let outer_size = LogicalSize::new(size.width + 24.0, size.height + 48.0)
-                            .to_physical::<u32>(scale);
-                        assert!(
-                            outer_size.width <= area.width && outer_size.height <= area.height,
-                            "{context}"
-                        );
-                        for (x, y) in [
-                            (0, 0),
-                            (-(width as i32), 120),
-                            (width as i32, -(height as i32)),
-                        ] {
-                            let origin = PhysicalPosition::new(
-                                x + (left * scale) as i32,
-                                y + (top * scale) as i32,
-                            );
-                            let position = center_child_window_position(
-                                origin,
-                                area,
-                                outer_size,
-                                Some((origin, area)),
-                            );
-                            assert!(
-                                position.x >= origin.x && position.y >= origin.y,
-                                "{context}"
-                            );
-                            assert!(
-                                i64::from(position.x) + i64::from(outer_size.width)
-                                    <= i64::from(origin.x) + i64::from(area.width),
-                                "{context}"
-                            );
-                            assert!(
-                                i64::from(position.y) + i64::from(outer_size.height)
-                                    <= i64::from(origin.y) + i64::from(area.height),
-                                "{context}"
-                            );
-                            checked += 1;
-                        }
-                    }
-                }
-            }
-        }
-        assert_eq!(checked, 7020);
-    }
-}
+#[path = "tests/window_geometry_tests.rs"]
+mod window_geometry_tests;

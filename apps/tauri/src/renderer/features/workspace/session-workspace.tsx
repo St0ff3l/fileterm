@@ -26,7 +26,7 @@ import { TerminalDock } from '../terminal/terminal-dock'
 import { t } from '../../i18n'
 import { SplitPaneLayout } from './split-pane-layout'
 import { FILE_PANEL_SNAP_TARGETS, FILE_PANEL_SNAP_TARGET_SELECTORS, type FilePanelSnapTarget } from './file-panel-snap'
-import { observeFilePanelLayout } from './file-panel-layout-observer'
+import { observeFilePanelLayout, shouldSyncFilePanelForResize } from './file-panel-layout-observer'
 
 const DEFAULT_FILE_PANEL_HEIGHT = 218
 const DEFAULT_FILE_PANEL_RATIO = 30
@@ -93,6 +93,7 @@ export function SessionWorkspace({
   onTerminalDockSendScopeChange,
   onTerminalDockSelectedTabIdsChange,
   onOpenCommandManager,
+  onOpenFileTransfers,
   onOpenLocalItem,
   onOpenLocalPath,
   onBackToLocalComputer,
@@ -182,6 +183,7 @@ export function SessionWorkspace({
   onTerminalDockSendScopeChange(scope: SendScope, rememberSelection: boolean): void
   onTerminalDockSelectedTabIdsChange(tabIds: string[], rememberSelection: boolean): void
   onOpenCommandManager(): void
+  onOpenFileTransfers(): void
   onOpenLocalItem(item: LocalFileItem): void
   onOpenLocalPath(path: string): void
   onBackToLocalComputer(): void
@@ -199,11 +201,11 @@ export function SessionWorkspace({
   remoteFileAccessMode: 'user' | 'root'
   isRemoteDirectoryLoading: boolean
   onRefresh(): void
-  onUploadFiles(items: LocalFileItem[]): void
+  onUploadFiles(items: LocalFileItem[], targetDirectory?: string): void
   onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
-  onDropUpload(event: DragEvent<HTMLDivElement>): void
+  onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   isWorkspaceFocusMode: boolean
   isActive?: boolean
 }) {
@@ -526,10 +528,12 @@ export function SessionWorkspace({
       })
     }
 
-    const resizeObserver = new ResizeObserver(() => {
-      syncAfterLayout()
+    const observedHeights = new WeakMap<Element, number>()
+    const workspace = workspaceRef.current
+    const resizeObserver = new ResizeObserver((entries) => {
+      if (shouldSyncFilePanelForResize(entries, workspace, observedHeights)) syncAfterLayout()
     })
-    resizeObserver.observe(workspaceRef.current)
+    resizeObserver.observe(workspace)
 
     // The snap targets are in the sibling system sidebar rather than inside
     // the workspace. Observe both sides of the alignment so a window resize
@@ -637,6 +641,8 @@ export function SessionWorkspace({
               tabId={terminalActiveTab.id}
               bootText={terminalActiveSession.terminalTranscript ?? ''}
               sessionType={terminalActiveTab.sessionType}
+              deviceMode={terminalActiveSession.deviceMode}
+              sessionRevision={terminalActiveSession.aiSessionRevision}
               isActive={isActive}
               connected={terminalActiveSession.connected === true}
               connecting={terminalActiveTab.status === 'connecting'}
@@ -736,6 +742,7 @@ export function SessionWorkspace({
               onSaveTemporaryCommand={onSaveTemporaryCommand}
               onUpdateCommand={onUpdateCommand}
               onOpenCommandManager={onOpenCommandManager}
+              onOpenFileTransfers={onOpenFileTransfers}
               onOpenLocalItem={onOpenLocalItem}
               onOpenLocalPath={onOpenLocalPath}
               onBackToLocalComputer={onBackToLocalComputer}

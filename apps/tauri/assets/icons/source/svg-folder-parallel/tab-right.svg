@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · parallel · tab-right</title>
+  <defs>
+    <rect id="screen" x="324" y="258" width="572" height="416" rx="54"/>
+    <clipPath id="frame"><use href="#screen"/></clipPath>
+  </defs>
+  <g transform="translate(114.352 207.484) scale(0.9320388)">
+    <g transform="translate(-64 0)">
+      <g transform="matrix(1 0 -.24 1 111.84 0)">
+        <g clip-path="url(#frame)">
+          <path fill="#475e82" d="M705 258H896V322H705Z"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

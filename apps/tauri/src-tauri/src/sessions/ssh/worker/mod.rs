@@ -6,6 +6,7 @@
 include!("context.rs");
 include!("startup_lifecycle.rs");
 include!("utf8.rs");
+include!("interactive_input.rs");
 include!("cwd_refresh.rs");
 include!("prompt_refresh.rs");
 include!("loop.rs");
@@ -17,6 +18,7 @@ include!("metrics_diagnostics.rs");
 include!("metrics/mod.rs");
 include!("session_snapshot.rs");
 include!("sftp_startup.rs");
+include!("sftp_only.rs");
 include!("remote_exec.rs");
 include!("without_sftp.rs");
 include!("dispatch_terminal.rs");

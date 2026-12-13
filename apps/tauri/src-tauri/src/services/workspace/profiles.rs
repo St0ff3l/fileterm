@@ -3,7 +3,7 @@
 /// reconnect action; local sessions deliberately have no network policy.
 pub fn reconnect_mode_for_profile(profile: &serde_json::Value) -> Option<String> {
     let profile_type = profile.get("type").and_then(serde_json::Value::as_str);
-    if !matches!(profile_type, Some("ssh" | "ftp" | "telnet" | "serial")) {
+    if !matches!(profile_type, Some("ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc")) {
         return None;
     }
 
@@ -37,6 +37,11 @@ pub fn configured_device_mode_for_profile(profile: &serde_json::Value) -> Option
 /// Initial browser path for file-capable sessions. SSH follows Electron's
 /// `currentRemotePath` default (`.`), while FTP keeps its protocol root `/`.
 pub fn initial_remote_path_for_profile(profile: &serde_json::Value) -> String {
+    if profile.get("type").and_then(serde_json::Value::as_str).unwrap_or("ssh") == "ssh"
+        && profile.get("followShellCwd").and_then(serde_json::Value::as_bool) == Some(true)
+    {
+        return ".".to_string();
+    }
     if let Some(path) = profile
         .get("remotePath")
         .and_then(serde_json::Value::as_str)
@@ -50,9 +55,35 @@ pub fn initial_remote_path_for_profile(profile: &serde_json::Value) -> String {
         .and_then(serde_json::Value::as_str)
         .unwrap_or("ssh")
     {
-        "ssh" => ".".to_string(),
+        "ssh" | "sftp" => ".".to_string(),
         "ftp" => "/".to_string(),
         _ => String::new(),
+    }
+}
+
+/// An explicit remote directory takes precedence over automatic terminal CWD
+/// following. Users can still turn following back on from the file toolbar.
+pub fn should_follow_shell_cwd_by_default(profile: &serde_json::Value) -> bool {
+    if let Some(enabled) = profile.get("followShellCwd").and_then(serde_json::Value::as_bool) {
+        return enabled;
+    }
+    matches!(
+        profile
+            .get("remotePath")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim),
+        None | Some("" | "." | "/")
+    )
+}
+
+pub fn remote_path_for_session(profile: &serde_json::Value, existing_path: Option<&str>) -> String {
+    if should_follow_shell_cwd_by_default(profile) {
+        existing_path
+            .filter(|path| !path.trim().is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| initial_remote_path_for_profile(profile))
+    } else {
+        initial_remote_path_for_profile(profile)
     }
 }
 
@@ -96,6 +127,7 @@ pub struct PendingSudoPassword {
     pub tab_id: String,
     pub expected_session_revision: String,
     pub sender: oneshot::Sender<SudoPasswordResponse>,
+    pub(crate) config_field: Option<crate::services::mcp::ConfigInputKind>,
 }
 
 pub struct PendingActionApproval {
@@ -116,6 +148,12 @@ pub struct WorkspaceState {
     pub tabs: Arc<RwLock<Vec<WorkspaceTab>>>,
     pub active_tab_id: Arc<RwLock<Option<String>>>,
     pub sessions: Arc<RwLock<HashMap<String, SessionSnapshot>>>,
+    #[cfg(feature = "desktop")]
+    pub(crate) desktop_frames: RwLock<HashMap<String, crate::sessions::desktop::DesktopHandle>>,
+    #[cfg(feature = "desktop")]
+    pub(crate) webcodecs_h264: AtomicBool,
+    #[cfg(feature = "desktop")]
+    pub(crate) desktop_deflate_raw: AtomicBool,
     pub workers: Arc<RwLock<HashMap<String, tokio::sync::mpsc::Sender<WorkerCmd>>>>,
     /// Async writers for opt-in per-device terminal output logs.
     pub session_log_writers:
@@ -177,6 +215,7 @@ pub struct WorkspaceState {
     /// short MCP loopback request.
     pub background_remote_commands:
         Arc<crate::services::mcp::BackgroundRemoteCommandRegistry>,
+    pub(crate) standalone_tunnels: crate::services::tunnels::standalone::StandaloneTunnels,
     pub remote_forwards: Arc<RwLock<HashMap<String, Vec<RemoteForwardTarget>>>>,
     /// Transfer snapshots are durable domain state. Run handles are
     /// runtime-only and never serialized to the renderer or journal. A
@@ -187,6 +226,7 @@ pub struct WorkspaceState {
     /// arrive concurrently from the main window and transfer popovers; this
     /// guard makes pause/resume/discard/clear/shutdown compare-and-set as one
     /// operation instead of allowing a new run between cancel and persist.
+    pub(crate) copy_io_gates: crate::services::transfers::CopyIoGates,
     pub transfer_lifecycle: Arc<Mutex<()>>,
     pub next_transfer_generation: Arc<AtomicU64>,
     pub transfer_journal_loaded: Arc<Mutex<bool>>,
@@ -214,6 +254,7 @@ pub struct WorkspaceState {
     /// independent Tauri windows. Unlike Electron's single main event loop,
     /// Tauri commands can otherwise overwrite each other's JSON snapshots.
     pub library_mutation: Arc<Mutex<()>>,
+    pub command_batch: Arc<Mutex<()>>,
     pub update_status: Arc<RwLock<Option<serde_json::Value>>>,
     /// Matches Electron's update check single-flight promise. Concurrent UI
     /// clicks wait for the active check and reuse its final status.
@@ -237,9 +278,12 @@ pub struct WorkspaceState {
     /// identity, or shell CWD changes so a reviewed snapshot cannot silently
     /// cross a reconnect or target transition.
     pub ai_session_revisions: Arc<RwLock<HashMap<String, u64>>>,
-    /// Windows keeps the verified updater payload in memory until the user
+    /// Supported desktop packages keep the verified updater payload in memory until the user
     /// confirms the restart. It is intentionally never persisted to user data.
-    #[cfg(target_os = "windows")]
-    pub windows_downloaded_update:
-        Arc<Mutex<Option<crate::services::updates::WindowsDownloadedUpdate>>>,
+    #[cfg(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    ))]
+    pub downloaded_update:
+        Arc<Mutex<Option<crate::services::updates::DownloadedUpdate>>>,
 }

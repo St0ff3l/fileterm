@@ -7,6 +7,12 @@ impl Default for WorkspaceState {
             tabs: Arc::new(RwLock::new(Vec::new())),
             active_tab_id: Arc::new(RwLock::new(None)),
             sessions: Arc::new(RwLock::new(HashMap::new())),
+            #[cfg(feature = "desktop")]
+            desktop_frames: RwLock::new(HashMap::new()),
+            #[cfg(feature = "desktop")]
+            webcodecs_h264: AtomicBool::new(false),
+            #[cfg(feature = "desktop")]
+            desktop_deflate_raw: AtomicBool::new(false),
             workers: Arc::new(RwLock::new(HashMap::new())),
             session_log_writers: Arc::new(RwLock::new(HashMap::new())),
             terminal_inputs: Arc::new(RwLock::new(HashMap::new())),
@@ -27,9 +33,11 @@ impl Default for WorkspaceState {
             background_remote_commands: Arc::new(
                 crate::services::mcp::BackgroundRemoteCommandRegistry::default(),
             ),
+            standalone_tunnels: Default::default(),
             remote_forwards: Arc::new(RwLock::new(HashMap::new())),
             transfers: Arc::new(RwLock::new(Vec::new())),
             transfer_runs: Arc::new(RwLock::new(HashMap::new())),
+            copy_io_gates: Default::default(),
             transfer_lifecycle: Arc::new(Mutex::new(())),
             next_transfer_generation: Arc::new(AtomicU64::new(0)),
             transfer_journal_loaded: Arc::new(Mutex::new(false)),
@@ -40,6 +48,7 @@ impl Default for WorkspaceState {
             connection_tests_in_flight: Arc::new(Mutex::new(HashSet::new())),
             connection_tests_last_started: Arc::new(Mutex::new(HashMap::new())),
             library_mutation: Arc::new(Mutex::new(())),
+            command_batch: Arc::new(Mutex::new(())),
             update_status: Arc::new(RwLock::new(None)),
             update_check: Arc::new(Mutex::new(())),
             update_operation: Arc::new(Mutex::new(())),
@@ -47,8 +56,11 @@ impl Default for WorkspaceState {
             next_workspace_snapshot_revision: Arc::new(AtomicU64::new(0)),
             active_pane_tab_id_by_root: Arc::new(RwLock::new(HashMap::new())),
             ai_session_revisions: Arc::new(RwLock::new(HashMap::new())),
-            #[cfg(target_os = "windows")]
-            windows_downloaded_update: Arc::new(Mutex::new(None)),
+            #[cfg(all(
+                feature = "desktop",
+                any(target_os = "windows", target_os = "macos", target_os = "linux")
+            ))]
+            downloaded_update: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -150,5 +162,4 @@ impl WorkspaceState {
     pub async fn remove_ai_session_revision(&self, tab_id: &str) {
         self.ai_session_revisions.write().await.remove(tab_id);
     }
-
 }

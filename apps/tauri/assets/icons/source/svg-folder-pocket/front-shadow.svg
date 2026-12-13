@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · pocket · front-shadow</title>
+  <defs>
+    <filter id="shadow" x="-.5" y="-.5" width="2" height="2" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <path id="pocket" d="M205 647Q201 611 236 607L535 570Q560 567 583 553L640 518Q660 506 683 504L784 491Q826 486 822 528L800 716Q793 776 732 776H292Q232 776 222 717Z"/>
+  </defs>
+  <g id="file" transform="translate(-124.272 -124.272) scale(1.24271845)">
+    <use href="#pocket" fill="#000000" filter="url(#shadow)" transform="translate(0 -9)"/>
+  </g>
+</svg>

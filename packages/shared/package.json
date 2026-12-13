@@ -1,6 +1,6 @@
 {
   "name": "@fileterm/shared",
-  "version": "2.3.1-beta.10",
+  "version": "2.3.5-beta.1",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

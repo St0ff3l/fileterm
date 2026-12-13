@@ -15,12 +15,12 @@ import type {
   McpAgentClientStatus,
   ResourceMonitoringMetric,
   SshConnectionDefaults,
-  WorkspaceSnapshot,
-  TabBarLayout
+  WorkspaceSnapshot
 } from '@fileterm/core'
 import { DEFAULT_COMMAND_LIST_WIDTH, DEFAULT_FILE_PANEL_RATIO, retainOpenTabUiState } from '../app/app-shell-utils'
 import type { ErrorDetails } from '../app/app-error-utils'
 import { useWorkspaceTabs } from './use-workspace-tabs'
+import { useWorkspaceSidebarWidth } from './use-workspace-sidebar-width'
 import { consumeHomeTabTransition, peekHomeTabTransition } from '../features/workspace/home-transition'
 import type { UseWorkspaceTabsOptions } from './workspace-tabs-types'
 import { useWorkspaceModals } from './use-workspace-modals'
@@ -32,6 +32,7 @@ import { useBackupPasswordInteractions } from './use-backup-password-interaction
 import { useSudoPasswordPrompt } from './use-sudo-password-prompt'
 import type { WorkspacePaneFocusRequest, WorkspaceSplitPaneRequest } from './use-workspace-ipc-sync'
 import type { AppLocale } from '../i18n'
+import { useServerInsightsObserver } from '../features/server-management/use-server-insights-observer'
 import { DEFAULT_FILE_PANEL_SNAP_TARGET, type FilePanelSnapTarget } from '../features/workspace/file-panel-snap'
 
 type ErrorFormatter = (scope: string, error: unknown, details?: ErrorDetails) => string
@@ -40,7 +41,6 @@ type ErrorReporter = (scope: string, error: unknown, details?: ErrorDetails) => 
 export type AppWorkspaceOptions = {
   desktopApi?: FileTermDesktopApi
   workspace: WorkspaceSnapshot
-  tabBarLayout: TabBarLayout
   isMainWorkspaceWindow: boolean
   isConnectionFormWindow: boolean
   isFileEditorWindow: boolean
@@ -55,9 +55,14 @@ export type AppWorkspaceOptions = {
   fileEditorWindowTabId: string | null
   fileEditorWindowEncoding: string
   hasLoadedInitialSnapshot: boolean
+  /** Server-management mode hides connection tabs, so failed attempts must not linger. */
+  autoCloseFailedHiddenTabs?: boolean
+  /** Server-management mode groups tabs by host, so closing stays inside the active host group. */
+  serverManagementMode?: boolean
   locale: AppLocale
   connectionDefaults: SshConnectionDefaults
   filePanelRememberRatio: boolean
+  transferSidebarCollapsedByDefault: boolean
   hasLoadedFilePanelRatios: boolean
   filePanelHeights: Record<string, number>
   setFilePanelHeights: Dispatch<SetStateAction<Record<string, number>>>
@@ -81,7 +86,6 @@ export type AppWorkspaceOptions = {
   setLocalPath: import('react').Dispatch<import('react').SetStateAction<string>>
   setLocalItems: import('react').Dispatch<import('react').SetStateAction<import('@fileterm/core').LocalFileItem[]>>
   setIsLocalDirectoryLoading: import('react').Dispatch<import('react').SetStateAction<boolean>>
-  closeActiveRequestVersion: number
   newTabRequestVersion: number
   splitPaneRequest: WorkspaceSplitPaneRequest | null
   paneFocusRequest: WorkspacePaneFocusRequest | null
@@ -96,7 +100,6 @@ export type AppWorkspaceOptions = {
 export function useAppWorkspace({
   desktopApi,
   workspace,
-  tabBarLayout,
   isMainWorkspaceWindow,
   isConnectionFormWindow,
   isFileEditorWindow,
@@ -111,9 +114,12 @@ export function useAppWorkspace({
   fileEditorWindowTabId,
   fileEditorWindowEncoding,
   hasLoadedInitialSnapshot,
+  autoCloseFailedHiddenTabs = false,
+  serverManagementMode = false,
   locale,
   connectionDefaults,
   filePanelRememberRatio,
+  transferSidebarCollapsedByDefault,
   hasLoadedFilePanelRatios,
   filePanelHeights,
   setFilePanelHeights,
@@ -137,7 +143,6 @@ export function useAppWorkspace({
   setLocalPath,
   setLocalItems,
   setIsLocalDirectoryLoading,
-  closeActiveRequestVersion,
   newTabRequestVersion,
   splitPaneRequest,
   paneFocusRequest,
@@ -181,6 +186,7 @@ export function useAppWorkspace({
     updateTerminalDockSendScope,
     updateTerminalDockSelectedTabIds,
     sendTerminalCommand,
+    connectProfile,
     openProfile,
     openLocalTerminal,
     activateSessionTab,
@@ -188,6 +194,7 @@ export function useAppWorkspace({
     detachSessionToBackground,
     closeBackgroundSession,
     reconnectSessionTab,
+    disconnectSessionTab,
     confirmShortcutClose,
     handleTabContextAction,
     openTabContextMenu,
@@ -201,6 +208,8 @@ export function useAppWorkspace({
     closeHomeTab,
     closeSessionTab,
     openSystemInfo,
+    openNetworkConnections,
+    openFileTransfers,
     splitPane,
     closePane,
     closeActiveWorkspaceItem,
@@ -209,12 +218,13 @@ export function useAppWorkspace({
   } = useWorkspaceTabs({
     desktopApi,
     workspace,
-    tabBarLayout,
     isMainWorkspaceWindow,
     hasLoadedInitialSnapshot,
+    autoCloseFailedHiddenTabs,
+    serverManagementMode,
     locale,
+    transferSidebarCollapsedByDefault,
     isBusy,
-    closeActiveRequestVersion,
     newTabRequestVersion,
     splitPaneRequest,
     paneFocusRequest,
@@ -226,7 +236,18 @@ export function useAppWorkspace({
     onRequestQuit: requestQuitApp
   } satisfies UseWorkspaceTabsOptions)
 
+  useServerInsightsObserver({
+    tabs: workspace.tabs,
+    sessions: workspace.sessions,
+    enabled: isMainWorkspaceWindow && hasLoadedInitialSnapshot
+  })
+
   const activeWorkspaceFocusKey = activeTab?.id ?? effectiveActiveLocalTabId
+  const { activeSidebarWidth, setActiveSidebarWidth } = useWorkspaceSidebarWidth(
+    activeWorkspaceFocusKey,
+    workspace.tabs,
+    localTabs
+  )
   const isWorkspaceFocusMode = activeWorkspaceFocusKey ? (workspaceFocusModes[activeWorkspaceFocusKey] ?? false) : false
   const activeWorkspaceView = activeTab ? (workspaceViews[activeTab.id] ?? 'file') : 'file'
   const activeCommandPaneWidth = activeTab
@@ -270,9 +291,11 @@ export function useAppWorkspace({
     activeProfile?.type === 'ssh' && activeProfile.resourceMonitoringMetricOrder
       ? activeProfile.resourceMonitoringMetricOrder
       : resourceMonitoringMetricOrder
-  const shouldShowSystemSidebar = showSidebar && !isLocalTerminalWorkspace
   // Monitoring availability controls the meters, not whether the user can open the sidebar.
   const isSystemSidebarCollapsed = isSystemSidebarUserCollapsed || isWorkspaceFocusMode
+  const isRemoteDesktopWorkspace = activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
+  const hasDesktopSystemSidebar = false
+  const shouldShowSystemSidebar = showSidebar && !isLocalTerminalWorkspace && !isRemoteDesktopWorkspace
   const activeTabId = activeTab?.id ?? null
   const aiCopilotTargetTab = activePaneTab ?? activeTab
   const aiCopilotTargetSession = activePaneSession ?? activeSession
@@ -376,8 +399,6 @@ export function useAppWorkspace({
     editingProfileId,
     form,
     formError,
-    openCommandManagerFromSettings,
-    openConnectionManagerFromSettings,
     openCreateConnection,
     openEditConnection,
     requestWindowCloseConfirmation,
@@ -392,6 +413,7 @@ export function useAppWorkspace({
     updateForm,
     windowCloseConfirm,
     openCommandManager,
+    setEditingProfileId,
     setForm,
     setFormError
   } = useWorkspaceModals({
@@ -534,6 +556,7 @@ export function useAppWorkspace({
   }, [desktopApi, isFileEditorDirty, isFileEditorSaving, isFileEditorWindow])
 
   const fileOperations = useFileOperations({
+    initializeLocalDirectory: isMainWorkspaceWindow,
     desktopApi,
     workspace,
     activeTab,
@@ -693,13 +716,7 @@ export function useAppWorkspace({
 
   const launchLocalAgent = useCallback(
     (client: McpAgentClientStatus) => {
-      const launch =
-        client.id === 'claude-code'
-          ? { title: 'Claude Code', command: 'claude' }
-          : client.id === 'codex-cli'
-            ? { title: 'Codex CLI', command: 'codex' }
-            : { title: 'OpenCode', command: 'opencode' }
-      void openLocalTerminal({ title: launch.title }, launch.command)
+      void openLocalTerminal({ title: client.label }, client.launchCommand)
     },
     [openLocalTerminal]
   )
@@ -731,6 +748,7 @@ export function useAppWorkspace({
     updateTerminalDockSendScope,
     updateTerminalDockSelectedTabIds,
     sendTerminalCommand,
+    connectProfile,
     openProfile,
     openLocalTerminal,
     activateSessionTab,
@@ -738,6 +756,7 @@ export function useAppWorkspace({
     detachSessionToBackground,
     closeBackgroundSession,
     reconnectSessionTab,
+    disconnectSessionTab,
     confirmShortcutClose,
     handleTabContextAction,
     openTabContextMenu,
@@ -756,6 +775,8 @@ export function useAppWorkspace({
     closeHomeTab,
     closeSessionTab,
     openSystemInfo,
+    openNetworkConnections,
+    openFileTransfers,
     splitPane,
     closePane,
     closeActiveWorkspaceItem,
@@ -765,6 +786,8 @@ export function useAppWorkspace({
     activeFilePanelRatio,
     activeFilePanelSnapTarget,
     activeWorkspaceFocusKey,
+    activeSidebarWidth,
+    setActiveSidebarWidth,
     isWorkspaceFocusMode,
     activeWorkspaceView,
     activeCommandPaneWidth,
@@ -772,6 +795,7 @@ export function useAppWorkspace({
     activeSidebarMetricOrder,
     isResourceMonitoringAvailable,
     shouldShowSystemSidebar,
+    hasDesktopSystemSidebar,
     isSystemSidebarCollapsed,
     activeTabId,
     aiCopilotTargetTab,
@@ -788,8 +812,6 @@ export function useAppWorkspace({
     form,
     formError,
     closeConnectionForm,
-    openCommandManagerFromSettings,
-    openConnectionManagerFromSettings,
     openCreateConnection,
     openEditConnection,
     requestWindowCloseConfirmation,
@@ -804,6 +826,7 @@ export function useAppWorkspace({
     updateForm,
     windowCloseConfirm,
     openCommandManager,
+    setEditingProfileId,
     setForm,
     setFormError,
     closeFileEditor,

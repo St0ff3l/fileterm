@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · pocket · folder-back</title>
+  <defs>
+    <linearGradient id="tab" gradientUnits="userSpaceOnUse" gradientTransform="matrix(576 0 0 537 224 239)" x1=".19" y1="0" x2=".32" y2=".68">
+      <stop stop-color="#77efff"/>
+      <stop offset=".28" stop-color="#129aff"/>
+      <stop offset="1" stop-color="#183cd6"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-124.272 -124.272) scale(1.24271845)">
+    <path fill="url(#tab)" d="M224 319H741Q800 319 800 378V705Q800 776 729 776H295Q224 776 224 705Z"/>
+  </g>
+</svg>

@@ -8,6 +8,9 @@ import {
   type ConnectionFormSetter,
   type SshConnectionSettingKey
 } from './connection-modal-utils'
+import { ConnectionNoDeleteSetting } from './connection-no-delete-setting'
+import { TransferSidebarSettingControl } from '../../components/common/transfer-sidebar-setting-control'
+import { ConnectionChecksumTimeoutSetting } from './connection-checksum-timeout-setting'
 
 export function ConnectionSshAdvancedSection({
   connectionDefaults,
@@ -37,6 +40,17 @@ export function ConnectionSshAdvancedSection({
       <fieldset className="ssh-fieldset">
         <legend>{t.advancedSettings}</legend>
         <div className="advanced-toggle-list">
+          <div className="advanced-toggle-row">
+            <label className="ssh-checkbox advanced-toggle-label">
+              <SelectionControl
+                type="checkbox"
+                checked={effectiveConnectionSetting(form, connectionDefaults, 'terminalCommandCompletion')}
+                onChange={(event) => setSshConnectionSetting('terminalCommandCompletion', event.target.checked)}
+              />
+              <span className="advanced-toggle-name">{t.terminalCommandCompletion}</span>
+            </label>
+            <p className="advanced-toggle-hint">{t.terminalCommandCompletionHint}</p>
+          </div>
           {isPasswordAuth ? (
             <div className="advanced-toggle-row">
               <label className="ssh-checkbox advanced-toggle-label">
@@ -125,6 +139,18 @@ export function ConnectionSshAdvancedSection({
                 </label>
                 <p className="advanced-toggle-hint">{t.sftpEnabledHint}</p>
               </div>
+              {form.sftpEnabled !== false ? <ConnectionChecksumTimeoutSetting form={form} setForm={setForm} /> : null}
+              {form.sftpEnabled !== false ? (
+                <TransferSidebarSettingControl
+                  checked={form.transferSidebarCollapsedByDefault ?? false}
+                  hint={t.connectionTransferSidebarCollapsedByDefaultHint}
+                  label={t.connectionTransferSidebarCollapsedByDefault}
+                  onChange={(value) =>
+                    setForm((previous) => ({ ...previous, transferSidebarCollapsedByDefault: value }))
+                  }
+                />
+              ) : null}
+              {form.sftpEnabled !== false ? <ConnectionNoDeleteSetting form={form} setForm={setForm} /> : null}
             </>
           ) : (
             <div className="advanced-toggle-row">

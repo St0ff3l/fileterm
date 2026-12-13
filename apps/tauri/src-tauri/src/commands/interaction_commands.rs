@@ -62,7 +62,6 @@ fn summarize_ssh_interaction_response(response: &serde_json::Value) -> String {
     fields.join(" ")
 }
 
-#[tauri::command]
 pub async fn app_resolve_ssh_interaction(
     app: AppHandle,
     request_id: String,
@@ -98,6 +97,10 @@ pub async fn app_resolve_ssh_interaction(
             "SSH interaction request is no longer pending".to_string(),
         ));
     };
+    state.connection_operations.resolve_interaction(
+        &request_id,
+        response.get("canceled").and_then(serde_json::Value::as_bool).unwrap_or(false),
+    ).await;
     if tx.send(response).is_err() {
         crate::services::logging::warn(
             &app,
@@ -124,7 +127,6 @@ pub async fn app_resolve_ssh_interaction(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn app_resolve_backup_password(
     app: AppHandle,
     request_id: String,
@@ -169,7 +171,6 @@ pub async fn app_resolve_backup_password(
 /// Resolve a one-time sudo/su password prompt. The value is accepted only by
 /// the main renderer and is forwarded to the waiting exec task through a
 /// single-use channel; it never enters terminal input, chat history, or logs.
-#[tauri::command]
 pub async fn app_resolve_sudo_password_prompt(
     app: AppHandle,
     request_id: String,
@@ -183,25 +184,25 @@ pub async fn app_resolve_sudo_password_prompt(
             "Invalid privileged password request".to_string(),
         ));
     }
-    let value = if cancelled {
-        None
-    } else {
-        let value = value.ok_or_else(|| {
-            AppError::Command("Privileged command password is required".to_string())
-        })?;
-        if value.is_empty() || value.len() > 4 * 1024 || value.chars().any(char::is_control) {
-            return Err(AppError::Command(
-                "Privileged command password is invalid".to_string(),
-            ));
-        }
-        Some(value)
-    };
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let pending = state
-        .pending_sudo_passwords
-        .write()
-        .await
-        .remove(request_id);
+    let (pending, value) = {
+        let mut prompts = state.pending_sudo_passwords.write().await;
+        let Some(pending) = prompts.get(request_id) else {
+            return Ok(());
+        };
+        let value = if cancelled {
+            None
+        } else {
+            let value = value.ok_or_else(|| AppError::Command("Input is required".into()))?;
+            if let Some(kind) = pending.config_field {
+                kind.validate(&value)?;
+            } else if value.is_empty() || value.len() > 4 * 1024 || value.chars().any(char::is_control) {
+                return Err(AppError::Command("Privileged command password is invalid".into()));
+            }
+            Some(value)
+        };
+        (prompts.remove(request_id), value)
+    };
     if let Some(pending) = pending {
         let current_revision = state.ai_session_revision(&pending.tab_id).await.to_string();
         let session_is_still_connected = state
@@ -217,20 +218,19 @@ pub async fn app_resolve_sudo_password_prompt(
             .send(crate::services::workspace::SudoPasswordResponse {
                 cancelled: cancelled || !target_is_current,
                 value: target_is_current.then_some(value).flatten(),
-                save: target_is_current && !cancelled && save.unwrap_or(false),
+                save: pending.config_field.is_none() && target_is_current && !cancelled && save.unwrap_or(false),
             });
     }
     Ok(())
 }
 
-#[tauri::command]
 pub async fn app_set_sudo_password_renderer_ready(
     app: AppHandle,
-    window: WebviewWindow,
+    window_label: String,
     registration_id: String,
     ready: bool,
 ) -> Result<(), AppError> {
-    if window.label() != "main" {
+    if window_label != "main" {
         return Err(AppError::Window(
             "Only the FileTerm main window may receive privileged password input".to_string(),
         ));
@@ -247,14 +247,13 @@ pub async fn app_set_sudo_password_renderer_ready(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn app_set_backup_password_renderer_ready(
     app: AppHandle,
-    window: WebviewWindow,
+    window_label: String,
     registration_id: String,
     ready: bool,
 ) -> Result<(), AppError> {
-    if window.label() != "main" {
+    if window_label != "main" {
         return Err(AppError::Window(
             "Only the FileTerm main window may receive backup password input".to_string(),
         ));
@@ -271,7 +270,6 @@ pub async fn app_set_backup_password_renderer_ready(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn app_resolve_mcp_approval(
     app: AppHandle,
     request_id: String,
@@ -280,7 +278,6 @@ pub async fn app_resolve_mcp_approval(
     crate::services::action_review::resolve_action_approval(&app, &request_id, approved).await
 }
 
-#[tauri::command]
 pub async fn app_resolve_action_approval(
     app: AppHandle,
     request_id: String,
@@ -289,7 +286,6 @@ pub async fn app_resolve_action_approval(
     crate::services::action_review::resolve_action_approval(&app, &request_id, approved).await
 }
 
-#[tauri::command]
 pub async fn app_execute_ai_terminal_handoff(
     app: AppHandle,
     request_id: String,

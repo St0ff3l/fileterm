@@ -7,17 +7,22 @@
 // Electron `FileProfileRepository` semantics (group/parentId self-healing,
 // secrets stripping, cascade rename / delete, ordering).
 
-#[tauri::command]
+pub(crate) fn app_list_ssh_network_interfaces(
+) -> Result<Vec<crate::services::ssh_network_interface::AdapterInfo>, AppError> {
+    crate::services::ssh_network_interface::list().map_err(AppError::Command)
+}
+
 pub async fn app_create_profile(
     app: AppHandle,
     input: serde_json::Value,
 ) -> Result<serde_json::Value, AppError> {
     let _guard = lock_library_after_transfer_hydration(&app).await?;
-    crate::services::profile_ops::create_profile(&app, input)?;
-    get_workspace_snapshot_and_emit(&app).await
+    let profile = crate::services::profile_ops::create_profile_from_form(&app, input)?;
+    let mut snapshot = get_workspace_snapshot_and_emit(&app).await?;
+    snapshot["createdProfileId"] = profile["id"].clone();
+    Ok(snapshot)
 }
 
-#[tauri::command]
 pub async fn app_update_profile(
     app: AppHandle,
     profile_id: String,
@@ -39,7 +44,28 @@ pub async fn app_update_profile(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
+pub(crate) async fn app_assign_ssh_proxy(
+    app: AppHandle,
+    input: crate::services::profile_ops::SshProxyAssignmentInput,
+) -> Result<bool, AppError> {
+    let _guard = lock_library_after_transfer_hydration(&app).await?;
+    if !crate::services::profile_ops::assign_ssh_proxy(&app, input)? {
+        return Ok(true);
+    }
+    let _ = app.emit("proxies:changed", ());
+    match get_workspace_snapshot_and_emit(&app).await {
+        Ok(_) => Ok(true),
+        Err(error) => {
+            crate::services::logging::warn(
+                &app,
+                "workspace",
+                format!("SSH proxy assignments saved, snapshot refresh failed: {error}"),
+            );
+            Ok(false)
+        }
+    }
+}
+
 pub async fn app_set_profile_file_pane_mode(
     app: AppHandle,
     profile_id: String,
@@ -50,7 +76,17 @@ pub async fn app_set_profile_file_pane_mode(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
+pub async fn app_set_profile_default_directory(
+    app: AppHandle,
+    profile_id: String,
+    pane: String,
+    path: String,
+) -> Result<serde_json::Value, AppError> {
+    let _guard = lock_library_after_transfer_hydration(&app).await?;
+    crate::services::profile_ops::set_default_directory(&app, &profile_id, &pane, &path)?;
+    get_workspace_snapshot_and_emit(&app).await
+}
+
 pub async fn app_clear_trusted_host_fingerprint(
     app: AppHandle,
     profile_id: String,
@@ -60,10 +96,9 @@ pub async fn app_clear_trusted_host_fingerprint(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_test_connection(
     app: AppHandle,
-    window: WebviewWindow,
+    window_label: String,
     profile_id: Option<String>,
     input: serde_json::Value,
 ) -> Result<(), AppError> {
@@ -143,7 +178,7 @@ pub async fn app_test_connection(
         .get("type")
         .and_then(serde_json::Value::as_str)
         .unwrap_or("ssh");
-    let interaction_window_label = window.label().to_string();
+    let interaction_window_label = window_label;
     let result = match profile_type {
         "ssh" => {
             crate::sessions::ssh::test_connection(
@@ -154,6 +189,26 @@ pub async fn app_test_connection(
             )
             .await
         }
+        "sftp" => {
+            crate::sessions::ssh::test_sftp_connection(
+                &app,
+                &resolved_profile,
+                &test_tab_id,
+                interaction_window_label,
+            )
+            .await
+        }
+        #[cfg(feature = "desktop")]
+        "rdp" | "vnc" if app.tauri().is_some() => {
+            crate::sessions::desktop::test(
+                &app,
+                &resolved_profile,
+                &test_tab_id,
+                interaction_window_label,
+            )
+            .await
+        }
+        "rdp" | "vnc" => Err("Remote desktop requires FileTerm desktop".into()),
         "ftp" => crate::sessions::ftp::test_connection(&resolved_profile).await,
         "telnet" => crate::sessions::telnet::test_connection(&resolved_profile).await,
         "serial" => {
@@ -181,7 +236,6 @@ pub async fn app_test_connection(
     result.map_err(AppError::Command)
 }
 
-#[tauri::command]
 pub async fn app_delete_profile(
     app: AppHandle,
     profile_id: String,
@@ -220,7 +274,6 @@ fn clear_deleted_profile_from_mcp_policy(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn app_update_folder(
     app: AppHandle,
     folder_id: String,
@@ -231,7 +284,6 @@ pub async fn app_update_folder(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_delete_folder(
     app: AppHandle,
     folder_id: String,
@@ -241,7 +293,6 @@ pub async fn app_delete_folder(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_update_entity_order(
     app: AppHandle,
     id: String,
@@ -253,7 +304,6 @@ pub async fn app_update_entity_order(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_update_command_folder(
     app: AppHandle,
     folder_id: String,
@@ -264,7 +314,6 @@ pub async fn app_update_command_folder(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_delete_command_folder(
     app: AppHandle,
     folder_id: String,
@@ -274,7 +323,6 @@ pub async fn app_delete_command_folder(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_update_command_order(
     app: AppHandle,
     id: String,
@@ -286,7 +334,6 @@ pub async fn app_update_command_order(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_update_command_template(
     app: AppHandle,
     command_id: String,
@@ -297,7 +344,6 @@ pub async fn app_update_command_template(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-#[tauri::command]
 pub async fn app_delete_command_template(
     app: AppHandle,
     command_id: String,
@@ -314,7 +360,6 @@ pub async fn app_delete_command_template(
 /// arguments and whether the final carriage return is desired. It mirrors the
 /// Electron workspace service and keeps arbitrary command text out of the IPC
 /// surface.
-#[tauri::command]
 pub async fn app_execute_command_template(
     app: AppHandle,
     tab_id: String,
@@ -333,34 +378,55 @@ pub async fn app_execute_command_template(
         return Err(AppError::Command("只有 SSH 会话支持快捷命令".to_string()));
     }
 
-    let commands = read_json_array(&app, "commands.json")?;
-    let command = commands
-        .iter()
-        .find(|item| item.get("id").and_then(Value::as_str) == Some(command_id.as_str()))
-        .ok_or_else(|| AppError::Storage(format!("Command not found: {command_id}")))?;
-    let template = command
-        .get("command")
-        .and_then(Value::as_str)
-        .ok_or_else(|| AppError::Storage(format!("Command is invalid: {command_id}")))?;
-    let rendered_command = render_command_template(template, args.as_deref().unwrap_or_default());
-    let append_carriage_return = options
-        .as_ref()
-        .and_then(|value| value.get("appendCarriageReturn"))
-        .and_then(Value::as_bool)
-        .or_else(|| command.get("appendCarriageReturn").and_then(Value::as_bool))
-        .unwrap_or(true);
-
+    let (rendered_command, append_carriage_return) = prepare_command_template(
+        &app,
+        &command_id,
+        args.as_deref().unwrap_or_default(),
+        options.as_ref(),
+    )?;
     let payload = if append_carriage_return {
         format!("{rendered_command}\r")
     } else {
         rendered_command.clone()
     };
-    send_terminal_input(&state, &tab_id, payload).await?;
+    send_terminal_input(&state, &tab_id, payload, false, None).await?;
 
     Ok(serde_json::json!({ "renderedCommand": rendered_command }))
 }
 
+pub(crate) fn prepare_command_template(
+    app: &AppHandle,
+    command_id: &str,
+    args: &[String],
+    options: Option<&Value>,
+) -> Result<(String, bool), AppError> {
+    let commands = read_json_array(app, "commands.json")?;
+    let command = commands
+        .iter()
+        .find(|item| item.get("id").and_then(Value::as_str) == Some(command_id))
+        .ok_or_else(|| AppError::Storage(format!("Command not found: {command_id}")))?;
+    let template = command
+        .get("command")
+        .and_then(Value::as_str)
+        .ok_or_else(|| AppError::Storage(format!("Command is invalid: {command_id}")))?;
+    let rendered_command = render_command_template(template, args);
+    let append_carriage_return = options
+        .and_then(|value| value.get("appendCarriageReturn"))
+        .and_then(Value::as_bool)
+        .or_else(|| command.get("appendCarriageReturn").and_then(Value::as_bool))
+        .unwrap_or(true);
+
+    Ok((rendered_command, append_carriage_return))
+}
+
 fn render_command_template(template: &str, args: &[String]) -> String {
+    render_command_template_with(template, |index| args.get(index - 1))
+}
+
+fn render_command_template_with<'a>(
+    template: &str,
+    mut lookup: impl FnMut(usize) -> Option<&'a String>,
+) -> String {
     // `[p#1]` is the durable command-template placeholder format shared with
     // Electron. Invalid/out-of-range references deliberately render as an
     // empty string so existing command libraries retain their behavior.
@@ -370,8 +436,8 @@ fn render_command_template(template: &str, args: &[String]) -> String {
             captures
                 .get(1)
                 .and_then(|index| index.as_str().parse::<usize>().ok())
-                .and_then(|index| index.checked_sub(1))
-                .and_then(|index| args.get(index))
+                .filter(|index| *index > 0)
+                .and_then(&mut lookup)
                 .cloned()
                 .unwrap_or_default()
         })

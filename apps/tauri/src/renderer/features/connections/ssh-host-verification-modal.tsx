@@ -1,6 +1,8 @@
+import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import type { SshHostVerificationRequest } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
-import { StableButtonContent } from '../common/stable-button-content'
+import { StableButtonLabel } from '../common/stable-button-content'
+import { Button } from '../../components/common/button/button'
 import { t } from '../../i18n'
 import { sshInteractionConnectionLabel } from './ssh-interaction-labels'
 
@@ -17,18 +19,21 @@ export function SshHostVerificationModal({
   onAcceptOnce(): void
   onReject(): void
 }) {
+  const rdp = request.protocol === 'rdp'
+  const fingerprintLabel = rdp ? t.desktopFingerprint : t.sshHostFingerprintLabel
   return (
     <div className="modal-backdrop">
-      <div className="modal-card ssh-interaction-modal ssh-host-verification-modal">
+      <div className="modal-card form-dialog ssh-interaction-modal ssh-host-verification-modal">
         <div className="modal-header">
-          <span>{t.sshHostVerificationTitle}</span>
+          <span>{rdp ? t.rdpCertificatePromptTitle : t.sshHostVerificationTitle}</span>
           <CloseButton disabled={isSubmitting} onClick={onReject} />
         </div>
-
-        <div className="ssh-interaction-modal__body">
+        <FormDialogBody>
           <fieldset className="ssh-fieldset ssh-verification-fieldset">
             <legend>{t.general}</legend>
-            <div className="root-access-description">{t.sshHostVerificationDescription}</div>
+            <div className="root-access-description">
+              {rdp ? t.rdpCertificatePromptDescription : t.sshHostVerificationDescription}
+            </div>
 
             <div className="root-access-meta">
               <span>{t.sshKeyboardInteractiveConnection}</span>
@@ -44,9 +49,9 @@ export function SshHostVerificationModal({
           {request.knownFingerprint ? <div className="modal-error">{t.sshHostVerificationChanged}</div> : null}
 
           <fieldset className="ssh-fieldset ssh-verification-fieldset">
-            <legend>{t.sshHostFingerprintLabel}</legend>
+            <legend>{fingerprintLabel}</legend>
             <div className="ssh-verification-box">
-              <span>{t.sshHostFingerprintLabel}</span>
+              <span>{fingerprintLabel}</span>
               <strong>{request.fingerprint}</strong>
             </div>
 
@@ -57,24 +62,24 @@ export function SshHostVerificationModal({
               </div>
             ) : null}
           </fieldset>
-        </div>
-
+        </FormDialogBody>
         <div className="form-actions ssh-verification-actions">
-          <button className="flat-button" disabled={isSubmitting} onClick={onReject} type="button">
+          <Button variant="secondary" disabled={isSubmitting} onClick={onReject} type="button">
             {t.sshHostReject}
-          </button>
-          <button className="flat-button" disabled={isSubmitting} onClick={onAcceptOnce} type="button">
+          </Button>
+          <Button variant="secondary" disabled={isSubmitting} onClick={onAcceptOnce} type="button">
             {t.sshHostAcceptOnce}
-          </button>
-          <button
-            aria-busy={isSubmitting}
-            className="primary-button"
+          </Button>
+          <Button
+            loading={isSubmitting}
+            reserveLoadingSpace
+            variant="primary"
             disabled={isSubmitting}
             onClick={onAcceptAndSave}
             type="button"
           >
-            <StableButtonContent busy={isSubmitting} label={t.sshHostAcceptAndSave} />
-          </button>
+            <StableButtonLabel label={t.sshHostAcceptAndSave} />
+          </Button>
         </div>
       </div>
     </div>

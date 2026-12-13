@@ -1,3 +1,4 @@
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { ConnectionProfile, ConnectionFolder } from '@fileterm/core'
 import { useState, useMemo, useRef, useEffect, type DragEvent } from 'react'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
@@ -9,8 +10,13 @@ import { ManagerInlineFolderRow } from '../common/manager-inline-folder-row'
 import { targetsNestedManagerControl } from '../common/manager-interactions'
 import { managerDropClass, resolveManagerDropPosition } from '../common/manager-drag'
 import { usePointerSortFallback, type PointerSortTarget } from '../../hooks/use-pointer-sort-fallback'
-import { buildConnectionTree, type ConnectionTreeNode } from './connection-tree'
+import { buildConnectionTree, sortConnectionNodes, type ConnectionTreeNode } from './connection-tree'
 import { ContextMenu } from '../common/context-menu'
+import {
+  ManagerSortHeader,
+  managerSortColumnLabel
+} from '../../components/common/manager-sort-header/manager-sort-header'
+import { useConnectionManagerSort } from './use-connection-manager-sort'
 
 export function ConnectionManagerModal({
   profiles,
@@ -35,7 +41,7 @@ export function ConnectionManagerModal({
   onClose(): void
   onCreate(): void
   onDeleteProfile(profileId: string): Promise<unknown> | boolean | void
-  onEditProfile(profile: ConnectionProfile): Promise<unknown> | void
+  onEditProfile(profile: ConnectionProfile, copy?: boolean): Promise<unknown> | void
   onOpenProfile(profileId: string): void
   onCreateFolder(name: string): Promise<boolean> | boolean | void
   onDeleteFolder(folderId: string): Promise<unknown> | boolean | void
@@ -50,6 +56,8 @@ export function ConnectionManagerModal({
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
   const [activeFolderId, setActiveFolderId] = useState<'all' | string>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const { sort, headerProps } = useConnectionManagerSort()
+  const sortNodes = (nodes: ConnectionTreeNode[]) => sortConnectionNodes(nodes, sort)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
   const [dragPosition, setDragPosition] = useState<'top' | 'bottom' | 'inside' | null>(null)
@@ -79,7 +87,7 @@ export function ConnectionManagerModal({
     event.stopPropagation()
   }
 
-  const handleEditProfile = async (profile: ConnectionProfile) => {
+  const handleEditProfile = async (profile: ConnectionProfile, copy = false) => {
     if (profileEditorOpenInFlightRef.current) {
       return
     }
@@ -87,7 +95,7 @@ export function ConnectionManagerModal({
     profileEditorOpenInFlightRef.current = true
     setOpeningProfileId(profile.id)
     try {
-      await onEditProfile(profile)
+      await onEditProfile(profile, copy)
     } catch (error) {
       console.error('Failed to open connection editor:', error)
     } finally {
@@ -190,6 +198,7 @@ export function ConnectionManagerModal({
                 node.username,
                 node.type,
                 node.note ?? '',
+                ...(node.tags ?? []),
                 connectionProfileSummary(node)
               ].join(' ')
 
@@ -232,12 +241,14 @@ export function ConnectionManagerModal({
   }
 
   const moveToRoot = (id: string) => {
+    if (sort !== 'manual') return
     const rootSiblings = tree.roots.filter((node) => node.id !== id)
     const lastRoot = rootSiblings[rootSiblings.length - 1]
     onUpdateOrder(id, undefined, (lastRoot?.order ?? 0) + 1000)
   }
 
   const applyDrop = (activeDraggingId: string, targetId: string, activePosition: 'top' | 'bottom' | 'inside') => {
+    if (sort !== 'manual') return
     if (targetId === 'all') {
       moveToRoot(activeDraggingId)
       return
@@ -386,7 +397,7 @@ export function ConnectionManagerModal({
           data-fileterm-sort-kind={isFolder ? 'folder' : 'profile'}
           draggable={false}
           onPointerDown={(event) => {
-            if (!targetsNestedManagerControl(event)) {
+            if (sort === 'manual' && !targetsNestedManagerControl(event)) {
               handlePointerDown(event, node.id)
             }
           }}
@@ -478,9 +489,13 @@ export function ConnectionManagerModal({
           <span className="manager-actions">
             {!isFolder && (
               <button
-                aria-label={t.connect}
+                aria-label={
+                  node.type === 'rdp' || node.type === 'vnc' ? `${t.connect} ${node.type.toUpperCase()}` : t.connect
+                }
                 className="manager-icon-action"
-                title={t.connect}
+                title={
+                  node.type === 'rdp' || node.type === 'vnc' ? `${t.connect} ${node.type.toUpperCase()}` : t.connect
+                }
                 type="button"
                 onMouseDown={stopInteractiveEvent}
                 onPointerDown={stopInteractiveEvent}
@@ -492,7 +507,7 @@ export function ConnectionManagerModal({
                   onOpenProfile(node.id)
                 }}
               >
-                <AppIcon name="brand" size={14} />
+                <AppIcon name={node.type === 'rdp' || node.type === 'vnc' ? node.type : 'brand'} size={14} />
               </button>
             )}
             {isFolder && (
@@ -557,7 +572,7 @@ export function ConnectionManagerModal({
         </div>
         {includeChildren && isFolder && isExpanded && node.children && (
           <div className="folder-children">
-            {node.children.map((child) => renderNode(child, depth + 1, options))}
+            {sortNodes(node.children).map((child) => renderNode(child, depth + 1, options))}
             {node.children.length === 0 && (
               <div className="manager-row empty-folder" style={{ paddingLeft: `${(depth + 1) * 18 + 18}px` }}>
                 <span>{t.emptyFolder}</span>
@@ -575,11 +590,11 @@ export function ConnectionManagerModal({
 
   const content = (
     <div
-      className={`modal-card manager-modal connection-manager-modal ${standalone ? 'standalone' : ''} ${inline ? 'manager-inline' : ''}`}
+      className={`modal-card manager-modal connection-manager-modal connection-profile-manager ${standalone ? 'standalone' : ''} ${inline ? 'manager-inline' : ''}`}
     >
       <div className="connection-manager-header" data-tauri-drag-region={standalone ? 'deep' : undefined}>
         <span className="connection-manager-title">
-          <span className="material-symbols-outlined">settings_ethernet</span>
+          <MaterialIcon name="settings_ethernet" className="material-symbols-outlined" />
           <span>{t.connectionManager}</span>
         </span>
         <label className="connection-manager-search">
@@ -634,11 +649,11 @@ export function ConnectionManagerModal({
         <section className="connection-manager-main">
           <div className="manager-table connection-manager-table">
             <div className="manager-head">
-              <span>{t.name}</span>
-              <span>{t.host}</span>
+              <ManagerSortHeader {...headerProps} />
+              <span>{managerSortColumnLabel(sort, 'host', t.host)}</span>
               <span>{t.port}</span>
               <span>{t.userColumn}</span>
-              <span>{t.type}</span>
+              <span>{managerSortColumnLabel(sort, 'type', t.type)}</span>
               <span>{t.note}</span>
               <span>{t.actions}</span>
             </div>
@@ -665,7 +680,7 @@ export function ConnectionManagerModal({
                   }}
                 />
               )}
-              {visibleNodes.map((node) => renderNode(node, 0, { includeChildren: !isSearching }))}
+              {sortNodes(visibleNodes).map((node) => renderNode(node, 0, { includeChildren: !isSearching }))}
               {visibleNodes.length === 0 && !(isCreatingFolder && resolvedActiveFolderId === 'all') && (
                 <div className="connection-manager-empty">{emptyMessage}</div>
               )}
@@ -683,7 +698,7 @@ export function ConnectionManagerModal({
                       setIsActionsExpanded(false)
                     }}
                   >
-                    <span className="material-symbols-outlined">upload_file</span>
+                    <MaterialIcon name="upload_file" className="material-symbols-outlined" />
                     <span>{t.importConnections}</span>
                   </button>
                   <button
@@ -694,7 +709,7 @@ export function ConnectionManagerModal({
                       setIsActionsExpanded(false)
                     }}
                   >
-                    <span className="material-symbols-outlined">folder_open</span>
+                    <MaterialIcon name="folder_open" className="material-symbols-outlined" />
                     <span>{t.importFolder}</span>
                   </button>
                 </>
@@ -708,7 +723,7 @@ export function ConnectionManagerModal({
                     setIsActionsExpanded(false)
                   }}
                 >
-                  <span className="material-symbols-outlined">download</span>
+                  <MaterialIcon name="download" className="material-symbols-outlined" />
                   <span>{t.exportConnections}</span>
                 </button>
               ) : null}
@@ -833,6 +848,7 @@ export function ConnectionManagerModal({
                   { label: t.connect, action: () => onOpenProfile(contextNode.id) },
                   { separator: true },
                   { label: t.edit, action: () => void handleEditProfile(contextNode) },
+                  { label: t.copyAndEditConnection, action: () => void handleEditProfile(contextNode, true) },
                   {
                     label: t.delete,
                     danger: true,

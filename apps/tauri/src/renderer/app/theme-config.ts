@@ -10,7 +10,9 @@ import {
   type SavedTheme
 } from '@fileterm/core'
 import { actionTextColor } from './action-text-color'
-import { configuredFontStack } from './font-stacks'
+import { deriveThemeVariant } from './theme-variant'
+export { deriveThemeVariant, getSavedThemeConfig } from './theme-variant'
+import { applyConfiguredFonts, configuredFontStack } from './font-stacks'
 
 export type ThemeMode =
   'fileterm-dark' | 'fileterm-light' | 'codex-dark' | 'codex-light' | 'default-dark' | 'default-light'
@@ -153,7 +155,7 @@ function resolveCompactUiVariables(
   const input = controls.input
   const hover =
     isCodex && !isLight
-      ? '#303030'
+      ? '#2a2a2a'
       : isLight
         ? blend(surfaceElevated, '#000000', 5.5)
         : blend(surfaceElevated, '#FFFFFF', 8)
@@ -183,7 +185,12 @@ function resolveCompactUiVariables(
 
   const primaryAction = theme.semanticColors.primaryAction ?? accent
   const primaryActionText = actionTextColor(primaryAction, surfaceSecondary)
-  const primaryActionHover = isLight ? blend(primaryAction, '#000000', 12) : blend(primaryAction, '#FFFFFF', 15)
+  const primaryActionHover =
+    !isLight && primaryAction.toUpperCase() === '#276BCC'
+      ? '#195cb9'
+      : isLight
+        ? blend(primaryAction, '#000000', 12)
+        : blend(primaryAction, '#FFFFFF', 15)
   const dangerAction = theme.semanticColors.dangerAction ?? (isLight ? '#d32f2f' : '#c93b3b')
   const dangerActionText = actionTextColor(dangerAction, surfaceSecondary)
   const dangerActionHover = blend(dangerAction, '#000000', 12)
@@ -290,6 +297,11 @@ function resolveCompactUiVariables(
     '--ref-action-primary-hover': primaryActionHover,
     '--ref-action-primary-active': isLight ? blend(primaryAction, '#000000', 22) : blend(primaryAction, '#000000', 28),
     '--ref-action-primary-text': primaryActionText,
+    '--ref-action-secondary-bg': isLight && !isCodex ? '#f1f2f4' : 'transparent',
+    '--ref-action-secondary-hover': isLight && !isCodex ? '#e5e7eb' : hover,
+    '--ref-action-secondary-active': isLight && !isCodex ? '#dadde3' : active,
+    '--ref-action-secondary-border': isLight && !isCodex ? 'transparent' : subtleBorder,
+    '--ref-action-secondary-text': ink,
     '--ref-action-danger-bg': dangerAction,
     '--ref-action-danger-hover': dangerActionHover,
     '--ref-action-danger-active': blend(dangerAction, '#000000', 20),
@@ -324,7 +336,7 @@ function resolveCompactUiVariables(
     '--surface-secondary': surfaceSecondary,
     '--surface-section': section,
     '--surface-elevated': surfaceElevated,
-    '--surface-hover': alpha(ink, isLight ? 5 : 7),
+    '--surface-hover': isCodex && !isLight ? 'var(--ref-surface-hover)' : alpha(ink, isLight ? 5 : 7),
     '--surface-chip': alpha(ink, isLight ? 8 : 14),
     '--surface-inset': alpha(ink, isLight ? 3 : 5),
     '--surface-inset-border': border,
@@ -335,6 +347,7 @@ function resolveCompactUiVariables(
     '--border-dark': strongBorder,
     '--border': border,
     '--border-subtle': subtleBorder,
+    '--subtab-bar-border': border,
     '--text-main': ink,
     '--text-primary': ink,
     '--text-secondary': secondaryText,
@@ -410,7 +423,7 @@ function resolveCompactUiVariables(
     '--network-rx': networkRx,
     '--button-primary-bg': primaryAction,
     '--button-primary-hover': primaryActionHover,
-    '--button-primary-border': border,
+    '--button-primary-border': 'transparent',
     '--button-primary-text': primaryActionText,
     '--action-primary-bg': primaryAction,
     '--action-primary-hover': primaryActionHover,
@@ -424,7 +437,7 @@ function resolveCompactUiVariables(
     '--modal-backdrop-bg': isLight ? 'rgba(0, 0, 0, 0.32)' : 'rgba(0, 0, 0, 0.62)',
     '--modal-card-shadow': isLight ? '0 20px 50px rgba(0, 0, 0, 0.12)' : '0 20px 60px rgba(0, 0, 0, 0.5)',
     '--control-shadow': isLight ? '0 1px 2px rgba(0, 0, 0, 0.05)' : '0 1px 2px rgba(0, 0, 0, 0.15)',
-    '--control-focus-shadow': `0 0 0 2px ${alpha(accent, isLight ? 14 : 18)}, 0 1px 2px rgba(0, 0, 0, 0.1)`,
+    '--control-focus-shadow': 'var(--input-focus-shadow)',
     '--control-inset-shadow': isLight ? 'inset 0 1px 2px rgba(0, 0, 0, 0.04)' : 'inset 0 1px 2px rgba(0, 0, 0, 0.15)',
     '--terminal-dock-shadow': isLight ? '0 12px 32px rgba(0, 0, 0, 0.1)' : '0 16px 36px rgba(0, 0, 0, 0.35)',
     '--terminal-dock-header-shadow': isLight ? '0 8px 20px rgba(0, 0, 0, 0.08)' : '0 10px 24px rgba(0, 0, 0, 0.25)',
@@ -442,6 +455,7 @@ function resolveCompactUiVariables(
     '--traffic-maximize': '#27c93f',
     '--confirm-dialog-text': secondaryText,
     '--dialog-surface': card,
+    '--ref-feedback-bubble-text': isLight ? '#2e2e32' : '#f3f3f3',
     '--dialog-border': border,
     '--dialog-shadow': isLight
       ? '0 22px 70px rgba(15, 23, 42, 0.16), 0 1px 0 rgba(255, 255, 255, 0.82) inset'
@@ -451,11 +465,6 @@ function resolveCompactUiVariables(
     '--dialog-footer-border': border,
     '--dialog-focus-ring': `0 0 0 2px ${blend(card, 'transparent', 12)}, 0 0 0 4px ${alpha(secondaryAccent, isLight ? 24 : 28)}`,
     '--dialog-warning-text': danger,
-    '--dialog-button-secondary-bg': 'transparent',
-    '--dialog-button-secondary-border': strongBorder,
-    '--dialog-button-secondary-text': ink,
-    '--dialog-button-secondary-hover-bg': hover,
-    '--dialog-button-secondary-hover-border': strongBorder,
     '--dialog-button-primary-bg': hover,
     '--dialog-button-primary-border': strongBorder,
     '--dialog-button-primary-text': ink,
@@ -609,64 +618,6 @@ function baseThemeConfigFor(config: ThemeConfig, variant: ThemeVariant): ThemeCo
   return null
 }
 
-const THEME_VARIANT_KEYS = [
-  'accent',
-  'contrast',
-  'fonts',
-  'ink',
-  'opaqueWindows',
-  'semanticColors',
-  'surface',
-  'surfaceSecondary',
-  'surfaceElevated',
-  'surfaceSidebar',
-  'surfaceInput',
-  'surfaceContextMenu',
-  'overrides',
-  'terminal'
-] as const
-
-function cloneThemeValue<T>(value: T): T {
-  return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T)
-}
-
-function sameThemeValue(left: unknown, right: unknown) {
-  return JSON.stringify(left) === JSON.stringify(right)
-}
-
-/**
- * Creates the other light/dark variant of a custom theme. Values that still
- * match the selected base preset follow that preset's other variant; values
- * explicitly changed by the user are carried across unchanged.
- */
-export function deriveThemeVariant(config: ThemeConfig, targetVariant: ThemeVariant): ThemeConfig {
-  const source = normalizeThemeConfig(config, config.variant)
-  if (source.variant === targetVariant) return source
-
-  const sourceBase = baseThemeConfigFor(source, source.variant) ?? createDefaultThemeConfig(source.variant)
-  const targetBase = baseThemeConfigFor(source, targetVariant) ?? createDefaultThemeConfig(targetVariant)
-  const target = cloneThemeValue(targetBase)
-  target.codeThemeId = source.codeThemeId
-  target.baseThemeId = source.baseThemeId ?? targetBase.baseThemeId
-  target.variant = targetVariant
-
-  for (const key of THEME_VARIANT_KEYS) {
-    if (!sameThemeValue(source.theme[key], sourceBase.theme[key])) {
-      Object.assign(target.theme, { [key]: cloneThemeValue(source.theme[key]) })
-    }
-  }
-
-  return normalizeThemeConfig(target, targetVariant)
-}
-
-export function getSavedThemeConfig(savedTheme: SavedTheme, variant: ThemeVariant): ThemeConfig {
-  const directVariant = savedTheme.variants?.[variant]
-  if (directVariant) return normalizeThemeConfig({ ...directVariant, variant }, variant)
-
-  const source = normalizeThemeConfig(savedTheme.config, savedTheme.config.variant)
-  return deriveThemeVariant(source, variant)
-}
-
 /**
  * Reads a built-in palette from its static token stylesheet. Theme colors stay
  * in styles/tokens; this config snapshot is only used by the settings editor
@@ -795,8 +746,15 @@ function buildThemeVariables(
   const isDefaultTheme = isDefaultFileTermTheme(normalized, variant)
   const isLight = variant === 'light'
   const isCodex = normalized.baseThemeId === 'codex'
+  const defaultFileTermTheme =
+    isDefaultTheme && normalized.codeThemeId === 'fileterm' ? createDefaultThemeConfig(variant).theme : null
+  const defaultFileTermColors = defaultFileTermTheme?.semanticColors ?? null
+  const resolvedError = defaultFileTermColors?.error ?? theme.semanticColors.error
+  const resolvedSuccess = defaultFileTermColors?.success ?? theme.semanticColors.success
   const sidebarGlassActive = !theme.opaqueWindows && sidebarGlassSupported()
   const variables: Record<string, string> = {
+    '--ref-input-focus-inset': alpha(isLight ? '#000000' : '#ffffff', isLight ? 45 : 38),
+    '--ref-input-focus-outer': isLight ? 'rgba(0, 0, 0, 0.2)' : 'transparent',
     '--theme-accent': theme.accent,
     '--theme-accent-hover': blend(theme.accent, theme.ink, 8),
     '--theme-contrast': `${theme.contrast}%`,
@@ -807,7 +765,7 @@ function buildThemeVariables(
     '--theme-surface-secondary': theme.surfaceSecondary,
     '--theme-surface-elevated': theme.surfaceElevated,
     '--theme-ink': theme.ink,
-    '--theme-secondary': theme.semanticColors.secondary,
+    '--theme-secondary': defaultFileTermColors?.secondary ?? theme.semanticColors.secondary,
     '--theme-text-primary': theme.ink,
     '--theme-text-secondary': theme.semanticColors.textSecondary,
     '--theme-info': theme.semanticColors.info,
@@ -816,35 +774,41 @@ function buildThemeVariables(
     '--theme-warning-surface': alpha(theme.semanticColors.warning, isLight ? 10 : 8),
     '--theme-warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--theme-error': theme.semanticColors.error,
-    '--theme-error-surface': alpha(theme.semanticColors.error, isLight ? 10 : 12),
-    '--theme-success': theme.semanticColors.success,
-    '--theme-success-surface': alpha(theme.semanticColors.success, isLight ? 10 : 12),
+    '--theme-error': resolvedError,
+    '--theme-error-surface': alpha(resolvedError, isLight ? 10 : 12),
+    '--theme-success': resolvedSuccess,
+    '--theme-success-surface': alpha(resolvedSuccess, isLight ? 10 : 12),
     '--ref-status-warning': theme.semanticColors.warning,
     '--ref-status-warning-bg': alpha(theme.semanticColors.warning, isLight ? 10 : 8),
     '--ref-status-warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--ref-status-danger': theme.semanticColors.error,
-    '--ref-status-danger-bg': alpha(theme.semanticColors.error, isLight ? 10 : 12),
-    '--ref-status-success': theme.semanticColors.success,
-    '--ref-status-success-bg': alpha(theme.semanticColors.success, isLight ? 10 : 12),
+    '--ref-status-danger': resolvedError,
+    '--ref-status-danger-bg': alpha(resolvedError, isLight ? 10 : 12),
+    '--ref-status-success': resolvedSuccess,
+    '--ref-status-success-bg': alpha(resolvedSuccess, isLight ? 10 : 12),
     '--ref-status-info': theme.semanticColors.info,
     '--ref-status-info-bg': alpha(theme.semanticColors.info, isLight ? 10 : 12),
     '--status-warning': theme.semanticColors.warning,
     '--status-warning-bg': alpha(theme.semanticColors.warning, isLight ? 10 : 8),
     '--status-warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--status-danger': theme.semanticColors.error,
-    '--status-danger-bg': alpha(theme.semanticColors.error, isLight ? 10 : 12),
-    '--status-success': theme.semanticColors.success,
-    '--status-success-bg': alpha(theme.semanticColors.success, isLight ? 10 : 12),
+    '--status-danger': resolvedError,
+    '--status-danger-bg': alpha(resolvedError, isLight ? 10 : 12),
+    '--status-success': resolvedSuccess,
+    '--status-success-bg': alpha(resolvedSuccess, isLight ? 10 : 12),
     '--status-info': theme.semanticColors.info,
     '--status-info-bg': alpha(theme.semanticColors.info, isLight ? 10 : 12),
     '--warning': theme.semanticColors.warning,
     '--warning-text':
       !isLight && theme.semanticColors.warning.toLowerCase() === '#ffcc00' ? '#e7c65b' : theme.semanticColors.warning,
-    '--theme-action-primary': theme.semanticColors.primaryAction ?? theme.accent,
-    '--theme-action-danger': theme.semanticColors.dangerAction ?? (variant === 'light' ? '#d32f2f' : '#c93b3b'),
+    '--theme-action-primary':
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
+        ? 'var(--ref-action-primary-bg)'
+        : (theme.semanticColors.primaryAction ?? theme.accent),
+    '--theme-action-danger':
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
+        ? 'var(--ref-action-danger-bg)'
+        : (theme.semanticColors.dangerAction ?? (isLight ? '#d32f2f' : '#c93b3b')),
     '--theme-sidebar-backdrop-filter': sidebarGlassActive ? 'blur(18px)' : 'none',
     '--theme-font-ui': theme.fonts.ui ? configuredFontStack(theme.fonts.ui, 'ui') : 'var(--font-ui)',
     '--theme-font-code': theme.fonts.code ? configuredFontStack(theme.fonts.code, 'code') : 'var(--font-mono)',
@@ -858,12 +822,16 @@ function buildThemeVariables(
     '--theme-semantic-ftp': theme.semanticColors.ftp,
     '--theme-semantic-network-rx': theme.semanticColors.networkRx,
     '--theme-semantic-network-tx': theme.semanticColors.networkTx,
-    '--terminal-background': theme.terminal.background,
-    '--terminal-foreground': theme.terminal.foreground,
-    '--terminal-cursor': theme.terminal.cursor,
+    '--terminal-background':
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
+        ? 'var(--ref-terminal-background, var(--ref-surface-terminal))'
+        : theme.terminal.background,
+    '--terminal-foreground': defaultFileTermTheme?.terminal.foreground ?? theme.terminal.foreground,
+    '--terminal-cursor': defaultFileTermTheme?.terminal.cursor ?? theme.terminal.cursor,
     '--terminal-cursor-accent': theme.terminal.cursorAccent,
     '--terminal-selection-background': theme.terminal.selectionBackground,
-    '--terminal-selection-foreground': theme.terminal.selectionForeground,
+    '--terminal-selection-foreground':
+      defaultFileTermTheme?.terminal.selectionForeground ?? theme.terminal.selectionForeground,
     '--terminal-search-match-background': theme.terminal.search.matchBackground,
     '--terminal-search-match-ruler': theme.terminal.search.matchRuler,
     '--terminal-search-active-background': theme.terminal.search.activeMatchBackground,
@@ -871,14 +839,29 @@ function buildThemeVariables(
     '--terminal-search-active-border': theme.terminal.search.activeMatchBorder,
     '--terminal-search-active-ruler': theme.terminal.search.activeMatchRuler,
     // Compatibility aliases used by the existing terminal and editor skins.
-    '--terminal-bg': theme.terminal.background,
-    '--terminal-text': theme.terminal.foreground,
+    '--terminal-bg':
+      isDefaultTheme && normalized.codeThemeId === 'fileterm'
+        ? 'var(--ref-terminal-background, var(--ref-surface-terminal))'
+        : theme.terminal.background,
+    '--terminal-text': defaultFileTermTheme?.terminal.foreground ?? theme.terminal.foreground,
     '--terminal-selection-bg': theme.terminal.selectionBackground,
     '--terminal-search-match-bg': theme.terminal.search.matchBackground,
     '--terminal-search-active-bg': theme.terminal.search.activeMatchBackground,
     // Monaco editor concrete tokens for all themes
-    '--ref-monaco-editor-bg': isLight ? '#ffffff' : isCodex ? '#111111' : theme.terminal.background,
-    '--ref-monaco-editor-foreground': isLight ? '#1a1c1f' : isCodex ? '#fcfcfc' : theme.terminal.foreground,
+    '--ref-monaco-editor-bg': isLight
+      ? !isCodex
+        ? (defaultFileTermTheme?.surfaceSecondary ?? theme.surfaceSecondary)
+        : '#ffffff'
+      : isCodex
+        ? '#111111'
+        : theme.terminal.background,
+    '--ref-monaco-editor-foreground': isLight
+      ? isCodex
+        ? '#1a1c1f'
+        : '#2e2e32'
+      : isCodex
+        ? '#fcfcfc'
+        : theme.terminal.foreground,
     '--ref-monaco-line-number': isLight ? '#8e9197' : isCodex ? '#7a7a7a' : '#5f6875',
     '--ref-monaco-line-number-active': isLight ? '#64676c' : isCodex ? '#a6a6a6' : '#9faab8',
     '--ref-monaco-cursor': isLight ? '#339cff' : isCodex ? '#0169cc' : '#7cc7ff',
@@ -887,8 +870,20 @@ function buildThemeVariables(
     '--ref-monaco-line-highlight': isLight ? '#f5f5f5' : isCodex ? '#171717' : '#161b22',
     '--ref-monaco-indent-guide': isLight ? '#e0e0e0' : isCodex ? '#242424' : '#1f2630',
     '--ref-monaco-indent-guide-active': isLight ? '#c0c0c0' : isCodex ? '#383838' : '#344150',
-    '--monaco-editor-bg': isLight ? '#ffffff' : isCodex ? '#111111' : theme.terminal.background,
-    '--monaco-editor-foreground': isLight ? '#1a1c1f' : isCodex ? '#fcfcfc' : theme.terminal.foreground,
+    '--monaco-editor-bg': isLight
+      ? !isCodex
+        ? (defaultFileTermTheme?.surfaceSecondary ?? theme.surfaceSecondary)
+        : '#ffffff'
+      : isCodex
+        ? '#111111'
+        : theme.terminal.background,
+    '--monaco-editor-foreground': isLight
+      ? isCodex
+        ? '#1a1c1f'
+        : '#2e2e32'
+      : isCodex
+        ? '#fcfcfc'
+        : theme.terminal.foreground,
     '--monaco-line-number': isLight ? '#8e9197' : isCodex ? '#7a7a7a' : '#5f6875',
     '--monaco-line-number-active': isLight ? '#64676c' : isCodex ? '#a6a6a6' : '#9faab8',
     '--monaco-cursor': isLight ? '#339cff' : isCodex ? '#0169cc' : '#7cc7ff',
@@ -935,6 +930,7 @@ function applyRootVariables(root: HTMLElement, themeMode: ThemeMode, config: The
     root.dataset.themePreset = normalizedInput.codeThemeId
     root.dataset.themeCustom = 'true'
     root.style.colorScheme = variant
+    applyConfiguredFonts(root, normalizedInput.theme.fonts, appliedThemeVariableNames)
     return
   }
 
@@ -948,7 +944,13 @@ function applyRootVariables(root: HTMLElement, themeMode: ThemeMode, config: The
     const baseComparison = buildThemeVariables(themeMode, baseConfig, true).variables
     variables = { ...base.variables }
     for (const [name, value] of Object.entries(current.variables)) {
-      if (baseComparison[name] !== value) {
+      if (
+        baseComparison[name] !== value ||
+        (!current.isDefaultTheme &&
+          (name === '--action-danger-text' ||
+            name === '--dialog-button-danger-text' ||
+            name === '--dialog-button-danger-hover-text'))
+      ) {
         variables[name] = value
       }
     }

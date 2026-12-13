@@ -1,3 +1,5 @@
+import { SubtabBar } from '../../../../components/common/subtab-bar/subtab-bar'
+import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import type { Dispatch, SetStateAction } from 'react'
 import type {
   BackupDownloadMode,
@@ -87,27 +89,41 @@ export function SyncSettingsPanel() {
 
   return (
     <div className="settings-panel">
-      <div className="sync-subtabs">
-        <button
-          type="button"
-          className={`sync-subtab-button ${syncSubTab === 'webdav' ? 'active' : ''}`}
-          onClick={() => setSyncSubTab('webdav')}
-        >
-          <AppIcon name="cloud" size={15} />
-          <span>WebDAV</span>
-        </button>
-        <button
-          type="button"
-          className={`sync-subtab-button ${syncSubTab === 's3' ? 'active' : ''}`}
-          onClick={() => setSyncSubTab('s3')}
-        >
-          <AppIcon name="database" size={15} />
-          <span>S3</span>
-        </button>
-      </div>
+      <SubtabBar<'webdav' | 's3'>
+        idPrefix="settings-sync"
+        ariaLabel={t.configSync}
+        className="sync-subtabs"
+        value={syncSubTab}
+        options={[
+          {
+            value: 'webdav',
+            label: (
+              <>
+                <AppIcon name="cloud" size={15} />
+                <span>WebDAV</span>
+              </>
+            )
+          },
+          {
+            value: 's3',
+            label: (
+              <>
+                <AppIcon name="database" size={15} />
+                <span>S3</span>
+              </>
+            )
+          }
+        ]}
+        onChange={setSyncSubTab}
+      />
 
       {syncSubTab === 'webdav' && (
-        <section className="settings-section">
+        <section
+          className="settings-section"
+          id="settings-sync-panel-webdav"
+          role="tabpanel"
+          aria-labelledby="settings-sync-tab-webdav"
+        >
           <h3>{t.webdavConfigSync}</h3>
           <p className="settings-tools-hint">{t.webdavConfigSyncDescription}</p>
           <fieldset
@@ -190,7 +206,7 @@ export function SyncSettingsPanel() {
                 >
                   <StableButtonContent
                     busy={syncOperation === 'save'}
-                    icon={<AppIcon name="disk" size={14} />}
+                    icon={<AppIcon name="save" size={14} />}
                     label={t.save}
                   />
                 </button>
@@ -201,7 +217,10 @@ export function SyncSettingsPanel() {
                   onClick={() => {
                     if (!desktopApi) return
                     void runSyncOperation('test', async () => {
-                      const result = await desktopApi.testWebDavSync()
+                      const result = await desktopApi.testWebDavSync({
+                        ...syncConfig,
+                        ...(syncPassword ? { password: syncPassword } : {})
+                      })
                       setSyncFeedback({ kind: 'success', message: result.message })
                     })
                   }}
@@ -212,13 +231,11 @@ export function SyncSettingsPanel() {
                     label={t.webdavTestConnection}
                   />
                 </button>
-                {syncFeedback ? (
-                  <FeedbackText
-                    className="sync-feedback-text"
-                    message={syncFeedback.message}
-                    tone={syncFeedback.kind}
-                  />
-                ) : null}
+                <FeedbackBubble
+                  message={syncFeedback?.message}
+                  sourceKey="settings.sync.webdav"
+                  tone={syncFeedback?.kind}
+                />
               </div>
 
               {syncConfig.lastSyncedAt ? (
@@ -339,7 +356,12 @@ export function SyncSettingsPanel() {
       )}
 
       {syncSubTab === 's3' && s3Config && (
-        <section className="settings-section">
+        <section
+          className="settings-section"
+          id="settings-sync-panel-s3"
+          role="tabpanel"
+          aria-labelledby="settings-sync-tab-s3"
+        >
           <h3>{t.s3Backup}</h3>
           <p className="settings-tools-hint">{t.s3BackupDescription}</p>
           <fieldset
@@ -371,7 +393,8 @@ export function SyncSettingsPanel() {
                           : s3Config.region === 'auto'
                             ? 'us-east-1'
                             : s3Config.region,
-                      pathStyleAccessEnabled: isR2 ? true : isBitiful ? false : s3Config.pathStyleAccessEnabled
+                      pathStyleAccessEnabled: isR2 ? true : isBitiful ? false : s3Config.pathStyleAccessEnabled,
+                      allowInvalidCertificates: isR2 || isBitiful ? false : s3Config.allowInvalidCertificates
                     })
                   }}
                 />
@@ -449,7 +472,20 @@ export function SyncSettingsPanel() {
                   />
                   {t.s3PathStyle}
                 </label>
+                {s3Config.provider === 'custom' && (
+                  <label className="webdav-checkbox ssh-checkbox">
+                    <SelectionControl
+                      type="checkbox"
+                      checked={s3Config.allowInvalidCertificates}
+                      onChange={(event) => setS3Config({ ...s3Config, allowInvalidCertificates: event.target.checked })}
+                    />
+                    {t.s3AllowInvalidCertificates}
+                  </label>
+                )}
               </div>
+              {s3Config.allowInvalidCertificates && (
+                <p className="settings-tools-hint">{t.s3AllowInvalidCertificatesWarning}</p>
+              )}
             </div>
 
             <div className="sync-config-actions-row">
@@ -473,7 +509,7 @@ export function SyncSettingsPanel() {
                 >
                   <StableButtonContent
                     busy={syncOperation === 's3-save'}
-                    icon={<AppIcon name="disk" size={14} />}
+                    icon={<AppIcon name="save" size={14} />}
                     label={t.save}
                   />
                 </button>
@@ -484,7 +520,10 @@ export function SyncSettingsPanel() {
                   onClick={() => {
                     if (!desktopApi) return
                     void runSyncOperation('s3-test', async () => {
-                      const result = await desktopApi.testS3Backup()
+                      const result = await desktopApi.testS3Backup({
+                        ...s3Config,
+                        ...(s3SecretAccessKey ? { secretAccessKey: s3SecretAccessKey } : {})
+                      })
                       setS3Feedback({ kind: 'success', message: result.message })
                     })
                   }}
@@ -495,9 +534,7 @@ export function SyncSettingsPanel() {
                     label={t.s3TestConnection}
                   />
                 </button>
-                {s3Feedback ? (
-                  <FeedbackText className="sync-feedback-text" message={s3Feedback.message} tone={s3Feedback.kind} />
-                ) : null}
+                <FeedbackBubble message={s3Feedback?.message} sourceKey="settings.sync.s3" tone={s3Feedback?.kind} />
               </div>
 
               {s3Config.lastSyncedAt ? (

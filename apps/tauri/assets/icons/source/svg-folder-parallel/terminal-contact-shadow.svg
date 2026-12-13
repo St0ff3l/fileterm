@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · parallel · terminal-contact-shadow</title>
+  <defs>
+    <filter id="blur" x="-40%" y="-60%" width="180%" height="220%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <path id="face" d="M30 192.44C30 162.44 49 143.44 79 143.44H269C324 143.44 321 84.44 384 84.44H648C684 84.44 710 110.44 710 146.44V456.56C710 506.56 681 534.56 632 534.56H108C59 534.56 30 506.56 30 456.56Z"/>
+    <clipPath id="inside"><use href="#face"/></clipPath>
+    <rect id="screen" x="324" y="258" width="572" height="416" rx="54"/>
+  </defs>
+  <g id="mark" transform="translate(114.352 207.484) scale(0.9320388)">
+    <g clip-path="url(#inside)">
+      <use href="#screen" transform="matrix(1 0 -.24 1 44.84 13)" fill="#000000" filter="url(#blur)"/>
+    </g>
+  </g>
+</svg>

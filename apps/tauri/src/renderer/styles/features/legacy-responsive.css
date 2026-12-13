@@ -14,11 +14,11 @@
 }
 
 @media (max-width: 820px) {
-  .fs-shell {
+  .fs-shell.is-home-active {
     grid-template-columns: 1fr !important;
   }
 
-  .fs-sidebar {
+  .fs-shell.is-home-active > .fs-sidebar {
     display: none;
   }
 

@@ -8,7 +8,7 @@
   align-items: center;
   position: relative;
   width: 100%;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
   transition:
@@ -22,11 +22,9 @@
 }
 
 .ft-input-wrapper:focus-within:not(.ft-input-wrapper--disabled) {
-  border-color: var(--border-focus);
-  box-shadow:
-    0 0 0 2px var(--surface-canvas),
-    0 0 0 4px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
   background-color: var(--surface-input-focus);
+  outline: none;
 }
 
 .ft-input-wrapper.ft-input-wrapper--error {
@@ -95,7 +93,7 @@
   padding: 8px 10px;
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   outline: none;
   font-family: var(--font-ui);
   font-size: var(--font-size-sm);
@@ -115,11 +113,9 @@
 }
 
 .ft-textarea:focus {
-  border-color: var(--border-focus);
-  box-shadow:
-    0 0 0 2px var(--surface-canvas),
-    0 0 0 4px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
   background-color: var(--surface-input-focus);
+  outline: none;
 }
 
 .ft-textarea.ft-textarea--error {

@@ -10,13 +10,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::runtime::AppHandle;
 use hmac::{Hmac, Mac};
 use reqwest::header::{HeaderMap, ETAG};
 use reqwest::{Client, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tauri::AppHandle;
 use url::{Position, Url};
 
 use crate::services::{backup_crypto, backup_prompt, webdav};
@@ -42,6 +42,8 @@ struct StoredConfig {
     bucket: String,
     remote_path: String,
     path_style_access_enabled: bool,
+    #[serde(default)]
+    allow_invalid_certificates: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     access_key_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -64,6 +66,7 @@ impl Default for StoredConfig {
             bucket: String::new(),
             remote_path: DEFAULT_REMOTE_PATH.to_string(),
             path_style_access_enabled: true,
+            allow_invalid_certificates: false,
             access_key_id: None,
             secret_access_key: None,
             last_synced_at: None,
@@ -82,4 +85,4 @@ struct ObjectTarget {
 include!("config.rs");
 include!("signing.rs");
 include!("sync.rs");
-include!("tests.rs");
+include!("tests/mod.rs");

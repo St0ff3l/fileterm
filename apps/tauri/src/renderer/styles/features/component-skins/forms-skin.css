@@ -30,15 +30,19 @@
   input:not([type='checkbox']):not(.command-code-area textarea):focus,
 :root[data-theme='default']
   .command-form-standalone-page
-  input:not([type='checkbox']):not(.command-code-area textarea):focus,
+  input:not([type='checkbox']):not(.command-code-area textarea):focus {
+  box-shadow: var(--input-focus-shadow);
+  background: var(--bg-hover);
+  outline: none;
+}
+
 :root:not([data-theme]) .command-form-standalone-page .dropdown-select-trigger:focus-visible,
 :root:not([data-theme*='light']) .command-form-standalone-page .dropdown-select-trigger:focus-visible,
 :root[data-theme='default'] .command-form-standalone-page .dropdown-select-trigger:focus-visible,
 :root:not([data-theme]) .command-form-standalone-page .ft-select-shell:focus-within,
 :root:not([data-theme*='light']) .command-form-standalone-page .ft-select-shell:focus-within,
 :root[data-theme='default'] .command-form-standalone-page .ft-select-shell:focus-within {
-  border-color: var(--text-muted);
-  box-shadow: none;
+  box-shadow: var(--input-focus-shadow);
   background: var(--bg-hover);
   outline: none;
 }
@@ -82,11 +86,11 @@
 :root:not([data-theme]) .command-form-standalone,
 :root:not([data-theme*='light']) .command-form-standalone,
 :root[data-theme='default'] .command-form-standalone {
-  width: min(900px, 88vw) !important;
-  min-height: 560px !important;
-  background: var(--bg-sidebar) !important;
+  width: min(660px, calc(100vw - 48px));
+  min-height: 0;
+  background: var(--dialog-content-bg) !important;
   border: 1px solid var(--border-light) !important;
-  border-radius: 16px !important;
+  border-radius: 14px !important;
   box-shadow: var(--modal-card-shadow) !important;
 }
 
@@ -97,7 +101,8 @@
   width: 100% !important;
   border-radius: 0 !important;
   border: none !important;
-  height: 100vh !important;
+  height: 100% !important;
+  min-height: 0 !important;
   box-shadow: none !important;
 }
 
@@ -114,15 +119,14 @@
 :root:not([data-theme]) .standalone-shell,
 :root:not([data-theme*='light']) .standalone-shell,
 :root[data-theme='default'] .standalone-shell {
-  background: var(--bg-sidebar) !important;
+  background: var(--dialog-content-bg) !important;
 }
 
 :root:not([data-theme]) .command-editor-page,
 :root:not([data-theme*='light']) .command-editor-page,
 :root[data-theme='default'] .command-editor-page {
-  width: min(900px, 88vw) !important;
-  min-height: 560px !important;
-  max-height: none !important;
+  width: min(660px, calc(100vw - 48px));
+  min-height: 0;
 }
 
 /* Headers */
@@ -132,10 +136,10 @@
 :root:not([data-theme]) .command-form-standalone .connection-manager-header,
 :root:not([data-theme*='light']) .command-form-standalone .connection-manager-header,
 :root[data-theme='default'] .command-form-standalone .connection-manager-header {
-  background: var(--bg-sidebar) !important;
-  border-bottom: 1px solid var(--border-light) !important;
+  background: var(--dialog-header-bg) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
   padding: 0 16px !important;
-  min-height: 48px !important;
+  min-height: var(--dialog-header-height) !important;
 }
 
 :root:not([data-theme]) .command-dialog .connection-manager-title,
@@ -145,7 +149,7 @@
 :root:not([data-theme*='light']) .command-form-standalone .connection-manager-title,
 :root[data-theme='default'] .command-form-standalone .connection-manager-title {
   color: var(--text-main) !important;
-  font-size: 13px !important;
+  font-size: var(--ui-font-size-13px, 13px) !important;
   font-weight: 500 !important;
 }
 
@@ -177,22 +181,20 @@
 :root:not([data-theme]) .command-dialog-body,
 :root:not([data-theme*='light']) .command-dialog-body,
 :root[data-theme='default'] .command-dialog-body {
-  /* Keep the form centered whether a native scrollbar is present or not. */
-  padding: 16px 20px 0 !important;
-  scrollbar-gutter: stable both-edges;
+  padding: 14px 16px;
 }
 
 /* Labels */
-:root:not([data-theme]) .command-editor-dialog-form label,
-:root:not([data-theme*='light']) .command-editor-dialog-form label,
-:root[data-theme='default'] .command-editor-dialog-form label,
-:root:not([data-theme]) .command-form-standalone-page label,
-:root:not([data-theme*='light']) .command-form-standalone-page label,
-:root[data-theme='default'] .command-form-standalone-page label {
-  color: var(--text-main) !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  margin-bottom: 4px !important;
+:root:not([data-theme]) .command-editor-dialog-form label:not(.command-editor-checkbox-row),
+:root:not([data-theme*='light']) .command-editor-dialog-form label:not(.command-editor-checkbox-row),
+:root[data-theme='default'] .command-editor-dialog-form label:not(.command-editor-checkbox-row),
+:root:not([data-theme]) .command-form-standalone-page label:not(.command-editor-checkbox-row),
+:root:not([data-theme*='light']) .command-form-standalone-page label:not(.command-editor-checkbox-row),
+:root[data-theme='default'] .command-form-standalone-page label:not(.command-editor-checkbox-row) {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  margin-bottom: 0;
 }
 
 /* Form inputs (textbox, select, textarea) */
@@ -230,16 +232,16 @@
 :root:not([data-theme*='light']) .command-form-standalone-page textarea:not(.command-code-area textarea),
 :root[data-theme='default'] .command-form-standalone-page textarea:not(.command-code-area textarea) {
   background: var(--input-bg) !important;
-  border: 1px solid var(--border-light) !important;
-  border-radius: 4px !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-sm, 4px) !important;
   color: var(--text-main) !important;
-  font-size: 14px !important;
+  font-size: var(--font-size-sm) !important;
   min-height: 36px !important;
   height: 36px !important;
   padding: 0 12px !important;
   transition:
-    border-color 0.18s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.18s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    border-color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) var(--ease-out) !important;
 }
 
 /* Adjust paddings for textareas */
@@ -281,39 +283,42 @@
 :root:not([data-theme]) .command-form-standalone-page .ft-select-shell:hover:not(:has(select:disabled)),
 :root:not([data-theme*='light']) .command-form-standalone-page .ft-select-shell:hover:not(:has(select:disabled)),
 :root[data-theme='default'] .command-form-standalone-page .ft-select-shell:hover:not(:has(select:disabled)) {
-  border-color: var(--border-dark) !important;
+  border-color: var(--border-default) !important;
 }
 
 /* Focus styles for inputs */
 :root:not([data-theme]) .command-editor-dialog-form input:not([type='checkbox']):focus,
 :root:not([data-theme*='light']) .command-editor-dialog-form input:not([type='checkbox']):focus,
 :root[data-theme='default'] .command-editor-dialog-form input:not([type='checkbox']):focus,
+:root:not([data-theme]) .command-editor-field input:not([type='checkbox']):focus,
+:root:not([data-theme*='light']) .command-editor-field input:not([type='checkbox']):focus,
+:root[data-theme='default'] .command-editor-field input:not([type='checkbox']):focus,
+:root:not([data-theme]) .command-form-standalone-page input:not([type='checkbox']):focus,
+:root:not([data-theme*='light']) .command-form-standalone-page input:not([type='checkbox']):focus,
+:root[data-theme='default'] .command-form-standalone-page input:not([type='checkbox']):focus {
+  box-shadow: var(--input-focus-shadow) !important;
+  background: var(--input-bg) !important;
+  outline: none !important;
+}
 :root:not([data-theme]) .command-editor-dialog-form .dropdown-select-trigger:focus-visible,
 :root:not([data-theme*='light']) .command-editor-dialog-form .dropdown-select-trigger:focus-visible,
 :root[data-theme='default'] .command-editor-dialog-form .dropdown-select-trigger:focus-visible,
 :root:not([data-theme]) .command-editor-dialog-form .ft-select-shell:focus-within,
 :root:not([data-theme*='light']) .command-editor-dialog-form .ft-select-shell:focus-within,
 :root[data-theme='default'] .command-editor-dialog-form .ft-select-shell:focus-within,
-:root:not([data-theme]) .command-editor-field input:not([type='checkbox']):focus,
-:root:not([data-theme*='light']) .command-editor-field input:not([type='checkbox']):focus,
-:root[data-theme='default'] .command-editor-field input:not([type='checkbox']):focus,
 :root:not([data-theme]) .command-editor-field .dropdown-select-trigger:focus-visible,
 :root:not([data-theme*='light']) .command-editor-field .dropdown-select-trigger:focus-visible,
 :root[data-theme='default'] .command-editor-field .dropdown-select-trigger:focus-visible,
 :root:not([data-theme]) .command-editor-field .ft-select-shell:focus-within,
 :root:not([data-theme*='light']) .command-editor-field .ft-select-shell:focus-within,
 :root[data-theme='default'] .command-editor-field .ft-select-shell:focus-within,
-:root:not([data-theme]) .command-form-standalone-page input:not([type='checkbox']):focus,
-:root:not([data-theme*='light']) .command-form-standalone-page input:not([type='checkbox']):focus,
-:root[data-theme='default'] .command-form-standalone-page input:not([type='checkbox']):focus,
 :root:not([data-theme]) .command-form-standalone-page .dropdown-select-trigger:focus-visible,
 :root:not([data-theme*='light']) .command-form-standalone-page .dropdown-select-trigger:focus-visible,
 :root[data-theme='default'] .command-form-standalone-page .dropdown-select-trigger:focus-visible,
 :root:not([data-theme]) .command-form-standalone-page .ft-select-shell:focus-within,
 :root:not([data-theme*='light']) .command-form-standalone-page .ft-select-shell:focus-within,
 :root[data-theme='default'] .command-form-standalone-page .ft-select-shell:focus-within {
-  border-color: var(--focus-outline) !important;
-  box-shadow: 0 0 0 2px var(--accent-focus-ring) !important;
+  box-shadow: var(--input-focus-shadow) !important;
   background: var(--input-bg) !important;
   outline: none !important;
 }
@@ -326,12 +331,12 @@
 :root:not([data-theme*='light']) .command-form-standalone-page .command-code-area,
 :root[data-theme='default'] .command-form-standalone-page .command-code-area {
   background: var(--input-bg) !important;
-  border: 1px solid var(--border-light) !important;
-  border-radius: 4px !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-sm, 4px) !important;
   overflow: hidden !important;
   transition:
-    border-color 0.18s,
-    box-shadow 0.18s !important;
+    border-color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) !important;
 }
 
 :root:not([data-theme]) .command-editor-dialog-textarea .command-code-area:hover,
@@ -343,16 +348,17 @@
 :root:not([data-theme]) .command-editor-dialog-textarea .command-code-area:focus-within,
 :root:not([data-theme*='light']) .command-editor-dialog-textarea .command-code-area:focus-within,
 :root[data-theme='default'] .command-editor-dialog-textarea .command-code-area:focus-within {
-  border-color: var(--focus-outline) !important;
-  box-shadow: 0 0 0 3px var(--accent-focus-ring) !important;
+  border-color: var(--input-focus-inset) !important;
+  box-shadow: none;
+  outline: none;
 }
 
 /* Line numbers column */
 :root:not([data-theme]) .command-line-numbers,
 :root:not([data-theme*='light']) .command-line-numbers,
 :root[data-theme='default'] .command-line-numbers {
-  background: var(--bg-main) !important;
-  border-right: 1px solid var(--border-light) !important;
+  background: var(--surface-canvas);
+  border-right: 1px solid var(--border-subtle);
 }
 
 :root:not([data-theme]) .command-line-number,
@@ -367,7 +373,7 @@
 :root[data-theme='default'] .command-editor-dialog-textarea textarea {
   background: transparent !important;
   color: var(--text-main) !important;
-  font-size: 13px !important;
+  font-size: var(--ui-font-size-13px, 13px) !important;
 }
 
 /* Parameters section */
@@ -381,9 +387,9 @@
   height: 28px !important;
   padding: 0 12px !important;
   transition:
-    background 0.18s,
-    border-color 0.18s,
-    transform 0.18s !important;
+    background var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover),
+    transform var(--duration-hover) !important;
 }
 
 :root:not([data-theme]) .command-editor-dialog-params .command-param-hints button:hover,
@@ -398,35 +404,29 @@
 :root:not([data-theme*='light']) .command-dialog-actions,
 :root[data-theme='default'] .command-dialog-actions {
   background: var(--dialog-surface) !important;
-  margin: 14px -20px -16px -20px !important;
-  padding: 12px 20px !important;
-  border-top: 1px solid var(--border-light) !important;
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-subtle) !important;
 }
 
 /* Cancel / Flat Button */
 :root:not([data-theme]) .command-dialog-actions .flat-button,
 :root:not([data-theme*='light']) .command-dialog-actions .flat-button,
 :root[data-theme='default'] .command-dialog-actions .flat-button {
-  background: var(--bg-hover) !important;
   color: var(--text-main) !important;
-  border: 1px solid var(--border-light) !important;
-  border-radius: var(--radius-md, 6px) !important;
-  min-height: 36px !important;
-  height: 36px !important;
-  min-width: 92px !important;
-  padding: 0 12px !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
+  border-radius: var(--button-radius) !important;
+  min-height: var(--dialog-action-height, 36px) !important;
+  height: var(--dialog-action-height, 36px) !important;
+  min-width: var(--dialog-action-min-width, 84px) !important;
+  padding: 0 var(--dialog-action-padding-x, 18px) !important;
+  gap: var(--dialog-action-button-gap, 6px) !important;
+  font-size: var(--dialog-action-font-size, 14px) !important;
+  font-weight: var(--dialog-action-font-weight, 500) !important;
   cursor: pointer !important;
   transition:
-    background 0.18s,
-    transform 0.18s !important;
-}
-
-:root:not([data-theme]) .command-dialog-actions .flat-button:hover:not(:disabled),
-:root:not([data-theme*='light']) .command-dialog-actions .flat-button:hover:not(:disabled),
-:root[data-theme='default'] .command-dialog-actions .flat-button:hover:not(:disabled) {
-  background: var(--bg-active) !important;
+    background var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover) var(--ease-out),
+    transform var(--duration-hover) !important;
 }
 
 /* Save / Primary Button */
@@ -436,17 +436,18 @@
   background: var(--button-primary-bg) !important;
   color: var(--button-primary-text) !important;
   border: 1px solid var(--button-primary-border) !important;
-  border-radius: var(--radius-md, 6px) !important;
-  min-height: 36px !important;
-  height: 36px !important;
-  min-width: 92px !important;
-  padding: 0 12px !important;
-  font-size: 13px !important;
-  font-weight: 600 !important;
+  border-radius: var(--button-radius) !important;
+  min-height: var(--dialog-action-height, 36px) !important;
+  height: var(--dialog-action-height, 36px) !important;
+  min-width: var(--dialog-action-min-width, 84px) !important;
+  padding: 0 var(--dialog-action-padding-x, 18px) !important;
+  gap: var(--dialog-action-button-gap, 6px) !important;
+  font-size: var(--dialog-action-font-size, 14px) !important;
+  font-weight: var(--dialog-action-font-weight, 500) !important;
   cursor: pointer !important;
   transition:
-    background 0.18s,
-    transform 0.18s !important;
+    background var(--duration-hover) var(--ease-out),
+    transform var(--duration-hover) !important;
 }
 
 :root:not([data-theme]) .command-dialog-actions .primary-button:hover:not(:disabled),
@@ -466,9 +467,9 @@
 :root:not([data-theme]) .command-editor-checkbox-row,
 :root:not([data-theme*='light']) .command-editor-checkbox-row,
 :root[data-theme='default'] .command-editor-checkbox-row {
-  margin-top: 4px !important;
-  font-size: 13px !important;
-  color: var(--text-main) !important;
+  margin-top: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
 }
 
 :root:not([data-theme]) .command-editor-dialog-params > span,
@@ -477,14 +478,14 @@
 :root:not([data-theme]) .command-editor-checkbox-row span,
 :root:not([data-theme*='light']) .command-editor-checkbox-row span,
 :root[data-theme='default'] .command-editor-checkbox-row span {
-  font-size: 13px !important;
-  font-weight: 500 !important;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
 }
 
 :root:not([data-theme]) .command-param-hints-row > small,
 :root:not([data-theme*='light']) .command-param-hints-row > small,
 :root[data-theme='default'] .command-param-hints-row > small {
-  font-size: 12px !important;
+  font-size: var(--ui-font-size-12px, 12px) !important;
 }
 
 :root:not([data-theme]) .command-editor-dialog-params .command-param-hints button,
@@ -496,7 +497,7 @@
 :root:not([data-theme]) .command-preview code,
 :root:not([data-theme*='light']) .command-preview code,
 :root[data-theme='default'] .command-preview code {
-  font-size: 13px !important;
+  font-size: var(--ui-font-size-13px, 13px) !important;
 }
 
 /* Detected parameters preview box */
@@ -546,12 +547,13 @@
 }
 
 /* Connection Modal Overrides to match Command Dialog colors & border-radius */
-:root:not([data-theme]) .modal-card.ssh-modal,
-:root:not([data-theme*='light']) .modal-card.ssh-modal,
-:root[data-theme='default'] .modal-card.ssh-modal {
+:root:not([data-theme]) .modal-card.ssh-modal:not(.standalone),
+:root:not([data-theme*='light']) .modal-card.ssh-modal:not(.standalone),
+:root[data-theme='default'] .modal-card.ssh-modal:not(.standalone) {
   width: min(900px, 88vw) !important;
-  min-height: 560px !important;
-  background: var(--bg-sidebar) !important;
+  min-height: min(560px, calc(100dvh - 48px)) !important;
+  max-height: calc(100dvh - 48px) !important;
+  background: var(--dialog-content-bg) !important;
   border: 1px solid var(--border-light) !important;
   box-shadow: var(--modal-card-shadow) !important;
 }
@@ -562,15 +564,23 @@
   width: 100% !important;
   height: 100% !important;
   min-height: 0 !important;
+  max-height: none !important;
+  background: var(--dialog-content-bg) !important;
   border: 0 !important;
   border-radius: var(--window-corner-radius) !important;
   overflow: hidden !important;
   box-shadow: none !important;
 }
 
-:root:not([data-theme]) .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']),
-:root:not([data-theme*='light']) .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']),
-:root[data-theme='default'] .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']),
+:root:not([data-theme])
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input),
+:root:not([data-theme*='light'])
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input),
+:root[data-theme='default']
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input),
 :root:not([data-theme]) .modal-card.ssh-modal .dropdown-select-trigger,
 :root:not([data-theme*='light']) .modal-card.ssh-modal .dropdown-select-trigger,
 :root[data-theme='default'] .modal-card.ssh-modal .dropdown-select-trigger,
@@ -581,17 +591,23 @@
 :root:not([data-theme*='light']) .modal-card.ssh-modal textarea,
 :root[data-theme='default'] .modal-card.ssh-modal textarea {
   background: var(--input-bg) !important;
-  border: 1px solid var(--border-light) !important;
-  border-radius: 4px !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-sm, 4px) !important;
   color: var(--text-main) !important;
   transition:
-    border-color 0.18s,
-    box-shadow 0.18s !important;
+    border-color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) !important;
 }
 
-:root:not([data-theme]) .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']):hover,
-:root:not([data-theme*='light']) .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']):hover,
-:root[data-theme='default'] .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']):hover,
+:root:not([data-theme])
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input):hover,
+:root:not([data-theme*='light'])
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input):hover,
+:root[data-theme='default']
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input):hover,
 :root:not([data-theme]) .modal-card.ssh-modal .dropdown-select-trigger:hover:not(:disabled),
 :root:not([data-theme*='light']) .modal-card.ssh-modal .dropdown-select-trigger:hover:not(:disabled),
 :root[data-theme='default'] .modal-card.ssh-modal .dropdown-select-trigger:hover:not(:disabled),
@@ -601,12 +617,23 @@
 :root:not([data-theme]) .modal-card.ssh-modal textarea:hover,
 :root:not([data-theme*='light']) .modal-card.ssh-modal textarea:hover,
 :root[data-theme='default'] .modal-card.ssh-modal textarea:hover {
-  border-color: var(--border-dark) !important;
+  border-color: var(--border-default) !important;
 }
 
-:root:not([data-theme]) .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']):focus,
-:root:not([data-theme*='light']) .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']):focus,
-:root[data-theme='default'] .modal-card.ssh-modal input:not([type='checkbox']):not([type='radio']):focus,
+:root:not([data-theme])
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input):focus,
+:root:not([data-theme*='light'])
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input):focus,
+:root[data-theme='default']
+  .modal-card.ssh-modal
+  input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input):focus {
+  box-shadow: var(--input-focus-shadow) !important;
+  background: var(--input-bg) !important;
+  outline: none !important;
+}
+
 :root:not([data-theme]) .modal-card.ssh-modal .dropdown-select-trigger:focus-visible,
 :root:not([data-theme*='light']) .modal-card.ssh-modal .dropdown-select-trigger:focus-visible,
 :root[data-theme='default'] .modal-card.ssh-modal .dropdown-select-trigger:focus-visible,
@@ -616,25 +643,9 @@
 :root:not([data-theme]) .modal-card.ssh-modal textarea:focus,
 :root:not([data-theme*='light']) .modal-card.ssh-modal textarea:focus,
 :root[data-theme='default'] .modal-card.ssh-modal textarea:focus {
-  border-color: var(--focus-outline) !important;
-  box-shadow: 0 0 0 2px var(--accent-focus-ring) !important;
+  box-shadow: var(--input-focus-shadow) !important;
   background: var(--input-bg) !important;
   outline: none !important;
-}
-
-:root:not([data-theme]) .modal-card.ssh-modal .form-actions .flat-button,
-:root:not([data-theme*='light']) .modal-card.ssh-modal .form-actions .flat-button,
-:root[data-theme='default'] .modal-card.ssh-modal .form-actions .flat-button {
-  background: var(--bg-hover) !important;
-  color: var(--text-main) !important;
-  border: 1px solid var(--border-light) !important;
-  border-radius: var(--radius-md, 6px) !important;
-}
-
-:root:not([data-theme]) .modal-card.ssh-modal .form-actions .flat-button:hover,
-:root:not([data-theme*='light']) .modal-card.ssh-modal .form-actions .flat-button:hover,
-:root[data-theme='default'] .modal-card.ssh-modal .form-actions .flat-button:hover {
-  background: var(--bg-active) !important;
 }
 
 :root:not([data-theme]) .modal-card.ssh-modal .form-actions .primary-button,
@@ -643,7 +654,7 @@
   background: var(--button-primary-bg) !important;
   color: var(--button-primary-text) !important;
   border: 1px solid var(--button-primary-border) !important;
-  border-radius: var(--radius-md, 6px) !important;
+  border-radius: var(--button-radius) !important;
 }
 
 :root:not([data-theme]) .modal-card.ssh-modal .form-actions .primary-button:hover,
@@ -656,15 +667,15 @@
 :root:not([data-theme*='light']) .modal-card.ssh-modal .form-actions.ssh-actions,
 :root[data-theme='default'] .modal-card.ssh-modal .form-actions.ssh-actions {
   background: var(--dialog-surface) !important;
-  margin: 20px -24px -20px -24px !important;
-  padding: 16px 24px !important;
+  margin: 12px -24px -16px -24px;
+  padding: 10px 24px;
   border-top: 1px solid var(--border-light) !important;
 }
 
 /* Settings standalone and tab pages backgrounds override */
-:root:not([data-theme]) .settings-modal,
-:root:not([data-theme*='light']) .settings-modal,
-:root[data-theme='default'] .settings-modal,
+:root:not([data-theme]) .settings-modal:not(.manager-inline),
+:root:not([data-theme*='light']) .settings-modal:not(.manager-inline),
+:root[data-theme='default'] .settings-modal:not(.manager-inline),
 :root:not([data-theme]) .settings-modal .connection-manager-layout,
 :root:not([data-theme*='light']) .settings-modal .connection-manager-layout,
 :root[data-theme='default'] .settings-modal .connection-manager-layout {
@@ -711,7 +722,7 @@
 :root:not([data-theme]) .ssh-key-import-dialog .confirm-action-dialog__title,
 :root:not([data-theme*='light']) .ssh-key-import-dialog .confirm-action-dialog__title,
 :root[data-theme='default'] .ssh-key-import-dialog .confirm-action-dialog__title {
-  background: var(--bg-sidebar) !important;
+  background: var(--dialog-header-bg) !important;
 }
 
 :root:not([data-theme]) .ssh-key-import-dialog .ssh-key-note-dialog__field input,
@@ -751,7 +762,7 @@
 :root:not([data-theme]) .ssh-tunnel-dialog-header,
 :root:not([data-theme*='light']) .ssh-tunnel-dialog-header,
 :root[data-theme='default'] .ssh-tunnel-dialog-header {
-  background: var(--bg-sidebar) !important;
+  background: var(--dialog-header-bg) !important;
 }
 
 :root:not([data-theme]) .ssh-tunnel-form input,
@@ -761,4 +772,18 @@
 :root:not([data-theme*='light']) .ssh-tunnel-form select,
 :root[data-theme='default'] .ssh-tunnel-form select {
   background: var(--input-bg) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-theme]) .command-editor-dialog-params .command-param-hints button,
+  :root:not([data-theme*='light']) .command-editor-dialog-params .command-param-hints button,
+  :root[data-theme='default'] .command-editor-dialog-params .command-param-hints button,
+  :root:not([data-theme]) .command-dialog-actions .flat-button,
+  :root:not([data-theme*='light']) .command-dialog-actions .flat-button,
+  :root[data-theme='default'] .command-dialog-actions .flat-button,
+  :root:not([data-theme]) .command-dialog-actions .primary-button,
+  :root:not([data-theme*='light']) .command-dialog-actions .primary-button,
+  :root[data-theme='default'] .command-dialog-actions .primary-button {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
+  }
 }

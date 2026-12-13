@@ -1,5 +1,5 @@
 import { trimTranscript } from '../xterm-adapters/terminal-transcript-replay'
-import { recoverTerminalRenderSurface } from '../xterm-adapters/terminal-render-recovery'
+import { recoverTerminalRenderSurface, repaintTerminalRender } from '../xterm-adapters/terminal-render-recovery'
 import { getVimVisualSelection } from '../xterm-adapters/terminal-vim-selection'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { type ITheme, type Terminal } from '@xterm/xterm'
@@ -15,6 +15,7 @@ import {
   logTerminalClipboard,
   logTerminalRender,
   splitPaneShortcutsForPlatform,
+  terminalFindShortcutForPlatform,
   toDisplayTerminalText,
   TERMINAL_FIT_GUARD_ROWS,
   TERMINAL_REMOTE_GUARD_COLS,
@@ -34,6 +35,7 @@ export type TerminalViewActionsOptions = {
   isActiveRef: MutableRef<boolean>
   hostRef: MutableRef<HTMLDivElement | null>
   terminalRef: MutableRef<Terminal | null>
+  interceptPaste(text: string): boolean
   fitAddonRef: MutableRef<FitAddon | null>
   terminalLogColorizerRef: MutableRef<TerminalLogColorizer | null>
   searchAddonRef: MutableRef<SearchAddon | null>
@@ -70,6 +72,7 @@ export function useTerminalViewActions({
   isActiveRef,
   hostRef,
   terminalRef,
+  interceptPaste,
   fitAddonRef,
   terminalLogColorizerRef,
   searchAddonRef,
@@ -99,7 +102,7 @@ export function useTerminalViewActions({
   const shortcuts = {
     copy: isMac ? '⌘C' : 'Ctrl+Shift+C',
     paste: isMac ? '⌘V' : 'Ctrl+Shift+V',
-    find: 'Ctrl+Shift+F',
+    find: terminalFindShortcutForPlatform(window.fileterm?.platform),
     ...splitPaneShortcutsForPlatform(window.fileterm?.platform)
   }
 
@@ -190,6 +193,7 @@ export function useTerminalViewActions({
   }
 
   const closeFind = () => {
+    findOpenRef.current = false
     setFindOpen(false)
     setFindQuery('')
     setFindMiss(false)
@@ -245,18 +249,20 @@ export function useTerminalViewActions({
     // Debian/WebKitGTK where the paste target is otherwise the Dock button or
     // the portal context-menu surface when the native read resolves.
     terminal.focus()
+    let intercepted = false
     try {
       const value = await readClipboardText()
       if (value) {
         terminal.focus()
         clearEphemeralHighlight()
-        terminal.paste(value)
+        intercepted = interceptPaste(value)
+        if (!intercepted) terminal.paste(value)
       }
     } catch {
       // Image-only/locked clipboards are a normal empty-paste case on native
       // desktops. Keep the terminal usable and avoid an unhandled rejection.
     } finally {
-      terminal.focus()
+      if (!intercepted) terminal.focus()
     }
   }
 
@@ -269,7 +275,7 @@ export function useTerminalViewActions({
     clearEphemeralHighlight()
     // Use xterm's paste path for bracketed paste and newline handling without
     // reading or writing the OS clipboard or appending an Enter keystroke.
-    terminal.paste(selectedText)
+    if (!interceptPaste(selectedText)) terminal.paste(selectedText)
   }
 
   const searchTerminal = (query: string, direction: 1 | -1 = 1) => {
@@ -315,6 +321,7 @@ export function useTerminalViewActions({
 
   const openFind = () => {
     setContextMenu(null)
+    findOpenRef.current = true
     setFindOpen(true)
     setFindMiss(false)
   }
@@ -524,6 +531,7 @@ export function useTerminalViewActions({
         force?: boolean
         freezeCols?: boolean
         preserveVisibleBuffer?: boolean
+        observedLayout?: { width: number; height: number; cols: number; rows: number }
       } = {}
     ) => {
       const { force = false, freezeCols = false } = options
@@ -532,12 +540,12 @@ export function useTerminalViewActions({
         return
       }
 
-      const { width, height } = host.getBoundingClientRect()
+      const { width, height } = options.observedLayout ?? host.getBoundingClientRect()
       if (width <= 0 || height <= 0) {
         return
       }
 
-      const proposed = fitAddon.proposeDimensions()
+      const proposed = options.observedLayout ?? fitAddon.proposeDimensions()
       if (!proposed) {
         return
       }
@@ -571,7 +579,7 @@ export function useTerminalViewActions({
       }
       lastSyncedSizeRef.current = nextSize
       // Pixel-only host changes also need fresh rows while drag resizing freezes columns.
-      terminal.refresh(0, Math.max(terminal.rows - 1, 0))
+      repaintTerminalRender(terminal)
       if (!remoteGridChanged) {
         return
       }

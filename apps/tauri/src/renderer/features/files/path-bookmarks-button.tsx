@@ -7,7 +7,8 @@ import { Dialog } from '../../components/common/dialog/dialog'
 import { AppIcon } from '../common/app-icon'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
-import { toPathBookmark } from './path-bookmark-provider'
+import { StableButtonLabel } from '../common/stable-button-content'
+import { toPathBookmark, useSetDefaultDirectory } from './path-bookmark-provider'
 import './path-bookmarks-button.css'
 
 export function PathBookmarksButton({
@@ -26,6 +27,7 @@ export function PathBookmarksButton({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PathBookmark | null>(null)
+  const setDefaultDirectory = useSetDefaultDirectory()
   const scrollRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -76,9 +78,32 @@ export function PathBookmarksButton({
   const canBookmarkCurrent = Boolean(
     !disabled && !busy && path && !path.startsWith('fileterm:') && !isCurrentBookmarked
   )
+  const canSetDefault = Boolean(!disabled && !busy && path && !path.startsWith('fileterm:'))
+  const setCurrentAsDefault = async () => {
+    if (!canSetDefault) return
+    setBusy(true)
+    setError(null)
+    try {
+      await setDefaultDirectory(scope === 'local' ? 'local' : 'remote', path)
+      setOpen(false)
+    } catch (cause) {
+      setError(String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
-    <span className="path-bookmarks-control" onKeyDown={(event) => event.stopPropagation()}>
+    <span
+      className="path-bookmarks-control"
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Escape' && removing && !busy) {
+          event.preventDefault()
+          setRemoving(null)
+        }
+      }}
+    >
       <Button
         ref={triggerRef}
         className="path-bookmarks-trigger"
@@ -97,7 +122,13 @@ export function PathBookmarksButton({
           <Dialog
             ref={dialogRef}
             isOpen={open}
-            title={t.pathBookmarks}
+            closeOnEscape={!removing}
+            title={
+              <h2 className="ft-dialog__title path-bookmarks-title">
+                <AppIcon name="star" size={16} />
+                <span>{t.pathBookmarks}</span>
+              </h2>
+            }
             aria-label={t.pathBookmarks}
             size="sm"
             className="path-bookmarks-dialog"
@@ -130,19 +161,33 @@ export function PathBookmarksButton({
                     {path || '-'}
                   </span>
                 </div>
-                <Button
-                  className="path-bookmarks-add-btn"
-                  variant={isCurrentBookmarked ? 'secondary' : 'primary'}
-                  size="compact"
-                  disabled={!canBookmarkCurrent}
-                  onClick={() => void update('add', current)}
-                  icon={<AppIcon name={isCurrentBookmarked ? 'check' : 'plus'} size={13} />}
-                >
-                  {isCurrentBookmarked ? t.bookmarkAlreadyAdded : t.bookmarkCurrent}
-                </Button>
+                <div className="path-bookmarks-header-actions">
+                  <Button
+                    className="path-bookmarks-add-btn"
+                    variant={isCurrentBookmarked ? 'secondary' : 'primary'}
+                    size="compact"
+                    disabled={!canBookmarkCurrent}
+                    onClick={() => void update('add', current)}
+                    icon={<AppIcon name={isCurrentBookmarked ? 'check' : 'plus'} size={13} />}
+                  >
+                    <StableButtonLabel
+                      label={isCurrentBookmarked ? t.bookmarkAlreadyAdded : t.bookmarkCurrent}
+                      reserveLabel={isCurrentBookmarked ? t.bookmarkCurrent : t.bookmarkAlreadyAdded}
+                    />
+                  </Button>
+                  <Button
+                    className="path-bookmarks-add-btn"
+                    variant="secondary"
+                    size="compact"
+                    disabled={!canSetDefault}
+                    onClick={() => void setCurrentAsDefault()}
+                  >
+                    {t.bookmarkSetDefaultDirectory}
+                  </Button>
+                </div>
               </div>
               {error && (
-                <p role="alert" className="path-bookmarks-error">
+                <p role="alert" className="modal-error path-bookmarks-error">
                   {error}
                 </p>
               )}
@@ -225,6 +270,7 @@ export function PathBookmarksButton({
         )}
       {removing && (
         <ConfirmActionDialog
+          backdropClassName="path-bookmarks-remove-confirm-backdrop"
           title={t.bookmarkRemove}
           description={removing.path}
           confirmLabel={t.bookmarkRemove}

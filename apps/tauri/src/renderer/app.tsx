@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import type { ConnectionFormMode, FileContentSnapshot, TunnelProfileType } from '@fileterm/core'
+import { profileToForm } from './app/app-data'
 import { useAppDataOperations } from './hooks/use-app-data-operations'
 import { useAppResize } from './hooks/use-app-resize'
 import { useAppShellState, type InitialUiPreferences } from './hooks/use-app-shell-state'
@@ -42,9 +44,21 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
   const desktopApi = window.fileterm
   const rendererPlatform = resolveRendererPlatform(desktopApi?.platform ?? 'browser')
   const isWindowsDesktop = rendererPlatform === 'win32'
-  // Linux uses the same renderer-owned chrome as Windows. macOS remains on
+  // Linux and Web use the same renderer-owned chrome as Windows. macOS remains on
   // AppKit chrome because its traffic lights are intentionally native.
-  const usesCustomWindowChrome = isWindowsDesktop || rendererPlatform === 'linux'
+  const usesCustomWindowChrome = isWindowsDesktop || rendererPlatform === 'linux' || rendererPlatform === 'web'
+
+  useEffect(() => {
+    if (!isWindowsDesktop || !isMainWorkspaceWindow) return
+
+    // WebView2 emits Windows touchpad pinch as Ctrl+wheel. Prevent page scale
+    // without stopping propagation so the topology canvas can consume it.
+    const preventWebViewPinchZoom = (event: WheelEvent) => {
+      if (event.ctrlKey) event.preventDefault()
+    }
+    window.addEventListener('wheel', preventWebViewPinchZoom, { capture: true, passive: false })
+    return () => window.removeEventListener('wheel', preventWebViewPinchZoom, true)
+  }, [isMainWorkspaceWindow, isWindowsDesktop])
 
   const shell = useAppShellState({
     searchParams,
@@ -73,10 +87,12 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     fileEditorWindowTabId,
     fileEditorWindowEncoding,
     hasLoadedInitialSnapshot: shell.hasLoadedInitialSnapshot,
+    autoCloseFailedHiddenTabs: shell.workspaceMode === 'server-management',
+    serverManagementMode: shell.workspaceMode === 'server-management',
     locale: shell.locale,
-    tabBarLayout: shell.tabBarLayout,
     connectionDefaults: shell.connectionDefaults,
     filePanelRememberRatio: shell.filePanelRememberRatio,
+    transferSidebarCollapsedByDefault: shell.transferSidebarCollapsedByDefault,
     hasLoadedFilePanelRatios: shell.hasLoadedFilePanelRatios,
     filePanelHeights: shell.filePanelHeights,
     setFilePanelHeights: shell.setFilePanelHeights,
@@ -100,7 +116,6 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     setLocalPath: shell.setLocalPath,
     setLocalItems: shell.setLocalItems,
     setIsLocalDirectoryLoading: shell.setIsLocalDirectoryLoading,
-    closeActiveRequestVersion: shell.closeActiveRequestVersion,
     newTabRequestVersion: shell.newTabRequestVersion,
     splitPaneRequest: shell.splitPaneRequest,
     paneFocusRequest: shell.paneFocusRequest,
@@ -117,13 +132,11 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     isResizingSidebar: shell.isResizingSidebar,
     setIsResizingSidebar: shell.setIsResizingSidebar,
     setSidebarWidth: shell.setSidebarWidth,
-    setHostInfoWidth: shell.setHostInfoWidth,
+    setActiveSidebarWidth: workspaceState.setActiveSidebarWidth,
+    activeSidebarWidth: workspaceState.activeSidebarWidth,
     isResizingAiCopilot: shell.isResizingAiCopilot,
     setIsResizingAiCopilot: shell.setIsResizingAiCopilot,
-    isSystemSidebarCollapsed: workspaceState.isSystemSidebarCollapsed,
-    sidebarWidth: shell.sidebarWidth,
     setAiCopilotWidth: shell.setAiCopilotWidth,
-    shouldShowAiCopilot: workspaceState.shouldShowAiCopilot,
     error: shell.error,
     setError: shell.setError,
     windowCloseRequest: shell.windowCloseRequest,
@@ -135,7 +148,6 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
   const dataOperations = useAppDataOperations({
     desktopApi,
     isCommandFormWindow,
-    isConnectionFormWindow,
     form: workspaceState.form,
     setFormError: workspaceState.setFormError,
     editingProfileId: workspaceState.editingProfileId,
@@ -143,7 +155,10 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     setIsBusy: shell.setIsBusy,
     applySnapshot: shell.applySnapshot,
     closeCurrentWindow: shell.closeCurrentWindow,
-    closeConnectionForm: workspaceState.closeConnectionForm,
+    onProfileSaved: (profile) => {
+      workspaceState.setEditingProfileId(profile.id)
+      workspaceState.setForm(profileToForm(profile, shell.connectionDefaults))
+    },
     setError: shell.setError,
     formatError: shell.formatAppError,
     onError: shell.reportError,

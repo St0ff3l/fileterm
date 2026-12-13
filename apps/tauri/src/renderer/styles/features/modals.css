@@ -42,9 +42,15 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
 .modal-card.ssh-modal {
   width: min(900px, 88vw);
-  min-height: 560px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   padding: 0 !important;
   overflow: hidden;
+}
+
+.modal-card.ssh-modal:not(.standalone) {
+  min-height: min(560px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
 }
 
 .connection-form-window {
@@ -66,6 +72,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   width: 100%;
   height: 100%;
   min-height: 0;
+  max-height: none;
   padding: 0 !important;
   border: 0;
   border-radius: var(--window-corner-radius);
@@ -81,7 +88,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   justify-content: space-between;
   height: 36px;
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--ui-font-size-16px, 16px);
   margin-bottom: 20px;
   color: var(--text-main);
 }
@@ -97,8 +104,14 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  transition: all 0.2s ease;
+  font-size: var(--ui-font-size-20px, 20px);
+  transition:
+    background-color var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) var(--ease-out),
+    opacity var(--duration-hover) var(--ease-out),
+    transform var(--duration-hover) var(--ease-out);
 }
 
 .modal-header button:hover {
@@ -119,7 +132,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   width: 100%;
   padding: 0 max(76px, env(safe-area-inset-left, 0px) + 76px) 0 max(76px, env(safe-area-inset-right, 0px) + 76px);
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 600;
   pointer-events: none;
 }
@@ -184,18 +197,24 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   text-align: left;
   line-height: 1;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    background-color var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) var(--ease-out),
+    opacity var(--duration-hover) var(--ease-out),
+    transform var(--duration-hover) var(--ease-out);
 }
 
-.ssh-modal-nav button:hover {
+.ssh-modal-nav button:hover:not(.active) {
   background: var(--bg-hover) !important;
   color: var(--text-primary) !important;
 }
 
 .ssh-modal-nav button.active {
-  background: var(--bg-hover) !important;
+  background: var(--bg-hover);
   color: var(--text-primary) !important;
   font-weight: 500;
 }
@@ -245,7 +264,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .modal-card.ssh-modal .ssh-fieldset,
 .modal-card.ssh-modal .ssh-grid > *,
 .modal-card.ssh-modal .ssh-grid label,
-.modal-card.ssh-modal .ssh-grid input:not(.selection-control),
+.modal-card.ssh-modal .ssh-grid input:not(.selection-control):not(.ft-tag-input__field):not(.ft-input),
 .modal-card.ssh-modal .ssh-grid select,
 .modal-card.ssh-modal .ssh-grid textarea,
 .modal-card.ssh-modal .ssh-grid .dropdown-select-trigger,
@@ -289,20 +308,21 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   white-space: nowrap;
 }
 
-.modal-card.ssh-modal.standalone .ssh-modal-body {
+.modal-card.ssh-modal .ssh-modal-body {
   min-height: 0;
   overflow: clip;
 }
 
-.modal-card.ssh-modal.standalone .ssh-form-shell {
+.modal-card.ssh-modal .ssh-form-shell {
   min-height: 0;
   overflow: clip;
 }
 
-.modal-card.ssh-modal.standalone .ssh-form-page {
+.modal-card.ssh-modal .ssh-form-page {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  scroll-padding-block: 12px;
   padding-right: 8px;
   padding-left: 4px;
 }
@@ -353,8 +373,10 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 
 .ssh-fieldset legend {
+  width: max-content;
+  max-width: 100%;
   padding: 0 8px;
-  font-size: 14px;
+  font-size: var(--ui-font-size-14px, 14px);
   font-weight: 600;
 }
 
@@ -382,7 +404,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 .tunnel-intro p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.55;
 }
 .tunnel-rule-list {
@@ -408,13 +430,13 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   gap: 9px;
 }
 .tunnel-rule-card strong {
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   color: var(--text-main);
 }
 .tunnel-rule-index {
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   font-weight: 600;
 }
 .tunnel-rule-grid {
@@ -429,7 +451,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   gap: 6px;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 500;
   line-height: 1.2;
 }
@@ -464,8 +486,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .tunnel-rule-grid .dropdown-select-trigger:focus-visible,
 .tunnel-rule-grid .ft-select-shell:focus-within {
   outline: none;
-  border-color: var(--focus-outline);
-  box-shadow: 0 0 0 2px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
   background-color: var(--surface-input-focus);
 }
 
@@ -481,12 +502,12 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   padding: 0 9px;
   min-height: 36px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   border-left: 2px solid var(--border-subtle);
 }
 
 .tunnel-socks-note .material-symbols-outlined {
-  font-size: 16px;
+  font-size: var(--ui-font-size-16px, 16px);
 }
 
 .tunnel-autostart {
@@ -494,7 +515,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   align-items: center;
   gap: 7px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
 }
 .tunnel-remove-button {
   display: grid;
@@ -512,7 +533,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   color: var(--danger-text);
 }
 .tunnel-remove-button .material-symbols-outlined {
-  font-size: 17px;
+  font-size: var(--ui-font-size-17px, 17px);
 }
 .tunnel-add-button {
   justify-self: start;
@@ -522,27 +543,26 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 36px;
   height: 36px;
   padding: 0 14px;
-  border: 1px dashed var(--border-subtle);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--bg-hover);
-  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--button-radius);
+  background: var(--action-secondary-bg);
+  color: var(--action-secondary-text);
   font-family: var(--font-ui);
   font-size: var(--button-font-size-regular);
   font-weight: 500;
   line-height: var(--button-line-height);
   cursor: pointer;
   transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
+    background-color var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover) var(--ease-out);
 }
-.tunnel-add-button:hover {
-  border-color: var(--border-light);
-  background: var(--bg-active);
-  color: var(--text-main);
+.tunnel-add-button:hover:not(:disabled) {
+  background: var(--action-secondary-hover);
+  border-color: var(--border-default);
 }
 .tunnel-add-button .material-symbols-outlined {
-  font-size: 16px;
+  font-size: var(--ui-font-size-16px, 16px);
 }
 
 /* ==========================================================================
@@ -566,7 +586,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   border-radius: var(--radius-md, 8px);
   background: color-mix(in srgb, var(--status-info) 7%, var(--surface-panel));
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.5;
 }
 
@@ -594,7 +614,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 
 .network-setting-row__label {
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -618,53 +638,25 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  inline-size: min(180px, 50%);
+  min-inline-size: 0;
   min-height: 30px;
   height: 30px;
   padding: 0 10px;
-  border-radius: var(--radius-sm, 4px);
-  font-size: 12px;
+  border-radius: var(--button-radius);
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 500;
   white-space: nowrap;
   flex: 0 0 auto;
 }
 
-.network-routing-modes {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-md, 6px);
-  background: var(--surface-canvas, var(--bg-hover));
-  border: 1px solid var(--border-subtle);
-  gap: 2px;
+.network-create-btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.network-routing-modes button {
+.network-routing-modes > .ft-segmented-control__option {
   min-width: 80px;
-  height: 28px;
-  border: 0;
-  border-radius: calc(var(--radius-md, 6px) - 2px);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  padding: 0 12px;
-  transition: all 0.15s ease;
-}
-
-.network-routing-modes button:hover {
-  color: var(--text-primary);
-  background: var(--surface-hover);
-}
-
-.network-routing-modes button.is-active {
-  background: var(--action-primary-bg);
-  color: var(--action-primary-text);
-  box-shadow: var(--control-shadow);
-}
-
-.network-routing-modes button.is-active:hover {
-  background: var(--action-primary-hover);
 }
 
 .network-setting-subgroup {
@@ -679,7 +671,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   margin: 0;
   padding-left: 102px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   line-height: 1.5;
 }
 
@@ -704,7 +696,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .network-select-control select,
 .network-routing-select,
 .network-routing-select select {
-  font-size: 12px !important;
+  font-size: var(--ui-font-size-12px, 12px) !important;
 }
 
 .network-select-control select,
@@ -734,7 +726,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   flex-direction: column;
   gap: 5px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 500;
 }
 
@@ -771,8 +763,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .proxy-custom-grid .dropdown-select-trigger:focus-visible,
 .proxy-custom-grid .ft-select-shell:focus-within {
   outline: none;
-  border-color: var(--focus-outline);
-  box-shadow: 0 0 0 2px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
   background-color: var(--surface-input-focus);
 }
 
@@ -798,10 +789,6 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
     justify-self: start;
     width: 100%;
   }
-
-  .network-routing-modes button {
-    flex: 1;
-  }
 }
 
 .ssh-grid {
@@ -824,7 +811,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   grid-template-columns: 72px 1fr;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
 }
 
 .ssh-grid .span-2,
@@ -841,7 +828,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   align-items: start;
 }
 
-.ssh-grid input:not([type='checkbox']):not([type='radio']),
+.ssh-grid input:not([type='checkbox']):not([type='radio']):not(.ft-tag-input__field):not(.ft-input),
 .ssh-grid textarea,
 .ssh-grid .dropdown-select-trigger,
 .ssh-grid .ft-select-shell {
@@ -867,20 +854,23 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   resize: vertical;
 }
 
-.ssh-grid input:not(.selection-control):hover:not(:disabled),
+.ssh-grid input:not(.selection-control):not(.ft-tag-input__field):not(.ft-input):hover:not(:disabled),
 .ssh-grid textarea:hover:not(:disabled),
 .ssh-grid .dropdown-select-trigger:hover:not(:disabled),
 .ssh-grid .ft-select-shell:hover:not(:has(select:disabled)) {
   border-color: var(--border-default);
 }
 
-.ssh-grid input:not(.selection-control):focus,
+.ssh-grid input:not(.selection-control):not(.ft-tag-input__field):not(.ft-input):focus {
+  outline: none;
+  box-shadow: var(--input-focus-shadow);
+}
+
 .ssh-grid textarea:focus,
 .ssh-grid .dropdown-select-trigger:focus-visible,
 .ssh-grid .ft-select-shell:focus-within {
   outline: none;
-  border-color: var(--focus-outline);
-  box-shadow: 0 0 0 2px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
 }
 
 .terminal-key-box {
@@ -892,13 +882,13 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 
 .terminal-key-box strong {
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 600;
 }
 
 .terminal-key-box label {
   grid-template-columns: 132px 1fr;
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
 }
 
 .terminal-key-box label > .ssh-terminal-type-hint {
@@ -910,7 +900,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
 }
 
 /* Reconnect limit box inside auto reconnect toggle */
@@ -928,7 +918,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -939,15 +929,15 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: var(--button-height-md, 36px);
   padding: 0 10px;
   box-sizing: border-box;
-  border-radius: 8px;
+  border-radius: var(--radius-sm, 4px);
   border: 1px solid var(--border-light);
   background: var(--input-bg);
   color: var(--text-main);
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
 }
 
 .reconnect-auto-limit-hint {
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   color: var(--text-muted);
   line-height: 1.4;
 }
@@ -968,7 +958,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 
 .reliability-field-label {
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -980,11 +970,11 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: var(--button-height-md, 36px);
   box-sizing: border-box;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm, 4px);
   border: 1px solid var(--border-light);
   background: var(--input-bg);
   color: var(--text-main);
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
 }
 
 @media (max-width: 560px) {
@@ -1027,7 +1017,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 36px;
   height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--button-radius);
   font-size: var(--button-font-size-regular);
   white-space: nowrap;
 }
@@ -1060,7 +1050,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 36px;
   height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--button-radius);
   white-space: nowrap;
 }
 
@@ -1086,7 +1076,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
 .saved-fingerprint-card__icon {
   color: var(--text-muted);
-  font-size: 20px;
+  font-size: var(--ui-font-size-20px, 20px);
 }
 
 .saved-fingerprint-card__content {
@@ -1096,14 +1086,14 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .saved-fingerprint-card__content strong {
   display: block;
   color: var(--text-main);
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 600;
 }
 
 .saved-fingerprint-card__content p {
   margin: 3px 0 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.5;
 }
 
@@ -1112,13 +1102,13 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 36px;
   height: 36px;
   padding: 0 12px;
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--button-radius);
   gap: 5px;
   white-space: nowrap;
 }
 
 .saved-fingerprint-card__action .material-symbols-outlined {
-  font-size: 15px;
+  font-size: var(--ui-font-size-15px, 15px);
 }
 
 @media (max-width: 680px) {
@@ -1135,7 +1125,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .ssh-field-hint {
   margin-top: 6px;
   margin-left: 82px;
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -1178,7 +1168,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 
 .advanced-toggle-name {
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--text-main);
@@ -1189,7 +1179,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   margin: 0;
   margin-left: 22px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.6;
   letter-spacing: 0.01em;
   color: var(--text-secondary);
@@ -1205,7 +1195,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-width: 0;
   max-width: calc(100% - 22px);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.6;
 }
 
@@ -1214,8 +1204,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-width: 0;
 }
 
-/* Keep both platform branches aligned with the normal SSH form inputs: 36px
-   high, 8px corners, and a centered text line inside the control. */
+/* Keep both platform branches aligned with the form control radius and height. */
 .resource-monitoring-interval__select.dropdown-select-trigger,
 .resource-monitoring-interval__select.ft-select-shell select {
   display: flex;
@@ -1224,7 +1213,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   height: 36px;
   min-height: 36px;
   border: 1px solid var(--border-light);
-  border-radius: 8px;
+  border-radius: var(--radius-sm, 4px);
   background: var(--input-bg);
   color: var(--text-main);
 }
@@ -1251,8 +1240,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .settings-connection-defaults .resource-monitoring-interval__select .dropdown-select-trigger:focus,
 .settings-connection-defaults .resource-monitoring-interval__select select:focus {
   outline: none;
-  border-color: var(--border-light);
-  box-shadow: none;
+  box-shadow: var(--input-focus-shadow);
 }
 
 @media (max-width: 420px) {
@@ -1288,7 +1276,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .resource-monitoring-items-header p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   line-height: 1.5;
 }
 
@@ -1314,9 +1302,9 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   user-select: none;
   -webkit-user-drag: none;
   transition:
-    border-color 0.15s ease,
-    opacity 0.15s ease,
-    background-color 0.15s ease;
+    border-color var(--duration-hover) var(--ease-out),
+    opacity var(--duration-hover) var(--ease-out),
+    background-color var(--duration-hover) var(--ease-out);
 }
 
 .resource-monitoring-item-card:hover {
@@ -1367,7 +1355,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   display: block;
   overflow: hidden;
   color: var(--text-main);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -1387,17 +1375,16 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   min-height: 26px;
   padding: 3px 7px;
   border: 1px solid var(--border-light);
-  border-radius: 6px;
+  border-radius: var(--button-radius-sm, 6px);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--action-secondary-text);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   line-height: 1;
 }
 
 .resource-monitoring-reset-button:hover:not(:disabled) {
   border-color: var(--focus-outline);
-  color: var(--text-main);
 }
 
 .resource-monitoring-reset-button:disabled {
@@ -1428,8 +1415,8 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   cursor: pointer;
   user-select: none;
   transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
+    border-color var(--duration-hover) var(--ease-out),
+    background-color var(--duration-hover) var(--ease-out);
 }
 
 .resource-monitoring-panel-row:hover:not(:has(input:disabled)) {
@@ -1444,7 +1431,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
 .resource-monitoring-panel-name {
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -1501,7 +1488,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 }
 
 .reconnect-mode-group__label {
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--text-muted);
@@ -1521,9 +1508,9 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   padding: 12px 14px;
   background: var(--danger-surface);
   border: 1px solid var(--danger-border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm, 4px);
   color: var(--danger-text);
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   line-height: 1.5;
 }
 
@@ -1536,7 +1523,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   border-radius: var(--radius-md, 6px);
   background: color-mix(in srgb, var(--status-info) 7%, var(--surface-panel));
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.55;
 }
 
@@ -1582,7 +1569,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   background: color-mix(in srgb, var(--text-primary) 6%, var(--surface-card));
   color: var(--text-primary);
   font-family: var(--font-mono, monospace);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   line-height: 1.35;
   word-break: break-all;
 }
@@ -1597,12 +1584,12 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   border-radius: var(--radius-sm, 4px);
   background: color-mix(in srgb, var(--surface-card) 65%, transparent);
   border: 1px dashed color-mix(in srgb, var(--status-info) 25%, var(--border-subtle));
-  font-size: 11.5px;
+  font-size: var(--ui-font-size-11-5px, 11.5px);
   color: var(--text-secondary);
 }
 
 .ssh-auth-hint__example-tag {
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   font-weight: 600;
   color: var(--status-info);
   text-transform: uppercase;
@@ -1640,15 +1627,15 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   display: block;
   min-width: 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 500;
   line-height: 1.2;
 }
 
 .ssh-secret-field__optional {
-  margin-left: 4px;
+  margin: 0 2px 0 4px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   font-weight: 400;
 }
 
@@ -1663,16 +1650,16 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   font: inherit;
   cursor: pointer;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease,
-    color 0.15s ease;
+    border-color var(--duration-hover) var(--ease-out),
+    background var(--duration-hover) var(--ease-out),
+    color var(--duration-hover) var(--ease-out);
 }
 
 .ssh-secret-field__clear {
   padding: 3px 8px;
   color: var(--status-danger);
   background: transparent;
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   font-weight: 500;
 }
 
@@ -1688,7 +1675,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   gap: 6px;
   min-width: 0;
   color: var(--status-danger);
-  font-size: 11px;
+  font-size: var(--ui-font-size-11px, 11px);
   font-weight: 500;
   text-align: right;
 }
@@ -1697,7 +1684,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   padding: 2px 6px;
   color: var(--text-primary);
   background: var(--surface-hover);
-  font-size: 10px;
+  font-size: var(--ui-font-size-10px, 10px);
 }
 
 .ssh-secret-field__undo:hover {
@@ -1716,6 +1703,11 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   padding-right: 36px;
 }
 
+/* Keep WebView2's reveal button from duplicating the custom toggle. */
+.ssh-secret-field__input-wrap > input::-ms-reveal {
+  display: none;
+}
+
 .ssh-secret-field__toggle {
   position: absolute;
   z-index: 2;
@@ -1729,7 +1721,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   padding: 0;
   transform: translateY(-50%);
   border: 0;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--button-radius-icon);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -1791,11 +1783,11 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 500;
 }
 
-.connection-form input,
+.connection-form input:not(.ft-tag-input__field):not(.ft-input),
 .connection-form .dropdown-select-trigger,
 .connection-form .ft-select-shell {
   width: 100%;
@@ -1816,15 +1808,14 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   padding: 0;
 }
 
-.connection-form input:focus,
+.connection-form input:not(.ft-tag-input__field):not(.ft-input):focus,
 .connection-form .dropdown-select-trigger:focus-visible,
 .connection-form .ft-select-shell:focus-within {
   outline: none;
-  border-color: var(--focus-outline);
-  box-shadow: 0 0 0 2px var(--accent-focus-ring);
+  box-shadow: var(--input-focus-shadow);
 }
 
-.connection-form input:hover,
+.connection-form input:not(.ft-tag-input__field):not(.ft-input):hover,
 .connection-form .dropdown-select-trigger:hover:not(:disabled),
 .connection-form .ft-select-shell:hover:not(:has(select:disabled)) {
   border-color: var(--border-default);
@@ -1847,24 +1838,30 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   height: 36px;
   padding: 0 20px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--button-radius);
   font-family: var(--font-ui);
   font-size: var(--button-font-size-prominent);
   font-weight: var(--button-font-weight);
   line-height: var(--button-line-height);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    background-color var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) var(--ease-out),
+    opacity var(--duration-hover) var(--ease-out),
+    transform var(--duration-hover) var(--ease-out);
 }
 
 .flat-button {
-  background: var(--bg-hover);
-  color: var(--text-main);
-  border-color: var(--border-light);
+  background: var(--action-secondary-bg);
+  color: var(--action-secondary-text);
+  border-color: var(--action-secondary-border);
 }
 
-.flat-button:hover {
-  background: var(--bg-card);
-  border-color: var(--text-muted);
+.flat-button:hover:not(:disabled) {
+  background: var(--action-secondary-hover);
+  border-color: var(--action-secondary-border);
 }
 
 .flat-button:focus-visible,
@@ -1875,9 +1872,10 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
 .flat-button.danger {
   color: var(--danger-text);
+  border-color: var(--danger-border);
 }
 
-.flat-button.danger:hover {
+.flat-button.danger:hover:not(:disabled) {
   background: var(--danger-surface);
   border-color: var(--danger-border);
 }
@@ -1896,7 +1894,6 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   background: var(--button-primary-hover);
   border-color: var(--button-primary-hover);
   box-shadow: 0 4px 20px var(--accent-tint);
-  transform: translateY(-1px);
 }
 
 .primary-button:disabled,
@@ -1909,7 +1906,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .form-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: var(--dialog-action-gap, 10px);
   grid-column: 1 / -1;
   margin-top: 20px;
 }
@@ -1920,17 +1917,14 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 .form-actions > .flat-button,
 .form-actions > .primary-button {
   box-sizing: border-box;
-  min-height: 36px;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: var(--radius-md, 6px);
-  gap: 6px;
-  font-size: var(--button-font-size-regular);
-  min-width: 88px;
-}
-
-.file-action-submit-button {
-  min-width: 100px;
+  min-height: var(--dialog-action-height, 36px);
+  height: var(--dialog-action-height, 36px);
+  padding: 0 var(--dialog-action-padding-x, 18px);
+  border-radius: var(--button-radius, 8px);
+  gap: var(--dialog-action-button-gap, 6px);
+  font-size: var(--dialog-action-font-size, 14px);
+  font-weight: var(--dialog-action-font-weight, 500);
+  min-width: var(--dialog-action-min-width, 84px);
 }
 
 .button-spinner {
@@ -1976,5 +1970,26 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flat-button,
+  .primary-button {
+    transition: none;
+  }
+
+  .flat-button:hover:not(:disabled),
+  .primary-button:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-header button,
+  .ssh-modal-nav button,
+  .flat-button,
+  .primary-button {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
   }
 }

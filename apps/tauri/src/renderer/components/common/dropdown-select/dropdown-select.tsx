@@ -10,12 +10,16 @@ import {
 import { createPortal } from 'react-dom'
 import { AppIcon } from '../../../features/common/app-icon'
 import './dropdown-select.css'
+import { useExitPresence } from '../../../features/common/use-exit-presence'
+import { useSurfaceMotion } from '../../../features/common/use-surface-motion'
 
 export type DropdownOption = {
   value: string
   label: string
   disabled?: boolean
 }
+
+export type DropdownSelectSize = 'md' | 'panel'
 
 // macOS 原生下拉框视觉已经足够好，且与系统语义一致；Windows / Linux 原生
 // select 样式与主题脱节，因此仅在这两个平台走自绘 DropdownSelect。需要富内容
@@ -31,6 +35,7 @@ export function DropdownSelect({
   placeholder,
   disabled,
   autoFocus,
+  size = 'md',
   menuWidth = 'trigger',
   menuPlacement = 'below',
   align = 'auto',
@@ -39,6 +44,7 @@ export function DropdownSelect({
   renderOption,
   renderValue,
   menuClassName,
+  portalContainer,
   forceCustomMenu = false,
   hideArrow = false
 }: {
@@ -50,6 +56,7 @@ export function DropdownSelect({
   placeholder?: string
   disabled?: boolean
   autoFocus?: boolean
+  size?: DropdownSelectSize
   menuWidth?: 'trigger' | 'auto'
   menuPlacement?: 'above' | 'below' | 'auto'
   align?: 'left' | 'right' | 'auto'
@@ -58,11 +65,13 @@ export function DropdownSelect({
   renderOption?: (option: DropdownOption, selected: boolean) => ReactNode
   renderValue?: (option: DropdownOption) => ReactNode
   menuClassName?: string
+  portalContainer?: HTMLElement | null
   forceCustomMenu?: boolean
   hideArrow?: boolean
 }) {
   const nativeSelect = useNativeSelect() && !forceCustomMenu
   const [open, setOpen] = useState(false)
+  const present = useExitPresence(open)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const selectRef = useRef<HTMLSelectElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -73,22 +82,26 @@ export function DropdownSelect({
   const selectedLabel = selectedOption?.label ?? placeholder ?? value
 
   useEffect(() => {
+    if (hideArrow) return
     const control = nativeSelect ? selectRef.current : triggerRef.current
     if (!control) return
 
-    const updateArrowSize = () => {
-      const controlHeight = control.getBoundingClientRect().height
-      const nextSize = Math.max(12, Math.min(20, Math.round(controlHeight * 0.45)))
+    const updateArrowSize = (height: number) => {
+      const nextSize = Math.max(12, Math.min(20, Math.round(height * 0.45)))
       setArrowSize((current) => (current === nextSize ? current : nextSize))
     }
 
-    updateArrowSize()
-    if (typeof ResizeObserver === 'undefined') return
-
-    const observer = new ResizeObserver(updateArrowSize)
+    if (typeof ResizeObserver === 'undefined') {
+      updateArrowSize(control.getBoundingClientRect().height)
+      return
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return
+      updateArrowSize(entry.borderBoxSize?.[0]?.blockSize ?? control.getBoundingClientRect().height)
+    })
     observer.observe(control)
     return () => observer.disconnect()
-  }, [nativeSelect])
+  }, [nativeSelect, hideArrow])
 
   const focusMenuItem = useCallback((direction: 'first' | 'last' | 'next' | 'previous') => {
     const menu = menuRef.current
@@ -164,6 +177,7 @@ export function DropdownSelect({
     const shouldPlaceAbove =
       menuPlacement === 'above' ||
       (menuPlacement === 'auto' && belowTop + menuRect.height > window.innerHeight - viewportMargin)
+    menu.dataset.placement = shouldPlaceAbove ? 'above' : 'below'
     const top = shouldPlaceAbove ? aboveTop : belowTop
     const minWidth = menuWidth === 'trigger' ? rect.width : menuRect.width
     const shouldAlignRight =
@@ -182,6 +196,8 @@ export function DropdownSelect({
     menu.style.minWidth = `${minWidth}px`
   }, [open, options, menuWidth, menuPlacement, align])
 
+  useSurfaceMotion(menuRef, open, 'translateY(var(--dropdown-enter-offset, -4px))')
+
   const handleSelect = (optionValue: string) => {
     onChange(optionValue)
     closeMenu()
@@ -189,7 +205,7 @@ export function DropdownSelect({
 
   if (nativeSelect) {
     return (
-      <span className={`ft-select-shell ${className ?? ''}`.trim()}>
+      <span className={`ft-select-shell ${size === 'panel' ? 'ft-select-shell--panel' : ''} ${className ?? ''}`.trim()}>
         <span className="ft-select-shell__value">
           {selectedOption && renderValue ? renderValue(selectedOption) : selectedLabel}
         </span>
@@ -217,6 +233,9 @@ export function DropdownSelect({
   const menuElement = (
     <div
       ref={menuRef}
+      data-exiting={!open || undefined}
+      inert={!open}
+      aria-hidden={!open || undefined}
       className={`context-menu dropdown-select-menu ${menuClassName ?? ''}`.trim()}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
@@ -261,6 +280,15 @@ export function DropdownSelect({
     </div>
   )
 
+  const activeFullscreen = typeof document === 'undefined' ? null : document.fullscreenElement
+  const defaultPortalTarget =
+    activeFullscreen && triggerRef.current && activeFullscreen.contains(triggerRef.current)
+      ? activeFullscreen
+      : typeof document === 'undefined'
+        ? null
+        : document.body
+  const portalTarget = portalContainer ?? defaultPortalTarget
+
   return (
     <>
       <button
@@ -269,7 +297,7 @@ export function DropdownSelect({
         type="button"
         autoFocus={autoFocus}
         aria-label={ariaLabel}
-        className={`dropdown-select-trigger ${className ?? ''}`.trim()}
+        className={`dropdown-select-trigger ${size === 'panel' ? 'dropdown-select-trigger--panel' : ''} ${className ?? ''}`.trim()}
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -281,7 +309,7 @@ export function DropdownSelect({
         </span>
         {hideArrow ? null : <AppIcon className="dropdown-select-arrow" name="chevron-down" size={arrowSize} />}
       </button>
-      {open && typeof document !== 'undefined' ? createPortal(menuElement, document.body) : null}
+      {present && portalTarget ? createPortal(menuElement, portalTarget) : null}
     </>
   )
 }

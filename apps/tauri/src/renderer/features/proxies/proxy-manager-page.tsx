@@ -1,26 +1,61 @@
+import {
+  ManagerSortHeader,
+  managerSortColumnLabel
+} from '../../components/common/manager-sort-header/manager-sort-header'
+import { useManagerSort } from '../../hooks/use-manager-sort'
+import { applySavedManagerOrder, moveManagerRowInView, sortManagerRows } from '../common/manager-sort-model'
+import { useProxyManagerDrag } from './use-proxy-manager-drag'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
+  ConnectionProfile,
   CreateProxyProfileInput,
   CreateTunnelProfileInput,
   ProxyProfile,
   TunnelProfile,
-  TunnelProfileType,
   UpdateProxyProfileInput,
   UpdateTunnelProfileInput
 } from '@fileterm/core'
-import { t } from '../../i18n'
+import { localizeConnectionErrorText, t } from '../../i18n'
 import { useProxyLibrary } from '../../hooks/use-proxy-library'
 import { useTunnelLibrary } from '../../hooks/use-tunnel-library'
 import { AppIcon } from '../common/app-icon'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { ContextMenu } from '../common/context-menu'
 import { targetsNestedManagerControl } from '../common/manager-interactions'
+import { SshProxyAssignmentDialog } from './ssh-proxy-assignment-dialog'
 import { ProxyEditDialog } from './proxy-edit-dialog'
 import { TunnelEditDialog } from '../tunnels/tunnel-edit-dialog'
+import { SshRouteManager } from './ssh-route-manager'
+import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
+import './proxy-manager-page.css'
 
-type ActiveFilter = 'all' | 'socks5' | 'http-connect' | 'ssh' | 'http-tunnel'
+type ProtocolFilter = 'ssh' | 'http-tunnel' | 'socks5' | 'http-connect'
+type ActiveFilter = 'all' | ProtocolFilter
 
 type ManagerEntry = { kind: 'proxy'; item: ProxyProfile } | { kind: 'tunnel'; item: TunnelProfile }
+
+const manualOrderKey = 'fileterm.proxy-manager.manual-order'
+const entryId = (entry: ManagerEntry) => `${entry.kind}:${entry.item.id}`
+
+function readManualOrder(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(manualOrderKey) ?? '[]')
+    return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string'))] : []
+  } catch {
+    return []
+  }
+}
+
+function tunnelIsActive(tunnel: TunnelProfile) {
+  return ['starting', 'running', 'stopping'].includes(tunnel.standaloneStatus?.status ?? '')
+}
+
+const protocolOrder: ProtocolFilter[] = ['ssh', 'http-tunnel', 'socks5', 'http-connect']
+
+function entryProtocol(entry: ManagerEntry): ProtocolFilter {
+  if (entry.item.type !== 'http') return entry.item.type
+  return entry.kind === 'tunnel' ? 'http-tunnel' : 'http-connect'
+}
 
 export interface ProxyManagerStats {
   totalCount: number
@@ -33,27 +68,54 @@ export interface ProxyManagerStats {
 }
 
 export function ProxyManagerPage({
+  profiles = [],
   onStatsChange,
   onActiveFilterChange
 }: {
+  profiles?: ConnectionProfile[]
   onStatsChange?(stats: ProxyManagerStats): void
   onActiveFilterChange?(label: string): void
 } = {}) {
   const proxyLibrary = useProxyLibrary()
   const tunnelLibrary = useTunnelLibrary()
   const { proxies, error: proxyError, clearError: clearProxyError, saveProxy, deleteProxy, testProxy } = proxyLibrary
-  const { tunnels, error: tunnelError, clearError: clearTunnelError, saveTunnel, deleteTunnel } = tunnelLibrary
+  const {
+    tunnels,
+    error: tunnelError,
+    clearError: clearTunnelError,
+    saveTunnel,
+    deleteTunnel,
+    setTunnelRunning
+  } = tunnelLibrary
+  const [assignmentProxy, setAssignmentProxy] = useState<ProxyProfile | null>(null)
+  const [assignmentNotice, setAssignmentNotice] = useState('')
+  const [showRoutes, setShowRoutes] = useState(false)
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const { sort, headerProps } = useManagerSort(
+    'fileterm.proxy-manager.sort',
+    t.managerProtocolOrder,
+    [
+      ['name', t.name],
+      ['type', t.type],
+      ['updated', t.managerUpdatedAt],
+      ['references', t.proxyBoundConnections]
+    ],
+    [{ value: 'custom', label: t.connectionManualSort }]
+  )
+  const [manualOrder, setManualOrder] = useState(readManualOrder)
+  const usesManualOrder = sort === 'custom'
   const [isActionsExpanded, setIsActionsExpanded] = useState(false)
   const [isProxyModalOpen, setIsProxyModalOpen] = useState(false)
   const [isTunnelModalOpen, setIsTunnelModalOpen] = useState(false)
   const [editingProxy, setEditingProxy] = useState<ProxyProfile | null>(null)
   const [editingTunnel, setEditingTunnel] = useState<TunnelProfile | null>(null)
   const [createProxyType, setCreateProxyType] = useState<'socks5' | 'http'>('socks5')
-  const [createTunnelType, setCreateTunnelType] = useState<TunnelProfileType>('ssh')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deletingEntry, setDeletingEntry] = useState<ManagerEntry | null>(null)
+  const pendingTunnelIds = useRef(new Set<string>())
+  const [pendingTunnels, setPendingTunnels] = useState<ReadonlySet<string>>(new Set())
+  const [tunnelActionError, setTunnelActionError] = useState<string | null>(null)
   const editorOpenInFlightRef = useRef(false)
   const [contextMenu, setContextMenu] = useState<{ entry: ManagerEntry; position: { x: number; y: number } } | null>(
     null
@@ -74,6 +136,23 @@ export function ProxyManagerPage({
       httpTunnelCount: tunnels.filter((tunnel) => tunnel.type === 'http').length
     }),
     [proxies, tunnels]
+  )
+
+  const defaultEntries = useMemo<ManagerEntry[]>(
+    () =>
+      [
+        ...tunnels.map((item) => ({ kind: 'tunnel' as const, item })),
+        ...proxies.map((item) => ({ kind: 'proxy' as const, item }))
+      ].sort(
+        (left, right) =>
+          protocolOrder.indexOf(entryProtocol(left)) - protocolOrder.indexOf(entryProtocol(right)) ||
+          (right.item.updatedAt ?? right.item.createdAt ?? 0) - (left.item.updatedAt ?? left.item.createdAt ?? 0)
+      ),
+    [proxies, tunnels]
+  )
+  const manualEntries = useMemo(
+    () => applySavedManagerOrder(defaultEntries, manualOrder, entryId),
+    [defaultEntries, manualOrder]
   )
 
   const entries = useMemo<ManagerEntry[]>(() => {
@@ -100,41 +179,44 @@ export function ProxyManagerPage({
           .includes(query)
       )
     }
-    const matchesFilter = (entry: ManagerEntry) => {
-      if (activeFilter === 'all') return true
-      if (entry.kind === 'proxy') {
-        return (
-          (activeFilter === 'socks5' && entry.item.type === 'socks5') ||
-          (activeFilter === 'http-connect' && entry.item.type === 'http')
-        )
+    const filtered = (usesManualOrder ? manualEntries : defaultEntries).filter(
+      (entry) => (activeFilter === 'all' || activeFilter === entryProtocol(entry)) && matchesQuery(entry)
+    )
+    if (usesManualOrder) return filtered
+    return sortManagerRows(filtered, sort, (entry, column) => {
+      const { kind, item } = entry
+      if (column === 'type') return protocolOrder.indexOf(entryProtocol(entry))
+      if (column === 'updated') return item.updatedAt ?? item.createdAt
+      if (column === 'references') {
+        const bound = item.boundConnectionNames?.length ?? 0
+        return kind === 'proxy' ? (item.usageCount ?? bound) : bound
       }
-      return (
-        (activeFilter === 'ssh' && entry.item.type === 'ssh') ||
-        (activeFilter === 'http-tunnel' && entry.item.type === 'http')
-      )
-    }
+      return item.name
+    })
+  }, [activeFilter, defaultEntries, manualEntries, searchQuery, sort, usesManualOrder])
 
-    return [
-      ...proxies.map((item) => ({ kind: 'proxy' as const, item })),
-      ...tunnels.map((item) => ({ kind: 'tunnel' as const, item }))
-    ]
-      .filter((entry) => matchesFilter(entry) && matchesQuery(entry))
-      .sort(
-        (left, right) =>
-          (right.item.updatedAt ?? right.item.createdAt ?? 0) - (left.item.updatedAt ?? left.item.createdAt ?? 0)
-      )
-  }, [activeFilter, proxies, searchQuery, tunnels])
+  const drag = useProxyManagerDrag(usesManualOrder && !showRoutes, (source, target, position) => {
+    const next = moveManagerRowInView(manualEntries.map(entryId), entries.map(entryId), source, target, position)
+    setManualOrder(next)
+    localStorage.setItem(manualOrderKey, JSON.stringify(next))
+  })
 
-  const activeFilterLabel =
-    activeFilter === 'socks5'
-      ? t.socks5Proxies
-      : activeFilter === 'http-connect'
-        ? t.httpConnectProxies
-        : activeFilter === 'ssh'
-          ? t.sshTunnelProfiles
-          : activeFilter === 'http-tunnel'
-            ? t.httpTunnels
-            : t.allProxiesAndTunnels
+  const filters = {
+    all: { label: t.allProxiesAndTunnels, count: stats.totalCount, icon: 'shield' },
+    ssh: { label: t.sshTunnelProfiles, count: stats.sshTunnelCount, icon: 'connections' },
+    'http-tunnel': { label: t.httpTunnels, count: stats.httpTunnelCount, icon: 'cloud' },
+    socks5: { label: t.socks5Proxies, count: stats.socks5Count, icon: 'brand' },
+    'http-connect': { label: t.httpConnectProxies, count: stats.httpProxyCount, icon: 'server' }
+  } as const
+  const activeFilterLabel = showRoutes ? t.sshRouteManager : filters[activeFilter].label
+  const renderFilter = (filter: ActiveFilter) => (
+    <FilterButton
+      key={filter}
+      {...filters[filter]}
+      active={activeFilter === filter}
+      onClick={() => setActiveFilter(filter)}
+    />
+  )
 
   useEffect(() => {
     onStatsChange?.(stats)
@@ -154,17 +236,32 @@ export function ProxyManagerPage({
     setIsProxyModalOpen(true)
   }
 
-  const openTunnelCreate = (type: TunnelProfileType) => {
+  const openTunnelCreate = () => {
     if (window.fileterm?.openTunnelFormWindow) {
-      void window.fileterm.openTunnelFormWindow('create', undefined, type)
+      void window.fileterm.openTunnelFormWindow('create')
       return
     }
     setEditingTunnel(null)
-    setCreateTunnelType(type)
     setIsTunnelModalOpen(true)
   }
 
+  const changeTunnelRunning = async (tunnel: TunnelProfile) => {
+    if (pendingTunnelIds.current.has(tunnel.id)) return
+    pendingTunnelIds.current.add(tunnel.id)
+    setPendingTunnels(new Set(pendingTunnelIds.current))
+    setTunnelActionError(null)
+    try {
+      await setTunnelRunning(tunnel.id, !tunnelIsActive(tunnel))
+    } catch (error) {
+      setTunnelActionError(localizeConnectionErrorText(error instanceof Error ? error.message : String(error)))
+    } finally {
+      pendingTunnelIds.current.delete(tunnel.id)
+      setPendingTunnels(new Set(pendingTunnelIds.current))
+    }
+  }
+
   const openEntry = async (entry: ManagerEntry) => {
+    if (entry.kind === 'tunnel' && tunnelIsActive(entry.item)) return
     if (editorOpenInFlightRef.current) return
     editorOpenInFlightRef.current = true
     try {
@@ -220,27 +317,46 @@ export function ProxyManagerPage({
     }))
   }
 
+  const openAssignments = (proxy: ProxyProfile) => {
+    setAssignmentNotice('')
+    setAssignmentProxy(proxy)
+  }
+
   const libraryError = proxyError || tunnelError
   const contextEntry = contextMenu?.entry ?? null
   const contextProxy = contextEntry?.kind === 'proxy' ? contextEntry.item : null
 
   return (
     <div className="modal-card manager-modal connection-manager-modal proxy-manager-modal manager-inline">
-      <div className="connection-manager-header">
+      <div className="connection-manager-header proxy-manager-header">
         <span className="connection-manager-title">
           <AppIcon className="proxy-manager-title-icon" name="shield" size={26} />
           <span>{t.proxyManager}</span>
         </span>
-        <label className="connection-manager-search">
-          <AppIcon name="search" size={14} />
-          <input
-            aria-label={t.filterProxies}
-            placeholder={t.filterProxies}
-            type="search"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+        <div className="proxy-manager-header-controls">
+          <SegmentedControl
+            ariaLabel={t.proxyManager}
+            variant="neutral"
+            value={showRoutes ? 'routes' : 'profiles'}
+            options={[
+              { value: 'profiles', label: t.proxyManager },
+              { value: 'routes', label: t.sshRouteManager }
+            ]}
+            onChange={(value) => setShowRoutes(value === 'routes')}
           />
-        </label>
+          {!showRoutes ? (
+            <label className="connection-manager-search">
+              <AppIcon name="search" size={14} />
+              <input
+                aria-label={t.filterProxies}
+                placeholder={t.filterProxies}
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+              />
+            </label>
+          ) : null}
+        </div>
       </div>
 
       {libraryError ? (
@@ -259,133 +375,132 @@ export function ProxyManagerPage({
         </div>
       ) : null}
 
-      <div className="connection-manager-layout">
-        <aside className="connection-manager-sidebar" aria-label="Proxy and tunnel filters">
-          <FilterButton
-            active={activeFilter === 'all'}
-            count={stats.totalCount}
-            icon="shield"
-            label={t.allProxiesAndTunnels}
-            onClick={() => setActiveFilter('all')}
-          />
-          <FilterButton
-            active={activeFilter === 'socks5'}
-            count={stats.socks5Count}
-            icon="brand"
-            label={t.socks5Proxies}
-            onClick={() => setActiveFilter('socks5')}
-          />
-          <FilterButton
-            active={activeFilter === 'http-connect'}
-            count={stats.httpProxyCount}
-            icon="server"
-            label={t.httpConnectProxies}
-            onClick={() => setActiveFilter('http-connect')}
-          />
-          <FilterButton
-            active={activeFilter === 'ssh'}
-            count={stats.sshTunnelCount}
-            icon="connections"
-            label={t.sshTunnelProfiles}
-            onClick={() => setActiveFilter('ssh')}
-          />
-          <FilterButton
-            active={activeFilter === 'http-tunnel'}
-            count={stats.httpTunnelCount}
-            icon="cloud"
-            label={t.httpTunnels}
-            onClick={() => setActiveFilter('http-tunnel')}
-          />
-        </aside>
+      {assignmentNotice ? (
+        <div className="proxy-assignment-notice" role="status">
+          {assignmentNotice}
+        </div>
+      ) : null}
 
-        <section className="connection-manager-content">
-          <div className="manager-table connection-manager-table proxy-manager-table">
-            <div className="manager-head">
-              <span>{t.name}</span>
-              <span>{t.host}</span>
-              <span>{t.port}</span>
-              <span>{t.proxyAuthStatus}</span>
-              <span>{t.proxyType}</span>
-              <span>{t.proxyBoundConnections}</span>
-              <span>{t.actions}</span>
-            </div>
-            <div className="manager-body connection-manager-body">
-              {entries.map((entry) => (
-                <ManagerRow
-                  key={`${entry.kind}:${entry.item.id}`}
-                  entry={entry}
-                  testState={entry.kind === 'proxy' ? testStates[entry.item.id] : undefined}
-                  onEdit={() => openEntry(entry)}
-                  onDelete={() => {
-                    setDeletingEntry(entry)
-                    setDeleteError(null)
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    setContextMenu({ entry, position: { x: event.clientX, y: event.clientY } })
-                  }}
-                  onTest={() => {
-                    if (entry.kind === 'proxy') void handleTestProxy(entry.item)
-                  }}
-                />
-              ))}
-              {entries.length === 0 ? (
-                <div className="connection-manager-empty">
-                  {searchQuery.trim() ? t.noMatchingConnections : t.noProxiesTitle}
-                </div>
-              ) : null}
-            </div>
-          </div>
+      {showRoutes ? (
+        <SshRouteManager profiles={profiles} proxies={proxies} />
+      ) : (
+        <div className="connection-manager-layout">
+          <aside className="connection-manager-sidebar" aria-label="Proxy and tunnel filters">
+            {renderFilter('all')}
+            {renderFilter('socks5')}
+            {renderFilter('http-connect')}
+            {renderFilter('ssh')}
+            {renderFilter('http-tunnel')}
+          </aside>
 
-          <div className={`connection-manager-floating-drawer ${isActionsExpanded ? 'expanded' : ''}`}>
-            <div className="drawer-options-wrapper">
+          <section className="connection-manager-main">
+            <div className="manager-table connection-manager-table proxy-manager-table">
+              <div className="manager-head">
+                <ManagerSortHeader {...headerProps} />
+                <span>{t.host}</span>
+                <span>{t.proxyPortOrStatus}</span>
+                <span>{t.proxyAuthStatus}</span>
+                <span>{managerSortColumnLabel(sort, 'type', t.type)}</span>
+                <span>{managerSortColumnLabel(sort, 'references', t.proxyBoundConnections)}</span>
+                <span>{t.actions}</span>
+              </div>
+              <div className="manager-body connection-manager-body">
+                {entries.map((entry) => (
+                  <ManagerRow
+                    key={entryId(entry)}
+                    entry={entry}
+                    drag={drag}
+                    testState={entry.kind === 'proxy' ? testStates[entry.item.id] : undefined}
+                    tunnelConnectionName={
+                      entry.kind === 'tunnel'
+                        ? profiles.find((profile) => profile.id === entry.item.standalone?.connectionId)?.name
+                        : undefined
+                    }
+                    tunnelPending={entry.kind === 'tunnel' && pendingTunnels.has(entry.item.id)}
+                    onToggleTunnel={
+                      entry.kind === 'tunnel' && entry.item.standalone
+                        ? () => void changeTunnelRunning(entry.item)
+                        : undefined
+                    }
+                    onEdit={() => openEntry(entry)}
+                    onManageAssignments={entry.kind === 'proxy' ? () => openAssignments(entry.item) : undefined}
+                    onDelete={() => {
+                      setDeletingEntry(entry)
+                      setDeleteError(null)
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setContextMenu({ entry, position: { x: event.clientX, y: event.clientY } })
+                    }}
+                    onTest={() => {
+                      if (entry.kind === 'proxy') void handleTestProxy(entry.item)
+                    }}
+                  />
+                ))}
+                {entries.length === 0 ? (
+                  <div className="connection-manager-empty">
+                    {searchQuery.trim() ? t.noMatchingConnections : t.noProxiesTitle}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className={`connection-manager-floating-drawer ${isActionsExpanded ? 'expanded' : ''}`}>
+              <div className="drawer-options-wrapper">
+                <button
+                  className="drawer-option-btn secondary-btn"
+                  type="button"
+                  onClick={() => {
+                    openTunnelCreate()
+                    setIsActionsExpanded(false)
+                  }}
+                >
+                  <AppIcon name="plus" size={13} />
+                  <span>{t.addTunnel}</span>
+                </button>
+                <button
+                  className="drawer-option-btn primary-btn"
+                  type="button"
+                  onClick={() => {
+                    openProxyCreate('socks5')
+                    setIsActionsExpanded(false)
+                  }}
+                >
+                  <AppIcon name="plus" size={13} />
+                  <span>{t.addProxy}</span>
+                </button>
+              </div>
               <button
-                className="drawer-option-btn secondary-btn"
+                aria-label={t.expandActions || '操作'}
+                className="drawer-trigger-btn"
                 type="button"
-                onClick={() => {
-                  openTunnelCreate('http')
-                  setIsActionsExpanded(false)
-                }}
+                onClick={() => setIsActionsExpanded((expanded) => !expanded)}
               >
-                <AppIcon name="plus" size={13} />
-                <span>{t.addHttpTunnel}</span>
-              </button>
-              <button
-                className="drawer-option-btn secondary-btn"
-                type="button"
-                onClick={() => {
-                  openTunnelCreate('ssh')
-                  setIsActionsExpanded(false)
-                }}
-              >
-                <AppIcon name="plus" size={13} />
-                <span>{t.addSshTunnel}</span>
-              </button>
-              <button
-                className="drawer-option-btn primary-btn"
-                type="button"
-                onClick={() => {
-                  openProxyCreate('socks5')
-                  setIsActionsExpanded(false)
-                }}
-              >
-                <AppIcon name="plus" size={13} />
-                <span>{t.addProxy}</span>
+                <AppIcon name="plus" size={16} />
               </button>
             </div>
-            <button
-              aria-label={t.expandActions || '操作'}
-              className="drawer-trigger-btn"
-              type="button"
-              onClick={() => setIsActionsExpanded((expanded) => !expanded)}
-            >
-              <AppIcon name="plus" size={16} />
-            </button>
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      )}
 
+      {tunnelActionError ? (
+        <p className="proxy-manager-tunnel-error" role="alert">
+          {tunnelActionError}
+        </p>
+      ) : null}
+      {assignmentProxy ? (
+        <SshProxyAssignmentDialog
+          onClose={() => setAssignmentProxy(null)}
+          onSaved={(refreshed) => {
+            setAssignmentProxy(null)
+            setAssignmentNotice(refreshed ? t.proxyAssignmentAppliesOnConnect : t.proxyAssignmentRefreshFailed)
+          }}
+          profiles={profiles}
+          proxies={proxies}
+          proxy={assignmentProxy}
+        />
+      ) : null}
       {deletingEntry ? (
         <ConfirmActionDialog
           confirmLabel={t.delete}
@@ -407,6 +522,10 @@ export function ProxyManagerPage({
             ...(contextProxy
               ? [
                   {
+                    label: t.proxyManageAssignments,
+                    action: () => openAssignments(contextProxy)
+                  },
+                  {
                     label: t.testProxy,
                     disabled: testStates[contextProxy.id]?.testing,
                     action: () => void handleTestProxy(contextProxy)
@@ -414,9 +533,14 @@ export function ProxyManagerPage({
                   { separator: true }
                 ]
               : []),
-            { label: t.edit, action: () => openEntry(contextEntry) },
+            {
+              label: t.edit,
+              disabled: contextEntry.kind === 'tunnel' && tunnelIsActive(contextEntry.item),
+              action: () => openEntry(contextEntry)
+            },
             {
               label: t.delete,
+              disabled: contextEntry.kind === 'tunnel' && tunnelIsActive(contextEntry.item),
               danger: true,
               action: () => {
                 setDeletingEntry(contextEntry)
@@ -451,8 +575,8 @@ export function ProxyManagerPage({
         onTest={testProxy}
       />
       <TunnelEditDialog
+        connectionProfiles={profiles}
         initialTunnel={editingTunnel}
-        initialType={createTunnelType}
         isOpen={isTunnelModalOpen}
         isSubmitting={isSubmitting}
         onClose={() => {
@@ -488,7 +612,12 @@ function FilterButton({
   onClick(): void
 }) {
   return (
-    <button className={`connection-manager-sidebar-item ${active ? 'active' : ''}`} type="button" onClick={onClick}>
+    <button
+      aria-pressed={active}
+      className={`connection-manager-sidebar-item ${active ? 'active' : ''}`}
+      type="button"
+      onClick={onClick}
+    >
       <span className="connection-manager-sidebar-icon">
         <AppIcon name={icon} size={14} />
       </span>
@@ -500,21 +629,47 @@ function FilterButton({
 
 function ManagerRow({
   entry,
+  drag,
   testState,
+  tunnelConnectionName,
+  tunnelPending,
+  onToggleTunnel,
   onEdit,
+  onManageAssignments,
   onDelete,
   onContextMenu,
   onTest
 }: {
   entry: ManagerEntry
+  drag: ReturnType<typeof useProxyManagerDrag>
   testState?: { testing: boolean; success?: boolean; latencyMs?: number }
+  tunnelConnectionName?: string
+  tunnelPending?: boolean
+  onToggleTunnel?(): void
   onEdit(): void
+  onManageAssignments?(): void
   onDelete(): void
   onContextMenu(event: React.MouseEvent<HTMLDivElement>): void
   onTest(): void
 }) {
   const isProxy = entry.kind === 'proxy'
+  const standalone = entry.kind === 'tunnel' && entry.item.standalone
+  const standaloneStatus = standalone && entry.item.standaloneStatus
+  const standaloneState = standalone ? (standaloneStatus ? standaloneStatus.status : 'stopped') : null
+  const tunnelActive = entry.kind === 'tunnel' && tunnelIsActive(entry.item)
+  const toggleTunnelLabel = tunnelActive ? t.tunnelStop : t.tunnelStart
+  const tunnelError = standaloneStatus && standaloneStatus.error
+  const localizedTunnelError = tunnelError ? localizeConnectionErrorText(tunnelError) : null
+  const tunnelStatusClass =
+    standaloneState === 'running'
+      ? 'is-running'
+      : standaloneState === 'starting' || standaloneState === 'stopping'
+        ? 'is-transitioning'
+        : standaloneState === 'error'
+          ? 'is-error'
+          : ''
   const name = entry.item.name
+  const rowId = entryId(entry)
   let endpoint = '--'
   let portOrSetting = '--'
   let authConfigured = false
@@ -542,11 +697,24 @@ function ManagerRow({
     boundNames = entry.item.boundConnectionNames ?? []
   }
 
+  if (standalone) {
+    endpoint = tunnelConnectionName ?? t.tunnelConnectionMissing
+    const status = standaloneStatus ? standaloneStatus.status : 'stopped'
+    portOrSetting = {
+      stopped: t.tunnelStandaloneStopped,
+      starting: t.tunnelStarting,
+      running: t.tunnelStandaloneRunning,
+      stopping: t.tunnelStopping,
+      error: t.tunnelStandaloneFailed
+    }[status]
+  }
+
   return (
     <div
-      className="manager-row"
+      {...drag.rowProps(rowId)}
+      className={`manager-row${standalone ? ' has-standalone-tunnel' : ''}${tunnelError ? ' has-tunnel-error' : ''} ${drag.rowClass(rowId)}`.trim()}
       onDoubleClick={(event) => {
-        if (!targetsNestedManagerControl(event)) onEdit()
+        if (!drag.suppressOpen.current && !targetsNestedManagerControl(event)) onEdit()
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' || targetsNestedManagerControl(event)) return
@@ -568,7 +736,12 @@ function ManagerRow({
       <span className="proxy-manager-endpoint" title={endpoint}>
         {endpoint}
       </span>
-      <span>{portOrSetting}</span>
+      <span
+        className={`proxy-manager-endpoint${standalone ? ` proxy-manager-tunnel-status ${tunnelStatusClass}` : ''}`}
+        title={portOrSetting}
+      >
+        {portOrSetting}
+      </span>
       <span
         aria-label={authConfigured ? t.proxyAuthConfigured : t.proxyAuthNotConfigured}
         className={`proxy-auth-status ${authConfigured ? 'is-configured' : ''}`}
@@ -586,8 +759,39 @@ function ManagerRow({
       <span className={`manager-type-badge is-${typeClass}`} title={typeTitle}>
         {typeLabel}
       </span>
-      <span title={boundNames.join(', ')}>{boundNames.length > 0 ? `${boundNames.length} 个连接` : '--'}</span>
+      {onManageAssignments ? (
+        <button
+          aria-label={`${t.proxyManageAssignments} · ${name}`}
+          className="flat-button compact proxy-manager-bound-link"
+          onClick={onManageAssignments}
+          title={t.proxyManageAssignments}
+          type="button"
+        >
+          {entry.item.usageCount ?? boundNames.length}
+          <AppIcon name="connections" size={13} />
+        </button>
+      ) : (
+        <span title={boundNames.join(', ')}>{boundNames.length || '--'}</span>
+      )}
       <span className="manager-actions">
+        {onToggleTunnel ? (
+          <button
+            aria-label={`${toggleTunnelLabel} · ${name}`}
+            className={`manager-icon-action${tunnelActive ? ' proxy-manager-tunnel-stop' : ''}`}
+            disabled={tunnelPending || standaloneState === 'stopping'}
+            onClick={onToggleTunnel}
+            title={toggleTunnelLabel}
+            type="button"
+          >
+            {tunnelPending || standaloneState === 'stopping' ? (
+              <span className="button-spinner manager-action-spinner" />
+            ) : tunnelActive ? (
+              <AppIcon name="stop" size={14} />
+            ) : (
+              <AppIcon name="play" size={14} />
+            )}
+          </button>
+        ) : null}
         {isProxy ? (
           <button
             aria-label={t.testProxy}
@@ -614,6 +818,7 @@ function ManagerRow({
         <button
           aria-label={t.edit}
           className="manager-icon-action"
+          disabled={tunnelActive || tunnelPending}
           title={t.edit}
           type="button"
           onClick={(event) => {
@@ -626,6 +831,7 @@ function ManagerRow({
         <button
           aria-label={t.delete}
           className="manager-icon-action danger"
+          disabled={tunnelActive || tunnelPending}
           title={t.delete}
           type="button"
           onClick={(event) => {
@@ -636,6 +842,12 @@ function ManagerRow({
           <AppIcon name="trash" size={14} />
         </button>
       </span>
+      {localizedTunnelError ? (
+        <div className="proxy-manager-tunnel-error" role="status" title={localizedTunnelError}>
+          <AppIcon name="info" size={13} />
+          <span>{localizedTunnelError}</span>
+        </div>
+      ) : null}
     </div>
   )
 }

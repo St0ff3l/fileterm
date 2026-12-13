@@ -5,6 +5,8 @@
  */
 
 :root {
+  --feedback-bubble-text: var(--ref-feedback-bubble-text);
+
   /* Surface Semantics */
   --surface-app: var(--ref-surface-canvas);
   --surface-canvas: var(--ref-surface-canvas);
@@ -13,10 +15,13 @@
   --surface-card: var(--ref-surface-card);
   --surface-section: var(--ref-surface-section);
   --surface-elevated: var(--ref-surface-elevated);
+  --surface-raised-subtle: color-mix(in srgb, var(--surface-elevated) 66.667%, var(--surface-card));
   --surface-modal: var(--ref-surface-modal);
   --surface-context-menu: var(--ref-surface-context-menu, var(--surface-modal));
   --surface-overlay: var(--ref-surface-overlay);
   --surface-hover: var(--ref-surface-hover);
+  --sidebar-navigation-highlight: var(--ref-sidebar-navigation-highlight, var(--surface-hover));
+  --toolbar-control-hover: var(--ref-toolbar-control-hover, var(--surface-hover));
   --surface-active: var(--ref-surface-active);
   --surface-input: var(--ref-surface-input);
   --surface-input-focus: var(--ref-surface-input-focus);
@@ -61,16 +66,19 @@
   --border-glass: var(--ref-border-glass);
   --border-context-menu: var(--ref-border-context-menu, var(--border-subtle));
   --border-focus: var(--ref-focus-outline, var(--ref-accent-secondary));
+  --subtab-bar-border: var(--border-subtle);
 
   /* Action & Interactive Semantics */
   --action-primary-bg: var(--theme-action-primary, var(--ref-action-primary-bg, var(--ref-accent)));
   --action-primary-hover: var(--theme-action-primary-hover, var(--ref-action-primary-hover, var(--ref-accent-hover)));
   --action-primary-active: var(--ref-action-primary-active, var(--ref-accent-active));
   --action-primary-text: var(--ref-action-primary-text, var(--ref-text-inverse));
-  --action-secondary-bg: var(--surface-panel);
-  --action-secondary-hover: var(--surface-hover);
-  --action-secondary-active: var(--surface-active);
-  --action-secondary-text: var(--text-primary);
+  --hero-primary-bg: var(--ref-hero-primary-bg, var(--text-primary));
+  --action-secondary-bg: var(--ref-action-secondary-bg, transparent);
+  --action-secondary-hover: var(--ref-action-secondary-hover, var(--surface-hover));
+  --action-secondary-active: var(--ref-action-secondary-active, var(--surface-active));
+  --action-secondary-border: var(--ref-action-secondary-border, var(--border-subtle));
+  --action-secondary-text: var(--ref-action-secondary-text, var(--text-primary));
   --action-ghost-hover: var(--surface-hover);
   --action-ghost-active: var(--surface-active);
   --action-ghost-text: var(--text-secondary);
@@ -99,6 +107,9 @@
   /* Focus and Glow Rings */
   --accent-focus-ring: var(--ref-accent-focus);
   --input-focus-ring: var(--ref-accent-focus);
+  --input-focus-inset: var(--ref-input-focus-inset);
+  --input-focus-outer: var(--ref-input-focus-outer);
+  --input-focus-shadow: inset 0 0 0 1px var(--input-focus-inset), 0 2px 6px 1px var(--input-focus-outer);
   --focus-outline: var(--ref-focus-outline, var(--ref-accent-secondary));
   --accent-secondary: var(--ref-accent-secondary);
   --accent-tint: var(--ref-accent-focus);
@@ -108,7 +119,8 @@
    * Comprehensive Backward Compatibility Bridge:
    * Maps historical CSS variable names to the new semantic tokens
    * ========================================================================= */
-  --sidebar-width: 214px;
+  --sidebar-width: 220px;
+  --workspace-frame-size: 12px;
   --bg-main: var(--surface-canvas);
   --bg-sidebar: var(--surface-sidebar);
   --bg-card: var(--surface-card);
@@ -122,6 +134,10 @@
   --input-border: var(--border-subtle);
   --input-text: var(--text-primary);
   --dialog-surface: var(--surface-modal);
+  --dialog-content-bg: var(--surface-card);
+  --dialog-header-bg: var(--surface-card);
+  --dialog-header-text: var(--text-primary);
+  --dialog-header-icon: var(--text-muted);
   --titlebar-background: var(--surface-titlebar);
   --manager-head-bg: var(--surface-toolbar);
   --command-history-head-bg: var(--surface-canvas);
@@ -174,11 +190,11 @@
   --dialog-title: var(--text-primary);
   --dialog-description: var(--text-secondary);
   --dialog-footer-border: var(--border-subtle);
-  --dialog-button-secondary-bg: var(--surface-hover);
-  --dialog-button-secondary-border: var(--border-subtle);
-  --dialog-button-secondary-text: var(--text-primary);
-  --dialog-button-secondary-hover-bg: var(--surface-active);
-  --dialog-button-secondary-hover-border: var(--border-default);
+  --dialog-button-secondary-bg: var(--action-secondary-bg);
+  --dialog-button-secondary-border: var(--action-secondary-border);
+  --dialog-button-secondary-text: var(--action-secondary-text);
+  --dialog-button-secondary-hover-bg: var(--action-secondary-hover);
+  --dialog-button-secondary-hover-border: var(--action-secondary-border);
   --dialog-button-primary-bg: var(--action-primary-bg);
   --dialog-button-primary-border: transparent;
   --dialog-button-primary-text: var(--action-primary-text);
@@ -261,7 +277,7 @@
 
   /* Controls & Modals */
   --control-shadow: var(--shadow-xs);
-  --control-focus-shadow: 0 0 0 2px var(--accent-focus-ring);
+  --control-focus-shadow: var(--input-focus-shadow);
   --control-inset-shadow: var(--ref-control-inset-shadow);
   --modal-card-shadow: var(--shadow-modal);
   --modal-backdrop-bg: var(--surface-overlay);

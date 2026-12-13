@@ -33,9 +33,12 @@ export function SystemSidebar({
   collapsed,
   connectionStatus,
   showResourceMeters,
+  maskConnectionAddresses,
   visibleMetrics,
   onMonitoringSnapshot,
   onOpenSystemInfo,
+  onOpenNetworkConnections,
+  toggleSide = 'left',
   onToggleCollapsed
 }: {
   activeProfile: ConnectionProfile | null
@@ -45,9 +48,13 @@ export function SystemSidebar({
   collapsed: boolean
   connectionStatus: TabStatus | null
   showResourceMeters: boolean
+  maskConnectionAddresses: boolean
   visibleMetrics: ResourceMonitoringMetric[]
   onMonitoringSnapshot(snapshot: WorkspaceSnapshot): void
   onOpenSystemInfo(): void
+  onOpenNetworkConnections(): void
+  /** Management mode mirrors the collapse glyph; the default layout keeps it. */
+  toggleSide?: 'left' | 'right'
   onToggleCollapsed(): void
 }) {
   const logMonitoringAction = useMonitoringDiagnostics({
@@ -100,7 +107,8 @@ export function SystemSidebar({
     if (availableFileSystems.some((row) => row.mountPoint === selectedDiskMountPoint)) {
       return
     }
-    setSelectedDiskMountPoint(defaultFileSystem?.mountPoint ?? '')
+    const nextMountPoint = defaultFileSystem?.mountPoint ?? ''
+    if (nextMountPoint !== selectedDiskMountPoint) setSelectedDiskMountPoint(nextMountPoint)
   }, [availableFileSystems, defaultFileSystem?.mountPoint, selectedDiskMountPoint])
 
   useLayoutEffect(() => {
@@ -152,6 +160,7 @@ export function SystemSidebar({
           className="system-sidebar-toggle"
           collapsed={collapsed}
           label={collapsed ? t.showSystemSidebar : t.hideSystemSidebar}
+          side={toggleSide}
           onClick={() => {
             logMonitoringAction('toggle-sidebar')
             onToggleCollapsed()
@@ -177,8 +186,8 @@ export function SystemSidebar({
         <>
           <section className="sys-card" inert={obscured}>
             <div className="connection-summary">
-              <AddressLine label={t.privateIp} value={internalIp} />
-              <AddressLine label={t.accessAddress} value={accessAddress} />
+              <AddressLine label={t.privateIp} value={internalIp} masked={maskConnectionAddresses} />
+              <AddressLine label={t.accessAddress} value={accessAddress} masked={maskConnectionAddresses} />
             </div>
             <button
               className="system-title"
@@ -204,7 +213,13 @@ export function SystemSidebar({
             {showResourceMeters && visibleMetrics.includes('processes') ? (
               <ProcessMetricPanel onSortModeChange={setSortMode} rows={sortedProcesses} sortMode={sortMode} />
             ) : null}
-            {showResourceMeters && visibleMetrics.includes('network') ? <NetworkMetricPanel metrics={metrics} /> : null}
+            {showResourceMeters && visibleMetrics.includes('network') ? (
+              <NetworkMetricPanel
+                key={activeTabId}
+                metrics={metrics}
+                onOpen={activeSession?.connected && !obscured ? onOpenNetworkConnections : undefined}
+              />
+            ) : null}
           </section>
           {showResourceMeters ? (
             <section className="disk-table" inert={obscured}>

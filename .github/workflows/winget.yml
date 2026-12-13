@@ -1,0 +1,107 @@
+name: Update WinGet
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      submit:
+        required: true
+        type: boolean
+    secrets:
+      WINGET_CREATE_GITHUB_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable release tag (vX.Y.Z)
+        required: true
+        type: string
+      submit:
+        description: Submit a PR to microsoft/winget-pkgs
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check submission credentials
+        if: inputs.submit
+        id: credentials
+        env:
+          TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TOKEN)) {
+            Write-Output '::warning::WinGet skipped. Configure WINGET_CREATE_GITHUB_TOKEN and run Update WinGet manually.'
+          } else {
+            'ready=true' >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Generate and verify the manifest
+        if: ${{ !inputs.submit || steps.credentials.outputs.ready == 'true' }}
+        id: manifest
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          if ($env:TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected vX.Y.Z' }
+          $version = $env:TAG.Substring(1)
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:TAG" | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$release -or $release.draft -or $release.prerelease -or $release.tag_name -cne $env:TAG) {
+            throw 'Expected a published stable release'
+          }
+          $date = ([DateTimeOffset]$release.published_at).UtcDateTime.ToString('yyyy-MM-dd')
+          $urls = foreach ($arch in 'x64', 'arm64') {
+            $name = "FileTerm-$version-windows-$arch-setup.exe"
+            $asset = $release.assets | Where-Object name -CEQ $name
+            if (!$asset -or $asset.digest -notmatch '^sha256:[a-f0-9]{64}$') { throw "Missing asset or checksum for $name" }
+            "$($asset.browser_download_url)|$arch"
+          }
+
+          $tool = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
+          Invoke-WebRequest 'https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe' -OutFile $tool
+          if ((Get-FileHash $tool -Algorithm SHA256).Hash -ne '63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413') {
+            throw 'Unexpected WinGet Create checksum'
+          }
+          & $tool update St0ff3l.FileTerm --version $version --urls @urls `
+            --release-date $date --release-notes-url $release.html_url -o output
+          if ($LASTEXITCODE) { throw 'WinGet Create update failed' }
+
+          $locale = Get-ChildItem output -Recurse -Filter 'St0ff3l.FileTerm.locale.en-US.yaml'
+          if (!$locale -or $locale.Directory.Name -ne $version) { throw 'Missing versioned en-US manifest' }
+          $metadata = Get-Content $locale.FullName -Raw
+          if (!$metadata.Contains('PrivacyUrl: https://github.com/St0ff3l/fileterm/blob/main/PRIVACY.md') -or
+              !$metadata.Contains("ReleaseNotesUrl: $($release.html_url)")) { throw 'Unexpected privacy or release notes URL' }
+          $installer = Get-Content (Join-Path $locale.DirectoryName 'St0ff3l.FileTerm.installer.yaml') -Raw
+          foreach ($url in $urls) {
+            $asset = $release.assets | Where-Object browser_download_url -EQ ($url.Split('|')[0])
+            if (!$installer.Contains($asset.browser_download_url) -or $installer -notmatch $asset.digest.Substring(7)) {
+              throw "Installer mismatch for $url"
+            }
+          }
+          "directory=$($locale.DirectoryName)" >> $env:GITHUB_OUTPUT
+          Get-Content "$($locale.DirectoryName)/*.yaml"
+
+      - name: Submit the verified manifest
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+          DIRECTORY: ${{ steps.manifest.outputs.directory }}
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          & "$env:RUNNER_TEMP/wingetcreate.exe" submit $env:DIRECTORY --no-open
+          if ($LASTEXITCODE) { throw 'WinGet submission failed' }

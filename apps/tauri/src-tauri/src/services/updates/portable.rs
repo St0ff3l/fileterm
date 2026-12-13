@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{fs, io::Write, path::Path};
 
+mod versioned;
+
 const PREFIX: &str = ".fileterm-update-";
 const HELPER: &str = "helper.exe";
 const PAYLOAD: &str = "payload.exe";
@@ -12,6 +14,8 @@ const BACKUP: &str = "previous.exe";
 #[derive(Serialize, Deserialize)]
 struct Transaction {
     target: String,
+    #[serde(default)]
+    new_target: Option<String>,
     parent_pid: u32,
     payload_hash: String,
     original_hash: String,
@@ -47,21 +51,29 @@ fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("无法保存更新文件: {error}"))
 }
 
-fn prepare(executable: &Path, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+fn prepare(executable: &Path, bytes: &[u8], version: &str) -> Result<std::path::PathBuf, String> {
     let target = executable
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| valid_target(name))
         .ok_or("便携版程序文件名无效")?;
     let root = executable.parent().ok_or("便携版程序目录无效")?;
+    let new_target = versioned::updated_name(target, version)?;
+    if let Some(name) = &new_target {
+        versioned::check_destination(&root.join(name), executable)?;
+    }
     let stage = root.join(format!("{PREFIX}{}", uuid::Uuid::new_v4()));
     fs::create_dir(&stage).map_err(|error| format!("程序目录不可写，无法准备更新: {error}"))?;
     let result = (|| {
         let original = fs::read(executable).map_err(|error| error.to_string())?;
         write_synced(&stage.join(HELPER), &original)?;
         write_synced(&stage.join(PAYLOAD), bytes)?;
+        if let Some(name) = &new_target {
+            write_synced(&stage.join(versioned::REDIRECT), name.as_bytes())?;
+        }
         let transaction = Transaction {
             target: target.to_string(),
+            new_target,
             parent_pid: std::process::id(),
             payload_hash: hash(bytes),
             original_hash: hash(&original),
@@ -84,7 +96,12 @@ fn read_transaction(stage: &Path) -> Result<Transaction, String> {
         &fs::read(stage.join("transaction.json")).map_err(|error| error.to_string())?,
     )
     .map_err(|error| error.to_string())?;
-    if !valid_target(&transaction.target) {
+    if !valid_target(&transaction.target)
+        || transaction
+            .new_target
+            .as_ref()
+            .is_some_and(|name| !versioned::is_successor(&transaction.target, name))
+    {
         return Err("便携版更新目标无效".to_string());
     }
     Ok(transaction)
@@ -108,6 +125,9 @@ fn replace_and_launch(
     }
     if hash(&fs::read(&target).map_err(|error| error.to_string())?) != transaction.original_hash {
         return Err("原程序发生变化，拒绝覆盖".to_string());
+    }
+    if let Some(name) = &transaction.new_target {
+        return versioned::publish(stage, &target, name, launch);
     }
     fs::rename(&target, &backup).map_err(|error| format!("无法备份原程序: {error}"))?;
     let result = fs::rename(&payload, &target)
@@ -154,10 +174,10 @@ impl Drop for PreparedUpdate {
 }
 
 #[cfg(target_os = "windows")]
-pub async fn install(bytes: &[u8]) -> Result<PreparedUpdate, String> {
+pub async fn install(bytes: &[u8], version: &str) -> Result<PreparedUpdate, String> {
     use std::os::windows::process::CommandExt;
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let stage = prepare(&executable, bytes)?;
+    let stage = prepare(&executable, bytes, version)?;
     let child = match std::process::Command::new(stage.join(HELPER))
         .arg("--fileterm-portable-update")
         .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
@@ -191,6 +211,37 @@ pub async fn install(bytes: &[u8]) -> Result<PreparedUpdate, String> {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     Err("便携版更新程序未就绪，请重试".to_string())
+}
+
+#[cfg(target_os = "windows")]
+pub fn forwarded_exit_code() -> Result<Option<i32>, String> {
+    let source = std::env::current_exe().map_err(|error| error.to_string())?;
+    versioned::resolve(&source)?
+        .map(|target| {
+            std::process::Command::new(target)
+                .args(std::env::args_os().skip(1))
+                .status()
+                .map(|status| status.code().unwrap_or(1))
+                .map_err(|error| format!("无法启动新版便携程序: {error}"))
+        })
+        .transpose()
+}
+
+#[cfg(target_os = "windows")]
+fn launch_portable(target: &Path) -> Result<(), String> {
+    std::process::Command::new(target)
+        .current_dir(target.parent().ok_or("程序目录无效")?)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("无法启动程序: {error}"))
+}
+
+#[cfg(target_os = "windows")]
+pub fn activate_current_version() -> Result<bool, String> {
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    // An older updater installs this build in place. Publish its versioned
+    // filename on the first GUI launch so that upgrade also gets the new name.
+    versioned::activate_installed(&executable, env!("CARGO_PKG_VERSION"), launch_portable)
 }
 
 #[cfg(target_os = "windows")]
@@ -232,14 +283,7 @@ pub fn run_helper() -> Result<(), String> {
     let transaction = read_transaction(stage)?;
     // If waiting fails the parent may still be alive: never start a duplicate.
     wait_for_parent(stage, transaction.parent_pid)?;
-    let launch = |target: &Path| {
-        std::process::Command::new(target)
-            .current_dir(target.parent().ok_or("程序目录无效")?)
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| format!("无法启动程序: {error}"))
-    };
-    if let Err(error) = replace_and_launch(stage, &transaction, launch) {
+    if let Err(error) = replace_and_launch(stage, &transaction, launch_portable) {
         let _ = fs::write(stage.join("error.txt"), &error);
         let target = stage
             .parent()
@@ -247,7 +291,7 @@ pub fn run_helper() -> Result<(), String> {
             .join(&transaction.target);
         // Launch only a restored/unchanged original, never a partially replaced EXE.
         if fs::read(&target).is_ok_and(|bytes| hash(&bytes) == transaction.original_hash) {
-            let _ = launch(&target);
+            let _ = launch_portable(&target);
         }
         return Err(error);
     }

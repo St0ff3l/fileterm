@@ -1,8 +1,8 @@
 import './updates-settings-panel.css'
 import type { AppUpdateStatus, FileTermDesktopApi, UiPreferences } from '@fileterm/core'
 import { useState } from 'react'
+import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import { useExternalUrl } from '../../../../hooks/use-external-url'
-import { FeedbackText } from '../../../common/feedback-text'
 import { AppIcon } from '../../../common/app-icon'
 import { DropdownSelect } from '../../../common/dropdown-select'
 import { PortableUpdateDialog } from '../../../common/portable-update-dialog'
@@ -17,6 +17,7 @@ type UpdatesSettingsPanelContext = {
   autoCheckUpdates: boolean
   isSavingUpdatePreference: boolean
   updatePreferenceError: string | null
+  updatePreferenceLoadError: string | null
   setUpdateCheckPreference(nextValue: boolean): void
   updateChannel: UiPreferences['updateChannel']
   setUpdateChannelPreference(nextValue: UiPreferences['updateChannel']): void
@@ -30,10 +31,13 @@ export function UpdatesSettingsPanel() {
     autoCheckUpdates,
     isSavingUpdatePreference,
     updatePreferenceError,
+    updatePreferenceLoadError,
     setUpdateCheckPreference,
     updateChannel,
     setUpdateChannelPreference
   } = useSettingsModalContext<UpdatesSettingsPanelContext>()
+  const [isInstalling, setInstalling] = useState(false)
+  const [installError, setInstallError] = useState<string | null>(null)
   const [isPortableUpdateDialogOpen, setPortableUpdateDialogOpen] = useState(false)
   const { openExternalUrl, externalUrlError } = useExternalUrl(desktopApi, t.openExternalUrlFailed)
 
@@ -63,7 +67,7 @@ export function UpdatesSettingsPanel() {
             <p>{t.updateChannelHint}</p>
           </div>
           <DropdownSelect
-            className="update-check-preference-select update-channel-select"
+            className="update-check-preference-select"
             disabled={!desktopApi}
             onChange={(value) => setUpdateChannelPreference(value === 'beta' ? 'beta' : 'stable')}
             value={updateChannel}
@@ -73,7 +77,8 @@ export function UpdatesSettingsPanel() {
             ]}
           />
         </div>
-        {updatePreferenceError ? <p className="modal-error">{updatePreferenceError}</p> : null}
+        {updatePreferenceLoadError ? <p className="modal-error">{updatePreferenceLoadError}</p> : null}
+        <FeedbackBubble message={updatePreferenceError} sourceKey="settings.updates.preferences" tone="error" />
         <div className="update-status-card" aria-live="polite">
           <div>
             <strong>{t.updateStatus}</strong>
@@ -85,6 +90,10 @@ export function UpdatesSettingsPanel() {
           <div className="update-progress" aria-label={t.updateDownloading}>
             <span style={{ width: `${updateStatus.progress ?? 0}%` }} />
           </div>
+        ) : null}
+        {desktopApi?.platform === 'darwin' ? <p className="settings-tools-hint">{t.macosUpdateHint}</p> : null}
+        {desktopApi?.platform === 'linux' && updateStatus?.updateMode === 'in-app' ? (
+          <p className="settings-tools-hint">{t.linuxUpdateHint}</p>
         ) : null}
         <div className="settings-update-actions">
           {updateStatus?.state === 'available' ? (
@@ -110,7 +119,23 @@ export function UpdatesSettingsPanel() {
             </button>
           ) : null}
           {updateStatus?.state === 'downloaded' ? (
-            <button className="primary-button compact" onClick={() => void desktopApi?.installUpdate()} type="button">
+            <button
+              className="primary-button compact"
+              aria-busy={isInstalling}
+              disabled={isInstalling}
+              onClick={async () => {
+                setInstalling(true)
+                setInstallError(null)
+                try {
+                  await desktopApi?.installUpdate()
+                } catch (error) {
+                  setInstallError(error instanceof Error ? error.message : String(error))
+                } finally {
+                  setInstalling(false)
+                }
+              }}
+              type="button"
+            >
               {t.restartToUpdate}
             </button>
           ) : null}
@@ -124,14 +149,14 @@ export function UpdatesSettingsPanel() {
             >
               <StableButtonContent
                 busy={updateStatus?.state === 'checking'}
-                busyLabel={t.checkingForUpdates}
                 icon={<AppIcon name="refresh" size={14} />}
-                label={t.checkForUpdates}
+                label={updateStatus?.state === 'checking' ? t.checkingForUpdates : t.checkForUpdates}
               />
             </button>
           ) : null}
         </div>
-        <FeedbackText message={externalUrlError} tone="error" />
+        <FeedbackBubble message={installError} sourceKey="settings.updates.install" tone="error" />
+        <FeedbackBubble message={externalUrlError} sourceKey="settings.updates.external-url" tone="error" />
       </section>
       {isPortableUpdateDialogOpen ? (
         <PortableUpdateDialog

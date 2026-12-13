@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import {
   DEFAULT_LOCAL_TERMINAL_SHELLS,
   DEFAULT_SSH_CONNECTION_DEFAULTS,
@@ -7,6 +8,7 @@ import {
   type UiPreferences
 } from '@fileterm/core'
 import { t } from '../../../../i18n'
+import { setTerminalRendererPreference as setActiveTerminalRendererPreference } from '../../../../app/terminal-renderer-preference'
 import { LOCAL_TERMINAL_SHELL_CONFIGS, localTerminalShellOptionsFor } from '../constants'
 import type { SettingsModalState } from './state'
 
@@ -21,9 +23,16 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     isSavingUpdatePreference,
     setIsSavingUpdatePreference,
     updatePreferenceError,
+    updatePreferenceLoadError,
     setUpdatePreferenceError,
     terminalZoomLocked,
     setTerminalZoomLocked,
+    terminalRenderer,
+    setTerminalRenderer,
+    isSavingTerminalRendererPreference,
+    setIsSavingTerminalRendererPreference,
+    terminalRendererPreferenceError,
+    setTerminalRendererPreferenceError,
     isSavingTerminalZoomPreference,
     setIsSavingTerminalZoomPreference,
     terminalZoomPreferenceError,
@@ -65,10 +74,20 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setIsSavingMacosMenuBarIcon,
     macosMenuBarIconPreferenceError,
     setMacosMenuBarIconPreferenceError,
+    maskConnectionAddresses,
+    setMaskConnectionAddresses,
+    topologyServiceProbeIntervalSeconds,
+    setTopologyServiceProbeIntervalSeconds,
+    isSavingTopologyServiceProbeInterval,
+    setIsSavingTopologyServiceProbeInterval,
+    topologyServiceProbeIntervalError,
+    setTopologyServiceProbeIntervalError,
+    isSavingMaskConnectionAddresses,
+    setIsSavingMaskConnectionAddresses,
+    maskConnectionAddressesError,
+    setMaskConnectionAddressesError,
     appIcon,
     setAppIcon,
-    isSavingAppIcon,
-    setIsSavingAppIcon,
     appIconPreferenceError,
     setAppIconPreferenceError,
     uiZoomPercent,
@@ -77,12 +96,24 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setIsSavingUiZoomPercent,
     uiZoomPercentError,
     setUiZoomPercentError,
+    uiFontScalePercent,
+    setUiFontScalePercent,
+    isSavingUiFontScalePercent,
+    setIsSavingUiFontScalePercent,
+    uiFontScalePercentError,
+    setUiFontScalePercentError,
     connectionDefaults,
     setConnectionDefaults,
     isSavingConnectionDefaults,
     setIsSavingConnectionDefaults,
     connectionDefaultsError,
-    setConnectionDefaultsError
+    setConnectionDefaultsError,
+    transferSidebarCollapsedByDefault,
+    setTransferSidebarCollapsedByDefault,
+    isSavingTransferSidebarPreference,
+    setIsSavingTransferSidebarPreference,
+    transferSidebarPreferenceError,
+    setTransferSidebarPreferenceError
   } = state
 
   const platformLabel = (() => {
@@ -98,6 +129,9 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     }
     if (platform === 'linux') {
       return `Linux (${arch})`
+    }
+    if (platform === 'web') {
+      return `Web (${arch})`
     }
     return `${platform} / ${arch}`
   })()
@@ -130,6 +164,27 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
         setUpdatePreferenceError(t.updatePreferenceSaveFailed)
       })
       .finally(() => setIsSavingUpdatePreference(false))
+  }
+
+  const setTopologyServiceProbeIntervalPreference = (
+    nextValue: UiPreferences['topologyServiceProbeIntervalSeconds']
+  ) => {
+    if (!desktopApi || isSavingTopologyServiceProbeInterval || nextValue === topologyServiceProbeIntervalSeconds) {
+      return
+    }
+
+    const previousValue = topologyServiceProbeIntervalSeconds
+    setTopologyServiceProbeIntervalSeconds(nextValue)
+    setTopologyServiceProbeIntervalError(null)
+    setIsSavingTopologyServiceProbeInterval(true)
+    void desktopApi
+      .setUiPreferences({ topologyServiceProbeIntervalSeconds: nextValue })
+      .then((preferences) => setTopologyServiceProbeIntervalSeconds(preferences.topologyServiceProbeIntervalSeconds))
+      .catch(() => {
+        setTopologyServiceProbeIntervalSeconds(previousValue)
+        setTopologyServiceProbeIntervalError(t.topologyServiceProbeIntervalSaveFailed)
+      })
+      .finally(() => setIsSavingTopologyServiceProbeInterval(false))
   }
 
   const setUpdateChannelPreference = (nextValue: UiPreferences['updateChannel']) => {
@@ -193,6 +248,28 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
         setTerminalZoomPreferenceError(t.terminalZoomPreferenceSaveFailed)
       })
       .finally(() => setIsSavingTerminalZoomPreference(false))
+  }
+
+  const saveTerminalRendererPreference = (nextValue: UiPreferences['terminalRenderer']) => {
+    if (!desktopApi || isSavingTerminalRendererPreference || nextValue === terminalRenderer) return
+
+    const previousValue = terminalRenderer
+    setTerminalRenderer(nextValue)
+    setActiveTerminalRendererPreference(nextValue)
+    setTerminalRendererPreferenceError(null)
+    setIsSavingTerminalRendererPreference(true)
+    void desktopApi
+      .setUiPreferences({ terminalRenderer: nextValue })
+      .then((preferences) => {
+        setTerminalRenderer(preferences.terminalRenderer)
+        setActiveTerminalRendererPreference(preferences.terminalRenderer)
+      })
+      .catch(() => {
+        setTerminalRenderer(previousValue)
+        setActiveTerminalRendererPreference(previousValue)
+        setTerminalRendererPreferenceError(t.terminalRendererPreferenceSaveFailed)
+      })
+      .finally(() => setIsSavingTerminalRendererPreference(false))
   }
 
   const setUiZoomLockPreference = (nextValue: boolean) => {
@@ -273,6 +350,25 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
       .finally(() => setIsSavingFilePanelPreference(false))
   }
 
+  const setTransferSidebarCollapsedByDefaultPreference = (nextValue: boolean) => {
+    if (!desktopApi || isSavingTransferSidebarPreference || nextValue === transferSidebarCollapsedByDefault) {
+      return
+    }
+
+    const previousValue = transferSidebarCollapsedByDefault
+    setTransferSidebarCollapsedByDefault(nextValue)
+    setTransferSidebarPreferenceError(null)
+    setIsSavingTransferSidebarPreference(true)
+    void desktopApi
+      .setUiPreferences({ transferSidebarCollapsedByDefault: nextValue })
+      .then((preferences) => setTransferSidebarCollapsedByDefault(preferences.transferSidebarCollapsedByDefault))
+      .catch(() => {
+        setTransferSidebarCollapsedByDefault(previousValue)
+        setTransferSidebarPreferenceError(t.transferSidebarPreferenceSaveFailed)
+      })
+      .finally(() => setIsSavingTransferSidebarPreference(false))
+  }
+
   const setRememberWindowSizePreference = (nextValue: boolean) => {
     if (!desktopApi || isSavingWindowSizePreference || nextValue === rememberWindowSize) {
       return
@@ -311,6 +407,44 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
       .finally(() => setIsSavingUiZoomPercent(false))
   }
 
+  const setUiFontScalePercentPreference = (nextValue: number) => {
+    if (!desktopApi || isSavingUiFontScalePercent || nextValue === uiFontScalePercent) {
+      return
+    }
+
+    const previousValue = uiFontScalePercent
+    setUiFontScalePercent(nextValue)
+    setUiFontScalePercentError(null)
+    setIsSavingUiFontScalePercent(true)
+    void desktopApi
+      .setUiPreferences({ uiFontScalePercent: nextValue })
+      .then((preferences) => setUiFontScalePercent(preferences.uiFontScalePercent))
+      .catch(() => {
+        setUiFontScalePercent(previousValue)
+        setUiFontScalePercentError(t.uiFontScalePercentSaveFailed)
+      })
+      .finally(() => setIsSavingUiFontScalePercent(false))
+  }
+
+  const setMaskConnectionAddressesPreference = (nextValue: boolean) => {
+    if (!desktopApi || isSavingMaskConnectionAddresses || nextValue === maskConnectionAddresses) {
+      return
+    }
+
+    const previousValue = maskConnectionAddresses
+    setMaskConnectionAddresses(nextValue)
+    setMaskConnectionAddressesError(null)
+    setIsSavingMaskConnectionAddresses(true)
+    void desktopApi
+      .setUiPreferences({ maskConnectionAddresses: nextValue })
+      .then((preferences) => setMaskConnectionAddresses(preferences.maskConnectionAddresses))
+      .catch(() => {
+        setMaskConnectionAddresses(previousValue)
+        setMaskConnectionAddressesError(t.maskConnectionAddressesSaveFailed)
+      })
+      .finally(() => setIsSavingMaskConnectionAddresses(false))
+  }
+
   const setMacosMenuBarIconPreference = (nextValue: boolean) => {
     if (
       !desktopApi ||
@@ -335,28 +469,31 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
       .finally(() => setIsSavingMacosMenuBarIcon(false))
   }
 
-  const setAppIconPreference = (nextValue: UiPreferences['appIcon']) => {
-    if (
-      !desktopApi ||
-      !['darwin', 'win32', 'linux'].includes(desktopApi.platform) ||
-      isSavingAppIcon ||
-      nextValue === appIcon
-    ) {
-      return
-    }
+  // Keep the latest selection visible while preference events update the saved value.
+  const [pendingIcon, setPendingIcon] = useState<UiPreferences['appIcon'] | null>(null)
+  const requestedIcon = useRef<UiPreferences['appIcon'] | null>(null)
+  const setAppIconPreference = async (nextValue: UiPreferences['appIcon']) => {
+    if (!desktopApi || !['darwin', 'win32', 'linux'].includes(desktopApi.platform)) return
 
-    const previousValue = appIcon
-    setAppIcon(nextValue)
+    const pending = requestedIcon.current
+    if (nextValue === (pending ?? appIcon)) return
+    requestedIcon.current = nextValue
+    setPendingIcon(nextValue)
     setAppIconPreferenceError(null)
-    setIsSavingAppIcon(true)
-    void desktopApi
-      .setUiPreferences({ appIcon: nextValue })
-      .then((preferences) => setAppIcon(preferences.appIcon))
-      .catch(() => {
-        setAppIcon(previousValue)
-        setAppIconPreferenceError(t.appIconPreferenceSaveFailed)
-      })
-      .finally(() => setIsSavingAppIcon(false))
+    if (pending !== null) return
+
+    // Serialize native icon changes and coalesce clicks made during the same save.
+    while (requestedIcon.current !== null) {
+      const saving: UiPreferences['appIcon'] = requestedIcon.current
+      try {
+        const preferences = await desktopApi.setUiPreferences({ appIcon: saving })
+        setAppIcon(preferences.appIcon)
+      } catch {
+        if (requestedIcon.current === saving) setAppIconPreferenceError(t.appIconPreferenceSaveFailed)
+      }
+      if (requestedIcon.current === saving) requestedIcon.current = null
+    }
+    setPendingIcon(null)
   }
 
   return {
@@ -364,6 +501,7 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     autoCheckUpdates,
     isSavingUpdatePreference,
     updatePreferenceError,
+    updatePreferenceLoadError,
     setUpdateCheckPreference,
     updateChannel,
     setUpdateChannelPreference,
@@ -385,7 +523,15 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     isSavingConnectionDefaults,
     setConnectionDefault,
     connectionDefaultsError,
+    transferSidebarCollapsedByDefault,
+    isSavingTransferSidebarPreference,
+    transferSidebarPreferenceError,
+    setTransferSidebarCollapsedByDefaultPreference,
     terminalZoomLocked,
+    terminalRenderer,
+    isSavingTerminalRendererPreference,
+    terminalRendererPreferenceError,
+    saveTerminalRendererPreference,
     isSavingTerminalZoomPreference,
     terminalZoomPreferenceError,
     setTerminalZoomLockPreference,
@@ -405,13 +551,25 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     isSavingMacosMenuBarIcon,
     macosMenuBarIconPreferenceError,
     setMacosMenuBarIconPreference,
-    appIcon,
-    isSavingAppIcon,
+    appIcon: pendingIcon ?? appIcon,
+    isSavingAppIcon: pendingIcon !== null,
     appIconPreferenceError,
     setAppIconPreference,
     uiZoomPercent,
     isSavingUiZoomPercent,
     uiZoomPercentError,
-    setUiZoomPercentPreference
+    setUiZoomPercentPreference,
+    uiFontScalePercent,
+    isSavingUiFontScalePercent,
+    uiFontScalePercentError,
+    setUiFontScalePercentPreference,
+    maskConnectionAddresses,
+    isSavingMaskConnectionAddresses,
+    maskConnectionAddressesError,
+    setMaskConnectionAddressesPreference,
+    topologyServiceProbeIntervalSeconds,
+    isSavingTopologyServiceProbeInterval,
+    topologyServiceProbeIntervalError,
+    setTopologyServiceProbeIntervalPreference
   }
 }

@@ -1,11 +1,15 @@
-import type { CreateProfileInput, SshProfile } from '@fileterm/core'
+import type { ConnectionProfile, CreateProfileInput, SshProfile } from '@fileterm/core'
+import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
 import { t } from '../../i18n'
 import './ssh-jump-route.css'
 import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { ConnectionProxySection } from './connection-proxy-section'
+import { ConnectionNetworkInterface } from './connection-network-interface'
 import { ConnectionTunnelSection } from './connection-tunnel-section'
 import type { ConnectionFormSetter } from './connection-modal-utils'
+import { NewSshRouteFormEntry, SshRouteFormEntry } from '../proxies/ssh-route-form-entry'
+import { eligibleSshRoutes } from '../proxies/ssh-route-rules'
 
 export function ConnectionNetworkSection({
   form,
@@ -13,6 +17,9 @@ export function ConnectionNetworkSection({
   jumpRoute,
   routeError,
   routingMode,
+  usedAsJumpHost,
+  profileId,
+  profiles,
   setForm
 }: {
   form: CreateProfileInput
@@ -20,11 +27,38 @@ export function ConnectionNetworkSection({
   jumpRoute: SshProfile[]
   routeError: string | null
   routingMode: 'direct' | 'jump'
+  usedAsJumpHost: boolean
+  profileId?: string | null
+  profiles: ConnectionProfile[]
   setForm: ConnectionFormSetter
 }) {
   const supportsRouting = form.type === 'ssh'
-  const supportsProxy = form.type === 'ssh' || form.type === 'telnet' || form.type === 'ftp'
+  const desktop = form.type === 'rdp' || form.type === 'vnc'
+  const supportsProxy =
+    form.type === 'ssh' ||
+    form.type === 'sftp' ||
+    form.type === 'telnet' ||
+    form.type === 'ftp' ||
+    form.type === 'rdp' ||
+    form.type === 'vnc'
   const supportsTunnel = form.type === 'ssh'
+  const supportsRoutePolicy = supportsRouting && routingMode === 'direct' && form.authType !== 'sshConfig'
+  const routeProfileId =
+    supportsRoutePolicy && eligibleSshRoutes(profiles).some((profile) => profile.id === profileId) ? profileId : null
+  const manualSettings = (
+    <>
+      {(!supportsRoutePolicy && supportsRouting) || form.sshNetworkInterface ? (
+        <ConnectionNetworkInterface form={form} setForm={setForm} usedAsJumpHost={usedAsJumpHost} />
+      ) : null}
+      {supportsProxy && !form.desktopSshProfileId ? (
+        <ConnectionProxySection
+          form={form}
+          setForm={setForm}
+          noProxyLabel={supportsRoutePolicy ? t.sshRouteNoExplicitProxy : undefined}
+        />
+      ) : null}
+    </>
+  )
   const selectedJumpProfileIds =
     form.jumpProfileIds ?? (form.jumpProfileId ? jumpRoute.map((profile) => profile.id) : [])
 
@@ -36,6 +70,7 @@ export function ConnectionNetworkSection({
     return jumpHosts
       .filter((profile) => {
         if (profile.id === selectedId) return true
+        if (profile.sshNetworkInterface) return false
         if (selectedJumpProfileIds.some((id, selectedIndex) => selectedIndex !== index && id === profile.id)) {
           return false
         }
@@ -60,6 +95,26 @@ export function ConnectionNetworkSection({
         <p className="network-overview-tip__text">{t.networkProfilesLocationHint}</p>
       </div>
 
+      {desktop && (
+        <fieldset className="ssh-fieldset">
+          <legend>{t.desktopSshForward}</legend>
+          <DropdownSelect
+            ariaLabel={t.desktopSshForward}
+            value={form.desktopSshProfileId ?? ''}
+            options={[
+              { value: '', label: t.desktopDirectOrProxy },
+              ...jumpHosts.map((profile) => ({ value: profile.id, label: profile.name }))
+            ]}
+            onChange={(value) =>
+              setForm((prev) => ({
+                ...prev,
+                desktopSshProfileId: value || undefined,
+                ...(value ? { proxy: undefined, proxyPassword: undefined, proxyProfileId: undefined } : {})
+              }))
+            }
+          />
+        </fieldset>
+      )}
       {supportsRouting ? (
         <fieldset className="ssh-fieldset">
           <legend>{t.networkRouting}</legend>
@@ -67,30 +122,22 @@ export function ConnectionNetworkSection({
             <div className="network-setting-row">
               <span className="network-setting-row__label">{t.route}</span>
               <div className="network-setting-row__control">
-                <div className="network-routing-modes" role="radiogroup" aria-label={t.route}>
-                  <button
-                    aria-checked={routingMode === 'direct'}
-                    className={routingMode === 'direct' ? 'is-active' : undefined}
-                    onClick={() => {
+                <SegmentedControl<'direct' | 'jump'>
+                  ariaLabel={t.route}
+                  className="network-routing-modes"
+                  value={routingMode}
+                  options={[
+                    { value: 'direct', label: t.sshRouteWithoutJumpHost },
+                    { value: 'jump', label: t.viaJumpHost }
+                  ]}
+                  onChange={(value) => {
+                    if (value === 'direct') {
                       setForm((prev) => ({ ...prev, jumpProfileId: undefined, jumpProfileIds: undefined }))
-                    }}
-                    role="radio"
-                    type="button"
-                  >
-                    {t.direct}
-                  </button>
-                  <button
-                    aria-checked={routingMode === 'jump'}
-                    className={routingMode === 'jump' ? 'is-active' : undefined}
-                    onClick={() => {
-                      if (!selectedJumpProfileIds.length) updateJumpProfileIds([''])
-                    }}
-                    role="radio"
-                    type="button"
-                  >
-                    {t.viaJumpHost}
-                  </button>
-                </div>
+                    } else if (!selectedJumpProfileIds.length) {
+                      updateJumpProfileIds([''])
+                    }
+                  }}
+                />
               </div>
             </div>
 
@@ -199,7 +246,21 @@ export function ConnectionNetworkSection({
         </fieldset>
       ) : null}
 
-      {supportsProxy ? <ConnectionProxySection form={form} setForm={setForm} /> : null}
+      {routeProfileId ? (
+        <SshRouteFormEntry host={form.host} key={routeProfileId} profileId={routeProfileId} profiles={profiles}>
+          {manualSettings}
+        </SshRouteFormEntry>
+      ) : supportsRoutePolicy && !profileId ? (
+        <NewSshRouteFormEntry
+          form={form}
+          rule={form.sshRouteRule ?? null}
+          onChange={(rule) => setForm((previous) => ({ ...previous, sshRouteRule: rule ?? undefined }))}
+        >
+          {manualSettings}
+        </NewSshRouteFormEntry>
+      ) : (
+        manualSettings
+      )}
 
       {supportsTunnel ? <ConnectionTunnelSection form={form} setForm={setForm} /> : null}
     </div>

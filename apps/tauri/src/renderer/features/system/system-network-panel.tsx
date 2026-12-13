@@ -1,15 +1,17 @@
 import './system-network-panel.css'
-import { buildLinePath, buildScrollingWindow, areSampleWindowsEqual } from './network-history'
+import { buildLinePath, buildScrollingWindow } from './network-history'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SystemMetrics } from '@fileterm/core'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 
-export function NetworkMetricPanel({ metrics }: { metrics?: SystemMetrics }) {
+const EMPTY_SAMPLES: SystemMetrics['networkSamples'] = []
+
+export function NetworkMetricPanel({ metrics, onOpen }: { metrics?: SystemMetrics; onOpen?: () => void }) {
   return (
     <div className="system-network-panel">
-      <NetworkPanel metrics={metrics} />
+      <NetworkPanel metrics={metrics} onOpen={onOpen} />
     </div>
   )
 }
@@ -24,7 +26,7 @@ function formatTrafficLabel(value: number) {
   return `${Math.round(value)}B`
 }
 
-function NetworkPanel({ metrics }: { metrics?: SystemMetrics }) {
+function NetworkPanel({ metrics, onOpen }: { metrics?: SystemMetrics; onOpen?: () => void }) {
   const visibleSampleCount = 64
   const chartStep = 100 / Math.max(1, visibleSampleCount - 1)
   const [selectedInterface, setSelectedInterface] = useState(metrics?.activeNetworkInterface ?? '')
@@ -34,24 +36,24 @@ function NetworkPanel({ metrics }: { metrics?: SystemMetrics }) {
     ? metrics.networkSamplesByInterface[selectedInterface]
     : metrics?.networkSamples.length
       ? metrics.networkSamples
-      : []
+      : EMPTY_SAMPLES
   const samples = useMemo(() => buildScrollingWindow(rawSamples, visibleSampleCount), [rawSamples])
-  const [displaySamples, setDisplaySamples] = useState(samples)
-  const [chartOffset, setChartOffset] = useState(-chartStep)
+  const chartRef = useRef<SVGGElement | null>(null)
   const animationFrameRef = useRef<number | null>(null)
   const previousInterfaceRef = useRef(selectedInterface)
   const previousLastSampleRef = useRef(rawSamples.at(-1))
   const previousSampleCountRef = useRef(rawSamples.length)
 
-  const activityValues = displaySamples.map((sample) => Math.max(sample.rx, sample.tx))
-  const maxValue = Math.max(...activityValues, 1)
-  const txPath = buildLinePath(displaySamples, 'tx', maxValue)
-  const rxPath = buildLinePath(displaySamples, 'rx', maxValue)
+  const { maxValue, txPath, rxPath } = useMemo(() => {
+    const maxValue = Math.max(...samples.map((sample) => Math.max(sample.rx, sample.tx)), 1)
+    return { maxValue, txPath: buildLinePath(samples, 'tx', maxValue), rxPath: buildLinePath(samples, 'rx', maxValue) }
+  }, [samples])
   const chartScale = [maxValue, maxValue * 0.66, maxValue * 0.33]
 
   useEffect(() => {
     if (!interfaceOptions.includes(selectedInterface)) {
-      setSelectedInterface(metrics?.activeNetworkInterface ?? interfaceOptions[0] ?? '')
+      const nextInterface = metrics?.activeNetworkInterface ?? interfaceOptions[0] ?? ''
+      if (nextInterface !== selectedInterface) setSelectedInterface(nextInterface)
     }
   }, [interfaceOptions, metrics?.activeNetworkInterface, selectedInterface])
 
@@ -74,23 +76,17 @@ function NetworkPanel({ metrics }: { metrics?: SystemMetrics }) {
       animationFrameRef.current = null
     }
 
-    if (interfaceChanged) {
-      setDisplaySamples((current) => (areSampleWindowsEqual(current, samples) ? current : samples))
+    // Animation must not enqueue React updates behind every monitoring/input commit.
+    const setChartOffset = (offset: number) => chartRef.current?.setAttribute('transform', `translate(${offset} 0)`)
+    if (interfaceChanged || !sampleAdvanced) {
       setChartOffset(-chartStep)
-      return
-    }
-
-    if (!sampleAdvanced) {
-      setDisplaySamples((current) => (areSampleWindowsEqual(current, samples) ? current : samples))
-      setChartOffset((current) => (current === -chartStep ? current : -chartStep))
       return
     }
 
     const startTime = performance.now()
     const duration = 420
 
-    setDisplaySamples((current) => (areSampleWindowsEqual(current, samples) ? current : samples))
-    setChartOffset((current) => (current === 0 ? current : 0))
+    setChartOffset(0)
 
     const animate = (now: number) => {
       const progress = Math.min(1, (now - startTime) / duration)
@@ -117,7 +113,14 @@ function NetworkPanel({ metrics }: { metrics?: SystemMetrics }) {
   return (
     <>
       <div className="network-panel" data-file-panel-snap-target="network-panel">
-        <div className="network-rates">
+        <button
+          type="button"
+          className="network-rates network-details-trigger"
+          onClick={onOpen}
+          disabled={!onOpen}
+          title={t.networkConnections}
+          aria-label={t.networkConnections}
+        >
           <span className="network-rate up">
             <i>
               <AppIcon name="arrow-up" size={12} />
@@ -130,7 +133,7 @@ function NetworkPanel({ metrics }: { metrics?: SystemMetrics }) {
             </i>
             <strong>{currentRates?.rx ?? '0B'}</strong>
           </span>
-        </div>
+        </button>
         <DropdownSelect
           className="network-select"
           align="right"
@@ -142,7 +145,14 @@ function NetworkPanel({ metrics }: { metrics?: SystemMetrics }) {
           onChange={(value) => setSelectedInterface(value)}
         />
       </div>
-      <div className="network-history">
+      <button
+        type="button"
+        className="network-history network-details-trigger"
+        onClick={onOpen}
+        disabled={!onOpen}
+        title={t.networkConnections}
+        aria-label={t.networkConnections}
+      >
         <div className="network-scale">
           {chartScale.map((value) => (
             <span key={value}>{formatTrafficLabel(value)}</span>
@@ -158,13 +168,13 @@ function NetworkPanel({ metrics }: { metrics?: SystemMetrics }) {
             <path className="network-guide major" d="M 0 12 H 100" />
             <path className="network-guide minor" d="M 0 44 H 100" />
             <path className="network-guide minor" d="M 0 76 H 100" />
-            <g transform={`translate(${chartOffset} 0)`}>
+            <g ref={chartRef} transform={`translate(${-chartStep} 0)`}>
               <path className="network-path tx-path" d={txPath} />
               <path className="network-path rx-path" d={rxPath} />
             </g>
           </svg>
         </div>
-      </div>
+      </button>
     </>
   )
 }

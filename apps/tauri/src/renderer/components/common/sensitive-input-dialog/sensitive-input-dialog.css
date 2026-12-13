@@ -1,0 +1,45 @@
+.sensitive-input-dialog .modal-header h2 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sensitive-input-dialog .root-access-meta {
+  gap: 12px;
+}
+
+.sensitive-input-dialog .root-access-meta span {
+  flex-shrink: 0;
+}
+
+.sensitive-input-dialog .root-access-meta strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sensitive-input-dialog .file-action-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  resize: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font: inherit;
+  -webkit-text-security: disc;
+}
+
+.sensitive-input-dialog .file-action-field textarea:focus {
+  outline: none;
+  box-shadow: var(--input-focus-shadow);
+}
+
+@media (forced-colors: active) {
+  .sensitive-input-dialog .file-action-field textarea:focus-visible {
+    outline: 1px solid CanvasText;
+    outline-offset: 2px;
+  }
+}

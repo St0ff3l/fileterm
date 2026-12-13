@@ -1,5 +1,4 @@
 // Reconnect, disconnect, close, and local terminal commands.
-#[tauri::command]
 pub async fn app_reconnect_tab(
     app: AppHandle,
     tab_id: String,
@@ -22,6 +21,7 @@ pub async fn app_reconnect_tab(
                 return get_workspace_snapshot(app).await;
             }
 
+            crate::services::logging::session(&app, "INFO", "app:connection", &tab_id, "reconnect started");
             stop_session_worker(&state, &tab_id).await;
             {
                 let mut sessions = state.sessions.write().await;
@@ -59,7 +59,7 @@ pub async fn app_reconnect_tab(
                 Ok(startup) => {
                     let startup_app = app.clone();
                     let startup_tab_id = tab_id.clone();
-                    tauri::async_runtime::spawn(async move {
+                    crate::runtime::spawn(async move {
                         finish_local_terminal_startup(&startup_app, &startup_tab_id, startup, true)
                             .await;
                     });
@@ -85,6 +85,9 @@ pub async fn app_reconnect_tab(
         {
             let resolved_profile = resolve_profile_for_session(&app, profile, true)?;
             let profile = &resolved_profile;
+            if matches!(profile["type"].as_str(), Some("rdp" | "vnc")) && app.is_web() {
+                return Err(AppError::Command("Remote desktop requires FileTerm desktop".into()));
+            }
             // Claim the reconnect before awaiting worker shutdown. Tauri can
             // dispatch Enter/button/auto-reconnect commands concurrently; a
             // status check performed after an await lets each caller replace
@@ -104,6 +107,7 @@ pub async fn app_reconnect_tab(
             }
 
             // Terminate existing worker
+            crate::services::logging::session(&app, "INFO", "app:connection", &tab_id, "reconnect started");
             stop_session_worker(&state, &tab_id).await;
 
             // Set connecting status. Preserve the existing transcript so the
@@ -130,12 +134,18 @@ pub async fn app_reconnect_tab(
                         crate::services::workspace::reconnect_mode_for_profile(profile);
                     session.capabilities =
                         crate::services::workspace::ConnectionCapabilities::for_profile(profile);
-                    session.follow_shell_cwd = session.capabilities.shell_integration;
+                    session.follow_shell_cwd = session.capabilities.shell_integration
+                        && crate::services::workspace::should_follow_shell_cwd_by_default(profile);
                     // Append a reconnect separator instead of wiping history.
                     if !session.terminal_transcript.is_empty() {
                         session
                             .terminal_transcript
                             .push_str("\r\n--- 重新连接 ---\r\n");
+                        if profile["type"] == "ssh" && session.transfer_endpoint.is_some() {
+                            session.terminal_transcript.push_str(
+                                "--- 将启动新的远端 Shell，上一会话状态无法保留 / New remote shell; previous session state is lost ---\r\n",
+                            );
+                        }
                     }
                     session.terminal_transcript.push_str("连接主机...\r\n");
                     // Cap to 200k chars (matches Electron's BoundedTextBuffer).
@@ -224,19 +234,22 @@ fn claim_reconnect_tab(tabs: &mut [crate::services::WorkspaceTab], tab_id: &str)
     true
 }
 
-#[tauri::command]
 pub async fn app_disconnect_tab(
     app: AppHandle,
     tab_id: String,
 ) -> Result<serde_json::Value, AppError> {
-    let is_local_terminal = app
+    let session_type = app
         .state::<crate::services::workspace::WorkspaceState>()
         .tabs
         .read()
         .await
         .iter()
-        .any(|tab| tab.id == tab_id && tab.session_type == "local");
-    if is_local_terminal {
+        .find(|tab| tab.id == tab_id)
+        .map(|tab| tab.session_type.clone());
+    if session_type.as_deref() == Some("rdp") {
+        return app_close_tab(app, tab_id).await;
+    }
+    if session_type.as_deref() == Some("local") {
         let state = app.state::<crate::services::workspace::WorkspaceState>();
         stop_session_worker(&state, &tab_id).await;
         crate::sessions::terminal::set_terminal_state(
@@ -297,11 +310,28 @@ pub async fn app_disconnect_tab(
         crate::services::WorkspaceTabStatus::Closed,
     )
     .await;
+    crate::services::logging::session(&app, "INFO", "app:connection", &tab_id, "disconnected");
     get_workspace_snapshot(app).await
 }
 
-#[tauri::command]
 pub async fn app_close_tab(app: AppHandle, tab_id: String) -> Result<serde_json::Value, AppError> {
+    close_tab(app, tab_id, None).await
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn close_ended_rdp_tab(
+    app: AppHandle,
+    tab_id: String,
+    cancel: &CancellationToken,
+) -> Result<serde_json::Value, AppError> {
+    close_tab(app, tab_id, Some(cancel)).await
+}
+
+async fn close_tab(
+    app: AppHandle,
+    tab_id: String,
+    ended_rdp: Option<&CancellationToken>,
+) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
 
     // 检查是否是分屏 root：如果是，关闭所有 leaf 的 worker 和传输
@@ -399,6 +429,19 @@ pub async fn app_close_tab(app: AppHandle, tab_id: String) -> Result<serde_json:
                 "标签关闭后已暂停，可在重连后继续传输",
             )
             .await?;
+            if let Some(cancel) = ended_rdp {
+                // Claim the ended tab before worker cleanup so a reconnect cannot claim it too.
+                let mut tabs = state.tabs.write().await;
+                let ended = tabs.iter().position(|tab| {
+                    tab.id == *id && tab.session_type == "rdp" && tab.status.is_connected()
+                });
+                if let Some(index) = ended.filter(|_| !cancel.is_cancelled()) {
+                    tabs.remove(index);
+                } else {
+                    drop(tabs);
+                    return get_workspace_snapshot(app).await;
+                }
+            }
             stop_session_worker(&state, id).await;
             crate::services::session_logs::stop_for_tab(&state, id).await;
             state.serial_reconnect_attempts.write().await.remove(id);

@@ -1,3 +1,4 @@
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { ConnectionFormMode, CreateProfileInput, FtpSecurityMode, SshConnectionDefaults } from '@fileterm/core'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
@@ -10,6 +11,7 @@ export function ConnectionSshAuthSection({
   connectionDefaults,
   form,
   hasSavedPassword,
+  hasSavedOtpSecret,
   hasSavedSuPassword,
   hasSavedSudoPassword,
   isNetworkDevice,
@@ -20,6 +22,7 @@ export function ConnectionSshAuthSection({
   connectionDefaults: SshConnectionDefaults
   form: CreateProfileInput
   hasSavedPassword: boolean
+  hasSavedOtpSecret: boolean
   hasSavedSuPassword: boolean
   hasSavedSudoPassword: boolean
   isNetworkDevice: boolean
@@ -29,13 +32,51 @@ export function ConnectionSshAuthSection({
 }) {
   const isKeyboardInteractiveAuth = form.authType === 'keyboard-interactive' || form.authType === 'jumpserver-koko-mfa'
   const isPasswordAuth = form.authType === 'password' || form.authType === 'kubernetes'
+  const isSshTransport = form.type === 'ssh' || form.type === 'sftp'
+  const isInlinePassword = form.type === 'telnet' || form.type === 'serial'
   const hasPasswordField = form.type === 'ftp' || isPasswordAuth || isKeyboardInteractiveAuth
+  const usernameHint = !isSshTransport
+    ? undefined
+    : form.authType === 'sshConfig'
+      ? t.sshConfigUsernamePlaceholder
+      : isPasswordAuth
+        ? t.sshUsernameOnConnectHint
+        : t.sshUsernameRequiredHint
+  const passwordHint = !isSshTransport
+    ? undefined
+    : form.authType === 'jumpserver-koko-mfa'
+      ? t.sshKokoPasswordHint
+      : isKeyboardInteractiveAuth
+        ? t.sshKeyboardPasswordHint
+        : isPasswordAuth
+          ? effectiveConnectionSetting(form, connectionDefaults, 'useEmptyPassword')
+            ? t.useEmptyPasswordHint
+            : t.sshPasswordOnConnectHint
+          : undefined
+
+  const usernameAnnotation = !isSshTransport
+    ? undefined
+    : form.authType === 'sshConfig'
+      ? t.sshConfigUsernameAnnotation
+      : isPasswordAuth
+        ? t.sshCredentialAskAnnotation
+        : t.sshCredentialRequiredAnnotation
+  const passwordAnnotation = !passwordHint
+    ? undefined
+    : isPasswordAuth && effectiveConnectionSetting(form, connectionDefaults, 'useEmptyPassword')
+      ? t.sshEmptyPasswordAnnotation
+      : hasSavedPassword && form.password !== null
+        ? t.sshSavedPasswordAnnotation
+        : form.authType === 'jumpserver-koko-mfa'
+          ? t.sshCredentialRequiredAnnotation
+          : isKeyboardInteractiveAuth
+            ? t.sshKeyboardPasswordAnnotation
+            : t.sshCredentialAskAnnotation
 
   return (
-    <fieldset className="ssh-fieldset">
-      <legend>{t.auth}</legend>
+    <>
       <div className="ssh-grid ssh-grid-auth">
-        {form.type === 'ssh' && form.authType !== 'sshConfig' ? (
+        {(form.type === 'ssh' || form.type === 'sftp') && form.authType !== 'sshConfig' ? (
           <label className="span-2">
             {t.method}:
             <DropdownSelect
@@ -55,10 +96,19 @@ export function ConnectionSshAuthSection({
         {form.type !== 'telnet' && form.type !== 'serial' ? (
           <div className={`ssh-form-field${hasPasswordField ? '' : ' span-2'}`}>
             <div className="ssh-form-field__header">
-              <label htmlFor="connection-username">{t.username}:</label>
+              <label htmlFor="connection-username">
+                {t.username}
+                {usernameAnnotation ? (
+                  <span className="ssh-secret-field__optional" id="connection-username-annotation" title={usernameHint}>
+                    {usernameAnnotation}
+                  </span>
+                ) : null}
+                :
+              </label>
             </div>
             <input
               id="connection-username"
+              aria-describedby={usernameAnnotation ? 'connection-username-annotation' : undefined}
               autoComplete="username"
               spellCheck={false}
               placeholder={
@@ -74,12 +124,16 @@ export function ConnectionSshAuthSection({
         {hasPasswordField ? (
           <ConnectionSecretField
             id="connection-password"
+            annotation={passwordAnnotation}
+            annotationTitle={passwordHint}
+            fullWidth={isInlinePassword}
+            inline={isInlinePassword}
             label={t.password}
             value={form.password}
             hasSavedValue={hasSavedPassword}
-            canClear={mode === 'edit'}
+            canClear={mode === 'edit' || hasSavedPassword}
             disabled={
-              form.type === 'ssh' &&
+              isSshTransport &&
               isPasswordAuth &&
               effectiveConnectionSetting(form, connectionDefaults, 'useEmptyPassword')
             }
@@ -94,7 +148,7 @@ export function ConnectionSshAuthSection({
             onUndo={() => setForm((prev) => ({ ...prev, password: '' }))}
           />
         ) : null}
-        {form.type === 'ssh' && form.authType === 'privateKey' ? (
+        {(form.type === 'ssh' || form.type === 'sftp') && form.authType === 'privateKey' ? (
           <SshPrivateKeyField
             privateKeyId={form.privateKeyId}
             privateKeyPath={form.privateKeyPath}
@@ -115,7 +169,8 @@ export function ConnectionSshAuthSection({
             </div>
           </div>
         ) : null}
-        {form.type === 'ssh' && (isKeyboardInteractiveAuth || form.authType === 'kubernetes') ? (
+        {(form.type === 'ssh' || form.type === 'sftp') &&
+        (isKeyboardInteractiveAuth || form.authType === 'kubernetes') ? (
           <div className="span-2 ssh-auth-hint">
             <AppIcon name="info" size={15} className="ssh-auth-hint__icon" />
             <div className="ssh-auth-hint__content">
@@ -224,7 +279,7 @@ export function ConnectionSshAuthSection({
             </div>
           </>
         ) : null}
-        {form.type === 'ssh' && !isNetworkDevice ? (
+        {isSshTransport && !isNetworkDevice ? (
           <>
             <ConnectionSecretField
               id="connection-sudo-password"
@@ -250,11 +305,13 @@ export function ConnectionSshAuthSection({
             />
           </>
         ) : null}
-        {form.type === 'ssh' && mode === 'edit' && form.trustedHostFingerprint ? (
+        {isSshTransport && mode === 'edit' && form.trustedHostFingerprint ? (
           <div className="span-2 saved-fingerprint-card">
-            <span aria-hidden="true" className="material-symbols-outlined saved-fingerprint-card__icon">
-              fingerprint
-            </span>
+            <MaterialIcon
+              name="fingerprint"
+              aria-hidden="true"
+              className="material-symbols-outlined saved-fingerprint-card__icon"
+            />
             <div className="saved-fingerprint-card__content">
               <strong>{t.savedHostFingerprint}</strong>
               <p>{t.clearSavedFingerprintHint}</p>
@@ -264,14 +321,47 @@ export function ConnectionSshAuthSection({
               onClick={onClearHostFingerprint}
               type="button"
             >
-              <span aria-hidden="true" className="material-symbols-outlined">
-                restart_alt
-              </span>
+              <MaterialIcon name="restart_alt" aria-hidden="true" className="material-symbols-outlined" />
               {t.clearSavedFingerprint}
             </button>
           </div>
         ) : null}
       </div>
-    </fieldset>
+      {isSshTransport ? (
+        <fieldset className="ssh-fieldset">
+          <legend>{t.sshSecondFactor}</legend>
+          <div className="ssh-grid ssh-grid-auth">
+            <ConnectionSecretField
+              id="connection-otp-secret"
+              label={t.otpSecret}
+              value={form.otpSecret}
+              hasSavedValue={hasSavedOtpSecret}
+              canClear={mode === 'edit'}
+              fullWidth
+              optional
+              onChange={(value) => setForm((prev) => ({ ...prev, otpSecret: value }))}
+              onClear={() => setForm((prev) => ({ ...prev, otpSecret: null }))}
+              onUndo={() => setForm((prev) => ({ ...prev, otpSecret: '' }))}
+            />
+            <div className="ssh-form-field span-2">
+              <div className="ssh-form-field__header">
+                <label htmlFor="connection-otp-prompt">
+                  {t.otpPrompt}
+                  <span className="ssh-secret-field__optional">{t.optionalField}</span>:
+                </label>
+              </div>
+              <input
+                id="connection-otp-prompt"
+                value={form.otpPrompt ?? ''}
+                placeholder={t.otpPromptPlaceholder}
+                maxLength={128}
+                onChange={(event) => setForm((prev) => ({ ...prev, otpPrompt: event.target.value }))}
+              />
+            </div>
+            <div className="span-2 ssh-field-hint">{t.otpSecretHint}</div>
+          </div>
+        </fieldset>
+      ) : null}
+    </>
   )
 }

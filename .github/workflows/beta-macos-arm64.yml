@@ -29,6 +29,13 @@ jobs:
         with:
           targets: aarch64-apple-darwin
 
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/tauri/src-tauri -> target
+          shared-key: rust-aarch64-apple-darwin
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
@@ -50,7 +57,7 @@ jobs:
         run: npm run build:packages
 
       - name: Package macOS Apple Silicon
-        run: npm run release:mac -w @fileterm/tauri
+        run: npm run release:mac -w @fileterm/tauri -- --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
       - name: Normalize artifact name
         shell: bash

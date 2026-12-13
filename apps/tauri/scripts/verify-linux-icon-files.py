@@ -8,11 +8,12 @@ import struct
 
 
 ICON_FILES = {
-    "usr/share/pixmaps/fileterm.png": ("app/linux/128x128.png", 128),
-    "usr/share/pixmaps/com.fileterm.desktop.png": ("app/linux/128x128.png", 128),
+    "usr/share/pixmaps/fileterm.png": ("app/shared/glass-light-1024.png", 1024),
+    "usr/share/pixmaps/com.fileterm.desktop.png": ("app/shared/glass-light-1024.png", 1024),
     "usr/share/icons/hicolor/32x32/apps/fileterm.png": ("app/linux/32x32.png", 32),
     "usr/share/icons/hicolor/128x128/apps/fileterm.png": ("app/linux/128x128.png", 128),
     "usr/share/icons/hicolor/256x256@2/apps/fileterm.png": ("app/linux/128x128@2x.png", 256),
+    "usr/share/icons/hicolor/1024x1024/apps/fileterm.png": ("app/shared/glass-light-1024.png", 1024),
 }
 
 
@@ -47,7 +48,7 @@ def verify(root, icons_dir, appimage=False):
             raise ValueError(f"Incorrect launcher visibility: {name}")
     if appimage:
         verify_appimage(root)
-    print(f"Verified Linux launcher IDs and five classic icon payloads: {root}")
+    print(f"Verified Linux launcher IDs and {len(ICON_FILES)} glass-light icon payloads: {root}")
 
 
 def verify_appimage(root):
@@ -59,9 +60,18 @@ def verify_appimage(root):
     for executable in ["AppRun", "AppRun.wrapped", "usr/bin/fileterm"]:
         if not (root / executable).is_file():
             raise ValueError(f"AppDir executable is missing: {executable}")
-    icon = (root / "usr/share/icons/hicolor/256x256@2/apps/fileterm.png").read_bytes()
-    if (root / "fileterm.png").read_bytes() != icon or (root / ".DirIcon").read_bytes() != icon:
-        raise ValueError("AppDir launcher and thumbnail must use the bundled 256px icon")
+    # AppImage recommends the best available size for the root app icon, but
+    # the AppDir folder icon itself should remain the standard 256px size.
+    for name, expected_size in (("fileterm.png", None), (".DirIcon", 256)):
+        data = (root / name).read_bytes()
+        if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 24:
+            raise ValueError(f"AppDir icon must be a valid PNG: {name}")
+        size = struct.unpack(">II", data[16:24])
+        if expected_size is not None and size != (expected_size, expected_size):
+            raise ValueError(
+                f"AppDir icon must be {expected_size}x{expected_size}px: "
+                f"{name} is {size[0]}x{size[1]}"
+            )
 
 
 if __name__ == "__main__":

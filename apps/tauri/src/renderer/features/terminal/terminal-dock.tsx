@@ -7,6 +7,7 @@ import { SelectionControl } from '../common/selection-control'
 import { SessionSendTargetPicker } from '../common/session-send-target-picker'
 import type { SendScope, SessionSendTarget } from '../common/session-send-targets'
 import { summarizeSendTarget } from '../common/session-send-targets'
+import { createTerminalModifierTapTracker } from './terminal-modifier-tap'
 
 type DockPanel = 'history' | 'options' | null
 
@@ -69,6 +70,23 @@ export function TerminalDock({
   const [preferences, setPreferences] = useState<DockPreferences>(DEFAULT_PREFERENCES)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const rootRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const dock = rootRef.current
+    const terminal = dock?.parentElement
+    if (!dock || !terminal) return
+    const update = () => {
+      const reserved = Math.ceil(terminal.getBoundingClientRect().bottom - dock.getBoundingClientRect().top) + 4
+      terminal.style.setProperty('--terminal-dock-reserved-height', `${reserved}px`)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(dock)
+    return () => {
+      observer.disconnect()
+      terminal.style.removeProperty('--terminal-dock-reserved-height')
+    }
+  }, [])
+
   const isReconnectingRef = useRef(false)
   const reconnectFeedbackTimerRef = useRef<number | null>(null)
   const [reconnectFeedbackVisible, setReconnectFeedbackVisible] = useState(false)
@@ -187,7 +205,7 @@ export function TerminalDock({
   }, [panel])
 
   useEffect(() => {
-    let lastCtrlPress = 0
+    const modifierTap = createTerminalModifierTapTracker()
     const isEventInTerminalZone = (target: EventTarget | null) => {
       if (!(target instanceof Node)) {
         return false
@@ -197,29 +215,31 @@ export function TerminalDock({
       return Boolean(terminalArea && terminalArea.contains(target))
     }
 
+    const handleModifierKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (isEventInTerminalZone(event.target) || panel === 'history') modifierTap.keyDown(event)
+      else modifierTap.reset()
+    }
+    const handleModifierKeyUp = (event: globalThis.KeyboardEvent) => {
+      if (!isEventInTerminalZone(event.target) && panel !== 'history') {
+        modifierTap.reset()
+        return
+      }
+      if (!modifierTap.keyUp(event)) return
+      event.preventDefault()
+      if (document.activeElement === inputRef.current || document.activeElement === historySearchInputRef.current) {
+        inputRef.current?.blur()
+        historySearchInputRef.current?.blur()
+        focusTerminal()
+      } else if (panel === 'history') {
+        historySearchInputRef.current?.focus()
+      } else {
+        inputRef.current?.focus()
+      }
+    }
+
     const handleGlobalKeyDown = (event: globalThis.KeyboardEvent) => {
       const eventInTerminalZone = isEventInTerminalZone(event.target)
       if (!eventInTerminalZone && panel !== 'history') {
-        return
-      }
-
-      if (event.key === 'Control' || event.key === 'Meta') {
-        const now = Date.now()
-        if (!event.repeat && now - lastCtrlPress < 400) {
-          event.preventDefault()
-          if (document.activeElement === inputRef.current || document.activeElement === historySearchInputRef.current) {
-            inputRef.current?.blur()
-            historySearchInputRef.current?.blur()
-            focusTerminal()
-          } else {
-            if (panel === 'history') {
-              historySearchInputRef.current?.focus()
-            } else {
-              inputRef.current?.focus()
-            }
-          }
-        }
-        lastCtrlPress = now
         return
       }
 
@@ -293,8 +313,16 @@ export function TerminalDock({
         }
       }
     }
+    window.addEventListener('keydown', handleModifierKeyDown, true)
+    window.addEventListener('keyup', handleModifierKeyUp, true)
+    window.addEventListener('blur', modifierTap.reset)
     window.addEventListener('keydown', handleGlobalKeyDown)
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleModifierKeyDown, true)
+      window.removeEventListener('keyup', handleModifierKeyUp, true)
+      window.removeEventListener('blur', modifierTap.reset)
+      window.removeEventListener('keydown', handleGlobalKeyDown)
+    }
   }, [panel, filteredHistory, activeHistoryIndex, activeTokenIndex, focusTerminal])
 
   useEffect(() => {
@@ -593,6 +621,7 @@ export function TerminalDock({
             ref={inputRef}
             disabled={activeTab.sessionType !== 'ssh' || isConnecting}
             rows={1}
+            aria-label={placeholderText}
             title={placeholderText}
             wrap="off"
             value={command}

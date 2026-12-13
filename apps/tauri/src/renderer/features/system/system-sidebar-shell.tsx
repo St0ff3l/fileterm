@@ -17,10 +17,13 @@ export function SystemSidebarShell({
   collapsed,
   connectionStatus,
   showResourceMeters,
+  maskConnectionAddresses,
   visibleMetrics,
   isResizing,
+  toggleSide,
   onMonitoringSnapshot,
   onOpenSystemInfo,
+  onOpenNetworkConnections,
   onResizeStart,
   onRestoreWidth,
   onToggleCollapsed
@@ -32,10 +35,14 @@ export function SystemSidebarShell({
   collapsed: boolean
   connectionStatus: TabStatus | null
   showResourceMeters: boolean
+  maskConnectionAddresses: boolean
   visibleMetrics: ResourceMonitoringMetric[]
   isResizing: boolean
+  /** Management mode mirrors the collapse glyph; the default layout keeps it. */
+  toggleSide?: 'left' | 'right'
   onMonitoringSnapshot(snapshot: WorkspaceSnapshot): void
   onOpenSystemInfo(): void
+  onOpenNetworkConnections(): void
   onResizeStart(): void
   onRestoreWidth(): void
   onToggleCollapsed(nextCollapsed: boolean): void
@@ -50,9 +57,12 @@ export function SystemSidebarShell({
         collapsed={collapsed}
         connectionStatus={connectionStatus}
         showResourceMeters={showResourceMeters}
+        maskConnectionAddresses={maskConnectionAddresses}
         visibleMetrics={visibleMetrics}
         onMonitoringSnapshot={onMonitoringSnapshot}
         onOpenSystemInfo={onOpenSystemInfo}
+        onOpenNetworkConnections={onOpenNetworkConnections}
+        toggleSide={toggleSide}
         onToggleCollapsed={() => {
           const nextCollapsed = !collapsed
           if (!nextCollapsed) {

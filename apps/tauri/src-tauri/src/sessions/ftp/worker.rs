@@ -6,7 +6,7 @@ pub fn start_ftp_worker(
     cancellation: CancellationToken,
 ) {
     crate::services::logging::session(&app, "INFO", "ftp", &tab_id, "worker starting");
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         let reconnect_mode = profile
             .get("reconnectMode")
             .and_then(Value::as_str)
@@ -132,6 +132,17 @@ async fn run_ftp_worker(
             initial_files.len()
         ),
     );
+    if let Some(session) = app
+        .state::<crate::services::workspace::WorkspaceState>()
+        .sessions
+        .write()
+        .await
+        .get_mut(tab_id)
+    {
+        session.transfer_endpoint = Some(crate::sessions::transfer_endpoint::fingerprint(
+            std::slice::from_ref(profile),
+        ));
+    }
     set_ftp_state(
         app,
         tab_id,
@@ -216,6 +227,7 @@ async fn run_ftp_worker(
             Some(WorkerCmd::ReadRemoteFile {
                 path,
                 encoding,
+                max_bytes,
                 cancellation,
                 respond_to,
                 ..
@@ -224,7 +236,7 @@ async fn run_ftp_worker(
                     profile,
                     "read",
                     cancellation,
-                    client_read(&mut client, &path, &encoding),
+                    client_read(&mut client, &path, &encoding, max_bytes),
                 )
                 .await;
                 respond_ftp_result!(respond_to, result);
@@ -237,14 +249,19 @@ async fn run_ftp_worker(
                 respond_to,
                 ..
             }) => {
-                let result = ftp_with_cancellation(
+                let result = client_write(
+                    &mut client,
+                    &path,
+                    &content,
+                    &encoding,
                     profile,
-                    "write",
                     cancellation,
-                    client_write(&mut client, &path, &content, &encoding),
                 )
                 .await;
                 respond_ftp_result!(respond_to, result);
+            }
+            Some(WorkerCmd::CreatePrivateConfigFile { respond_to, .. }) => {
+                let _ = respond_to.send(Err("Private configuration files require SSH user-mode SFTP".into()));
             }
             Some(WorkerCmd::CreateRemoteDirectory {
                 parent_path,
@@ -271,13 +288,8 @@ async fn run_ftp_worker(
                 ..
             }) => {
                 let path = join_remote_path(&parent_path, &name);
-                let result = ftp_with_cancellation(
-                    profile,
-                    "create file",
-                    cancellation,
-                    client_write(&mut client, &path, "", "utf-8"),
-                )
-                .await;
+                let result =
+                    client_write(&mut client, &path, "", "utf-8", profile, cancellation).await;
                 respond_ftp_result!(respond_to, result);
             }
             Some(WorkerCmd::CopyRemotePath { respond_to, .. }) => {
@@ -380,8 +392,32 @@ async fn run_ftp_worker(
                 .await;
                 respond_ftp_result!(respond_to, result);
             }
+            Some(WorkerCmd::RelayFile {
+                request,
+                mut stream,
+                cancellation,
+                respond_to,
+            }) => {
+                let profile = profile.clone();
+                let host = host.to_string();
+                transfer_jobs.spawn(async move {
+                    let result = async {
+                        let mut client = connect_ftp(&profile, &host, port).await?;
+                        let io_timeout = seconds_from_profile(&profile, "operationTimeoutSeconds", DEFAULT_FTP_OPERATION_TIMEOUT, Duration::from_secs(5), Duration::from_secs(3600));
+                        let result = tokio::select! {
+                            biased;
+                            _ = cancellation.cancelled() => Err(TRANSFER_CANCELED.to_string()),
+                            result = client_relay(&mut client, request, &mut stream, &cancellation, io_timeout) => result,
+                        };
+                        let _ = timeout(io_timeout, client_quit(&mut client)).await;
+                        result
+                    }.await;
+                    let _ = respond_to.send(result);
+                });
+            }
             Some(WorkerCmd::UploadLocalFile {
                 local_path,
+                source_size,
                 remote_path,
                 resume_offset,
                 transfer_id,
@@ -411,9 +447,10 @@ async fn run_ftp_worker(
                             Duration::from_secs(3600),
                         );
                         let transfer_cancel = cancel.clone();
-                        let mut result = client_upload(
+                        let uploaded = client_upload(
                             &mut transfer_client,
                             &local_path,
+                            source_size,
                             &remote_path,
                             resume_offset,
                             &transfer_id,
@@ -422,16 +459,20 @@ async fn run_ftp_worker(
                             transfer_timeout,
                         )
                         .await;
-                        if result.is_ok() && !transfer_cancel.is_cancelled() {
-                            result = verify_ftp_transfer_checksum(
-                                &mut transfer_client,
-                                &local_path,
-                                &remote_path,
-                                transfer_timeout,
-                            )
-                            .await;
-                        }
-                        let _ = client_quit(&mut transfer_client).await;
+                        let result = match uploaded {
+                            Ok(hash) if !transfer_cancel.is_cancelled() => {
+                                verify_ftp_transfer_checksum(
+                                    &mut transfer_client,
+                                    std::future::ready(Ok(hash)),
+                                    &remote_path,
+                                    transfer_timeout,
+                                )
+                                .await
+                            }
+                            Ok(_) => Err(TRANSFER_CANCELED.to_string()),
+                            Err(error) => Err(error),
+                        };
+                        let _ = timeout(transfer_timeout, client_quit(&mut transfer_client)).await;
                         result
                     }
                     .await;
@@ -483,18 +524,39 @@ async fn run_ftp_worker(
                         if result.is_ok() && !transfer_cancel.is_cancelled() {
                             result = verify_ftp_transfer_checksum(
                                 &mut transfer_client,
-                                &local_path,
+                                crate::sessions::file_integrity::sha256_file(&local_path),
                                 &remote_path,
                                 transfer_timeout,
                             )
                             .await;
                         }
-                        let _ = client_quit(&mut transfer_client).await;
+                        let _ = timeout(transfer_timeout, client_quit(&mut transfer_client)).await;
                         result
                     }
                     .await;
                     let _ = respond_to.send(result);
                 });
+            }
+            Some(WorkerCmd::CommitRemoteFile {
+                partial_path,
+                destination_path,
+                replace_existing,
+                cancellation,
+                respond_to,
+            }) => {
+                let result = ftp_with_cancellation(
+                    profile,
+                    "commit",
+                    cancellation,
+                    client_commit(
+                        &mut client,
+                        &partial_path,
+                        &destination_path,
+                        replace_existing,
+                    ),
+                )
+                .await;
+                respond_ftp_result!(respond_to, result);
             }
             Some(WorkerCmd::ReplaceRemoteFile {
                 partial_path,
@@ -530,7 +592,9 @@ async fn run_ftp_worker(
                 .await;
                 respond_ftp_result!(respond_to, result);
             }
-            Some(WorkerCmd::ExecuteRemoteCommand { respond_to, .. }) => {
+            Some(WorkerCmd::ReadNetworkConnections { respond_to })
+            | Some(WorkerCmd::ReadRootHostTool { respond_to, .. })
+            | Some(WorkerCmd::ExecuteRemoteCommand { respond_to, .. }) => {
                 let _ = respond_to.send(Err("FTP 不支持远程命令执行".to_string()));
             }
             Some(WorkerCmd::StartBackgroundRemoteCommand { respond_to, .. }) => {

@@ -15,7 +15,12 @@ function inlineStylesheet(url) {
   )
 }
 
-const css = ['styles/index.css', 'features/layout/window-menubar.css', 'features/layout/app-main-workspace.css']
+const css = [
+  'styles/index.css',
+  'styles/features/ai-copilot.css',
+  'features/layout/window-menubar.css',
+  'features/layout/app-main-workspace.css'
+]
   .map((path) => inlineStylesheet(new URL(path, renderer)))
   .join('\n')
 
@@ -33,7 +38,8 @@ try {
       </div>
       <div class="fs-tabbar"></div>
       <main class="fs-main no-status"><div class="workspace-stage"></div></main>
-      <div class="terminal-right-frame"></div>
+      <div class="workspace-left-frame"></div>
+      <div class="terminal-right-frame is-visible"></div>
       <div class="transfer-strip"></div>
     </div>
   `)
@@ -50,7 +56,9 @@ try {
               document.documentElement.dataset.theme = theme
               const shell = document.querySelector('.fs-shell')
               shell.classList.toggle('is-local-terminal', view === 'local')
+              shell.classList.toggle('has-workspace-left-frame', view === 'local')
               shell.classList.toggle('is-home-active', view === 'home')
+              document.querySelector('.terminal-right-frame').classList.toggle('is-visible', view !== 'home')
               document.querySelector('.fs-main').classList.toggle('full-width', view !== 'remote')
             },
             { platform, theme, view }
@@ -61,13 +69,16 @@ try {
             await page.evaluate((panelWidth) => {
               const shell = document.querySelector('.fs-shell')
               shell.classList.toggle('has-ai-copilot', panelWidth > 0)
+              document
+                .querySelector('.terminal-right-frame')
+                .classList.toggle('is-visible', panelWidth === 0 && !shell.matches('.is-home-active'))
               shell.style.setProperty('--ai-copilot-panel-width', `${panelWidth}px`)
               document.querySelector('.ai-copilot-panel')?.remove()
               if (panelWidth) {
                 const panel = document.createElement('aside')
                 panel.className = 'ai-copilot-panel'
                 panel.innerHTML = '<header class="ai-copilot-header">AI Copilot</header>'
-                document.querySelector('.workspace-stage').append(panel)
+                document.querySelector('.fs-shell').append(panel)
                 // Measure the settled layout after the production entry animation.
                 for (const animation of panel.getAnimations()) animation.finish()
               }

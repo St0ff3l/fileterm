@@ -349,9 +349,9 @@ async fn refresh_remote_files_for_shell_cwd(
 pub(crate) async fn mcp_list_remote_directory(
     app: AppHandle,
     tab_id: String,
-    requested_path: Option<String>,
+    path: String,
 ) -> Result<serde_json::Value, AppError> {
-    let path = {
+    {
         let state = app.state::<crate::services::workspace::WorkspaceState>();
         let sessions = state.sessions.read().await;
         let session = sessions
@@ -362,13 +362,7 @@ pub(crate) async fn mcp_list_remote_directory(
                 "This FileTerm session does not provide remote file access".to_string(),
             ));
         }
-        requested_path
-            .as_deref()
-            .map(str::trim)
-            .filter(|path| !path.is_empty())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| session.remote_path.clone())
-    };
+    }
 
     if path.len() > 4_096 {
         return Err(AppError::Command(
@@ -393,7 +387,6 @@ pub(crate) async fn mcp_list_remote_directory(
 /// servers use a dedicated exec channel; network-device sessions send the
 /// native command through their already-visible raw PTY because they do not
 /// expose a POSIX shell or a portable process-exit protocol.
-#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn app_execute_remote_command(
     app: AppHandle,
@@ -437,28 +430,9 @@ fn create_tab_layout(profile: &serde_json::Value) -> String {
             "terminal-only".to_string()
         }
         "ssh" => "terminal-file".to_string(),
-        "ftp" => "file-only".to_string(),
+        "ftp" | "sftp" => "file-only".to_string(),
+        "rdp" | "vnc" => "desktop".to_string(),
         _ => "terminal-only".to_string(),
-    }
-}
-
-#[cfg(test)]
-mod tab_layout_tests {
-    use super::create_tab_layout;
-
-    #[test]
-    fn network_device_ssh_profiles_start_with_terminal_only_layout() {
-        assert_eq!(
-            create_tab_layout(&serde_json::json!({
-                "type": "ssh",
-                "deviceMode": "network-device"
-            })),
-            "terminal-only"
-        );
-        assert_eq!(
-            create_tab_layout(&serde_json::json!({ "type": "ssh" })),
-            "terminal-file"
-        );
     }
 }
 
@@ -471,9 +445,14 @@ fn start_session_worker(
     cancellation: CancellationToken,
 ) {
     match profile.get("type").and_then(Value::as_str).unwrap_or("ssh") {
+        #[cfg(feature = "desktop")]
+        "rdp" | "vnc" => crate::sessions::desktop::start(tab_id, profile, app, cancellation),
+        #[cfg(not(feature = "desktop"))]
+        "rdp" | "vnc" => {}
         "ftp" => {
             crate::sessions::ftp::start_ftp_worker(tab_id, profile, receiver, app, cancellation)
         }
+        "sftp" => crate::sessions::ssh::start_sftp_worker(tab_id, profile, receiver, app, cancellation),
         "telnet" => crate::sessions::telnet::start_telnet_worker(
             tab_id,
             profile,
@@ -492,7 +471,7 @@ fn start_session_worker(
             tab_id,
             profile,
             receiver,
-            terminal_input_receiver.expect("SSH worker requires a terminal input channel"),
+            Some(terminal_input_receiver.expect("SSH worker requires a terminal input channel")),
             app,
             cancellation,
         ),
@@ -500,6 +479,7 @@ fn start_session_worker(
 }
 
 async fn stop_session_worker(state: &crate::services::workspace::WorkspaceState, tab_id: &str) {
+    crate::services::logging::write_global("INFO", &format!("app:connection:{tab_id}"), "session stop requested");
     state.connection_operations.forget_tab(tab_id).await;
     crate::sessions::local_terminal::deactivate_local_terminal_runtime(state, tab_id).await;
     if let Some((_, cancellation)) = state
@@ -562,6 +542,7 @@ async fn cleanup_unattached_session(
 }
 
 pub async fn shutdown_session_workers(app: &AppHandle) {
+    crate::services::tunnels::standalone::shutdown(app);
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let transfer_cancellations = state
         .serial_transfer_cancellations
@@ -615,3 +596,7 @@ pub async fn shutdown_session_workers(app: &AppHandle) {
     }
     crate::services::session_logs::shutdown(&state).await;
 }
+
+#[cfg(test)]
+#[path = "tests/tab_layout_tests.rs"]
+mod tab_layout_tests;

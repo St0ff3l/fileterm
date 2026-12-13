@@ -2,8 +2,9 @@ import { DIAGNOSTIC_SCOPES, writeDiagnosticLog } from '../lib/diagnostic-log'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ConnectionProfile, PaneFocusDirection, SessionSnapshot } from '@fileterm/core'
 import { homeTabKey, sessionTabKey } from '../app/app-utils'
+import { rememberSessionTab } from './session-tab-memory'
 import type { SessionSendTarget } from '../features/common/session-send-targets'
-import { setLocale, t } from '../i18n'
+import { setLocale, formatMessage, t } from '../i18n'
 import type { OrderedTabEntry } from '../features/layout/tab-bar'
 import type {
   LocalTab,
@@ -20,15 +21,17 @@ import { createWorkspaceTabsSessionActions } from './workspace-tabs-session-acti
 import { createWorkspaceTabsContextActions } from './workspace-tabs-context-actions'
 import { createWorkspaceTabsPaneActions } from './workspace-tabs-pane-actions'
 import {
-  areStringArraysEqual,
   buildOrderedTabs,
   collectPaneLeafTabIds,
   createDefaultTerminalDockSendState,
   createInitialMainTabUiState,
+  findFailedTabToAutoClose,
   formatSystemInfoTabTitle,
   isDefaultPlaceholderHomeTab,
   parseStoredMainTabUiState,
+  reconcileTabOrder,
   resolveFallbackHomeTabId,
+  resolveSessionFailureDetail,
   uniqueItemsById,
   withPendingActiveTab,
   uniqueStrings
@@ -39,12 +42,13 @@ const MAIN_TAB_UI_STATE_KEY = 'main.tab-ui'
 export function useWorkspaceTabs({
   desktopApi,
   workspace: syncedWorkspace,
-  tabBarLayout,
   isMainWorkspaceWindow,
   hasLoadedInitialSnapshot,
+  autoCloseFailedHiddenTabs = false,
+  serverManagementMode = false,
   locale,
+  transferSidebarCollapsedByDefault,
   isBusy,
-  closeActiveRequestVersion,
   newTabRequestVersion,
   splitPaneRequest,
   paneFocusRequest,
@@ -83,7 +87,6 @@ export function useWorkspaceTabs({
   const pendingHomeReplacementKeyRef = useRef<string | null>(null)
   const pendingProfileOpenIdRef = useRef<string | null>(null)
   const hasSanitizedStoredPlaceholderRef = useRef(false)
-  const handledCloseActiveRequestVersionRef = useRef(0)
   const handledNewTabRequestVersionRef = useRef(0)
   const handledSplitPaneRequestIdRef = useRef(0)
   const handledPaneFocusRequestIdRef = useRef(0)
@@ -176,6 +179,11 @@ export function useWorkspaceTabs({
     setLocalTabs((previousTabs) => {
       let changed = false
       const nextTabs = previousTabs.map((tab) => {
+        if (tab.kind === 'transfers') {
+          if (tab.title === t.fileTransferWorkspace) return tab
+          changed = true
+          return { ...tab, title: t.fileTransferWorkspace }
+        }
         if (tab.kind === 'home') {
           if (tab.title === t.untitledTab) {
             return tab
@@ -186,7 +194,7 @@ export function useWorkspaceTabs({
 
         const sourceTabTitle =
           visibleWorkspaceTabs.find((entry) => entry.id === tab.sessionTabId)?.title ?? tab.sourceTabTitle
-        const title = formatSystemInfoTabTitle(sourceTabTitle)
+        const title = formatSystemInfoTabTitle(sourceTabTitle, tab.view)
         if (tab.sourceTabTitle === sourceTabTitle && tab.title === title) {
           return tab
         }
@@ -210,48 +218,17 @@ export function useWorkspaceTabs({
       ...localTabs.map((tab) => homeTabKey(tab.id)),
       ...visibleWorkspaceTabs.map((tab) => sessionTabKey(tab.id))
     ])
-    const allKeySet = new Set(allKeys)
-
-    setTabOrder((previousOrder) => {
-      const kept = uniqueStrings(previousOrder.filter((key) => allKeySet.has(key)))
-      const keptSet = new Set(kept)
-      const missing = allKeys.filter((key) => !keptSet.has(key))
-      const replacementKey = pendingHomeReplacementKeyRef.current
-
-      if (replacementKey && missing.length) {
-        const replaceIndex = kept.indexOf(replacementKey)
-        if (replaceIndex !== -1) {
-          const next = [...kept]
-          next.splice(replaceIndex, 1, missing[0])
-          pendingHomeReplacementKeyRef.current = null
-          const nextOrder = [...next, ...missing.slice(1)]
-          return areStringArraysEqual(previousOrder, nextOrder) ? previousOrder : nextOrder
-        }
-      }
-
-      if (missing.length > 0) {
-        const removedKeys = previousOrder.filter((key) => !allKeySet.has(key))
-        if (removedKeys.length > 0) {
-          let missingIdx = 0
-          const replacedOrder: string[] = []
-          for (const key of previousOrder) {
-            if (allKeySet.has(key)) {
-              replacedOrder.push(key)
-            } else if (missingIdx < missing.length) {
-              replacedOrder.push(missing[missingIdx])
-              missingIdx++
-            }
-          }
-          const remainingMissing = missing.slice(missingIdx)
-          const nextOrder = uniqueStrings([...replacedOrder, ...remainingMissing])
-          return areStringArraysEqual(previousOrder, nextOrder) ? previousOrder : nextOrder
-        }
-      }
-
-      const nextOrder = [...kept, ...missing]
-      return areStringArraysEqual(previousOrder, nextOrder) ? previousOrder : nextOrder
-    })
-  }, [hasHydratedMainTabUiState, hasLoadedInitialSnapshot, isMainWorkspaceWindow, localTabs, visibleWorkspaceTabs])
+    setTabOrder((previousOrder) =>
+      reconcileTabOrder(previousOrder, allKeys, Boolean(pendingHomeReplacementKeyRef.current))
+    )
+  }, [
+    hasHydratedMainTabUiState,
+    hasLoadedInitialSnapshot,
+    isMainWorkspaceWindow,
+    localTabs,
+    tabOrder,
+    visibleWorkspaceTabs
+  ])
 
   useEffect(() => {
     if (
@@ -298,13 +275,19 @@ export function useWorkspaceTabs({
     }
 
     const validSessionTabIds = new Set(visibleWorkspaceTabs.map((tab) => tab.id))
-    const nextLocalTabs = localTabs.filter((tab) => tab.kind === 'home' || validSessionTabIds.has(tab.sessionTabId))
+    const nextLocalTabs = localTabs.filter((tab) => tab.kind !== 'system' || validSessionTabIds.has(tab.sessionTabId))
     if (nextLocalTabs.length !== localTabs.length) {
       setLocalTabs(nextLocalTabs)
     }
     setActiveLocalTabId((current) => {
       if (current && nextLocalTabs.some((tab) => tab.id === current)) {
         return current
+      }
+      // A session activation is in flight (for example attaching a background
+      // session); keep the home tab inactive so the incoming snapshot can open
+      // the terminal on the first click.
+      if (pendingActiveTabId) {
+        return null
       }
       if (visibleWorkspaceTabs.length > 0) {
         return null
@@ -317,6 +300,7 @@ export function useWorkspaceTabs({
     hasLoadedInitialSnapshot,
     isMainWorkspaceWindow,
     localTabs,
+    pendingActiveTabId,
     tabOrder,
     visibleWorkspaceTabs
   ])
@@ -370,6 +354,12 @@ export function useWorkspaceTabs({
     : visibleWorkspaceTabs.some((tab) => tab.id === workspace.activeTabId)
       ? workspace.activeTabId
       : (visibleSessionTabOrder.at(-1) ?? visibleWorkspaceTabs.at(-1)?.id ?? null)
+  // Every path that makes a tab active (click, new tab, reconnect, snapshot)
+  // refreshes the per-server memory used when returning from the overview.
+  useEffect(() => {
+    const activeSessionTab = visibleWorkspaceTabs.find((tab) => tab.id === visibleActiveSessionTabId)
+    if (activeSessionTab) rememberSessionTab(activeSessionTab.id, activeSessionTab.profileId)
+  }, [visibleActiveSessionTabId, visibleWorkspaceTabs])
   const displayedSessionTabId = activeLocalTab
     ? activeLocalTab.kind === 'system'
       ? activeLocalTab.sessionTabId
@@ -378,48 +368,70 @@ export function useWorkspaceTabs({
   const activeTab = displayedSessionTabId
     ? (visibleWorkspaceTabs.find((tab) => tab.id === displayedSessionTabId) ?? null)
     : null
+  const activeProfile = activeTab
+    ? (workspace.profiles.find((profile) => profile.id === activeTab.profileId) ?? null)
+    : null
   const activeSession = activeTab ? (workspace.sessions[activeTab.id] ?? null) : null
   const activePaneTabId = activeTab?.paneRoot
     ? (workspace.activePaneTabIdByRoot?.[activeTab.id] ?? activeTab.id)
     : activeTab?.id
   const activePaneTab = activePaneTabId ? (workspace.tabs.find((tab) => tab.id === activePaneTabId) ?? activeTab) : null
   const activePaneSession = activePaneTab ? (workspace.sessions[activePaneTab.id] ?? null) : null
-  const isSystemSidebarCollapsed = activeTab ? (systemSidebarCollapsedByTabId[activeTab.id] ?? false) : false
+  const supportsTransferSidebar =
+    activeTab?.sessionType === 'ssh' || activeTab?.sessionType === 'sftp' || activeTab?.sessionType === 'ftp'
+  const defaultSidebarCollapsed =
+    activeTab && supportsTransferSidebar
+      ? (activeProfile?.transferSidebarCollapsedByDefault ??
+        (transferSidebarCollapsedByDefault && (activeTab.sessionType === 'sftp' || activeTab.sessionType === 'ftp')))
+      : activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
+  const isSystemSidebarCollapsed = activeTab
+    ? (systemSidebarCollapsedByTabId[activeTab.id] ?? defaultSidebarCollapsed)
+    : false
   const setIsSystemSidebarCollapsed = (nextCollapsed: boolean) => {
     if (!activeTab) {
       return
     }
 
     const tabId = activeTab.id
+    const defaultCollapsed = defaultSidebarCollapsed
     writeDiagnosticLog(
       'INFO',
       DIAGNOSTIC_SCOPES.monitoring,
-      `sidebar collapse requested tab_id=${tabId} previous_user_collapsed=${isSystemSidebarCollapsed} requested_collapsed=${nextCollapsed}`,
+      `sidebar collapse requested tab_id=${tabId} previous_collapsed=${isSystemSidebarCollapsed} requested_collapsed=${nextCollapsed}`,
       desktopApi
     )
     setSystemSidebarCollapsedByTabId((currentByTabId) => {
-      const currentCollapsed = currentByTabId[tabId] ?? false
+      const currentCollapsed = currentByTabId[tabId] ?? defaultCollapsed
       if (currentCollapsed === nextCollapsed) {
         return currentByTabId
       }
-      if (!nextCollapsed) {
+      if (nextCollapsed === defaultCollapsed) {
         const nextByTabId = { ...currentByTabId }
         delete nextByTabId[tabId]
         return nextByTabId
       }
-      return { ...currentByTabId, [tabId]: true }
+      return { ...currentByTabId, [tabId]: nextCollapsed }
     })
   }
   const workspaceStageKind: WorkspaceStageKind =
-    activeLocalTab?.kind === 'system' ? 'system' : activeTab && activeSession && !activeLocalTab ? 'session' : 'home'
+    activeLocalTab?.kind === 'transfers'
+      ? 'transfers'
+      : activeLocalTab?.kind === 'system'
+        ? 'system'
+        : activeTab && activeSession && !activeLocalTab
+          ? 'session'
+          : 'home'
   const isHomeWorkspaceVisible = workspaceStageKind === 'home'
   const isActiveRemoteSessionConnected = Boolean(activeTab && activeSession?.connected)
-  const showSidebar = activeTab !== null && activeSession !== null && !isHomeWorkspaceVisible
+  const showSidebar =
+    activeLocalTab?.kind !== 'transfers' &&
+    activeTab !== null &&
+    activeSession !== null &&
+    !isHomeWorkspaceVisible &&
+    activeTab.sessionType !== 'rdp' &&
+    activeTab.sessionType !== 'vnc'
   const effectiveActiveLocalTabId =
     activeLocalTab?.id ?? (isHomeWorkspaceVisible ? resolveFallbackHomeTabId(localTabs, tabOrder) : null)
-  const activeProfile = activeTab
-    ? (workspace.profiles.find((profile) => profile.id === activeTab.profileId) ?? null)
-    : null
   const activePaneProfile = activePaneTab
     ? (workspace.profiles.find((profile) => profile.id === activePaneTab.profileId) ?? null)
     : null
@@ -525,12 +537,11 @@ export function useWorkspaceTabs({
   const sessionActionContext: WorkspaceTabsActionContext = {
     desktopApi,
     workspace,
-    tabBarLayout,
     orderedTabs,
     isMainWorkspaceWindow,
     hasLoadedInitialSnapshot,
+    serverManagementMode,
     isBusy,
-    closeActiveRequestVersion,
     newTabRequestVersion,
     splitPaneRequest,
     paneFocusRequest,
@@ -573,12 +584,14 @@ export function useWorkspaceTabs({
     pendingProfileOpenIdRef
   }
   const {
+    activateManagementHome,
     activateSessionTab,
     applySnapshot,
     attachBackgroundSession,
     closeBackgroundSession,
     closeHomeTabs,
     closeSessionTabById,
+    connectProfile,
     consumePendingProfileOpen,
     detachSessionToBackground,
     disconnectSessionTab,
@@ -595,6 +608,58 @@ export function useWorkspaceTabs({
     consumePendingProfileOpen()
   }, [hasHydratedMainTabUiState, hasLoadedInitialSnapshot, isMainWorkspaceWindow])
 
+  // Connections started from the server-management overview stay off-screen;
+  // close a failed attempt instead of keeping an invisible tab around.
+  const autoCloseRequestedTabIdsRef = useRef(new Set<string>())
+  useEffect(() => {
+    if (
+      !autoCloseFailedHiddenTabs ||
+      !isMainWorkspaceWindow ||
+      !hasLoadedInitialSnapshot ||
+      !hasHydratedMainTabUiState
+    ) {
+      return
+    }
+
+    const pendingTabIds = autoCloseRequestedTabIdsRef.current
+    const liveTabIds = new Set(workspace.tabs.map((tab) => tab.id))
+    for (const tabId of pendingTabIds) {
+      if (!liveTabIds.has(tabId)) {
+        pendingTabIds.delete(tabId)
+      }
+    }
+
+    const failedTab = findFailedTabToAutoClose(
+      workspace.tabs,
+      workspace.sessions,
+      displayedSessionTabId,
+      closingSessionTabIdSet
+    )
+    if (!failedTab || pendingTabIds.has(failedTab.id)) {
+      return
+    }
+
+    pendingTabIds.add(failedTab.id)
+    const detail = resolveSessionFailureDetail(workspace.sessions[failedTab.id]?.terminalTranscript)
+    onStatusMessage(
+      formatMessage(t.connectionFailedTabAutoClosed, {
+        title: failedTab.title || t.untitledTab,
+        error: detail || t.disconnected
+      })
+    )
+    void closeSessionTabById(failedTab.id)
+  }, [
+    autoCloseFailedHiddenTabs,
+    closingSessionTabIdSet,
+    displayedSessionTabId,
+    hasHydratedMainTabUiState,
+    hasLoadedInitialSnapshot,
+    isMainWorkspaceWindow,
+    onStatusMessage,
+    workspace.sessions,
+    workspace.tabs
+  ])
+
   // ==========================================
   // 分屏（Split Pane）操作
   // ==========================================
@@ -604,6 +669,7 @@ export function useWorkspaceTabs({
   const { activatePane, closePane, focusAdjacentPane, setPaneWeights, splitCurrentPane, splitPane } = paneActions
   const contextActions = createWorkspaceTabsContextActions({
     ...sessionActionContext,
+    activateManagementHome,
     activateSessionTab,
     ...paneActions,
     closeHomeTabs,
@@ -624,6 +690,8 @@ export function useWorkspaceTabs({
     dismissShortcutCloseConfirm,
     handleTabContextAction,
     openSystemInfo,
+    openNetworkConnections,
+    openFileTransfers,
     openTabContextMenu,
     closeTabContextMenu,
     startTabDrag,
@@ -651,19 +719,6 @@ export function useWorkspaceTabs({
   useEffect(() => {
     focusAdjacentPaneRef.current = focusAdjacentPane
   })
-
-  useEffect(() => {
-    if (
-      !isMainWorkspaceWindow ||
-      closeActiveRequestVersion === 0 ||
-      closeActiveRequestVersion === handledCloseActiveRequestVersionRef.current
-    ) {
-      return
-    }
-
-    handledCloseActiveRequestVersionRef.current = closeActiveRequestVersion
-    void closeActiveWorkspaceItem()
-  }, [closeActiveRequestVersion, isMainWorkspaceWindow])
 
   useEffect(() => {
     if (!isMainWorkspaceWindow || !splitPaneRequest || splitPaneRequest.id === handledSplitPaneRequestIdRef.current) {
@@ -717,6 +772,7 @@ export function useWorkspaceTabs({
     workspaceNavDirection,
     orderedTabs,
     sessionSendTargets,
+    connectProfile,
     openProfile,
     openLocalTerminal,
     activateSessionTab,
@@ -729,6 +785,8 @@ export function useWorkspaceTabs({
     activateHomeTab,
     addHomeTab,
     openSystemInfo,
+    openNetworkConnections,
+    openFileTransfers,
     closeHomeTab,
     closeActiveWorkspaceItem,
     dismissShortcutCloseConfirm,

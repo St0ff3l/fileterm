@@ -2,17 +2,25 @@
 
 本文归总 FileTerm 当前已经接入的核心第三方项目、采用理由、实现位置和维护边界。它不是依赖清单的替代品；精确版本以 `apps/tauri/package.json`、`apps/tauri/src-tauri/Cargo.toml` 和 `package-lock.json` 为准。迁移前实现及其专用依赖已从仓库移除，本文不再列出。
 
+## Fig 终端补全规则
+
+- `@withfig/autocomplete` 固定为 `2.692.3`，作为构建期依赖直接复用上游规则。
+- `npm run sync:completion-specs -w @fileterm/tauri` 生成离线 JSON；开发、类型检查、renderer 测试和打包入口自动同步。生成结果不进入 Git，固定依赖与转换脚本保证可重建。按命令懒加载，不运行上游 `generators`、`script`、版本检测或函数回调。
+- 保留多级子命令、选项别名、参数建议、文件模板、互斥/依赖选项、持久选项及静态 `loadSpec` 引用。需要命令执行的动态建议不宣称已支持；路径使用 FileTerm 现有只读文件通道。
+- 来源、版本、版权与许可证见 [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)，应用设置的系统信息页也展示 Fig 致谢与完整 MIT 许可证。
+
 ## 1. 终端：xterm.js
 
 ### 已采用包
 
-| 包                       | 当前用途                                    | 实现位置                                               | 维护结论                                                                                      |
-| ------------------------ | ------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `@xterm/xterm`           | 终端主体渲染、输入、selection、控制序列解析 | `apps/tauri/src/renderer/components/terminal-view.tsx` | 实时 PTY 数据必须原样交给 xterm 解析，renderer 不改写 `\r` / `\n` 控制流。                    |
-| `@xterm/addon-fit`       | 根据容器尺寸计算行列数                      | `apps/tauri/src/renderer/components/terminal-view.tsx` | 配合 `ResizeObserver` 使用；resize 后必须把同一套 `cols/rows` 同步给后端 PTY。                |
-| `@xterm/addon-search`    | 终端内搜索                                  | `apps/tauri/src/renderer/components/terminal-view.tsx` | 绑定 `Ctrl+Shift+F` 的终端搜索 UI；`Ctrl+F` 保留给远程 CLI，支持上一条/下一条、大小写和正则。 |
-| `@xterm/addon-unicode11` | Unicode 11 宽字符支持                       | `apps/tauri/src/renderer/components/terminal-view.tsx` | 用于中文、Emoji、Powerline / Oh My Zsh 字符宽度计算，减少光标错位。                           |
-| `@xterm/addon-web-links` | HTTP/HTTPS 链接识别                         | `apps/tauri/src/renderer/components/terminal-view.tsx` | 终端输出中的链接可点击并通过浏览器打开。                                                      |
+| 包                       | 当前用途                                    | 实现位置                                                        | 维护结论                                                                                      |
+| ------------------------ | ------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `@xterm/xterm`           | 终端主体渲染、输入、selection、控制序列解析 | `apps/tauri/src/renderer/components/terminal-view.tsx`          | 实时 PTY 数据必须原样交给 xterm 解析，renderer 不改写 `\r` / `\n` 控制流。                    |
+| `@xterm/addon-fit`       | 根据容器尺寸计算行列数                      | `apps/tauri/src/renderer/components/terminal-view.tsx`          | 配合 `ResizeObserver` 使用；resize 后必须把同一套 `cols/rows` 同步给后端 PTY。                |
+| `@xterm/addon-search`    | 终端内搜索                                  | `apps/tauri/src/renderer/components/terminal-view.tsx`          | 绑定 `Ctrl+Shift+F` 的终端搜索 UI；`Ctrl+F` 保留给远程 CLI，支持上一条/下一条、大小写和正则。 |
+| `@xterm/addon-unicode11` | Unicode 11 宽字符支持                       | `apps/tauri/src/renderer/components/terminal-view.tsx`          | 用于中文、Emoji、Powerline / Oh My Zsh 字符宽度计算，减少光标错位。                           |
+| `@xterm/addon-web-links` | HTTP/HTTPS 链接识别                         | `apps/tauri/src/renderer/components/terminal-view.tsx`          | 终端输出中的链接可点击并通过浏览器打开。                                                      |
+| `@xterm/addon-webgl`     | 可选 WebGL 终端渲染                         | `apps/tauri/src/renderer/components/terminal-lifecycle-core.ts` | Windows、macOS、Linux 默认 WebGL，也可选择 DOM；加载或运行失败时回退 DOM。                    |
 
 ### 当前终端实例配置
 
@@ -64,12 +72,11 @@ FileTerm 当前采用“拖拽期间冻结列数，稳定后同步真实宽度�
 
 ### 未采用或已撤回项
 
-| 包 / 能力                | 当前状态           | 原因                                                                                                                 |
-| ------------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `@xterm/addon-webgl`     | 已撤回，不默认加载 | 本轮验证中会放大 selection、resize、TUI 重绘问题。先保证 PTY 控制流和尺寸同步正确，再单独评估硬件加速。              |
-| `@xterm/addon-canvas`    | 未采用             | WebGL 未默认启用，因此暂不需要 Canvas fallback。                                                                     |
-| `@xterm/addon-clipboard` | 未采用             | 当前复制/粘贴走 Tauri 暴露的剪贴板 API 与 xterm 自身 paste/selection 行为。                                          |
-| `xterm-addon-zmodem`     | 未采用             | SSH shell 仍不把 `rz/sz` 二进制流混入终端通道；串口文件传输由 Rust 的独立 `zmodem2` 适配器负责，不依赖 xterm addon。 |
+| 包 / 能力                | 当前状态 | 原因                                                                                                                 |
+| ------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| `@xterm/addon-canvas`    | 未采用   | WebGL 加载或激活失败时直接回退到 DOM renderer，因此暂不需要 Canvas fallback。                                        |
+| `@xterm/addon-clipboard` | 未采用   | 当前复制/粘贴走 Tauri 暴露的剪贴板 API 与 xterm 自身 paste/selection 行为。                                          |
+| `xterm-addon-zmodem`     | 未采用   | SSH shell 仍不把 `rz/sz` 二进制流混入终端通道；串口文件传输由 Rust 的独立 `zmodem2` 适配器负责，不依赖 xterm addon。 |
 
 ### 回归文档
 
@@ -125,8 +132,8 @@ FileTerm 当前采用“拖拽期间冻结列数，稳定后同步真实宽度�
 
 ### 桌面壳资源和布局约定
 
-- 图标源图来自 `apps/tauri/src/renderer/assets/app-icons/dock-*.png`；裁去 macOS 留白后的 Windows/Linux 变体 PNG 统一保存在 `src-tauri/icons/app/shared/`，同时供设置预览、窗口与 Linux 桌面启动器运行时切换使用。Linux 的 `src-tauri/src/app_icon/linux.rs` 生成带内容指纹的启动器图标，并更新用户级应用菜单和匹配的桌面快捷方式；保留用户自定义图标和符号链接。Linux 安装包所需的经典 32px、128px、256px 图位于 `src-tauri/icons/app/linux/`，保留 `128x128@2x.png` 文件名以生成 `hicolor/256x256@2` 资源；Windows ICO 在 `src-tauri/icons/app/windows/`。macOS Finder、Launchpad 与安装包静态图标使用 `fileterm-macos-1024.png` 生成 `src-tauri/icons/app/macos/icon.icns`；Dock 退出后由内置插件读取独立偏好域继续显示所选变体。旧版 `apps/tauri/assets/icons/fileterm-1024.png` 与 WebView 的 `apps/tauri/public/icon.png` 不作为当前 Windows/Linux 安装图标生成源。
-- macOS 菜单栏托盘图标由 Tauri 维护：使用 `apps/tauri/src-tauri/icons/tray/macos/template*.png` 与 Rust tray API；可编辑源文件位于 `apps/tauri/assets/icons/trayTemplate.svg`。Windows/Linux 的变体 tray 图标分别放在 `icons/tray/windows/` 和 `icons/tray/linux/`。
+- 图标分层工程位于 `apps/tauri/assets/icons/source/`，Windows/Linux 的满版 1024px 变体直接导出到 `src-tauri/icons/app/shared/`，同时供窗口/任务栏及 Linux 桌面启动器使用；该目录的 256/512px 图由生成脚本派生。macOS 的 `apps/tauri/src/renderer/assets/app-icons/dock-*.png` 单独保留四边各 100px 透明安全边距。Linux 的 `src-tauri/src/app_icon/linux.rs` 生成带内容指纹的启动器图标，并更新用户级应用菜单和匹配的桌面快捷方式；保留用户自定义图标和符号链接。Linux 安装包的 hicolor/pixmaps 同时安装 `app/shared/glass-light-1024.png`；白色液态玻璃 32px、128px、256px 图位于 `src-tauri/icons/app/linux/`，保留 `128x128@2x.png` 文件名以生成 `hicolor/256x256@2` 资源；Windows ICO 在 `src-tauri/icons/app/windows/`。macOS Finder、Launchpad 与安装包实际读取已生成的 `src-tauri/icons/app/macos/icon.icns`；重建静态 ICNS 时使用 `dock-glass-light.png` 源图，平台图标生成脚本不会自动更新 ICNS。Dock 退出后由内置插件读取独立偏好域继续显示所选变体。WebView 的 `apps/tauri/public/icon.png` 也不是当前 Windows/Linux 安装图标生成源。
+- macOS 菜单栏托盘图标由 Tauri 维护：使用 `apps/tauri/src-tauri/icons/tray/macos/template*.png` 与 Rust tray API；可编辑源文件位于 `apps/tauri/assets/icons/trayTemplate.svg`。Linux tray 使用 `icons/tray/linux/` 的 32px 变体；Windows tray 使用 `app/shared/` 的 256px 变体。`icons/tray/windows/` 中的 32px 图仍由生成脚本派生和校验，当前运行时不读取。
 - Windows app ICO 与三个平台的 tray 输入按用途和平台分目录保存；不要把 Windows app icon 缩放后当作 macOS menu bar template。
 - 顶部标签栏、工作区焦点模式、侧栏收起状态和文件面板抽屉都是 renderer UI 状态；不要把这些布局状态扩散到 main service。
 - 工作区切换动效复用 `page-card-in-up/down` 节奏，并通过 `prefers-reduced-motion` 关闭动画。

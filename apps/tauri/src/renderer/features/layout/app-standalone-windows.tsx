@@ -13,6 +13,7 @@ import { SshInteractionPortal } from './modal-portal-manager'
 import { StandaloneWindowFrame } from './standalone-window-frame'
 import type { AppViewModel } from './app-view-model'
 import { isDarkTheme } from '../../app/theme-config'
+import { FileEditorReadError } from '../files/file-editor-read-error'
 import { t } from '../../i18n'
 import { useWindowReveal } from '../../hooks/use-window-reveal'
 import { runProfileOpenOnce } from '../../hooks/profile-open-guard'
@@ -40,7 +41,6 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
     formWindowCommandId,
     formWindowFolderId,
     formWindowCommand,
-    fileEditorWindowSource,
     fileEditorWindowName
   } = route
   const {
@@ -49,6 +49,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
     closeCurrentWindow,
     isBusy,
     connectionDefaults,
+    transferSidebarCollapsedByDefault,
     resourceMonitoringMetrics,
     resourceMonitoringMetricOrder,
     connectionImportPlan,
@@ -138,6 +139,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
           {workspaceState.showConnectionForm ? (
             <ConnectionModal
               connectionDefaults={connectionDefaults}
+              defaultTransferSidebarCollapsedByDefault={transferSidebarCollapsedByDefault}
               errorMessage={formError}
               groupOptions={connectionGroupOptions}
               fallbackResourceMonitoringMetrics={resourceMonitoringMetrics}
@@ -150,6 +152,9 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
                 editingProfileId
                   ? workspace.profiles.find((profile) => profile.id === editingProfileId)?.hasSavedPassword === true
                   : false
+              }
+              hasSavedOtpSecret={
+                workspace.profiles.find((profile) => profile.id === editingProfileId)?.hasSavedOtpSecret === true
               }
               hasSavedSudoPassword={
                 editingProfileId
@@ -251,6 +256,7 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
       >
         <ConnectionFormHost
           connectionDefaults={connectionDefaults}
+          defaultTransferSidebarCollapsedByDefault={transferSidebarCollapsedByDefault}
           editingProfileId={editingProfileId}
           errorMessage={formError}
           fallbackResourceMonitoringMetrics={resourceMonitoringMetrics}
@@ -357,16 +363,21 @@ export function AppStandaloneWindows({ model }: { model: AppViewModel }) {
           <div
             className={`modal-card file-editor-modal ${isDarkTheme(shell.themeMode) ? 'file-editor-modal--dark' : ''} standalone`}
           >
-            <div className="modal-header" data-tauri-drag-region="deep">
+            <header className="file-editor-header" data-tauri-drag-region="deep">
               <div className="file-editor-title">
-                <span>{fileEditorWindowSource === 'remote' ? t.editRemoteFile : t.editLocalFile}</span>
                 <strong>{fileEditorWindowName ?? ''}</strong>
               </div>
               <div className="file-editor-header-actions">
-                <CloseButton onClick={closeCurrentWindow} />
+                <CloseButton onClick={closeCurrentWindow} size="compact" />
               </div>
-            </div>
-            {fileEditorError ? <div className="modal-error">{fileEditorError}</div> : null}
+            </header>
+            {fileEditorError ? (
+              <FileEditorReadError
+                message={fileEditorError}
+                busy={isFileEditorBusy}
+                retry={reloadFileEditorWithEncoding}
+              />
+            ) : null}
           </div>
         </div>
       </StandaloneWindowFrame>

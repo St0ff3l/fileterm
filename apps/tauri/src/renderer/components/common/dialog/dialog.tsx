@@ -1,10 +1,12 @@
-import { useEffect, type HTMLAttributes, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { CloseButton } from '../../../features/common/close-button'
 import './dialog.css'
+import { useExitPresence } from '../../../features/common/use-exit-presence'
+import { useSurfaceMotion } from '../../../features/common/use-surface-motion'
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'
 
-export type DialogProps = HTMLAttributes<HTMLDivElement> & {
+export type DialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   ref?: Ref<HTMLDivElement>
   isOpen: boolean
   onClose: () => void
@@ -13,6 +15,7 @@ export type DialogProps = HTMLAttributes<HTMLDivElement> & {
   size?: DialogSize
   showCloseButton?: boolean
   closeOnBackdropClick?: boolean
+  closeOnEscape?: boolean
 }
 
 export function Dialog({
@@ -24,12 +27,19 @@ export function Dialog({
   size = 'md',
   showCloseButton = true,
   closeOnBackdropClick = true,
+  closeOnEscape = true,
   className = '',
   children,
   ...rest
 }: DialogProps) {
+  const present = useExitPresence(isOpen)
+  const surfaceRef = useRef<HTMLDivElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  useSurfaceMotion(surfaceRef, isOpen, 'scale(0.96)', '--duration-md')
+  useSurfaceMotion(backdropRef, isOpen, 'none', '--duration-fade')
+
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || !closeOnEscape) return
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -42,16 +52,28 @@ export function Dialog({
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true })
     }
-  }, [isOpen, onClose])
+  }, [closeOnEscape, isOpen, onClose])
 
-  if (!isOpen) return null
+  if (!present) return null
 
   const dialogClasses = ['ft-dialog', `ft-dialog--${size}`, className].filter(Boolean).join(' ')
 
   return (
-    <div className="ft-dialog-backdrop" onClick={closeOnBackdropClick ? onClose : undefined} role="presentation">
+    <div
+      ref={backdropRef}
+      data-exiting={!isOpen || undefined}
+      inert={!isOpen}
+      aria-hidden={!isOpen || undefined}
+      className="ft-dialog-backdrop"
+      onClick={closeOnBackdropClick ? onClose : undefined}
+      role="presentation"
+    >
       <div
-        ref={ref}
+        ref={(node) => {
+          surfaceRef.current = node
+          if (typeof ref === 'function') return ref(node)
+          if (ref) ref.current = node
+        }}
         className={dialogClasses}
         role="dialog"
         aria-modal="true"

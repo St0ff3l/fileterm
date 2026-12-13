@@ -2,41 +2,123 @@ async fn read_file<T: TokioTlsStream + Send>(
     ftp: &mut ImplAsyncFtpStream<T>,
     path: &str,
     encoding: &str,
+    max_bytes: usize,
 ) -> Result<String, String> {
+    if let Ok(size) = ftp.size(path).await {
+        crate::sessions::file_read::check_size(size, max_bytes)?;
+    }
     let mut stream = ftp
         .retr_as_stream(path)
         .await
         .map_err(|error| error.to_string())?;
-    let mut bytes = Vec::new();
-    stream
-        .read_to_end(&mut bytes)
+    let bytes = crate::sessions::file_read::read_bounded(&mut stream, max_bytes)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| format!("FTP connection closed after incomplete read: {error}"))?;
     ftp.finalize_retr_stream(stream)
         .await
         .map_err(|error| error.to_string())?;
-    Ok(decode_terminal(&bytes, encoding))
+    decode_bytes(&bytes, encoding)
 }
 
-async fn write_file<T: TokioTlsStream + Send>(
+async fn stage_editor_write<T: TokioTlsStream + Send>(
     ftp: &mut ImplAsyncFtpStream<T>,
     path: &str,
     content: &str,
     encoding: &str,
-) -> Result<(), String> {
+) -> Result<String, String> {
+    let bytes = encode_text(content, encoding)?;
     ensure_dir(ftp, &parent_remote_path(path)).await?;
-    let bytes = encode_terminal(content, encoding);
-    let mut stream = ftp
-        .put_with_stream(path)
+    let entries = list_files(ftp, &parent_remote_path(path)).await?;
+    let destination = entries
+        .iter()
+        .find(|entry| entry["path"].as_str() == Some(path));
+    if destination.is_some_and(|entry| entry["isSymlink"] == true || entry["type"] != "file") {
+        return Err("FTP 编辑保存只支持普通文件，已阻止替换目录或符号链接".into());
+    }
+    let mode = destination
+        .and_then(|entry| entry["permission"].as_str())
+        .and_then(editor_file_mode);
+    let staging = format!("{path}.fileterm-edit-{}", uuid::Uuid::new_v4());
+    let uploaded = async {
+        if mode.is_some() {
+            let empty = ftp
+                .put_with_stream(&staging)
+                .await
+                .map_err(|error| error.to_string())?;
+            ftp.finalize_put_stream(empty)
+                .await
+                .map_err(|error| error.to_string())?;
+            chmod_file(ftp, &staging, "600").await?;
+        }
+        let mut stream = ftp
+            .put_with_stream(&staging)
+            .await
+            .map_err(|error| error.to_string())?;
+        stream
+            .write_all(&bytes)
+            .await
+            .map_err(|error| error.to_string())?;
+        ftp.finalize_put_stream(stream)
+            .await
+            .map_err(|error| error.to_string())
+    }
+    .await;
+    uploaded.map_err(|error| format!("FTP connection closed after failed editor upload; staging retained at {staging}: {error}"))?;
+    let size = ftp
+        .size(&staging)
         .await
         .map_err(|error| error.to_string())?;
-    stream
-        .write_all(&bytes)
-        .await
-        .map_err(|error| error.to_string())?;
-    ftp.finalize_put_stream(stream)
-        .await
-        .map_err(|error| error.to_string())
+    if size != bytes.len() {
+        return Err("FTP 编辑临时文件大小校验失败，原文件未修改".into());
+    }
+    if let Some(owner_group) = destination
+        .and_then(|entry| entry["ownerGroup"].as_str())
+        .filter(|owner_group| !owner_group.is_empty())
+    {
+        let staged_entries = list_files(ftp, &parent_remote_path(path)).await?;
+        let staged_owner_group = staged_entries
+            .iter()
+            .find(|entry| entry["path"].as_str() == Some(&staging))
+            .and_then(|entry| entry["ownerGroup"].as_str());
+        // FTP cannot portably preserve another owner/group during replacement.
+        if staged_owner_group != Some(owner_group) {
+            return Err(format!(
+                "FTP 无法保留原文件属主或组，已停止替换，原文件未修改；临时文件：{staging}"
+            ));
+        }
+    }
+    if let Some(mode) = mode {
+        chmod_file(ftp, &staging, &format!("{mode:o}")).await?;
+    }
+    Ok(staging)
+}
+
+fn editor_file_mode(permission: &str) -> Option<u32> {
+    let bits = permission.as_bytes().get(1..10)?;
+    let mut mode = 0;
+    for (index, &bit) in bits.iter().enumerate() {
+        match bit {
+            b'-' | b'S' | b'T' => {}
+            b'r' | b'w' | b'x' | b's' | b't' => mode |= 1 << (8 - index),
+            _ => return None,
+        }
+        if matches!(bit, b's' | b'S') {
+            mode |= if index == 2 {
+                0o4000
+            } else if index == 5 {
+                0o2000
+            } else {
+                return None;
+            };
+        }
+        if matches!(bit, b't' | b'T') {
+            if index != 8 {
+                return None;
+            }
+            mode |= 0o1000;
+        }
+    }
+    Some(mode)
 }
 
 async fn ensure_dir<T: TokioTlsStream + Send>(
@@ -50,7 +132,20 @@ async fn ensure_dir<T: TokioTlsStream + Send>(
         match ftp.mkdir(&current).await {
             Ok(()) => {}
             Err(error) if is_ftp_existing_path(&error) => {}
-            Err(error) => return Err(error.to_string()),
+            Err(error @ FtpError::UnexpectedResponse(_)) => {
+                // Xlight returns 521 for existing directories, without an "exists" message.
+                let previous = ftp
+                    .pwd()
+                    .await
+                    .map_err(|probe| format!("FTP MKD path={current:?}: {error}; PWD: {probe}"))?;
+                ftp.cwd(&current).await.map_err(|probe| {
+                    format!("FTP MKD path={current:?}: {error}; CWD verification: {probe}")
+                })?;
+                ftp.cwd(&previous)
+                    .await
+                    .map_err(|restore| format!("FTP CWD restore path={previous:?}: {restore}"))?;
+            }
+            Err(error) => return Err(format!("FTP MKD path={current:?}: {error}")),
         }
     }
     Ok(())
@@ -72,6 +167,11 @@ async fn delete_path<T: TokioTlsStream + Send>(
             MAX_FTP_DELETE_ENTRIES
         ));
     }
+    if depth == 0 {
+        let files = list_files(ftp, &parent_remote_path(path)).await?;
+        crate::commands::verify_delete_entry(&files, path, target_type, target_is_symlink)
+            .map_err(|e| e.to_string())?;
+    }
     if target_is_symlink || target_type != "folder" {
         return ftp.rm(path).await.map_err(|error| error.to_string());
     }
@@ -89,10 +189,15 @@ async fn delete_path<T: TokioTlsStream + Send>(
         .into_iter()
         .filter(|child| child.get("name").and_then(Value::as_str) != Some(".."))
     {
-        let child_path = child
-            .get("path")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
+        let name = child["name"].as_str().unwrap_or_default();
+        if name.is_empty()
+            || name == "."
+            || name.contains(['/', '\\', '\r', '\n', '\0'])
+            || name.ends_with(':')
+        {
+            return Err("FTP 删除中止：目录条目名称无效".into());
+        }
+        let child_path = join_remote_path(path, name);
         let child_type = child.get("type").and_then(Value::as_str).unwrap_or("file");
         let child_is_symlink = child
             .get("isSymlink")
@@ -100,7 +205,7 @@ async fn delete_path<T: TokioTlsStream + Send>(
             .unwrap_or(false);
         Box::pin(delete_path(
             ftp,
-            child_path,
+            &child_path,
             child_type,
             child_is_symlink,
             depth + 1,
@@ -122,7 +227,28 @@ async fn stat_file<T: TokioTlsStream + Send>(
             modified_at: None,
         })),
         Err(error) if is_ftp_file_not_found(&error) => Ok(None),
-        Err(error) => Err(error.to_string()),
+        Err(error) if is_unsupported_ftp_command(&error.to_string()) => {
+            match ftp_path_listing_entry(ftp, path)
+                .await
+                .map_err(|probe| format!("FTP SIZE path={path:?}: {error}; {probe}"))?
+            {
+                Some(entry) => Ok(Some(TransferFileStat {
+                    size: entry.entry.size() as u64,
+                    modified_at: None,
+                })),
+                None => Ok(None),
+            }
+        }
+        Err(error) => {
+            if ftp_path_is_missing(ftp, path, &error)
+                .await
+                .map_err(|probe| format!("FTP SIZE path={path:?}: {error}; {probe}"))?
+            {
+                Ok(None)
+            } else {
+                Err(format!("FTP SIZE path={path:?}: {error}"))
+            }
+        }
     }
 }
 
@@ -130,38 +256,57 @@ async fn stat_file<T: TokioTlsStream + Send>(
 async fn upload_file<T: TokioTlsStream + Send + 'static>(
     ftp: &mut ImplAsyncFtpStream<T>,
     local_path: &str,
+    total: u64,
     remote_path: &str,
     resume_offset: u64,
     transfer_id: &str,
     cancel: tokio_util::sync::CancellationToken,
     app: Option<&AppHandle>,
     io_timeout: Duration,
-) -> Result<(), String> {
-    let total = tokio::fs::metadata(local_path)
-        .await
-        .map_err(|error| format!("无法读取本地上传文件 {local_path}: {error}"))?
-        .len();
-    if resume_offset > total {
-        return Err("FTP 上传断点大于源文件".to_string());
-    }
+) -> Result<String, String> {
     ftp_io_with_timeout(
         io_timeout,
         "upload parent directory",
         ensure_dir(ftp, &parent_remote_path(remote_path)),
     )
     .await?;
-    let mut local = tokio::fs::File::open(local_path)
-        .await
-        .map_err(|error| format!("无法打开本地上传文件 {local_path}: {error}"))?;
     let mut buffer = vec![0_u8; crate::sessions::TRANSFER_IO_BUFFER_BYTES];
     let mut attempt_offset = resume_offset;
     let mut rebuilt_from_zero = false;
 
     loop {
-        local
-            .seek(std::io::SeekFrom::Start(attempt_offset))
-            .await
-            .map_err(|error| error.to_string())?;
+        let mut local = crate::sessions::upload_source::UploadSource::open(
+            local_path,
+            total,
+            attempt_offset,
+            &cancel,
+        )
+        .await?;
+        if attempt_offset > 0 {
+            let mut checkpoint = ftp_io_with_timeout(
+                io_timeout,
+                "open upload checkpoint",
+                ftp.retr_as_stream(remote_path),
+            )
+            .await?;
+            crate::sessions::upload_source::verify_resume_prefix(
+                &mut checkpoint,
+                attempt_offset,
+                &local.hash(),
+                &cancel,
+                io_timeout,
+            )
+            .await?;
+            ftp_io_with_timeout(
+                io_timeout,
+                "finish upload checkpoint",
+                ftp.finalize_retr_stream(checkpoint),
+            )
+            .await?;
+            if attempt_offset == total {
+                return Ok(local.hash());
+            }
+        }
         let mut stream = if attempt_offset > 0 {
             match ftp_io_with_timeout(
                 io_timeout,
@@ -207,14 +352,14 @@ async fn upload_file<T: TokioTlsStream + Send + 'static>(
         }
         loop {
             let count = tokio::select! {
-                _ = cancel.cancelled() => { let _ = ftp.abort(stream).await; return Err(TRANSFER_CANCELED.to_string()); }
-                result = ftp_io_with_timeout(io_timeout, "read local upload", local.read(&mut buffer)) => result?,
+                _ = cancel.cancelled() => { let _ = timeout(io_timeout, ftp.abort(stream)).await; return Err(TRANSFER_CANCELED.to_string()); }
+                result = ftp_io_with_timeout(io_timeout, "read local upload", local.read(&mut buffer, &cancel)) => result?,
             };
             if count == 0 {
                 break;
             }
             tokio::select! {
-                _ = cancel.cancelled() => { let _ = ftp.abort(stream).await; return Err(TRANSFER_CANCELED.to_string()); }
+                _ = cancel.cancelled() => { let _ = timeout(io_timeout, ftp.abort(stream)).await; return Err(TRANSFER_CANCELED.to_string()); }
                 result = ftp_io_with_timeout(io_timeout, "write FTP upload", stream.write_all(&buffer[..count])) => result?,
             }
             transferred += count as u64;
@@ -230,13 +375,16 @@ async fn upload_file<T: TokioTlsStream + Send + 'static>(
         )
         .await?;
 
-        let uploaded_size =
-            ftp_io_with_timeout(io_timeout, "verify uploaded size", ftp.size(remote_path))
-                .await
-                .map_err(|error| format!("FTP 上传后无法校验断点大小: {error}"))?
-                as u64;
+        let uploaded_size = ftp_io_with_timeout(io_timeout, "verify uploaded size", async {
+            stat_file(ftp, remote_path)
+                .await?
+                .map(|stat| stat.size)
+                .ok_or_else(|| format!("FTP 上传后远端文件不存在: {remote_path:?}"))
+        })
+        .await
+        .map_err(|error| format!("FTP 上传后无法校验断点大小: {error}"))?;
         if uploaded_size == total {
-            return Ok(());
+            return Ok(local.hash());
         }
         if attempt_offset == 0 || rebuilt_from_zero {
             return Err(format!(
@@ -303,14 +451,14 @@ async fn download_file<T: TokioTlsStream + Send + 'static>(
     crate::services::transfers::report_progress(app, transfer_id, transferred, total).await;
     loop {
         let count = tokio::select! {
-            _ = cancel.cancelled() => { let _ = ftp.abort(stream).await; return Err(TRANSFER_CANCELED.to_string()); }
+            _ = cancel.cancelled() => { let _ = timeout(io_timeout, ftp.abort(stream)).await; return Err(TRANSFER_CANCELED.to_string()); }
             result = ftp_io_with_timeout(io_timeout, "read FTP download", stream.read(&mut buffer)) => result?,
         };
         if count == 0 {
             break;
         }
         tokio::select! {
-            _ = cancel.cancelled() => { let _ = ftp.abort(stream).await; return Err(TRANSFER_CANCELED.to_string()); }
+            _ = cancel.cancelled() => { let _ = timeout(io_timeout, ftp.abort(stream)).await; return Err(TRANSFER_CANCELED.to_string()); }
             result = ftp_io_with_timeout(io_timeout, "write local download", local.write_all(&buffer[..count])) => result?,
         }
         transferred += count as u64;
@@ -329,16 +477,53 @@ async fn replace_file<T: TokioTlsStream + Send>(
     partial: &str,
     destination: &str,
 ) -> Result<(), String> {
-    let backup = format!("{destination}.fileterm-backup-{}", uuid::Uuid::new_v4());
+    replace_file_with_policy(ftp, partial, destination, None)
+        .await
+        .map(|_| ())
+}
+
+async fn replace_file_with_policy<T: TokioTlsStream + Send>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    partial: &str,
+    destination: &str,
+    replace_existing: Option<bool>,
+) -> Result<bool, String> {
+    if let Some(replace) = replace_existing {
+        let entries = list_files(ftp, &parent_remote_path(destination)).await?;
+        let entry = |path: &str| {
+            entries
+                .iter()
+                .find(|entry| entry["path"].as_str() == Some(path))
+        };
+        let regular = |entry: &Value| entry["type"] == "file" && entry["isSymlink"] != true;
+        if !entry(partial).is_some_and(regular) {
+            return Err("提交断点不是普通文件".into());
+        }
+        if let Some(target) = entry(destination) {
+            if !replace {
+                return Ok(false);
+            }
+            if !regular(target) {
+                return Err("目标不是普通文件，拒绝覆盖".into());
+            }
+        }
+    }
+    if replace_existing == Some(false) {
+        ftp.rename(partial, destination)
+            .await
+            .map_err(|error| error.to_string())?;
+        return Ok(true);
+    }
+    let backup = crate::sessions::transfer_file_safety::remote_backup_path(destination);
     let moved_destination = match ftp.rename(destination, backup.as_str()).await {
         Ok(()) => true,
-        Err(rename_error) => match ftp.size(destination).await {
-            Ok(_) => {
+        Err(rename_error) => match stat_file(ftp, destination).await {
+            Ok(Some(_)) => {
                 return Err(format!(
                     "FTP 无法备份现有目标文件，已保留断点：{rename_error}"
                 ));
             }
-            Err(size_error) if is_ftp_file_not_found(&size_error) => false,
+            Ok(None) => false,
             Err(size_error) => {
                 return Err(format!(
                     "FTP 无法确认目标文件是否存在，为避免覆盖现有文件已保留断点：{rename_error}；检查失败：{size_error}"
@@ -359,7 +544,7 @@ async fn replace_file<T: TokioTlsStream + Send>(
     if moved_destination {
         let _ = ftp.rm(backup).await;
     }
-    Ok(())
+    Ok(true)
 }
 
 fn parent_remote_path(path: &str) -> String {
@@ -393,5 +578,74 @@ fn format_bytes(bytes: u64) -> String {
         format!("{} B", bytes)
     } else {
         format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+async fn relay_ftp_file<T: TokioTlsStream + Send + 'static>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    request: crate::sessions::relay_io::RelayRequest,
+    stream: &mut tokio::io::DuplexStream,
+    cancel: &tokio_util::sync::CancellationToken,
+    io_timeout: Duration,
+) -> Result<(), String> {
+    use crate::sessions::relay_io::copy_exact;
+    if request.upload {
+        ftp_io_with_timeout(
+            io_timeout,
+            "relay parent",
+            ensure_dir(ftp, &parent_remote_path(&request.path)),
+        )
+        .await?;
+        let mut remote = if request.offset > 0 {
+            // APPE preserves the verified prefix; never silently fall back to truncating STOR.
+            ftp_io_with_timeout(
+                io_timeout,
+                "relay append",
+                ftp.append_with_stream(&request.path),
+            )
+            .await?
+        } else {
+            ftp_io_with_timeout(
+                io_timeout,
+                "relay upload",
+                ftp.put_with_stream(&request.path),
+            )
+            .await?
+        };
+        copy_exact(stream, &mut remote, request.length, cancel, io_timeout).await?;
+        ftp_io_with_timeout(
+            io_timeout,
+            "relay upload close",
+            ftp.finalize_put_stream(remote),
+        )
+        .await
+    } else {
+        let total =
+            ftp_io_with_timeout(io_timeout, "relay size", ftp.size(&request.path)).await? as u64;
+        if request.offset > 0 {
+            let offset = usize::try_from(request.offset).map_err(|_| "FTP offset 超出范围")?;
+            ftp_io_with_timeout(io_timeout, "relay offset", ftp.resume_transfer(offset)).await?;
+        }
+        let mut remote = ftp_io_with_timeout(
+            io_timeout,
+            "relay download",
+            ftp.retr_as_stream(&request.path),
+        )
+        .await?;
+        copy_exact(&mut remote, stream, request.length, cancel, io_timeout).await?;
+        stream.shutdown().await.map_err(|e| e.to_string())?;
+        // Prefix verification deliberately stops before EOF. Closing this dedicated
+        // connection avoids leaving a partial RETR reply on the browsing connection.
+        if request.offset + request.length == total {
+            ftp_io_with_timeout(
+                io_timeout,
+                "relay download close",
+                ftp.finalize_retr_stream(remote),
+            )
+            .await
+        } else {
+            drop(remote);
+            Ok(())
+        }
     }
 }

@@ -1,7 +1,6 @@
 :root[data-theme*='light'] .fs-shell,
 :root[data-theme*='light'] .home-workspace,
-:root[data-theme*='light'] .session-workspace,
-:root[data-theme*='light'] .system-info-workspace {
+:root[data-theme*='light'] .session-workspace {
   background: var(--bg-main);
 }
 
@@ -31,9 +30,13 @@
   box-shadow: var(--shadow-lg);
 }
 
-:root[data-theme*='light'] .terminal-find input {
+:root[data-theme*='light'] .terminal-find-query {
   border: 1px solid var(--border-dark);
   background: var(--bg-main);
+  color: var(--text-muted);
+}
+
+:root[data-theme*='light'] .terminal-find-query input {
   color: var(--text-main);
 }
 
@@ -75,10 +78,15 @@
 :root[data-theme*='light'] .fs-sidebar,
 :root[data-theme*='light'] .titlebar-brand,
 :root[data-theme*='light'] .tabbar-folder-button,
-:root[data-theme*='light'] .window-menubar,
 :root[data-theme*='light'] .standalone-window-titlebar {
   background: var(--bg-sidebar);
   border-color: var(--border-light);
+  color: var(--text-main);
+}
+
+:root[data-theme*='light'] .window-menubar {
+  background: var(--bg-sidebar);
+  border-color: var(--border-default);
   color: var(--text-main);
 }
 
@@ -139,7 +147,7 @@
 
 :root[data-theme*='light'] .fs-tabbar {
   border-bottom: 1px solid var(--border-light) !important;
-  background: var(--bg-main);
+  background: var(--titlebar-background);
 }
 
 :root[data-theme*='light'] .fs-tabbar::after {
@@ -160,7 +168,6 @@
 }
 
 :root[data-theme*='light'] .system-sidebar-layout .system-title,
-:root[data-theme*='light'] .system-sidebar-layout .network-select,
 :root[data-theme*='light'] .system-sidebar-layout .grid-chart {
   border-color: var(--system-sidebar-control-border);
 }
@@ -172,6 +179,25 @@
 
 :root:is([data-theme='fileterm-light'], [data-theme='default-light']) .system-title {
   box-shadow: none;
+}
+
+/* Soften inactive sidebar navigation items in default light theme so active & primary content lead visually. */
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .home-sidebar .sidebar-nav-link,
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .server-management-nav .sidebar-nav-link,
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']) .settings-modal .connection-manager-sidebar-item {
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--surface-sidebar));
+}
+
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .home-sidebar
+  .sidebar-nav-link:is(:hover, .active, :focus-visible),
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .server-management-nav
+  .sidebar-nav-link:is(:hover, .active, :focus-visible),
+:root:is([data-theme='fileterm-light'], [data-theme='default-light'])
+  .settings-modal
+  .connection-manager-sidebar-item:is(:hover, .active, :focus-visible) {
+  color: var(--text-primary);
 }
 
 /* Segmented Control style for .mini-tabs to eliminate heavy control borders */
@@ -187,7 +213,13 @@
   color: var(--text-soft) !important;
   border: none !important;
   border-radius: var(--radius-sm) !important;
-  transition: all 0.2s ease;
+  transition:
+    background-color var(--duration-hover) var(--ease-out),
+    border-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) var(--ease-out),
+    opacity var(--duration-hover) var(--ease-out),
+    transform var(--duration-hover) var(--ease-out);
 }
 
 :root[data-theme*='light'] .mini-tabs span:hover:not(.active) {
@@ -220,38 +252,20 @@
   border-bottom: 1px solid var(--border-light);
 }
 
-/* Light Theme Sidebar Typography Optimization */
-:root[data-theme*='light'] .system-sidebar-layout,
-:root[data-theme*='light'] .fs-sidebar {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Microsoft YaHei', sans-serif;
-}
-
-:root[data-theme*='light'] .system-sidebar-layout .address-line .label,
-:root[data-theme*='light'] .system-sidebar-layout .metric-line span,
-:root[data-theme*='light'] .system-sidebar-layout .meter-header span,
-:root[data-theme*='light'] .system-sidebar-layout .disk-head span {
+/* Keep light system sidebar typography identical to dark mode; only map semantic text colors. */
+:root[data-theme*='light'] .system-sidebar-layout .address-row,
+:root[data-theme*='light'] .system-sidebar-layout .metric-line,
+:root[data-theme*='light'] .system-sidebar-layout .meter-row,
+:root[data-theme*='light'] .system-sidebar-layout .disk-head {
   color: var(--text-secondary);
-  font-weight: 500;
-  font-size: 12px;
-  letter-spacing: 0.01em;
 }
 
-:root[data-theme*='light'] .system-sidebar-layout .address-line .value,
-:root[data-theme*='light'] .system-sidebar-layout .metric-line .value,
+:root[data-theme*='light'] .system-sidebar-layout .address-row strong,
+:root[data-theme*='light'] .system-sidebar-layout .metric-line strong,
+:root[data-theme*='light'] .system-sidebar-layout .meter-row strong,
 :root[data-theme*='light'] .system-sidebar-layout .metric-chip-summary,
 :root[data-theme*='light'] .system-sidebar-layout .system-title {
   color: var(--text-primary);
-  font-weight: 600;
-}
-
-:root[data-theme*='light'] .system-sidebar-layout .address-line .value,
-:root[data-theme*='light'] .system-sidebar-layout .disk-row,
-:root[data-theme*='light'] .system-sidebar-layout .process-row {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
 }
 
 :root[data-theme*='light'] .window-menu-items button:hover,
@@ -284,8 +298,7 @@
 :root[data-theme*='light'] .file-manager,
 :root[data-theme*='light'] .file-table-shell,
 :root[data-theme*='light'] .local-pane,
-:root[data-theme*='light'] .remote-pane,
-:root[data-theme*='light'] .system-info-card {
+:root[data-theme*='light'] .remote-pane {
   background: var(--bg-card);
   border-color: var(--border-light);
   color: var(--text-main);
@@ -293,14 +306,11 @@
 
 :root[data-theme*='light'] .file-tabs button,
 :root[data-theme*='light'] .file-tab-actions button,
-:root[data-theme*='light'] .flat-button,
-:root[data-theme*='light'] .transfer-segments button,
-:root[data-theme*='light'] .network-select,
-:root[data-theme*='light'] .ssh-grid input:not(.selection-control),
+:root[data-theme*='light'] .ssh-grid input:not(.selection-control):not(.ft-tag-input__field):not(.ft-input),
 :root[data-theme*='light'] .ssh-grid .dropdown-select-trigger,
 :root[data-theme*='light'] .ssh-grid .ft-select-shell,
 :root[data-theme*='light'] .ssh-grid textarea,
-:root[data-theme*='light'] .connection-form input:not(.selection-control),
+:root[data-theme*='light'] .connection-form input:not(.selection-control):not(.ft-tag-input__field):not(.ft-input),
 :root[data-theme*='light'] .connection-form .dropdown-select-trigger,
 :root[data-theme*='light'] .connection-form .ft-select-shell {
   background: var(--input-bg);
@@ -315,8 +325,8 @@
   color: var(--text-soft) !important;
   height: calc(var(--window-tabbar-height) - 1px) !important;
   transition:
-    background-color 0.2s,
-    color 0.2s;
+    background-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover);
 }
 
 :root[data-theme*='light'] .fs-tab:hover:not(.active) {
@@ -331,8 +341,8 @@
   color: var(--text-soft) !important;
   height: 28px !important;
   transition:
-    background-color 0.2s,
-    color 0.2s;
+    background-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover);
 }
 
 :root[data-theme*='light'] .add-tab:hover {
@@ -351,8 +361,6 @@
 }
 
 :root[data-theme*='light'] .file-tabs button.active,
-:root[data-theme*='light'] .transfer-segments button.active,
-:root[data-theme*='light'] .transfer-segments button:hover,
 :root[data-theme*='light'] .quick-row:hover,
 :root[data-theme*='light'] .manager-row:hover,
 :root[data-theme*='light'] .fs-file-table tbody tr:hover,
@@ -362,12 +370,18 @@
   color: var(--text-main);
 }
 
-/* Active Tab styling in Light Mode: White background + top indicator strip */
 :root[data-theme*='light'] .fs-tab.active {
-  background: var(--surface-card) !important;
+  background: var(
+    --workspace-tab-active-bg,
+    color-mix(in srgb, var(--surface-active) 84%, var(--border-strong))
+  ) !important;
   color: var(--text-main) !important;
-  box-shadow: inset 0 3px 0 0 var(--primary) !important;
+  box-shadow: none !important;
   height: calc(var(--window-tabbar-height) - 1px) !important;
+}
+
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']):not([data-theme-custom='true']) .fs-tab.active {
+  --workspace-tab-active-bg: var(--surface-canvas);
 }
 
 :root[data-theme*='light'] .context-menu,
@@ -430,8 +444,7 @@
   color: var(--text-main);
 }
 
-:root[data-theme*='light'] .fs-file-table th,
-:root[data-theme*='light'] .system-table th {
+:root[data-theme*='light'] .fs-file-table th {
   background: var(--surface-hover);
 }
 
@@ -493,12 +506,6 @@
   background: var(--metric-status-red);
 }
 
-:root[data-theme*='light'] .network-select {
-  border-color: var(--border-light);
-  background: var(--surface-hover);
-  color: var(--text-main);
-}
-
 :root[data-theme*='light'] .network-scale {
   color: var(--text-muted);
 }
@@ -543,7 +550,7 @@
 }
 
 :root[data-theme*='light'] .file-tabs {
-  background: var(--surface-canvas);
+  background: var(--surface-toolbar);
   border-top: 1px solid var(--border-light);
   border-bottom-color: var(--border-light);
 }
@@ -628,7 +635,7 @@
 
 :root[data-theme*='light'] .pane-title {
   border-bottom-color: var(--border-light);
-  background: var(--surface-card);
+  background: var(--surface-toolbar);
   color: var(--text-main);
 }
 
@@ -637,7 +644,7 @@
 }
 
 :root[data-theme*='light'] .pane-path-bar {
-  background: var(--surface-card);
+  background: var(--surface-toolbar);
   color: var(--text-main);
 }
 
@@ -647,12 +654,18 @@
 }
 
 :root[data-theme*='light'] .pane-path-bar input:hover,
-:root[data-theme*='light'] .pane-path-bar input:focus,
-:root[data-theme*='light'] .pane-filter-input-wrapper:hover,
-:root[data-theme*='light'] .pane-filter-input-wrapper:focus-within {
+:root[data-theme*='light'] .pane-filter-input-wrapper:hover {
   border-color: var(--border-light);
   background: var(--surface-hover);
   color: var(--text-main);
+}
+
+:root[data-theme*='light'] .pane-path-bar input:focus,
+:root[data-theme*='light'] .pane-filter-input-wrapper:focus-within {
+  background: var(--surface-hover);
+  color: var(--text-main);
+  outline: none;
+  box-shadow: var(--input-focus-shadow);
 }
 
 :root[data-theme*='light'] .pane-path-bar span {
@@ -680,14 +693,12 @@
 
 :root[data-theme*='light'] .process-row:nth-child(odd),
 :root[data-theme*='light'] .disk-row:nth-child(odd),
-:root[data-theme*='light'] .system-table tbody tr:nth-child(odd),
 :root[data-theme*='light'] .fs-file-table tbody tr:nth-child(odd) {
   background: var(--surface-card);
 }
 
 :root[data-theme*='light'] .process-row:nth-child(even),
 :root[data-theme*='light'] .disk-row:nth-child(even),
-:root[data-theme*='light'] .system-table tbody tr:nth-child(even),
 :root[data-theme*='light'] .fs-file-table tbody tr:nth-child(even) {
   background: var(--surface-hover);
 }
@@ -735,23 +746,6 @@
   box-shadow: var(--shadow-lg);
 }
 
-:root[data-theme*='light'] .transfer-segments button {
-  border: 1px solid var(--border-light);
-  background: var(--surface-card);
-  color: var(--text-muted);
-}
-
-:root[data-theme*='light'] .transfer-segments button:hover,
-:root[data-theme*='light'] .transfer-segments button.active {
-  background: var(--surface-hover);
-  color: var(--text-main);
-  border-color: var(--border-dark);
-}
-
-:root[data-theme*='light'] .transfer-segments-sub button {
-  background: var(--surface-hover);
-}
-
 :root[data-theme*='light'] .transfer-row {
   color: var(--text-main);
 }
@@ -796,75 +790,76 @@
 
 :root[data-theme*='light'] .file-editor-window,
 :root[data-theme*='light'] .file-editor-modal {
-  background: var(--surface-canvas);
+  background: var(--surface-toolbar);
 }
 
 :root[data-theme*='light'] .file-editor-modal {
-  border-color: var(--border-light);
+  border-color: var(--border-subtle);
   box-shadow: var(--shadow-modal);
 }
 
-:root[data-theme*='light'] .file-editor-modal .modal-header {
-  border-bottom: 1px solid var(--border-light);
+:root[data-theme*='light'] .file-editor-modal .file-editor-header {
+  border-bottom: 1px solid var(--terminal-right-frame-accent);
+  background: var(--surface-toolbar);
 }
 
-:root[data-theme*='light'] .file-editor-title span,
-:root[data-theme*='light'] .file-editor-path,
 :root[data-theme*='light'] .file-editor-statusbar {
+  border-top: 1px solid var(--terminal-right-frame-accent);
+}
+
+:root[data-theme*='light'] .file-editor-frame-left,
+:root[data-theme*='light'] .file-editor-frame-right {
+  background: var(--surface-toolbar);
+}
+
+:root[data-theme*='light'] .file-editor-menubar-button {
+  background: transparent;
+  color: var(--text-main);
+}
+
+:root[data-theme*='light'] .file-editor-status-button {
+  border: 1px solid var(--border-light);
+  background: var(--surface-card);
   color: var(--text-muted);
 }
 
-:root[data-theme*='light'] .file-editor-title strong {
-  color: var(--text-main);
-}
-
-:root[data-theme*='light'] .file-editor-title b {
-  background: color-mix(in srgb, var(--accent-secondary) 14%, transparent);
-  color: var(--action-primary-bg);
-}
-
-:root[data-theme*='light'] .file-editor-menubar {
-  border-bottom-color: var(--border-light);
-}
-
-:root[data-theme*='light'] .file-editor-menubar-button,
-:root[data-theme*='light'] .file-editor-status-button {
-  background: color-mix(in srgb, var(--text-secondary) 12%, transparent);
-  color: var(--text-main);
-}
-
 :root[data-theme*='light'] .file-editor-menubar-button:hover,
-:root[data-theme*='light'] .file-editor-status-button:hover,
-:root[data-theme*='light'] .file-editor-menubar-button.is-open,
-:root[data-theme*='light'] .file-editor-status-button.is-open,
-:root[data-theme*='light'] .file-editor-menu button:hover,
-:root[data-theme*='light'] .file-editor-menu button.is-active {
-  background: color-mix(in srgb, var(--accent-secondary) 14%, transparent);
+:root[data-theme*='light'] .file-editor-menu button:hover:not(:disabled) {
+  background: var(--surface-hover);
   color: var(--text-main);
+}
+
+:root[data-theme*='light'] .file-editor-status-button:hover {
+  border-color: var(--focus-outline);
+  background: var(--surface-card);
+  color: var(--accent-secondary);
+}
+
+:root[data-theme*='light'] .file-editor-menubar-button.is-open,
+:root[data-theme*='light'] .file-editor-menu button.is-active {
+  background: var(--surface-active);
+  color: var(--text-main);
+}
+
+:root[data-theme*='light'] .file-editor-status-button.is-open {
+  border-color: var(--focus-outline);
+  background: var(--surface-card);
+  color: var(--accent-secondary);
 }
 
 :root[data-theme*='light'] .file-editor-body {
-  border-color: var(--border-light);
   background: var(--surface-card);
 }
 
+:root[data-theme*='light'] .file-editor-body::after {
+  background: none;
+  box-shadow: none;
+}
+
 :root[data-theme*='light'] .file-editor-menu {
-  background: color-mix(in srgb, var(--surface-card) 96%, transparent);
-  border: 1px solid var(--border-light);
-  box-shadow: var(--shadow-lg);
-}
-
-:root[data-theme*='light'] .file-editor-menu button {
-  color: var(--text-main);
-  background: transparent;
-}
-
-:root[data-theme*='light'] .file-editor-menu-separator {
-  background: var(--border-light);
-}
-
-:root[data-theme*='light'] .file-editor-statusbar {
-  border-top: 1px solid var(--border-light);
+  background: var(--surface-context-menu);
+  border: 1px solid var(--border-context-menu);
+  box-shadow: var(--shadow-context-menu);
 }
 
 :root[data-theme*='light'] .modal-card.manager-modal.standalone,
@@ -926,7 +921,6 @@
 
 :root[data-theme*='light'] .status-message {
   color: var(--warning);
-  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
 }
 
 :root[data-theme*='light'] .status-message-close:hover {
@@ -946,11 +940,15 @@
   color: var(--text-main);
 }
 
-:root[data-theme*='light'] .command-form-standalone-page input:not([type='checkbox']):focus,
+:root[data-theme*='light'] .command-form-standalone-page input:not([type='checkbox']):focus {
+  box-shadow: var(--input-focus-shadow);
+  background: var(--surface-card);
+  outline: none;
+}
+
 :root[data-theme*='light'] .command-form-standalone-page select:focus,
 :root[data-theme*='light'] .command-form-standalone-page textarea:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-secondary) 15%, transparent);
+  box-shadow: var(--input-focus-shadow);
   background: var(--surface-card);
   outline: none;
 }
@@ -992,4 +990,10 @@
 :root[data-theme*='light'] .command-preview code.is-empty {
   color: var(--text-muted) !important;
   opacity: 0.7 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme*='light'] .mini-tabs span {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
+  }
 }

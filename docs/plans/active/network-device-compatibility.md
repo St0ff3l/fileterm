@@ -183,7 +183,7 @@ TCP、SSH 握手、认证、PTY、shell 和可选 channel 失败。
 - [x] 手动 mode 覆盖自动结果；未知设备保持安全 fallback。
 
 > 2026-08-28 实施记录：`ClientHandler::kex_done` 保存 russh 的远端 SSH identification，解析器按保守前缀规则匹配 Cisco、Juniper、Huawei、H3C/Comware、HPE、MikroTik、Fortinet、Palo Alto、Zyxel、Ruijie 线索，并将规范化结果写入运行时有效 profile。解析发生在主 PTY 建立前，因此识别出的网络设备不会进入平台探测、CWD 注入、指标、SFTP 或 exec 路径；`server` 手动模式始终覆盖 Banner，`auto` 未命中且厂商族仍为 `auto` 时按普通服务器兼容路径处理，明确厂商族提示则作为本地 network-device fallback。auto profile 未显式选择 terminal type 时，最终按识别结果使用网络设备 `vt100` 或服务器 `xterm-256color` 默认值。
-
+>
 > 2026-08-29 补充：自动识别支持老 Huawei VRP 的精确短横线
 > Banner（`SSH-2.0--`、`SSH-1.99--` 及原始 `-` 形式），并完成 Comware legacy GEX 兼容；
 > 匹配保持精确，不把任意未知 Banner 当成网络设备，也不扩大全局弱算法范围。
@@ -213,6 +213,20 @@ TCP、SSH 握手、认证、PTY、shell 和可选 channel 失败。
 
 当前没有实体设备，因此验收结论只覆盖代码路径、mock 和协议 fixture；不宣称某个品牌或
 型号的全面实机兼容。
+
+### SSH 退格键兼容
+
+SSH 连接可以在终端设置中选择 Backspace 发送 `DEL`（`0x7F`）或 `Ctrl+H`（`0x08`）。
+既有连接沿用实际发送的 `DEL`，新选择在下次建连时生效。借鉴 Netcatty 的退格键映射，
+转换只作用于单独的 `DEL` 输入，发生在合并 SSH 输入之前。粘贴和转义序列中的字节保持原样。
+
+### SSH 终端交互补充
+
+- 建连时分别等待远端确认 PTY 和 Shell，保留确认之前收到的终端消息。连接表单的测试结果明确为 SSH 认证。
+- SSH 终端按连接编码双向转换。GBK 和 GB18030 使用独立的 stdout、stderr 流式解码器，无法编码的输入会报错。
+- 终端类型可按模式自动选择，切换模式保留显式类型。`Delete` 可选 VT220 序列或 ASCII DEL。
+- 逐字符发送按 SSH 连接开启。输入法提交和至多 32 个字符的普通短文本可以逐字符发送，控制序列、括号粘贴和逐行粘贴保留各自的写入边界。
+- 网络设备多行粘贴可以直接发送、逐行发送或取消。逐行发送在上一行写入 SSH 通道后间隔 250 毫秒，切换会话、键盘输入或写入失败会停止剩余行。
 
 ### 项目门禁
 

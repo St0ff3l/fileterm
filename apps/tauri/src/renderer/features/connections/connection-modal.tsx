@@ -1,3 +1,5 @@
+import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type {
   ConnectionFormMode,
@@ -9,7 +11,9 @@ import type {
 } from '@fileterm/core'
 import { t } from '../../i18n'
 import { getSshRoutingMode, hasIncompleteSshJumpRoute, resolveSshJumpRoute } from '../../app/ssh-jump-route'
+import { isUsedAsJumpHost } from '../../app/ssh-network-interface'
 import './connection-modal.css'
+import { useSelectionIndicator } from '../common/use-selection-indicator'
 import { CloseButton } from '../common/close-button'
 import { FeedbackText } from '../common/feedback-text'
 import { StableButtonContent } from '../common/stable-button-content'
@@ -18,8 +22,11 @@ import { ConnectionNetworkSection } from './connection-network-section'
 import { ConnectionFilePaneSection } from './connection-file-pane-section'
 import { ConnectionReliabilitySection } from './connection-reliability-section'
 import { ConnectionSessionLogSection } from './connection-session-log-section'
+import { collectKnownConnectionTags } from '../../app/device-role'
 import { ConnectionSshAdvancedSection } from './connection-ssh-advanced-section'
+import { ConnectionTransferAdvancedSection } from './connection-transfer-advanced-section'
 import { ConnectionSshSection } from './connection-ssh-section'
+import { ConnectionRdpAdvancedSection } from './connection-desktop-section'
 import { ConnectionTerminalSection } from './connection-terminal-section'
 import { isValidFtpCertificateFingerprint, type SshConnectionSettingKey } from './connection-modal-utils'
 
@@ -31,10 +38,12 @@ export function ConnectionModal({
   connectionDefaults,
   fallbackResourceMonitoringMetrics,
   fallbackResourceMonitoringMetricOrder,
+  defaultTransferSidebarCollapsedByDefault,
   isSubmitting = false,
   mode,
   form,
   hasSavedPassword = false,
+  hasSavedOtpSecret = false,
   hasSavedSudoPassword = false,
   hasSavedSuPassword = false,
   setForm,
@@ -52,16 +61,18 @@ export function ConnectionModal({
   /** Values shown when the profile has no per-connection sidebar metrics yet. */
   fallbackResourceMonitoringMetrics?: ResourceMonitoringMetric[]
   fallbackResourceMonitoringMetricOrder?: ResourceMonitoringMetric[]
+  defaultTransferSidebarCollapsedByDefault: boolean
   isSubmitting?: boolean
   mode: ConnectionFormMode
   form: CreateProfileInput
   hasSavedPassword?: boolean
+  hasSavedOtpSecret?: boolean
   hasSavedSudoPassword?: boolean
   hasSavedSuPassword?: boolean
   setForm(value: CreateProfileInput | ((prev: CreateProfileInput) => CreateProfileInput)): void
   onClearHostFingerprint?(): void
-  onTestConnection(): Promise<boolean>
-  onSubmit(event: FormEvent<HTMLFormElement>): void
+  onTestConnection(omitSaved?: boolean): Promise<boolean>
+  onSubmit(event: FormEvent<HTMLFormElement>, createAdditional?: boolean): void | Promise<boolean | void>
   onClose(): void
   standalone?: boolean
   profiles?: import('@fileterm/core').ConnectionProfile[]
@@ -70,6 +81,13 @@ export function ConnectionModal({
   const [section, setSection] = useState<
     'ssh' | 'files' | 'network' | 'terminal' | 'advanced' | 'reliability' | 'session-log'
   >('ssh')
+  const [protocolDrafts] = useState(() => new Map<string, CreateProfileInput>())
+  const editingType = profiles.find((profile) => profile.id === editingProfileId)?.type
+  const createAdditional = Boolean(editingType && form.type !== editingType)
+  const usesSavedCredentials = !createAdditional
+  const hasCopiedPassword = profiles.some(
+    (profile) => profile.id === form.copyPasswordFromProfileId && profile.type === form.type && profile.hasSavedPassword
+  )
   const [isSelectingSessionLogDirectory, setIsSelectingSessionLogDirectory] = useState(false)
   const [serialPorts, setSerialPorts] = useState<SerialPortInfo[]>([])
   const [isLoadingSerialPorts, setIsLoadingSerialPorts] = useState(false)
@@ -77,14 +95,20 @@ export function ConnectionModal({
   const [serialValidationError, setSerialValidationError] = useState<string | null>(null)
   const [isTestingConnection, setIsTestingConnection] = useState(false)
   const [isTestRetryCoolingDown, setIsTestRetryCoolingDown] = useState(false)
+  const [saveConfirmation, setSaveConfirmation] = useState<number | null>(null)
   const [connectionTestSucceeded, setConnectionTestSucceeded] = useState(false)
   const routingMode = getSshRoutingMode(form)
   const serialPortRefreshInFlightRef = useRef(false)
-  const supportsNetwork = form.type === 'ssh' || form.type === 'telnet' || form.type === 'ftp'
-  const supportsFilePaneMode = form.type === 'ftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
-  const supportsTerminal = form.type !== 'ftp'
-  const supportsAdvanced = form.type === 'ssh'
-  const supportsReliability = form.type === 'ssh' || form.type === 'telnet' || form.type === 'ftp'
+  const graphical = form.type === 'rdp' || form.type === 'vnc'
+  const supportsNetwork =
+    graphical || form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
+  const supportsFilePaneMode =
+    form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
+  const supportsTerminal = !graphical && form.type !== 'ftp' && form.type !== 'sftp'
+  const supportsSessionLogs = supportsTerminal
+  const supportsAdvanced = form.type === 'ssh' || form.type === 'ftp' || form.type === 'sftp' || form.type === 'rdp'
+  const supportsReliability =
+    form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
   const isNetworkDevice = form.type === 'ssh' && form.deviceMode === 'network-device'
   const showsNetworkDeviceVendor = form.type === 'ssh' && (isNetworkDevice || form.deviceMode === 'auto')
   const platform = window.fileterm?.platform
@@ -100,7 +124,8 @@ export function ConnectionModal({
     missing: t.sshJumpRouteMissing,
     type: t.sshJumpRouteType,
     'too-long': t.sshJumpRouteTooLong,
-    'proxy-conflict': t.sshJumpRouteProxyConflict
+    'proxy-conflict': t.sshJumpRouteProxyConflict,
+    'interface-conflict': t.sshInterfaceJumpConflict
   }
   const jumpHostSelectionIncomplete = routingMode === 'jump' && hasIncompleteSshJumpRoute(form)
   const jumpRouteError = jumpHostSelectionIncomplete
@@ -127,20 +152,32 @@ export function ConnectionModal({
       (section === 'files' && !supportsFilePaneMode) ||
       (section === 'terminal' && !supportsTerminal) ||
       (section === 'advanced' && !supportsAdvanced) ||
-      (section === 'reliability' && !supportsReliability)
+      (section === 'reliability' && !supportsReliability) ||
+      (section === 'session-log' && !supportsSessionLogs)
     ) {
       setSection('ssh')
     }
-  }, [section, supportsFilePaneMode, supportsNetwork, supportsTerminal, supportsAdvanced, supportsReliability])
+  }, [
+    section,
+    supportsFilePaneMode,
+    supportsNetwork,
+    supportsTerminal,
+    supportsAdvanced,
+    supportsReliability,
+    supportsSessionLogs
+  ])
 
-  const connectionTabTitle =
-    form.type === 'ftp'
-      ? t.ftpConnection
-      : form.type === 'telnet'
-        ? t.telnetConnection
-        : form.type === 'serial'
-          ? t.serialConnection
-          : t.sshConnection
+  const connectionTabTitle = graphical
+    ? form.type.toUpperCase()
+    : form.type === 'sftp'
+      ? 'SFTP'
+      : form.type === 'ftp'
+        ? t.ftpConnection
+        : form.type === 'telnet'
+          ? t.telnetConnection
+          : form.type === 'serial'
+            ? t.serialConnection
+            : t.sshConnection
 
   const isFormBusy = isSubmitting || isTestingConnection
   const isTestBusy = isFormBusy || isTestRetryCoolingDown
@@ -154,7 +191,11 @@ export function ConnectionModal({
       ? { message: errorMessage, tone: 'error' as const }
       : connectionTestSucceeded
         ? {
-            message: t.connectionTestSuccess,
+            message: graphical
+              ? t.desktopConnectionTestSuccess
+              : form.type === 'ssh'
+                ? t.sshAuthenticationTestSuccess
+                : t.connectionTestSuccess,
             tone: 'success' as const
           }
         : null
@@ -173,7 +214,7 @@ export function ConnectionModal({
     setConnectionTestSucceeded(false)
     setSerialValidationError(null)
     try {
-      setConnectionTestSucceeded(await onTestConnection())
+      setConnectionTestSucceeded(await onTestConnection(!usesSavedCredentials))
     } finally {
       setIsTestingConnection(false)
       setIsTestRetryCoolingDown(true)
@@ -253,7 +294,13 @@ export function ConnectionModal({
     }
   })
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (saveConfirmation === null) return
+    const timeout = window.setTimeout(() => setSaveConfirmation(null), 2500)
+    return () => window.clearTimeout(timeout)
+  }, [saveConfirmation])
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     if (form.type === 'ssh' && (jumpRouteError || (routingMode === 'jump' && !jumpRoute.jumpHosts.length))) {
       event.preventDefault()
       setSection('network')
@@ -300,7 +347,11 @@ export function ConnectionModal({
       }
     }
     setSerialValidationError(null)
-    onSubmit(event)
+    setSaveConfirmation(null)
+    if (await onSubmit(event, createAdditional)) {
+      protocolDrafts.clear()
+      setSaveConfirmation(Date.now())
+    }
   }
 
   const chooseSessionLogDirectory = async () => {
@@ -320,22 +371,38 @@ export function ConnectionModal({
     }
   }
 
+  const { rootRef: navigationRef, indicatorRef } = useSelectionIndicator<HTMLElement>(
+    section,
+    ':scope > button.active',
+    `${form.type}:${form.deviceMode}`
+  )
+
   const content = (
     <div className={`modal-card ssh-modal ${standalone ? 'standalone' : ''}`}>
       <div className="connection-manager-header" data-tauri-drag-region={standalone ? 'deep' : undefined}>
         <span className="connection-manager-title">
-          <span className="material-symbols-outlined">settings_ethernet</span>
-          <span>{mode === 'edit' ? t.editConnection : t.newConnection}</span>
+          <MaterialIcon name="settings_ethernet" className="material-symbols-outlined" />
+          <span>{mode === 'edit' && !createAdditional ? t.editConnection : t.newConnection}</span>
         </span>
         <div className="connection-manager-header-actions">
           <CloseButton disabled={isFormBusy} onClick={onClose} />
         </div>
       </div>
       <div className="ssh-modal-body">
-        <aside className="ssh-modal-nav">
+        <aside ref={navigationRef} className="ssh-modal-nav">
+          <span ref={indicatorRef} className="selection-indicator" aria-hidden="true" />
           <button className={section === 'ssh' ? 'active' : ''} type="button" onClick={() => setSection('ssh')}>
             {connectionTabTitle}
           </button>
+          {supportsAdvanced ? (
+            <button
+              className={section === 'advanced' ? 'active' : ''}
+              type="button"
+              onClick={() => setSection('advanced')}
+            >
+              {t.advancedSettings}
+            </button>
+          ) : null}
           {supportsFilePaneMode ? (
             <button className={section === 'files' ? 'active' : ''} type="button" onClick={() => setSection('files')}>
               {t.filePaneSettings}
@@ -359,15 +426,6 @@ export function ConnectionModal({
               {t.terminal}
             </button>
           ) : null}
-          {supportsAdvanced ? (
-            <button
-              className={section === 'advanced' ? 'active' : ''}
-              type="button"
-              onClick={() => setSection('advanced')}
-            >
-              {t.advancedSettings}
-            </button>
-          ) : null}
           {supportsReliability ? (
             <button
               className={section === 'reliability' ? 'active' : ''}
@@ -377,13 +435,15 @@ export function ConnectionModal({
               {t.reliability}
             </button>
           ) : null}
-          <button
-            className={section === 'session-log' ? 'active' : ''}
-            type="button"
-            onClick={() => setSection('session-log')}
-          >
-            {t.sessionLogs}
-          </button>
+          {supportsSessionLogs ? (
+            <button
+              className={section === 'session-log' ? 'active' : ''}
+              type="button"
+              onClick={() => setSection('session-log')}
+            >
+              {t.sessionLogs}
+            </button>
+          ) : null}
         </aside>
         <form aria-busy={isFormBusy} className="ssh-form-shell" onSubmit={handleSubmit}>
           <fieldset
@@ -391,77 +451,100 @@ export function ConnectionModal({
             disabled={isFormBusy}
             style={{ border: 0, display: 'contents', margin: 0, padding: 0 }}
           >
-            {section === 'ssh' ? (
-              <ConnectionSshSection
-                connectionDefaults={connectionDefaults}
-                form={form}
-                groupOptions={groupOptions}
-                hasSavedPassword={hasSavedPassword}
-                hasSavedSuPassword={hasSavedSuPassword}
-                hasSavedSudoPassword={hasSavedSudoPassword}
-                isMacOs={isMacOs}
-                isLoadingSerialPorts={isLoadingSerialPorts}
-                isNetworkDevice={isNetworkDevice}
-                mode={mode}
-                onClearHostFingerprint={onClearHostFingerprint}
-                refreshSerialPorts={refreshSerialPorts}
-                serialDevicePathPlaceholder={serialDevicePathPlaceholder}
-                serialPortLoadError={serialPortLoadError}
-                serialPortOptions={serialPortOptions}
-                serialPorts={serialPorts}
-                setForm={setForm}
-                showsNetworkDeviceVendor={showsNetworkDeviceVendor}
-                supportsBuiltInRs485={supportsBuiltInRs485}
-                supportsExtendedParity={supportsExtendedParity}
-              />
-            ) : null}
-            {section === 'files' && supportsFilePaneMode ? (
-              <ConnectionFilePaneSection form={form} setForm={setForm} />
-            ) : null}
-            {section === 'network' && supportsNetwork ? (
-              <ConnectionNetworkSection
-                form={form}
-                jumpHosts={jumpHosts}
-                jumpRoute={jumpRoute.jumpHosts}
-                routeError={jumpRouteError}
-                routingMode={routingMode}
-                setForm={setForm}
-              />
-            ) : null}
-            {section === 'terminal' && supportsTerminal ? (
-              <ConnectionTerminalSection form={form} isNetworkDevice={isNetworkDevice} setForm={setForm} />
-            ) : null}
-            {section === 'advanced' && supportsAdvanced ? (
-              <ConnectionSshAdvancedSection
-                connectionDefaults={connectionDefaults}
-                fallbackResourceMonitoringMetrics={fallbackResourceMonitoringMetrics}
-                fallbackResourceMonitoringMetricOrder={fallbackResourceMonitoringMetricOrder}
-                form={form}
-                intervalSettingOptions={intervalSettingOptions}
-                isNetworkDevice={isNetworkDevice}
-                isSubmitting={isSubmitting}
-                setForm={setForm}
-                setSshConnectionSetting={setSshConnectionSetting}
-              />
-            ) : null}
-            {section === 'reliability' && supportsReliability ? (
-              <ConnectionReliabilitySection
-                connectionDefaults={connectionDefaults}
-                form={form}
-                setForm={setForm}
-                setSshConnectionSetting={setSshConnectionSetting}
-              />
-            ) : null}
-            {section === 'session-log' ? (
-              <ConnectionSessionLogSection
-                chooseSessionLogDirectory={chooseSessionLogDirectory}
-                form={form}
-                isSelectingSessionLogDirectory={isSelectingSessionLogDirectory}
-                setForm={setForm}
-              />
-            ) : null}
+            <FormDialogBody>
+              <div key={section} className="connection-section-transition">
+                {section === 'ssh' ? (
+                  <ConnectionSshSection
+                    connectionDefaults={connectionDefaults}
+                    form={form}
+                    groupOptions={groupOptions}
+                    tagSuggestions={collectKnownConnectionTags(profiles)}
+                    hasSavedPassword={usesSavedCredentials && (hasSavedPassword || hasCopiedPassword)}
+                    hasSavedOtpSecret={usesSavedCredentials && hasSavedOtpSecret}
+                    hasSavedSuPassword={usesSavedCredentials && hasSavedSuPassword}
+                    hasSavedSudoPassword={usesSavedCredentials && hasSavedSudoPassword}
+                    isMacOs={isMacOs}
+                    isLoadingSerialPorts={isLoadingSerialPorts}
+                    isNetworkDevice={isNetworkDevice}
+                    mode={createAdditional ? 'create' : mode}
+                    editingType={editingType}
+                    protocolDrafts={protocolDrafts}
+                    onClearHostFingerprint={onClearHostFingerprint}
+                    refreshSerialPorts={refreshSerialPorts}
+                    serialDevicePathPlaceholder={serialDevicePathPlaceholder}
+                    serialPortLoadError={serialPortLoadError}
+                    serialPortOptions={serialPortOptions}
+                    serialPorts={serialPorts}
+                    setForm={setForm}
+                    showsNetworkDeviceVendor={showsNetworkDeviceVendor}
+                    supportsBuiltInRs485={supportsBuiltInRs485}
+                    supportsExtendedParity={supportsExtendedParity}
+                  />
+                ) : null}
+                {section === 'files' && supportsFilePaneMode ? (
+                  <ConnectionFilePaneSection form={form} setForm={setForm} />
+                ) : null}
+                {section === 'network' && supportsNetwork ? (
+                  <ConnectionNetworkSection
+                    form={form}
+                    profileId={editingProfileId}
+                    profiles={profiles}
+                    jumpHosts={jumpHosts}
+                    jumpRoute={jumpRoute.jumpHosts}
+                    routeError={jumpRouteError}
+                    routingMode={routingMode}
+                    setForm={setForm}
+                    usedAsJumpHost={isUsedAsJumpHost(editingProfileId ?? null, profiles)}
+                  />
+                ) : null}
+                {section === 'terminal' && supportsTerminal ? (
+                  <ConnectionTerminalSection form={form} setForm={setForm} />
+                ) : null}
+                {section === 'advanced' && form.type === 'rdp' ? (
+                  <ConnectionRdpAdvancedSection form={form} setForm={setForm} />
+                ) : null}
+                {section === 'advanced' && form.type === 'ssh' ? (
+                  <ConnectionSshAdvancedSection
+                    connectionDefaults={connectionDefaults}
+                    fallbackResourceMonitoringMetrics={fallbackResourceMonitoringMetrics}
+                    fallbackResourceMonitoringMetricOrder={fallbackResourceMonitoringMetricOrder}
+                    form={form}
+                    intervalSettingOptions={intervalSettingOptions}
+                    isNetworkDevice={isNetworkDevice}
+                    isSubmitting={isSubmitting}
+                    setForm={setForm}
+                    setSshConnectionSetting={setSshConnectionSetting}
+                  />
+                ) : null}
+                {section === 'advanced' && (form.type === 'ftp' || form.type === 'sftp') ? (
+                  <ConnectionTransferAdvancedSection
+                    defaultTransferSidebarCollapsedByDefault={defaultTransferSidebarCollapsedByDefault}
+                    form={form}
+                    setForm={setForm}
+                  />
+                ) : null}
+                {section === 'reliability' && supportsReliability ? (
+                  <ConnectionReliabilitySection
+                    connectionDefaults={connectionDefaults}
+                    form={form}
+                    setForm={setForm}
+                    setSshConnectionSetting={setSshConnectionSetting}
+                  />
+                ) : null}
+                {section === 'session-log' && supportsSessionLogs ? (
+                  <ConnectionSessionLogSection
+                    chooseSessionLogDirectory={chooseSessionLogDirectory}
+                    form={form}
+                    isSelectingSessionLogDirectory={isSelectingSessionLogDirectory}
+                    setForm={setForm}
+                  />
+                ) : null}
+              </div>
+            </FormDialogBody>
             <div className="form-actions ssh-actions">
-              {connectionTestFeedback ? (
+              {saveConfirmation !== null ? (
+                <FeedbackText className="connection-test-feedback" message={t.connectionSaved} tone="success" />
+              ) : connectionTestFeedback ? (
                 <FeedbackText
                   className="connection-test-feedback"
                   message={connectionTestFeedback.message}
@@ -483,7 +566,7 @@ export function ConnectionModal({
                 <StableButtonContent busy={isTestingConnection} label={t.test} />
               </button>
               <button aria-busy={isSubmitting} className="primary-button" disabled={isFormBusy} type="submit">
-                <StableButtonContent busy={isSubmitting} label={t.save} />
+                <StableButtonContent busy={isSubmitting} label={createAdditional ? t.saveAsNewConnection : t.save} />
               </button>
             </div>
           </fieldset>

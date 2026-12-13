@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · stack · folder-shadow</title>
+  <defs>
+    <filter id="blur" x="-40%" y="-60%" width="180%" height="220%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+  </defs>
+  <g id="mark" transform="translate(123.355 193.135) scale(0.9320388)">
+    <rect x="39" y="85.44" width="658" height="465.12" rx="82" fill="#000000" filter="url(#blur)"/>
+  </g>
+</svg>

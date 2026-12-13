@@ -31,8 +31,22 @@ pub struct LocalTerminalShellPreferencesInput {
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferences {
+    #[serde(default)]
+    pub follow_system_theme: bool,
     pub theme: String,
     pub locale: String,
+    #[serde(default = "default_terminal_renderer")]
+    pub terminal_renderer: String,
+    #[serde(default = "default_terminal_font_weight")]
+    pub terminal_font_weight: u16,
+    #[serde(default = "default_terminal_line_height")]
+    pub terminal_line_height: f64,
+    #[serde(default = "crate::services::logging::default_categories")]
+    pub diagnostic_log_categories: BTreeMap<String, bool>,
+    #[serde(default = "default_basic_logging_enabled")]
+    pub basic_logging_enabled: bool,
+    #[serde(default)]
+    diagnostic_log_defaults_version: u8,
     #[serde(default = "default_theme_config")]
     pub theme_config: ThemeConfig,
     #[serde(default)]
@@ -45,26 +59,40 @@ pub struct UiPreferences {
     pub app_icon: String,
     #[serde(default = "default_update_channel")]
     pub update_channel: String,
+    #[serde(default = "default_terminal_command_completion")]
+    pub terminal_command_completion: bool,
     #[serde(default)]
     pub terminal_zoom_locked: bool,
     #[serde(default, alias = "fileListZoomLocked")]
     pub ui_zoom_locked: bool,
     #[serde(default = "default_ui_zoom_percent")]
     pub ui_zoom_percent: i32,
+    #[serde(default = "default_ui_font_scale_percent")]
+    pub ui_font_scale_percent: i32,
     #[serde(default = "default_remember_window_size")]
     pub remember_window_size: bool,
-    #[serde(default = "default_tab_bar_layout")]
-    pub tab_bar_layout: String,
+    #[serde(default = "default_workspace_mode", alias = "tabBarLayout")]
+    pub workspace_mode: String,
+    #[serde(default = "default_topology_service_probe_interval_seconds")]
+    pub topology_service_probe_interval_seconds: i32,
     #[serde(default = "default_compact_tab_bar")]
     pub compact_tab_bar: bool,
+    #[serde(default = "default_pill_buttons")]
+    pub pill_buttons: bool,
+    #[serde(default = "default_mask_connection_addresses")]
+    pub mask_connection_addresses: bool,
     // Preserve the previous file-list-only zoom when reading an older state
     // file, then omit the legacy key on the next preference save.
     #[serde(default, skip_serializing, alias = "fileListFontSize")]
     pub legacy_file_list_font_size: Option<i32>,
+    #[serde(default)]
+    pub show_local_terminal_commands: bool,
     #[serde(default = "default_local_terminal_shells")]
     pub local_terminal_shells: LocalTerminalShellPreferences,
     #[serde(default = "default_file_panel_remember_ratio")]
     pub file_panel_remember_ratio: bool,
+    #[serde(default = "default_transfer_sidebar_collapsed_by_default")]
+    pub transfer_sidebar_collapsed_by_default: bool,
     #[serde(default = "default_resource_monitoring_metrics")]
     pub resource_monitoring_metrics: Vec<String>,
     #[serde(default = "default_resource_monitoring_metric_order")]
@@ -88,22 +116,36 @@ pub struct UiPreferences {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferencesInput {
+    pub follow_system_theme: Option<bool>,
     pub theme: Option<String>,
     pub locale: Option<String>,
+    pub terminal_renderer: Option<String>,
+    pub terminal_font_weight: Option<u16>,
+    pub terminal_line_height: Option<f64>,
+    pub diagnostic_log_categories: Option<BTreeMap<String, bool>>,
+    pub basic_logging_enabled: Option<bool>,
     pub theme_config: Option<ThemeConfig>,
     pub custom_themes: Option<Vec<SavedTheme>>,
     pub auto_check_updates: Option<bool>,
     pub show_macos_menu_bar_icon: Option<bool>,
     pub app_icon: Option<String>,
     pub update_channel: Option<String>,
+    pub terminal_command_completion: Option<bool>,
     pub terminal_zoom_locked: Option<bool>,
     pub ui_zoom_locked: Option<bool>,
     pub ui_zoom_percent: Option<i32>,
+    pub ui_font_scale_percent: Option<i32>,
     pub remember_window_size: Option<bool>,
-    pub tab_bar_layout: Option<String>,
+    #[serde(alias = "tabBarLayout")]
+    pub workspace_mode: Option<String>,
+    pub topology_service_probe_interval_seconds: Option<i32>,
     pub compact_tab_bar: Option<bool>,
+    pub pill_buttons: Option<bool>,
+    pub mask_connection_addresses: Option<bool>,
+    pub show_local_terminal_commands: Option<bool>,
     pub local_terminal_shells: Option<LocalTerminalShellPreferencesInput>,
     pub file_panel_remember_ratio: Option<bool>,
+    pub transfer_sidebar_collapsed_by_default: Option<bool>,
     pub resource_monitoring_metrics: Option<Vec<String>>,
     pub resource_monitoring_metric_order: Option<Vec<String>>,
     pub connection_defaults: Option<SshConnectionDefaultsInput>,
@@ -117,10 +159,15 @@ pub struct UiPreferencesInput {
 
 const DEFAULT_UI_THEME: &str = "fileterm-dark";
 const DEFAULT_UI_LOCALE: &str = "enUS";
+const DEFAULT_TERMINAL_RENDERER: &str = "webgl";
+const INVALID_TERMINAL_RENDERER_FALLBACK: &str = "dom";
 const DEFAULT_UI_ZOOM_PERCENT: i32 = 100;
 const MIN_UI_ZOOM_PERCENT: i32 = 80;
 const MAX_UI_ZOOM_PERCENT: i32 = 200;
 const UI_ZOOM_PERCENT_STEP: i32 = 10;
+const DEFAULT_UI_FONT_SCALE_PERCENT: i32 = 100;
+const MIN_UI_FONT_SCALE_PERCENT: i32 = 80;
+const MAX_UI_FONT_SCALE_PERCENT: i32 = 150;
 const DEFAULT_OVERVIEW_SECTION_ORDER: [&str; 4] =
     ["stats", "recent", "allConnections", "quickActions"];
 
@@ -140,8 +187,28 @@ fn default_ui_locale() -> &'static str {
     ui_locale_for_system_tag(sys_locale::get_locale().as_deref())
 }
 
+fn default_terminal_font_weight() -> u16 {
+    400
+}
+
+fn default_terminal_line_height() -> f64 {
+    1.05
+}
+
+const TERMINAL_LINE_HEIGHT_OPTIONS: [f64; 11] = [
+    1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5,
+];
+
+fn default_terminal_renderer() -> String {
+    DEFAULT_TERMINAL_RENDERER.to_string()
+}
+
 fn is_light_theme_mode(theme: &str) -> bool {
     matches!(theme, "fileterm-light" | "codex-light" | "default-light")
+}
+
+fn default_basic_logging_enabled() -> bool {
+    true
 }
 
 fn default_auto_check_updates() -> bool {
@@ -152,8 +219,21 @@ fn default_show_macos_menu_bar_icon() -> bool {
     true
 }
 
+pub(crate) const DEFAULT_APP_ICON: &str = "glass-light";
+pub(crate) const APP_ICON_VARIANTS: [&str; 9] = [
+    DEFAULT_APP_ICON,
+    "glass-dark",
+    "folder-straight",
+    "folder-stack",
+    "folder-parallel",
+    "folder-pocket",
+    "classic",
+    "material",
+    "clean",
+];
+
 fn default_app_icon() -> String {
-    "classic".to_string()
+    DEFAULT_APP_ICON.to_string()
 }
 
 fn default_update_channel() -> String {
@@ -208,20 +288,40 @@ fn default_file_panel_remember_ratio() -> bool {
     true
 }
 
+fn default_transfer_sidebar_collapsed_by_default() -> bool {
+    true
+}
+
 fn default_remember_window_size() -> bool {
     false
 }
 
-fn default_tab_bar_layout() -> String {
-    "single-row".to_string()
+fn default_workspace_mode() -> String {
+    "standard".to_string()
+}
+
+fn default_topology_service_probe_interval_seconds() -> i32 {
+    60
 }
 
 fn default_compact_tab_bar() -> bool {
     false
 }
 
+fn default_pill_buttons() -> bool {
+    false
+}
+
+fn default_mask_connection_addresses() -> bool {
+    false
+}
+
 fn default_ui_zoom_percent() -> i32 {
     DEFAULT_UI_ZOOM_PERCENT
+}
+
+fn default_ui_font_scale_percent() -> i32 {
+    DEFAULT_UI_FONT_SCALE_PERCENT
 }
 
 fn default_resource_monitoring_metrics() -> Vec<String> {
@@ -472,6 +572,29 @@ fn normalize_saved_themes(themes: Vec<SavedTheme>) -> Vec<SavedTheme> {
 }
 
 fn normalize_ui_preferences(mut preferences: UiPreferences) -> UiPreferences {
+    if !matches!(
+        preferences.topology_service_probe_interval_seconds,
+        20 | 30 | 60 | 120 | 300
+    ) {
+        preferences.topology_service_probe_interval_seconds =
+            default_topology_service_probe_interval_seconds();
+    }
+    if preferences.diagnostic_log_defaults_version < 2 {
+        preferences.diagnostic_log_categories = crate::services::logging::migrate_categories(preferences.diagnostic_log_categories);
+        preferences.diagnostic_log_defaults_version = 2;
+    }
+    if !matches!(preferences.terminal_font_weight, 400 | 500 | 600) {
+        preferences.terminal_font_weight = default_terminal_font_weight();
+    }
+    if !TERMINAL_LINE_HEIGHT_OPTIONS.contains(&preferences.terminal_line_height) {
+        preferences.terminal_line_height = default_terminal_line_height();
+    }
+    preferences.diagnostic_log_categories = crate::services::logging::normalize_categories(
+        preferences.diagnostic_log_categories,
+    );
+    if !matches!(preferences.terminal_renderer.as_str(), "dom" | "webgl") {
+        preferences.terminal_renderer = INVALID_TERMINAL_RENDERER_FALLBACK.to_string();
+    }
     if let Some(legacy_size) = preferences.legacy_file_list_font_size.take() {
         // The previous control used 11px as its 100% baseline. Convert saved
         // values proportionally so existing users keep a similar visual size.
@@ -486,7 +609,10 @@ fn normalize_ui_preferences(mut preferences: UiPreferences) -> UiPreferences {
     preferences.ui_zoom_percent = preferences
         .ui_zoom_percent
         .clamp(MIN_UI_ZOOM_PERCENT, MAX_UI_ZOOM_PERCENT);
-    if !matches!(preferences.app_icon.as_str(), "classic" | "material" | "clean") {
+    preferences.ui_font_scale_percent = preferences
+        .ui_font_scale_percent
+        .clamp(MIN_UI_FONT_SCALE_PERCENT, MAX_UI_FONT_SCALE_PERCENT);
+    if !APP_ICON_VARIANTS.contains(&preferences.app_icon.as_str()) {
         preferences.app_icon = default_app_icon();
     }
     if !matches!(
@@ -506,9 +632,11 @@ fn normalize_ui_preferences(mut preferences: UiPreferences) -> UiPreferences {
     if !matches!(preferences.update_channel.as_str(), "stable" | "beta") {
         preferences.update_channel = default_update_channel();
     }
-    if !matches!(preferences.tab_bar_layout.as_str(), "host-groups" | "single-row") {
-        preferences.tab_bar_layout = default_tab_bar_layout();
-    }
+    preferences.workspace_mode = match preferences.workspace_mode.as_str() {
+        "server-management" | "host-groups" => "server-management".to_string(),
+        "standard" | "single-row" => "standard".to_string(),
+        _ => default_workspace_mode(),
+    };
     if !matches!(
         preferences
             .connection_defaults
@@ -607,6 +735,10 @@ fn resolve_profile_with_connection_defaults(
     };
 
     resolved.insert(
+        "terminalCommandCompletion".to_string(),
+        value_for("terminalCommandCompletion", Value::Bool(true)),
+    );
+    resolved.insert(
         "useEmptyPassword".to_string(),
         value_for("useEmptyPassword", Value::Bool(defaults.use_empty_password)),
     );
@@ -673,7 +805,6 @@ fn resolve_profile_for_session(
     profile: &Value,
     prefer_saved_profile: bool,
 ) -> Result<Value, AppError> {
-    let preferences = app_get_ui_preferences(app.clone())?;
     // Opening a profile starts from the public profiles.json record. Resolve
     // reusable proxy/tunnel references from the canonical stores here so a
     // connection always sees the latest shared definition instead of the
@@ -681,10 +812,7 @@ fn resolve_profile_for_session(
     let (profiles, _) = crate::services::profile_ops::read_and_heal_profiles(app)?;
     let effective_profile = session_profile_input(profile, &profiles, prefer_saved_profile);
 
-    let mut resolved = resolve_profile_with_connection_defaults(
-        effective_profile,
-        &preferences.connection_defaults,
-    );
+    let mut resolved = resolve_connection_defaults(app, effective_profile)?;
     if resolved.get("type").and_then(Value::as_str) == Some("ssh") {
         if let Some(tunnel_profile_id) = resolved
             .get("tunnelProfileId")
@@ -707,6 +835,17 @@ fn resolve_profile_for_session(
             }
         }
     }
+    Ok(resolved)
+}
+
+pub(crate) fn resolve_connection_defaults(
+    app: &AppHandle,
+    profile: &Value,
+) -> Result<Value, AppError> {
+    let preferences = app_get_ui_preferences(app.clone())?;
+    let resolved =
+        resolve_profile_with_connection_defaults(profile, &preferences.connection_defaults);
+    crate::services::ssh_network_interface::validate(&resolved).map_err(AppError::Command)?;
     Ok(resolved)
 }
 
@@ -750,4 +889,8 @@ fn write_json_object(app: &AppHandle, name: &str, value: &Value) -> Result<(), A
         .map_err(|error| AppError::Serialization(error.to_string()))?;
     std::fs::write(&temporary, content).map_err(|error| AppError::Storage(error.to_string()))?;
     crate::storage::replace_file_atomically(&temporary, &path)
+}
+
+fn default_terminal_command_completion() -> bool {
+    true
 }

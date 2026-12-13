@@ -31,45 +31,40 @@ use windows::{
 static SHORTCUT_ICON_REFRESH_REQUEST: AtomicU64 = AtomicU64::new(0);
 static SHORTCUT_ICON_REFRESH_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
+type WindowIcons = [Owned<HICON>; 2];
+
 thread_local! {
-    // WM_SETICON borrows HICONs. Keep both native sizes for all variants alive
-    // on the UI thread, including when windows close or switch variants.
-    static ICONS: Result<[[Owned<HICON>; 2]; 3], String> = load_icons();
+    // WM_SETICON borrows both handles. Keep each selected pair on the UI thread.
+    static ICONS: [std::cell::OnceCell<Result<WindowIcons, String>>; crate::commands::APP_ICON_VARIANTS.len()] =
+        const { [const { std::cell::OnceCell::new() }; crate::commands::APP_ICON_VARIANTS.len()] };
 }
 
-fn load_icons() -> Result<[[Owned<HICON>; 2]; 3], String> {
-    fn load(bytes: &[u8], size: i32) -> Result<Owned<HICON>, String> {
+fn load_icons(variant: &str) -> Result<WindowIcons, String> {
+    let bytes = super::icon_bytes(variant);
+    let load = || {
         let icon = unsafe {
-            CreateIconFromResourceEx(bytes, true, 0x0003_0000, size, size, LR_DEFAULTCOLOR)
+            CreateIconFromResourceEx(bytes, true, 0x0003_0000, 1024, 1024, LR_DEFAULTCOLOR)
         }
         .map_err(|error| error.to_string())?;
-        Ok(unsafe { Owned::new(icon) })
-    }
-    fn load_variant(variant: &str) -> Result<[Owned<HICON>; 2], String> {
-        Ok([
-            load(super::tray_icon_bytes(variant), 32)?,
-            load(super::platform_icon_bytes(variant, 256), 256)?,
-        ])
-    }
-    Ok([
-        load_variant("classic")?,
-        load_variant("material")?,
-        load_variant("clean")?,
-    ])
+        Ok::<_, String>(unsafe { Owned::new(icon) })
+    };
+    Ok([load()?, load()?])
 }
 
 fn apply_window_icon(hwnd: HWND, variant: &str) -> Result<(), String> {
-    let index = match variant {
-        "material" => 1,
-        "clean" => 2,
-        _ => 0,
-    };
+    let variants = crate::commands::APP_ICON_VARIANTS;
+    let index = variants
+        .iter()
+        .position(|name| *name == variant)
+        .unwrap_or(0);
     ICONS.with(|icons| {
-        let icons = icons.as_ref().map_err(Clone::clone)?;
-        let [small_icon, big_icon] = &icons[index];
+        let [small_icon, big_icon] = icons[index]
+            .get_or_init(|| load_icons(variants[index]))
+            .as_ref()
+            .map_err(Clone::clone)?;
         // The taskbar may use the window-class icon when its button was
-        // created from a pinned shortcut. Keep each native size available to
-        // Shell entry points instead of scaling one bitmap for every surface.
+        // created from a pinned shortcut. Set both class handles using the
+        // full-bleed 1024px artwork and let Windows scale each surface.
         unsafe {
             SetClassLongPtrW(hwnd, GCLP_HICON, big_icon.0 as isize);
             SetClassLongPtrW(hwnd, GCLP_HICONSM, small_icon.0 as isize);
@@ -107,12 +102,12 @@ pub(super) fn refresh_shortcut_icons(app: &AppHandle, variant: &str) {
         // A user can change the selection more than once while a refresh is
         // queued. Resolve the persisted value after serializing the workers so
         // the most recent choice wins.
-        let variant = crate::commands::app_get_ui_preferences(app.clone())
+        let variant = crate::commands::app_get_ui_preferences(crate::runtime_app(&app))
             .map(|preferences| preferences.app_icon)
             .unwrap_or(requested_variant);
         if let Err(error) = refresh_shortcut_icons_now(&app, &variant) {
             crate::services::logging::warn(
-                &app,
+                &crate::runtime_app(&app),
                 "app-icon",
                 format!("failed to refresh Windows shortcut icons: {error}"),
             );
@@ -153,7 +148,7 @@ fn refresh_shortcut_icons_now(app: &AppHandle, variant: &str) -> Result<(), Stri
     )?;
     if updated > 0 {
         crate::services::logging::info(
-            app,
+            &crate::runtime_app(app),
             "app-icon",
             format!("refreshed {updated} Windows FileTerm shortcut icon(s)"),
         );
@@ -163,11 +158,7 @@ fn refresh_shortcut_icons_now(app: &AppHandle, variant: &str) -> Result<(), Stri
 }
 
 fn shell_icon_bytes(variant: &str) -> Vec<u8> {
-    match variant {
-        "material" => include_bytes!("../../icons/app/windows/material.ico").to_vec(),
-        "clean" => include_bytes!("../../icons/app/windows/clean.ico").to_vec(),
-        _ => include_bytes!("../../icons/app/windows/classic.ico").to_vec(),
-    }
+    super::windows_icon_bytes(variant).to_vec()
 }
 
 fn shortcut_directories(app: &AppHandle) -> Vec<PathBuf> {
@@ -221,7 +212,7 @@ fn refresh_shortcuts_in_directories(
                         .is_some_and(|name| name.eq_ignore_ascii_case("FileTerm")) =>
                 {
                     crate::services::logging::warn(
-                        app,
+                        &crate::runtime_app(app),
                         "app-icon",
                         format!("failed to refresh shortcut {}: {error}", path.display()),
                     );
@@ -350,7 +341,7 @@ pub(super) fn set_window_icon(window: &WebviewWindow, variant: &str) -> Result<(
                 .and_then(|hwnd| apply_window_icon(HWND(hwnd.0), &variant));
             if let Err(error) = result {
                 crate::services::logging::warn(
-                    target.app_handle(),
+                    &crate::runtime_app(target.app_handle()),
                     "app-icon",
                     format!("failed to update Windows window/taskbar icon: {error}"),
                 );
@@ -360,221 +351,4 @@ pub(super) fn set_window_icon(window: &WebviewWindow, variant: &str) -> Result<(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use windows::{
-        core::w,
-        Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, GetClassLongPtrW, SetClassLongPtrW, WINDOW_EX_STYLE,
-            WM_GETICON, WS_OVERLAPPED,
-        },
-    };
-
-    #[test]
-    fn native_window_updates_both_icon_sizes_and_can_restore_classic() {
-        // A hidden native window exercises real WM_SETICON/WM_GETICON handling.
-        let hwnd = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE::default(),
-                w!("STATIC"),
-                w!("FileTerm icon test"),
-                WS_OVERLAPPED,
-                0,
-                0,
-                100,
-                100,
-                None,
-                None,
-                None,
-                None,
-            )
-        }
-        .unwrap();
-        let old_class_big = unsafe { GetClassLongPtrW(hwnd, GCLP_HICON) };
-        let old_class_small = unsafe { GetClassLongPtrW(hwnd, GCLP_HICONSM) };
-        let mut handles = Vec::new();
-        for variant in ["classic", "material", "clean", "classic"] {
-            apply_window_icon(hwnd, variant).unwrap();
-            let get = |kind| unsafe {
-                SendMessageW(hwnd, WM_GETICON, Some(WPARAM(kind as usize)), None).0
-            };
-            let big = get(ICON_BIG);
-            let small = get(ICON_SMALL);
-            assert_ne!(big, 0);
-            assert_ne!(small, 0);
-            assert_ne!(small, big);
-            assert_eq!(unsafe { GetClassLongPtrW(hwnd, GCLP_HICON) }, big as usize);
-            assert_eq!(
-                unsafe { GetClassLongPtrW(hwnd, GCLP_HICONSM) },
-                small as usize
-            );
-            handles.push((small, big));
-        }
-        assert_ne!(handles[0], handles[1]);
-        assert_ne!(handles[1], handles[2]);
-        assert_ne!(handles[0], handles[2]);
-        assert_eq!(handles[0], handles[3]);
-        unsafe {
-            SetClassLongPtrW(hwnd, GCLP_HICON, old_class_big as isize);
-            SetClassLongPtrW(hwnd, GCLP_HICONSM, old_class_small as isize);
-        }
-        unsafe { DestroyWindow(hwnd) }.unwrap();
-    }
-
-    #[test]
-    fn shell_link_icon_refresh_only_changes_fileterm_links_and_keeps_targets() {
-        let _apartment = ComApartment::initialize().unwrap();
-        let temp_dir = env::temp_dir().join(format!(
-            "fileterm-shell-link-test-{}-{}",
-            std::process::id(),
-            uuid::Uuid::new_v4()
-        ));
-        fs::create_dir_all(&temp_dir).unwrap();
-        let shortcut_path = temp_dir.join("FileTerm.lnk");
-        let icon_directory = temp_dir.join("icons");
-        fs::create_dir_all(&icon_directory).unwrap();
-        let icon_path = icon_directory.join("fileterm-test.ico");
-        fs::write(&icon_path, shell_icon_bytes("classic")).unwrap();
-        let executable = env::current_exe().unwrap();
-
-        let link: IShellLinkW =
-            unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap() };
-        let executable_name = HSTRING::from(executable.to_string_lossy().as_ref());
-        unsafe { link.SetPath(&executable_name).unwrap() };
-        let persist: IPersistFile = link.cast().unwrap();
-        let shortcut_name = HSTRING::from(shortcut_path.to_string_lossy().as_ref());
-        unsafe { persist.Save(&shortcut_name, true).unwrap() };
-
-        assert!(!refresh_shortcut_icon(
-            &shortcut_path,
-            &normalized_path(&temp_dir.join("some-other-app.exe")),
-            &normalized_path(&icon_directory),
-            &icon_path
-        )
-        .unwrap());
-        assert!(refresh_shortcut_icon(
-            &shortcut_path,
-            &normalized_path(&executable),
-            &normalized_path(&icon_directory),
-            &icon_path
-        )
-        .unwrap());
-
-        let check_link: IShellLinkW =
-            unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap() };
-        let check_persist: IPersistFile = check_link.cast().unwrap();
-        unsafe { check_persist.Load(&shortcut_name, STGM_READWRITE).unwrap() };
-        let mut target = [0u16; 32768];
-        unsafe {
-            check_link
-                .GetPath(&mut target, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)
-                .unwrap();
-        }
-        assert_eq!(
-            normalized_path(Path::new(&wide_path(&target))),
-            normalized_path(&executable)
-        );
-        let mut actual_icon = [0u16; 32768];
-        let mut actual_icon_index = 0;
-        unsafe {
-            check_link
-                .GetIconLocation(&mut actual_icon, &mut actual_icon_index)
-                .unwrap();
-        }
-        assert_eq!(
-            normalized_path(Path::new(&wide_path(&actual_icon))),
-            normalized_path(&icon_path)
-        );
-        assert!(!refresh_shortcut_icon(
-            &shortcut_path,
-            &normalized_path(&executable),
-            &normalized_path(&icon_directory),
-            &icon_path
-        )
-        .unwrap());
-
-        let custom_icon_path = temp_dir.join("user-icon.ico");
-        fs::write(&custom_icon_path, shell_icon_bytes("clean")).unwrap();
-        let custom_icon_name = HSTRING::from(custom_icon_path.to_string_lossy().as_ref());
-        unsafe {
-            check_link.SetIconLocation(&custom_icon_name, 0).unwrap();
-            check_persist.Save(&shortcut_name, true).unwrap();
-        }
-        assert!(!refresh_shortcut_icon(
-            &shortcut_path,
-            &normalized_path(&executable),
-            &normalized_path(&icon_directory),
-            &icon_path
-        )
-        .unwrap());
-
-        fs::remove_dir_all(&temp_dir).unwrap();
-    }
-
-    #[test]
-    fn shell_icon_variants_are_valid_ico_payloads_with_distinct_assets() {
-        use windows::{
-            core::HSTRING,
-            Win32::{UI::Shell::ExtractIconExW, UI::WindowsAndMessaging::DestroyIcon},
-        };
-
-        let temp_dir = env::temp_dir().join(format!(
-            "fileterm-icon-payload-test-{}-{}",
-            std::process::id(),
-            uuid::Uuid::new_v4()
-        ));
-        fs::create_dir_all(&temp_dir).unwrap();
-        let classic = shell_icon_bytes("classic");
-        let material = shell_icon_bytes("material");
-        let clean = shell_icon_bytes("clean");
-
-        for (variant, icon) in [
-            ("classic", &classic),
-            ("material", &material),
-            ("clean", &clean),
-        ] {
-            assert_eq!(&icon[0..2], &[0, 0]);
-            assert_eq!(&icon[2..4], &[1, 0]);
-            let frame_count = u16::from_le_bytes([icon[4], icon[5]]);
-            assert_eq!(frame_count, 9);
-            let frame_sizes = (0..frame_count)
-                .map(|index| {
-                    let offset = 6 + usize::from(index) * 16;
-                    let width = if icon[offset] == 0 {
-                        256
-                    } else {
-                        u32::from(icon[offset])
-                    };
-                    let height = if icon[offset + 1] == 0 {
-                        256
-                    } else {
-                        u32::from(icon[offset + 1])
-                    };
-                    (width, height)
-                })
-                .collect::<Vec<_>>();
-            assert_eq!(
-                frame_sizes,
-                [16, 20, 24, 32, 40, 48, 64, 128, 256]
-                    .into_iter()
-                    .map(|size| (size, size))
-                    .collect::<Vec<_>>()
-            );
-            let icon_path = temp_dir.join(format!("{variant}.ico"));
-            fs::write(&icon_path, icon).unwrap();
-            let icon_name = HSTRING::from(icon_path.to_string_lossy().as_ref());
-            let mut large = unsafe { std::mem::zeroed() };
-            let count = unsafe { ExtractIconExW(&icon_name, 0, Some(&mut large), None, 1) };
-            assert_eq!(
-                count, 1,
-                "Windows Shell must load the {variant} ICO payload"
-            );
-            assert_ne!(large.0, std::ptr::null_mut());
-            unsafe { DestroyIcon(large) }.unwrap();
-        }
-        assert_ne!(classic, material);
-        assert_ne!(material, clean);
-        assert_ne!(classic, clean);
-        fs::remove_dir_all(&temp_dir).unwrap();
-    }
-}
+mod tests;

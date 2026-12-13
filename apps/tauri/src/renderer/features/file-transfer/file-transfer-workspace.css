@@ -1,0 +1,276 @@
+.file-transfer-workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  --control-height-md: 28px;
+  --control-padding-x-sm: 8px;
+  --file-transfer-frame-width: var(--workspace-frame-size);
+  padding: 12px calc(var(--file-transfer-frame-width) + 12px);
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: var(--ui-font-size-12px, 12px);
+  line-height: 1.4;
+  color: var(--text-primary);
+  background: var(--surface-app);
+  box-sizing: border-box;
+}
+
+.file-transfer-workspace::before,
+.file-transfer-workspace::after {
+  position: absolute;
+  inset-block: 0;
+  width: var(--file-transfer-frame-width);
+  box-sizing: border-box;
+  border-inline: 1px solid var(--terminal-right-frame-accent);
+  background: var(--terminal-right-frame-outer);
+  content: '';
+  pointer-events: none;
+}
+
+.file-transfer-workspace::before {
+  inset-inline-start: 0;
+}
+
+.file-transfer-workspace::after {
+  inset-inline-end: 0;
+}
+
+.fs-shell.has-workspace-left-frame .file-transfer-workspace {
+  padding-inline-start: 12px;
+}
+
+.fs-shell.has-workspace-left-frame .file-transfer-workspace::before {
+  display: none;
+}
+
+/* The host rail already closes the left edge in server management mode, so the
+   decorative transfer frame would only add a second vertical border. */
+.fs-shell.has-host-rail .file-transfer-workspace {
+  padding-inline-start: 12px;
+}
+
+.fs-shell.has-host-rail .file-transfer-workspace::before {
+  display: none;
+}
+
+.fs-shell:not(.has-host-rail, .has-ai-copilot) .file-transfer-workspace {
+  padding-inline-end: 12px;
+}
+
+.fs-shell:not(.has-host-rail, .has-ai-copilot) .file-transfer-workspace::after {
+  display: none;
+}
+
+.file-transfer-workspace :is(.dropdown-select-trigger, .ft-select-shell) {
+  min-height: var(--control-height-md);
+  max-height: var(--control-height-md);
+  box-sizing: border-box;
+}
+
+.file-transfer-workspace__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-transfer-workspace__toolbar > div:first-child {
+  flex: 1;
+  min-width: 240px;
+}
+
+.file-transfer-workspace__toolbar .file-transfer-workspace__policy {
+  flex: 0 0 128px;
+  width: 128px;
+}
+
+.file-transfer-workspace__toolbar h2 {
+  margin: 0 0 4px;
+  font-size: var(--ui-font-size-14px, 14px);
+  font-weight: 600;
+}
+
+.file-transfer-workspace__toolbar p,
+.file-transfer-workspace__hint,
+.file-transfer-workspace__message {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--ui-font-size-11px, 11px);
+}
+
+.file-transfer-workspace__feedback {
+  min-height: 1.4em;
+  flex: none;
+}
+
+.file-transfer-workspace__feedback.is-error {
+  color: var(--status-danger);
+}
+
+.file-transfer-workspace__panes {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.file-transfer-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg, 10px);
+  background: var(--surface-panel);
+}
+
+.file-transfer-pane.is-drop-target {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: -3px;
+  background: var(--surface-active);
+}
+
+.file-transfer-pane__heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--surface-toolbar);
+}
+
+.file-transfer-pane__heading > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-transfer-pane .pane-path-bar {
+  flex: none;
+  padding: 2px 8px;
+  height: 28px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-transfer-pane .pane-path-bar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-transfer-workspace .ft-btn {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.file-transfer-pane .file-transfer-pane__refresh {
+  flex: 0 0 28px;
+  width: 28px;
+  padding: 0;
+  border-radius: var(--button-radius-icon);
+}
+
+.file-transfer-pane .pane-filter-bar {
+  flex: none;
+  box-sizing: border-box;
+  height: 28px;
+  background: var(--surface-panel);
+  border-color: var(--border-subtle);
+}
+
+.file-transfer-pane .fs-file-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.file-transfer-pane__header {
+  flex: none;
+  overflow: hidden;
+  background: var(--surface-table-head);
+}
+
+.file-transfer-pane .fs-file-table th {
+  position: relative;
+  top: auto;
+  z-index: auto;
+}
+
+.file-transfer-pane .fs-file-table th,
+.file-transfer-pane .fs-file-table td:first-child {
+  font-family: var(--font-ui);
+}
+
+.file-transfer-pane .fs-file-table td {
+  font-size: var(--ui-font-size-11px, 11px);
+}
+
+.file-transfer-pane__list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.file-transfer-pane__scroll {
+  height: 100%;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.file-transfer-pane__scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 0;
+}
+
+.file-transfer-pane footer {
+  padding: 5px 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--ui-font-size-11px, 11px);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-transfer-error {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: var(--ui-font-size-11px, 11px);
+  color: var(--status-danger);
+  background: var(--surface-section);
+  overflow-wrap: anywhere;
+}
+
+.file-transfer-workspace.is-dragging {
+  user-select: none;
+  cursor: copy;
+}
+
+.file-transfer-workspace :focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: -2px;
+}
+
+@media (max-width: 850px) {
+  .file-transfer-workspace {
+    padding: 8px calc(var(--file-transfer-frame-width) + 12px);
+    gap: 8px;
+  }
+
+  .file-transfer-workspace__feedback {
+    min-height: 2.8em;
+  }
+
+  .file-transfer-workspace__toolbar {
+    flex-wrap: wrap;
+  }
+
+  .file-transfer-workspace__toolbar > div:first-child {
+    flex-basis: 100%;
+  }
+}

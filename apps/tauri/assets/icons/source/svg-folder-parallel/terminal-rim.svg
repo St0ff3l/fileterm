@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FileTerm · parallel · terminal-rim</title>
+  <defs>
+    <linearGradient id="edge" x1=".07" y1="0" x2=".65" y2="1">
+      <stop stop-color="#cefaff"/>
+      <stop offset=".44" stop-color="#719dea" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#152457" stop-opacity=".1"/>
+    </linearGradient>
+    <rect id="screen" x="324" y="258" width="572" height="416" rx="54"/>
+    <clipPath id="frame"><use href="#screen"/></clipPath>
+  </defs>
+  <g transform="translate(114.352 207.484) scale(0.9320388)">
+    <g transform="translate(-64 0)">
+      <g transform="matrix(1 0 -.24 1 111.84 0)">
+        <g clip-path="url(#frame)">
+          <use href="#screen" fill="none" stroke="url(#edge)" stroke-width="8"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

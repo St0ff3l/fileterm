@@ -7,6 +7,8 @@
 :root[data-theme-base='codex'][data-theme*='light'] {
   color-scheme: light;
 
+  --ref-feedback-bubble-text: #1f2933;
+
   /* Surfaces & Canvas */
   --ref-surface-canvas: #ffffff;
   --ref-surface-sidebar: #f6f6f7;
@@ -49,6 +51,8 @@
   --ref-accent-muted: rgba(51, 156, 255, 0.12);
   --ref-accent-focus: rgba(59, 130, 246, 0.3);
   --ref-accent-secondary: #3b82f6;
+  --ref-input-focus-inset: rgba(0, 0, 0, 0.45);
+  --ref-input-focus-outer: rgba(0, 0, 0, 0.2);
   --ref-focus-outline: #3b82f6;
 
   /* Status Colors */

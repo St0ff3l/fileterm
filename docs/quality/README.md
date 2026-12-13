@@ -15,6 +15,7 @@
 
 专项记录：
 
+- [弹窗统一样式预览](dialog-previews/README.md)：33 种弹窗的深浅色截图、总览和可筛选索引，记录 SMB 标题栏基准及验证范围。
 - `../integration-inventory.md`：记录当前已接入第三方项目、采用理由、实现位置和维护边界。
 - `.github/workflows/ci.yml`：常规分支 / PR 检查，当前覆盖安装依赖、TypeScript 检查与构建。
 - `git-branch-release-convention.md`：记录 `main / release/* / feat|feature|fix / hotfix/*` 的分支职责、合并流转和 tag 约定。
@@ -23,3 +24,5 @@
 - `desktop-ui-regression-checklist.md`：记录顶部标签栏、首页侧栏、系统监控摘要、终端悬浮输入条、文件面板抽屉、文件编辑器和平台图标的 UI 回归清单。
 - `ai-copilot-platform-regression.md`：记录 AI Provider、流式取消、代理、断网/睡眠恢复和目标绑定的 macOS、Windows、Linux 发行验收。
 - `release-beta-mac.md`：记录 `v0.1.0-beta.1` 的 mac-only unsigned release 约定与发布流程。
+- `macos-code-signing-notarization.md`：记录未启用 Developer ID 时的 ad-hoc 签名现状，以及购买 Apple Developer Program 后签名、公证所需的 secrets、代码改动与验证步骤。
+- [Docker Web 验收测试](docker-web-acceptance.md)：记录 FileTerm Docker Web 镜像的本地构建、Playwright 端到端烟雾测试、权限边界与持久化验收步骤。

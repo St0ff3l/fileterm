@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { TransferTask } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
+import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
 import { StableButtonContent, StableButtonLabel } from '../common/stable-button-content'
 import {
   formatTransferBytes,
@@ -30,8 +31,8 @@ export function TransferPopover({
   onResumeTransfer(transferId: string): Promise<void> | void
   transfers: TransferTask[]
 }) {
-  const [statusFilter, setStatusFilter] = useState<'running' | 'completed' | 'all'>('running')
-  const [directionFilter, setDirectionFilter] = useState<'all' | 'download' | 'upload'>('all')
+  const [statusFilter, setStatusFilter] = useState<'running' | 'completed' | 'all'>('all')
+  const [directionFilter, setDirectionFilter] = useState<'all' | 'download' | 'upload' | 'copy'>('all')
   const [pendingActions, setPendingActions] = useState<Record<string, 'pause' | 'resume' | 'discard'>>({})
   const [isClearing, setIsClearing] = useState(false)
   const [forceDiscardId, setForceDiscardId] = useState<string | null>(null)
@@ -141,7 +142,7 @@ export function TransferPopover({
       <div className="transfer-popover-head">
         <strong>{t.transferDetails}</strong>
         <div className="transfer-popover-actions">
-          {statusFilter === 'completed' ? (
+          {statusFilter !== 'running' ? (
             <button
               aria-busy={isClearing}
               className="transfer-clear-button"
@@ -160,52 +161,31 @@ export function TransferPopover({
         </div>
       </div>
       <div className="transfer-filters">
-        <div className="transfer-segments">
-          <button
-            className={statusFilter === 'running' ? 'active' : ''}
-            onClick={() => setStatusFilter('running')}
-            type="button"
-          >
-            {t.inProgress}
-          </button>
-          <button
-            className={statusFilter === 'completed' ? 'active' : ''}
-            onClick={() => setStatusFilter('completed')}
-            type="button"
-          >
-            {t.completed}
-          </button>
-          <button
-            className={statusFilter === 'all' ? 'active' : ''}
-            onClick={() => setStatusFilter('all')}
-            type="button"
-          >
-            {t.all}
-          </button>
-        </div>
-        <div className="transfer-segments transfer-segments-sub">
-          <button
-            className={directionFilter === 'all' ? 'active' : ''}
-            onClick={() => setDirectionFilter('all')}
-            type="button"
-          >
-            {t.all}
-          </button>
-          <button
-            className={directionFilter === 'download' ? 'active' : ''}
-            onClick={() => setDirectionFilter('download')}
-            type="button"
-          >
-            {t.download}
-          </button>
-          <button
-            className={directionFilter === 'upload' ? 'active' : ''}
-            onClick={() => setDirectionFilter('upload')}
-            type="button"
-          >
-            {t.upload}
-          </button>
-        </div>
+        <SegmentedControl<'running' | 'completed' | 'all'>
+          ariaLabel={t.transferStatusFilterLabel}
+          className="transfer-filter-status"
+          variant="neutral"
+          value={statusFilter}
+          options={[
+            { value: 'all', label: t.all },
+            { value: 'running', label: t.inProgress },
+            { value: 'completed', label: t.completed }
+          ]}
+          onChange={setStatusFilter}
+        />
+        <SegmentedControl<'all' | 'download' | 'upload' | 'copy'>
+          ariaLabel={t.transferDirectionFilterLabel}
+          className="transfer-filter-direction"
+          variant="neutral"
+          value={directionFilter}
+          options={[
+            { value: 'all', label: t.all },
+            { value: 'download', label: t.download },
+            { value: 'upload', label: t.upload },
+            { value: 'copy', label: t.fileTransferCopy }
+          ]}
+          onChange={setDirectionFilter}
+        />
         <small className="transfer-hint">{t.transferUploadHint}</small>
       </div>
       <div className="transfer-popover-list">
@@ -317,7 +297,11 @@ export function TransferPopover({
                 <div className="transfer-row-meta">
                   <span>
                     {[
-                      transfer.direction === 'upload' ? t.upload : t.download,
+                      transfer.direction === 'copy'
+                        ? `${transfer.copySource?.name} → ${transfer.copySource?.targetName}`
+                        : transfer.direction === 'upload'
+                          ? t.upload
+                          : t.download,
                       transferSizeText,
                       transfer.speed,
                       `${progress}%`
@@ -343,7 +327,11 @@ export function TransferPopover({
                   <small className="transfer-row-message" title={transferMessage}>
                     {transfer.manifest && !isCompletedTransfer(transfer) ? (
                       <span className="transfer-row-current-item-label">
-                        {transfer.direction === 'download' ? t.currentDownloadItem : t.currentUploadItem}
+                        {transfer.direction === 'copy'
+                          ? t.fileTransferCopy
+                          : transfer.direction === 'download'
+                            ? t.currentDownloadItem
+                            : t.currentUploadItem}
                       </span>
                     ) : null}
                     {transferMessage}

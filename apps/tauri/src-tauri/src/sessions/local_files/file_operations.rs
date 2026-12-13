@@ -1,37 +1,44 @@
-#[tauri::command]
 pub fn app_read_local_file(
     file_path: String,
     encoding: Option<String>,
 ) -> Result<String, AppError> {
     let enc = encoding.unwrap_or_else(|| "utf-8".to_string());
-    let bytes = fs::read(&file_path).map_err(|error| {
-        crate::services::logging::error_global("local", format!("read failed error={error}"));
-        AppError::Storage(error.to_string())
-    })?;
+    use std::io::Read;
+    let file = fs::File::open(&file_path).map_err(|error| AppError::Storage(error.to_string()))?;
+    let mut bytes = Vec::new();
+    file.take(crate::sessions::file_read::TEXT_EDITOR_MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            crate::services::logging::error_global("local", format!("read failed error={error}"));
+            AppError::Storage(error.to_string())
+        })?;
+    crate::sessions::file_read::check_size(
+        bytes.len(),
+        crate::sessions::file_read::TEXT_EDITOR_MAX_BYTES,
+    )
+    .map_err(AppError::Storage)?;
     crate::services::logging::debug_global(
         "local",
         format!("read file bytes={} encoding={enc}", bytes.len()),
     );
-    Ok(decode_bytes(&bytes, &enc))
+    super::file_encoding::decode_bytes(&bytes, &enc).map_err(AppError::Storage)
 }
-#[tauri::command]
 pub fn app_write_local_file(
     file_path: String,
     content: String,
     encoding: Option<String>,
 ) -> Result<(), AppError> {
     let enc = encoding.unwrap_or_else(|| "utf-8".to_string());
-    let bytes = encode_text(&content, &enc);
+    let bytes = super::file_encoding::encode_text(&content, &enc).map_err(AppError::Storage)?;
     if let Some(parent) = Path::new(&file_path).parent() {
         fs::create_dir_all(parent).map_err(|e| AppError::Storage(e.to_string()))?;
     }
     let byte_count = bytes.len();
-    let result = fs::write(&file_path, bytes).map_err(|e| AppError::Storage(e.to_string()));
+    let result = write_local_file_safely(Path::new(&file_path), &bytes);
     log_local_result("write file", &result, Some(byte_count));
     result
 }
 
-#[tauri::command]
 pub fn app_create_local_directory(dir_path: String, name: String) -> Result<(), AppError> {
     validate_local_name(&name)?;
     let target = Path::new(&dir_path).join(&name);
@@ -40,7 +47,6 @@ pub fn app_create_local_directory(dir_path: String, name: String) -> Result<(), 
     result
 }
 
-#[tauri::command]
 pub fn app_create_local_file(dir_path: String, name: String) -> Result<(), AppError> {
     validate_local_name(&name)?;
     let target = Path::new(&dir_path).join(&name);
@@ -57,7 +63,6 @@ pub fn app_create_local_file(dir_path: String, name: String) -> Result<(), AppEr
     result
 }
 
-#[tauri::command]
 pub fn app_copy_local_path(source_path: String, destination_path: String) -> Result<(), AppError> {
     if source_path == destination_path {
         return Ok(());
@@ -124,7 +129,6 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
-#[tauri::command]
 pub fn app_move_local_path(source_path: String, destination_path: String) -> Result<(), AppError> {
     if source_path == destination_path {
         return Ok(());
@@ -136,7 +140,8 @@ pub fn app_move_local_path(source_path: String, destination_path: String) -> Res
     // directories/files need the canonical destination guard.
     if !fs::symlink_metadata(&source_path)
         .map_err(|e| AppError::Storage(e.to_string()))?
-        .file_type().is_symlink()
+        .file_type()
+        .is_symlink()
     {
         validate_copy_destination(Path::new(&source_path), Path::new(&destination_path))?;
     }
@@ -156,7 +161,6 @@ pub fn app_move_local_path(source_path: String, destination_path: String) -> Res
     result
 }
 
-#[tauri::command]
 pub fn app_rename_local_path(target_path: String, new_name: String) -> Result<(), AppError> {
     validate_local_name(&new_name)?;
     let parent = Path::new(&target_path)
@@ -168,7 +172,6 @@ pub fn app_rename_local_path(target_path: String, new_name: String) -> Result<()
     result
 }
 
-#[tauri::command]
 pub fn app_delete_local_path(target_path: String) -> Result<(), AppError> {
     let result = remove_path(Path::new(&target_path));
     log_local_result("delete path", &result, None);
@@ -208,7 +211,6 @@ fn remove_path(p: &Path) -> Result<(), AppError> {
     }
 }
 
-#[tauri::command]
 pub fn app_change_local_permissions(
     target_path: String,
     options: PermissionChangeOptions,

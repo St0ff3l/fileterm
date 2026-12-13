@@ -9,7 +9,7 @@ fn root_stat_shell_command(path: &str) -> String {
 
 fn root_editor_write_shell_command(staging_path: &str, expected_size: u64) -> String {
     format!(
-        "set -e\nbase64 -d > {}\ntest \"$(wc -c < {})\" -eq {}",
+        "set -e\numask 077\nbase64 -d > {}\ntest \"$(wc -c < {})\" -eq {}",
         shell_quote(staging_path),
         shell_quote(staging_path),
         expected_size,
@@ -78,7 +78,7 @@ fn root_replace_remote_file_command(
     destination_path: &str,
 ) -> String {
     format!(
-        "set -e\nmkdir -p {parent}\nif [ -L {destination} ]; then\n  target=\"$(readlink -f -- {destination} 2>/dev/null || true)\"\n  if [ -n \"$target\" ] && [ -f \"$target\" ]; then\n    chown --reference=\"$target\" -- {partial} 2>/dev/null || true\n    chmod --reference=\"$target\" -- {partial} 2>/dev/null || true\n    mv -f -- {partial} \"$target\"\n  else\n    cat -- {partial} > {destination}\n    rm -f -- {partial}\n  fi\nelse\n  if [ -e {destination} ]; then\n    chown --reference={destination} -- {partial} 2>/dev/null || true\n    chmod --reference={destination} -- {partial} 2>/dev/null || true\n  fi\n  mv -f -- {partial} {destination}\nfi",
+        "set -e\nmkdir -p {parent}\nif [ -L {destination} ]; then\n  target=\"$(readlink -f -- {destination} 2>/dev/null || true)\"\n  if [ -n \"$target\" ] && [ -f \"$target\" ]; then\n    chown --reference=\"$target\" -- {partial} 2>/dev/null || true\n    chmod --reference=\"$target\" -- {partial} 2>/dev/null || true\n    mv -f -- {partial} \"$target\"\n  else\n    printf '%s\\n' 'Cannot resolve symlink target; original and staging retained' >&2\n    exit 1\n  fi\nelse\n  if [ -e {destination} ]; then\n    chown --reference={destination} -- {partial} 2>/dev/null || true\n    chmod --reference={destination} -- {partial} 2>/dev/null || true\n  fi\n  mv -f -- {partial} {destination}\nfi",
         parent = shell_quote(parent),
         partial = shell_quote(partial_path),
         destination = shell_quote(destination_path),
@@ -302,22 +302,33 @@ async fn wait_for_root_stream_exit(
 /// accepts them from the PTY input queue. The marker printed by
 /// `su_exec_command` also gives passwordless/root callers a safe point at
 /// which to send payload data.
+const SU_EXEC_OUTPUT_CAP: usize = 64 * 1024;
+
 #[allow(clippy::too_many_arguments)]
-async fn exec_su_command_with_pty_input(
-    handle: &Handle<ClientHandler>,
+async fn exec_su_command_with_pty_input<H: russh::client::Handler>(
+    handle: &Handle<H>,
     command: &str,
     password: Option<&str>,
     input: Option<&[u8]>,
     send_eof: bool,
+    command_timeout: Duration,
+    command_timeout_message: &str,
+    output_cap: usize,
 ) -> Result<(String, Option<u32>), String> {
-    let mut channel = handle
-        .channel_open_session()
+    let auth_started_at = Instant::now();
+    let auth_timeout_message = "su 认证超时：服务器未在 10 秒内响应";
+    let mut channel = timeout(SUDO_VERIFY_TIMEOUT, handle.channel_open_session())
         .await
+        .map_err(|_| auth_timeout_message.to_string())?
         .map_err(|error| error.to_string())?;
-    request_root_exec_pty(&channel).await?;
-    channel
-        .exec(true, command)
+    let auth_remaining = SUDO_VERIFY_TIMEOUT.saturating_sub(auth_started_at.elapsed());
+    timeout(auth_remaining, request_root_exec_pty(&channel))
         .await
+        .map_err(|_| auth_timeout_message.to_string())??;
+    let auth_remaining = SUDO_VERIFY_TIMEOUT.saturating_sub(auth_started_at.elapsed());
+    timeout(auth_remaining, channel.exec(true, command))
+        .await
+        .map_err(|_| auth_timeout_message.to_string())?
         .map_err(|error| error.to_string())?;
 
     let marker = SU_EXEC_OUTPUT_MARKER.as_bytes();
@@ -329,26 +340,36 @@ async fn exec_su_command_with_pty_input(
     let mut password_prompt_seen = false;
 
     loop {
-        let message = timeout(SUDO_VERIFY_TIMEOUT, channel.wait())
+        let wait_timeout = if marker_seen {
+            command_timeout
+        } else {
+            SUDO_VERIFY_TIMEOUT.saturating_sub(auth_started_at.elapsed())
+        };
+        let wait_timeout_message = if marker_seen {
+            command_timeout_message
+        } else {
+            auth_timeout_message
+        };
+        let message = timeout(wait_timeout, channel.wait())
             .await
-            .map_err(|_| "su 认证超时：服务器未在 10 秒内响应".to_string())?;
+            .map_err(|_| wait_timeout_message.to_string())?;
         let Some(message) = message else {
             break;
         };
         match message {
             ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } => {
                 let bytes = data.as_ref();
-                if output.len() < 64 * 1024 {
-                    let remaining = 64 * 1024 - output.len();
+                if output.len() < output_cap {
+                    let remaining = output_cap - output.len();
                     output.extend_from_slice(&bytes[..bytes.len().min(remaining)]);
                 }
-                if output.windows(marker.len()).any(|window| window == marker) {
-                    marker_seen = true;
-                }
-                let visible = visible_shell_text(&String::from_utf8_lossy(&output));
-                let lower = visible.to_ascii_lowercase();
-                if !marker_seen && (lower.contains("password") || visible.contains("密码")) {
-                    password_prompt_seen = true;
+                if !marker_seen {
+                    marker_seen = output.windows(marker.len()).any(|window| window == marker);
+                    if !marker_seen && !password_sent && !password_prompt_seen {
+                        let visible = visible_shell_text(&String::from_utf8_lossy(&output));
+                        password_prompt_seen =
+                            visible.to_ascii_lowercase().contains("password") || visible.contains("密码");
+                    }
                 }
 
                 if !password_sent && (password_prompt_seen || marker_seen) {
@@ -392,8 +413,8 @@ async fn exec_su_command_with_pty_input(
     Ok((String::from_utf8_lossy(&output).into_owned(), exit_status))
 }
 
-/// Run a shell command through the independent exec channel with the same
-/// root strategy observed in the interactive terminal.
+/// Run a short shell command through the independent exec channel, preserving
+/// the root prompt deadline used by existing file operations.
 async fn exec_shell_file_command(
     handle: &Handle<ClientHandler>,
     command: &str,
@@ -401,81 +422,45 @@ async fn exec_shell_file_command(
     sudo_user: &Option<String>,
     sudo_password: &Option<String>,
 ) -> Result<String, String> {
-    let command = if access_method == RootFileAccessMethod::Su {
-        su_exec_command(command)
+    let timeout_message = if access_method == RootFileAccessMethod::Su || sudo_password.is_some() {
+        "root 认证超时：服务器未在 10 秒内响应，可能密码错误或网络中断"
     } else {
-        command.to_string()
+        "root 认证超时：服务器未在 10 秒内响应"
     };
-    let (full_cmd, password) = root_file_command(access_method, sudo_user, sudo_password, &command);
+    exec_shell_file_command_with_timeout(
+        handle,
+        command,
+        access_method,
+        sudo_user,
+        sudo_password,
+        SUDO_VERIFY_TIMEOUT,
+        timeout_message,
+    )
+    .await
+}
 
-    // 整个 exec 包超时：PTY 模式下 root 错误密码可能 retry 多次，channel
-    // 不会自然退出。超时后返回错误，前端 loading 能在 10 秒内解除。
-    let (output, exit_status) = if access_method == RootFileAccessMethod::Su {
-        match timeout(
-            SUDO_VERIFY_TIMEOUT,
-            exec_su_command_with_pty_input(handle, &full_cmd, password.as_deref(), None, false),
-        )
-        .await
-        {
-            Ok(inner) => inner?,
-            Err(_) => {
-                return Err(
-                    "root 认证超时：服务器未在 10 秒内响应，可能密码错误或网络中断".to_string(),
-                )
-            }
-        }
-    } else if let Some(pwd) = password {
-        let stdin = format!("{pwd}\n");
-        match timeout(
-            SUDO_VERIFY_TIMEOUT,
-            crate::sessions::system_metrics::exec_command_with_stdin_status(
-                handle, &full_cmd, &stdin,
-            ),
-        )
-        .await
-        {
-            Ok(inner) => inner?,
-            Err(_) => {
-                return Err(
-                    "root 认证超时：服务器未在 10 秒内响应，可能密码错误或网络中断".to_string(),
-                )
-            }
-        }
-    } else {
-        match timeout(
-            SUDO_VERIFY_TIMEOUT,
-            crate::sessions::system_metrics::exec_command_with_status(handle, &full_cmd),
-        )
-        .await
-        {
-            Ok(inner) => inner?,
-            Err(_) => return Err("root 认证超时：服务器未在 10 秒内响应".to_string()),
-        }
-    };
-
-    let lower = output.to_lowercase();
-    if root_access_auth_failed(&lower)
-        || lower.contains("a password is required")
-        || lower.contains("no password was provided")
-        || lower.contains("sudo: permission denied")
-        || (access_method == RootFileAccessMethod::Su
-            && (lower.contains("password") || output.contains("密码"))
-            && !output.contains(SU_EXEC_OUTPUT_MARKER))
-    {
-        return Err(match access_method {
-            RootFileAccessMethod::Sudo => "sudo 认证失败：密码错误或未授予 sudo 权限".to_string(),
-            RootFileAccessMethod::Su => "su 认证失败：密码错误或未授予 su 权限".to_string(),
-        });
-    }
-
-    let command_output = if access_method == RootFileAccessMethod::Su {
-        strip_su_exec_output(&output).unwrap_or_else(|_| output.clone())
-    } else {
-        output.clone()
-    };
-    let status = exit_status.ok_or_else(|| "root 文件命令未返回退出状态".to_string())?;
+async fn exec_shell_file_command_with_timeout(
+    handle: &Handle<ClientHandler>,
+    command: &str,
+    access_method: RootFileAccessMethod,
+    sudo_user: &Option<String>,
+    sudo_password: &Option<String>,
+    command_timeout: Duration,
+    timeout_message: &str,
+) -> Result<String, String> {
+    let (output, status, _) = exec_root_shell_command_with_status(
+        handle,
+        command,
+        access_method,
+        sudo_user,
+        sudo_password,
+        command_timeout,
+        timeout_message,
+        None,
+    )
+    .await?;
     if status != 0 {
-        let detail = command_output.trim();
+        let detail = output.trim();
         let detail = if detail.is_empty() {
             String::new()
         } else {
@@ -483,11 +468,94 @@ async fn exec_shell_file_command(
         };
         return Err(format!("root 文件命令失败（exit={status}）{detail}"));
     }
-    if access_method == RootFileAccessMethod::Su {
-        strip_su_exec_output(&output)
+    Ok(output)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn exec_root_shell_command_with_status<H: russh::client::Handler>(
+    handle: &Handle<H>,
+    command: &str,
+    access_method: RootFileAccessMethod,
+    sudo_user: &Option<String>,
+    sudo_password: &Option<String>,
+    command_timeout: Duration,
+    timeout_message: &str,
+    output_cap: Option<usize>,
+) -> Result<(String, u32, bool), String> {
+    let command = if access_method == RootFileAccessMethod::Su {
+        su_exec_command(command)
     } else {
-        Ok(output)
+        command.to_string()
+    };
+    let (full_cmd, password) = root_file_command(access_method, sudo_user, sudo_password, &command);
+
+    // The whole command needs a deadline: a bad root credential may keep the
+    // PTY open, while SHA-256 commands use a size-derived deadline.
+    let (output, exit_status, truncated) = if access_method == RootFileAccessMethod::Su {
+        let output_cap = output_cap.unwrap_or(SU_EXEC_OUTPUT_CAP);
+        let (output, status) = match timeout(
+            command_timeout,
+            exec_su_command_with_pty_input(
+                handle,
+                &full_cmd,
+                password.as_deref(),
+                None,
+                false,
+                command_timeout,
+                timeout_message,
+                output_cap,
+            ),
+        )
+        .await
+        {
+            Ok(inner) => inner?,
+            Err(_) => return Err(timeout_message.to_string()),
+        };
+        let truncated = output.len() >= output_cap;
+        (output, status, truncated)
+    } else {
+        let stdin = password.map(|password| format!("{password}\n")).unwrap_or_default();
+        let result = timeout(
+            command_timeout,
+            crate::sessions::system_metrics::exec_command_with_stdin_status_timeout_detailed(
+                handle, &full_cmd, &stdin, false, command_timeout, output_cap,
+            ),
+        )
+        .await
+        .map_err(|_| timeout_message.to_string())??;
+        if result.timed_out {
+            return Err(timeout_message.to_string());
+        }
+        (result.output, result.exit_code, result.output_truncated)
+    };
+
+    let lower = output.to_lowercase();
+    if exit_status != Some(0)
+        && (root_access_auth_failed(&lower)
+            || lower.contains("a password is required")
+            || lower.contains("no password was provided")
+            || lower.contains("sudo: permission denied")
+            || (access_method == RootFileAccessMethod::Su
+                && (lower.contains("password") || output.contains("密码"))
+                && !output.contains(SU_EXEC_OUTPUT_MARKER)))
+    {
+        return Err(match access_method {
+            RootFileAccessMethod::Sudo => "sudo 认证失败：密码错误或未授予 sudo 权限".to_string(),
+            RootFileAccessMethod::Su => "su 认证失败：密码错误或未授予 su 权限".to_string(),
+        });
     }
+
+    let status = exit_status.ok_or_else(|| "root 文件命令未返回退出状态".to_string())?;
+    let output = if access_method == RootFileAccessMethod::Su {
+        match strip_su_exec_output(&output) {
+            Ok(body) => body,
+            Err(error) if status == 0 => return Err(error),
+            Err(_) => output,
+        }
+    } else {
+        output
+    };
+    Ok((output, status, truncated))
 }
 
 pub(crate) fn effective_remote_file_type(
@@ -508,15 +576,17 @@ pub(crate) fn effective_remote_file_type(
 const ROOT_READ_BASE64_START: &str = "__FILETERM_READ_BASE64_START__";
 const ROOT_READ_BASE64_END: &str = "__FILETERM_READ_BASE64_END__";
 
-fn root_read_shell_command(path: &str) -> String {
+const ROOT_READ_LIMIT_EXIT: u32 = 42;
+
+fn root_read_shell_command(path: &str, max_bytes: usize) -> String {
     // sudo/PTY implementations may put diagnostics on the same collected
     // stream as stdout. Frame the payload so those diagnostics can never be
     // mistaken for base64 data. `set -e` keeps a missing/unreadable file a
     // failed command instead of turning it into a successful empty read.
+    let path = shell_quote(path);
     format!(
-        "set -e\nprintf '%s\\n' {}\nbase64 {} 2>/dev/null\nprintf '%s\\n' {}",
+        "set -e\ntest -f {path}\nsize=$(LC_ALL=C wc -c < {path})\nif [ \"$size\" -gt {max_bytes} ]; then exit {ROOT_READ_LIMIT_EXIT}; fi\nprintf '%s\\n' {}\nbase64 < {path} 2>/dev/null\nprintf '%s\\n' {}",
         shell_quote(ROOT_READ_BASE64_START),
-        shell_quote(path),
         shell_quote(ROOT_READ_BASE64_END),
     )
 }
@@ -536,22 +606,56 @@ fn extract_root_read_base64(output: &str) -> Result<String, String> {
         .collect())
 }
 
-async fn exec_read_file_via_shell(
-    handle: &Handle<ClientHandler>,
+fn root_read_output_cap(max_bytes: usize) -> usize {
+    // Include Base64 expansion, PTY CRLF wrapping and room for framing and prompts.
+    let encoded_limit = max_bytes.div_ceil(3) * 4;
+    encoded_limit + encoded_limit.div_ceil(64) * 2 + SU_EXEC_OUTPUT_CAP
+}
+
+fn decode_root_read_output(output: &str, encoding: &str, max_bytes: usize) -> Result<String, String> {
+    let trimmed = extract_root_read_base64(output)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&trimmed)
+        .map_err(|error| format!("base64 decode failed: {error}"))?;
+    crate::sessions::file_read::check_size(bytes.len(), max_bytes)?;
+    decode_bytes(&bytes, encoding)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn exec_read_file_via_shell<H: russh::client::Handler>(
+    handle: &Handle<H>,
     path: &str,
     encoding: &str,
+    max_bytes: usize,
     access_method: RootFileAccessMethod,
     sudo_user: &Option<String>,
     sudo_password: &Option<String>,
+    operation_timeout: Duration,
 ) -> Result<String, String> {
-    let cmd = root_read_shell_command(path);
-    let output =
-        exec_shell_file_command(handle, &cmd, access_method, sudo_user, sudo_password).await?;
-    let trimmed = extract_root_read_base64(&output)?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&trimmed)
-        .map_err(|e| format!("base64 decode failed: {}", e))?;
-    decode_bytes(&bytes, encoding)
+    let cmd = root_read_shell_command(path, max_bytes);
+    let (output, status, truncated) = exec_root_shell_command_with_status(
+        handle,
+        &cmd,
+        access_method,
+        sudo_user,
+        sudo_password,
+        operation_timeout,
+        "root 文件读取超时",
+        Some(root_read_output_cap(max_bytes)),
+    )
+    .await?;
+    if status == ROOT_READ_LIMIT_EXIT {
+        return Err(format!(
+            "File exceeds the {max_bytes} byte text read limit; download it instead"
+        ));
+    }
+    if status != 0 {
+        return Err(format!("root 文件读取失败（exit={status}）"));
+    }
+    if truncated {
+        return Err(format!("root 文件读取输出被截断，编辑器最多读取 {max_bytes} 字节"));
+    }
+    decode_root_read_output(&output, encoding, max_bytes)
 }
 
 /// Write a file via the active root strategy + base64 (binary-safe). Encodes the content
@@ -606,6 +710,9 @@ async fn exec_write_file_via_shell(
             password.as_deref(),
             Some(encoded_input.as_bytes()),
             true,
+            SUDO_VERIFY_TIMEOUT,
+            "su 认证超时：服务器未在 10 秒内响应",
+            SU_EXEC_OUTPUT_CAP,
         )
         .await?
     } else {

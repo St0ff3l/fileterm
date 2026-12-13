@@ -9,7 +9,7 @@
   min-width: 20px;
   height: 20px;
   padding: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius-icon);
   color: var(--text-muted);
   background: transparent;
   border-color: transparent;
@@ -35,7 +35,30 @@
 
 /* Dialog container focus reset and secondary focus state */
 .path-bookmarks-dialog.ft-dialog {
+  width: min(600px, calc(100vw - 32px));
   outline: none;
+}
+
+.path-bookmarks-dialog > .ft-dialog__header {
+  min-height: var(--dialog-header-height);
+  padding: 0 16px;
+  background: var(--surface-sidebar);
+}
+
+.path-bookmarks-dialog .ft-dialog__title {
+  font-size: var(--ui-font-size-14px, 14px);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.path-bookmarks-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.path-bookmarks-dialog > .ft-dialog__body {
+  padding: 16px;
 }
 
 .path-bookmarks-dialog.ft-dialog:focus {
@@ -69,10 +92,10 @@
 .path-bookmarks-header-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm, 4px);
   border: 1px solid var(--border-subtle);
   background-color: var(--surface-panel);
 }
@@ -81,39 +104,50 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 180px;
 }
 
 .path-bookmarks-current-label {
-  font-size: var(--font-size-xs);
+  font-size: var(--ui-font-size-12px, 12px);
   color: var(--text-muted);
   font-weight: 500;
   line-height: 1.2;
 }
 
 .path-bookmarks-current-path {
-  font-size: var(--font-size-xs);
+  font-size: var(--ui-font-size-13px, 13px);
   font-family: var(--font-mono, monospace);
   color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-height: 5.6em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   line-height: 1.4;
+}
+
+.path-bookmarks-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .path-bookmarks-add-btn {
   flex-shrink: 0;
+  height: 32px;
+  border-radius: var(--button-radius);
   white-space: nowrap;
 }
 
 /* Region and scrollable list */
 .path-bookmarks-region {
   position: relative;
-  min-height: 100px;
+  min-height: 160px;
   min-width: 0;
 }
 
 .path-bookmarks-list {
+  min-height: 160px;
   max-height: min(320px, calc(100vh - 260px));
   overflow-x: hidden;
   overflow-y: auto;
@@ -182,7 +216,7 @@
 }
 
 .path-bookmarks-open-name {
-  font-size: var(--font-size-sm);
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 500;
   color: var(--text-primary);
   overflow: hidden;
@@ -193,7 +227,7 @@
 
 .path-bookmarks-open-path {
   display: block;
-  font-size: var(--font-size-xs);
+  font-size: var(--ui-font-size-12px, 12px);
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -214,7 +248,7 @@
   min-width: 24px;
   height: 24px;
   padding: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--button-radius-icon);
   color: var(--text-muted);
   background: transparent;
   border-color: transparent;
@@ -241,43 +275,47 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 28px 16px;
+  box-sizing: border-box;
+  min-height: 160px;
+  padding: 16px 12px;
   text-align: center;
   gap: 6px;
 }
 
 .path-bookmarks-empty-icon-box {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full, 9999px);
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--surface-panel);
-  border: 1px solid var(--border-subtle);
   color: var(--text-muted);
   margin-bottom: 2px;
 }
 
 .path-bookmarks-empty-title {
   margin: 0;
-  font-size: var(--font-size-sm);
+  font-size: var(--ui-font-size-13px, 13px);
   font-weight: 500;
   color: var(--text-secondary);
 }
 
 .path-bookmarks-empty-hint {
   margin: 0;
-  font-size: var(--font-size-xs);
+  font-size: var(--ui-font-size-12px, 12px);
   color: var(--text-muted);
   max-width: 260px;
   line-height: 1.4;
 }
 
 /* Error message */
-.path-bookmarks-error {
+.path-bookmarks .path-bookmarks-error {
   margin: 0;
-  font-size: var(--font-size-xs);
+  font-size: var(--ui-font-size-12px, 12px);
   color: var(--status-danger);
   overflow-wrap: anywhere;
+}
+
+/* The nested confirmation must sit above the common Dialog backdrop. */
+.modal-backdrop.path-bookmarks-remove-confirm-backdrop {
+  z-index: 1001;
 }

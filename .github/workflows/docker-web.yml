@@ -1,0 +1,59 @@
+name: FileTerm Docker Web
+
+'on':
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/tauri/**'
+      - 'packages/**'
+      - '.github/workflows/docker-web.yml'
+      - '.github/workflows/docker-web-publish.yml'
+      - '.github/scripts/publish-docker-web.sh'
+      - '.github/workflows/release.yml'
+  pull_request:
+    paths:
+      - 'apps/tauri/**'
+      - 'packages/**'
+      - '.github/workflows/docker-web.yml'
+      - '.github/workflows/docker-web-publish.yml'
+      - '.github/scripts/publish-docker-web.sh'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install browser fixture dependencies
+        run: |
+          python -m pip install playwright==1.65.2
+          python -m playwright install --with-deps chromium
+      - uses: docker/setup-buildx-action@v4
+      # Main refreshes the caches used by PRs and native release builds.
+      - name: Build image for smoke tests
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/tauri/web/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          tags: fileterm-web:ci
+          load: true
+          cache-from: type=gha,scope=fileterm-web-${{ matrix.arch }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,scope=fileterm-web-{0},mode=max,timeout=5m,ignore-error=true', matrix.arch) || '' }}
+      - name: Test image
+        run: FILETERM_TEST_NETWORK=host FILETERM_TEST_TLS=1 bash apps/tauri/web/tests/run.sh fileterm-web:ci

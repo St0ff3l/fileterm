@@ -10,6 +10,7 @@ export function useLatestRef<T>(value: T) {
 
 export type SyncedUiPreferences = Pick<
   UiPreferences,
+  | 'followSystemTheme'
   | 'theme'
   | 'themeConfig'
   | 'customThemes'
@@ -18,8 +19,10 @@ export type SyncedUiPreferences = Pick<
   | 'terminalZoomLocked'
   | 'uiZoomLocked'
   | 'uiZoomPercent'
+  | 'uiFontScalePercent'
   | 'rememberWindowSize'
   | 'filePanelRememberRatio'
+  | 'transferSidebarCollapsedByDefault'
   | 'resourceMonitoringMetrics'
   | 'resourceMonitoringMetricOrder'
   | 'overviewShowStats'
@@ -31,6 +34,7 @@ export type SyncedUiPreferences = Pick<
 
 export function sameSyncedUiPreferences(left: SyncedUiPreferences, right: SyncedUiPreferences) {
   return (
+    left.followSystemTheme === right.followSystemTheme &&
     left.theme === right.theme &&
     JSON.stringify(left.themeConfig) === JSON.stringify(right.themeConfig) &&
     JSON.stringify(left.customThemes) === JSON.stringify(right.customThemes) &&
@@ -38,11 +42,14 @@ export function sameSyncedUiPreferences(left: SyncedUiPreferences, right: Synced
     left.terminalZoomLocked === right.terminalZoomLocked &&
     left.uiZoomLocked === right.uiZoomLocked &&
     left.uiZoomPercent === right.uiZoomPercent &&
+    left.uiFontScalePercent === right.uiFontScalePercent &&
     left.rememberWindowSize === right.rememberWindowSize &&
     left.filePanelRememberRatio === right.filePanelRememberRatio &&
+    left.transferSidebarCollapsedByDefault === right.transferSidebarCollapsedByDefault &&
     JSON.stringify(left.resourceMonitoringMetrics) === JSON.stringify(right.resourceMonitoringMetrics) &&
     JSON.stringify(left.resourceMonitoringMetricOrder) === JSON.stringify(right.resourceMonitoringMetricOrder) &&
     left.connectionDefaults.useEmptyPassword === right.connectionDefaults.useEmptyPassword &&
+    left.connectionDefaults.terminalCommandCompletion === right.connectionDefaults.terminalCommandCompletion &&
     left.connectionDefaults.enableExecChannel === right.connectionDefaults.enableExecChannel &&
     left.connectionDefaults.enableResourceMonitoring === right.connectionDefaults.enableResourceMonitoring &&
     left.connectionDefaults.resourceMonitoringIntervalSeconds ===
@@ -61,6 +68,7 @@ export function sameSyncedUiPreferences(left: SyncedUiPreferences, right: Synced
 
 export function syncedUiPreferencesFrom(preferences: UiPreferences): SyncedUiPreferences {
   return {
+    followSystemTheme: preferences.followSystemTheme ?? false,
     theme: preferences.theme,
     themeConfig: preferences.themeConfig,
     customThemes: preferences.customThemes,
@@ -69,8 +77,10 @@ export function syncedUiPreferencesFrom(preferences: UiPreferences): SyncedUiPre
     terminalZoomLocked: preferences.terminalZoomLocked,
     uiZoomLocked: preferences.uiZoomLocked,
     uiZoomPercent: preferences.uiZoomPercent,
+    uiFontScalePercent: preferences.uiFontScalePercent,
     rememberWindowSize: preferences.rememberWindowSize,
     filePanelRememberRatio: preferences.filePanelRememberRatio,
+    transferSidebarCollapsedByDefault: preferences.transferSidebarCollapsedByDefault,
     resourceMonitoringMetrics: [...preferences.resourceMonitoringMetrics],
     resourceMonitoringMetricOrder: [...preferences.resourceMonitoringMetricOrder],
     overviewShowStats: preferences.overviewShowStats,
@@ -100,8 +110,24 @@ function isRootUploadCommandFailure(transfer: TransferTask) {
 }
 
 export function uploadFailureBanner(transfer: TransferTask) {
+  if (
+    transfer.direction === 'upload' &&
+    ['failed', 'paused', 'interrupted'].includes(transfer.status) &&
+    /SFTP REMOVE backup/.test(transfer.message ?? '') &&
+    /目标已更新/.test(transfer.message ?? '')
+  ) {
+    return transfer.message?.replace(/^command error:\s*/i, '').trim() ?? null
+  }
+  if (
+    transfer.direction === 'upload' &&
+    ['failed', 'paused', 'interrupted'].includes(transfer.status) &&
+    /禁止删除模式/.test(transfer.message ?? '')
+  ) {
+    return `${t.uploadFailed}: ${transfer.message?.replace(/^command error:\s*/i, '').trim()}`
+  }
   if (isUploadPermissionFailure(transfer)) {
-    return t.uploadPermissionDenied
+    const detail = transfer.message?.replace(/^command error:\s*/i, '').trim()
+    return detail ? `${t.uploadPermissionDenied} ${detail}` : t.uploadPermissionDenied
   }
   if (isRootUploadCommandFailure(transfer)) {
     const detail = transfer.message?.replace(/^command error:\s*/i, '').trim()

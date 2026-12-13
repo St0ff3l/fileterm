@@ -33,6 +33,7 @@ export type UseWorkspaceIpcSyncOptions = {
   isConnectionFormWindow: boolean
   isMainWorkspaceWindow: boolean
   isConnectionManagerWindow: boolean
+  followSystemTheme: boolean
   themeMode: ThemeMode
   themeConfig: ThemeConfig
   customThemes: SavedTheme[]
@@ -41,8 +42,10 @@ export type UseWorkspaceIpcSyncOptions = {
   terminalZoomLocked: boolean
   uiZoomLocked: boolean
   uiZoomPercent: number
+  uiFontScalePercent: number
   rememberWindowSize: boolean
   filePanelRememberRatio: boolean
+  transferSidebarCollapsedByDefault: boolean
   resourceMonitoringMetrics: ResourceMonitoringMetric[]
   resourceMonitoringMetricOrder: ResourceMonitoringMetric[]
   overviewShowStats: boolean
@@ -51,6 +54,7 @@ export type UseWorkspaceIpcSyncOptions = {
   overviewShowQuickActions: boolean
   overviewSectionOrder: OverviewSectionId[]
   initialUiPreferencesLoaded: boolean
+  onFollowSystemThemeChange(follow: boolean): void
   onThemeModeChange(themeMode: ThemeMode): void
   onThemeConfigChange(themeConfig: ThemeConfig): void
   onCustomThemesChange(customThemes: SavedTheme[]): void
@@ -59,8 +63,10 @@ export type UseWorkspaceIpcSyncOptions = {
   onTerminalZoomLockedChange(value: boolean): void
   onUiZoomLockedChange(value: boolean): void
   onUiZoomPercentChange(value: number): void
+  onUiFontScalePercentChange(value: number): void
   onRememberWindowSizeChange(value: boolean): void
   onFilePanelRememberRatioChange(value: boolean): void
+  onTransferSidebarCollapsedByDefaultChange(value: boolean): void
   onResourceMonitoringMetricsChange(value: ResourceMonitoringMetric[]): void
   onResourceMonitoringMetricOrderChange(value: ResourceMonitoringMetric[]): void
   onOverviewShowStatsChange(value: boolean): void

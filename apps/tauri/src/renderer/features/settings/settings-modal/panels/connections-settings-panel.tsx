@@ -1,9 +1,11 @@
 import './connections-settings-panel.css'
 import { useEffect, useState } from 'react'
 import type { FileTermDesktopApi, SshConnectionDefaults } from '@fileterm/core'
+import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import { DropdownSelect } from '../../../common/dropdown-select'
 import { ResourceMonitoringMetricsEditor } from '../../../common/resource-monitoring-metrics-editor'
 import { SelectionControl } from '../../../common/selection-control'
+import { TransferSidebarSettingControl } from '../../../../components/common/transfer-sidebar-setting-control'
 import { type LocaleMessages } from '../../../../i18n'
 import { useSettingsModalContext } from '../context'
 
@@ -14,6 +16,10 @@ type ConnectionsSettingsPanelContext = {
   isSavingConnectionDefaults: boolean
   setConnectionDefault<K extends keyof SshConnectionDefaults>(key: K, value: SshConnectionDefaults[K]): void
   connectionDefaultsError: string | null
+  transferSidebarCollapsedByDefault: boolean
+  isSavingTransferSidebarPreference: boolean
+  setTransferSidebarCollapsedByDefaultPreference(value: boolean): void
+  transferSidebarPreferenceError: string | null
 }
 
 export function ConnectionsSettingsPanel() {
@@ -23,7 +29,11 @@ export function ConnectionsSettingsPanel() {
     connectionDefaults,
     isSavingConnectionDefaults,
     setConnectionDefault,
-    connectionDefaultsError
+    connectionDefaultsError,
+    transferSidebarCollapsedByDefault,
+    isSavingTransferSidebarPreference,
+    setTransferSidebarCollapsedByDefaultPreference,
+    transferSidebarPreferenceError
   } = useSettingsModalContext<ConnectionsSettingsPanelContext>()
   // Commit the socket path on blur/Enter instead of saving every keystroke.
   const [agentSocketDraft, setAgentSocketDraft] = useState(connectionDefaults.sshAgentSocketPath)
@@ -41,13 +51,24 @@ export function ConnectionsSettingsPanel() {
         <fieldset
           className="settings-connection-defaults"
           disabled={!desktopApi}
-          inert={isSavingConnectionDefaults}
-          aria-busy={isSavingConnectionDefaults}
+          inert={isSavingConnectionDefaults || isSavingTransferSidebarPreference}
+          aria-busy={isSavingConnectionDefaults || isSavingTransferSidebarPreference}
           style={{ border: 0, margin: 0, padding: 0 }}
         >
           <div className="settings-connection-defaults__group">
             <h4>{t.advancedSettings}</h4>
             <div className="advanced-toggle-list">
+              <div className="advanced-toggle-row">
+                <label className="ssh-checkbox advanced-toggle-label">
+                  <SelectionControl
+                    type="checkbox"
+                    checked={connectionDefaults.terminalCommandCompletion}
+                    onChange={(event) => setConnectionDefault('terminalCommandCompletion', event.target.checked)}
+                  />
+                  <span className="advanced-toggle-name">{t.terminalCommandCompletion}</span>
+                </label>
+                <p className="advanced-toggle-hint">{t.terminalCommandCompletionHint}</p>
+              </div>
               <div className="advanced-toggle-row">
                 <label className="ssh-checkbox advanced-toggle-label">
                   <SelectionControl
@@ -109,6 +130,13 @@ export function ConnectionsSettingsPanel() {
                   onOrderChange={(next) => setConnectionDefault('resourceMonitoringMetricOrder', next)}
                 />
               </div>
+              <TransferSidebarSettingControl
+                checked={transferSidebarCollapsedByDefault}
+                disabled={!desktopApi || isSavingTransferSidebarPreference}
+                hint={t.transferSidebarCollapsedByDefaultHint}
+                label={t.transferSidebarCollapsedByDefault}
+                onChange={setTransferSidebarCollapsedByDefaultPreference}
+              />
               <div className="advanced-toggle-row">
                 <label className="ssh-checkbox advanced-toggle-label">
                   <SelectionControl
@@ -185,7 +213,12 @@ export function ConnectionsSettingsPanel() {
             </div>
           </div>
         </fieldset>
-        {connectionDefaultsError ? <p className="modal-error">{connectionDefaultsError}</p> : null}
+        <FeedbackBubble message={connectionDefaultsError} sourceKey="settings.connections.defaults" tone="error" />
+        <FeedbackBubble
+          message={transferSidebarPreferenceError}
+          sourceKey="settings.connections.transfer-sidebar"
+          tone="error"
+        />
       </section>
     </div>
   )

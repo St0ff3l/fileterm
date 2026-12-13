@@ -306,16 +306,10 @@ impl BackgroundRemoteCommandRegistry {
 
     pub(crate) async fn close(&self, tab_id: &str, command_id: &str) -> Result<(), String> {
         let command = self.lookup_for_tab(tab_id, command_id).await?;
-        let notified = command.notify.notified();
-        let running = command.state.lock().await.running;
-        command.cancellation.cancel();
-        terminate_writer(&command).await;
-        if running && command.state.lock().await.running {
-            let _ = tokio::time::timeout(
-                BACKGROUND_REMOTE_COMMAND_TERMINATION_WAIT,
-                notified,
-            )
-            .await;
+        if command.state.lock().await.running {
+            return Err(format!(
+                "{FILETERM_REMOTE_COMMAND_STILL_RUNNING}: continue reading with the last nextOffset"
+            ));
         }
         let mut commands = self.commands.write().await;
         // Keep the same identity guard as ssh-mcp's session manager: an old
@@ -580,4 +574,54 @@ fn now_millis() -> u64 {
         .unwrap_or_default()
         .as_millis()
         .min(u64::MAX as u128) as u64
+}
+
+#[cfg(test)]
+mod background_command_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn close_leaves_a_running_command_available_for_reads() {
+        let registry = BackgroundRemoteCommandRegistry::default();
+        let command = Arc::new(BackgroundRemoteCommand {
+            command_id: "job".to_string(),
+            tab_id: "tab".to_string(),
+            started_at: 0,
+            writer: AsyncMutex::new(None),
+            state: AsyncMutex::new(BackgroundRemoteCommandState {
+                output: Vec::new(),
+                running: true,
+                exit_code: None,
+                exit_signal: None,
+                timed_out: false,
+                cancelled: false,
+                output_truncated: false,
+                finished_at: None,
+            }),
+            cancellation: CancellationToken::new(),
+            notify: Notify::new(),
+        });
+        registry
+            .commands
+            .write()
+            .await
+            .insert(command.command_id.clone(), Arc::clone(&command));
+
+        assert!(registry
+            .close("tab", "job")
+            .await
+            .unwrap_err()
+            .starts_with(FILETERM_REMOTE_COMMAND_STILL_RUNNING));
+        assert!(!command.cancellation.is_cancelled());
+        let snapshot = registry
+            .read("tab", "job", 0, 1024, Duration::ZERO)
+            .await
+            .unwrap();
+        assert!(snapshot.running);
+        assert!(!snapshot.timed_out);
+
+        command.state.lock().await.running = false;
+        registry.close("tab", "job").await.unwrap();
+        assert!(registry.commands.read().await.is_empty());
+    }
 }

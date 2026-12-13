@@ -23,11 +23,18 @@ where
         .map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "desktop")]
+pub(crate) async fn connect_network_stream(profile: &Value, host: &str, port: u16) -> Result<TcpStream, String> {
+    let stream = connect_transport(profile, host, port).await?;
+    let _ = stream.set_nodelay(true);
+    Ok(stream)
+}
+
 async fn connect_transport(
     profile: &Value,
     host: &str,
     port: u16,
-) -> Result<Box<dyn TelnetTransport>, String> {
+) -> Result<TcpStream, String> {
     let connect_timeout = seconds_from_profile(
         profile,
         "connectTimeoutSeconds",
@@ -47,11 +54,10 @@ async fn connect_transport(
             .await
             .map_err(|_| {
                 format!(
-                    "Telnet connect timed out after {} seconds",
+                    "Telnet connect timed out: host={host:?} port={port} after {} seconds",
                     connect_timeout.as_secs()
                 )
-            })?
-            .map(|stream| Box::new(stream) as Box<dyn TelnetTransport>);
+            })?;
     }
     let proxy_host = proxy
         .and_then(|proxy| proxy.get("host"))
@@ -84,7 +90,7 @@ async fn connect_transport(
                 .await
                 .map_err(|_| "Telnet SOCKS5 proxy connect timed out".to_string())?
                 .map_err(|error| format!("Telnet SOCKS5 proxy connect failed: {error}"))?;
-                Ok(Box::new(stream) as Box<dyn TelnetTransport>)
+                Ok(stream.into_inner())
             }
             "socks5" => {
                 let stream = timeout(
@@ -99,18 +105,17 @@ async fn connect_transport(
                 .await
                 .map_err(|_| "Telnet SOCKS5 proxy authentication timed out".to_string())?
                 .map_err(|error| format!("Telnet SOCKS5 proxy authentication failed: {error}"))?;
-                Ok(Box::new(stream) as Box<dyn TelnetTransport>)
+                Ok(stream.into_inner())
             }
             "http" => connect_http_proxy(proxy_host, proxy_port, host, port, username, password)
-                .await
-                .map(|stream| Box::new(stream) as Box<dyn TelnetTransport>),
+                .await,
             other => Err(format!("Unsupported Telnet proxy type: {other}")),
         }
     })
     .await
     .map_err(|_| {
         format!(
-            "Telnet proxy connect timed out after {} seconds",
+            "Telnet proxy route to host={host:?} port={port} timed out after {} seconds",
             connect_timeout.as_secs()
         )
     })?
@@ -270,13 +275,16 @@ pub(crate) fn reject_unsupported(command: WorkerCmd, message: &str) {
         WorkerCmd::ReadRemoteFile { respond_to, .. } => {
             let _ = respond_to.send(Err(message.to_string()));
         }
-        WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {
+        WorkerCmd::ReadNetworkConnections { respond_to }
+        | WorkerCmd::ReadRootHostTool { respond_to, .. }
+        | WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {
             let _ = respond_to.send(Err(message.to_string()));
         }
         WorkerCmd::StartBackgroundRemoteCommand { respond_to, .. } => {
             let _ = respond_to.send(Err(message.to_string()));
         }
         WorkerCmd::WriteRemoteFile { respond_to, .. }
+        | WorkerCmd::CreatePrivateConfigFile { respond_to, .. }
         | WorkerCmd::CreateRemoteDirectory { respond_to, .. }
         | WorkerCmd::CreateRemoteFile { respond_to, .. }
         | WorkerCmd::CopyRemotePath { respond_to, .. }
@@ -285,12 +293,16 @@ pub(crate) fn reject_unsupported(command: WorkerCmd, message: &str) {
         | WorkerCmd::DeleteRemotePath { respond_to, .. }
         | WorkerCmd::ChangeRemotePermissions { respond_to, .. }
         | WorkerCmd::SetRemoteFileAccessMode { respond_to, .. }
+        | WorkerCmd::RelayFile { respond_to, .. }
         | WorkerCmd::UploadLocalFile { respond_to, .. }
         | WorkerCmd::DownloadRemoteFile { respond_to, .. }
         | WorkerCmd::ReplaceRemoteFile { respond_to, .. }
         | WorkerCmd::CommitRemoteStaging { respond_to, .. }
         | WorkerCmd::RemoveRemoteFile { respond_to, .. } => {
             let _ = respond_to.send(Err(message.to_string()));
+        }
+        WorkerCmd::CommitRemoteFile { respond_to, .. } => {
+            let _ = respond_to.send(Err("此连接不支持文件传输".into()));
         }
         WorkerCmd::StatRemoteFile { respond_to, .. } => {
             let _ = respond_to.send(Err(message.to_string()));

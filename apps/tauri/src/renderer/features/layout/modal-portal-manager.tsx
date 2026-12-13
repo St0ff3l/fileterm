@@ -8,6 +8,7 @@ import { SshHostVerificationModal } from '../connections/ssh-host-verification-m
 import { SshKeyboardInteractiveModal } from '../connections/ssh-keyboard-interactive-modal'
 import { SshKeyPassphraseModal } from '../connections/ssh-key-passphrase-modal'
 import { BackupPasswordModal } from '../connections/backup-password-modal'
+import { ConfigInputPromptModal } from '../connections/config-input-prompt-modal'
 import { SudoPasswordPromptModal } from '../connections/sudo-password-prompt-modal'
 import { FileActionModal } from '../files/file-action-modal'
 import { FilePermissionModal } from '../files/file-permission-modal'
@@ -77,6 +78,7 @@ export interface ModalPortalManagerProps extends SshInteractionPortalProps {
   shortcutCloseConfirm: ConfirmActionDialogBinding
   backupPassword: BackupPasswordModalBinding
   sudoPasswordPrompt: SudoPasswordPromptModalBinding
+  configInputPrompt: ModalBinding<typeof ConfigInputPromptModal>
   tabContextMenu?: TabContextMenuBinding
   windowCloseConfirm: ConfirmActionDialogBinding
 }
@@ -116,6 +118,7 @@ export function ModalPortalManager({
   sshKeyPassphrase,
   backupPassword,
   sudoPasswordPrompt,
+  configInputPrompt,
   tabContextMenu,
   windowCloseConfirm
 }: ModalPortalManagerProps) {
@@ -147,6 +150,9 @@ export function ModalPortalManager({
         sshKeyPassphrase={sshKeyPassphrase}
       />
       {backupPassword ? <BackupPasswordModal {...backupPassword} /> : null}
+      {configInputPrompt ? (
+        <ConfigInputPromptModal key={configInputPrompt.request.requestId} {...configInputPrompt} />
+      ) : null}
       {sudoPasswordPrompt ? <SudoPasswordPromptModal {...sudoPasswordPrompt} /> : null}
       {shortcutCloseConfirm ? <ConfirmActionDialog {...shortcutCloseConfirm} /> : null}
       {windowCloseConfirm ? <ConfirmActionDialog {...windowCloseConfirm} /> : null}

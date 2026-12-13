@@ -1,0 +1,27 @@
+.server-profile-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+
+.server-profile-actions .ft-btn {
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-card);
+}
+
+.server-profile-actions .ft-btn:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--border-default);
+}
+
+.server-profile-actions__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-profile-actions__disconnect:not(:disabled) {
+  border-color: var(--status-warning);
+  color: var(--status-warning-text);
+}

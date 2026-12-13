@@ -26,7 +26,16 @@ async fn remove_file<T: TokioTlsStream + Send>(
     match ftp.rm(path).await {
         Ok(()) => Ok(()),
         Err(error) if is_ftp_file_not_found(&error) => Ok(()),
-        Err(error) => Err(error.to_string()),
+        Err(error) => {
+            if ftp_path_is_missing(ftp, path, &error)
+                .await
+                .map_err(|probe| format!("FTP DELE path={path:?}: {error}; {probe}"))?
+            {
+                Ok(())
+            } else {
+                Err(format!("FTP DELE path={path:?}: {error}"))
+            }
+        }
     }
 }
 
@@ -73,18 +82,26 @@ async fn list_files<T: TokioTlsStream + Send>(
     list_files_with_state(ftp, path, &mut state).await
 }
 
-async fn list_files_with_state<T: TokioTlsStream + Send>(
+async fn read_ftp_listing_lines<T: TokioTlsStream + Send>(
     ftp: &mut ImplAsyncFtpStream<T>,
     path: &str,
     state: &mut FtpListingState,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<String>, String> {
     let lines = if state.mlsd_disabled {
-        ftp.list(Some(path))
-            .await
-            .map_err(|error| error.to_string())?
+        read_classic_ftp_listing_lines(ftp, path).await?
     } else {
         match ftp.mlsd(Some(path)).await {
-            Ok(lines) if lines.iter().all(|line| looks_like_mlsd_line(line)) => lines,
+            Ok(lines)
+                if !lines.is_empty() && lines.iter().all(|line| looks_like_mlsd_line(line)) =>
+            {
+                lines
+            }
+            Ok(lines) if lines.is_empty() => {
+                // Some embedded servers acknowledge MLSD but return no rows even
+                // for populated folders. LIST remains the compatibility source.
+                state.mlsd_disabled = true;
+                read_classic_ftp_listing_lines(ftp, path).await?
+            }
             Ok(lines) => {
                 // A few embedded servers accept MLSD but return classic LIST
                 // rows. Keep those rows, but do not pay the failed capability
@@ -94,12 +111,103 @@ async fn list_files_with_state<T: TokioTlsStream + Send>(
             }
             Err(_) => {
                 state.mlsd_disabled = true;
-                ftp.list(Some(path))
-                    .await
-                    .map_err(|error| error.to_string())?
+                read_classic_ftp_listing_lines(ftp, path).await?
             }
         }
     };
+    Ok(lines)
+}
+
+async fn read_classic_ftp_listing_lines<T: TokioTlsStream + Send>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    path: &str,
+) -> Result<Vec<String>, String> {
+    match ftp.list(Some(path)).await {
+        Ok(lines) => Ok(lines),
+        Err(error) if is_unsupported_ftp_command(&error.to_string()) => {
+            let previous = ftp
+                .pwd()
+                .await
+                .map_err(|probe| format!("FTP LIST path={path:?}: {error}; PWD: {probe}"))?;
+            ftp.cwd(path).await.map_err(|probe| {
+                format!("FTP LIST path={path:?}: {error}; CWD fallback: {probe}")
+            })?;
+            let listing = ftp.list(None).await;
+            ftp.cwd(&previous).await.map_err(|restore| {
+                format!("FTP LIST path={path:?}: failed to restore CWD {previous:?}: {restore}")
+            })?;
+            listing.map_err(|fallback| {
+                format!("FTP LIST path={path:?}: {error}; LIST after CWD: {fallback}")
+            })
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn is_ftp_navigation_entry(line: &str) -> bool {
+    let facts = line
+        .trim_start()
+        .split_once(' ')
+        .map(|value| value.0)
+        .unwrap_or("");
+    facts.split(';').any(|fact| {
+        fact.split_once('=').is_some_and(|(key, value)| {
+            key.eq_ignore_ascii_case("type")
+                && (value.eq_ignore_ascii_case("cdir") || value.eq_ignore_ascii_case("pdir"))
+        })
+    })
+}
+
+async fn ftp_path_is_missing<T: TokioTlsStream + Send>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    path: &str,
+    error: &FtpError,
+) -> Result<bool, String> {
+    if is_ftp_file_not_found(error) {
+        return Ok(true);
+    }
+    if !matches!(error, FtpError::UnexpectedResponse(response) if response.status == Status::FileUnavailable)
+    {
+        return Ok(false);
+    }
+    // Xlight uses generic 550 replies for missing files as well as denied access.
+    Ok(ftp_path_listing_entry(ftp, path).await?.is_none())
+}
+
+async fn ftp_path_listing_entry<T: TokioTlsStream + Send>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    path: &str,
+) -> Result<Option<ParsedFtpListing>, String> {
+    let parent = parent_remote_path(path);
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let lines = read_ftp_listing_lines(ftp, &parent, &mut FtpListingState::default())
+        .await
+        .map_err(|error| format!("FTP LIST parent={parent:?}: {error}"))?;
+    for line in lines {
+        if is_ftp_navigation_entry(&line) {
+            continue;
+        }
+        let parsed = parse_ftp_listing_line(&line)
+            .filter(|parsed| parsed.type_is_trusted && !line.contains('\u{fffd}'))
+            .ok_or_else(|| {
+                format!("FTP LIST parent={parent:?}: 无法可靠解析目录条目，保留原始错误")
+            })?;
+        if matches!(parsed.entry.name(), "." | "..") {
+            continue;
+        }
+        if parsed.entry.name() == name || parsed.entry.name() == path {
+            return Ok(Some(parsed));
+        }
+    }
+    Ok(None)
+}
+
+async fn list_files_with_state<T: TokioTlsStream + Send>(
+    ftp: &mut ImplAsyncFtpStream<T>,
+    path: &str,
+    state: &mut FtpListingState,
+) -> Result<Vec<Value>, String> {
+    let lines = read_ftp_listing_lines(ftp, path, state).await?;
     let mut files = Vec::new();
     if path != "/" {
         files.push(serde_json::json!({
@@ -108,6 +216,10 @@ async fn list_files_with_state<T: TokioTlsStream + Send>(
         }));
     }
     for line in lines {
+        // Xlight may label cdir/pdir with absolute paths instead of dots.
+        if is_ftp_navigation_entry(&line) {
+            continue;
+        }
         // `File::from_str` deliberately tries POSIX and DOS LIST formats
         // before MLSD. Some embedded FTP servers accept MLSD but still send
         // classic Unix LIST rows; parsing those as MLSD first succeeds with

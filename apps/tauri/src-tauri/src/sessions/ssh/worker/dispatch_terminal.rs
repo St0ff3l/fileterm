@@ -7,6 +7,7 @@ async fn dispatch_terminal_cmd(
     sftp: &SharedSftpSession,
     transfer_sftp_slot: &TransferSftpSlot,
     operation_timeout: Duration,
+    checksum_timeout_cap_disabled: bool,
     file_access_mode: &mut String,
     root_file_access_method: &mut RootFileAccessMethod,
     sudo_user: &mut Option<String>,
@@ -15,7 +16,7 @@ async fn dispatch_terminal_cmd(
     saved_su_password: &mut Option<String>,
     tab_id: &str,
     app: &AppHandle,
-    state: &tauri::State<'_, crate::services::workspace::WorkspaceState>,
+    state: &crate::runtime::State<'_, crate::services::workspace::WorkspaceState>,
     tunnel_commands: &mpsc::UnboundedSender<TunnelCommand>,
     exec_channel_enabled: bool,
 ) -> Result<bool, String> {
@@ -61,6 +62,22 @@ async fn dispatch_terminal_cmd(
                         "terminal resize timed out",
                     );
                 }
+            }
+            Ok(false)
+        }
+        WorkerCmd::ReadNetworkConnections { respond_to } => {
+            if exec_channel_enabled {
+                spawn_network_connections(handle, file_access_mode, *root_file_access_method, sudo_user, sudo_password, respond_to);
+            } else {
+                let _ = respond_to.send(Err("NETWORK_SESSION_UNAVAILABLE".to_string()));
+            }
+            Ok(false)
+        }
+        WorkerCmd::ReadRootHostTool { command, revision, password, respond_to } => {
+            if exec_channel_enabled && state.ai_session_revision(tab_id).await.to_string() == revision {
+                spawn_root_host_tool(handle, command, password, respond_to);
+            } else {
+                let _ = respond_to.send(Err("HOST_TOOLS_ROOT_ACCESS_UNAVAILABLE".to_string()));
             }
             Ok(false)
         }
@@ -173,6 +190,6 @@ async fn dispatch_terminal_cmd(
             );
             Ok(false)
         }
-        _ => dispatch_transfer_cmd(cmd, handle, shell_writer, sftp, transfer_sftp_slot, operation_timeout, file_access_mode, root_file_access_method, sudo_user, sudo_password, saved_sudo_password, saved_su_password, tab_id, app, state, tunnel_commands, exec_channel_enabled).await,
+        _ => dispatch_transfer_cmd(cmd, handle, sftp, transfer_sftp_slot, operation_timeout, checksum_timeout_cap_disabled, file_access_mode, root_file_access_method, sudo_user, sudo_password, saved_sudo_password, saved_su_password, tab_id, app, state, tunnel_commands, exec_channel_enabled).await,
     }
 }

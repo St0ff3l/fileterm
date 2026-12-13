@@ -1,3 +1,4 @@
+import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { CommandTemplate, WorkspaceTab } from '@fileterm/core'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
@@ -30,9 +31,7 @@ export function CommandPreviewPane({
   paramValues,
   temporaryEditorVersion,
   isTemporaryPreview,
-  canRunCurrent,
-  canRunAny,
-  canRunSelected,
+  canRun,
   onTemporaryEdit,
   onTemporarySave,
   onSaveTemporaryToCommandManager,
@@ -71,9 +70,7 @@ export function CommandPreviewPane({
   paramValues: Record<number, string>
   temporaryEditorVersion: number
   isTemporaryPreview: boolean
-  canRunCurrent: boolean
-  canRunAny: boolean
-  canRunSelected: boolean
+  canRun: boolean
   onTemporaryEdit(): void
   onTemporarySave(): void
   onSaveTemporaryToCommandManager(): void
@@ -98,6 +95,22 @@ export function CommandPreviewPane({
       )
     : t.commandSendCurrent
   const allLabel = t.commandSendAllWithCount.replace('{count}', String(sendTargets.length))
+  const targetPicker =
+    activeTab?.sessionType === 'local' ? null : (
+      <SessionSendTargetPicker
+        allLabel={allLabel}
+        currentLabel={currentLabel}
+        onScopeChange={onScopeChange}
+        onSelectedTabIdsChange={onSelectedTabIdsChange}
+        scope={sendScope}
+        selectedTabIds={selectedTabIds}
+        targets={sendTargets}
+        showRememberSelection={true}
+        rememberSelection={rememberSelection}
+        onRememberSelectionChange={onRememberSelectionChange}
+        popover={true}
+      />
+    )
 
   return (
     <section className="command-pane command-pane-preview">
@@ -113,15 +126,11 @@ export function CommandPreviewPane({
                 type="button"
                 onClick={onTemporaryEdit}
               >
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  edit
-                </span>
+                <MaterialIcon name="edit" className="material-symbols-outlined" aria-hidden="true" />
                 <span>{t.edit}</span>
               </button>
               <button disabled={!temporaryCommand.trim()} type="button" onClick={onTemporarySave}>
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  save
-                </span>
+                <AppIcon name="save" size={14} />
                 <span>{t.save}</span>
               </button>
               <button
@@ -132,11 +141,7 @@ export function CommandPreviewPane({
               >
                 <StableButtonContent
                   busy={isSavingToCommandManager}
-                  icon={
-                    <span className="material-symbols-outlined" aria-hidden="true">
-                      save_as
-                    </span>
-                  }
+                  icon={<MaterialIcon name="save_as" className="material-symbols-outlined" aria-hidden="true" />}
                   label={t.commandSaveToManager}
                 />
               </button>
@@ -167,34 +172,18 @@ export function CommandPreviewPane({
               >
                 <StableButtonContent busy={isSendingTemporary} label={t.send} />
               </button>
-              <SessionSendTargetPicker
-                allLabel={allLabel}
-                currentLabel={currentLabel}
-                onScopeChange={onScopeChange}
-                onSelectedTabIdsChange={onSelectedTabIdsChange}
-                scope={sendScope}
-                selectedTabIds={selectedTabIds}
-                targets={sendTargets}
-                showRememberSelection={true}
-                rememberSelection={rememberSelection}
-                onRememberSelectionChange={onRememberSelectionChange}
-                popover={true}
-              />
+              {targetPicker}
             </div>
           </>
         ) : selectedTemplate ? (
           <>
             <div className="command-pane-edit-actions">
               <button type="button" onClick={onTemplateEdit} disabled={isEditingTemplate}>
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  edit
-                </span>
+                <MaterialIcon name="edit" className="material-symbols-outlined" aria-hidden="true" />
                 <span>{t.edit}</span>
               </button>
               <button type="button" onClick={onTemplateSave} disabled={!isEditingTemplate || isBusy}>
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  save
-                </span>
+                <AppIcon name="save" size={14} />
                 <span>{t.save}</span>
               </button>
             </div>
@@ -211,30 +200,10 @@ export function CommandPreviewPane({
                 />
                 <span>{t.commandAppendCr}</span>
               </label>
-              <button
-                type="button"
-                className="primary-button compact"
-                onClick={onRun}
-                disabled={
-                  isBusy ||
-                  (sendScope === 'current' ? !canRunCurrent : sendScope === 'all-ssh' ? !canRunAny : !canRunSelected)
-                }
-              >
+              <button type="button" className="primary-button compact" onClick={onRun} disabled={!canRun}>
                 {t.send}
               </button>
-              <SessionSendTargetPicker
-                allLabel={allLabel}
-                currentLabel={currentLabel}
-                onScopeChange={onScopeChange}
-                onSelectedTabIdsChange={onSelectedTabIdsChange}
-                scope={sendScope}
-                selectedTabIds={selectedTabIds}
-                targets={sendTargets}
-                showRememberSelection={true}
-                rememberSelection={rememberSelection}
-                onRememberSelectionChange={onRememberSelectionChange}
-                popover={true}
-              />
+              {targetPicker}
             </div>
           </>
         ) : null}

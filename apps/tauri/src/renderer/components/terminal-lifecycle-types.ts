@@ -1,3 +1,4 @@
+import type { CompletionController } from '../features/terminal/autocomplete/use-terminal-completion'
 import type { Dispatch, SetStateAction } from 'react'
 import type { FitAddon } from '@xterm/addon-fit'
 import type { SearchAddon } from '@xterm/addon-search'
@@ -19,9 +20,11 @@ export type TerminalResizeOptions = {
   force?: boolean
   freezeCols?: boolean
   preserveVisibleBuffer?: boolean
+  observedLayout?: { width: number; height: number; cols: number; rows: number }
 }
 
 export type TerminalLifecycleOptions = {
+  completionControllerRef: MutableRef<CompletionController | null>
   isMac: boolean
   isWindowsPty: boolean
   isActive: boolean
@@ -109,7 +112,7 @@ export type TerminalLifecycleRuntime = TerminalLifecycleOptions & {
   markTerminalUnderPointer(): void
   clearTerminalUnderPointer(): void
   writeReconnectHint(): void
-  writeTerminalInput(data: string, onFailure?: (error: unknown) => void): void
+  writeTerminalInput(data: string, onFailure?: (error: unknown) => void, ime?: boolean): void
   requestReconnect(): boolean
   getTerminalZoomOperation(event: KeyboardEvent): TerminalZoomOperation | null
   isLastFocusedTerminal(): boolean

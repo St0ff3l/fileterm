@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FileTermDesktopApi, SudoPasswordRequest } from '@fileterm/core'
+import type { FileTermDesktopApi, LocalInputRequest } from '@fileterm/core'
 
 export type UseSudoPasswordPromptOptions = {
   desktopApi?: FileTermDesktopApi
@@ -7,7 +7,7 @@ export type UseSudoPasswordPromptOptions = {
 }
 
 export type UseSudoPasswordPromptResult = {
-  request: SudoPasswordRequest | null
+  request: LocalInputRequest | null
   errorMessage: string | null
   isResolving: boolean
   cancel(): Promise<void>
@@ -22,11 +22,11 @@ export function useSudoPasswordPrompt({
   desktopApi,
   onError
 }: UseSudoPasswordPromptOptions): UseSudoPasswordPromptResult {
-  const [requests, setRequests] = useState<SudoPasswordRequest[]>([])
+  const [requests, setRequests] = useState<LocalInputRequest[]>([])
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [resolvingRequestId, setResolvingRequestId] = useState<string | null>(null)
   const resolvingRequestIdsRef = useRef(new Set<string>())
-  const pendingRequestsRef = useRef<SudoPasswordRequest[]>([])
+  const pendingRequestsRef = useRef<LocalInputRequest[]>([])
   const onErrorRef = useRef(onError)
 
   useEffect(() => {
