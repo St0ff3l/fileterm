@@ -10,7 +10,8 @@ FileTerm 的桌面运行时是 Rust + Tauri（唯一维护、构建和发布的�
 
 1. 在 GitHub repository 的 secrets 中配置 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，用于 Windows、macOS 和 Linux 更新包签名。缺少该密钥时 release workflow 的对应签名步骤会直接失败。三个平台配置中的公钥必须匹配该私钥；不重新生成或覆盖现有生产密钥。
 2. macOS 使用 ad-hoc 签名（`signingIdentity: "-"`），无需 Apple 证书；更新包签名与 Apple 签名、公证相互独立。未接入更新器的旧版必须先手动安装一次新版 DMG。
-3. 确认 release workflow（`.github/workflows/release.yml`）在 tag push 时产出以下产物：
+3. 在仓库 Actions secrets 中配置专用的 `WINGET_CREATE_GITHUB_TOKEN`，供 [WinGet Create](https://github.com/microsoft/winget-create) 向 `microsoft/winget-pkgs` 提交更新 PR。令牌需能向自己的公开 fork 写入并向上游发起 PR。不要使用本机登录凭据或将令牌写入工作流。缺少令牌时仅警告并跳过 WinGet。
+4. 确认 release workflow（`.github/workflows/release.yml`）在 tag push 时产出以下产物：
    - Windows x64/ARM64：`*-setup.exe`、`*-setup.exe.sig`、portable EXE 与签名，以及含两种架构条目的 `latest.json`
    - macOS：Apple Silicon（arm64）与 Intel（x64）各自的 `.dmg`、`.app.tar.gz` 与 `.app.tar.gz.sig`；同一 `latest.json` 包含 `darwin-aarch64` 与 `darwin-x86_64`
    - Linux x86_64/ARM64：`.deb`、`.rpm`、`.AppImage` 及各自的 `.sig`，另有 `.AppImage.zsync`；统一 `latest.json` 包含六个 `linux-<x86_64|aarch64>-<appimage|deb|rpm>` 目标，不提供跨包格式的 `linux-<arch>` fallback
@@ -24,6 +25,12 @@ FileTerm 的桌面运行时是 Rust + Tauri（唯一维护、构建和发布的�
 4. 打开 GitHub Release，确认 Windows（x64/ARM64 exe / sig）、macOS（arm64 + x64 dmg / app.tar.gz / sig）、Linux（x86_64/arm64 deb / rpm / AppImage / sig / zsync）及含十二个目标的统一 `latest.json` 均已作为资产附加。Linux 签名必须在 universal DEB 和 AppImage 重打包完成后生成。
 5. 确认 Arch x86_64 与 Arch Linux ARM aarch64 两个 `.pkg.tar.zst` 都已发布；包内 `.PKGINFO` 的架构、运行依赖、桌面入口、AppStream 元数据、图标与 MIT 许可证均通过构建校验。
 6. 确认 Linux AppImage 的 AppDir 根目录、内部目录对其他用户可读和遍历，所有可执行文件及 `AppRun`、`AppRun.wrapped` 对其他用户可执行。Release 工作流会在上传前校正权限，并直接检查内嵌 SquashFS 的权限元数据。`scripts/appimage-host-libraries.py` 在重打包前移除宿主机 display-stack 库（Wayland、xkbcommon 及指定 X11/XCB 库），最终产物校验再次拒绝这些库，避免旧 Ubuntu 库覆盖新版 Mesa 所需的宿主库；GTK/WebKitGTK 等应用运行库继续打包。AppImage 资产统一命名为 `FileTerm-<version>-linux-x86_64.AppImage` 或 `FileTerm-<version>-linux-arm64.AppImage`。AppImageHub 会对 `linux` 字样给出命名建议警告，该警告不影响运行，也不作为本仓库的发布失败条件。
+
+## WinGet 更新与重试
+
+- `St0ff3l.FileTerm` 已从 2.3.4 起收录。正式版 Release 发布成功后，`update-winget` 调用 [Update WinGet](../../.github/workflows/winget.yml)，核对 x64 和 ARM64 NSIS 安装包、SHA-256、隐私政策与版本说明链接，再提交更新 PR。预发布版跳过。
+- 如需重试，在 Actions → Update WinGet → Run workflow 选择 `main`，输入已发布的正式版 tag（例如 `v2.3.4`）。默认只生成并检查清单。确认上游尚未收录目标版本且没有同版本待审 PR 后，勾选提交选项再运行。无需重跑 Release 或重建 tag。
+- 检查微软仓库的验证和审批结果。提交成功仅表示已发起 PR，收录和软件源同步需另行核实。
 
 ## 升级验收
 
