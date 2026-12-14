@@ -77,7 +77,23 @@ try {
           const tooltip = page.locator('.metric-hover-detail-tooltip')
           await gpu.first().hover()
           await tooltip.waitFor()
-          await page.locator('.system-metrics-scroll').evaluate((el) => (el.scrollTop = 56))
+          const metrics = page.locator('.system-metrics-scroll')
+          assert.equal(await metrics.evaluate((el) => el.scrollTop), 0)
+          // At the top of the panel a wheel gesture produces no scroll event.
+          await page.mouse.wheel(0, -120)
+          await tooltip.waitFor({ state: 'hidden', timeout: 2000 })
+          await page.mouse.move(500, 400)
+          await gpu.first().hover()
+          await tooltip.waitFor()
+          await page.mouse.wheel(0, 120)
+          await page.waitForFunction(() => {
+            const panel = document.querySelector('.system-metrics-scroll')
+            return panel.scrollTop > 0 && panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1
+          })
+          await tooltip.waitFor({ state: 'hidden' })
+          await gpu.nth(1).hover()
+          await tooltip.waitFor()
+          await metrics.evaluate((el) => (el.scrollTop = 0))
           await tooltip.waitFor({ state: 'hidden' })
           await gpu.nth(1).hover()
           await tooltip.waitFor()
@@ -87,6 +103,7 @@ try {
           assert.equal(await temperature.textContent(), '39°C')
           if (platform === 'win32') {
             assert.equal(await temperature.evaluate((el) => window.getComputedStyle(el).fontWeight), '400')
+            assert.equal(await temperature.evaluate((el) => window.getComputedStyle(el).fontSize), '11px')
           }
           await temperature.click()
           await page.locator('.gpu-monitor-line button').first().press('Enter')
@@ -94,6 +111,11 @@ try {
           await page.locator('.memory-hover-value').hover()
           await page.locator('.memory-hover-popover').waitFor()
           assert.equal(await page.getByRole('tooltip').count(), 1)
+          await page.mouse.wheel(0, 120)
+          await page.locator('.memory-hover-popover').waitFor({ state: 'hidden', timeout: 2000 })
+          await page.mouse.move(500, 400)
+          await page.locator('.memory-hover-value').hover()
+          await page.locator('.memory-hover-popover').waitFor()
           await page.mouse.move(500, 400)
           await page.locator('.memory-hover-popover').waitFor({ state: 'hidden' })
           const positions = await page.evaluate(() => {

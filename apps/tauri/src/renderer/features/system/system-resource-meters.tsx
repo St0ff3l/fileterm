@@ -187,8 +187,9 @@ function useMetricTooltip() {
     // Scrolling can move a row out from under a stationary pointer without a leave event.
     const dismiss = () => setPosition(null)
     const controller = new AbortController()
-    const options = { capture: true, signal: controller.signal }
-    for (const event of ['scroll', 'resize', 'pointerdown', 'pointercancel']) {
+    const options = { capture: true, passive: true, signal: controller.signal }
+    // WebView2 emits wheel without scroll when the panel is already at its limit.
+    for (const event of ['wheel', 'scroll', 'resize', 'pointerdown', 'pointercancel']) {
       window.addEventListener(event, dismiss, options)
     }
     window.addEventListener(
