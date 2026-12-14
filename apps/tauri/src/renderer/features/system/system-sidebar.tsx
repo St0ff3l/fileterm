@@ -206,6 +206,7 @@ export function SystemSidebar({
                 fileSystem={selectedFileSystem}
                 metrics={metrics}
                 onFileSystemChange={setSelectedDiskMountPoint}
+                onOpenSystemInfo={onOpenSystemInfo}
                 scrollRef={systemMetricsScrollRef}
                 visibleMetrics={visibleMetrics}
               />

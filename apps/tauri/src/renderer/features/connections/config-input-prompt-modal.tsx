@@ -31,13 +31,13 @@ export function ConfigInputPromptModal({ request, ...dialogProps }: Props) {
         id: request.requestId,
         title: request.title ?? t.sensitiveInputTitle,
         purpose: request.purpose ? `${context} · ${request.purpose}` : context,
-        target: request.host,
+        target: request.root ? request.host + ' · root' : request.host,
         details: [
           { label: t.path, value: request.path },
           { label: t.configInputVariable, value: request.field },
           ...(request.format ? [{ label: t.configInputFormat, value: formats[request.format] }] : [])
         ],
-        privacyHint: t.configInputPrivacy,
+        privacyHint: request.overwrite ? t.configInputOverwrite : t.configInputPrivacy,
         label: labels[request.fieldKind],
         plainText: request.fieldKind === 'ipAddress' || request.fieldKind === 'username'
       }}

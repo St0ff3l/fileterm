@@ -297,18 +297,41 @@ async fn dispatch_file_cmd(
         WorkerCmd::CreatePrivateConfigFile {
             path,
             content,
+            root,
+            overwrite,
             cancellation,
             respond_to,
         } => {
-            if file_access_mode == "root" {
-                let _ = respond_to.send(Err("Private configuration files require SSH user-mode SFTP".into()));
+            let no_delete = state
+                .sessions
+                .read()
+                .await
+                .get(tab_id)
+                .is_none_or(|s| s.sftp_no_delete);
+            let expected_mode = if root { "root" } else { "user" };
+            if file_access_mode != expected_mode || (overwrite && no_delete) {
+                let _ = respond_to.send(Err("File mode changed or replacement disabled".into()));
                 return Ok(false);
             }
+            let handle = Arc::clone(handle);
             let sftp = Arc::clone(sftp);
+            let method = *root_file_access_method;
+            let su = sudo_user.clone();
+            let sp = sudo_password.clone();
             tokio::spawn(async move {
-                let result = tokio::select! {
-                    _ = cancellation.cancelled() => Err("Private file creation cancelled".into()),
-                    guard = sftp.write() => create_private_config_file(&guard, &path, &content, &cancellation).await,
+                let result = if root {
+                    let cmd = private_root_file_command(&path, content.len(), overwrite);
+                    tokio::select! {
+                        biased;
+                        _ = cancellation.cancelled() => Err("Private file creation cancelled".into()),
+                        result = stream_root_file(&handle, cmd, content.as_bytes(), method, &su, &sp) => result,
+                    }
+                } else {
+                    let guard = tokio::select! {
+                        _ = cancellation.cancelled() => return,
+                        guard = sftp.write() => guard,
+                    };
+                    write_private_sftp_file(&guard, &path, &content, overwrite, &cancellation).await
                 };
                 let _ = respond_to.send(result);
             });

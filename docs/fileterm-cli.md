@@ -19,6 +19,22 @@ There is no separate `fileterm agent` command. AI Agents use `fileterm cli --jso
 
 Within each persistent `mcp` or `cli --jsonl` process, FileTerm creates one authenticated local bridge session and shares it across all workers. Requests are multiplexed by an internal request ID, so progress and out-of-order responses return to the correct caller without opening a new local TCP connection for every action. A dead session is recovered by one bounded recovery flow; in-flight requests are not replayed, which prevents deployments or other side effects from running twice. If recovery is unavailable, the client returns a retryable bridge error; retry the same request automatically only when its `errorInfo.safeToRetry` is `true`, otherwise inspect state first.
 
+## MCP registration and waiting
+
+Copy the entry for your client from FileTerm settings. Merge snippets into the client configuration, preserving other servers and existing client permissions. Reload the MCP connection after changing it. The registration templates use a 600-second tool budget.
+
+| Client           | Setting                                                                     |
+| ---------------- | --------------------------------------------------------------------------- |
+| Codex            | `tool_timeout_sec = 600` in `[mcp_servers.fileterm]`                        |
+| Claude Code      | `timeout: 600000` in the stdio server entry passed to `claude mcp add-json` |
+| DeepSeek Harness | `toolCallTimeoutMs: 600000` in the MCP client config in `cordis.patch.yml`  |
+| OpenCode         | `mcp.servers.fileterm.timeout.execution` set to `600000` in `opencode.json` |
+| Antigravity CLI  | `mcpServers.fileterm.timeoutSeconds` set to `600` in `mcp_config.json`      |
+
+Wait for the actual host selection before opening the connection. FileTerm allows 120 seconds for approval, 300 seconds for credential input and up to 420 seconds for connection readiness. While an interaction is pending, progress notifications keep the original request active. Continue after success in the same turn. A client can still cancel or enforce its own deadline.
+
+Private input uses the current SSH file view (user SFTP or an authorized root session). Supply only field descriptions. Files are created privately with mode 0600. Use `overwrite: true` only for an explicitly requested whole-file replacement. This does not merge settings.
+
 ## Agent contract: follow returned state
 
 The transport and the remote-session workflow are separate contracts. The MCP server returns the global rules in `initialize.instructions` and repeats the relevant rules in each `tools/list` description. MCP Agents do not need to manage the private bridge session or its request IDs. The CLI has the same contract in this Skill, in `fileterm cli --help`, and in the read-only `fileterm cli agent-contract` command. If an Agent is unsure, it should read the contract before performing a remote action.
@@ -101,6 +117,8 @@ fileterm cli read-remote-command --tab-id TAB_ID --command-id COMMAND_ID --offse
 
 The start result contains `commandId` and the read result contains `nextOffset`. Continue from that offset; never start the same deployment again merely because a read request timed out. Use `fileterm cli remote-commands --tab-id TAB_ID` to recover retained command IDs after an Agent context loss. Use `fileterm cli terminate-remote-command` only when the user asks to stop the job, and `fileterm cli close-remote-command` after the output and final status have been collected.
 
+For ordinary commands likely to request a yes/no answer, use `start-remote-command` from the beginning. FileTerm can prompt locally for an unfinished [y/n] or [yes/no] question. Confirming replies on the original channel. Declining stops the job. Keep polling the same ID. This does not cover sudo/su, arbitrary text, MFA or REPL input. A completed short command cannot be resumed.
+
 Background commands stay in the FileTerm worker and are scoped to the originating `tabId`. Their output is bounded and retained for a limited period. Termination waits briefly for the remote channel to report its final state, but a command can remain `running` when the server does not close the channel promptly; this is not a claim that the remote process has already exited.
 
 A tab can have at most five active background commands. SSH exec channel creation retries up to three times with a short bounded backoff, but only the channel-open handshake is retried; once the server has accepted `exec`, FileTerm never resubmits that command on a replacement channel.
@@ -131,13 +149,13 @@ The one-shot CLI is intended for manual debugging and shell scripts. Every call 
 
 ## Permissions and confirmation
 
-MCP, the one-shot CLI, and CLI JSONL share the connection scope, operation permissions, and security checks configured in FileTerm:
+MCP, the one-shot CLI, and CLI JSONL share the connection scope and operation permissions configured in FileTerm.
 
 - **Read-only**: Allows only queries for connections, sessions, directories, files, and transfer status. It does not run commands or make changes.
 - **Basic safe operations**: Queries and ordinary commands that FileTerm identifies as read-only run automatically. Changes, dangerous or privileged commands, session changes, file operations, transfers, tunnels, and unknown operations require confirmation in the main FileTerm window.
-- **Full access**: Skips per-operation confirmation, including for `sudo` and `su`. Connection allowlists, protocol capabilities, security checks, and any required password entry still apply.
+- **Full access** runs all supported operations on authorized connections without FileTerm approval, including opening connections, deleting files and running `sudo` or `su`. FileTerm still prompts for missing credentials.
 
-The `requiresApproval` field in a CLI JSONL request cannot disable desktop approval. Passwords are never included in command text, logs, or results. When a one-shot CLI call needs a password, prefer a stdin option such as `--sudo-password-stdin` or `--su-password-stdin`.
+The `requiresApproval` field in a CLI JSONL request cannot disable desktop approval. FileTerm does not export saved login passwords or private keys through these interfaces. Remote output and files may contain secrets accessible to the remote account. When a one-shot CLI call needs a password, prefer a stdin option such as `--sudo-password-stdin` or `--su-password-stdin`.
 
 ## Remote-command boundaries
 

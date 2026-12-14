@@ -283,8 +283,14 @@ export function AgentSettingsPanel() {
             <div className="agent-mcp-clients" aria-busy={mcpAgentOperation === 'load'}>
               <h4>{t.agentMcpClients}</h4>
               {mcpAgentSetup?.clients.map((client) => {
-                const isDsh = client.id === 'dsh'
-                const copyLabel = isDsh ? t.agentMcpDshConfigCopy : t.agentMcpRegistration
+                const configFile = {
+                  'claude-code': '',
+                  'codex-cli': '~/.codex/config.toml',
+                  dsh: 'cordis.patch.yml',
+                  opencode: 'opencode.json',
+                  agy: '~/.gemini/config/mcp_config.json'
+                }[client.id]
+                const copyLabel = configFile ? t.agentMcpConfigCopy : t.agentMcpRegistration
                 return (
                   <article key={client.id} className="agent-mcp-client-card">
                     <div className="agent-mcp-client-heading">
@@ -298,11 +304,11 @@ export function AgentSettingsPanel() {
                     </div>
                     <div className="agent-mcp-registration">
                       <code
-                        aria-label={isDsh ? t.agentMcpDshConfigCopy : undefined}
-                        className={isDsh ? 'agent-mcp-config' : undefined}
-                        tabIndex={isDsh ? 0 : undefined}
+                        aria-label={configFile ? t.agentMcpConfigCopy : undefined}
+                        className={configFile ? 'agent-mcp-config' : undefined}
+                        tabIndex={configFile ? 0 : undefined}
                       >
-                        {isDsh ? client.setupText.replace(/[ \t]*\r?\n[ \t]*/g, ' ') : client.setupText}
+                        {configFile ? client.setupText.replace(/[ \t]*\r?\n[ \t]*/g, ' ') : client.setupText}
                       </code>
                       <button
                         aria-label={copyLabel}
@@ -313,7 +319,7 @@ export function AgentSettingsPanel() {
                         onClick={() =>
                           copyMcpAgentCommand(
                             client.setupText,
-                            isDsh ? t.agentMcpDshConfigCopied : t.agentMcpCommandCopied
+                            configFile ? t.agentMcpConfigCopied : t.agentMcpCommandCopied
                           )
                         }
                       >
@@ -322,7 +328,9 @@ export function AgentSettingsPanel() {
                     </div>
                     <div className="agent-mcp-client-actions">
                       <small className="agent-mcp-registration-hint">
-                        {isDsh ? t.agentMcpDshConfigDescription : t.agentMcpRegistrationDescription}
+                        {configFile
+                          ? t.agentMcpConfigDescription.replace('{file}', configFile)
+                          : t.agentMcpRegistrationDescription}
                       </small>
                       <button
                         className="ai-settings-secondary-button agent-mcp-launch-button"

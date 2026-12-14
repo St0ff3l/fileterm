@@ -932,6 +932,10 @@ CLI JSONL 的输出沿用同一边界：progress 和最终结果都带原 reques
 
 ### MCP / CLI 本地配置输入
 
+完全访问对授权范围内的所有已注册工具免逐次审批，包括打开连接和提权。MCP 工具说明与桌面策略保持一致，登录密码和私钥不随连接信息导出。
+
+单字段、多字段和旧版 `create_remote_env_file` 共用桥接入口的权限校验。回归测试覆盖「所有连接」忽略历史白名单、「指定连接」仅放行已选连接，以及只读模式拒绝写入。
+
 Agent 按场景为每个字段生成 `title` 和 `purpose`，并传字段名 `name`。FileTerm 在本地窗口展示这些信息及固定的主机、路径和写入格式。输入值由 FileTerm 直接交给对应操作。
 
 | 字段数 | MCP                       | CLI                                          | JSONL action     | 参数     |
@@ -962,7 +966,7 @@ Agent 按场景为每个字段生成 `title` 和 `purpose`，并传字段名 `na
 }
 ```
 
-这些操作使用 SSH 用户模式 SFTP 的绝对文件路径，以 0600 权限独占创建新文件。已有文件保持原状。通用入口只接受 Rust 已注册的操作，结果只含创建状态、目标和格式。旧 `fileterm_create_remote_env_file` 继续兼容；新增 Compose 环境变量可使用 `create_remote_env`，把新文件加入服务的 `env_file`，并设定 `format: raw`（Compose 2.30+）。Agent 不读取或打印保存的敏感值。
+这些操作使用当前 SSH 文件视图的绝对路径，支持普通 SFTP 和已经授权的 root 文件模式。默认以 0600 权限独占创建。明确指定 `overwrite: true` 后可整体替换普通文件，输入卡和审批会提示覆盖。拒绝替换链接，保留禁止删除策略。通用入口只接受 Rust 已注册的操作，结果只含创建状态、目标和格式。旧 `fileterm_create_remote_env_file` 继续兼容；新增 Compose 环境变量可使用 `create_remote_env`，把新文件加入服务的 `env_file`，并设定 `format: raw`（Compose 2.30+）。Agent 不读取或打印保存的敏感值。
 
 ## 17. 最终预期行为
 
@@ -1077,6 +1081,9 @@ CLI/MCP 显示“等待前台输入”，原调用不丢失
 - [ ] macOS/Windows/Linux 打包后的设置页视觉、键盘操作和真实连接策略仍待人工验收。
 
 ### MCP 客户端配置入口
+
+- [x] 注册时按客户端格式设置 600 秒工具调用预算。连接等待默认 420 秒，审批另计 120 秒。等待时保留原请求和递增进度，显式取消或超时后不自动重放。
+- [x] 普通非提权后台长任务支持本地确认明确的 yes/no 提示。确认后仅向仍在等待同一提示的原始 SSH 通道写入，不接收 Agent 自定义输入。
 
 - [x] MCP 标签页提供可复制的通用 stdio 启动命令，并在 OpenCode 上方提供 dsh 配置片段。
 - [x] dsh 复用本机 CLI 检测，并识别 macOS 标准安装目录中 DeepSeek Harness 随附的 CLI。用户可复制 `cordis.patch.yml` 片段或点击启动 `dsh web`。

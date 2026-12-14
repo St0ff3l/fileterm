@@ -139,6 +139,74 @@ async fn write_file(
         .map(|_| ())
 }
 
+fn private_root_file_command(path: &str, size: usize, overwrite: bool) -> String {
+    // Keep secrets on stdin and commit in the destination directory without following links.
+    let commit = if overwrite {
+        r#"test ! -L "$dest"
+if [ -e "$dest" ]; then test -f "$dest"; fi
+mv -fT -- "$tmp" "$dest""#
+    } else {
+        r#"ln -T -- "$tmp" "$dest""#
+    };
+    format!(
+        r#"set -e
+umask 077
+dest={}
+tmp=$(mktemp -- "$dest.fileterm-XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+base64 -d > "$tmp"
+test "$(wc -c < "$tmp")" -eq {size}
+test "$(stat -c %a -- "$tmp")" = 600
+{commit}"#,
+        shell_quote(path)
+    )
+}
+
+async fn write_private_sftp_file(
+    sftp: &SftpSession,
+    path: &str,
+    content: &str,
+    overwrite: bool,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(), String> {
+    if !overwrite {
+        return create_private_config_file(sftp, path, content, cancellation).await;
+    }
+    let target = match sftp.symlink_metadata(path).await {
+        Ok(meta) if meta.file_type().is_file() => meta,
+        Err(error) if is_sftp_not_found(&error) => {
+            return create_private_config_file(sftp, path, content, cancellation).await;
+        }
+        _ => return Err("Expected a regular file".into()),
+    };
+    sftp.open_with_flags(path, OpenFlags::WRITE)
+        .await
+        .map_err(|e| e.to_string())?;
+    let staging = editor_staging_path(path);
+    create_private_config_file(sftp, &staging, content, cancellation).await?;
+    let result = async {
+        let staged = sftp
+            .symlink_metadata(&staging)
+            .await
+            .map_err(|e| e.to_string())?;
+        if cancellation.is_cancelled()
+            || !staged.file_type().is_file()
+            || staged.size != Some(content.len() as u64)
+            || staged.uid != target.uid
+            || staged.permissions.map(|mode| mode & 0o777) != Some(0o600)
+        {
+            return Err("Cannot commit private file".into());
+        }
+        // Once backup starts, finish the commit or rollback even if the caller disconnects.
+        commit_staged_sftp_file(sftp, &staging, path, true).await
+    }
+    .await;
+    if result.is_err() {
+        let _ = sftp.remove_file(&staging).await;
+    }
+    result
+}
+
 async fn create_private_config_file(
     sftp: &SftpSession,
     path: &str,

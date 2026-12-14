@@ -80,6 +80,13 @@ fn agent_contract() -> Value {
         },
         "rules": [
             {
+                "id": "wait-for-user-input",
+                "severity": "must",
+                "when": "The host is waiting for execution mode or FileTerm requests approval or local input.",
+                "do": "Wait for the actual host selection or the pending tool result. Continue immediately on success. Follow agent.next for connecting or running results.",
+                "never": "End the turn on a progress event, assume consent or repeat a pending call."
+            },
+            {
                 "id": "reuse-session",
                 "severity": "must",
                 "when": "A connected session already has a tabId",
@@ -89,7 +96,7 @@ fn agent_contract() -> Value {
             {
                 "id": "choose-route",
                 "severity": "must",
-                "do": "Use execute_remote_command for short bounded server commands; use start_remote_command for deployments, builds, migrations, and docker compose jobs.",
+                "do": "Use start_remote_command for ordinary commands that may need a yes/no reply. Keep reading while FileTerm waits for local confirmation. Use execute_remote_command for short bounded server commands; use start_remote_command for deployments, builds, migrations, and docker compose jobs.",
                 "never": "Use visible-terminal as a silent fallback or run a long deployment as repeated short commands."
             },
             {
@@ -520,7 +527,7 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
             "mcpTool": "fileterm_get_session_context",
             "cliJsonlAction": "get_session_context",
             "cliCommand": "sessions",
-            "reason": "Find the current session. Reconnect an existing disconnected tab or open the saved connection through the normal approval flow if the tab is gone."
+            "reason": "Find the current session. Reconnect an existing disconnected tab or open the saved connection under the configured connection policy if the tab is gone."
         })
     } else if code == FILETERM_REMOTE_COMMAND_STILL_RUNNING {
         json!({
@@ -554,7 +561,7 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
             "cliCommand": "wait-connection",
             "arguments": {
                 "operation_id": params.get("operation_id"),
-                "timeout_ms": params.get("timeout_ms").cloned().unwrap_or_else(|| json!(120000))
+                "timeout_ms": params.get("timeout_ms").cloned().unwrap_or_else(|| json!(MCP_CONNECTION_WAIT_DEFAULT_MS))
             },
             "mustNotCall": ["fileterm_open_connection"]
         })

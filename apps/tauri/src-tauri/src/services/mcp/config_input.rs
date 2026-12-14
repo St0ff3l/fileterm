@@ -137,6 +137,7 @@ pub(super) struct InputRequest {
     pub path: String,
     pub service: String,
     pub operation: InputOperation,
+    pub overwrite: bool,
     pub fields: Vec<InputField>,
 }
 
@@ -167,7 +168,7 @@ impl InputRequest {
             || path.chars().any(char::is_control)
             || path.split('/').any(|part| matches!(part, "." | ".."))
         {
-            return Err("Use an absolute SSH user-mode SFTP file path".into());
+            return Err("Use an absolute path in the current SSH file view".into());
         }
         if operation == InputOperation::Env && !file_name.ends_with(".env") {
             return Err("The environment file path must end in .env".into());
@@ -238,6 +239,7 @@ impl InputRequest {
             path,
             service,
             operation,
+            overwrite: optional_bool(params, "overwrite")?.unwrap_or(false),
             fields,
         })
     }
@@ -245,25 +247,29 @@ impl InputRequest {
 
 pub(super) async fn run_local_input(
     app: &AppHandle,
-    action: &str,
-    params: &Value,
+    bridge: &BridgeRequest,
     progress: Option<&mpsc::Sender<BridgeProgress>>,
     token: Option<Value>,
     cancellation: Option<&CancellationToken>,
 ) -> Result<Value, String> {
-    let request = InputRequest::parse(action, params)?;
+    let request = InputRequest::parse(&bridge.action, &bridge.params)?;
     let state = app.state::<WorkspaceState>();
     if app.is_web() || !app.has_window("main") {
         return Err(CONFIG_INPUT_UNAVAILABLE.into());
     }
     let revision = state.ai_session_revision(&request.tab_id).await;
-    let host = {
+    let (host, root) = {
         let sessions = state.sessions.read().await;
         let session = sessions
             .get(&request.tab_id)
-            .filter(|session| session.connected && session.file_access_mode == "user")
+            .filter(|session| {
+                session.connected && matches!(session.file_access_mode.as_str(), "user" | "root")
+            })
             .ok_or("FILETERM_SESSION_NOT_FOUND")?;
-        session.access_host.clone()
+        (
+            session.access_host.clone(),
+            session.file_access_mode == "root",
+        )
     };
     let ssh = state
         .tabs
@@ -291,6 +297,7 @@ pub(super) async fn run_local_input(
             &state,
             &request,
             &host,
+            root,
             revision,
             index,
             field,
@@ -303,6 +310,8 @@ pub(super) async fn run_local_input(
         .await?;
         values.push((field.name.as_str(), value));
     }
+    // The user may have changed connection scope while the input cards were open.
+    enforce_mcp_access_policy(app, bridge).await?;
     if state.ai_session_revision(&request.tab_id).await != revision || cancellation.is_cancelled() {
         return Err(CONFIG_INPUT_CANCELLED.into());
     }
@@ -311,6 +320,8 @@ pub(super) async fn run_local_input(
     let (respond_to, result) = oneshot::channel();
     let cmd = WorkerCmd::CreatePrivateConfigFile {
         path: request.path.clone(),
+        root,
+        overwrite: request.overwrite,
         content: request.operation.render(values)?,
         cancellation: write_cancellation,
         respond_to,
@@ -340,6 +351,7 @@ async fn request_value(
     state: &WorkspaceState,
     request: &InputRequest,
     host: &str,
+    root: bool,
     revision: u64,
     index: usize,
     field: &InputField,
@@ -380,6 +392,8 @@ async fn request_value(
                 "tabId": request.tab_id,
                 "host": host,
                 "path": request.path,
+                "root": root,
+                "overwrite": request.overwrite,
                 "service": request.service,
                 "field": field.name,
                 "title": field.title,
@@ -476,6 +490,16 @@ mod tests {
         });
         let request = InputRequest::parse(INPUT_SINGLE, &single).unwrap();
         assert_eq!(request.operation, InputOperation::Text);
+        assert!(!request.overwrite);
+        let mut replacement = single.clone();
+        replacement["overwrite"] = json!(true);
+        assert!(
+            InputRequest::parse(INPUT_SINGLE, &replacement)
+                .unwrap()
+                .overwrite
+        );
+        replacement["overwrite"] = json!("true");
+        assert!(InputRequest::parse(INPUT_SINGLE, &replacement).is_err());
         assert_eq!(
             request.fields[0].purpose.as_deref(),
             Some("Authenticate API requests")
@@ -541,5 +565,85 @@ mod tests {
         assert!(ConfigInputKind::Token
             .validate("sample='literal$\"")
             .is_ok());
+    }
+
+    #[tokio::test]
+    async fn local_input_respects_connection_scope() {
+        let dir = std::env::temp_dir().join(format!("fileterm-scope-{}", uuid::Uuid::new_v4()));
+        let runtime = crate::runtime::WebRuntime::new(dir.clone(), dir.clone(), dir.clone());
+        runtime.workspace.tabs.write().await.push(
+            serde_json::from_value(json!({
+                "id": "tab", "profileId": "target", "sessionType": "ssh", "title": "Test",
+                "layout": "terminal-file", "status": "connected", "isBackground": true
+            }))
+            .unwrap(),
+        );
+        let app = AppHandle::from_web(runtime);
+        let mut prefs = crate::commands::app_get_ui_preferences(app.clone()).unwrap();
+        let field = json!({"name":"PASSWORD","title":"Password","purpose":"Test login"});
+        let token = json!({"name":"TOKEN","title":"Token","purpose":"Test token"});
+        // The web runtime reaches the input handler but cannot display a desktop prompt.
+        for (scope, allowed, operation, expected) in [
+            (
+                "all-saved-connections",
+                "other",
+                "full-access",
+                CONFIG_INPUT_UNAVAILABLE,
+            ),
+            (
+                "selected-connections",
+                "target",
+                "full-access",
+                CONFIG_INPUT_UNAVAILABLE,
+            ),
+            (
+                "selected-connections",
+                "other",
+                "full-access",
+                MCP_SCOPE_DENIED,
+            ),
+            (
+                "all-saved-connections",
+                "target",
+                "read-only",
+                MCP_POLICY_READ_ONLY,
+            ),
+        ] {
+            prefs.mcp_agent.connection_scope = scope.into();
+            prefs.mcp_agent.allowed_profile_ids = vec![allowed.into()];
+            prefs.mcp_agent.operation_policy = operation.into();
+            fs::write(
+                crate::storage::state_path(&app).unwrap(),
+                serde_json::to_vec(&prefs).unwrap(),
+            )
+            .unwrap();
+            for (action, mut params) in [
+                (
+                    INPUT_SINGLE,
+                    json!({"operation":"create_remote_text","field":field}),
+                ),
+                (
+                    INPUT_MULTIPLE,
+                    json!({"operation":"create_remote_env","fields":[field,token]}),
+                ),
+                (CREATE_REMOTE_ENV_FILE, json!({"fields":["PASSWORD"]})),
+            ] {
+                params["tab_id"] = json!("tab");
+                params["path"] = json!("/tmp/test.env");
+                params["service"] = json!("Test");
+                let request =
+                    serde_json::from_value(json!({"action":action,"params":params})).unwrap();
+                let mut audit = McpCallAudit::begin(Ok(dir.join("calls.jsonl")), &request);
+                let error = dispatch_bridge_request(&app, request, None, None, &mut audit)
+                    .await
+                    .unwrap_err();
+                assert_eq!(
+                    mcp_error_code(&error),
+                    expected,
+                    "{scope} {allowed} {action}: {error}"
+                );
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -1,4 +1,4 @@
-import type { SystemMetrics } from '@fileterm/core'
+import type { GpuInfoRow, SystemMetrics } from '@fileterm/core'
 
 interface SystemLoadLabels {
   busyLogicalProcessorsUnit: string
@@ -19,4 +19,13 @@ export function formatSystemLoad(
     }
   }
   return { value: metrics.load, title: '' }
+}
+
+export function formatGpuTemperature(row: GpuInfoRow) {
+  return row.temperatureCelsius == null ? '-' : `${Math.round(row.temperatureCelsius)}°C`
+}
+
+export function formatGpuPower(row: GpuInfoRow) {
+  if (!row.powerUsage || row.powerUsage === '-') return '-'
+  return row.powerLimit && row.powerLimit !== '-' ? `${row.powerUsage} / ${row.powerLimit}` : row.powerUsage
 }
