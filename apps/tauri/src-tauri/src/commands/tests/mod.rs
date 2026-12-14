@@ -723,6 +723,7 @@ mod ui_preferences_tests {
         assert!(!defaults.follow_system_theme);
         assert_eq!(defaults.app_icon, "glass-light");
         raw["followSystemTheme"] = true.into();
+        raw["appIconDefaultsVersion"] = 1.into();
         for variant in crate::commands::APP_ICON_VARIANTS {
             raw["appIcon"] = variant.into();
             let saved = read(raw.clone());
@@ -735,6 +736,20 @@ mod ui_preferences_tests {
             assert_eq!(saved.app_icon, defaults.app_icon);
             assert!(saved.follow_system_theme);
         }
+    }
+
+    #[test]
+    fn legacy_default_icon_migrates_once_and_other_choices_survive() {
+        let read = |value| normalize_ui_preferences(serde_json::from_value::<UiPreferences>(value).unwrap());
+        let raw = serde_json::json!({"theme":"fileterm-dark", "locale":"zhCN", "appIcon":"classic"});
+        let migrated = read(raw.clone());
+        assert_eq!(migrated.app_icon, "glass-light");
+        let mut saved = serde_json::to_value(migrated).unwrap();
+        saved["appIcon"] = "classic".into();
+        assert_eq!(read(saved).app_icon, "classic");
+        let mut custom = raw;
+        custom["appIcon"] = "material".into();
+        assert_eq!(read(custom).app_icon, "material");
     }
 
     #[test]
@@ -955,6 +970,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1015,6 +1031,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1066,6 +1083,7 @@ mod ui_preferences_tests {
             auto_check_updates: false,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: "nightly".to_string(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1187,6 +1205,7 @@ mod ui_preferences_tests {
             auto_check_updates: false,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: "beta".to_string(),
             terminal_command_completion: true,
             terminal_zoom_locked: true,
@@ -1258,6 +1277,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1330,6 +1350,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1392,6 +1413,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1642,6 +1664,7 @@ mod ui_preferences_tests {
             auto_check_updates: false,
             show_macos_menu_bar_icon: false,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: "beta".to_string(),
             terminal_command_completion: true,
             terminal_zoom_locked: true,

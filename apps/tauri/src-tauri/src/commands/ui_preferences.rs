@@ -57,6 +57,8 @@ pub struct UiPreferences {
     pub show_macos_menu_bar_icon: bool,
     #[serde(default = "default_app_icon")]
     pub app_icon: String,
+    #[serde(default)]
+    app_icon_defaults_version: u8,
     #[serde(default = "default_update_channel")]
     pub update_channel: String,
     #[serde(default = "default_terminal_command_completion")]
@@ -572,6 +574,12 @@ fn normalize_saved_themes(themes: Vec<SavedTheme>) -> Vec<SavedTheme> {
 }
 
 fn normalize_ui_preferences(mut preferences: UiPreferences) -> UiPreferences {
+    if preferences.app_icon_defaults_version == 0 {
+        if preferences.app_icon == "classic" {
+            preferences.app_icon = default_app_icon();
+        }
+        preferences.app_icon_defaults_version = 1;
+    }
     if !matches!(
         preferences.topology_service_probe_interval_seconds,
         20 | 30 | 60 | 120 | 300

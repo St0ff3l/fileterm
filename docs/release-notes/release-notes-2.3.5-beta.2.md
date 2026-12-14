@@ -23,7 +23,7 @@ FileTerm 2.3.5-beta.2 改进 MCP 交互与资源监控，并更新应用图标�
 
 - **MCP 交互**：修复授权连接的安全输入与长时间等待，改进权限检查和后台交互。完全访问跳过逐次审批，只读和受限访问仍受授权范围约束。
 - **资源监控**：修复滚动时提示残留，改善 Windows 指标排版，点击指标可查看系统详情。
-- **应用图标与隐私**：改进原生玻璃图标，发布桌面版隐私政策。
+- **应用图标与隐私**：改进原生玻璃图标，旧版经典默认图标升级后切换为白色液态玻璃，发布桌面版隐私政策。
 
 ### 本版本包含的主要 PR 和问题修复
 
@@ -66,7 +66,7 @@ FileTerm 2.3.5-beta.2 improves MCP interaction and resource monitoring, and upda
 
 - **MCP interaction**: Fix secure input and long waits for authorized connections, and improve permission checks and background interaction. Full access skips per-request approval while read-only and restricted access remain subject to their authorization scope.
 - **Resource monitoring**: Dismiss stale tooltips on scrolling, improve Windows metric typography, and open system details from metrics.
-- **App icons and privacy**: Refine native glass icons and publish the desktop privacy policy.
+- **App icons and privacy**: Refine native glass icons, migrate the legacy classic default to white Liquid Glass, and publish the desktop privacy policy.
 
 ### Main PRs and issues
 
