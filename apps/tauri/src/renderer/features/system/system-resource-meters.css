@@ -97,3 +97,33 @@
     transition: none;
   }
 }
+
+.system-metrics-scroll .metric-details-button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.system-metrics-scroll .metric-details-button:hover {
+  background: var(--surface-hover);
+}
+
+.system-metrics-scroll .metric-details-button:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: -2px;
+}
+
+:root[data-platform='win32'] .system-metrics-scroll :is(.metric-line, .meter-header) :is(span, .metric-details-button) {
+  font-weight: 400;
+}
+
+:root[data-platform='win32'] .system-metrics-scroll .metric-details-button span {
+  font-size: var(--ui-font-size-11px, 11px);
+}

@@ -23,6 +23,7 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
             auto_check_updates: default_auto_check_updates(),
             show_macos_menu_bar_icon: default_show_macos_menu_bar_icon(),
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,

@@ -448,7 +448,7 @@ export const DEFAULT_MCP_AGENT_PREFERENCES: McpAgentPreferences = {
   operationPolicy: 'basic-safe-operations'
 }
 
-export type McpAgentClientId = 'claude-code' | 'codex-cli' | 'dsh' | 'opencode'
+export type McpAgentClientId = 'claude-code' | 'codex-cli' | 'dsh' | 'opencode' | 'agy'
 
 /** Local client discovery result. Detection reads PATH and known install locations, never runs the client. */
 export interface McpAgentClientStatus {
@@ -1734,6 +1734,8 @@ export type ConfigInputKind = 'ipAddress' | 'username' | 'apiKey' | 'token' | 'p
 
 export interface ConfigInputRequest {
   kind: 'config'
+  root?: boolean
+  overwrite?: boolean
   requestId: string
   tabId: string
   host: string

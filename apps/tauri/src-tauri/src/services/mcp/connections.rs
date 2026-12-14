@@ -390,6 +390,7 @@ async fn execute_remote_command(
 
 async fn start_remote_command(
     app: &AppHandle,
+    source: WorkspaceSessionSource,
     params: &Value,
     progress_sender: Option<mpsc::Sender<BridgeProgress>>,
     progress_token: Option<Value>,
@@ -398,6 +399,7 @@ async fn start_remote_command(
 ) -> Result<Value, String> {
     let tab_id = required_string(params, "tab_id", 256)?;
     let command = required_text(params, "command", 64 * 1024)?;
+    let can_reply = !matches!(command.split_whitespace().next(), Some("sudo" | "su"));
     let cwd = optional_string(params, "cwd", 4_096)?;
     let timeout_ms = optional_u64(params, "timeout_ms")?;
     let sudo_password = optional_secret_string(params, "sudo_password", 4 * 1024)?;
@@ -437,6 +439,17 @@ async fn start_remote_command(
         None => crate::services::action_review::start_background_remote_command(app, request).await,
     }
     .map_err(public_app_error)?;
+    // Only the detached, non-credential channel keeps stdin open for a reply.
+    if can_reply {
+        let state = app.state::<crate::services::workspace::WorkspaceState>();
+        if let Ok(job) = state
+            .background_remote_commands
+            .lookup_for_tab(&result.tab_id, &result.command_id)
+            .await
+        {
+            tokio::spawn(handle_remote_confirmations(app.clone(), source, job));
+        }
+    }
     let response = json!({
         "tabId": result.tab_id,
         "executionMode": EXECUTION_MODE_BACKGROUND,

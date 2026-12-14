@@ -14,7 +14,7 @@ function renderAddressLine({ value, masked }) {
   const dependencies = {
     './system-resource-meters.css': {},
     react: {
-      useCallback: (fn) => fn,
+      createContext: () => ({}),
       useEffect: () => {},
       useRef: (current) => ({ current }),
       useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}]

@@ -658,25 +658,14 @@ async fn exec_read_file_via_shell<H: russh::client::Handler>(
     decode_root_read_output(&output, encoding, max_bytes)
 }
 
-/// Write a file via the active root strategy + base64 (binary-safe). Encodes the content
-/// using the given encoding before base64-wrapping (mirrors Electron's
-/// `writeRemoteFileViaShell` + `encodeText`).
-async fn exec_write_file_via_shell(
+async fn stream_root_file(
     handle: &Handle<ClientHandler>,
-    path: &str,
-    content: &str,
-    encoding: &str,
+    cmd: String,
+    bytes: &[u8],
     access_method: RootFileAccessMethod,
     sudo_user: &Option<String>,
     sudo_password: &Option<String>,
 ) -> Result<(), String> {
-    let bytes = encode_text(content, encoding)?;
-    let staging_path = editor_staging_path(path);
-    // Never stream editor content directly into the destination. The old
-    // `base64 -d | tee destination` pipeline truncated the original first,
-    // and a failed/truncated base64 stage could still be reported successful
-    // because the shell returned tee's status.
-    let cmd = root_editor_write_shell_command(&staging_path, bytes.len() as u64);
     let command = if access_method == RootFileAccessMethod::Su {
         su_exec_command(&cmd)
     } else {
@@ -700,7 +689,7 @@ async fn exec_write_file_via_shell(
     } else {
         format!(
             "{}\n",
-            base64::engine::general_purpose::STANDARD.encode(&bytes)
+            base64::engine::general_purpose::STANDARD.encode(bytes)
         )
     };
     let (output, exit_status) = if access_method == RootFileAccessMethod::Su {
@@ -743,6 +732,29 @@ async fn exec_write_file_via_shell(
         strip_su_exec_output(&output)?;
     }
 
+    Ok(())
+}
+
+/// Write a file via the active root strategy + base64 (binary-safe). Encodes the content
+/// using the given encoding before base64-wrapping (mirrors Electron's
+/// `writeRemoteFileViaShell` + `encodeText`).
+async fn exec_write_file_via_shell(
+    handle: &Handle<ClientHandler>,
+    path: &str,
+    content: &str,
+    encoding: &str,
+    access_method: RootFileAccessMethod,
+    sudo_user: &Option<String>,
+    sudo_password: &Option<String>,
+) -> Result<(), String> {
+    let bytes = encode_text(content, encoding)?;
+    let staging_path = editor_staging_path(path);
+    // Never stream editor content directly into the destination. The old
+    // `base64 -d | tee destination` pipeline truncated the original first,
+    // and a failed/truncated base64 stage could still be reported successful
+    // because the shell returned tee's status.
+    let cmd = root_editor_write_shell_command(&staging_path, bytes.len() as u64);
+    stream_root_file(handle, cmd, &bytes, access_method, sudo_user, sudo_password).await?;
     replace_root_remote_file(
         handle,
         &staging_path,

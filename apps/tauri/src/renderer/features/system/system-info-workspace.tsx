@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from 'react'
 import type { ConnectionProfile, SessionSnapshot, TabStatus } from '@fileterm/core'
 import { t } from '../../i18n'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
-import { formatSystemLoad } from './system-metric-format'
+import { formatGpuPower, formatGpuTemperature, formatSystemLoad } from './system-metric-format'
 import { TableColumnResizer } from '../../components/common/table-column-resizer/table-column-resizer'
 import { useRememberedColumnWidths } from '../common/table-column-layout/table-column-layout'
 import { MaskedAddressText, MetricHoverDetail } from './system-resource-meters'
@@ -117,8 +117,26 @@ export function SystemInfoWorkspace({
             <DataCard title={t.gpuDetails}>
               <Table
                 layoutId="system-gpu"
-                columns={[t.model, t.vendor, t.driver, t.memory]}
-                rows={metrics.gpuInfoRows.map((row) => [row.model, row.vendor, row.driver, row.memory])}
+                columns={[
+                  t.model,
+                  t.vendor,
+                  t.driver,
+                  t.memory,
+                  `${t.gpu} %`,
+                  `${t.gpuMemory} (${t.used})`,
+                  t.gpuTemperature,
+                  t.gpuPower
+                ]}
+                rows={metrics.gpuInfoRows.map((row) => [
+                  row.model,
+                  row.vendor,
+                  row.driver,
+                  row.memory,
+                  row.usagePercent == null ? '-' : formatPercent(row.usagePercent),
+                  row.memoryUsed ?? '-',
+                  formatGpuTemperature(row),
+                  formatGpuPower(row)
+                ])}
               />
             </DataCard>
 

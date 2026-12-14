@@ -330,6 +330,8 @@ async fn run_bridge_request(
     _request_permit: tokio::sync::OwnedSemaphorePermit,
 ) {
     let request_timeout = bridge_request_timeout(&request);
+    let progress_token = request.progress_token.clone();
+    let mut keepalive = tokio::time::interval(Duration::from_secs(15));
     let (progress_sender, mut progress_receiver) = mpsc::channel(MCP_BRIDGE_PROGRESS_QUEUE_SIZE);
     let mut audit = McpCallAudit::begin(
         crate::storage::workspace_file(&app, "mcp-calls.jsonl"),
@@ -355,20 +357,35 @@ async fn run_bridge_request(
                             Err(error) => BridgeResponse::error(error),
                         });
                     }
+                    _ = keepalive.tick(), if !interaction_history.is_empty() => {
+                        // Keep hosts informed without duplicating prompt outcomes in the audit trail.
+                        let _ = writer_sender.try_send(BridgeFrame::Progress {
+                            request_id: request_id.clone(),
+                            progress: BridgeProgress {
+                                kind: "progress".into(),
+                                event: "request-pending".into(),
+                                status: "waiting".into(),
+                                code: "FILETERM_REQUEST_PENDING".into(),
+                                message: "FileTerm is still handling this request. Wait for its final result and continue on success. Do not submit it again.".into(),
+                                progress_token: progress_token.clone(),
+                            },
+                        });
+                    }
                     progress = progress_receiver.recv(), if progress_open => {
                         match progress {
                             Some(progress) => {
+                                keepalive.reset();
                                 if progress.is_interaction() {
                                     interaction_history.push(progress.clone());
                                 }
                                 match writer_sender.try_send(BridgeFrame::Progress {
-                                request_id: request_id.clone(),
-                                progress,
-                            }) {
-                                Ok(()) | Err(mpsc::error::TrySendError::Full(_)) => {}
-                                Err(mpsc::error::TrySendError::Closed(_)) => return None,
+                                    request_id: request_id.clone(),
+                                    progress,
+                                }) {
+                                    Ok(()) | Err(mpsc::error::TrySendError::Full(_)) => {}
+                                    Err(mpsc::error::TrySendError::Closed(_)) => return None,
+                                }
                             }
-                            },
                             None => progress_open = false,
                         }
                     }

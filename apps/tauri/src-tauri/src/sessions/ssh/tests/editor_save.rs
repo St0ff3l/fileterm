@@ -192,8 +192,14 @@ async fn private_env_checks_file_mode_before_writing_and_refuses_overwrite() {
             assert!(create_private_config_file(&sftp, "/app.env", "replacement", &cancellation)
                 .await
                 .is_err());
+            assert_eq!(files.lock().unwrap()["/app.env"].0, sample.as_bytes());
+            files.lock().unwrap().get_mut("/app.env").unwrap().1 = 0o100644;
+            write_private_sftp_file(&sftp, "/app.env", "replacement", true, &cancellation)
+                .await
+                .unwrap();
             let files = files.lock().unwrap();
-            assert_eq!(files["/app.env"].0, sample.as_bytes());
+            assert_eq!(files.len(), 1);
+            assert_eq!(files["/app.env"].0, b"replacement");
             assert_eq!(files["/app.env"].1 & 0o777, 0o600);
         }
         server.abort();
@@ -242,4 +248,48 @@ fn privileged_editor_staging_is_private_even_with_a_permissive_shell_umask() {
     assert_eq!(std::fs::read(&staging).unwrap(), b"new");
     assert_eq!(std::fs::metadata(&staging).unwrap().permissions().mode() & 0o777, 0o600);
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn private_root_input_respects_overwrite_and_never_follows_a_link() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::process::Command;
+    let dir = std::env::temp_dir().join(format!("fileterm-private-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("test file 'key");
+    let write = |overwrite, size| {
+        let script = private_root_file_command(path.to_str().unwrap(), size, overwrite);
+        // macOS test hosts use BSD coreutils, remote root sessions use Linux tools.
+        #[cfg(target_os = "macos")]
+        let script = script
+            .replace("stat -c %a --", "stat -f %Lp")
+            .replace("ln -T --", "ln")
+            .replace("mv -fT --", "mv -f")
+            .replace("mktemp --", "mktemp");
+        Command::new("sh")
+            .args(["-c", &format!("printf YWJj | (\n{script}\n)")])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(write(false, 3));
+    std::fs::write(&path, "old").unwrap();
+    assert!(!write(false, 3));
+    assert!(!write(true, 4));
+    assert_eq!(std::fs::read(&path).unwrap(), b"old");
+    assert!(write(true, 3));
+    assert_eq!(std::fs::read(&path).unwrap(), b"abc");
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let original = dir.join("original");
+    std::fs::rename(&path, &original).unwrap();
+    symlink(&original, &path).unwrap();
+    assert!(!write(true, 3));
+    assert!(path.is_symlink());
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+    std::fs::remove_dir_all(dir).unwrap();
 }

@@ -406,11 +406,11 @@ fn resolve_fileterm_executable_path() -> Result<std::path::PathBuf, AppError> {
     })
 }
 
-fn dsh_mcp_config(path: &std::path::Path) -> String {
+fn dsh_mcp_config(path: &std::path::Path, timeout_ms: u128) -> String {
     // A JSON-quoted string is also a valid YAML scalar, including Windows paths.
     let command = serde_json::Value::String(path.to_string_lossy().into_owned());
     format!(
-        "- insert:\n    - id: mcp-fileterm\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: fileterm\n        transport: stdio\n        command: {command}\n        args: [mcp]"
+        "- insert:\n    - id: mcp-fileterm\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: fileterm\n        transport: stdio\n        toolCallTimeoutMs: {timeout_ms}\n        command: {command}\n        args: [mcp]"
     )
 }
 
@@ -420,6 +420,13 @@ fn dsh_mcp_config(path: &std::path::Path) -> String {
 pub fn app_get_mcp_agent_setup() -> Result<McpAgentSetup, AppError> {
     let fileterm_path = resolve_fileterm_executable_path()?;
     let fileterm_command = shell_quote_path(&fileterm_path);
+    let timeout = crate::services::mcp::MCP_CLIENT_TIMEOUT;
+    let seconds = timeout.as_secs();
+    let millis = timeout.as_millis();
+    let command = serde_json::json!(fileterm_path.to_string_lossy());
+    let claude = serde_json::json!({
+        "type": "stdio", "command": command, "args": ["mcp"], "timeout": millis
+    });
     let make_client = |id: &str, label: &str, command: &str, setup_text: String| {
         let path = resolve_local_cli(command);
         let launch_command = match (id, path.as_deref()) {
@@ -450,25 +457,35 @@ pub fn app_get_mcp_agent_setup() -> Result<McpAgentSetup, AppError> {
                 "claude-code",
                 "Claude Code",
                 "claude",
-                format!("claude mcp add --scope user fileterm -- {fileterm_command} mcp"),
+                format!("claude mcp add-json --scope user fileterm {}", quote_executable_argument(&claude.to_string(), cfg!(target_os = "windows"))),
             ),
             make_client(
                 "codex-cli",
                 "Codex CLI",
                 "codex",
-                format!("codex mcp add fileterm -- {fileterm_command} mcp"),
+                format!("[mcp_servers.fileterm]\ncommand = {command}\nargs = [\"mcp\"]\ntool_timeout_sec = {seconds}"),
             ),
             make_client(
                 "dsh",
                 "DeepSeek Harness (dsh)",
                 "dsh",
-                dsh_mcp_config(&fileterm_path),
+                dsh_mcp_config(&fileterm_path, millis),
             ),
             make_client(
                 "opencode",
                 "OpenCode",
                 "opencode",
-                format!("opencode mcp add fileterm -- {fileterm_command} mcp"),
+                serde_json::json!({"mcp":{"servers":{"fileterm":{
+                    "type":"local", "command":[command, "mcp"], "timeout":{"execution":millis}
+                }}}}).to_string(),
+            ),
+            make_client(
+                "agy",
+                "Antigravity CLI",
+                "agy",
+                serde_json::json!({"mcpServers":{"fileterm":{
+                    "command":command, "args":["mcp"], "timeoutSeconds":seconds
+                }}}).to_string(),
             ),
         ],
     })

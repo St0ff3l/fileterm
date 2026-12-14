@@ -124,6 +124,7 @@ async fn dispatch_bridge_request(
         "start_remote_command" => {
             start_remote_command(
                 app,
+                request.source,
                 &request.params,
                 progress_sender,
                 progress_token,
@@ -148,11 +149,9 @@ async fn dispatch_bridge_request(
             .await
         }
         CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => {
-            enforce_selected_connection_scope(app, &request, &policy).await?;
             config_input::run_local_input(
                 app,
-                &request.action,
-                &request.params,
+                &request,
                 progress_sender.as_ref(),
                 progress_token,
                 cancellation.as_ref(),
@@ -529,11 +528,26 @@ fn approval_details(
             let (command, execute) = template.ok_or_else(|| "缺少已渲染的命令模板".to_string())?;
             Some(format!("{}：\n{command}", if *execute { "发送并执行" } else { "发送到终端" }))
         }
-        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => local_input.as_ref().map(|input| {
-            format!("服务：{}\n格式：{}\n字段：{}\n将以 0600 权限创建文件，仅在 FileTerm 窗口填写。",
-                input.service, input.operation.format(),
-                input.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>().join(", "))
-        }),
+        CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => {
+            local_input.as_ref().map(|input| {
+                format!(
+                    "服务：{}\n格式：{}\n字段：{}\n将以 0600 权限{}，仅在 FileTerm 窗口填写。",
+                    input.service,
+                    input.operation.format(),
+                    input
+                        .fields
+                        .iter()
+                        .map(|field| field.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    if input.overwrite {
+                        "写入文件，如已存在将整体覆盖"
+                    } else {
+                        "新建文件"
+                    }
+                )
+            })
+        }
         "write_remote_file" => {
             let content = required_text(params, "content", MCP_MAX_FILE_CONTENT_BYTES)?;
             Some(format!(
@@ -612,7 +626,7 @@ fn approval_details(
         "execute_visible_command" => "在可见 FileTerm 终端执行命令".to_string(),
         "execute_command_template" => "执行 FileTerm 命令模板".to_string(),
         CREATE_REMOTE_ENV_FILE | INPUT_SINGLE | INPUT_MULTIPLE => {
-            "填写本地输入并创建远端文件".to_string()
+            "填写本地输入并写入远端文件".to_string()
         }
         "write_remote_file" => "写入远程文件".to_string(),
         "create_remote_directory" => "创建远程目录".to_string(),
@@ -687,16 +701,17 @@ fn approval_details(
         summary,
         target: target.or(tab_id),
         details,
-        destructive: matches!(
-            action,
-            "write_remote_file"
-                | "delete_remote_path"
-                | "change_remote_permissions"
-                | "set_remote_file_access_mode"
-                | "discard_transfer"
-                | "clear_transfers"
-                | "delete_ssh_tunnel"
-        ),
+        destructive: local_input.as_ref().is_some_and(|input| input.overwrite)
+            || matches!(
+                action,
+                "write_remote_file"
+                    | "delete_remote_path"
+                    | "change_remote_permissions"
+                    | "set_remote_file_access_mode"
+                    | "discard_transfer"
+                    | "clear_transfers"
+                    | "delete_ssh_tunnel"
+            ),
         requires_risk_acknowledgement: false,
     })
 }

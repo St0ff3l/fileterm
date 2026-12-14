@@ -85,6 +85,7 @@ fn redact_params(action: &str, params: &Value) -> Value {
         "recursive",
         "wait_for_ready",
         "target_is_symlink",
+        "overwrite",
     ] {
         let Some(value) = params.get(key) else {
             continue;
@@ -103,7 +104,7 @@ fn redact_params(action: &str, params: &Value) -> Value {
                 };
                 json!(number)
             }
-            "recursive" | "wait_for_ready" | "target_is_symlink" => {
+            "recursive" | "wait_for_ready" | "target_is_symlink" | "overwrite" => {
                 let Some(boolean) = value.as_bool() else {
                     continue;
                 };

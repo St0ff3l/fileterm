@@ -497,6 +497,110 @@ async fn run_background_remote_command(
     command.notify.notify_waiters();
 }
 
+// Only answer a complete yes/no prompt on the original live channel. Remote text is untrusted.
+fn remote_confirmation(output: &[u8]) -> Option<(&str, &'static [u8])> {
+    let line = output.rsplit(|b| *b == b'\n').next()?;
+    if line.len() > 512 || line.iter().any(u8::is_ascii_control) {
+        return None;
+    }
+    let text = std::str::from_utf8(line).ok()?.trim();
+    let lower = text.to_ascii_lowercase();
+    let suffix = lower.trim_end_matches(['?', ':', ' ']);
+    if suffix.ends_with("[y/n]") || suffix.ends_with("(y/n)") {
+        Some((text, b"y\n"))
+    } else if suffix.ends_with("[yes/no]") || suffix.ends_with("(yes/no)") {
+        Some((text, b"yes\n"))
+    } else {
+        None
+    }
+}
+
+async fn handle_remote_confirmations(
+    app: AppHandle,
+    source: WorkspaceSessionSource,
+    job: Arc<BackgroundRemoteCommand>,
+) {
+    let mut seen = 0;
+    loop {
+        let changed = job.notify.notified();
+        let prompt = {
+            let state = job.state.lock().await;
+            if !state.running || state.output_truncated || job.cancellation.is_cancelled() {
+                return;
+            }
+            if state.output.len() == seen {
+                None
+            } else {
+                seen = state.output.len();
+                remote_confirmation(&state.output).map(|(text, reply)| (text.to_string(), reply))
+            }
+        };
+        let Some((text, reply)) = prompt else {
+            changed.await;
+            continue;
+        };
+        // A line split across packets may just be output. Wait for it to settle.
+        tokio::select! {
+            _ = changed => continue,
+            _ = tokio::time::sleep(Duration::from_millis(500)) => {}
+        }
+        let workspace = app.state::<crate::services::workspace::WorkspaceState>();
+        let target = workspace
+            .tabs
+            .read()
+            .await
+            .iter()
+            .find(|tab| tab.id == job.tab_id)
+            .map(|tab| tab.title.clone());
+        let Some(target) = target else { return };
+        let details = ActionApprovalDetails {
+            title: "后台命令正在等待回答".into(),
+            summary: "以下提示来自远端。确认将向原命令发送肯定答复，取消将停止该任务。".into(),
+            target: Some(format!("{} · {}", target, job.command_id)),
+            details: Some(text),
+            destructive: true,
+            requires_risk_acknowledgement: false,
+        };
+        let decision = request_action_approval(
+            &app,
+            action_approval_source(source),
+            "remote_confirmation",
+            details,
+        )
+        .await;
+        let mut request = cli_bridge_request("start_remote_command", json!({"tab_id":job.tab_id}));
+        request.source = source;
+        let allowed = matches!(decision, Ok(ActionApprovalDecision::Approved))
+            && enforce_mcp_access_policy(&app, &request).await.is_ok();
+        let state = job.state.lock().await;
+        if !state.running || job.cancellation.is_cancelled() {
+            return;
+        }
+        if !allowed {
+            job.cancellation.cancel();
+            return;
+        }
+        if state.output.len() != seen || state.output_truncated {
+            continue;
+        }
+        let writer = job.writer.lock().await;
+        let Some(writer) = writer.as_ref() else {
+            return;
+        };
+        if !matches!(
+            timeout(
+                BACKGROUND_REMOTE_COMMAND_SIGNAL_TIMEOUT,
+                writer.data_bytes(reply.to_vec())
+            )
+            .await,
+            Ok(Ok(()))
+        ) {
+            job.cancellation.cancel();
+            return;
+        }
+    }
+}
+
 async fn append_output(command: &BackgroundRemoteCommand, chunk: &[u8]) {
     let mut state = command.state.lock().await;
     if !state.output_truncated {
@@ -579,6 +683,28 @@ fn now_millis() -> u64 {
 #[cfg(test)]
 mod background_command_tests {
     use super::*;
+
+    #[test]
+    fn detached_confirmation_requires_an_explicit_unfinished_choice() {
+        assert_eq!(
+            remote_confirmation(b"log\nProceed? [Y/n] ").unwrap().1,
+            b"y\n"
+        );
+        assert_eq!(
+            remote_confirmation(b"Continue (yes/no): ").unwrap().1,
+            b"yes\n"
+        );
+        for text in [
+            "password:",
+            "OTP:",
+            "confirm",
+            "example [y/n]\n",
+            "ok [y/n] done",
+            "\x1b[y/n]",
+        ] {
+            assert!(remote_confirmation(text.as_bytes()).is_none());
+        }
+    }
 
     #[tokio::test]
     async fn close_leaves_a_running_command_available_for_reads() {

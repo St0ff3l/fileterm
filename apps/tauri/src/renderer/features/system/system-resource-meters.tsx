@@ -1,12 +1,12 @@
 import './system-resource-meters.css'
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, use, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { ResourceMonitoringMetric, SystemMetrics } from '@fileterm/core'
 import { copyText, hasSelectedText } from '../../app/app-utils'
 import { t } from '../../i18n'
 import { DropdownSelect } from '../common/dropdown-select'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
-import { formatSystemLoad } from './system-metric-format'
+import { formatGpuPower, formatGpuTemperature, formatSystemLoad } from './system-metric-format'
 
 export function parseMemory(memStr: string): number {
   if (!memStr) return 0
@@ -17,11 +17,28 @@ export function parseMemory(memStr: string): number {
   return val / 1024
 }
 
+const OpenSystemInfoContext = createContext<(() => void) | undefined>(undefined)
+
+function MetricDetailsButton({ className, children }: { className: string; children: ReactNode }) {
+  const openSystemInfo = use(OpenSystemInfoContext)
+  return (
+    <button
+      type="button"
+      className={`metric-details-button ${className}`}
+      aria-description={t.openSystemInfo}
+      onClick={openSystemInfo}
+    >
+      {children}
+    </button>
+  )
+}
+
 export function ResourceMetricCards({
   availableFileSystems,
   fileSystem,
   metrics,
   onFileSystemChange,
+  onOpenSystemInfo,
   scrollRef,
   visibleMetrics
 }: {
@@ -29,6 +46,7 @@ export function ResourceMetricCards({
   fileSystem?: SystemMetrics['fileSystemRows'][number]
   metrics?: SystemMetrics
   onFileSystemChange(value: string): void
+  onOpenSystemInfo(): void
   scrollRef: RefObject<HTMLDivElement | null>
   visibleMetrics: ResourceMonitoringMetric[]
 }) {
@@ -38,69 +56,71 @@ export function ResourceMetricCards({
   return (
     <div className="system-metrics-scroll-region">
       <div className="system-metrics-scroll" ref={scrollRef}>
-        <div className="metric-line system-running-line">
-          <span>{t.running}</span>
-          <strong className="value">
-            <MetricHoverDetail
-              className="metric-line-hover-detail"
-              value={formatUptime(metrics?.uptimeSeconds, metrics?.uptime)}
-            />
-          </strong>
-        </div>
-        {resourceMetrics.map((metric) => {
-          switch (metric) {
-            case 'load':
-              return (
-                <div className="metric-line" key={metric}>
-                  <span>{t.load}</span>
-                  <strong className="value">
-                    <MetricHoverDetail className="metric-line-hover-detail" value={systemLoad.value} />
-                  </strong>
-                </div>
-              )
-            case 'cpu':
-              return (
-                <Meter
-                  key={metric}
-                  label={t.cpu}
-                  value={metrics?.cpuPercent ?? 0}
-                  tone={getMetricTone(metrics?.cpuPercent ?? 0)}
-                  caption=""
-                  percent={metrics ? `${metrics.cpuPercent}%` : '-'}
-                />
-              )
-            case 'memory':
-              return <MemoryMeter key={metric} metrics={metrics} />
-            case 'swap':
-              return (
-                <Meter
-                  key={metric}
-                  label={t.swap}
-                  value={metrics?.swapPercent ?? 0}
-                  tone={getMetricTone(metrics?.swapPercent ?? 0)}
-                  caption={metrics?.swapUsage ?? '-'}
-                  percent={metrics ? `${metrics.swapPercent}%` : '-'}
-                  dotTone={getMetricTone(metrics?.swapPercent ?? 0)}
-                />
-              )
-            case 'disk':
-              return (
-                <DiskMeter
-                  key={metric}
-                  fileSystem={fileSystem}
-                  fileSystems={availableFileSystems}
-                  onFileSystemChange={onFileSystemChange}
-                />
-              )
-            case 'gpu':
-            case 'gpuMemory':
-            case 'gpuTemperature':
-            case 'gpuPower':
-              return <GpuResourceMeter key={metric} metric={metric} metrics={metrics} />
-            default:
-              return null
-          }
-        })}
+        <OpenSystemInfoContext value={onOpenSystemInfo}>
+          <div className="metric-line system-running-line">
+            <span>{t.running}</span>
+            <MetricDetailsButton className="value">
+              <MetricHoverDetail
+                className="metric-line-hover-detail"
+                value={formatUptime(metrics?.uptimeSeconds, metrics?.uptime)}
+              />
+            </MetricDetailsButton>
+          </div>
+          {resourceMetrics.map((metric) => {
+            switch (metric) {
+              case 'load':
+                return (
+                  <div className="metric-line" key={metric}>
+                    <span>{t.load}</span>
+                    <MetricDetailsButton className="value">
+                      <MetricHoverDetail className="metric-line-hover-detail" value={systemLoad.value} />
+                    </MetricDetailsButton>
+                  </div>
+                )
+              case 'cpu':
+                return (
+                  <Meter
+                    key={metric}
+                    label={t.cpu}
+                    value={metrics?.cpuPercent ?? 0}
+                    tone={getMetricTone(metrics?.cpuPercent ?? 0)}
+                    caption=""
+                    percent={metrics ? `${metrics.cpuPercent}%` : '-'}
+                  />
+                )
+              case 'memory':
+                return <MemoryMeter key={metric} metrics={metrics} />
+              case 'swap':
+                return (
+                  <Meter
+                    key={metric}
+                    label={t.swap}
+                    value={metrics?.swapPercent ?? 0}
+                    tone={getMetricTone(metrics?.swapPercent ?? 0)}
+                    caption={metrics?.swapUsage ?? '-'}
+                    percent={metrics ? `${metrics.swapPercent}%` : '-'}
+                    dotTone={getMetricTone(metrics?.swapPercent ?? 0)}
+                  />
+                )
+              case 'disk':
+                return (
+                  <DiskMeter
+                    key={metric}
+                    fileSystem={fileSystem}
+                    fileSystems={availableFileSystems}
+                    onFileSystemChange={onFileSystemChange}
+                  />
+                )
+              case 'gpu':
+              case 'gpuMemory':
+              case 'gpuTemperature':
+              case 'gpuPower':
+                return <GpuResourceMeter key={metric} metric={metric} metrics={metrics} />
+              default:
+                return null
+            }
+          })}
+        </OpenSystemInfoContext>
       </div>
       <VerticalScrollbar ariaLabel={t.scrollContent} scrollRef={scrollRef} />
     </div>
@@ -154,17 +174,45 @@ export function MaskedAddressText({ value, focusable = true }: { value: string; 
   )
 }
 
-export function MetricHoverDetail({ value, className = 'metric-caption' }: { value: string; className?: string }) {
-  const anchorRef = useRef<HTMLSpanElement>(null)
-  const textRef = useRef<HTMLSpanElement>(null)
+function useMetricTooltip() {
   const [position, setPosition] = useState<{
+    target: HTMLElement
     left: number
     top: number
     placement: 'above' | 'below'
   } | null>(null)
+
+  useEffect(() => {
+    if (!position) return
+    // Scrolling can move a row out from under a stationary pointer without a leave event.
+    const dismiss = () => setPosition(null)
+    const controller = new AbortController()
+    const options = { capture: true, passive: true, signal: controller.signal }
+    // WebView2 emits wheel without scroll when the panel is already at its limit.
+    for (const event of ['wheel', 'scroll', 'resize', 'pointerdown', 'pointercancel']) {
+      window.addEventListener(event, dismiss, options)
+    }
+    window.addEventListener(
+      'pointerover',
+      (event) => {
+        if (!(event.target instanceof Node) || !position.target.contains(event.target)) dismiss()
+      },
+      options
+    )
+    window.addEventListener('blur', dismiss, { signal: controller.signal })
+    return () => controller.abort()
+  }, [position])
+
+  return [position, setPosition] as const
+}
+
+export function MetricHoverDetail({ value, className = 'metric-caption' }: { value: string; className?: string }) {
+  const anchorRef = useRef<HTMLSpanElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+  const [position, setPosition] = useMetricTooltip()
   const hasDetail = Boolean(value && value !== '-')
 
-  const updatePosition = useCallback(() => {
+  const updatePosition = () => {
     const anchor = anchorRef.current
     const text = textRef.current
     if (!anchor || !text || !hasDetail || text.scrollWidth <= text.clientWidth + 1 || typeof window === 'undefined') {
@@ -180,22 +228,12 @@ export function MetricHoverDetail({ value, className = 'metric-caption' }: { val
     const placement = rect.top < 72 ? 'below' : 'above'
 
     setPosition({
+      target: anchor,
       left,
       top: placement === 'above' ? rect.top - 6 : rect.bottom + 6,
       placement
     })
-  }, [hasDetail])
-
-  useEffect(() => {
-    if (!position) return
-    const update = () => updatePosition()
-    window.addEventListener('resize', update)
-    window.addEventListener('scroll', update, true)
-    return () => {
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
-    }
-  }, [position, updatePosition])
+  }
 
   return (
     <>
@@ -203,10 +241,8 @@ export function MetricHoverDetail({ value, className = 'metric-caption' }: { val
         ref={anchorRef}
         className={`${className} metric-hover-detail`.trim()}
         aria-label={hasDetail ? value : undefined}
-        onMouseEnter={() => {
-          if (hasDetail) updatePosition()
-        }}
-        onMouseLeave={() => setPosition(null)}
+        onPointerEnter={updatePosition}
+        onPointerLeave={() => setPosition(null)}
       >
         <span ref={textRef} className="metric-hover-detail-text">
           {value}
@@ -247,11 +283,11 @@ function Meter({
     <div className="meter-group">
       <div className="meter-header">
         <span className="meter-label">{label}</span>
-        <strong className="metric-chip-summary">
+        <MetricDetailsButton className="metric-chip-summary">
           {dotTone && <i className={`metric-dot ${dotTone}`} />}
           <MetricHoverDetail value={caption} />
           {percent && <span className="metric-percent">{percent}</span>}
-        </strong>
+        </MetricDetailsButton>
       </div>
       <div className="meter-track">
         <i className={`meter-fill ${tone}`} style={{ width: `${value}%` }} />
@@ -293,13 +329,8 @@ function MemoryMeter({ metrics }: { metrics?: SystemMetrics }) {
       : []
 
   const memoryTrackRef = useRef<HTMLDivElement>(null)
-  const [memoryPopoverPosition, setMemoryPopoverPosition] = useState<{
-    left: number
-    top: number
-    placement: 'above' | 'below'
-  } | null>(null)
-  const memoryPopoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const updateMemoryPopoverPosition = useCallback(() => {
+  const [memoryPopoverPosition, setMemoryPopoverPosition] = useMetricTooltip()
+  const openMemoryPopover = (event: React.PointerEvent<HTMLSpanElement>) => {
     const anchor = memoryTrackRef.current
     if (!anchor || !segments.length || typeof window === 'undefined') {
       setMemoryPopoverPosition(null)
@@ -309,67 +340,35 @@ function MemoryMeter({ metrics }: { metrics?: SystemMetrics }) {
     const rect = anchor.getBoundingClientRect()
     const viewportMargin = 8
     const popoverWidth = 140
-    const popoverHeight = segments.length * 24 + 20
+    const popoverHeight = (segments.length + 1) * 24 + 20
     const maxLeft = Math.max(viewportMargin, window.innerWidth - viewportMargin - popoverWidth)
     const left = Math.min(maxLeft, Math.max(viewportMargin, rect.right - popoverWidth))
     const placement = rect.top >= popoverHeight + viewportMargin ? 'above' : 'below'
 
     setMemoryPopoverPosition({
+      target: event.currentTarget,
       left,
       top: placement === 'above' ? rect.top - 6 : rect.bottom + 6,
       placement
     })
-  }, [segments.length])
-
-  const openMemoryPopover = useCallback(() => {
-    if (memoryPopoverCloseTimerRef.current) {
-      clearTimeout(memoryPopoverCloseTimerRef.current)
-      memoryPopoverCloseTimerRef.current = null
-    }
-    updateMemoryPopoverPosition()
-  }, [updateMemoryPopoverPosition])
-
-  const closeMemoryPopover = useCallback(() => {
-    if (memoryPopoverCloseTimerRef.current) {
-      clearTimeout(memoryPopoverCloseTimerRef.current)
-    }
-    memoryPopoverCloseTimerRef.current = setTimeout(() => {
-      setMemoryPopoverPosition(null)
-      memoryPopoverCloseTimerRef.current = null
-    }, 80)
-  }, [])
-
-  useEffect(() => {
-    if (!memoryPopoverPosition) return
-    const update = () => updateMemoryPopoverPosition()
-    window.addEventListener('resize', update)
-    window.addEventListener('scroll', update, true)
-    return () => {
-      window.removeEventListener('resize', update)
-      window.removeEventListener('scroll', update, true)
-    }
-  }, [memoryPopoverPosition, updateMemoryPopoverPosition])
-
-  useEffect(
-    () => () => {
-      if (memoryPopoverCloseTimerRef.current) {
-        clearTimeout(memoryPopoverCloseTimerRef.current)
-      }
-    },
-    []
-  )
+  }
+  const closeMemoryPopover = () => setMemoryPopoverPosition(null)
 
   return (
     <div className="meter-group memory-meter-group">
       <div className="meter-header">
         <span className="meter-label">{t.memory}</span>
-        <strong className="metric-chip-summary">
+        <MetricDetailsButton className="metric-chip-summary">
           <i className={`metric-dot ${memoryTone}`} />
-          <span className="memory-hover-value" onMouseEnter={openMemoryPopover} onMouseLeave={closeMemoryPopover}>
-            <MetricHoverDetail value={metrics?.memoryUsage ?? '-'} />
+          <span className="memory-hover-value" onPointerEnter={openMemoryPopover} onPointerLeave={closeMemoryPopover}>
+            {segments.length ? (
+              <span className="metric-hover-detail-text">{metrics?.memoryUsage}</span>
+            ) : (
+              <MetricHoverDetail value={metrics?.memoryUsage ?? '-'} />
+            )}
           </span>
           <span className="metric-percent">{metrics ? `${metrics.memoryPercent}%` : '-'}</span>
-        </strong>
+        </MetricDetailsButton>
       </div>
       <div className="meter-track meter-track-stacked" ref={memoryTrackRef}>
         {segments.length ? (
@@ -386,8 +385,8 @@ function MemoryMeter({ metrics }: { metrics?: SystemMetrics }) {
         <span
           aria-hidden="true"
           className="memory-hover-track-target"
-          onMouseEnter={openMemoryPopover}
-          onMouseLeave={closeMemoryPopover}
+          onPointerEnter={openMemoryPopover}
+          onPointerLeave={closeMemoryPopover}
         />
       </div>
       {memoryPopoverPosition && segments.length && typeof document !== 'undefined'
@@ -397,6 +396,7 @@ function MemoryMeter({ metrics }: { metrics?: SystemMetrics }) {
               role="tooltip"
               style={{ left: memoryPopoverPosition.left, top: memoryPopoverPosition.top }}
             >
+              <span className="memory-hover-row">{metrics?.memoryUsage}</span>
               {segments.map((segment) => (
                 <div className="memory-hover-row" key={segment.key}>
                   <i className={`metric-dot ${segment.key}`} />
@@ -493,21 +493,9 @@ function GpuResourceMeter({ metrics, metric }: { metrics?: SystemMetrics; metric
               />
             ) : null}
             {metric === 'gpuTemperature' ? (
-              <GpuMetricLine
-                label={metricLabel}
-                value={row.temperatureCelsius == null ? '-' : `${Math.round(row.temperatureCelsius)}°C`}
-              />
+              <GpuMetricLine label={metricLabel} value={formatGpuTemperature(row)} />
             ) : null}
-            {metric === 'gpuPower' ? (
-              <GpuMetricLine
-                label={metricLabel}
-                value={
-                  row.powerUsage && row.powerUsage !== '-'
-                    ? `${row.powerUsage}${row.powerLimit && row.powerLimit !== '-' ? ` / ${row.powerLimit}` : ''}`
-                    : '-'
-                }
-              />
-            ) : null}
+            {metric === 'gpuPower' ? <GpuMetricLine label={metricLabel} value={formatGpuPower(row)} /> : null}
           </div>
         )
       })}
@@ -519,9 +507,9 @@ function GpuMetricLine({ label, value }: { label: string; value: string }) {
   return (
     <div className="metric-line gpu-monitor-line">
       <span>{label}</span>
-      <strong className="value">
+      <MetricDetailsButton className="value">
         <MetricHoverDetail className="metric-line-hover-detail" value={value} />
-      </strong>
+      </MetricDetailsButton>
     </div>
   )
 }

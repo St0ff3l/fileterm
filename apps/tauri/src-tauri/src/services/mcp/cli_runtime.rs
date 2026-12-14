@@ -149,12 +149,14 @@ fn process_mcp_stdio_request(
         bridge,
     } = job;
     let request_id = id.clone();
+    let mut sequence = 0;
     let mut on_progress = |progress: &BridgeProgress| {
         if cancellation.load(Ordering::Acquire) {
             return;
         }
         if let Ok(mut writer) = stdout.lock() {
-            let _ = write_mcp_progress(&mut *writer, progress);
+            sequence += 1;
+            let _ = write_mcp_progress(&mut *writer, progress, sequence);
             let _ = writer.flush();
         }
     };

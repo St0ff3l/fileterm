@@ -28,11 +28,12 @@ function Fixture({ capability, hasMetrics }) {
     <SystemSidebarShell activeProfile={{type:'ssh',host:'test-host'}}
       activeTabId="tab" connectionStatus="connected" collapsed={collapsed}
       activeSession={{profileId:'profile',connected:true,capabilities:{resourceMonitoring:capability},
-        systemMetrics: hasMetrics ? {cpuPercent:5,memoryPercent:10,
+        systemMetrics: hasMetrics ? {cpuPercent:5,memoryPercent:10,memoryUsage:'100.0 MB / 1000.0 MB',memoryAppUsage:'100 MB',
+          gpuInfoRows:[1,2].map(id=>({model:'Example long graphics processor '+id,temperatureCelsius:39,usagePercent:0})),
           networkInterfaces:['eth0'],activeNetworkInterface:'eth0',networkSamples:[],
           fileSystemRows:[{name:'/dev/root',mountPoint:'/',size:'10G',available:'5G',used:'5G',usePercent:50}]} : undefined}}
-      showResourceMeters={capability !== false} visibleMetrics={['cpu','memory','disk','network','processes']}
-      isResizing={false} onMonitoringSnapshot={() => {}} onOpenSystemInfo={() => {}}
+      showResourceMeters={capability !== false} visibleMetrics={['gpu','gpuTemperature','cpu','memory','disk','network','processes']}
+      isResizing={false} onMonitoringSnapshot={() => {}} onOpenSystemInfo={() => window.openedInfo++}
       onResizeStart={() => {}} onRestoreWidth={() => setWidth(214)} onToggleCollapsed={setCollapsed}/>
   </div>
 }
@@ -69,6 +70,54 @@ try {
           hasMetrics
         })
         if (capability === true && hasMetrics) {
+          await page.evaluate(() => {
+            window.openedInfo = 0
+          })
+          const gpu = page.locator('.gpu-monitor-card .metric-caption')
+          const tooltip = page.locator('.metric-hover-detail-tooltip')
+          await gpu.first().hover()
+          await tooltip.waitFor()
+          const metrics = page.locator('.system-metrics-scroll')
+          assert.equal(await metrics.evaluate((el) => el.scrollTop), 0)
+          // At the top of the panel a wheel gesture produces no scroll event.
+          await page.mouse.wheel(0, -120)
+          await tooltip.waitFor({ state: 'hidden', timeout: 2000 })
+          await page.mouse.move(500, 400)
+          await gpu.first().hover()
+          await tooltip.waitFor()
+          await page.mouse.wheel(0, 120)
+          await page.waitForFunction(() => {
+            const panel = document.querySelector('.system-metrics-scroll')
+            return panel.scrollTop > 0 && panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1
+          })
+          await tooltip.waitFor({ state: 'hidden' })
+          await gpu.nth(1).hover()
+          await tooltip.waitFor()
+          await metrics.evaluate((el) => (el.scrollTop = 0))
+          await tooltip.waitFor({ state: 'hidden' })
+          await gpu.nth(1).hover()
+          await tooltip.waitFor()
+          await page.evaluate(() => window.dispatchEvent(new window.Event('blur')))
+          await tooltip.waitFor({ state: 'hidden' })
+          const temperature = page.locator('.gpu-monitor-line .metric-hover-detail-text').first()
+          assert.equal(await temperature.textContent(), '39°C')
+          if (platform === 'win32') {
+            assert.equal(await temperature.evaluate((el) => window.getComputedStyle(el).fontWeight), '400')
+            assert.equal(await temperature.evaluate((el) => window.getComputedStyle(el).fontSize), '11px')
+          }
+          await temperature.click()
+          await page.locator('.gpu-monitor-line button').first().press('Enter')
+          assert.equal(await page.evaluate(() => window.openedInfo), 2)
+          await page.locator('.memory-hover-value').hover()
+          await page.locator('.memory-hover-popover').waitFor()
+          assert.equal(await page.getByRole('tooltip').count(), 1)
+          await page.mouse.wheel(0, 120)
+          await page.locator('.memory-hover-popover').waitFor({ state: 'hidden', timeout: 2000 })
+          await page.mouse.move(500, 400)
+          await page.locator('.memory-hover-value').hover()
+          await page.locator('.memory-hover-popover').waitFor()
+          await page.mouse.move(500, 400)
+          await page.locator('.memory-hover-popover').waitFor({ state: 'hidden' })
           const positions = await page.evaluate(() => {
             const wrapper = document.querySelector('.fs-sidebar').parentElement
             const card = document.querySelector('.sys-card')

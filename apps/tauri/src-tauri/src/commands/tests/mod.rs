@@ -269,16 +269,16 @@ mod mcp_agent_setup_tests {
             .expect("Claude Code client should be exposed");
         assert!(claude
             .setup_text
-            .starts_with("claude mcp add --scope user fileterm -- "));
-        assert!(claude.setup_text.ends_with(" mcp"));
+            .starts_with("claude mcp add-json --scope user fileterm "));
+        assert!(claude.setup_text.contains(r#""timeout":600000"#));
 
         let codex = setup
             .clients
             .iter()
             .find(|client| client.id == "codex-cli")
             .expect("Codex CLI client should be exposed");
-        assert!(codex.setup_text.starts_with("codex mcp add fileterm -- "));
-        assert!(codex.setup_text.ends_with(" mcp"));
+        assert!(codex.setup_text.starts_with("[mcp_servers.fileterm]"));
+        assert!(codex.setup_text.ends_with("tool_timeout_sec = 600"));
         assert!(!codex.setup_text.contains("-- & "));
 
         let dsh_and_opencode = setup
@@ -302,6 +302,7 @@ mod mcp_agent_setup_tests {
         assert!(dsh
             .setup_text
             .contains("serverName: fileterm\n        transport: stdio"));
+        assert!(dsh.setup_text.contains("toolCallTimeoutMs: 600000"));
         assert!(dsh.setup_text.ends_with("args: [mcp]"));
         let command = dsh
             .setup_text
@@ -323,10 +324,19 @@ mod mcp_agent_setup_tests {
             .find(|client| client.id == "opencode")
             .expect("OpenCode client should be exposed");
         assert_eq!(opencode.command, "opencode");
-        assert!(opencode
-            .setup_text
-            .starts_with("opencode mcp add fileterm -- "));
-        assert!(opencode.setup_text.ends_with(" mcp"));
+        let config: serde_json::Value = serde_json::from_str(&opencode.setup_text).unwrap();
+        assert_eq!(
+            config["mcp"]["servers"]["fileterm"]["timeout"]["execution"],
+            600000
+        );
+        let agy = setup
+            .clients
+            .iter()
+            .find(|client| client.id == "agy")
+            .unwrap();
+        let config: serde_json::Value = serde_json::from_str(&agy.setup_text).unwrap();
+        assert_eq!(config["mcpServers"]["fileterm"]["timeoutSeconds"], 600);
+        assert_eq!(config["mcpServers"]["fileterm"]["command"], path);
     }
 }
 
@@ -713,6 +723,7 @@ mod ui_preferences_tests {
         assert!(!defaults.follow_system_theme);
         assert_eq!(defaults.app_icon, "glass-light");
         raw["followSystemTheme"] = true.into();
+        raw["appIconDefaultsVersion"] = 1.into();
         for variant in crate::commands::APP_ICON_VARIANTS {
             raw["appIcon"] = variant.into();
             let saved = read(raw.clone());
@@ -725,6 +736,20 @@ mod ui_preferences_tests {
             assert_eq!(saved.app_icon, defaults.app_icon);
             assert!(saved.follow_system_theme);
         }
+    }
+
+    #[test]
+    fn legacy_default_icon_migrates_once_and_other_choices_survive() {
+        let read = |value| normalize_ui_preferences(serde_json::from_value::<UiPreferences>(value).unwrap());
+        let raw = serde_json::json!({"theme":"fileterm-dark", "locale":"zhCN", "appIcon":"classic"});
+        let migrated = read(raw.clone());
+        assert_eq!(migrated.app_icon, "glass-light");
+        let mut saved = serde_json::to_value(migrated).unwrap();
+        saved["appIcon"] = "classic".into();
+        assert_eq!(read(saved).app_icon, "classic");
+        let mut custom = raw;
+        custom["appIcon"] = "material".into();
+        assert_eq!(read(custom).app_icon, "material");
     }
 
     #[test]
@@ -945,6 +970,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1005,6 +1031,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1056,6 +1083,7 @@ mod ui_preferences_tests {
             auto_check_updates: false,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: "nightly".to_string(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1177,6 +1205,7 @@ mod ui_preferences_tests {
             auto_check_updates: false,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: "beta".to_string(),
             terminal_command_completion: true,
             terminal_zoom_locked: true,
@@ -1248,6 +1277,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1320,6 +1350,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1382,6 +1413,7 @@ mod ui_preferences_tests {
             auto_check_updates: true,
             show_macos_menu_bar_icon: true,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
@@ -1632,6 +1664,7 @@ mod ui_preferences_tests {
             auto_check_updates: false,
             show_macos_menu_bar_icon: false,
             app_icon: default_app_icon(),
+            app_icon_defaults_version: 1,
             update_channel: "beta".to_string(),
             terminal_command_completion: true,
             terminal_zoom_locked: true,

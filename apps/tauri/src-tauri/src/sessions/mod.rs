@@ -97,6 +97,8 @@ pub enum WorkerCmd {
     },
     CreatePrivateConfigFile {
         path: String,
+        root: bool,
+        overwrite: bool,
         content: String,
         cancellation: tokio_util::sync::CancellationToken,
         respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,

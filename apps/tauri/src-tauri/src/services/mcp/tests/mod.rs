@@ -623,6 +623,24 @@ mod tests {
     }
 
     #[test]
+    fn full_access_skips_approval_for_every_registered_tool() {
+        let policy = McpAccessPolicy {
+            connection_scope: "all-saved-connections".into(),
+            operation_policy: "full-access".into(),
+            allowed_profile_ids: HashSet::new(),
+        };
+        for tool in tool_definitions() {
+            let name = tool["name"].as_str().unwrap();
+            let action = name.strip_prefix("fileterm_").unwrap();
+            let mut request = cli_bridge_request(action, json!({"command": "sudo id"}));
+            for source in [WorkspaceSessionSource::Mcp, WorkspaceSessionSource::Cli] {
+                request.source = source;
+                assert!(!should_request_mcp_approval(&policy, &request), "{action}");
+            }
+        }
+    }
+
+    #[test]
     fn command_prefixes_and_client_flags_cannot_skip_desktop_approval() {
         let policy = McpAccessPolicy {
             connection_scope: "all-saved-connections".into(),
@@ -820,6 +838,7 @@ mod tests {
     fn initialize_instructions_describe_credential_and_generic_input_paths() {
         let result = initialize_result(&json!({})).expect("initialize result should be valid");
         let instructions = result["instructions"].as_str().unwrap();
+        assert!(instructions.contains("Full access skips FileTerm approval"));
         assert!(instructions.contains("REMOTE_INTERACTIVE_INPUT_REQUIRED"));
         assert!(instructions.contains("no prompt is waiting in the visible terminal"));
         assert!(instructions.contains("separate command that begins with sudo/su"));
@@ -1407,6 +1426,8 @@ mod tests {
             client_id: None,
         };
         assert!(bridge_request_timeout(&open) > MCP_CONNECTION_WAIT_TIMEOUT);
+        assert!(MCP_CONNECTION_WAIT_TIMEOUT > super::PRIVILEGED_PASSWORD_PROMPT_TIMEOUT);
+        assert!(bridge_request_timeout(&open) < super::MCP_CLIENT_TIMEOUT);
         assert_eq!(bridge_request_timeout(&wait), MCP_CONNECTION_WAIT_TIMEOUT);
     }
 
@@ -1417,9 +1438,11 @@ mod tests {
             Some(json!("progress-1")),
         );
         let mut output = Vec::new();
-        write_mcp_progress(&mut output, &progress).expect("progress notification should encode");
+        write_mcp_progress(&mut output, &progress, 2).expect("progress notification should encode");
         let notification: Value = serde_json::from_slice(&output).unwrap();
         assert_eq!(notification["method"], "notifications/progress");
+        assert_eq!(notification["params"]["progress"], 2);
+        assert!(notification["params"].get("total").is_none());
         assert_eq!(notification["params"]["progressToken"], "progress-1");
         assert_eq!(notification["params"]["message"], progress.message);
         assert!(!notification.to_string().contains("password="));
@@ -1427,7 +1450,7 @@ mod tests {
         let progress_without_token =
             BridgeProgress::privileged_password_prompt(SUDO_PASSWORD_NEEDED, None);
         output.clear();
-        write_mcp_progress(&mut output, &progress_without_token)
+        write_mcp_progress(&mut output, &progress_without_token, 1)
             .expect("logging notification should encode");
         let notification: Value = serde_json::from_slice(&output).unwrap();
         assert_eq!(notification["method"], "notifications/message");

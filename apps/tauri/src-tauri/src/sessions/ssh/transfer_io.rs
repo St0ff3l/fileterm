@@ -491,8 +491,25 @@ async fn replace_remote_file_with_policy_mode(
             .map_err(|error| sftp_transfer_error("SETSTAT preserve-permissions", partial_path, error))?;
     }
 
+    commit_staged_sftp_file(
+        sftp,
+        partial_path,
+        destination_path,
+        destination_metadata.is_some(),
+    )
+    .await?;
+    Ok(true)
+}
+
+// The caller sets the staging file mode. Never copy public permissions to private inputs.
+async fn commit_staged_sftp_file(
+    sftp: &SftpSession,
+    partial_path: &str,
+    destination_path: &str,
+    exists: bool,
+) -> Result<(), String> {
     let backup_path = crate::sessions::transfer_file_safety::remote_backup_path(destination_path);
-    let moved_destination = if destination_metadata.is_some() {
+    if exists {
         sftp.rename(destination_path, &backup_path)
             .await
             .map_err(|error| {
@@ -502,12 +519,9 @@ async fn replace_remote_file_with_policy_mode(
                     format!("to={backup_path:?}: {error}"),
                 )
             })?;
-        true
-    } else {
-        false
-    };
+    }
     if let Err(error) = sftp.rename(partial_path, destination_path).await {
-        if moved_destination {
+        if exists {
             if let Err(rollback_error) = sftp.rename(&backup_path, destination_path).await {
                 return Err(format!(
                     "SFTP RENAME path={partial_path:?} to={destination_path:?} 失败：{error}；ROLLBACK path={backup_path:?} to={destination_path:?} 失败：{rollback_error}"
@@ -520,7 +534,7 @@ async fn replace_remote_file_with_policy_mode(
             format!("to={destination_path:?} 失败，断点已保留：{error}"),
         ));
     }
-    if moved_destination {
+    if exists {
         if let Err(error) = sftp.remove_file(&backup_path).await {
             tracing::warn!(category = "transfer", scope = "transfer", stage = "REMOVE backup", remote_path = %backup_path, error = %error, "SFTP upload committed; backup cleanup failed");
             return Err(sftp_transfer_error(
@@ -530,7 +544,7 @@ async fn replace_remote_file_with_policy_mode(
             ));
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
