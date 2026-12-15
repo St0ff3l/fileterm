@@ -939,18 +939,6 @@ input:where(
   font-weight: 600;
 }
 
-.mini-tabs {
-  display: grid;
-  grid-template-columns:
-    calc(64px + var(--app-ui-layout-extra-xs, 0px))
-    calc(58px + var(--app-ui-layout-extra-xs, 0px))
-    minmax(0, 1fr);
-  margin: 6px -12px 0;
-  border-radius: 0;
-  font-size: var(--ui-font-size-11px, 11px);
-  height: calc(26px + var(--app-ui-layout-extra-xs, 0px));
-}
-
 .mini-tabs span {
   display: flex;
   align-items: center;

@@ -96,3 +96,79 @@
     transition-property: background-color, border-color, color, box-shadow, opacity;
   }
 }
+
+.process-panel-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 4px;
+  margin: 3px -12px 3px -6px;
+}
+
+.process-panel-header .mini-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, calc(58px + var(--app-ui-layout-extra-xs, 0px))) minmax(0, 1fr);
+  height: calc(26px + var(--app-ui-layout-extra-xs, 0px));
+  font-size: var(--ui-font-size-11px, 11px);
+  margin: 0;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.process-panel-header .mini-tabs span {
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+:where([data-theme*='light']) .process-panel-header .mini-tabs span {
+  color: var(--text-muted);
+}
+
+.process-panel-header .mini-tabs span:hover:not(.active) {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+
+.process-panel-header .mini-tabs span.active {
+  background: var(--mini-tab-active-bg);
+  color: var(--mini-tab-active-text);
+  box-shadow: var(--shadow-xs);
+}
+
+:root[data-theme='fileterm-dark']:not([data-theme-custom='true']) .process-panel-header .mini-tabs span.active {
+  background: color-mix(in srgb, var(--action-primary-bg) 33%, var(--surface-hover));
+  color: color-mix(in srgb, var(--mini-tab-active-text) 90%, var(--text-secondary));
+}
+
+.system-process-panel .process-details-trigger {
+  height: 24px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+.process-details-trigger .material-symbols-outlined {
+  display: flex;
+  font-size: var(--ui-font-size-14px, 14px);
+}
+
+.system-process-panel button.process-row {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+}
+
+.system-process-panel button.process-row:enabled {
+  cursor: pointer;
+}
+
+.system-process-panel button.process-row:enabled:hover > span {
+  background: var(--surface-hover);
+}
+
+.system-process-panel :is(.process-row, .process-details-trigger):focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: -2px;
+}

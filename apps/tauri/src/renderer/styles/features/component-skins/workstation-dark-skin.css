@@ -278,22 +278,6 @@
   background: var(--metric-status-red);
 }
 
-:root:not([data-theme]) .mini-tabs span,
-:root:not([data-theme*='light']) .mini-tabs span,
-:root[data-theme='default'] .mini-tabs span {
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  border-top: 1px solid var(--border-default);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-:root:not([data-theme]) .mini-tabs span.active,
-:root:not([data-theme*='light']) .mini-tabs span.active,
-:root[data-theme='default'] .mini-tabs span.active {
-  background: var(--mini-tab-active-bg);
-  color: var(--mini-tab-active-text);
-}
-
 :root:not([data-theme]) .process-table,
 :root:not([data-theme*='light']) .process-table,
 :root[data-theme='default'] .process-table {

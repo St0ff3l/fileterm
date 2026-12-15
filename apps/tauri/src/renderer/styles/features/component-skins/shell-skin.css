@@ -207,26 +207,6 @@
   background: var(--metric-kernel);
 }
 
-:root:not([data-theme]) .mini-tabs,
-:root:not([data-theme*='light']) .mini-tabs,
-:root[data-theme='default'] .mini-tabs {
-  color: var(--text-primary);
-}
-
-:root:not([data-theme]) .mini-tabs span,
-:root:not([data-theme*='light']) .mini-tabs span,
-:root[data-theme='default'] .mini-tabs span {
-  background: var(--surface-active);
-  color: var(--text-muted);
-}
-
-:root:not([data-theme]) .mini-tabs span.active,
-:root:not([data-theme*='light']) .mini-tabs span.active,
-:root[data-theme='default'] .mini-tabs span.active {
-  background: var(--mini-tab-active-bg);
-  color: var(--mini-tab-active-text);
-}
-
 :root:not([data-theme]) .up,
 :root:not([data-theme*='light']) .up,
 :root[data-theme='default'] .up {

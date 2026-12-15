@@ -93,16 +93,26 @@
   min-height: 100px;
   height: 26vh;
   flex: 1 1 auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-panel);
-  overflow: hidden;
 }
 
 .network-sockets-scroll {
-  height: 100%;
+  box-sizing: content-box;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
   overflow: auto;
   scrollbar-width: none;
+}
+
+.network-sockets-table-region > .vertical-scrollbar {
+  top: 1px;
+}
+
+.network-sockets-scroll,
+.network-sockets-table-region > .vertical-scrollbar {
+  /* Reserve both borders before fitting the sticky header and complete rows. */
+  height: calc(100% - 2px);
+  max-height: round(down, 100% - 2px, var(--socket-row-height));
 }
 
 .network-sockets-scroll::-webkit-scrollbar {
@@ -133,7 +143,7 @@
 
 .network-sockets-table th,
 .network-sockets-table td {
-  height: 24px;
+  height: var(--socket-row-height);
   box-sizing: border-box;
   padding: 0 10px;
   text-align: left;
@@ -171,7 +181,7 @@
   font: inherit;
   text-decoration: none;
   cursor: pointer;
-  height: 23px;
+  height: calc(var(--socket-row-height) - 1px);
   min-width: 36px;
   width: 100%;
   text-align: left;
@@ -307,4 +317,22 @@
 
 .network-sockets-sort .table-column-heading {
   cursor: text;
+}
+
+/* WebKit fills the gaps between selected text runs across table cells. */
+.network-sockets-table :is(th, td)::selection {
+  background-color: transparent;
+}
+
+.network-sockets-table
+  :is(
+    .table-column-heading,
+    .metric-hover-detail-text,
+    .network-port-button > span,
+    .process-cpu-value,
+    .address-mask-value,
+    .network-sockets-empty
+  )::selection {
+  background-color: Highlight;
+  color: HighlightText;
 }

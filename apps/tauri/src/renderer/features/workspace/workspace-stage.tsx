@@ -25,6 +25,7 @@ import { peekHomeTabTransition } from './home-transition'
 import type { TabBarProps } from '../layout/tab-bar'
 import { FileTransferWorkspace } from '../file-transfer/file-transfer-workspace'
 import type { LocalTab } from '../../hooks/workspace-tabs-types'
+import { ProcessWorkspace } from '../system/process-workspace'
 import { NetworkConnectionsWorkspace } from '../system/network-connections-workspace'
 import { TableColumnLayoutProvider } from '../common/table-column-layout/table-column-layout'
 import { SystemInfoWorkspace } from '../system/system-info-workspace'
@@ -40,12 +41,7 @@ const DEFAULT_FILE_PANEL_HEIGHT = 218
 const DEFAULT_FILE_PANEL_RATIO = 30
 const DEFAULT_COMMAND_PANE_WIDTH = 300
 
-type ActiveLocalTab = {
-  kind: 'home' | 'system' | 'transfers'
-  backgroundSessionsRequest?: number
-  view?: 'network'
-  sessionTabId?: string
-} | null
+type ActiveLocalTab = LocalTab | { kind: 'home'; backgroundSessionsRequest?: number } | null
 
 function WorkspaceStageContent({
   activeLocalTab,
@@ -362,10 +358,20 @@ function WorkspaceStageContent({
   }
 
   if (activeLocalTab?.kind === 'system') {
+    const session = resolveMonitoringSource(activeTab?.id ?? null, sessions).session ?? activeSession
+    if (activeLocalTab.view === 'processes') {
+      return (
+        <ProcessWorkspace
+          key={`${activeTab?.id}:${activeLocalTab.processRequest?.revision}`}
+          session={session}
+          initialPid={activeLocalTab.processRequest?.pid}
+        />
+      )
+    }
     return (
       <SystemInfoWorkspace
         activeProfile={activeProfile}
-        activeSession={resolveMonitoringSource(activeTab?.id ?? null, sessions).session ?? activeSession}
+        activeSession={session}
         connectionStatus={activeTab?.status ?? null}
         maskConnectionAddresses={maskConnectionAddresses}
       />

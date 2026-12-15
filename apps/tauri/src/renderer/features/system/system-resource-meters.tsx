@@ -676,7 +676,7 @@ function compactUptimeParts(parts: string[]) {
   return filtered.length ? filtered.join(' ') : t.uptimeJustNow
 }
 
-function getMetricTone(percent: number) {
+export function getMetricTone(percent: number) {
   // Status meters use the shared tone-* classes so dot/fill styling stays aligned.
   if (percent >= 85) return 'tone-danger'
   if (percent >= 60) return 'tone-warning'

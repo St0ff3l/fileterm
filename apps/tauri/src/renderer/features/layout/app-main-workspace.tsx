@@ -121,6 +121,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     closeSessionTab,
     openSystemInfo,
     openNetworkConnections,
+    openProcesses,
     openFileTransfers,
     splitPane,
     closePane,
@@ -555,6 +556,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
             onMonitoringSnapshot={shell.applySnapshot}
             onOpenSystemInfo={openSystemInfo}
             onOpenNetworkConnections={openNetworkConnections}
+            onOpenProcesses={openProcesses}
             onResizeStart={startSidebarResize}
             onRestoreWidth={() => setActiveSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
             onToggleCollapsed={setIsSystemSidebarCollapsed}

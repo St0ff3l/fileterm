@@ -13,10 +13,20 @@ import type { OrderedTabEntry, TabContextTarget } from '../features/layout/tab-b
 import type { SendScope, SessionSendTarget } from '../features/common/session-send-targets'
 import type { AppLocale } from '../i18n'
 
+export type HostInfoView = 'network' | 'processes'
+
 export type LocalTab =
   | { id: string; kind: 'home'; title: string; backgroundSessionsRequest?: number }
   | { id: string; kind: 'transfers'; title: string; initialTabId?: string; initialPath?: string }
-  | { id: string; kind: 'system'; view?: 'network'; title: string; sessionTabId: string; sourceTabTitle: string }
+  | {
+      id: string
+      kind: 'system'
+      view?: HostInfoView
+      processRequest?: { pid?: number; revision: number }
+      title: string
+      sessionTabId: string
+      sourceTabTitle: string
+    }
 
 export type StoredMainTabUiState = {
   localTabs: LocalTab[]
