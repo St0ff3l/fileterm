@@ -1,6 +1,6 @@
 import type { PaneFocusDirection, PaneNode, SessionSnapshot, WorkspaceSnapshot, WorkspaceTab } from '@fileterm/core'
 import { t } from '../i18n'
-import type { LocalTab, StoredMainTabUiState, TerminalDockSendState } from './workspace-tabs-types'
+import type { HostInfoView, LocalTab, StoredMainTabUiState, TerminalDockSendState } from './workspace-tabs-types'
 import type { OrderedTabEntry } from '../features/layout/tab-bar'
 import { entryHostGroupKey } from '../features/layout/host-groups'
 
@@ -12,8 +12,10 @@ type PaneBounds = {
   height: number
 }
 
-export function formatSystemInfoTabTitle(sourceTabTitle: string, view?: 'network') {
-  return `${view === 'network' ? t.networkConnections : t.systemInfoTabTitle} · ${sourceTabTitle || t.untitledTab}`
+export function formatSystemInfoTabTitle(sourceTabTitle: string, view?: HostInfoView) {
+  const title =
+    view === 'processes' ? t.processDetails : view === 'network' ? t.networkConnections : t.systemInfoTabTitle
+  return `${title} · ${sourceTabTitle || t.untitledTab}`
 }
 
 export function formatSessionTabTitle(tab: WorkspaceTab) {
@@ -224,7 +226,7 @@ export function parseStoredMainTabUiState(raw: string | null | undefined): Store
             }
             return (
               tab.kind === 'system' &&
-              (tab.view === undefined || tab.view === 'network') &&
+              (tab.view === undefined || tab.view === 'network' || tab.view === 'processes') &&
               typeof (tab as Extract<LocalTab, { kind: 'system' }>).sessionTabId === 'string' &&
               typeof (tab as Extract<LocalTab, { kind: 'system' }>).sourceTabTitle === 'string'
             )

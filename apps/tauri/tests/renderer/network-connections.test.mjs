@@ -87,7 +87,12 @@ function loadTs(relativePath, dependencies = {}) {
 const groups = loadTs('../../src/renderer/features/layout/host-groups.ts')
 const utils = loadTs('../../src/renderer/hooks/workspace-tabs-utils.ts', {
   '../i18n': {
-    t: { networkConnections: 'Network connections', systemInfoTabTitle: 'System info', untitledTab: 'New tab' }
+    t: {
+      processDetails: 'Process details',
+      networkConnections: 'Network connections',
+      systemInfoTabTitle: 'System info',
+      untitledTab: 'New tab'
+    }
   },
   '../features/layout/host-groups': groups
 })
@@ -106,7 +111,7 @@ const { createWorkspaceTabsContextActions } = loadTs('../../src/renderer/hooks/w
   './workspace-tabs-utils': utils
 })
 
-test('network info opens a separate host tab, reuses it, and survives stored UI state restoration', () => {
+test('network and process details reuse separate host tabs and survive stored UI state restoration', () => {
   let localTabs = [
     { id: 'system-nas', kind: 'system', title: 'System info · NAS', sessionTabId: 'nas', sourceTabTitle: 'NAS' }
   ]
@@ -136,13 +141,24 @@ test('network info opens a separate host tab, reuses it, and survives stored UI 
   assert.equal(order[1], 'home:network-nas')
   createWorkspaceTabsContextActions(context()).openNetworkConnections()
   assert.equal(localTabs.length, 2)
+  createWorkspaceTabsContextActions(context()).openProcesses(123)
+  assert.equal(activeId, 'processes-nas')
+  assert.equal(localTabs[2].title, 'Process details · NAS')
+  assert.equal(localTabs[2].processRequest.pid, 123)
+  createWorkspaceTabsContextActions(context()).openProcesses(456)
+  assert.equal(localTabs[2].processRequest.pid, 456)
+  createWorkspaceTabsContextActions(context()).openProcesses()
+  assert.equal(localTabs[2].processRequest.pid, undefined)
+  assert.equal(localTabs.length, 3)
   const restored = utils.parseStoredMainTabUiState(
     JSON.stringify({ localTabs, tabOrder: order, activeLocalTabId: activeId })
   )
   assert.equal(restored.localTabs[1].view, 'network')
+  assert.equal(restored.localTabs[2].view, 'processes')
   const hostTab = { id: 'nas', profileId: 'profile-nas', sessionType: 'ssh' }
   const entries = utils.buildOrderedTabs(order, localTabs, [hostTab])
   assert.equal(groups.entryHostGroupKey(entries[1], [hostTab]), 'profile:profile-nas')
+  assert.equal(groups.entryHostGroupKey(entries[2], [hostTab]), 'profile:profile-nas')
 })
 
 test('refresh row keys survive reordering and distinguish duplicate sockets', () => {
@@ -177,7 +193,7 @@ test('network header sorting compares numeric counters and addresses without sor
   )
 })
 
-test('only double-clicking blank space clears socket selection; refresh cannot reselect it', () => {
+test('one click on blank space clears socket selection; refresh cannot reselect it', () => {
   const states = []
   let cursor = 0
   const jsx = (type, props) => ({ type, props })
@@ -231,13 +247,12 @@ test('only double-clicking blank space clears socket selection; refresh cannot r
   }
   const tables = (page) => page.props.children.filter((child) => child?.type === 'NetworkSocketTable')
   let page = render()
-  assert.equal(page.props.onPointerDown, undefined, 'single clicks must not clear selection')
   tables(page)[0].props.rows[1].onSelect()
   page = render()
   assert.equal(tables(page)[0].props.rows[1].selected, true)
-  page.props.onDoubleClick({ target: { closest: () => ({}) } })
+  page.props.onClick({ target: { matches: () => false } })
   assert.equal(tables(render())[0].props.rows[1].selected, true)
-  page.props.onDoubleClick({ target: { closest: () => null } })
+  page.props.onClick({ target: { matches: () => true } })
   page = render()
   assert.equal(
     tables(page)[0].props.rows.some((row) => row.selected),

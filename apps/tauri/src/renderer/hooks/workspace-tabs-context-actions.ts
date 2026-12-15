@@ -4,7 +4,7 @@ import { copyText, homeTabKey, insertTabKeyAfter, reorderTabKeys, sessionTabKey 
 import { t } from '../i18n'
 import type { TabContextTarget } from '../features/layout/tab-bar'
 import { markHomeTabTransition } from '../features/workspace/home-transition'
-import type { WorkspaceTabContextAction, WorkspaceTabsActionContext } from './workspace-tabs-types'
+import type { HostInfoView, WorkspaceTabContextAction, WorkspaceTabsActionContext } from './workspace-tabs-types'
 import {
   formatSessionTabTitle,
   formatSystemInfoTabTitle,
@@ -154,7 +154,7 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
     activateHomeTab(id)
   }
 
-  const openHostInfo = (view?: 'network') => {
+  const openHostInfo = (view?: HostInfoView, pid?: number) => {
     if (!activeTab) {
       return
     }
@@ -163,6 +163,15 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
       (tab) => tab.kind === 'system' && tab.sessionTabId === activeTab.id && tab.view === view
     )
     if (existing) {
+      if (view === 'processes') {
+        setLocalTabs((current) =>
+          current.map((tab) =>
+            tab.kind === 'system' && tab.id === existing.id
+              ? { ...tab, processRequest: { pid, revision: (tab.processRequest?.revision ?? 0) + 1 } }
+              : tab
+          )
+        )
+      }
       activateHomeTab(existing.id)
       return
     }
@@ -175,6 +184,7 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
         id: nextId,
         kind: 'system',
         view,
+        processRequest: view === 'processes' ? { pid, revision: 0 } : undefined,
         title: formatSystemInfoTabTitle(activeTab.title, view),
         sessionTabId: activeTab.id,
         sourceTabTitle: activeTab.title
@@ -485,6 +495,7 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
     handleTabContextAction,
     openSystemInfo,
     openNetworkConnections,
+    openProcesses: (pid?: number) => openHostInfo('processes', pid),
     openFileTransfers,
     openTabContextMenu,
     closeTabContextMenu,

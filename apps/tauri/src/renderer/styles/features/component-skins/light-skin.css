@@ -200,39 +200,6 @@
   color: var(--text-primary);
 }
 
-/* Segmented Control style for .mini-tabs to eliminate heavy control borders */
-:root[data-theme*='light'] .mini-tabs {
-  border: none !important;
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent) !important;
-  padding: 2px !important;
-  border-radius: var(--radius-md) !important;
-}
-
-:root[data-theme*='light'] .mini-tabs span {
-  background: transparent !important;
-  color: var(--text-soft) !important;
-  border: none !important;
-  border-radius: var(--radius-sm) !important;
-  transition:
-    background-color var(--duration-hover) var(--ease-out),
-    border-color var(--duration-hover) var(--ease-out),
-    color var(--duration-hover) var(--ease-out),
-    box-shadow var(--duration-hover) var(--ease-out),
-    opacity var(--duration-hover) var(--ease-out),
-    transform var(--duration-hover) var(--ease-out);
-}
-
-:root[data-theme*='light'] .mini-tabs span:hover:not(.active) {
-  background: color-mix(in srgb, var(--text-primary) 3%, transparent) !important;
-  color: var(--text-main) !important;
-}
-
-:root[data-theme*='light'] .mini-tabs span.active {
-  background: var(--mini-tab-active-bg) !important;
-  color: var(--mini-tab-active-text) !important;
-  box-shadow: var(--shadow-xs) !important;
-}
-
 :root[data-theme*='light'] .system-sidebar-layout,
 :root[data-theme*='light'] .system-sidebar-layout .sys-card,
 :root[data-theme*='light'] .system-sidebar-layout .disk-table,
@@ -990,10 +957,4 @@
 :root[data-theme*='light'] .command-preview code.is-empty {
   color: var(--text-muted) !important;
   opacity: 0.7 !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme*='light'] .mini-tabs span {
-    transition-property: background-color, border-color, color, box-shadow, opacity;
-  }
 }

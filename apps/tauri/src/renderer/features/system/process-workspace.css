@@ -1,0 +1,86 @@
+.process-workspace .network-connections-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.process-workspace .ft-input-wrapper {
+  width: 360px;
+}
+
+.process-workspace .network-connections-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 16px;
+  width: 280px;
+  font-variant-numeric: tabular-nums;
+}
+
+@container network-workspace (width < 648px) {
+  .process-workspace .network-connections-status {
+    justify-content: flex-start;
+  }
+}
+
+.process-workspace table:not(:has(colgroup)) th:first-child {
+  width: clamp(68px, 14cqi, 88px);
+}
+
+.process-workspace table:not(:has(colgroup)) th:is(:nth-child(2), :nth-child(3)) {
+  width: clamp(68px, 18cqi, 110px);
+}
+
+.process-workspace table:not(:has(colgroup)) th:nth-child(4) {
+  width: clamp(68px, 18cqi, 136px);
+}
+
+@container network-workspace (width < 550px) {
+  .process-workspace .network-sockets-table :is(th, td:not(:has(button)), .network-port-button) {
+    padding-inline: 5px;
+  }
+}
+
+.process-workspace .network-socket-row {
+  cursor: pointer;
+}
+
+.process-cpu {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  container-type: inline-size;
+}
+
+.process-workspace .process-cpu .meter-track {
+  width: calc(100% - 7ch);
+  height: 4px;
+  margin-right: auto;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.process-cpu .meter-fill {
+  min-width: 3px;
+  transition: none;
+}
+
+@container (width < 10ch) {
+  .process-cpu .meter-track {
+    display: none;
+  }
+}
+
+.process-command-detail {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 8px;
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.process-command-detail code {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+}

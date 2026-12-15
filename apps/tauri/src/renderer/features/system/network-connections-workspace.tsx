@@ -3,6 +3,7 @@ import type { NetworkConnectionsSnapshot } from '@fileterm/core'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { Button } from '../../components/common/button/button'
 import { Input } from '../../components/common/input/input'
+import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { waitForMinimumBusyDuration } from '../common/operation-timing'
 import { t } from '../../i18n'
@@ -15,7 +16,7 @@ import {
   trafficTotal,
   type NetworkTableSort
 } from './network-connections-model'
-import { NetworkSocketTable } from './network-socket-table'
+import { NetworkSocketTable, TABLE_BLANK_SPACE } from './network-socket-table'
 import { MaskedAddressText } from './system-resource-meters'
 import './system-info-header.css'
 import './network-connections-workspace.css'
@@ -126,14 +127,8 @@ export function NetworkConnectionsWorkspace({
   return (
     <section
       className="network-connections-workspace"
-      onDoubleClick={(event) => {
-        const target = event.target as HTMLElement
-        if (
-          !target.closest(
-            '.network-socket-row, p, strong, span, button, input, select, [role="separator"], [role="scrollbar"], [role="listbox"], [role="option"]'
-          )
-        )
-          setSelectedKey(null)
+      onClick={(event) => {
+        if ((event.target as Element).matches(TABLE_BLANK_SPACE)) setSelectedKey(null)
       }}
     >
       <header className="system-info-header">
@@ -144,6 +139,7 @@ export function NetworkConnectionsWorkspace({
         <Input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          prefix={<AppIcon name="search" />}
           placeholder={t.networkFilter}
           aria-label={t.networkFilter}
         />
@@ -256,7 +252,6 @@ export function NetworkConnectionsWorkspace({
                 type="button"
                 className="network-port-button"
                 aria-pressed={selected === socket}
-                onClick={() => setSelectedKey(socketKey(socket))}
               >
                 <span>{socket.localPort}</span>
               </button>,

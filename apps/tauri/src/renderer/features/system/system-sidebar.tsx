@@ -38,6 +38,7 @@ export function SystemSidebar({
   onMonitoringSnapshot,
   onOpenSystemInfo,
   onOpenNetworkConnections,
+  onOpenProcesses,
   toggleSide = 'left',
   onToggleCollapsed
 }: {
@@ -53,6 +54,7 @@ export function SystemSidebar({
   onMonitoringSnapshot(snapshot: WorkspaceSnapshot): void
   onOpenSystemInfo(): void
   onOpenNetworkConnections(): void
+  onOpenProcesses(pid?: number): void
   /** Management mode mirrors the collapse glyph; the default layout keeps it. */
   toggleSide?: 'left' | 'right'
   onToggleCollapsed(): void
@@ -212,7 +214,12 @@ export function SystemSidebar({
               />
             ) : null}
             {showResourceMeters && visibleMetrics.includes('processes') ? (
-              <ProcessMetricPanel onSortModeChange={setSortMode} rows={sortedProcesses} sortMode={sortMode} />
+              <ProcessMetricPanel
+                onOpen={activeSession?.connected && !obscured ? onOpenProcesses : undefined}
+                onSortModeChange={setSortMode}
+                rows={sortedProcesses}
+                sortMode={sortMode}
+              />
             ) : null}
             {showResourceMeters && visibleMetrics.includes('network') ? (
               <NetworkMetricPanel

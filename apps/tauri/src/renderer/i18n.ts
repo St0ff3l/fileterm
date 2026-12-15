@@ -717,6 +717,11 @@ const zhCN = {
   fileSystems: '文件系统',
   networkInterfaces: '网络接口',
   processList: '进程',
+  processDetails: '进程详情',
+  processDescription: '按 CPU、内存和命令分别取前 40 条，合并去重后随监控更新。CPU 显示整机占比。',
+  processFilter: '按 PID、用户或命令筛选',
+  processEmpty: '当前监控样本中没有匹配的进程',
+  processCommand: '命令行',
   processCpuWholeMachine:
     'CPU 整机占比，与上方进度条同一口径。仅展示当前排序前 40 个进程；未列出的进程、中断及虚拟化开销等可能产生差额。',
   model: '名称',
@@ -3537,6 +3542,12 @@ const enUS: typeof zhCN = {
   fileSystems: 'Filesystems',
   networkInterfaces: 'Network Interfaces',
   processList: 'Processes',
+  processDetails: 'Process details',
+  processDescription:
+    'Combines the first 40 processes from each sort by CPU, memory and command. CPU is a share of total capacity.',
+  processFilter: 'Filter by PID, user or command',
+  processEmpty: 'No matching processes in the current sample',
+  processCommand: 'Command line',
   processCpuWholeMachine:
     'CPU share of the whole machine, on the same scale as the gauge above. Only the first 40 processes for this sort are shown; unlisted processes, interrupts and virtualization overhead can account for the difference.',
   osName: 'Operating System',

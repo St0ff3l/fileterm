@@ -24,6 +24,7 @@ export function SystemSidebarShell({
   onMonitoringSnapshot,
   onOpenSystemInfo,
   onOpenNetworkConnections,
+  onOpenProcesses,
   onResizeStart,
   onRestoreWidth,
   onToggleCollapsed
@@ -43,6 +44,7 @@ export function SystemSidebarShell({
   onMonitoringSnapshot(snapshot: WorkspaceSnapshot): void
   onOpenSystemInfo(): void
   onOpenNetworkConnections(): void
+  onOpenProcesses(pid?: number): void
   onResizeStart(): void
   onRestoreWidth(): void
   onToggleCollapsed(nextCollapsed: boolean): void
@@ -62,6 +64,7 @@ export function SystemSidebarShell({
         onMonitoringSnapshot={onMonitoringSnapshot}
         onOpenSystemInfo={onOpenSystemInfo}
         onOpenNetworkConnections={onOpenNetworkConnections}
+        onOpenProcesses={onOpenProcesses}
         toggleSide={toggleSide}
         onToggleCollapsed={() => {
           const nextCollapsed = !collapsed
