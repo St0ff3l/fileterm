@@ -4,12 +4,12 @@
 
 推荐结构：中文正文、英文正文、GitHub 官方生成区。中文和英文都属于自定义正文，英文版本紧跟在中文版本后面；官方生成区必须由 GitHub 在最后追加。
 
-每份 Release 正文在一句话简介后放一个紧凑下载区，使用三列表格 `平台 | 类型 | 下载`：macOS、Windows、Linux 依次排列，每个平台/包类型各占一行，同一行的架构链接在“下载”列并排显示。文件名必须与 `.github/workflows/release.yml` 一致；`<version>` 使用不带 `v` 的版本号，tag 路径使用 `v<version>`。Windows 便携版注明需要 WebView2 Runtime，不写成内置 WebView2。Linux 的 DEB、RPM、AppImage、Arch 分行列出，每种只列实际发布的架构。桌面包之后，在同一张表格末尾增加一行 Docker Web，标明 Linux AMD64 / ARM64 共用的单一多架构版本 tag，并在下载列放置 Docker Hub、GHCR 和对应 tag 的部署说明链接。Docker Hub 与 GHCR 是同一镜像的两个 registry，不要把架构写成两个独立版本 tag 或下载包，也不要把 Docker 信息另写在表格外。在下载表格外、更新重点上方单独一行左对齐放对应语言的安装指南徽章，使用 `style=plastic` 和 `align="middle"`。徽章设置 `height="20"`，中文宽度 98，英文宽度 174，保留更新重点的三级标题。徽章统一使用中性深灰标签和标准 GitHub 蓝 `#0969DA`，链接固定指向 `main` 上维护的对应语言安装指南：
+每份 Release 正文在一句话简介后放一个紧凑下载区，使用三列表格 `平台 | 类型 | 下载`：macOS、Windows、Linux 依次排列，每个平台/包类型各占一行，同一行的架构链接在“下载”列并排显示。文件名必须与 `.github/workflows/release.yml` 一致；`<version>` 使用不带 `v` 的版本号，tag 路径使用 `v<version>`。Windows 便携版注明需要 WebView2 Runtime，不写成内置 WebView2。Linux 的 DEB、RPM、AppImage、Arch 分行列出，每种只列实际发布的架构。桌面包之后，在同一张表格末尾增加一行 Docker Web，标明 Linux AMD64 / ARM64 共用的单一多架构版本 tag，并在下载列放置 Docker Hub、GHCR 和对应 tag 的部署说明链接。Docker Hub 与 GHCR 是同一镜像的两个 registry，不要把架构写成两个独立版本 tag 或下载包，也不要把 Docker 信息另写在表格外。在表格上方的“下载地址”或“Downloads”右侧同行放对应语言的安装指南徽章，使用 `style=plastic`、`align="texttop"` 和 `height="19"`，中文宽度 93，英文宽度 165。保留更新重点的三级标题。徽章统一使用中性深灰标签和标准 GitHub 蓝 `#0969DA`，链接固定指向 `main` 上维护的对应语言安装指南：
 
 ```md
-<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md"><img align="middle" width="98" height="20" alt="简体中文安装指南" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555" /></a>
+<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md"><img align="texttop" width="93" height="19" alt="简体中文安装指南" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555" /></a>
 
-<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md"><img align="middle" width="174" height="20" alt="English Installation Guide" src="https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555" /></a>
+<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md"><img align="texttop" width="165" height="19" alt="English Installation Guide" src="https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555" /></a>
 ```
 
 撰写每个版本正文时，将上面的两个入口分别放入对应语言区域，不要在任一区域同时放置两个徽章。不要替换为本地文件路径、短链接或特定版本的分支链接。README 的中英文安装指南徽章与下载链接放在同一行。
@@ -30,7 +30,7 @@
 
 一句话版本简介。
 
-**下载地址**
+**下载地址** <a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md"><img align="texttop" width="93" height="19" alt="简体中文安装指南" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555" /></a>
 
 | 平台    | 类型                        | 下载                                                                                                                                                                                                                                                                     |
 | ------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -42,8 +42,6 @@
 | Linux   | AppImage                    | [x86_64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-x86_64.AppImage) · [ARM64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-arm64.AppImage)                                  |
 | Linux   | Arch                        | [x86_64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-x86_64.pkg.tar.zst) · [ARM64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-arm64.pkg.tar.zst)                            |
 | Linux   | Docker Web（AMD64 / ARM64） | `v<version>` · [Docker Hub](https://hub.docker.com/r/st0ff3l/fileterm/tags) · [GHCR](https://github.com/St0ff3l/fileterm/pkgs/container/fileterm) · [部署说明](https://github.com/St0ff3l/fileterm/blob/v<version>/apps/tauri/web/README.md)                             |
-
-<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md"><img align="middle" width="98" height="20" alt="简体中文安装指南" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555" /></a>
 
 ### <version> 更新重点
 
@@ -69,7 +67,7 @@
 
 One-sentence release summary in English.
 
-**Downloads**
+**Downloads** <a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md"><img align="texttop" width="165" height="19" alt="English Installation Guide" src="https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555" /></a>
 
 | Platform | Type                       | Downloads                                                                                                                                                                                                                                                                 |
 | -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -81,8 +79,6 @@ One-sentence release summary in English.
 | Linux    | AppImage                   | [x86_64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-x86_64.AppImage) · [ARM64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-arm64.AppImage)                                   |
 | Linux    | Arch                       | [x86_64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-x86_64.pkg.tar.zst) · [ARM64](https://github.com/St0ff3l/fileterm/releases/download/v<version>/FileTerm-<version>-linux-arm64.pkg.tar.zst)                             |
 | Linux    | Docker Web (AMD64 / ARM64) | `v<version>` · [Docker Hub](https://hub.docker.com/r/st0ff3l/fileterm/tags) · [GHCR](https://github.com/St0ff3l/fileterm/pkgs/container/fileterm) · [Deployment guide](https://github.com/St0ff3l/fileterm/blob/v<version>/apps/tauri/web/README.md)                      |
-
-<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md"><img align="middle" width="174" height="20" alt="English Installation Guide" src="https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555" /></a>
 
 ### Highlights
 
