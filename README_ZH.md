@@ -2,6 +2,7 @@
   <img src="./apps/tauri/public/icon.png" alt="FileTerm" width="88" height="88" />
 </p>
 
+<!-- markdownlint-disable-next-line MD033 -->
 <h1 align="center">FileTerm</h1>
 
 <p align="center"><strong>在同一个工作区管理 SSH 会话、浏览远程文件并跟踪传输进度。</strong></p>

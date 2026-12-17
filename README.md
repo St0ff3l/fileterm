@@ -2,6 +2,7 @@
   <img src="./apps/tauri/public/icon.png" alt="FileTerm" width="88" height="88" />
 </p>
 
+<!-- markdownlint-disable-next-line MD033 -->
 <h1 align="center">FileTerm</h1>
 
 <p align="center"><strong>Manage SSH sessions, browse remote files, and track transfers in one workspace.</strong></p>
