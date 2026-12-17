@@ -17,7 +17,7 @@ FileTerm 2.3.5-beta.3 增加进程详情并改进网络连接表格。
 
 **安装指南**
 
-[![简体中文安装指南](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=for-the-badge&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md)
+[![简体中文安装指南](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md)
 
 ### 2.3.5-beta.3 更新重点
 
@@ -56,7 +56,7 @@ FileTerm 2.3.5-beta.3 adds process details and improves network connection table
 
 **Installation guides**
 
-[![English Installation Guide](https://img.shields.io/badge/English-Installation_Guide-0969DA?style=for-the-badge&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md)
+[![English Installation Guide](https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md)
 
 ### 2.3.5-beta.3 Highlights
 

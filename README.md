@@ -1,35 +1,40 @@
-<a id="readme-top"></a>
+<p align="center" id="readme-top">
+  <img src="./apps/tauri/public/icon.png" alt="FileTerm" width="88" height="88" />
+</p>
 
-<div align="center">
-  <br />
-  <img alt="FileTerm" src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=800&size=34&duration=2600&pause=900&color=38BDF8&center=true&vCenter=true&width=760&lines=FileTerm;SSH+%2B+SFTP+%2B+FTP+Workspace;A+Modern+Remote+Desktop+Workbench" />
-  <br />
-  <br />
-  <p><strong>A modern desktop remote workspace for developers and operations teams. The official release is now available.</strong></p>
-  <p>SSH terminals, SFTP and FTP files, workspace tabs, and transfer tasks in one focused desktop client.</p>
-  <p>
-    <kbd><a href="./README_ZH.md">中文</a></kbd>
-    <kbd>English</kbd>
-  </p>
-  <p>
-    <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-111827?style=for-the-badge"></a>
-    <a href="https://github.com/St0ff3l/fileterm/releases/latest"><img alt="Status" src="https://img.shields.io/badge/status-Official%20Release-22C55E?style=for-the-badge"></a>
-    <img alt="macOS" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%7C%20Intel-000000?style=for-the-badge&logo=apple&logoColor=white">
-    <img alt="Windows" src="https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078D4?style=for-the-badge&logo=windows&logoColor=white">
-    <img alt="Debian" src="https://img.shields.io/badge/Debian-deb-A80030?style=for-the-badge&logo=debian&logoColor=white">
-    <img alt="Fedora RPM" src="https://img.shields.io/badge/Fedora-rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white">
-    <img alt="Arch Linux Pacman" src="https://img.shields.io/badge/Arch_Linux-pacman-1793D1?style=for-the-badge&logo=archlinux&logoColor=white">
-    <a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=for-the-badge&logo=github&label=stars"></a>
-  </p>
-</div>
+<h1 align="center">FileTerm</h1>
 
----
+<p align="center"><strong>Manage SSH sessions, browse remote files, and track transfers in one workspace.</strong></p>
+
+<p align="center">
+  <a href="./docs/installation/en-US.md#macos"><img alt="macOS" src="https://img.shields.io/badge/Apple-macOS-black?style=plastic&logo=apple" /></a>
+  <a href="./docs/installation/en-US.md#windows"><img alt="Windows" src="https://img.shields.io/badge/Microsoft-Windows-0078D4?style=plastic" /></a>
+  <a href="./docs/installation/en-US.md#linux"><img alt="Linux" src="https://img.shields.io/badge/GNU-Linux-FCC624?style=plastic&logo=linux&logoColor=white" /></a>
+  <a href="#docker-web-edition"><img alt="Docker Web" src="https://img.shields.io/badge/Docker-Web-2496ED?style=plastic&logo=docker&logoColor=white" /></a>
+  <br />
+  <a href="./docs/installation/en-US.md#linux"><img alt="Debian DEB" src="https://img.shields.io/badge/Debian-DEB-A80030?style=plastic&logo=debian&logoColor=white" /></a>
+  <a href="./docs/installation/en-US.md#linux"><img alt="Fedora RPM" src="https://img.shields.io/badge/Fedora-RPM-51A2DA?style=plastic&logo=fedora&logoColor=white" /></a>
+  <a href="./docs/installation/en-US.md#linux"><img alt="Arch Linux Pacman" src="https://img.shields.io/badge/Arch_Linux-Pacman-1793D1?style=plastic&logo=archlinux&logoColor=white" /></a>
+  <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-111827?style=plastic" /></a>
+  <a href="https://github.com/St0ff3l/fileterm/releases/latest"><img alt="Official Release" src="https://img.shields.io/badge/Status-Official_Release-22C55E?style=plastic" /></a>
+  <a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=plastic&logo=github&logoColor=white" /></a>
+</p>
+
+<p align="center">
+  <a href="#download-the-official-release">Download</a> ·
+  <a href="#core-capabilities">Features</a> ·
+  <a href="./docs/installation/en-US.md">Installation</a> ·
+  <a href="#docker-web-edition">Docker</a> ·
+  <a href="./README_ZH.md">简体中文</a>
+</p>
+
+<p align="center"><img width="100%" alt="FileTerm workspace in dark and light themes" src="./docs/assets/fileterm-dark-light-35deg.png" /></p>
 
 ## Download the Official Release
 
 Download the latest release from [GitHub Releases](https://github.com/St0ff3l/fileterm/releases/latest):
 
-For step-by-step instructions, see the [English Installation Guide](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md) or [简体中文安装指南](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md).
+[![English Installation Guide](https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md) [![简体中文安装指南](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md)
 
 - **macOS**: packages for Apple Silicon (arm64) and Intel (x64).
 - **Windows**: x64 and ARM64 NSIS installers and portable `.exe` files; installed builds download, verify, and install architecture-matched updates after restart.
@@ -67,8 +72,6 @@ FileTerm is built for daily remote work by developers and operations teams. It b
 - Multiple connections run side by side in tabs without interrupting each other.
 - Uploads, downloads, progress, and errors are managed in one transfer center.
 - Connection profiles, workspace state, and themes are designed for long-term daily use.
-
-<p align="center"><img width="900" alt="FileTerm workspace preview" src="./docs/assets/fileterm-dark-light-35deg.png" /></p>
 
 The official release focuses on the most frequent `SSH / SFTP / FTP / FTPS` workflows: reliable remote terminals, file operations, and transfers.
 
@@ -265,7 +268,7 @@ You can also join the QQ group: `534418986`.
 
 If FileTerm helps you, please consider starring the project on [GitHub](https://github.com/St0ff3l/fileterm):
 
-<a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=for-the-badge&logo=github&label=Star%20FileTerm"></a>
+<a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=plastic&logo=github&label=Star%20FileTerm"></a>
 
 ## License
 

@@ -1,35 +1,40 @@
-<a id="readme-top"></a>
+<p align="center" id="readme-top">
+  <img src="./apps/tauri/public/icon.png" alt="FileTerm" width="88" height="88" />
+</p>
 
-<div align="center">
-  <br />
-  <img alt="FileTerm" src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=800&size=34&duration=2600&pause=900&color=38BDF8&center=true&vCenter=true&width=760&lines=FileTerm;SSH+%2B+SFTP+%2B+FTP+Workspace;A+Modern+Remote+Desktop+Workbench" />
-  <br />
-  <br />
-  <p><strong>一个为开发者和运维场景打造的现代桌面远程工作台，正式版现已发布。</strong></p>
-  <p>SSH 终端、SFTP 与 FTP/FTPS 文件、多标签工作区和传输任务中心，收束到一个顺手的桌面客户端里。</p>
-  <p>
-    <kbd>中文</kbd>
-    <kbd><a href="./README.md">English</a></kbd>
-  </p>
-  <p>
-    <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-111827?style=for-the-badge"></a>
-    <a href="https://github.com/St0ff3l/fileterm/releases/latest"><img alt="Status" src="https://img.shields.io/badge/status-Official%20Release-22C55E?style=for-the-badge"></a>
-    <img alt="macOS" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%7C%20Intel-000000?style=for-the-badge&logo=apple&logoColor=white">
-    <img alt="Windows" src="https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-0078D4?style=for-the-badge&logo=windows&logoColor=white">
-    <img alt="Debian" src="https://img.shields.io/badge/Debian-deb-A80030?style=for-the-badge&logo=debian&logoColor=white">
-    <img alt="Fedora RPM" src="https://img.shields.io/badge/Fedora-rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white">
-    <img alt="Arch Linux Pacman" src="https://img.shields.io/badge/Arch_Linux-pacman-1793D1?style=for-the-badge&logo=archlinux&logoColor=white">
-    <a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=for-the-badge&logo=github&label=stars"></a>
-  </p>
-</div>
+<h1 align="center">FileTerm</h1>
 
----
+<p align="center"><strong>在同一个工作区管理 SSH 会话、浏览远程文件并跟踪传输进度。</strong></p>
+
+<p align="center">
+  <a href="./docs/installation/zh-CN.md#macos"><img alt="macOS" src="https://img.shields.io/badge/Apple-macOS-black?style=plastic&logo=apple" /></a>
+  <a href="./docs/installation/zh-CN.md#windows"><img alt="Windows" src="https://img.shields.io/badge/Microsoft-Windows-0078D4?style=plastic" /></a>
+  <a href="./docs/installation/zh-CN.md#linux"><img alt="Linux" src="https://img.shields.io/badge/GNU-Linux-FCC624?style=plastic&logo=linux&logoColor=white" /></a>
+  <a href="#docker-原生网页版"><img alt="Docker Web" src="https://img.shields.io/badge/Docker-Web-2496ED?style=plastic&logo=docker&logoColor=white" /></a>
+  <br />
+  <a href="./docs/installation/zh-CN.md#linux"><img alt="Debian DEB" src="https://img.shields.io/badge/Debian-DEB-A80030?style=plastic&logo=debian&logoColor=white" /></a>
+  <a href="./docs/installation/zh-CN.md#linux"><img alt="Fedora RPM" src="https://img.shields.io/badge/Fedora-RPM-51A2DA?style=plastic&logo=fedora&logoColor=white" /></a>
+  <a href="./docs/installation/zh-CN.md#linux"><img alt="Arch Linux Pacman" src="https://img.shields.io/badge/Arch_Linux-Pacman-1793D1?style=plastic&logo=archlinux&logoColor=white" /></a>
+  <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-111827?style=plastic" /></a>
+  <a href="https://github.com/St0ff3l/fileterm/releases/latest"><img alt="Official Release" src="https://img.shields.io/badge/Status-Official_Release-22C55E?style=plastic" /></a>
+  <a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=plastic&logo=github&logoColor=white" /></a>
+</p>
+
+<p align="center">
+  <a href="#下载正式版">下载</a> ·
+  <a href="#核心能力">核心功能</a> ·
+  <a href="./docs/installation/zh-CN.md">安装指南</a> ·
+  <a href="#docker-原生网页版">Docker 部署</a> ·
+  <a href="./README.md">English</a>
+</p>
+
+<p align="center"><img width="100%" alt="FileTerm 深色与浅色工作区预览" src="./docs/assets/fileterm-dark-light-35deg.png" /></p>
 
 ## 下载正式版
 
 前往 [GitHub Releases](https://github.com/St0ff3l/fileterm/releases/latest) 下载最新正式版：
 
-分平台安装步骤与依赖说明请阅读[简体中文安装指南](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md)，也可查看 [English Installation Guide](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md)。
+[![简体中文安装指南](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md) [![English Installation Guide](https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md)
 
 - **macOS**：提供 Apple Silicon（arm64）和 Intel（x64）安装包。
 - **Windows**：提供 x64 与 ARM64 NSIS 安装包和免安装 portable `.exe`；已安装版本会下载对应架构的更新包、验签并在重启后更新。
@@ -67,8 +72,6 @@ FileTerm 面向开发者和运维人员的日常远程工作：将远程终端�
 - 多个连接以标签页并行运行，互不打断。
 - 上传、下载、进度与错误统一进入传输任务中心。
 - 连接配置、工作区状态和主题体验均为长期使用设计。
-
-<p align="center"><img width="900" alt="FileTerm workspace preview" src="./docs/assets/fileterm-dark-light-35deg.png" /></p>
 
 正式版聚焦最常用的 `SSH / SFTP / FTP / FTPS` 工作流：把远程终端、文件操作和传输任务做稳、做顺、做漂亮。
 
@@ -264,7 +267,7 @@ fileterm/
 
 如果 FileTerm 对你有帮助，欢迎到 [GitHub](https://github.com/St0ff3l/fileterm) 点亮 Star：
 
-<a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=for-the-badge&logo=github&label=Star%20FileTerm"></a>
+<a href="https://github.com/St0ff3l/fileterm/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/St0ff3l/fileterm?style=plastic&logo=github&label=Star%20FileTerm"></a>
 
 ## 开源协议
 
