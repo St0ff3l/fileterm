@@ -15,9 +15,7 @@ FileTerm 2.3.5-beta.3 增加进程详情并改进网络连接表格。
 | Linux   | Arch                        | [x86_64](https://github.com/St0ff3l/fileterm/releases/download/v2.3.5-beta.3/FileTerm-2.3.5-beta.3-linux-x86_64.pkg.tar.zst) · [ARM64](https://github.com/St0ff3l/fileterm/releases/download/v2.3.5-beta.3/FileTerm-2.3.5-beta.3-linux-arm64.pkg.tar.zst)                          |
 | Linux   | Docker Web（AMD64 / ARM64） | `v2.3.5-beta.3` · [Docker Hub](https://hub.docker.com/r/st0ff3l/fileterm/tags) · [GHCR](https://github.com/St0ff3l/fileterm/pkgs/container/fileterm) · [部署说明](https://github.com/St0ff3l/fileterm/blob/v2.3.5-beta.3/apps/tauri/web/README.md)                                 |
 
-**安装指南**
-
-[![简体中文安装指南](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md)
+<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md"><img align="middle" width="98" height="20" alt="简体中文安装指南" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555" /></a>
 
 ### 2.3.5-beta.3 更新重点
 
@@ -54,9 +52,7 @@ FileTerm 2.3.5-beta.3 adds process details and improves network connection table
 | Linux    | Arch                       | [x86_64](https://github.com/St0ff3l/fileterm/releases/download/v2.3.5-beta.3/FileTerm-2.3.5-beta.3-linux-x86_64.pkg.tar.zst) · [ARM64](https://github.com/St0ff3l/fileterm/releases/download/v2.3.5-beta.3/FileTerm-2.3.5-beta.3-linux-arm64.pkg.tar.zst)                             |
 | Linux    | Docker Web (AMD64 / ARM64) | `v2.3.5-beta.3` · [Docker Hub](https://hub.docker.com/r/st0ff3l/fileterm/tags) · [GHCR](https://github.com/St0ff3l/fileterm/pkgs/container/fileterm) · [Deployment guide](https://github.com/St0ff3l/fileterm/blob/v2.3.5-beta.3/apps/tauri/web/README.md)                            |
 
-**Installation guides**
-
-[![English Installation Guide](https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md)
+<a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md"><img align="middle" width="174" height="20" alt="English Installation Guide" src="https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555" /></a>
 
 ### 2.3.5-beta.3 Highlights
 
