@@ -33,9 +33,7 @@
 
 ## Download the Official Release
 
-Download the latest release from [GitHub Releases](https://github.com/St0ff3l/fileterm/releases/latest):
-
-[![English Installation Guide](https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md) [![简体中文安装指南](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md)
+Download the latest release from [GitHub Releases](https://github.com/St0ff3l/fileterm/releases/latest) · [![English Installation Guide](https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md) [![简体中文安装指南](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555)](https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md)
 
 - **macOS**: packages for Apple Silicon (arm64) and Intel (x64).
 - **Windows**: x64 and ARM64 NSIS installers and portable `.exe` files; installed builds download, verify, and install architecture-matched updates after restart.
