@@ -5,6 +5,41 @@ export type TerminalOutputListener = (payload: TerminalDataPayload) => void | Pr
 
 let readProgress: () => object | null = () => null
 
+interface DesktopAckIpc {
+  transformCallback(callback: () => void, once: boolean): number
+  unregisterCallback(id: number): void
+  ipc(request: {
+    cmd: string
+    callback: number
+    error: number
+    payload: { channelId: number; deliveryId: number }
+  }): void
+}
+
+// Tauri invoke owns two callbacks until a reply arrives. Racing it against
+// a timer would leave both registered on every lost reply. The subscription
+// has already established IPC before any delivery can reach this path.
+export function acknowledgeDesktopOutput(channelId: number, deliveryId: number): Promise<void> {
+  const transport = (window as unknown as { __TAURI_INTERNALS__: DesktopAckIpc }).__TAURI_INTERNALS__
+  return new Promise<void>((resolve, reject) => {
+    const finish = (success: boolean) => {
+      clearTimeout(timer)
+      transport.unregisterCallback(callback)
+      transport.unregisterCallback(error)
+      if (success) resolve()
+      else reject(new Error('Terminal ACK failed or timed out'))
+    }
+    const callback = transport.transformCallback(() => finish(true), true)
+    const error = transport.transformCallback(() => finish(false), true)
+    const timer = setTimeout(() => finish(false), 5000)
+    try {
+      transport.ipc({ cmd: 'app_ack_terminal_data', callback, error, payload: { channelId, deliveryId } })
+    } catch {
+      finish(false)
+    }
+  })
+}
+
 /** Snapshot of the current window subscription; no terminal contents are retained. */
 export function getTerminalOutputProgress(): object | null {
   return readProgress()

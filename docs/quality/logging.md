@@ -144,7 +144,7 @@ app.log 在下一条日志导致超过 2 MiB 前轮转为 app.log.1，仅保留�
 
 - 托盘显示主窗口时，原生 `window` 记录 `main restore show dispatched`，表示主线程已调用 `show()` 且未返回错误。它不保证窗口已经绘制，也不覆盖直接从任务栏还原。
 - 已订阅终端输出的 Windows 页面在 `visibilitychange` 时记录 `renderer-visibility`，带 `visible` 和 `terminalOutput`。切换应用内标签不一定触发页面可见性变化。正常后台节流不计入前台卡顿。
-- `terminalOutput.ackRetries` 累计已发出的重试次数，期间仍计入 `pendingAcknowledgements`。仅当桌面 IPC 明确拒绝确认、原通道仍有效且 ID 在跟踪范围内时重试，间隔从 250ms 递增到最多 5s。`ackFailures` 计最终放弃次数。未返回的调用没有触发重试，结合 `oldestTrackedAckAgeMs` 和原生窗口进度排查。
+- `terminalOutput.ackRetries` 累计已发出的重试次数，期间仍计入 `pendingAcknowledgements`。桌面 IPC 明确拒绝确认或 5s 内没有回包，且原通道仍有效、ID 在跟踪范围内时重试，间隔从 250ms 递增到最多 5s。`ackFailures` 计最终放弃次数。超时清除本次调用的成功与失败回调，只重发已解析批次的确认。未收到的输出不会被提前确认。结合 `oldestTrackedAckAgeMs` 和原生窗口进度排查。
 - 对齐恢复动作、原生显示请求、页面可见性、下一次可见心跳和原生采样的时间。独立原生采样还在运行不能证明窗口消息循环仍有响应。
 
 ## Windows 系统与大小核对照

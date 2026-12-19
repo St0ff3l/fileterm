@@ -260,3 +260,68 @@ test('a replaced native channel cancels retries and never acknowledges the new s
   assert.equal(exports.getTerminalOutputProgress().ackFailures, 1)
   assert.equal(exports.getTerminalOutputProgress().pendingAcknowledgements, 0)
 })
+test('lost desktop replies release both callbacks and retry only parsed IDs', async () => {
+  const callbacks = new Map()
+  let next = 0
+  const requests = []
+  const timers = new Map()
+  const isolated = {}
+  const ipc = {
+    transformCallback(fn) {
+      callbacks.set(++next, fn)
+      return next
+    },
+    unregisterCallback: (id) => callbacks.delete(id),
+    ipc: (request) => requests.push(request)
+  }
+  vm.runInNewContext(
+    ts.transpileModule(readFileSync(new URL('../../src/bridge/events/terminal-output.ts', import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+    }).outputText,
+    {
+      exports: isolated,
+      performance,
+      window: { __TAURI_INTERNALS__: ipc },
+      setTimeout: (fn, ms) => {
+        timers.set(fn, ms)
+        return fn
+      },
+      clearTimeout: (fn) => timers.delete(fn)
+    }
+  )
+  const advance = async (ms) => {
+    for (const [fn, delay] of [...timers])
+      if (delay === ms) {
+        timers.delete(fn)
+        fn()
+      }
+    await tick()
+  }
+  let parses = 0
+  const deliver = isolated.createTerminalOutputDelivery(
+    new Set([() => parses++]),
+    (id) => isolated.acknowledgeDesktopOutput(12, id),
+    () => {},
+    () => true
+  )
+  for (let id = 0; id < 4; id++) deliver({ tabId: 'test', chunk: 'frame', deliveryId: id })
+  await tick()
+  assert.equal(callbacks.size, 8)
+  await advance(5000)
+  assert.equal(callbacks.size, 0)
+  await advance(250)
+  assert.equal(requests.length, 8)
+  for (const [id, request] of requests.slice(4).entries()) {
+    assert.equal(request.cmd, 'app_ack_terminal_data')
+    assert.equal(request.payload.channelId, 12)
+    assert.equal(request.payload.deliveryId, id)
+    assert.ok(!callbacks.has(requests[id].callback))
+    callbacks.get(request.callback)()
+  }
+  await tick()
+  assert.equal(parses, 4)
+  assert.equal(callbacks.size, 0)
+  assert.equal(timers.size, 0)
+  assert.equal(isolated.getTerminalOutputProgress().ackRetries, 4)
+  assert.equal(isolated.getTerminalOutputProgress().pendingAcknowledgements, 0)
+})

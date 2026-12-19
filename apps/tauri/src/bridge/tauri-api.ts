@@ -1,4 +1,5 @@
 import {
+  acknowledgeDesktopOutput,
   createTerminalOutputDelivery,
   type TerminalOutputDelivery,
   type TerminalOutputListener
@@ -236,7 +237,7 @@ function ensureTerminalDataChannel() {
   const channel = new Channel<TerminalOutputDelivery>()
   channel.onmessage = createTerminalOutputDelivery(
     terminalDataListeners,
-    (deliveryId) => invoke<void>('app_ack_terminal_data', { channelId: channel.id, deliveryId }),
+    (deliveryId) => acknowledgeDesktopOutput(channel.id, deliveryId),
     (message) => {
       void invoke<void>('app_write_diagnostic_log', { level: 'WARN', scope: 'renderer:performance', message }).catch(
         () => undefined
