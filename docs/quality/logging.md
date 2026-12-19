@@ -149,6 +149,20 @@ app.log 在下一条日志导致超过 2 MiB 前轮转为 app.log.1，仅保留�
 
 ## Windows 系统与大小核对照
 
+### 长测时避免调试器干扰内存
+
+对比 WebView2 私有内存时开启「性能」详细日志，优先使用已有的原生和页面心跳。不要让 Playwright 的网络监听贯穿整轮测试。在 WebView2 159 的独立 ACK 对照中，启用 CDP `Network.enable` 会使渲染进程内存随请求数持续增长，即使根本没有打开终端。调试器连接和断开的时刻都要标注，避免把不同条件下的数据合并计算增长率。
+
+在仓库根目录运行以下命令，从本地日志中按时间顺序提取计数。将路径替换为实际日志路径，尚未轮转时只传 `app.log`。无需调试端口或连接应用。
+
+```powershell
+node tests/local/terminal-health-samples.mjs "路径/app.log.1" "路径/app.log" > health.jsonl
+```
+
+[提取脚本](../../tests/local/terminal-health-samples.mjs) 也可从标准输入逐行接收日志。每条输出保留时间戳 `at`（Unix 毫秒）、事件名及白名单内的计数和覆盖标志，排除终端正文、连接信息和窗口名称。缺失值不补零。对齐两类心跳时按时间和已核实的进程生命周期分段，不能假设同一行号对应同一时刻。页面隐藏时可能只有原生采样。长测中需及时留存轮转记录。
+
+### 原生采样范围
+
 Windows 构建在日志初始化后启动一个独立原生采样线程，立即采样一次，随后每 60 秒采样，
 写入 `app.log`，scope 为 `app:windows-performance`，事件为 `windows-native-health`，级别 INFO。
 不依赖 renderer 的事件循环、IPC 或动画帧；页面卡住时原生采样仍可继续。进程暂停、系统睡眠、
