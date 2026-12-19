@@ -11,19 +11,25 @@ const COLS = 80
  * Drive the real adapter with xterm-like rows. DOM reads per row are counted so
  * the O(rows) text scan and per-row layout forced by the old filter regress.
  */
-function render(codesByRow, dimensions, frames = []) {
+function render(codesByRow, dimensions, frames = [], run) {
   const reads = { textContent: 0, querySelector: 0, rowBounds: 0, containerBounds: 0, screenBounds: 0 }
   const browserWindow = { devicePixelRatio: 1 }
   let rowHeight = 17
   let onRender
 
   const doc = {
-    createTreeWalker: () => ({ nextNode: () => null }),
-    createElement: () => ({ getContext: () => null }),
+    createTreeWalker: () => {
+      const nodes = run ? [run] : []
+      return { nextNode: () => nodes.pop() }
+    },
+    createElement: () => ({ dataset: {}, setAttribute() {}, getContext: () => null }),
     defaultView: {
       getComputedStyle: () => ({
         backgroundColor: 'transparent',
-        color: '#fff',
+        get color() {
+          run.colorReads++
+          return '#fff'
+        },
         getPropertyValue: () => '',
         getPropertyPriority: () => ''
       })
@@ -159,6 +165,23 @@ function render(codesByRow, dimensions, frames = []) {
 }
 
 const asciiRow = Array.from({ length: COLS }, () => 0x41)
+
+test('block runs only read the DOM foreground once for decorated text', () => {
+  for (const decorated of [false, true]) {
+    const text = '█'.repeat(COLS)
+    const run = {
+      textContent: text,
+      data: text,
+      colorReads: 0,
+      parentElement: {
+        classList: { contains: (name) => decorated && name === 'xterm-decoration-top' },
+        style: { getPropertyValue: () => '', getPropertyPriority: () => '' }
+      }
+    }
+    render([Array(COLS).fill(0x2588)], undefined, [], run)
+    assert.equal(run.colorReads, decorated ? 1 : 0)
+  }
+})
 
 test('plain ASCII rows are skipped without reading DOM text or per-row geometry', () => {
   const reads = render([asciiRow, asciiRow, asciiRow, asciiRow])

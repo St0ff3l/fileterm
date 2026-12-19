@@ -108,7 +108,7 @@ function replaceBlockGlyphs(
     current = walker.nextNode()
   }
 
-  const domGlyphs: Array<{ codepoint: number; color: string; background: string; decorated: boolean }> = []
+  const domGlyphs: Array<{ codepoint: number; color: string | undefined; background: string }> = []
   for (const textNode of textNodes) {
     const text = textNode.data
     const placeholder = textNode.parentElement?.classList.contains(BLOCK_GLYPH_PLACEHOLDER_CLASS)
@@ -125,15 +125,12 @@ function replaceBlockGlyphs(
       })
     }
     const background = sourceBackgrounds.get(source)!.resolved
+    // Only decorations override the buffer foreground, uniformly for the text run.
+    const color = source.classList.contains('xterm-decoration-top') ? style.color : undefined
     for (const character of text) {
       const codepoint = character.codePointAt(0)!
       if (isGraphicGlyph(codepoint)) {
-        domGlyphs.push({
-          codepoint,
-          color: style.color,
-          background,
-          decorated: source.classList.contains('xterm-decoration-top')
-        })
+        domGlyphs.push({ codepoint, color, background })
       }
     }
   }
@@ -158,7 +155,7 @@ function replaceBlockGlyphs(
   const glyphs = bufferGlyphs.map(({ codepoint, column, color }, index) => ({
     codepoint,
     column: Math.max(0, Math.min(columnCount - 1, column)),
-    color: domGlyphs[index].decorated ? domGlyphs[index].color : color,
+    color: domGlyphs[index].color ?? color,
     background: domGlyphs[index].background
   }))
 
