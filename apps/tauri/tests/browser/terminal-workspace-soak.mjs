@@ -103,9 +103,10 @@ const monitoring = {generation:1,revision:1,phase:'healthy',attempt:0,maxAttempt
 const metrics = {cpuPercent:8,memoryPercent:10,swapPercent:0,networkInterfaces:['all'],activeNetworkInterface:'all',networkSamples:[],fileSystemRows:[]}
 const ids = Array.from({length:10},(_,index)=>'tab-'+index)
 const snapshot = {...emptyState,activeTabId:ids[0],tabs:ids.map(id=>({id,profileId:id,title:id,sessionType:'ssh',status:'connected',layout:'terminal-file'})),sessions:Object.fromEntries(ids.map(id=>[id,{profileId:id,connected:true,remotePath:'/',remoteFiles:[],capabilities:{resourceMonitoring:true},monitoring,systemMetrics:metrics}]))}
+const initialSnapshot = new Promise(resolve=>{window.releaseSnapshot=()=>resolve(snapshot)})
 window.rendererEvents=[]
 window.fileterm = new Proxy({
- platform:'win32',appVersion:'soak',getSnapshot:()=>new Promise(resolve=>{window.releaseSnapshot=()=>resolve(snapshot)}),
+ platform:'win32',appVersion:'soak',getSnapshot:()=>initialSnapshot,getTerminalCommandHistory:async()=>[],
  getUiStateItem:async()=>null,setUiStateItem:async()=>{},setUiPreferences:async()=>{},
  getUiPreferences:async()=>({terminalZoomLocked:false}),getSecuritySettings:async()=>({lockEnabled:false,idleLockMinutes:0}),
  listImportedFonts:async()=>[],listLocalDirectory:async()=>({path:'/tmp',items:[]}),isCurrentWindowMaximized:async()=>false,

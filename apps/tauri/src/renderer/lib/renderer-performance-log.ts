@@ -79,7 +79,17 @@ export function installRendererPerformanceLogging(): () => void {
     slowestLongTasks.length = 0
     longTaskWindowStartedAtMs = performance.now()
   }
-  const reset = () => {
+  const onVisibilityChange = () => {
+    if (window.fileterm?.platform === 'win32') {
+      const terminalOutput = getTerminalOutputProgress()
+      if (terminalOutput) {
+        writeDiagnosticLog(
+          'DEBUG',
+          DIAGNOSTIC_SCOPES.performance,
+          JSON.stringify({ event: 'renderer-visibility', visible: !document.hidden, terminalOutput })
+        )
+      }
+    }
     previous = performance.now()
     lastHealthReport = previous
     interactions.reset()
@@ -205,12 +215,12 @@ export function installRendererPerformanceLogging(): () => void {
     )
   }, 1000)
   // Background timer throttling must not be reported as a foreground stall.
-  document.addEventListener('visibilitychange', reset)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   return () => {
     window.clearInterval(timer)
     longTasks?.disconnect()
     interactions.dispose()
     frames.dispose()
-    document.removeEventListener('visibilitychange', reset)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
   }
 }

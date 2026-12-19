@@ -138,6 +138,15 @@ app.log 在下一条日志导致超过 2 MiB 前轮转为 app.log.1，仅保留�
 
 这些性能记录不包含终端文本、终端输入或传输文件内容。普通 `app.log` 还包含各功能主动写入的运行与错误事件；启用的终端会话 transcript 单独保存在 `session-logs/`，其内容策略见“范围”。
 
+### Windows 窗口恢复与终端停更
+
+在「设置 → 日志」启用「应用与窗口」「性能与卡顿」「终端」，保留 DEBUG 级别。排查托盘操作时也开启「其他诊断」。无需开启会话正文日志。
+
+- 托盘显示主窗口时，原生 `window` 记录 `main restore show dispatched`，表示主线程已调用 `show()` 且未返回错误。它不保证窗口已经绘制，也不覆盖直接从任务栏还原。
+- 已订阅终端输出的 Windows 页面在 `visibilitychange` 时记录 `renderer-visibility`，带 `visible` 和 `terminalOutput`。切换应用内标签不一定触发页面可见性变化。正常后台节流不计入前台卡顿。
+- `terminalOutput.ackRetries` 累计已发出的重试次数，期间仍计入 `pendingAcknowledgements`。仅当桌面 IPC 明确拒绝确认、原通道仍有效且 ID 在跟踪范围内时重试，间隔从 250ms 递增到最多 5s。`ackFailures` 计最终放弃次数。未返回的调用没有触发重试，结合 `oldestTrackedAckAgeMs` 和原生窗口进度排查。
+- 对齐恢复动作、原生显示请求、页面可见性、下一次可见心跳和原生采样的时间。独立原生采样还在运行不能证明窗口消息循环仍有响应。
+
 ## Windows 系统与大小核对照
 
 Windows 构建在日志初始化后启动一个独立原生采样线程，立即采样一次，随后每 60 秒采样，
