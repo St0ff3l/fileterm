@@ -14,7 +14,8 @@ export function getTerminalOutputProgress(): object | null {
 export function createTerminalOutputDelivery(
   listeners: Set<TerminalOutputListener>,
   acknowledge: (deliveryId: number) => Promise<void>,
-  diagnostic: (message: string) => void
+  diagnostic: (message: string) => void,
+  isNativeChannelCurrent?: () => boolean
 ) {
   let pendingCharacters = 0
   let pendingBatches = 0
@@ -31,6 +32,7 @@ export function createTerminalOutputDelivery(
     untrackedBatches: 0,
     parseFailures: 0,
     ackFailures: 0,
+    ackRetries: 0,
     lastReceivedDeliveryId: undefined as number | undefined,
     lastParsedDeliveryId: undefined as number | undefined,
     lastSuccessfulDeliveryId: undefined as number | undefined,
@@ -51,6 +53,33 @@ export function createTerminalOutputDelivery(
     lastAckElapsedMs,
     maxAckElapsedMs
   })
+  async function acknowledgeParsed(deliveryId: number) {
+    const ackStarted = performance.now()
+    if (pendingAcks.size < 64) pendingAcks.set(deliveryId, ackStarted)
+    let delay = 250
+    try {
+      for (;;) {
+        try {
+          await acknowledge(deliveryId)
+          progress.acknowledgedBatches++
+          progress.lastAcknowledgedDeliveryId = deliveryId
+          return
+        } catch {
+          // Rust removes each permit once. Retry only the ID, never the parsed output.
+          if (!isNativeChannelCurrent?.() || !pendingAcks.has(deliveryId)) break
+          await new Promise((resolve) => setTimeout(resolve, delay))
+          if (!isNativeChannelCurrent()) break
+          progress.ackRetries++
+          delay = Math.min(delay * 2, 5000)
+        }
+      }
+      progress.ackFailures++
+    } finally {
+      pendingAcks.delete(deliveryId)
+      lastAckElapsedMs = Math.round(performance.now() - ackStarted)
+      maxAckElapsedMs = Math.max(maxAckElapsedMs, lastAckElapsedMs)
+    }
+  }
   readProgress = snapshot
   return (payload: TerminalOutputDelivery) => {
     if (payload.skippedBytesBefore) {
@@ -102,24 +131,7 @@ export function createTerminalOutputDelivery(
           progress.untrackedBatches++
           return
         }
-        const ackStarted = performance.now()
-        if (pendingAcks.size < 64) pendingAcks.set(deliveryId, ackStarted)
-        return Promise.resolve()
-          .then(() => acknowledge(deliveryId))
-          .then(
-            () => {
-              progress.acknowledgedBatches++
-              progress.lastAcknowledgedDeliveryId = payload.deliveryId
-            },
-            () => {
-              progress.ackFailures++
-            }
-          )
-          .finally(() => {
-            pendingAcks.delete(deliveryId)
-            lastAckElapsedMs = Math.round(performance.now() - ackStarted)
-            maxAckElapsedMs = Math.max(maxAckElapsedMs, lastAckElapsedMs)
-          })
+        return acknowledgeParsed(deliveryId)
       })
       .catch(() => undefined)
   }

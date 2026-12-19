@@ -48,7 +48,7 @@ try {
   await page.addScriptTag({
     content: `(() => {
     const exports = {};
-    const require = (name) => name === 'react' ? {useCallback: callback => callback} : name === './terminal-view-utils' ? {TERMINAL_WRITE_CHUNK_SIZE: 16384, splitPaneShortcutsForPlatform: () => ({})} : {};
+    const require = (name) => name === 'react' ? {useCallback: callback => callback} : name === './terminal-view-utils' ? {TERMINAL_WRITE_CHUNK_SIZE: 16384, splitPaneShortcutsForPlatform: () => ({}), terminalFindShortcutForPlatform: () => 'Ctrl+Shift+F'} : {};
     ${actions}
     window.createOutputActions = exports.useTerminalViewActions;
   })()`
@@ -110,12 +110,18 @@ try {
     window.acknowledged = 0
     window.maxPending = 0
     window.done = false
+    let failedAcks = 0
     const deliver = window.createTerminalOutputDelivery(
       listeners,
       async () => {
+        if (failedAcks > 0) {
+          failedAcks--
+          throw new Error('injected IPC failure')
+        }
         window.acknowledged++
       },
-      () => {}
+      () => {},
+      () => true
     )
     window.sampleOutputProgress = () => ({
       sent: window.sent,
@@ -187,6 +193,24 @@ try {
         throw new Error('parser work retained after recovery')
       }
       if (terminal.markers.length) throw new Error('colorizer marker retained after recovery')
+      failedAcks = 4
+      for (let index = 0; index < 4; index++) {
+        deliver({
+          tabId: '0',
+          deliveryId: window.sent++,
+          chunk: (index === 0 ? '\x1b[?1049h' : '') + `\x1b[H\x1b[32mCPU [${index}%]\x1b[0m`
+        })
+      }
+      while (window.sent !== window.acknowledged) await new Promise((resolve) => setTimeout(resolve, 10))
+      if (
+        terminal.buffer.active.type !== 'alternate' ||
+        !terminal.buffer.active.getLine(0).translateToString(true).startsWith('CPU [3%]')
+      ) {
+        throw new Error('alternate screen did not reach the final frame')
+      }
+      deliver({ tabId: '0', deliveryId: window.sent++, chunk: '\x1b[?1049l' })
+      while (window.sent !== window.acknowledged) await new Promise((resolve) => setTimeout(resolve, 10))
+      if (terminal.buffer.active.type !== 'normal') throw new Error('failed to return to shell')
       window.recoveredDeliveries = window.acknowledged
       window.sent = window.acknowledged = 0
     }
@@ -236,7 +260,7 @@ try {
     clicks: document.getElementById('clicks').textContent,
     input: document.getElementById('input').value
   }))
-  assert.equal(result.recoveredDeliveries, 6)
+  assert.equal(result.recoveredDeliveries, 11)
   assert.equal(result.sent, total)
   assert.equal(result.acknowledged, total)
   assert.equal(result.maxPending, 4)

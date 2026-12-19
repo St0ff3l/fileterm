@@ -4,12 +4,13 @@ import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 
+const retries = []
 const exports = {}
 vm.runInNewContext(
   ts.transpileModule(readFileSync(new URL('../../src/bridge/events/terminal-output.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText,
-  { exports, performance }
+  { exports, performance, setTimeout: (resume, delay) => retries.push({ resume, delay }) }
 )
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -198,4 +199,64 @@ test('ACK age and round-trip timing are bounded and distinguish native reply wai
   completions.splice(0).forEach((resolve) => resolve())
   await tick()
   assert.equal(isolated.getTerminalOutputProgress().trackedPendingAcks, 0)
+})
+
+test('a temporary IPC outage cannot permanently exhaust all four native credits or replay a TUI frame', async () => {
+  const parsed = []
+  const acknowledged = []
+  let offline = true
+  const deliver = exports.createTerminalOutputDelivery(
+    new Set([(payload) => parsed.push(payload.deliveryId)]),
+    async (id) => {
+      if (offline) throw new Error('unavailable')
+      acknowledged.push(id)
+    },
+    () => {},
+    () => true
+  )
+  for (let id = 0; id < 4; id++) deliver({ tabId: 'ssh', chunk: 'htop frame', deliveryId: id })
+  await tick()
+  assert.equal(exports.getTerminalOutputProgress().pendingAcknowledgements, 4)
+  for (const delay of [250, 500, 1000, 2000, 4000, 5000, 5000]) {
+    assert.deepEqual(
+      retries.map((item) => item.delay),
+      Array(4).fill(delay)
+    )
+    retries.splice(0).forEach((item) => item.resume())
+    await tick()
+  }
+  offline = false
+  retries.splice(0).forEach((item) => item.resume())
+  await tick()
+  assert.deepEqual(acknowledged, [0, 1, 2, 3])
+  assert.deepEqual(parsed, acknowledged)
+  const progress = exports.getTerminalOutputProgress()
+  assert.equal(progress.ackRetries, 32)
+  assert.equal(progress.ackFailures, 0)
+  assert.equal(progress.pendingAcknowledgements, 0)
+  assert.equal(progress.trackedPendingAcks, 0)
+  assert.equal(retries.length, 0)
+})
+
+test('a replaced native channel cancels retries and never acknowledges the new subscription', async () => {
+  let current = true
+  let calls = 0
+  const deliver = exports.createTerminalOutputDelivery(
+    new Set(),
+    async () => {
+      calls++
+      throw new Error('offline')
+    },
+    () => {},
+    () => current
+  )
+  deliver({ tabId: 'ssh', chunk: 'frame', deliveryId: 0 })
+  await tick()
+  current = false
+  retries.shift().resume()
+  await tick()
+  assert.equal(calls, 1)
+  assert.equal(retries.length, 0)
+  assert.equal(exports.getTerminalOutputProgress().ackFailures, 1)
+  assert.equal(exports.getTerminalOutputProgress().pendingAcknowledgements, 0)
 })

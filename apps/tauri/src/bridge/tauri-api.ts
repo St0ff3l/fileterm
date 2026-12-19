@@ -241,7 +241,8 @@ function ensureTerminalDataChannel() {
       void invoke<void>('app_write_diagnostic_log', { level: 'WARN', scope: 'renderer:performance', message }).catch(
         () => undefined
       )
-    }
+    },
+    () => terminalDataChannel === channel
   )
   terminalDataChannel = channel
   terminalDataRegistration = invoke<void>('app_subscribe_terminal_data', { channel })
