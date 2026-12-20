@@ -611,3 +611,12 @@ jobs:
       submit: true
     secrets:
       WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+
+  microsoft-store:
+    needs: release
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/microsoft-store.yml
+    with:
+      submit: true

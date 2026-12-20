@@ -1,0 +1,98 @@
+name: Microsoft Store
+on:
+  pull_request:
+    paths: ['scripts/msix/**', '.github/workflows/microsoft-store.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      submit:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-vs2026-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/tauri/src-tauri -> target
+          shared-key: rust-${{ matrix.target }}
+          save-if: 'false'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w @fileterm/tauri
+      - name: Build Store executable without standalone installer
+        working-directory: apps/tauri
+        env:
+          FILETERM_MSIX: '1'
+        run: node scripts/run-tauri.mjs build --target ${{ matrix.target }} --no-bundle
+      - run: ./scripts/msix/package.ps1 -Target ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msix-${{ matrix.arch }}
+          path: msix-packages/*.msix
+          if-no-files-found: error
+
+  bundle:
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: msix-*
+          merge-multiple: true
+          path: msix-packages
+      - run: ./scripts/msix/package.ps1 -Target bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FileTerm-Store
+          path: store/*.msixbundle
+          if-no-files-found: error
+
+  submit:
+    needs: bundle
+    if: inputs.submit && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-') && vars.MS_STORE_AUTO_SUBMIT == 'true'
+    runs-on: windows-latest
+    environment: microsoft-store
+    concurrency: microsoft-store-submission
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FileTerm-Store
+          path: store
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with:
+          version: v0.4.5
+      - name: Submit stable update to Partner Center
+        env:
+          TENANT: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          SELLER: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+          CLIENT: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+        run: |
+          if (!$env:TENANT -or !$env:SELLER -or !$env:CLIENT -or !$env:SECRET) { throw 'Missing Partner Center credentials' }
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          if ($LASTEXITCODE) { throw 'Partner Center configuration failed' }
+          $bundle = Get-Item "store/FileTerm-$($env:GITHUB_REF_NAME.Substring(1)).msixbundle"
+          msstore publish $bundle.FullName --appId 9P4T134BBDBR

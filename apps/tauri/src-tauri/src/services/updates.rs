@@ -146,8 +146,17 @@ fn initial_update_message(update_mode: &str) -> &'static str {
     }
 }
 
+const STORE_BUILD: bool = cfg!(target_os = "windows") && option_env!("FILETERM_MSIX").is_some();
+
 fn initial_status(app: &AppHandle) -> serde_json::Value {
     let channel = update_channel(app);
+    if STORE_BUILD {
+        let mut status = status_not_available(app, RELEASE_PAGE_UPDATE_MODE, &channel);
+        status["releaseUrl"] = serde_json::json!("https://apps.microsoft.com/detail/9P4T134BBDBR");
+        status["message"] =
+            serde_json::json!("Microsoft Store manages updates for this installation.");
+        return status;
+    }
     let update_mode = primary_update_mode(app);
 
     #[cfg(target_os = "windows")]
@@ -429,6 +438,9 @@ async fn check_signed_update(app: &AppHandle) -> serde_json::Value {
 }
 
 pub async fn check(app: &AppHandle) -> Result<serde_json::Value, AppError> {
+    if STORE_BUILD {
+        return Ok(get_status(app).await);
+    }
     let update_check = app
         .state::<crate::services::workspace::WorkspaceState>()
         .update_check
@@ -753,7 +765,7 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
 }
 
 pub async fn download(app: &AppHandle) -> Result<(), AppError> {
-    if app.is_web() {
+    if STORE_BUILD || app.is_web() {
         return open_release_page(app).await;
     }
     #[cfg(all(
@@ -773,7 +785,7 @@ pub async fn download(app: &AppHandle) -> Result<(), AppError> {
 }
 
 pub async fn install(app: &AppHandle) -> Result<(), AppError> {
-    if app.is_web() {
+    if STORE_BUILD || app.is_web() {
         return open_release_page(app).await;
     }
     #[cfg(all(feature = "desktop", target_os = "macos"))]
