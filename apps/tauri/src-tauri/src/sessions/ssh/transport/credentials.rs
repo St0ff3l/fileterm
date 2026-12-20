@@ -142,7 +142,7 @@ async fn ensure_ssh_credentials(
                 sequence,
                 format!("renderer receiver closed pending={pending_after}"),
             );
-            return Err("SSH credentials request canceled".to_string());
+            return Err("SSH interaction channel closed".to_string());
         }
         SshInteractionWaitResult::Timeout => {
             let (_, pending_after) = remove_pending_ssh_interaction(app, &request_id).await;
@@ -171,7 +171,7 @@ async fn ensure_ssh_credentials(
                 sequence,
                 format!("canceled reason=connection-cancelled pending={pending_after}"),
             );
-            return Err("SSH credentials request canceled".to_string());
+            return Err("SSH connection canceled".to_string());
         }
     };
     let (_, pending_after) = remove_pending_ssh_interaction(app, &request_id).await;

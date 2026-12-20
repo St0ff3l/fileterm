@@ -30,6 +30,8 @@ pub fn start_ssh_worker(
         let worker_app = app.clone();
         let worker_cancellation = cancellation.clone();
         let worker_profile = profile.clone();
+        let flow = SshInteractionFlow::new();
+        let worker_flow = flow.clone();
         let run_result = tokio::spawn(async move {
             run_worker_loop(
                 &tab_id,
@@ -38,6 +40,7 @@ pub fn start_ssh_worker(
                 terminal_input_rx.as_mut(),
                 &worker_app,
                 worker_cancellation,
+                worker_flow,
             )
             .await
         })
@@ -54,6 +57,11 @@ pub fn start_ssh_worker(
             };
             Err(format!("worker task {kind}: {join_error}"))
         });
+        if flow.next_sequence.load(Ordering::Relaxed) > 0
+            && (cancellation.is_cancelled() || run_result.is_err())
+        {
+            let _ = app.emit("ssh:interaction-flow-ended", &flow.flow_id);
+        }
         if cancellation.is_cancelled() {
             app.state::<crate::services::workspace::WorkspaceState>()
                 .serial_reconnect_attempts
@@ -64,9 +72,7 @@ pub fn start_ssh_worker(
             return;
         }
         let should_reconnect = match &run_result {
-            // Startup failures do not have a live worker exit classification,
-            // so preserve the existing retry behavior for those failures.
-            Err(_) => true,
+            Err(_) => connection::ssh_allows_auto_reconnect(flow.failure_code()),
             Ok(exit) => exit.should_reconnect(),
         };
         let connection_was_stable = run_result
@@ -105,11 +111,10 @@ pub fn start_ssh_worker(
                     "ERROR",
                     "ssh",
                     &tid,
-                    format!("worker failed: {e}"),
+                    format!("worker failed [{}]: {e}", flow.failure_code()),
                 );
                 emit_terminal_data(&app, &tid, &format!("连接失败: {}\r\n", e)).await;
-                let failure_code =
-                    crate::services::connection_operations::ssh_connection_error_code(&e);
+                let failure_code = flow.failure_code();
                 app.state::<crate::services::workspace::WorkspaceState>()
                     .connection_operations
                     .fail_for_tab(&tid, failure_code)
@@ -281,7 +286,7 @@ async fn emit_ssh_interaction(
         *prompt.lock().unwrap() = Some(error.clone());
         return Err(crate::AppError::Command(error));
     }
-    app.state::<crate::services::workspace::WorkspaceState>()
+    let external = app.state::<crate::services::workspace::WorkspaceState>()
         .connection_operations
         .request_interaction(tab_id, request_id, kind)
         .await;
@@ -298,11 +303,20 @@ async fn emit_ssh_interaction(
             ),
             format!("window:{label}"),
         ),
+        None if external && payload["protocol"] != "rdp"
+            && interaction.interaction_window_label.as_deref() == Some("main") =>
+        {
+            interaction.flow.record_failure(connection::SSH_INTERACTION_CLOSED);
+            return Err(crate::AppError::Command("SSH interaction channel closed".to_string()));
+        }
         None => (
             app.emit("ssh:interaction", payload),
             "broadcast".to_string(),
         ),
     };
+    if result.is_err() {
+        interaction.flow.record_failure(connection::SSH_INTERACTION_CLOSED);
+    }
     crate::services::logging::session(
         app,
         if result.is_ok() { "DEBUG" } else { "WARN" },

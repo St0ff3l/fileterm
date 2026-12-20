@@ -25,6 +25,16 @@ pub const SSH_CREDENTIALS_NEEDED: &str = "SSH_CREDENTIALS_NEEDED";
 pub const SSH_CREDENTIALS_CANCELLED: &str = "SSH_CREDENTIALS_CANCELLED";
 pub const SSH_CREDENTIALS_TIMEOUT: &str = "SSH_CREDENTIALS_TIMEOUT";
 pub const SSH_AUTH_FAILURE: &str = "SSH_AUTH_FAILURE";
+pub const SSH_AUTH_INCOMPLETE: &str = "SSH_AUTH_INCOMPLETE";
+pub const SSH_INTERACTION_CLOSED: &str = "SSH_INTERACTION_CLOSED";
+pub const SSH_HOST_VERIFICATION_CANCELLED: &str = "SSH_HOST_VERIFICATION_CANCELLED";
+pub const FILETERM_CONNECTION_CANCELLED: &str = "FILETERM_CONNECTION_CANCELLED";
+pub const SSH_TCP_UNREACHABLE: &str = "SSH_TCP_UNREACHABLE";
+pub const SSH_TCP_REFUSED: &str = "SSH_TCP_REFUSED";
+pub const SSH_TCP_TIMEOUT: &str = "SSH_TCP_TIMEOUT";
+pub const SSH_TCP_PERMISSION_DENIED: &str = "SSH_TCP_PERMISSION_DENIED";
+pub const SSH_TCP_FAILED: &str = "SSH_TCP_FAILED";
+pub const SSH_ROUTE_FAILED: &str = "SSH_ROUTE_FAILED";
 
 const OPERATION_RETENTION: Duration = Duration::from_secs(10 * 60);
 
@@ -188,23 +198,24 @@ impl ConnectionOperationRegistry {
     }
 
     /// Keep only interaction type and outcome; no prompt text or response values.
-    pub async fn request_interaction(&self, tab_id: &str, request_id: &str, kind: &str) {
+    /// Returns whether the tab has a pending MCP/CLI operation.
+    pub async fn request_interaction(&self, tab_id: &str, request_id: &str, kind: &str) -> bool {
         let kind = match kind {
             "credentials" => "credentials",
             "host-verification" => "host-verification",
             "key-passphrase" => "key-passphrase",
             "keyboard-interactive" => "keyboard-interactive",
-            _ => return,
+            _ => return false,
         };
         let mut state = self.state.write().await;
         let Some(operation_id) = state.tab_to_operation.get(tab_id).cloned() else {
-            return;
+            return false;
         };
         let Some(record) = state.records.get_mut(&operation_id) else {
-            return;
+            return false;
         };
         if record.sender.borrow().is_terminal() {
-            return;
+            return false;
         }
         // Keep the complete normal handshake bounded below the bridge event queue.
         if record.interactions.len() == 16 {
@@ -221,25 +232,39 @@ impl ConnectionOperationRegistry {
             });
         }
         record.sender.send_modify(|_| {});
+        true
     }
 
-    pub async fn resolve_interaction(&self, request_id: &str, cancelled: bool) {
+    pub async fn resolve_interaction(
+        &self,
+        request_id: &str,
+        cancelled: bool,
+        deliver: impl FnOnce() -> bool,
+    ) -> bool {
+        // Publish input-completed only after a successful send, before the worker
+        // can publish its terminal result. Never store the response itself.
         let mut state = self.state.write().await;
-        for record in state.records.values_mut() {
-            if let Some(interaction) = record
+        let pending = state.records.values_mut().find_map(|record| {
+            record
                 .interactions
                 .iter_mut()
                 .find(|item| item.request_id == request_id)
-            {
-                interaction.status = if cancelled {
-                    "cancelled"
-                } else {
-                    "input-completed"
-                };
-                record.sender.send_modify(|_| {});
-                break;
-            }
+                .map(|item| (&record.sender, item))
+        });
+        let Some((sender, interaction)) = pending else {
+            // Desktop-initiated connections have no external operation.
+            return deliver();
+        };
+        if sender.borrow().is_terminal() || !deliver() {
+            return false;
         }
+        interaction.status = if cancelled {
+            "cancelled"
+        } else {
+            "input-completed"
+        };
+        sender.send_modify(|_| {});
+        true
     }
 
     pub async fn publish_for_tab(&self, tab_id: &str, next: ConnectionOperationState) {
@@ -325,7 +350,7 @@ impl ConnectionOperationRegistry {
             record
                 .sender
                 .send_replace(ConnectionOperationState::Failed {
-                    code: FILETERM_CONNECTION_FAILED.to_string(),
+                    code: FILETERM_CONNECTION_CANCELLED.to_string(),
                 });
         }
         if state.profile_to_operation.get(&profile_id) == Some(&operation_id) {
@@ -359,25 +384,27 @@ impl ConnectionOperationRegistry {
     }
 }
 
-/// Convert internal SSH errors into a stable, non-secret operation code.
-pub fn ssh_connection_error_code(error: &str) -> &'static str {
-    let lower = error.to_ascii_lowercase();
-    if lower.contains("credentials request canceled") {
-        SSH_CREDENTIALS_CANCELLED
-    } else if lower.contains("credentials request timed out") {
-        SSH_CREDENTIALS_TIMEOUT
-    } else if lower.contains("username and password are required")
-        || lower.contains("credentials are required")
-    {
-        SSH_CREDENTIALS_NEEDED
-    } else if lower.contains("authentication")
-        || lower.contains("auth failed")
-        || lower.contains("permission denied")
-    {
-        SSH_AUTH_FAILURE
-    } else {
-        FILETERM_CONNECTION_FAILED
+pub fn ssh_tcp_error_code(kind: std::io::ErrorKind) -> &'static str {
+    use std::io::ErrorKind::*;
+    match kind {
+        HostUnreachable | NetworkUnreachable | NetworkDown => SSH_TCP_UNREACHABLE,
+        ConnectionRefused => SSH_TCP_REFUSED,
+        TimedOut => SSH_TCP_TIMEOUT,
+        PermissionDenied => SSH_TCP_PERMISSION_DENIED,
+        _ => SSH_TCP_FAILED,
     }
+}
+
+pub fn ssh_allows_auto_reconnect(code: &str) -> bool {
+    matches!(
+        code,
+        FILETERM_CONNECTION_FAILED
+            | SSH_TCP_UNREACHABLE
+            | SSH_TCP_REFUSED
+            | SSH_TCP_TIMEOUT
+            | SSH_TCP_FAILED
+            | SSH_ROUTE_FAILED
+    )
 }
 
 #[cfg(test)]

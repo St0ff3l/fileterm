@@ -19,7 +19,6 @@ export function ConnectionSshAdvancedSection({
   form,
   intervalSettingOptions,
   isNetworkDevice,
-  isSubmitting,
   setForm,
   setSshConnectionSetting
 }: {
@@ -29,7 +28,6 @@ export function ConnectionSshAdvancedSection({
   form: CreateProfileInput
   intervalSettingOptions: Array<{ value: string; label: string }>
   isNetworkDevice: boolean
-  isSubmitting: boolean
   setForm: ConnectionFormSetter
   setSshConnectionSetting<K extends SshConnectionSettingKey>(key: K, value: SshConnectionDefaults[K]): void
 }) {
@@ -121,9 +119,7 @@ export function ConnectionSshAdvancedSection({
                     fallbackResourceMonitoringMetricOrder ??
                     connectionDefaults.resourceMonitoringMetricOrder
                   }
-                  disabled={
-                    !effectiveConnectionSetting(form, connectionDefaults, 'enableResourceMonitoring') || isSubmitting
-                  }
+                  disabled={!effectiveConnectionSetting(form, connectionDefaults, 'enableResourceMonitoring')}
                   onMetricsChange={(next) => setSshConnectionSetting('resourceMonitoringMetrics', next)}
                   onOrderChange={(next) => setSshConnectionSetting('resourceMonitoringMetricOrder', next)}
                 />

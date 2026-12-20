@@ -500,7 +500,8 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
     let interactive_input = code == "REMOTE_INTERACTIVE_INPUT_REQUIRED";
     let admission_retry = code == FILETERM_REQUEST_QUEUE_FULL;
     let transport_retryable = mcp_error_is_retryable(code);
-    let safe_to_retry = (read_safe || password_retry || admission_retry) && transport_retryable;
+    let safe_to_retry =
+        !credential_retry && (read_safe || password_retry || admission_retry) && transport_retryable;
     let outcome_unknown = code == CONFIG_INPUT_WRITE_FAILED || matches!(
         code,
         FILETERM_MCP_BRIDGE_DISCONNECTED
@@ -551,6 +552,7 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
             }
         })
     } else if action == "wait_for_connection"
+        && !credential_retry
         && params.get("operation_id").is_some()
         && transport_retryable
     {
@@ -611,7 +613,7 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
         })
     };
 
-    json!({
+    let mut metadata = json!({
         "code": code,
         "message": error,
         "retryable": transport_retryable,
@@ -626,5 +628,9 @@ fn agent_error_metadata(action: &str, params: &Value, error: &str) -> Value {
             "not-accepted-or-needs-user-action"
         },
         "recovery": recovery
-    })
+    });
+    if let Some((_, stage, _)) = connection_failure(code) {
+        metadata["stage"] = json!(stage);
+    }
+    metadata
 }

@@ -301,6 +301,10 @@ export function ConnectionModal({
   }, [saveConfirmation])
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    if (isFormBusy) {
+      event.preventDefault()
+      return
+    }
     if (form.type === 'ssh' && (jumpRouteError || (routingMode === 'jump' && !jumpRoute.jumpHosts.length))) {
       event.preventDefault()
       setSection('network')
@@ -385,7 +389,7 @@ export function ConnectionModal({
           <span>{mode === 'edit' && !createAdditional ? t.editConnection : t.newConnection}</span>
         </span>
         <div className="connection-manager-header-actions">
-          <CloseButton disabled={isFormBusy} onClick={onClose} />
+          <CloseButton inert={isFormBusy} onClick={onClose} />
         </div>
       </div>
       <div className="ssh-modal-body">
@@ -448,11 +452,10 @@ export function ConnectionModal({
         <form aria-busy={isFormBusy} className="ssh-form-shell" onSubmit={handleSubmit}>
           <fieldset
             className="connection-form-submit-lock"
-            disabled={isFormBusy}
             style={{ border: 0, display: 'contents', margin: 0, padding: 0 }}
           >
             <FormDialogBody>
-              <div key={section} className="connection-section-transition">
+              <div key={section} className="connection-section-transition" inert={isFormBusy}>
                 {section === 'ssh' ? (
                   <ConnectionSshSection
                     connectionDefaults={connectionDefaults}
@@ -511,7 +514,6 @@ export function ConnectionModal({
                     form={form}
                     intervalSettingOptions={intervalSettingOptions}
                     isNetworkDevice={isNetworkDevice}
-                    isSubmitting={isSubmitting}
                     setForm={setForm}
                     setSshConnectionSetting={setSshConnectionSetting}
                   />
@@ -551,13 +553,14 @@ export function ConnectionModal({
                   tone={connectionTestFeedback.tone}
                 />
               ) : null}
-              <button className="flat-button" disabled={isFormBusy} onClick={onClose} type="button">
+              <button className="flat-button" inert={isFormBusy} onClick={onClose} type="button">
                 {t.cancel}
               </button>
               <button
                 aria-busy={isTestingConnection}
                 className="flat-button"
-                disabled={isTestBusy}
+                disabled={isTestingConnection || isTestRetryCoolingDown}
+                inert={isSubmitting}
                 onClick={() => {
                   void handleTestConnection()
                 }}
@@ -565,7 +568,13 @@ export function ConnectionModal({
               >
                 <StableButtonContent busy={isTestingConnection} label={t.test} />
               </button>
-              <button aria-busy={isSubmitting} className="primary-button" disabled={isFormBusy} type="submit">
+              <button
+                aria-busy={isSubmitting}
+                className="primary-button"
+                disabled={isSubmitting}
+                inert={isTestingConnection}
+                type="submit"
+              >
                 <StableButtonContent busy={isSubmitting} label={createAdditional ? t.saveAsNewConnection : t.save} />
               </button>
             </div>

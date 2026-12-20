@@ -5,9 +5,10 @@ async fn run_worker_loop(
     terminal_input_rx: Option<&mut mpsc::UnboundedReceiver<TerminalInput<String>>>,
     app: &AppHandle,
     cancellation: CancellationToken,
+    flow: SshInteractionFlow,
 ) -> Result<SshWorkerExit, String> {
     if profile.get("type").and_then(Value::as_str) == Some("sftp") {
-        return run_sftp_only_worker_loop(tab_id, profile, cmd_rx, app, cancellation).await;
+        return run_sftp_only_worker_loop(tab_id, profile, cmd_rx, app, cancellation, flow).await;
     }
     let terminal_input_rx = terminal_input_rx
         .ok_or_else(|| "SSH worker requires a terminal input channel".to_string())?;
@@ -102,7 +103,7 @@ async fn run_worker_loop(
             tab_id,
             SSH_INTERACTION_TIMEOUT,
             Some("main".to_string()),
-            SshInteractionFlow::new(),
+            flow,
             cancellation.clone(),
             None,
         ) => result,

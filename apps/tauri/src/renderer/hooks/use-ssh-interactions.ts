@@ -66,6 +66,8 @@ export function useSshInteractions({
   const [resolvingRequestId, setResolvingRequestId] = useState<string | null>(null)
   const resolvingRequestIdsRef = useRef(new Set<string>())
   const sshInteractionRegistrationRef = useRef<Promise<void>>(Promise.resolve())
+  const connectionFormOpenRef = useRef(isConnectionFormOpen)
+  connectionFormOpenRef.current = isConnectionFormOpen
   const onErrorRef = useRef(onError)
   onErrorRef.current = onError
 
@@ -86,9 +88,9 @@ export function useSshInteractions({
         // window.
         const isConnectionTest = nextRequest.tabId.startsWith('connection-test-')
         const canHandleRequest = isConnectionTest
-          ? isConnectionFormWindow || isConnectionFormOpen
+          ? isConnectionFormWindow || connectionFormOpenRef.current
           : isMainWorkspaceWindow
-        if (!canHandleRequest) {
+        if (!active || !canHandleRequest) {
           return
         }
 
@@ -110,8 +112,8 @@ export function useSshInteractions({
         }
         throw error
       })
-    const stopTunnelAuthEnded = isMainWorkspaceWindow
-      ? desktopApi.onStandaloneTunnelAuthEnded?.((flowId) =>
+    const stopFlowEnded = isMainWorkspaceWindow
+      ? desktopApi.onSshInteractionFlowEnded?.((flowId) =>
           setQueue((current) => clearSshInteractionFlow(current, flowId))
         )
       : undefined
@@ -123,7 +125,7 @@ export function useSshInteractions({
 
     return () => {
       active = false
-      stopTunnelAuthEnded?.()
+      stopFlowEnded?.()
       void registration.then(
         () => {
           unsubscribe?.()
@@ -131,7 +133,7 @@ export function useSshInteractions({
         () => undefined
       )
     }
-  }, [desktopApi, isConnectionFormOpen, isConnectionFormWindow, isMainWorkspaceWindow])
+  }, [desktopApi, isConnectionFormWindow, isMainWorkspaceWindow])
 
   const waitForSshInteractionListener = useCallback(async () => {
     await sshInteractionRegistrationRef.current

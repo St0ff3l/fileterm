@@ -271,6 +271,10 @@ fn tool_error_result(action: &str, params: &Value, error: String) -> Value {
 /// first and classify the common local bridge failures without exposing
 /// credentials, paths, prompts, or terminal content.
 fn mcp_error_code(error: &str) -> &'static str {
+    let prefix = error.split_once(':').map_or(error, |(code, _)| code);
+    if let Some((code, _, _)) = connection_failure(prefix) {
+        return code;
+    }
     for code in [
         MCP_PATH_NOT_FOUND,
         MCP_RECONNECT_REQUIRED,
@@ -296,12 +300,7 @@ fn mcp_error_code(error: &str) -> &'static str {
         NETWORK_DEVICE_COMMAND_INVALID,
         VISIBLE_TERMINAL_COMMAND_INVALID,
         VISIBLE_TERMINAL_SESSION_NOT_ACTIVE,
-        crate::services::connection_operations::SSH_CREDENTIALS_NEEDED,
-        crate::services::connection_operations::SSH_CREDENTIALS_CANCELLED,
-        crate::services::connection_operations::SSH_CREDENTIALS_TIMEOUT,
-        crate::services::connection_operations::SSH_AUTH_FAILURE,
         FILETERM_CONNECTION_WAIT_TIMEOUT,
-        FILETERM_CONNECTION_FAILED,
         "FILETERM_STORAGE_OPERATION_FAILED",
         "FILETERM_RESPONSE_INVALID",
         MCP_CONNECTION_OPERATION_NOT_FOUND,

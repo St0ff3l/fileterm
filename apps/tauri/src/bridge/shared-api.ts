@@ -585,8 +585,8 @@ export function createSharedDesktopApi(
       subscribe('workspace:sessionMetrics', listener),
     onRemoteFilesChanged: (listener: (payload: RemoteFilesUpdate) => void) =>
       subscribe('workspace:remote-files', listener),
-    onStandaloneTunnelAuthEnded: (listener: (flowId: string) => void) =>
-      subscribe('ssh:standalone-tunnel-auth-ended', listener),
+    onSshInteractionFlowEnded: (listener: (flowId: string) => void) =>
+      subscribe('ssh:interaction-flow-ended', listener),
     onSshInteraction: (listener: (request: SshInteractionRequest) => void) =>
       subscribeReady('ssh:interaction', listener),
     onSudoPasswordPrompt: (listener: (request: LocalInputRequest) => void) =>
