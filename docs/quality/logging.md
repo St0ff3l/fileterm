@@ -138,7 +138,30 @@ app.log 在下一条日志导致超过 2 MiB 前轮转为 app.log.1，仅保留�
 
 这些性能记录不包含终端文本、终端输入或传输文件内容。普通 `app.log` 还包含各功能主动写入的运行与错误事件；启用的终端会话 transcript 单独保存在 `session-logs/`，其内容策略见“范围”。
 
+### Windows 窗口恢复与终端停更
+
+在「设置 → 日志」启用「应用与窗口」「性能与卡顿」「终端」，保留 DEBUG 级别。排查托盘操作时也开启「其他诊断」。无需开启会话正文日志。
+
+- 托盘显示主窗口时，原生 `window` 记录 `main restore show dispatched`，表示主线程已调用 `show()` 且未返回错误。它不保证窗口已经绘制，也不覆盖直接从任务栏还原。
+- 已订阅终端输出的 Windows 页面在 `visibilitychange` 时记录 `renderer-visibility`，带 `visible` 和 `terminalOutput`。切换应用内标签不一定触发页面可见性变化。正常后台节流不计入前台卡顿。
+- `terminalOutput.ackRetries` 累计已发出的重试次数，期间仍计入 `pendingAcknowledgements`。桌面 IPC 明确拒绝确认或 5s 内没有回包，且原通道仍有效、ID 在跟踪范围内时重试，间隔从 250ms 递增到最多 5s。`ackFailures` 计最终放弃次数。超时清除本次调用的成功与失败回调，只重发已解析批次的确认。未收到的输出不会被提前确认。结合 `oldestTrackedAckAgeMs` 和原生窗口进度排查。
+- 对齐恢复动作、原生显示请求、页面可见性、下一次可见心跳和原生采样的时间。独立原生采样还在运行不能证明窗口消息循环仍有响应。
+
 ## Windows 系统与大小核对照
+
+### 长测时避免调试器干扰内存
+
+对比 WebView2 私有内存时开启「性能」详细日志，优先使用已有的原生和页面心跳。不要让 Playwright 的网络监听贯穿整轮测试。在 WebView2 159 的独立 ACK 对照中，启用 CDP `Network.enable` 会使渲染进程内存随请求数持续增长，即使根本没有打开终端。调试器连接和断开的时刻都要标注，避免把不同条件下的数据合并计算增长率。
+
+在仓库根目录运行以下命令，从本地日志中按时间顺序提取计数。将路径替换为实际日志路径，尚未轮转时只传 `app.log`。无需调试端口或连接应用。
+
+```powershell
+node tests/local/terminal-health-samples.mjs "路径/app.log.1" "路径/app.log" > health.jsonl
+```
+
+[提取脚本](../../tests/local/terminal-health-samples.mjs) 也可从标准输入逐行接收日志。每条输出保留时间戳 `at`（Unix 毫秒）、事件名及白名单内的计数和覆盖标志，排除终端正文、连接信息和窗口名称。缺失值不补零。对齐两类心跳时按时间和已核实的进程生命周期分段，不能假设同一行号对应同一时刻。页面隐藏时可能只有原生采样。长测中需及时留存轮转记录。
+
+### 原生采样范围
 
 Windows 构建在日志初始化后启动一个独立原生采样线程，立即采样一次，随后每 60 秒采样，
 写入 `app.log`，scope 为 `app:windows-performance`，事件为 `windows-native-health`，级别 INFO。

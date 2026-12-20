@@ -1,5 +1,70 @@
 export const TERMINAL_TRANSCRIPT_LIMIT = 200_000
 const TERMINAL_TRANSCRIPT_RETAINED_THRESHOLD = TERMINAL_TRANSCRIPT_LIMIT - 20_000
+const MERGE_LIMIT = 4096
+
+// Keep the replay window in pieces. Joining and then slicing the entire history
+// for every small write repeatedly flattens up to 200k characters in WebView2.
+export class TerminalTranscript {
+  private parts: string[] = []
+  private size = 0
+
+  get length() {
+    return this.size
+  }
+
+  get current() {
+    return this.parts.join('')
+  }
+
+  set current(snapshot: string) {
+    this.parts = snapshot ? [snapshot] : []
+    this.size = snapshot.length
+  }
+
+  append(chunk: string) {
+    if (!chunk) return
+    const last = this.parts.length - 1
+    // Pack tiny writes without retaining a chain of individual keystrokes.
+    if (last >= 0 && this.parts[last].length + chunk.length <= MERGE_LIMIT) {
+      this.parts[last] = [this.parts[last], chunk].join('')
+    } else {
+      this.parts.push(chunk)
+    }
+    this.size += chunk.length
+    if (this.size < TERMINAL_TRANSCRIPT_RETAINED_THRESHOLD) return
+
+    const excess = this.size - TERMINAL_TRANSCRIPT_LIMIT
+    if (excess > 0) {
+      const previous = this.dropPrefix(excess)
+      if (previous === '\r' || previous === '\n') return
+    }
+
+    // ESC belongs to the retained text. CR/LF are consumed, except when
+    // the only boundary is at the very end (the long-line fallback).
+    let offset = 0
+    for (const part of this.parts) {
+      const boundary = nextReplayBoundary(part, 0)
+      if (boundary !== -1) {
+        const cut = offset + boundary
+        if (cut > 0 && cut < this.size) this.dropPrefix(cut)
+        return
+      }
+      offset += part.length
+    }
+  }
+
+  private dropPrefix(count: number) {
+    this.size -= count
+    while (count > this.parts[0].length) {
+      count -= this.parts[0].length
+      this.parts.shift()
+    }
+    const first = this.parts[0]
+    if (count === first.length) this.parts.shift()
+    else this.parts[0] = first.slice(count)
+    return first[count - 1]
+  }
+}
 
 export function trimTranscript(transcript: string) {
   // The native session buffer is intentionally trimmed before it reaches the
@@ -38,10 +103,17 @@ function findTranscriptReplayBoundary(value: string, requestedStart: number) {
     return requestedStart
   }
 
+  const boundary = nextReplayBoundary(value, requestedStart)
+  // A long unbroken line retains the bounded tail even without a safe boundary.
+  return boundary !== -1 && boundary < value.length ? boundary : requestedStart
+}
+
+function nextReplayBoundary(value: string, requestedStart: number) {
+  if (value[requestedStart] === '\u001b') return requestedStart
   const nextEscape = value.indexOf('\u001b', requestedStart)
   const nextLineFeed = value.indexOf('\n', requestedStart)
   const nextCarriageReturn = value.indexOf('\r', requestedStart)
-  let safeStart = value.length
+  let safeStart = Infinity
 
   if (nextEscape >= 0) {
     safeStart = Math.min(safeStart, nextEscape)
@@ -53,8 +125,5 @@ function findTranscriptReplayBoundary(value: string, requestedStart: number) {
     safeStart = Math.min(safeStart, nextCarriageReturn + 1)
   }
 
-  // A long transcript can contain one very long printable line. Keep the
-  // original limit in that uncommon case rather than discarding the whole
-  // snapshot when no parser-safe boundary exists.
-  return safeStart < value.length ? safeStart : requestedStart
+  return safeStart === Infinity ? -1 : safeStart
 }

@@ -351,3 +351,30 @@ fn host_tools_restore_skips_if_user_moved_window() {
     );
     assert_eq!(restored, None);
 }
+
+#[test]
+fn close_can_flush_during_resize_capture_without_a_stale_overwrite() {
+    let state = MainWindowGeometryPersistence::default();
+    let path = std::env::temp_dir().join(format!("fileterm-window-{}.json", uuid::Uuid::new_v4()));
+    save_main_window_geometry(&state, 0, &path, || {
+        // Simulate the UI processing close before it replies to the background getter.
+        assert!(state.write_lock.try_lock().is_ok());
+        state.revision.store(1, Ordering::Relaxed);
+        save_main_window_geometry(&state, 1, &path, || {
+            Some(WindowSizeSnapshot::Normal(LogicalSize::new(1500.0, 900.0)))
+        })
+        .unwrap();
+        Some(WindowSizeSnapshot::Normal(LogicalSize::new(1200.0, 800.0)))
+    })
+    .unwrap();
+    let saved = read_main_window_geometry(&path).unwrap().unwrap();
+    assert_eq!((saved.width, saved.height), (1500.0, 900.0));
+    assert!(!saved.maximized);
+
+    save_main_window_geometry(&state, 1, &path, || Some(WindowSizeSnapshot::Maximized)).unwrap();
+    save_main_window_geometry(&state, 1, &path, || None).unwrap();
+    let saved = read_main_window_geometry(&path).unwrap().unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!((saved.width, saved.height), (1500.0, 900.0));
+    assert!(saved.maximized);
+}

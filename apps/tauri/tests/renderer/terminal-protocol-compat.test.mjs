@@ -39,3 +39,30 @@ test('long native snapshots replay from a complete boundary and short transcript
   assert.equal(trimTranscript('short line'), 'short line')
   assert.equal(trimTranscript('x'.repeat(210000)).length, 200000, 'a long unbroken line keeps the bounded fallback')
 })
+
+test('incremental replay matches trimming the full string across chunk and control boundaries', () => {
+  const { TerminalTranscript, trimTranscript } = load('terminal-transcript-replay')
+  const transcript = new TerminalTranscript()
+  const esc = '\x1b'
+  for (const chunks of [
+    ['x'.repeat(179999), '\r', '\n', '中文', esc, '[31m', 'x'.repeat(200000), '🙂'],
+    ['a'.repeat(200000), 'more', '\n', 'first', '\r', esc + ']0;title\x07', 'b'.repeat(210000)],
+    ['c'.repeat(8191) + '\n', 'd'.repeat(191808), 'e'.repeat(8192), esc + '[0m'],
+    [esc + 'z'.repeat(199999), esc, '[?1049h', '界', esc + '[?1049l'],
+    Array.from({ length: 60 }, (_, i) => ('中文🙂' + esc + '[32m█\r\n').repeat(400 + i))
+  ]) {
+    transcript.current = ''
+    let expected = ''
+    for (const chunk of chunks) {
+      expected = trimTranscript(expected + chunk)
+      transcript.append(chunk)
+      assert.equal(transcript.length, expected.length)
+      assert.ok(transcript.current === expected)
+    }
+  }
+  transcript.current = 'replacement'
+  transcript.append('!')
+  assert.equal(transcript.current, 'replacement!')
+  transcript.current = ''
+  assert.equal(transcript.length, 0)
+})

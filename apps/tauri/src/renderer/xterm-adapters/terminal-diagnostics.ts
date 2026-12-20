@@ -31,7 +31,7 @@ const readers = new Set<
 export function registerTerminalDiagnostics(
   terminal: Terminal,
   pendingWrite: { current: string },
-  transcript: { current: string },
+  transcript: { current: string; readonly length?: number },
   tabId?: { current: string }
 ) {
   const core = (terminal as DiagnosticTerminal)._core
@@ -63,7 +63,7 @@ export function registerTerminalDiagnostics(
     // xterm 6 uses three Uint32 words per cell; this excludes strings, capacity slack and native/GPU memory.
     cellStorageBytesEstimate: (terminal.buffer.normal.length + terminal.buffer.alternate.length) * terminal.cols * 12,
     pendingWriteCharacters: pendingWrite.current.length,
-    transcriptCharacters: transcript.current.length,
+    transcriptCharacters: transcript.length ?? transcript.current.length,
     pendingXtermCharacters: core?._writeBuffer?._pendingData ?? null,
     parserInstrumented: Boolean(parse && core?._inputHandler?.parse === parse),
     rendererInstrumented: Boolean(
