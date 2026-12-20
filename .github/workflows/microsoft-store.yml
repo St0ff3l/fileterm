@@ -46,7 +46,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build:packages
+      - run: npm run typecheck -w @fileterm/tauri
       - name: Build Store executable without standalone installer
         working-directory: apps/tauri
         env:
