@@ -133,7 +133,7 @@ else if(kind==='host')content=<SshHostVerificationModal {...shared} request={{re
 else if(kind==='smb')content=<SmbCredentialsModal {...shared} path="smb://server/share" onCancel={noop} onSubmit={value=>window.calls.push(['smb',value])}/>;
 else if(kind==='shares')content=<SmbSharePickerModal {...shared} path="smb://server" shares={['documents','backup']} onCancel={noop} onChangeCredentials={noop} onSubmit={value=>window.calls.push(['share',value])}/>;
 else if(kind==='ai-history')content=<AiCopilotConversationList conversation={null} conversationSearch="" filteredConversations={[]} isStreaming={false} loadConversation={async()=>{}} onCloseConversationList={noop} onDeleteConversation={noop} openNewConversation={noop} setConversationSearch={noop}/>;
-else if(kind==='connection-editor')content=<ConnectionModal standalone mode="create" form={{...defaultForm}} setForm={noop} connectionDefaults={{}} groupOptions={[]} errorMessage={null} onClose={noop} onSubmit={noop} onTestConnection={async()=>true}/>;
+else if(kind==='connection-editor')content=<ConnectionModal standalone isSubmitting={busy} mode="create" form={{...defaultForm}} setForm={noop} connectionDefaults={{}} groupOptions={[]} errorMessage={null} onClose={noop} onSubmit={noop} onTestConnection={async()=>true}/>;
 else if(kind==='proxy-editor')content=<ProxyEditDialog isOpen isSubmitting={false} onClose={noop} onSave={async()=>{}} onTest={async()=>({success:true})}/>;
 else if(kind==='tunnel-editor')content=<TunnelEditDialog isOpen isSubmitting={false} onClose={noop} onSave={async()=>{}}/>;
 else if(kind==='settings')content=<SettingsModal theme={theme} themeConfig={createDefaultThemeConfig(theme.endsWith('light')?'light':'dark')} customThemes={[]} locale={locale} onSetTheme={noop} onSetThemeConfig={noop} onSetCustomThemes={noop} onSetLocale={noop} onOpenLogsDirectory={noop} onClose={noop}/>;
@@ -233,6 +233,20 @@ try {
   const render = async (target, props) => {
     await target.evaluate((props) => window.renderCase(props), props)
     await target.evaluate(() => document.fonts.ready)
+  }
+  for (const theme of ['fileterm-light', 'codex-light', 'fileterm-dark', 'codex-dark', 'custom']) {
+    const editor = { kind: 'connection-editor', theme }
+    await render(page, editor)
+    const fields = page.locator('.connection-section-transition :is(input,button,textarea)')
+    const disabled = () => fields.evaluateAll((nodes) => nodes.map((node) => node.matches(':disabled')))
+    const initial = await disabled()
+    assert.ok(initial.includes(false))
+    await render(page, { ...editor, busy: true })
+    assert.deepEqual(await disabled(), initial, theme)
+    assert.ok(await fields.first().evaluate((node) => !!node.closest('[inert]')))
+    assert.ok(await page.locator('.ssh-actions [type=submit]').isDisabled())
+    await render(page, editor)
+    assert.equal(await fields.first().evaluate((node) => !!node.closest('[inert]')), false)
   }
   const geometry = (target) =>
     target.locator('.form-actions button').evaluateAll((buttons) =>
