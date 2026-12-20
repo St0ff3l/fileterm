@@ -434,17 +434,27 @@ connection-failed
 
 ### 7.5 稳定错误码
 
-建议增加以下外部错误码；具体命名可在实现时和现有 mcp_error_code 统一：
+建连失败时，MCP 的 `structuredContent.error` 和 CLI 的 `errorInfo` 按 `code` 与 `stage` 区分原因。直连 TCP 错误发生在 SSH 认证之前。等待预算用完且仍在连接时，继续使用原操作 ID 等待。已终止的连接不会因再次等待而重新发起。
 
-| 错误码                         | 含义                                       | 是否可自动重试              |
-| ------------------------------ | ------------------------------------------ | --------------------------- |
-| SSH_CREDENTIALS_NEEDED         | 主窗口/Renderer 不可用，无法展示登录凭据框 | 否；应提示用户打开 FileTerm |
-| SSH_CREDENTIALS_CANCELLED      | 用户取消了登录凭据输入                     | 否                          |
-| SSH_CREDENTIALS_TIMEOUT        | 登录凭据等待超时                           | 否；可由用户重新发起        |
-| SSH_AUTH_FAILURE               | SSH 认证失败                               | 否；需用户检查凭据          |
-| SSH_KEY_PASSPHRASE_NEEDED      | 私钥口令需要前台输入但输入通道不可用       | 否                          |
-| SSH_INTERACTIVE_INPUT_REQUIRED | 建连阶段需要通用交互输入                   | 否；回到可见 SSH tab        |
-| FILETERM_SESSION_DISCONNECTED  | exec 请求时会话尚未连接或已断开            | 可在连接成功后重试          |
+| 错误码                          | 含义                                 | 是否可自动重试       |
+| ------------------------------- | ------------------------------------ | -------------------- |
+| SSH_TCP_UNREACHABLE             | TCP 主机或网络不可达                 | 否                   |
+| SSH_TCP_REFUSED                 | TCP 连接被拒绝                       | 否                   |
+| SSH_TCP_TIMEOUT                 | 建立传输连接超时                     | 否                   |
+| SSH_TCP_PERMISSION_DENIED       | 操作系统明确拒绝连接                 | 否                   |
+| SSH_TCP_FAILED                  | 其他直连 TCP 故障                    | 否                   |
+| SSH_ROUTE_FAILED                | 线路、代理或指定接口建连失败         | 否                   |
+| FILETERM_CONNECTION_CANCELLED   | 连接操作已停止                       | 否                   |
+| SSH_INTERACTION_CLOSED          | 主窗口或交互通道不可用               | 否                   |
+| SSH_HOST_VERIFICATION_CANCELLED | 主机身份确认被取消                   | 否                   |
+| SSH_CREDENTIALS_NEEDED          | 缺少有效的凭据输入                   | 否                   |
+| SSH_CREDENTIALS_CANCELLED       | 凭据弹窗返回取消                     | 否                   |
+| SSH_CREDENTIALS_TIMEOUT         | 等待交互超时                         | 否                   |
+| SSH_AUTH_FAILURE                | SSH 认证被拒绝                       | 否                   |
+| SSH_AUTH_INCOMPLETE             | 认证过程未能完成                     | 否                   |
+| SSH_KEY_PASSPHRASE_NEEDED       | 私钥口令需要前台输入但输入通道不可用 | 否                   |
+| SSH_INTERACTIVE_INPUT_REQUIRED  | 建连阶段需要通用交互输入             | 否；回到可见 SSH tab |
+| FILETERM_SESSION_DISCONNECTED   | exec 请求时会话尚未连接或已断开      | 可在连接成功后重试   |
 
 对于“主窗口可用”的情况，不立即返回 *_NEEDED，而是发送 progress 并保持原调用等待。
 
