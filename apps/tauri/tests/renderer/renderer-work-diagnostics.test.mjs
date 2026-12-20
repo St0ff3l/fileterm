@@ -124,7 +124,12 @@ test('terminal resources are numeric, version guarded and released with exact me
   const registration = diagnostics.registerTerminalDiagnostics(
     terminal,
     { current: 'secret' },
-    { current: 'secret log' },
+    {
+      length: 10,
+      get current() {
+        throw new Error('health sampling must not join the replay history')
+      }
+    },
     { current: 'tab-safe' }
   )
   assert.equal(parser.parse('private response'), 'private response')
@@ -133,6 +138,7 @@ test('terminal resources are numeric, version guarded and released with exact me
   assert.equal(snapshot.cellStorageBytesEstimate, 120 * 80 * 12)
   assert.equal(snapshot.pendingXtermCharacters, 44)
   assert.equal(snapshot.pendingWriteCharacters, 6)
+  assert.equal(snapshot.transcriptCharacters, 10)
   assert.equal(snapshot.instrumentedParsers, 1)
   assert.equal(snapshot.instrumentedRenderers, 1)
   assert.equal(snapshot.byRenderer.dom, 1)

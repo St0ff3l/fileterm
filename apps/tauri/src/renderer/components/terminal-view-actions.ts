@@ -1,4 +1,4 @@
-import { trimTranscript } from '../xterm-adapters/terminal-transcript-replay'
+import { trimTranscript, type TerminalTranscript } from '../xterm-adapters/terminal-transcript-replay'
 import { recoverTerminalRenderSurface, repaintTerminalRender } from '../xterm-adapters/terminal-render-recovery'
 import { getVimVisualSelection } from '../xterm-adapters/terminal-vim-selection'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
@@ -40,7 +40,7 @@ export type TerminalViewActionsOptions = {
   terminalLogColorizerRef: MutableRef<TerminalLogColorizer | null>
   searchAddonRef: MutableRef<SearchAddon | null>
   findOpenRef: MutableRef<boolean>
-  renderedTranscriptRef: MutableRef<string>
+  renderedTranscriptRef: TerminalTranscript
   pendingWriteRef: MutableRef<string>
   pendingWriteCompletionsRef: MutableRef<Array<{ remaining: number; resolve(): void; reject(error: unknown): void }>>
   isWritingRef: MutableRef<boolean>
@@ -445,11 +445,7 @@ export function useTerminalViewActions({
   }
 
   const appendRenderedTranscript = (chunk: string) => {
-    if (!chunk) {
-      return
-    }
-
-    renderedTranscriptRef.current = trimTranscript(`${renderedTranscriptRef.current}${chunk}`)
+    renderedTranscriptRef.append(chunk)
   }
 
   const formatTerminalChunk = (terminal: Terminal | null, value: string) => {
