@@ -199,10 +199,60 @@ fn validate_privileged_password(password: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-fn wrap_sudo_command(command: &str) -> String {
-    let trimmed = command.trim_start();
-    let suffix = trimmed.strip_prefix("sudo").unwrap_or_default();
-    format!("sudo -S -p ''{suffix}")
+// Inspect only the leading command. A quoted script passed to sh -c runs after sudo.
+fn sudo_input_redirected(suffix: &str) -> bool {
+    let mut quote = None;
+    let mut chars = suffix.chars();
+    while let Some(ch) = chars.next() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('\''), _) => {}
+            (_, '\\') => {
+                chars.next();
+            }
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(ch),
+            (None, '<') => return true,
+            (None, ';' | '|' | '\n') => break,
+            (None, '&') if chars.as_str().starts_with('&') => break,
+            _ => {}
+        }
+    }
+    false
+}
+
+pub(crate) fn wrap_sudo_command(
+    command: &str,
+) -> Result<(String, crate::sessions::system_metrics::ExecPty), AppError> {
+    use crate::sessions::system_metrics::ExecPty;
+    let suffix = command
+        .trim_start()
+        .strip_prefix("sudo")
+        .unwrap_or_default();
+    if !sudo_input_redirected(suffix) {
+        return Ok((format!("sudo -S -p ''{suffix}"), ExecPty::None));
+    }
+    // The shell installs a here-document or file on fd 0 before invoking sudo.
+    // Leave it untouched and authenticate on the channel's controlling terminal.
+    let mut takes_argument = false;
+    for word in suffix.split_whitespace() {
+        if takes_argument {
+            takes_argument = false;
+            continue;
+        }
+        if !word.starts_with('-') || word == "--" {
+            break;
+        }
+        if matches!(word, "--stdin" | "--prompt" | "--askpass")
+            || word.starts_with("--prompt=")
+            || (!word.starts_with("--") && word.contains(['S', 'p', 'A']))
+        {
+            return Err(AppError::Command("Remove sudo -S, -p or -A when redirecting stdin. FileTerm handles authentication on a separate terminal.".into()));
+        }
+        takes_argument = matches!(word, "-u" | "--user" | "-g" | "--group" | "-D" | "--chdir");
+    }
+    let marker = format!("__FILETERM_SUDO_{}__", uuid::Uuid::new_v4().simple());
+    Ok((format!("sudo -p '{marker}'{suffix}"), ExecPty::Sudo(marker)))
 }
 
 fn resolve_privileged_password(
@@ -343,7 +393,7 @@ fn prepare_remote_exec(
         return Ok(PreparedRemoteExec {
             command: command.to_string(),
             stdin: None,
-            request_pty: false,
+            request_pty: false.into(),
             completion: None,
         });
     };
@@ -374,8 +424,8 @@ fn prepare_remote_exec(
     }
     let field = kind.field();
     let (command, request_pty) = match kind {
-        PrivilegedCommandKind::Sudo => (wrap_sudo_command(command), false),
-        PrivilegedCommandKind::Su => (command.to_owned(), true),
+        PrivilegedCommandKind::Sudo => wrap_sudo_command(command)?,
+        PrivilegedCommandKind::Su => (command.to_owned(), true.into()),
     };
     let (mut saved_password, revision) =
         crate::services::profile_ops::read_privileged_credential(app, profile_id, field)?;

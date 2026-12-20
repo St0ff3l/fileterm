@@ -150,9 +150,36 @@ mod tests {
 
     #[test]
     fn sudo_wrapper_keeps_password_out_of_the_command_text() {
-        let command = wrap_sudo_command("  sudo -u root id");
+        let (command, _) = wrap_sudo_command("  sudo -u root id").unwrap();
         assert_eq!(command, "sudo -S -p '' -u root id");
         assert!(!command.contains("secret"));
+    }
+
+    #[test]
+    fn sudo_leaves_shell_redirects_for_the_program() {
+        use crate::sessions::system_metrics::ExecPty;
+        for cmd in [
+            "sudo /usr/local/bin/python3.11 - <<'PY'\nfrom pathlib import Path\nPY",
+            "sudo -u root cat < /tmp/input",
+            "sudo bash <<-EOF\necho ok\nEOF",
+            "sudo cat 0</dev/null",
+            "sudo cat <<< 'text'",
+        ] {
+            let (wrapped, mode) = wrap_sudo_command(cmd).unwrap();
+            assert!(matches!(mode, ExecPty::Sudo(_)));
+            assert!(wrapped.ends_with(&cmd[4..]));
+            assert!(!wrapped.contains("sudo -S"));
+        }
+        for cmd in [
+            "sudo sh -c 'cat < file'",
+            r#"sudo echo "a<b""#,
+            r"sudo echo \<",
+            "sudo id | cat < file",
+            "sudo id && cat < file",
+        ] {
+            assert!(matches!(wrap_sudo_command(cmd).unwrap().1, ExecPty::None));
+        }
+        assert!(wrap_sudo_command("sudo -u root -S cat < file").is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@ enum PrivilegedCommandKind {
 struct PreparedRemoteExec {
     command: String,
     stdin: Option<String>,
-    request_pty: bool,
+    request_pty: crate::sessions::system_metrics::ExecPty,
     completion: Option<PrivilegedCompletion>,
 }
 
@@ -374,7 +374,7 @@ async fn execute_remote_command_inner(
                     cwd: cwd.clone(),
                     timeout_ms,
                     stdin: prepared.stdin.clone(),
-                    request_pty: prepared.request_pty,
+                    request_pty: prepared.request_pty.clone(),
                     cancellation: cancellation.cloned(),
                     respond_to,
                 },
@@ -402,7 +402,7 @@ async fn execute_remote_command_inner(
                     cwd: cwd.clone(),
                     timeout_ms,
                     stdin: prepared.stdin.clone(),
-                    request_pty: prepared.request_pty,
+                    request_pty: prepared.request_pty.clone(),
                     start_cancellation: cancellation.cloned(),
                     lifetime_cancellation,
                     respond_to,

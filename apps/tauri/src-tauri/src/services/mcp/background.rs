@@ -151,7 +151,7 @@ impl BackgroundRemoteCommandRegistry {
         timeout_duration: Duration,
         reader: ChannelReadHalf,
         writer: BackgroundRemoteCommandWriter,
-        pending_pty_stdin: Option<Vec<u8>>,
+        pending_pty_stdin: crate::sessions::system_metrics::PtyInput,
         lifetime_cancellation: CancellationToken,
     ) -> Result<BackgroundRemoteCommandStart, String> {
         self.prune_finished().await;
@@ -426,12 +426,11 @@ async fn run_background_remote_command(
     command: Arc<BackgroundRemoteCommand>,
     mut reader: ChannelReadHalf,
     timeout_duration: Duration,
-    mut pending_pty_stdin: Option<Vec<u8>>,
+    mut pending_pty_stdin: crate::sessions::system_metrics::PtyInput,
     lifetime_cancellation: CancellationToken,
 ) {
     let command_deadline = tokio::time::Instant::now() + timeout_duration;
     let mut drain_deadline = None;
-    let mut prompt_window = Vec::new();
     let mut exit_code = None;
     let mut exit_signal = None;
     let mut timed_out = false;
@@ -467,27 +466,18 @@ async fn run_background_remote_command(
         };
         match message {
             ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } => {
-                append_output(&command, data.as_ref()).await;
-                if pending_pty_stdin.is_some() {
-                    append_prompt_window(&mut prompt_window, data.as_ref());
-                    if crate::sessions::system_metrics::pty_password_prompt_detected(&prompt_window)
-                    {
-                        let stdin = pending_pty_stdin
-                            .take()
-                            .expect("pending PTY input was checked above");
-                        let writer = command.writer.lock().await;
-                        if let Some(writer) = writer.as_ref() {
-                            let _ = timeout(
-                                BACKGROUND_REMOTE_COMMAND_SIGNAL_TIMEOUT,
-                                writer.data_bytes(stdin),
-                            )
-                            .await;
-                            let _ = timeout(
-                                BACKGROUND_REMOTE_COMMAND_SIGNAL_TIMEOUT,
-                                writer.data_bytes(vec![0x04]),
-                            )
-                            .await;
-                        }
+                let (visible, input) = pending_pty_stdin.receive(data.as_ref());
+                if !visible.is_empty() {
+                    append_output(&command, &visible).await;
+                }
+                if let Some(stdin) = input {
+                    let writer = command.writer.lock().await;
+                    if let Some(writer) = writer.as_ref() {
+                        let _ = timeout(
+                            BACKGROUND_REMOTE_COMMAND_SIGNAL_TIMEOUT,
+                            writer.data_bytes(stdin),
+                        )
+                        .await;
                     }
                 }
             }
@@ -515,6 +505,9 @@ async fn run_background_remote_command(
         }
     }
 
+    if !pending_pty_stdin.remaining_output().is_empty() {
+        append_output(&command, pending_pty_stdin.remaining_output()).await;
+    }
     {
         let mut state = command.state.lock().await;
         state.running = false;
@@ -695,15 +688,6 @@ async fn close_writer(writer: &BackgroundRemoteCommandWriter) -> bool {
     )
     .await
     .is_ok_and(|result| result.is_ok())
-}
-
-fn append_prompt_window(window: &mut Vec<u8>, chunk: &[u8]) {
-    const PROMPT_WINDOW_BYTES: usize = 2 * 1024;
-    window.extend_from_slice(chunk);
-    if window.len() > PROMPT_WINDOW_BYTES {
-        let keep_from = window.len() - PROMPT_WINDOW_BYTES;
-        window.drain(..keep_from);
-    }
 }
 
 fn now_millis() -> u64 {

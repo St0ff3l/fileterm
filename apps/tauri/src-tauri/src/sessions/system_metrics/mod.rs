@@ -56,8 +56,12 @@ pub struct ExecCommandResult {
 pub(crate) struct BackgroundExecChannel {
     pub reader: ChannelReadHalf,
     pub writer: ChannelWriteHalf<russh::client::Msg>,
-    pub pending_pty_stdin: Option<Vec<u8>>,
+    pub pending_pty_stdin: PtyInput,
 }
+
+mod pty_input;
+pub use pty_input::ExecPty;
+pub(crate) use pty_input::PtyInput;
 
 include!("gateway.rs");
 include!("exec.rs");
