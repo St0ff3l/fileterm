@@ -138,15 +138,25 @@ pub fn heal_profiles(profiles: &mut [Value], folders: &[Value]) -> bool {
 
 /// Read profiles + folders, run healing, persist if dirty.
 pub fn read_and_heal_profiles(app: &AppHandle) -> Result<(Vec<Value>, Vec<Value>), AppError> {
+    let (_guard, profiles, folders) = read_profiles_for_update(app)?;
+    Ok((profiles, folders))
+}
+
+// Hold the same lock through hydration, migration and any subsequent writes.
+pub(crate) fn read_profiles_for_update(
+    app: &AppHandle,
+) -> Result<(std::fs::File, Vec<Value>, Vec<Value>), AppError> {
+    let guard = lock_profile_pair(app)?;
     let secrets_path = workspace_file(app, "profile-secrets.json")?;
     if secrets_path.exists() {
         lock_down_secret_file(&secrets_path)?;
     }
 
     let profile_path = workspace_file(app, "profiles.json")?;
-    if !profile_path
+    let exists = profile_path
         .try_exists()
-        .map_err(|error| AppError::Storage(error.to_string()))?
+        .map_err(|error| AppError::Storage(error.to_string()))?;
+    if !exists
         && read_profile_secret_store(&secrets_path)?.is_some_and(|store| {
             store["profiles"]
                 .as_object()
@@ -155,7 +165,11 @@ pub fn read_and_heal_profiles(app: &AppHandle) -> Result<(Vec<Value>, Vec<Value>
     {
         return Err(AppError::Storage("连接配置文件缺失，已保留现有凭据".into()));
     }
-    let mut profiles = read_json_array(app, "profiles.json")?;
+    let mut profiles: Vec<Value> = if exists {
+        crate::storage::read_json_file(&profile_path)?
+    } else {
+        Vec::new()
+    };
     let mut secret_shape_dirty = false;
     for profile in &mut profiles {
         let had_public_secret_fields = profile_contains_secret_fields(profile);
@@ -167,18 +181,20 @@ pub fn read_and_heal_profiles(app: &AppHandle) -> Result<(Vec<Value>, Vec<Value>
         }
         secret_shape_dirty |= had_public_secret_fields;
     }
-    hydrate_profile_secrets(&secrets_path, &mut profiles)?;
+    let legacy = hydrate_profile_secrets(&secrets_path, &mut profiles)?;
     let folders = read_and_heal_connection_folders(app)?;
     let profiles_dirty = heal_profiles(&mut profiles, &folders);
     let dirty = secret_shape_dirty || profiles_dirty;
-    reconcile_profile_secrets(app, &profiles)?;
+    if secret_shape_dirty || legacy {
+        reconcile_profile_secrets(app, &profiles)?;
+    }
     if dirty {
         // Strip secrets before writing back. Secrets live in
         // profile-secrets.json; profiles.json should never contain them.
         let stripped: Vec<Value> = profiles.iter().map(strip_secret_fields).collect();
         write_json_array(app, "profiles.json", &stripped)?;
     }
-    Ok((profiles, folders))
+    Ok((guard, profiles, folders))
 }
 
 fn profile_contains_secret_fields(profile: &Value) -> bool {
@@ -199,7 +215,7 @@ fn profile_contains_secret_fields(profile: &Value) -> bool {
             .is_some_and(|proxy| proxy.get("password").is_some_and(|value| !value.is_null()))
 }
 
-fn strip_secret_fields(profile: &Value) -> Value {
+pub(crate) fn strip_secret_fields(profile: &Value) -> Value {
     let mut clone = profile.clone();
     if let Some(obj) = clone.as_object_mut() {
         for key in [

@@ -211,3 +211,77 @@ mod tests {
         assert!(matches!(error, AppError::Command(message) if message == "SU_PASSWORD_NEEDED"));
     }
 }
+
+#[tokio::test]
+async fn saved_privilege_is_reused_and_rejection_only_suspends_the_matching_credential() {
+    use crate::services::mcp::background_command_tests::simulate_completion;
+    use crate::services::profile_ops;
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let open = || {
+        AppHandle::from_web(crate::runtime::WebRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ))
+    };
+    let app = open();
+    profile_ops::replace_profiles(
+        &app,
+        &[],
+        vec![serde_json::json!({"id":"p","type":"ssh","password":"login","suPassword":"su-value"})],
+    )
+    .unwrap();
+    let prepare = |app: &AppHandle, password: Option<&str>, save| {
+        prepare_remote_exec(
+            app,
+            "p",
+            "sudo id",
+            password.map(str::to_owned),
+            None,
+            save,
+            false,
+        )
+    };
+    let finish = |password, save| prepare(&app, password, save).unwrap().completion.unwrap();
+    simulate_completion(finish(Some("once"), false), false, false).await;
+    simulate_completion(finish(Some("cancelled"), true), false, true).await;
+    assert!(prepare(&app, None, false).is_err());
+    finish(Some("bad"), true).finish_background(Some(1), b"sudo: 1 incorrect password attempt");
+    assert!(prepare(&app, None, false).is_err());
+    simulate_completion(finish(Some("saved"), true), true, false).await;
+    assert_eq!(
+        prepare(&open(), None, false).unwrap().stdin.as_deref(),
+        Some("saved\n")
+    );
+    finish(None, false)
+        .finish(Some(1), "log: authentication failure")
+        .unwrap();
+    finish(None, false)
+        .finish(Some(0), "sudo: authentication failure")
+        .unwrap();
+    assert!(
+        matches!(finish(None,false).finish(Some(1),"sudo: 1 incorrect password attempt"), Err(AppError::Command(code)) if code == SUDO_AUTH_FAILURE)
+    );
+    assert!(
+        matches!(prepare(&app,None,false),Err(AppError::Command(code)) if code == SUDO_PASSWORD_NEEDED)
+    );
+    assert_eq!(
+        profile_ops::read_sudo_password(&app, "p")
+            .unwrap()
+            .as_deref(),
+        Some("saved")
+    );
+    assert_eq!(
+        prepare_remote_exec(&app, "p", "su -", None, None, false, false)
+            .unwrap()
+            .stdin
+            .as_deref(),
+        Some("su-value\n")
+    );
+    simulate_completion(finish(Some("new"), true), false, false).await;
+    assert_eq!(
+        prepare(&app, None, false).unwrap().stdin.as_deref(),
+        Some("new\n")
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

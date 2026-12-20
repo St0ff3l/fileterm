@@ -224,22 +224,102 @@ fn resolve_privileged_password(
 }
 
 fn detect_privileged_auth_failure(output: &str, kind: PrivilegedCommandKind) -> bool {
-    let output = output.to_ascii_lowercase();
-    let patterns: &[&str] = match kind {
-        PrivilegedCommandKind::Sudo => &[
-            "sorry, try again",
-            "incorrect password",
-            "authentication failure",
-            "a password is required",
-        ],
-        PrivilegedCommandKind::Su => &[
-            "su: authentication failure",
-            "su: incorrect password",
-            "su: sorry",
-            "authentication failure",
-        ],
-    };
-    patterns.iter().any(|pattern| output.contains(pattern))
+    output.lines().any(|line| {
+        let line = line.trim().to_ascii_lowercase();
+        match kind {
+            PrivilegedCommandKind::Sudo => {
+                matches!(
+                    line.as_str(),
+                    "sorry, try again."
+                        | "sudo: incorrect password"
+                        | "sudo: authentication failure"
+                        | "sudo: a password is required"
+                ) || line
+                    .strip_prefix("sudo: ")
+                    .and_then(|s| s.split_once(' '))
+                    .is_some_and(|(count, reason)| {
+                        count.parse::<u32>().is_ok()
+                            && matches!(
+                                reason,
+                                "incorrect password attempt" | "incorrect password attempts"
+                            )
+                    })
+            }
+            PrivilegedCommandKind::Su => matches!(
+                line.as_str(),
+                "su: authentication failure"
+                    | "su: incorrect password"
+                    | "su: sorry"
+                    | "su: sorry."
+            ),
+        }
+    })
+}
+
+pub(crate) struct PrivilegedCompletion {
+    app: AppHandle,
+    kind: PrivilegedCommandKind,
+    revision: String,
+    used_saved_password: bool,
+    save: Option<crate::services::profile_ops::PendingPrivilegedCredential>,
+}
+
+impl std::fmt::Debug for PrivilegedCompletion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PrivilegedCompletion")
+    }
+}
+
+impl PrivilegedCompletion {
+    fn finish(self, exit: Option<u32>, output: &str) -> Result<(), AppError> {
+        let state = self
+            .app
+            .state::<crate::services::workspace::WorkspaceState>();
+        if exit == Some(1) && detect_privileged_auth_failure(output, self.kind) {
+            if self.used_saved_password {
+                // Prompt on the next request without deleting or replaying anything.
+                state
+                    .rejected_privileged_credentials
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(self.revision);
+            }
+            return Err(AppError::Command(
+                match self.kind {
+                    PrivilegedCommandKind::Sudo => SUDO_AUTH_FAILURE,
+                    PrivilegedCommandKind::Su => SU_AUTH_FAILURE,
+                }
+                .into(),
+            ));
+        }
+        if let (Some(0), Some(password)) = (exit, self.save) {
+            password.save(&self.app, &self.revision)?;
+            state
+                .rejected_privileged_credentials
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.revision);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_background(self, exit: Option<u32>, output: &[u8]) {
+        let app = self.app.clone();
+        if let Err(AppError::Storage(_) | AppError::Serialization(_)) =
+            self.finish(exit, &String::from_utf8_lossy(output))
+        {
+            crate::services::logging::warn(&app, "security", "后台命令结束后未能保存提权密码");
+        }
+    }
+}
+
+impl PrivilegedCommandKind {
+    fn field(self) -> &'static str {
+        match self {
+            Self::Sudo => "sudoPassword",
+            Self::Su => "suPassword",
+        }
+    }
 }
 
 fn prepare_remote_exec(
@@ -264,9 +344,7 @@ fn prepare_remote_exec(
             command: command.to_string(),
             stdin: None,
             request_pty: false,
-            kind: None,
-            used_saved_password: false,
-            save_password: None,
+            completion: None,
         });
     };
 
@@ -294,31 +372,40 @@ fn prepare_remote_exec(
             "Saving a privileged password requires a one-shot password value".to_string(),
         ));
     }
-    let saved_password = match kind {
-        PrivilegedCommandKind::Sudo => {
-            crate::services::profile_ops::read_sudo_password(app, profile_id)?
-        }
-        PrivilegedCommandKind::Su => {
-            crate::services::profile_ops::read_su_password(app, profile_id)?
-        }
+    let field = kind.field();
+    let (command, request_pty) = match kind {
+        PrivilegedCommandKind::Sudo => (wrap_sudo_command(command), false),
+        PrivilegedCommandKind::Su => (command.to_owned(), true),
     };
-    let used_saved_password = explicit_password.is_none() && saved_password.is_some();
+    let (mut saved_password, revision) =
+        crate::services::profile_ops::read_privileged_credential(app, profile_id, field)?;
+    if app
+        .state::<crate::services::workspace::WorkspaceState>()
+        .rejected_privileged_credentials
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&revision)
+    {
+        saved_password = None;
+    }
+    let used_saved_password = explicit_password.is_none();
     let password = resolve_privileged_password(kind, explicit_password, saved_password)?;
-
-    let save_password = if save_password {
-        Some((profile_id.to_string(), kind, password.clone()))
-    } else {
-        None
-    };
     Ok(PreparedRemoteExec {
-        command: match kind {
-            PrivilegedCommandKind::Sudo => wrap_sudo_command(command),
-            PrivilegedCommandKind::Su => command.to_string(),
-        },
+        command,
         stdin: Some(format!("{password}\n")),
-        request_pty: matches!(kind, PrivilegedCommandKind::Su),
-        kind: Some(kind),
-        used_saved_password,
-        save_password,
+        request_pty,
+        completion: Some(PrivilegedCompletion {
+            app: app.clone(),
+            kind,
+            revision,
+            used_saved_password,
+            save: save_password
+                .then(|| {
+                    crate::services::profile_ops::PendingPrivilegedCredential::new(
+                        app, profile_id, field, &password,
+                    )
+                })
+                .transpose()?,
+        }),
     })
 }

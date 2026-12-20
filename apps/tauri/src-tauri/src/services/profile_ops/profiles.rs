@@ -75,7 +75,7 @@ fn create_profile_inner(
     input: Value,
     allow_password_copy: bool,
 ) -> Result<Value, AppError> {
-    let (mut profiles, folders) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, folders) = read_profiles_for_update(app)?;
     let group = input
         .get("group")
         .and_then(|v| v.as_str())
@@ -120,7 +120,7 @@ fn create_profile_inner(
         app,
         &profile_value,
         ssh_route_draft,
-        || persist_profiles(app, &profiles),
+        || persist_profiles_locked(app, &profiles, guard),
     )?;
     Ok(profile_value)
 }
@@ -129,8 +129,16 @@ fn create_profile_inner(
 /// profiles. The remote bundle does not carry local ids or ordering metadata,
 /// so those fields are rebuilt here while the local encrypted secret store is
 /// persisted atomically with the public profile list.
-pub fn replace_profiles(app: &AppHandle, inputs: Vec<Value>) -> Result<(), AppError> {
-    let (_, folders) = read_and_heal_profiles(app)?;
+pub fn replace_profiles(
+    app: &AppHandle,
+    expected: &[Value],
+    inputs: Vec<Value>,
+) -> Result<(), AppError> {
+    let (guard, current, folders) = read_profiles_for_update(app)?;
+    // The merge ran outside the file lock and may predate a completed background job.
+    if current != expected {
+        return Err(AppError::Storage("合并期间连接或凭据已更改，请重新导入".into()));
+    }
     let mut profiles = Vec::with_capacity(inputs.len());
     let now = chrono_now_ms();
 
@@ -170,12 +178,12 @@ pub fn replace_profiles(app: &AppHandle, inputs: Vec<Value>) -> Result<(), AppEr
         profiles.push(Value::Object(profile));
     }
 
-    persist_profiles(app, &profiles)
+    persist_profiles_locked(app, &profiles, guard)
 }
 
 /// Update an existing profile.
 pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result<Value, AppError> {
-    let (mut profiles, folders) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, folders) = read_profiles_for_update(app)?;
     let previous_idx = profiles
         .iter()
         .position(|p| p.get("id").and_then(|v| v.as_str()) == Some(profile_id))
@@ -259,14 +267,14 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
     }
     profiles[previous_idx] = profile_value.clone();
 
-    persist_profiles(app, &profiles)?;
+    persist_profiles_locked(app, &profiles, guard)?;
     Ok(profile_value)
 }
 
 pub fn set_file_pane_mode(app: &AppHandle, profile_id: &str, mode: &str) -> Result<(), AppError> {
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     set_file_pane_mode_in_profiles(&mut profiles, profile_id, mode)?;
-    persist_profiles(app, &profiles)
+    persist_profiles_locked(app, &profiles, guard)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -303,7 +311,7 @@ pub(crate) fn set_desktop_display(
             "Invalid remote desktop display setting".into(),
         ));
     }
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     let profile = profiles
         .iter_mut()
         .find(|profile| {
@@ -342,7 +350,7 @@ pub(crate) fn set_desktop_display(
     if let Some(mode) = graphics_mode {
         profile["rdpGraphicsMode"] = Value::String(mode);
     }
-    persist_profiles(app, &profiles)
+    persist_profiles_locked(app, &profiles, guard)
 }
 
 pub fn set_default_directory(
@@ -351,13 +359,13 @@ pub fn set_default_directory(
     pane: &str,
     path: &str,
 ) -> Result<(), AppError> {
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     let profile = profiles
         .iter_mut()
         .find(|profile| profile.get("id").and_then(Value::as_str) == Some(profile_id))
         .ok_or_else(|| AppError::Storage("Profile not found".to_string()))?;
     set_default_directory_in_profile(profile, pane, path)?;
-    persist_profiles(app, &profiles)
+    persist_profiles_locked(app, &profiles, guard)
 }
 
 fn set_default_directory_in_profile(

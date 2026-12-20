@@ -1184,7 +1184,8 @@ const zhCN = {
   sudoPasswordCommand: '远程命令',
   sudoPasswordLabel: '提权密码',
   sudoPasswordPlaceholder: '输入本次执行所需的密码',
-  sudoPasswordPrivacy: '仅本次：密码只用于当前命令。保存并执行：密码会加密保存到此连接，后续执行可复用。',
+  sudoPasswordPrivacy:
+    '选择「仅本次执行」只用于当前命令。选择「保存并执行」后，命令成功结束时才会将密码加密保存到此连接。',
   sudoPasswordOneTime: '仅本次执行',
   sudoPasswordSaveAndExecute: '保存并执行',
   actionApprovalTarget: '执行目标',
@@ -4027,7 +4028,7 @@ const enUS: typeof zhCN = {
   sudoPasswordLabel: 'Privileged password',
   sudoPasswordPlaceholder: 'Enter the password for this command',
   sudoPasswordPrivacy:
-    'One-time: use the password only for this command. Save and execute: encrypt it in this connection for later use.',
+    'Run once uses the password only for this command. Save and execute encrypts and saves it for this connection when the command finishes successfully.',
   sudoPasswordOneTime: 'Run once',
   sudoPasswordSaveAndExecute: 'Save and execute',
   actionApprovalTarget: 'Target',

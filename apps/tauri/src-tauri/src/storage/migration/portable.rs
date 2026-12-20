@@ -137,6 +137,7 @@ fn directory_has_entries(directory: &Path) -> Result<bool, AppError> {
         let entry = entry.map_err(|error| AppError::Storage(error.to_string()))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         if name == PORTABLE_MIGRATION_MARKER
+            || matches!(name.as_str(), ".profiles.lock" | ".secret-store.lock" | "logs")
             || name == "mcp-runtime.json"
             || name.starts_with(".portable-migration-")
             || name.starts_with(".portable-migration.json.")

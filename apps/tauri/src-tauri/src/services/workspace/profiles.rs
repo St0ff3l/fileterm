@@ -203,6 +203,7 @@ pub struct WorkspaceState {
     /// One-time sudo/su prompts for the normal isolated exec channel. These
     /// values are never routed through terminal input or an Agent context.
     pub pending_sudo_passwords: Arc<RwLock<HashMap<String, PendingSudoPassword>>>,
+    pub(crate) rejected_privileged_credentials: StdMutex<HashSet<String>>,
     pub sudo_password_renderer_registration: Arc<RwLock<Option<String>>>,
     /// Pending one-time action approvals. MCP and Copilot share this
     /// queue; the renderer resolves each request through

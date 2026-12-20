@@ -491,8 +491,8 @@ async fn save_fingerprint(
 ) -> Result<(), String> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _guard = state.library_mutation.lock().await;
-    let mut profiles =
-        crate::storage::read_json_array(app, "profiles.json").map_err(|error| error.to_string())?;
+    let (_pair, mut profiles, _) = crate::services::profile_ops::read_profiles_for_update(app)
+        .map_err(|error| error.to_string())?;
     let stored = profiles
         .iter_mut()
         .find(|entry| entry["id"] == profile["id"] && entry["type"] == "rdp")
@@ -518,7 +518,11 @@ async fn save_fingerprint(
         return Err("RDP connection configuration changed during certificate confirmation".into());
     }
     stored["rdpFingerprint"] = Value::String(fingerprint.to_owned());
-    crate::storage::write_json_array(app, "profiles.json", &profiles)
+    let public: Vec<_> = profiles
+        .iter()
+        .map(crate::services::profile_ops::strip_secret_fields)
+        .collect();
+    crate::storage::write_json_array(app, "profiles.json", &public)
         .map_err(|error| error.to_string())
 }
 
@@ -559,6 +563,35 @@ mod tests {
     use super::*;
     use crate::runtime::WebRuntime;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn saving_fingerprint_keeps_all_connection_secrets_out_of_public_profiles() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let app = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let profile = json!({"id":"desktop","host":"example.test","type":"rdp","port":3389,"password":"test-login"});
+        crate::services::profile_ops::replace_profiles(
+            &app,
+            &[],
+            vec![
+                profile.clone(),
+                json!({"id":"server","type":"ssh","sudoPassword":"test-sudo"}),
+            ],
+        )
+        .unwrap();
+        save_fingerprint(&app, &profile, "new-fingerprint")
+            .await
+            .unwrap();
+        let public = std::fs::read_to_string(root.join("profiles.json")).unwrap();
+        assert!(public.contains("new-fingerprint"));
+        assert!(!public.contains("test-"));
+        assert_eq!(
+            crate::services::profile_ops::read_sudo_password(&app, "server")
+                .unwrap()
+                .as_deref(),
+            Some("test-sudo")
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn connector_advertises_egfx_full_cache_and_h264_on_macos() {

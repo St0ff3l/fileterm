@@ -1,6 +1,3 @@
-// Readers outside library_mutation must not recover a write still in progress.
-static PROFILE_PAIR: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 #[derive(serde::Serialize, serde::Deserialize)]
 struct ProfileRollback {
     before: String,
@@ -13,12 +10,8 @@ fn profile_digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-pub(crate) fn lock_profile_pair(
-    app: &AppHandle,
-) -> Result<std::sync::MutexGuard<'static, ()>, AppError> {
-    let guard = PROFILE_PAIR
-        .lock()
-        .map_err(|_| AppError::Storage("连接事务锁不可用".into()))?;
+pub(crate) fn lock_profile_pair(app: &AppHandle) -> Result<std::fs::File, AppError> {
+    let guard = crate::storage::lock_store(&workspace_file(app, ".profiles.lock")?)?;
     let marker = workspace_file(app, ".profile-rollback.json")?;
     if let Some(bytes) = read_optional_file(&marker)? {
         let rollback: ProfileRollback =
@@ -97,4 +90,114 @@ fn interrupted_profile_replacement_recovers_the_matching_secret_generation() {
         assert!(!marker.exists());
         std::fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[test]
+fn concurrent_profile_changes_and_reload_preserve_credentials() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let open = || {
+        AppHandle::from_web(crate::runtime::WebRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ))
+    };
+    let app = open();
+    let other = open();
+    let original = serde_json::json!({"id":"p","type":"ssh","password":"test-login","suPassword":"test-su","otpSecret":"test-otp","passphrase":"test-key"});
+    persist_profiles(&app, std::slice::from_ref(&original)).unwrap();
+    let revision = read_privileged_credential(&app, "p", "sudoPassword")
+        .unwrap()
+        .1;
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            PendingPrivilegedCredential::new(&app, "p", "sudoPassword", "test-sudo")
+                .unwrap()
+                .save(&app, &revision)
+                .unwrap()
+        });
+        scope.spawn(|| set_file_pane_mode(&other, "p", "local").unwrap());
+        scope.spawn(|| read_and_heal_profiles(&open()).unwrap());
+    });
+    let restarted = open();
+    let (profiles, _) = read_and_heal_profiles(&restarted).unwrap();
+    for field in ["password", "suPassword", "otpSecret", "passphrase"] {
+        assert_eq!(profiles[0][field], original[field]);
+    }
+    assert_eq!(profiles[0]["filePaneMode"], "local");
+    assert_eq!(profiles[0]["sudoPassword"], "test-sudo");
+    assert!(
+        PendingPrivilegedCredential::new(&app, "p", "sudoPassword", "stale")
+            .unwrap()
+            .save(&app, &revision)
+            .is_err()
+    );
+    let public = workspace_file(&app, "profiles.json").unwrap();
+    let secrets = workspace_file(&app, "profile-secrets.json").unwrap();
+    for path in [&public, &secrets] {
+        assert!(!std::fs::read_to_string(path).unwrap().contains("test-"));
+    }
+    let bytes = std::fs::read(&secrets).unwrap();
+    let before = std::fs::read(&public).unwrap();
+    for damaged in ["[]", "[{\"id\":\"other\"}]", "broken"] {
+        std::fs::write(&public, damaged).unwrap();
+        let _ = read_and_heal_profiles(&restarted);
+        assert_eq!(std::fs::read(&secrets).unwrap(), bytes);
+    }
+    std::fs::write(&public, before).unwrap();
+    assert_eq!(
+        read_sudo_password(&app, "p").unwrap().as_deref(),
+        Some("test-sudo")
+    );
+    delete_profile(&app, "p").unwrap();
+    assert_eq!(
+        read_profile_secret_store(&secrets).unwrap().unwrap()["profiles"],
+        serde_json::json!({})
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn stale_import_and_damaged_store_cannot_replace_a_new_credential() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let app = AppHandle::from_web(crate::runtime::WebRuntime::new(
+        root.clone(),
+        root.clone(),
+        root.clone(),
+    ));
+    let profile = serde_json::json!({"id":"p","type":"ssh","host":"example.test"});
+    replace_profiles(&app, &[], vec![profile]).unwrap();
+    let (before, _) = read_and_heal_profiles(&app).unwrap();
+    let revision = read_privileged_credential(&app, "p", "sudoPassword")
+        .unwrap()
+        .1;
+    let candidate = PendingPrivilegedCredential::new(&app, "p", "sudoPassword", "first").unwrap();
+    let seed = root.join("secret-store-v1.key");
+    let key = std::fs::read(&seed).unwrap();
+    std::fs::remove_file(&seed).unwrap();
+    let path = root.join("profile-secrets.json");
+    let original = std::fs::read(&path).unwrap();
+    assert!(candidate.save(&app, &revision).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert!(!seed.exists());
+    crate::storage::write_restricted_file(&seed, &key).unwrap();
+    PendingPrivilegedCredential::new(&app, "p", "sudoPassword", "latest")
+        .unwrap()
+        .save(&app, &revision)
+        .unwrap();
+    assert!(replace_profiles(&app, &before, before.clone()).is_err());
+    let mut redacted = strip_secret_fields(&before[0]);
+    redacted["name"] = Value::String("renamed".into());
+    update_profile(&app, "p", redacted).unwrap();
+    assert_eq!(
+        read_sudo_password(&app, "p").unwrap().as_deref(),
+        Some("latest")
+    );
+    let mut damaged = read_profile_secret_store(&path).unwrap().unwrap();
+    damaged["profiles"]["p"]["sudoPassword"]["value"] = Value::String("truncated".into());
+    let bytes = serde_json::to_vec(&damaged).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(read_and_heal_profiles(&app).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    std::fs::remove_dir_all(root).unwrap();
 }
