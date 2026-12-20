@@ -3,6 +3,7 @@ import {
   TERMINAL_ACTIVATION_RECOVERY_ATTEMPTS
 } from '../xterm-adapters/terminal-render-recovery'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { TerminalTranscript } from '../xterm-adapters/terminal-transcript-replay'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
@@ -88,7 +89,7 @@ export function useTerminalView({
   const searchAddonRef = useRef<SearchAddon | null>(null)
   const findInputRef = useRef<HTMLInputElement | null>(null)
   const bootTextRef = useRef(hydratedBootText)
-  const renderedTranscriptRef = useRef('')
+  const renderedTranscriptRef = useMemo(() => new TerminalTranscript(), [])
   const pendingWriteRef = useRef('')
   const pendingWriteCompletionsRef = useRef<
     Array<{ remaining: number; resolve(): void; reject(error: unknown): void }>

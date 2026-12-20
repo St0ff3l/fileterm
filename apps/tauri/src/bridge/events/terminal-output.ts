@@ -5,6 +5,41 @@ export type TerminalOutputListener = (payload: TerminalDataPayload) => void | Pr
 
 let readProgress: () => object | null = () => null
 
+interface DesktopAckIpc {
+  transformCallback(callback: () => void, once: boolean): number
+  unregisterCallback(id: number): void
+  ipc(request: {
+    cmd: string
+    callback: number
+    error: number
+    payload: { channelId: number; deliveryId: number }
+  }): void
+}
+
+// Tauri invoke owns two callbacks until a reply arrives. Racing it against
+// a timer would leave both registered on every lost reply. The subscription
+// has already established IPC before any delivery can reach this path.
+export function acknowledgeDesktopOutput(channelId: number, deliveryId: number): Promise<void> {
+  const transport = (window as unknown as { __TAURI_INTERNALS__: DesktopAckIpc }).__TAURI_INTERNALS__
+  return new Promise<void>((resolve, reject) => {
+    const finish = (success: boolean) => {
+      clearTimeout(timer)
+      transport.unregisterCallback(callback)
+      transport.unregisterCallback(error)
+      if (success) resolve()
+      else reject(new Error('Terminal ACK failed or timed out'))
+    }
+    const callback = transport.transformCallback(() => finish(true), true)
+    const error = transport.transformCallback(() => finish(false), true)
+    const timer = setTimeout(() => finish(false), 5000)
+    try {
+      transport.ipc({ cmd: 'app_ack_terminal_data', callback, error, payload: { channelId, deliveryId } })
+    } catch {
+      finish(false)
+    }
+  })
+}
+
 /** Snapshot of the current window subscription; no terminal contents are retained. */
 export function getTerminalOutputProgress(): object | null {
   return readProgress()
@@ -14,7 +49,8 @@ export function getTerminalOutputProgress(): object | null {
 export function createTerminalOutputDelivery(
   listeners: Set<TerminalOutputListener>,
   acknowledge: (deliveryId: number) => Promise<void>,
-  diagnostic: (message: string) => void
+  diagnostic: (message: string) => void,
+  isNativeChannelCurrent?: () => boolean
 ) {
   let pendingCharacters = 0
   let pendingBatches = 0
@@ -31,6 +67,7 @@ export function createTerminalOutputDelivery(
     untrackedBatches: 0,
     parseFailures: 0,
     ackFailures: 0,
+    ackRetries: 0,
     lastReceivedDeliveryId: undefined as number | undefined,
     lastParsedDeliveryId: undefined as number | undefined,
     lastSuccessfulDeliveryId: undefined as number | undefined,
@@ -51,6 +88,33 @@ export function createTerminalOutputDelivery(
     lastAckElapsedMs,
     maxAckElapsedMs
   })
+  async function acknowledgeParsed(deliveryId: number) {
+    const ackStarted = performance.now()
+    if (pendingAcks.size < 64) pendingAcks.set(deliveryId, ackStarted)
+    let delay = 250
+    try {
+      for (;;) {
+        try {
+          await acknowledge(deliveryId)
+          progress.acknowledgedBatches++
+          progress.lastAcknowledgedDeliveryId = deliveryId
+          return
+        } catch {
+          // Rust removes each permit once. Retry only the ID, never the parsed output.
+          if (!isNativeChannelCurrent?.() || !pendingAcks.has(deliveryId)) break
+          await new Promise((resolve) => setTimeout(resolve, delay))
+          if (!isNativeChannelCurrent()) break
+          progress.ackRetries++
+          delay = Math.min(delay * 2, 5000)
+        }
+      }
+      progress.ackFailures++
+    } finally {
+      pendingAcks.delete(deliveryId)
+      lastAckElapsedMs = Math.round(performance.now() - ackStarted)
+      maxAckElapsedMs = Math.max(maxAckElapsedMs, lastAckElapsedMs)
+    }
+  }
   readProgress = snapshot
   return (payload: TerminalOutputDelivery) => {
     if (payload.skippedBytesBefore) {
@@ -102,24 +166,7 @@ export function createTerminalOutputDelivery(
           progress.untrackedBatches++
           return
         }
-        const ackStarted = performance.now()
-        if (pendingAcks.size < 64) pendingAcks.set(deliveryId, ackStarted)
-        return Promise.resolve()
-          .then(() => acknowledge(deliveryId))
-          .then(
-            () => {
-              progress.acknowledgedBatches++
-              progress.lastAcknowledgedDeliveryId = payload.deliveryId
-            },
-            () => {
-              progress.ackFailures++
-            }
-          )
-          .finally(() => {
-            pendingAcks.delete(deliveryId)
-            lastAckElapsedMs = Math.round(performance.now() - ackStarted)
-            maxAckElapsedMs = Math.max(maxAckElapsedMs, lastAckElapsedMs)
-          })
+        return acknowledgeParsed(deliveryId)
       })
       .catch(() => undefined)
   }

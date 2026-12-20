@@ -1,4 +1,4 @@
-use std::{fs, time::Duration};
+use std::{fs, path::Path, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tauri::LogicalSize;
@@ -583,10 +583,11 @@ fn main_window_minimum_for_tools(width: u32) -> LogicalSize<f64> {
     )
 }
 
-fn read_main_window_geometry(
-    app: &AppHandle<Wry>,
-) -> Result<Option<MainWindowGeometry>, crate::AppError> {
-    let path = crate::storage::workspace_file(&crate::runtime_app(app), MAIN_WINDOW_STATE_FILE)?;
+fn main_window_geometry_path(app: &AppHandle<Wry>) -> Result<std::path::PathBuf, crate::AppError> {
+    crate::storage::workspace_file(&crate::runtime_app(app), MAIN_WINDOW_STATE_FILE)
+}
+
+fn read_main_window_geometry(path: &Path) -> Result<Option<MainWindowGeometry>, crate::AppError> {
     let content = match fs::read_to_string(path) {
         Ok(content) => content,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -722,7 +723,7 @@ fn restore_main_window_geometry(
     remember_window_size: bool,
 ) {
     let geometry = if remember_window_size {
-        match read_main_window_geometry(app) {
+        match main_window_geometry_path(app).and_then(|path| read_main_window_geometry(&path)) {
             Ok(Some(geometry)) => geometry,
             Ok(None) => MainWindowGeometry::default(),
             Err(error) => {
@@ -817,49 +818,48 @@ fn schedule_main_window_geometry_save(app: &AppHandle<Wry>) {
         {
             return;
         }
-        persist_main_window_geometry(&app);
+        persist_main_window_geometry(&app, revision);
     });
 }
 
-fn persist_main_window_geometry(app: &AppHandle<Wry>) {
+fn flush_main_window_geometry(app: &AppHandle<Wry>) {
+    let revision = app
+        .state::<MainWindowGeometryPersistence>()
+        .revision
+        .fetch_add(1, Ordering::Relaxed)
+        + 1;
+    persist_main_window_geometry(app, revision);
+}
+
+enum WindowSizeSnapshot {
+    Maximized,
+    Normal(LogicalSize<f64>),
+}
+
+fn persist_main_window_geometry(app: &AppHandle<Wry>, revision: u64) {
     let persistence = app.state::<MainWindowGeometryPersistence>();
-    let Ok(_guard) = persistence.write_lock.lock() else {
-        crate::services::logging::warn(
-            &crate::runtime_app(app),
-            "window",
-            "main window size write lock is poisoned",
-        );
-        return;
-    };
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-
-    let mut geometry = read_main_window_geometry(app)
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-    let maximized = window.is_maximized().unwrap_or(false);
-    if !maximized {
-        let scale_factor = window.scale_factor().unwrap_or(1.0);
-        let Ok(mut size) = window.inner_size() else {
-            return;
-        };
-        size.width = size
-            .width
-            .saturating_sub(
-                persistence
-                    .tools_width
-                    .load(std::sync::atomic::Ordering::Relaxed),
-            )
-            .max(1);
-        let logical_size = size.to_logical::<f64>(scale_factor);
-        geometry.width = logical_size.width;
-        geometry.height = logical_size.height;
-    }
-    geometry.maximized = maximized;
-
-    if let Err(error) = write_main_window_geometry(app, &geometry) {
+    let result = main_window_geometry_path(app).and_then(|path| {
+        save_main_window_geometry(&persistence, revision, &path, || {
+            let window = app.get_webview_window("main")?;
+            if window.is_minimized().ok()? {
+                return None;
+            }
+            if window.is_maximized().ok()? {
+                return Some(WindowSizeSnapshot::Maximized);
+            }
+            let scale_factor = window.scale_factor().ok()?;
+            let mut size = window.inner_size().ok()?;
+            if size.width == 0 || size.height == 0 {
+                return None;
+            }
+            size.width = size
+                .width
+                .saturating_sub(persistence.tools_width.load(Ordering::Relaxed))
+                .max(1);
+            Some(WindowSizeSnapshot::Normal(size.to_logical(scale_factor)))
+        })
+    });
+    if let Err(error) = result {
         crate::services::logging::warn(
             &crate::runtime_app(app),
             "window",
@@ -868,26 +868,45 @@ fn persist_main_window_geometry(app: &AppHandle<Wry>) {
     }
 }
 
-fn flush_main_window_geometry(app: &AppHandle<Wry>) {
-    app.state::<MainWindowGeometryPersistence>()
-        .revision
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    persist_main_window_geometry(app);
-}
-
-fn write_main_window_geometry(
-    app: &AppHandle<Wry>,
-    geometry: &MainWindowGeometry,
+fn save_main_window_geometry(
+    persistence: &MainWindowGeometryPersistence,
+    revision: u64,
+    path: &Path,
+    capture: impl FnOnce() -> Option<WindowSizeSnapshot>,
 ) -> Result<(), crate::AppError> {
-    let path = crate::storage::workspace_file(&crate::runtime_app(app), MAIN_WINDOW_STATE_FILE)?;
+    // Wry getters wait for the UI thread, which can itself be flushing on close.
+    let Some(snapshot) = capture() else {
+        return Ok(());
+    };
+    let _guard = persistence
+        .write_lock
+        .lock()
+        .map_err(|_| crate::AppError::Storage("main window size write lock is poisoned".into()))?;
+    if persistence.revision.load(Ordering::Relaxed) != revision {
+        return Ok(());
+    }
+    let geometry = match snapshot {
+        WindowSizeSnapshot::Maximized => MainWindowGeometry {
+            maximized: true,
+            ..read_main_window_geometry(path)
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+        },
+        WindowSizeSnapshot::Normal(size) => MainWindowGeometry {
+            width: size.width,
+            height: size.height,
+            maximized: false,
+        },
+    };
     let temporary = path.with_file_name(format!(
         ".{MAIN_WINDOW_STATE_FILE}.{}.tmp",
         uuid::Uuid::new_v4()
     ));
-    let content = serde_json::to_vec_pretty(geometry)
+    let content = serde_json::to_vec_pretty(&geometry)
         .map_err(|error| crate::AppError::Serialization(error.to_string()))?;
     fs::write(&temporary, content).map_err(|error| crate::AppError::Storage(error.to_string()))?;
-    if let Err(error) = crate::storage::replace_file_atomically(&temporary, &path) {
+    if let Err(error) = crate::storage::replace_file_atomically(&temporary, path) {
         let _ = fs::remove_file(temporary);
         return Err(error);
     }

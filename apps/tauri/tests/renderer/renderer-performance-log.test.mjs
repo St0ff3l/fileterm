@@ -204,6 +204,32 @@ test('long frames report immediately with context and at most once per thirty se
   f.dispose()
 })
 
+test('Windows visibility transitions capture terminal progress without counting hidden time as a stall', () => {
+  const f = fixture()
+  f.setOutput({ pendingAcknowledgements: 4, ackRetries: 0 })
+  f.document.hidden = true
+  f.visibility()
+  f.tick(60000)
+  f.setOutput({ pendingAcknowledgements: 0, ackRetries: 4 })
+  f.document.hidden = false
+  f.visibility()
+  f.tick(1000)
+  assert.deepEqual(
+    f.calls.map(([level, , message]) => [level, JSON.parse(message)]),
+    [
+      [
+        'DEBUG',
+        { event: 'renderer-visibility', visible: false, terminalOutput: { pendingAcknowledgements: 4, ackRetries: 0 } }
+      ],
+      [
+        'DEBUG',
+        { event: 'renderer-visibility', visible: true, terminalOutput: { pendingAcknowledgements: 0, ackRetries: 4 } }
+      ]
+    ]
+  )
+  f.dispose()
+})
+
 test('hidden timer throttling and the transition back to foreground are ignored', () => {
   const f = fixture()
   f.document.hidden = true

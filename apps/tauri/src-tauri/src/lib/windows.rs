@@ -212,6 +212,14 @@ fn restore_window_on_main_thread(app: &AppHandle<Wry>, window: &WebviewWindow<Wr
         );
         return;
     }
+    #[cfg(target_os = "windows")]
+    if label == "main" {
+        crate::services::logging::debug(
+            &crate::runtime_app(app),
+            "window",
+            "main restore show dispatched",
+        );
+    }
     if focus {
         if let Err(error) = window.set_focus() {
             crate::services::logging::warn(
