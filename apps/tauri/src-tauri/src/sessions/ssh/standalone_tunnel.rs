@@ -38,7 +38,7 @@ pub(crate) async fn run_standalone_tunnel(
             .unwrap_or(error)
     });
     if !unattended {
-        let _ = app.emit("ssh:standalone-tunnel-auth-ended", flow.flow_id);
+        let _ = app.emit("ssh:interaction-flow-ended", flow.flow_id);
     }
     let session = session?;
     let mut manager = TunnelManager::new(&runtime_id, app, session.handle.clone());

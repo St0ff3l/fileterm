@@ -10,6 +10,7 @@
 //  4. Move from a manual `set_blocking(true/false)` juggle to a native
 //     tokio task per session.
 
+use crate::services::connection_operations as connection;
 use crate::sessions::terminal_input::TerminalInput;
 use std::collections::HashMap;
 use std::future::Future;
@@ -177,6 +178,9 @@ impl SshAuthenticationTarget {
 struct SshInteractionFlow {
     flow_id: String,
     next_sequence: Arc<AtomicU64>,
+    // Callbacks can collapse cancellation into an authentication rejection.
+    // Preserve the first cause across all hops, independent of local error text.
+    failure: Arc<std::sync::OnceLock<&'static str>>,
     unattended_prompt: Option<Arc<StdMutex<Option<String>>>>,
 }
 
@@ -185,8 +189,17 @@ impl SshInteractionFlow {
         Self {
             flow_id: uuid::Uuid::new_v4().to_string(),
             next_sequence: Arc::new(AtomicU64::new(0)),
+            failure: Arc::default(),
             unattended_prompt: None,
         }
+    }
+
+    fn record_failure(&self, code: &'static str) {
+        let _ = self.failure.set(code);
+    }
+
+    fn failure_code(&self) -> &'static str {
+        self.failure.get().copied().unwrap_or(connection::FILETERM_CONNECTION_FAILED)
     }
 
     fn next_sequence(&self) -> u64 {
@@ -372,7 +385,7 @@ async fn wait_for_ssh_interaction(
     rx: oneshot::Receiver<Value>,
     interaction_timeout: Duration,
 ) -> SshInteractionWaitResult {
-    tokio::select! {
+    let result = tokio::select! {
         biased;
         _ = interaction.cancellation.cancelled() => SshInteractionWaitResult::Cancelled,
         response = timeout(interaction_timeout, rx) => match response {
@@ -380,7 +393,21 @@ async fn wait_for_ssh_interaction(
             Ok(Err(_)) => SshInteractionWaitResult::ReceiverClosed,
             Err(_) => SshInteractionWaitResult::Timeout,
         },
-    }
+    };
+    let code = match &result {
+        SshInteractionWaitResult::Cancelled => connection::FILETERM_CONNECTION_CANCELLED,
+        SshInteractionWaitResult::ReceiverClosed => connection::SSH_INTERACTION_CLOSED,
+        SshInteractionWaitResult::Timeout => connection::SSH_CREDENTIALS_TIMEOUT,
+        SshInteractionWaitResult::Response(value) if value["decision"] == "cancel" => {
+            connection::SSH_HOST_VERIFICATION_CANCELLED
+        }
+        SshInteractionWaitResult::Response(value) if value["canceled"] == true => {
+            connection::SSH_CREDENTIALS_CANCELLED
+        }
+        SshInteractionWaitResult::Response(_) => return result,
+    };
+    interaction.flow.record_failure(code);
+    result
 }
 
 fn read_shared_remote_sshid(remote_sshid: &SharedRemoteSshId) -> Vec<u8> {

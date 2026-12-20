@@ -4,6 +4,7 @@ async fn run_sftp_only_worker_loop(
     cmd_rx: &mut mpsc::Receiver<WorkerCmd>,
     app: &AppHandle,
     cancellation: CancellationToken,
+    flow: SshInteractionFlow,
 ) -> Result<SshWorkerExit, String> {
     let cancellation = cancellation.child_token();
     let _connection_lifetime = cancellation.clone().drop_guard();
@@ -32,7 +33,7 @@ async fn run_sftp_only_worker_loop(
             tab_id,
             SSH_INTERACTION_TIMEOUT,
             Some("main".to_string()),
-            SshInteractionFlow::new(),
+            flow,
             cancellation.clone(),
             None,
         ) => result,

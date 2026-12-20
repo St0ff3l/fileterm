@@ -44,3 +44,48 @@ fn incomplete_or_unsupported_responses_do_not_mutate_the_profile() {
     let mut kubernetes = serde_json::json!({"authType": "kubernetes"});
     assert!(apply_ssh_credentials_response(&mut kubernetes, &serde_json::json!({"username": "ops", "authType": "privateKey", "privateKeyId": "key-1"})).is_err());
 }
+
+#[tokio::test]
+async fn prompt_failure_precedes_auth_rejection_and_shutdown_wins_races() {
+    use serde_json::json;
+    for (reply, stop, expected) in [
+        (
+            json!({"canceled": true}),
+            false,
+            connection::SSH_CREDENTIALS_CANCELLED,
+        ),
+        (
+            json!({"decision": "cancel"}),
+            false,
+            connection::SSH_HOST_VERIFICATION_CANCELLED,
+        ),
+        (
+            json!({"canceled": true}),
+            true,
+            connection::FILETERM_CONNECTION_CANCELLED,
+        ),
+        (Value::Null, false, connection::SSH_CREDENTIALS_TIMEOUT),
+    ] {
+        let flow = SshInteractionFlow::new();
+        let context = SshInteractionContext::from_profile(
+            &flow,
+            "tab",
+            &json!({}),
+            "example.test",
+            22,
+            SshAuthenticationTarget::Direct,
+            Some("main".into()),
+            CancellationToken::new(),
+        );
+        let (tx, rx) = oneshot::channel();
+        if !reply.is_null() {
+            tx.send(reply).unwrap();
+        }
+        if stop {
+            context.cancellation.cancel();
+        }
+        wait_for_ssh_interaction(&context, rx, Duration::from_millis(10)).await;
+        flow.record_failure(connection::SSH_AUTH_FAILURE);
+        assert_eq!(flow.failure_code(), expected);
+    }
+}

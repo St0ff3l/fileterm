@@ -3404,8 +3404,8 @@ export interface FileTermDesktopApi {
   onWorkspaceSnapshot(listener: (snapshot: WorkspaceSnapshot) => void): Promise<() => void>
   onSessionMetrics(listener: (payload: SessionMetricsUpdate) => void): () => void
   onRemoteFilesChanged(listener: (payload: RemoteFilesUpdate) => void): () => void
+  onSshInteractionFlowEnded?(listener: (flowId: string) => void): () => void
   /** Resolves only after the SSH interaction listener is registered in Tauri. */
-  onStandaloneTunnelAuthEnded?(listener: (flowId: string) => void): () => void
   onSshInteraction(listener: (request: SshInteractionRequest) => void): Promise<() => void>
   onSudoPasswordPrompt(listener: (request: LocalInputRequest) => void): Promise<() => void>
   onSudoPasswordPromptCancelled(listener: (payload: SudoPasswordPromptCancelled) => void): () => void

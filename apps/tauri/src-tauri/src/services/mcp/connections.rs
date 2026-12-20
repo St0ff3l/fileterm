@@ -1,4 +1,35 @@
 // Connection open/wait, session lifecycle, and remote command actions.
+
+// Only these fixed descriptions cross the desktop bridge. Local worker errors
+// can contain hostnames, proxy details, profile names and server output.
+fn connection_failure(code: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    use crate::services::connection_operations::*;
+    [
+        (SSH_TCP_UNREACHABLE, "tcp", "The host or network was unreachable before SSH authentication. Check routing, VPN and local network access."),
+        (SSH_TCP_REFUSED, "tcp", "The TCP connection was refused. Check the SSH service and port."),
+        (SSH_TCP_TIMEOUT, "tcp", "The transport connection timed out before the SSH handshake."),
+        (SSH_TCP_PERMISSION_DENIED, "tcp", "The operating system denied the TCP connection. Check application network permissions and firewall rules."),
+        (SSH_TCP_FAILED, "tcp", "The TCP connection could not be established before SSH authentication."),
+        (SSH_ROUTE_FAILED, "route", "The configured SSH route, proxy or network interface could not establish a connection."),
+        (SSH_CREDENTIALS_NEEDED, "interaction", "SSH credentials are required in FileTerm."),
+        (SSH_CREDENTIALS_CANCELLED, "interaction", "The SSH credential prompt returned a cancellation."),
+        (SSH_CREDENTIALS_TIMEOUT, "interaction", "The SSH prompt expired before a response arrived."),
+        (SSH_INTERACTION_CLOSED, "interaction", "The SSH prompt channel closed or was unavailable. Restore the FileTerm main window."),
+        (SSH_HOST_VERIFICATION_CANCELLED, "host-verification", "SSH host verification was cancelled."),
+        (SSH_AUTH_FAILURE, "authentication", "SSH authentication was rejected. Check the configured login method in FileTerm."),
+        (SSH_AUTH_INCOMPLETE, "authentication", "SSH authentication could not complete. Check the FileTerm connection log."),
+        (FILETERM_CONNECTION_CANCELLED, "connection", "The connection attempt was stopped before it completed."),
+        (FILETERM_CONNECTION_FAILED, "connection", "FileTerm could not establish the saved connection."),
+    ].into_iter().find(|(known, _, _)| code == *known)
+}
+
+fn connection_failure_error(code: &str, operation_id: &str) -> String {
+    let (code, _, message) = connection_failure(code).unwrap_or((
+        FILETERM_CONNECTION_FAILED, "connection", "FileTerm could not establish the saved connection.",
+    ));
+    format!("{code}: {message} (operation_id={operation_id})")
+}
+
 async fn open_connection(
     app: &AppHandle,
     params: &Value,
@@ -52,10 +83,7 @@ async fn open_connection(
                 "connecting"
             }
             ConnectionOperationState::Failed { code } => {
-                return Err(format!(
-                    "{code}: FileTerm could not establish the saved connection (operation_id={})",
-                    operation.id
-                ));
+                return Err(connection_failure_error(&code, &operation.id));
             }
         };
         return Ok(with_execution_mode(
@@ -138,17 +166,19 @@ async fn wait_for_connection_operation(
         let _ = sender.try_send(BridgeProgress::connection_waiting(progress_token.clone()));
     }
 
-    let mut tab_id = info.tab_id;
     let mut receiver = info.receiver;
     let mut observed_interactions = Vec::new();
     loop {
-        let interactions = app
+        // Read state first so a terminal result cannot overtake the last prompt event.
+        let state = receiver.borrow_and_update().clone();
+        let current = app
             .state::<crate::services::workspace::WorkspaceState>()
             .connection_operations
             .info(operation_id)
             .await
-            .map_err(|_| MCP_CONNECTION_OPERATION_NOT_FOUND.to_string())?
-            .interactions;
+            .map_err(|_| MCP_CONNECTION_OPERATION_NOT_FOUND.to_string())?;
+        let tab_id = current.tab_id;
+        let interactions = current.interactions;
         if let Some(sender) = progress_sender.as_ref() {
             for (index, interaction) in interactions.iter().enumerate() {
                 if observed_interactions.get(index) != Some(interaction) {
@@ -161,10 +191,6 @@ async fn wait_for_connection_operation(
             }
         }
         observed_interactions = interactions;
-        let state = {
-            let borrowed_state = receiver.borrow();
-            borrowed_state.clone()
-        };
         match state {
             ConnectionOperationState::Connected => {
                 let Some(tab_id) = tab_id.as_deref() else {
@@ -186,25 +212,13 @@ async fn wait_for_connection_operation(
                 ));
             }
             ConnectionOperationState::Failed { code } => {
-                return Err(format!(
-                    "{code}: FileTerm could not establish the saved connection (operation_id={operation_id})"
-                ));
+                return Err(connection_failure_error(&code, operation_id));
             }
             ConnectionOperationState::Pending | ConnectionOperationState::Connecting => {}
         }
 
         match tokio::time::timeout_at(deadline, receiver.changed()).await {
-            Ok(Ok(())) => {
-                if tab_id.is_none() {
-                    tab_id = app
-                        .state::<crate::services::workspace::WorkspaceState>()
-                        .connection_operations
-                        .info(operation_id)
-                        .await
-                        .map_err(|error| format!("{MCP_CONNECTION_OPERATION_NOT_FOUND}: {error}"))?
-                        .tab_id;
-                }
-            }
+            Ok(Ok(())) => {}
             Ok(Err(_)) => {
                 return Err(format!(
                     "{FILETERM_CONNECTION_FAILED}: connection operation ended unexpectedly (operation_id={operation_id})"

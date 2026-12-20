@@ -203,6 +203,8 @@ test('terminal localization enriches FileTerm connection notices without changin
 
 test('localizes standalone SSH tunnel and credential cancellation errors', () => {
   exports.setLocale('zhCN')
+  assert.match(exports.localizeConnectionErrorText('SSH interaction channel closed'), /SSH 交互通道已关闭/)
+  assert.equal(exports.localizeConnectionErrorText('SSH connection canceled'), 'SSH 连接操作已取消')
   assert.equal(
     exports.localizeConnectionErrorText('SSH hop 1 (群晖): SSH credentials request canceled'),
     'SSH hop 1 (群晖): 已取消输入 SSH 登录凭据'

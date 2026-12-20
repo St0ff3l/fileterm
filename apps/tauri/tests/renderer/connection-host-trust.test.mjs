@@ -153,6 +153,45 @@ const credentialsPrompt = {
   passwordRequired: true
 }
 
+test('background SSH prompts survive form toggles and only the stopped flow is dismissed', async () => {
+  const render = hookHarness('use-ssh-interactions', { './ssh-interaction-queue': queue })
+  let showPrompt
+  let endFlow
+  let registrations = 0
+  const options = {
+    isMainWorkspaceWindow: true,
+    isConnectionFormOpen: false,
+    desktopApi: {
+      onSshInteraction: async (listener) => {
+        registrations++
+        showPrompt = listener
+        return () => {}
+      },
+      onSshInteractionFlowEnded: (listener) => {
+        endFlow = listener
+        return () => {}
+      },
+      showCurrentWindow: async () => {}
+    }
+  }
+  const current = () => render('useSshInteractions', options)
+  await current().waitForSshInteractionListener()
+  options.isConnectionFormOpen = true
+  current()
+  options.isConnectionFormOpen = false
+  current()
+  assert.equal(registrations, 1)
+  showPrompt(credentialsPrompt)
+  assert.equal(current().request, null)
+  showPrompt({ ...credentialsPrompt, tabId: 'tab-1' })
+  showPrompt({ ...credentialsPrompt, tabId: 'tab-2', flowId: 'flow-2', requestId: 'request-2' })
+  assert.equal(current().request.requestId, 'request-1')
+  endFlow('flow-1')
+  assert.equal(current().request.requestId, 'request-2')
+  endFlow('flow-2')
+  assert.equal(current().request, null)
+})
+
 test('SSH login forwards the chosen key without requiring a password', async () => {
   const fixture = await interactionFixture({ prompt: credentialsPrompt })
   await fixture.hook.submitCredentials({ authType: 'privateKey', username: ' ops ', privateKeyId: 'key-1' })

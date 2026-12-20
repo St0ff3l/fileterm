@@ -206,7 +206,8 @@ async fn open_session_hop(
         &interaction,
         interaction_timeout,
     )
-    .await?;
+    .await
+    .inspect_err(|_| flow.record_failure(connection::SSH_CREDENTIALS_NEEDED))?;
     let profile = &effective_profile;
     let username = profile
         .get("username")
@@ -321,6 +322,7 @@ async fn open_session_hop(
                 {
                     Ok(connection) => connection,
                     Err(error) => {
+                        flow.record_failure(connection::SSH_ROUTE_FAILED);
                         return Err(last_handshake_error
                             .map(|previous| format!("{previous}; {error}"))
                             .unwrap_or(error));
@@ -419,12 +421,25 @@ async fn open_session_hop(
                 disconnect_reason.clone(),
                 host_verification_waiting.clone(),
             );
-            let stream = wait_for_ssh_stage(
-                &format!("SSH transport connection host={host:?} port={port}"),
-                connect_timeout,
-                connect_ssh_transport(profile, &host, port),
-            )
-            .await?;
+            let transport = connect_ssh_transport(profile, &host, port);
+            let stream = match timeout(connect_timeout, transport).await {
+                Ok(Ok(stream)) => stream,
+                Ok(Err(SshTransportError::Tcp(error))) => {
+                    flow.record_failure(connection::ssh_tcp_error_code(error.kind()));
+                    return Err(format!("SSH connect failed: host={host:?} port={port}: {error}"));
+                }
+                Ok(Err(SshTransportError::Other(error))) => {
+                    flow.record_failure(connection::SSH_ROUTE_FAILED);
+                    return Err(error);
+                }
+                Err(_) => {
+                    flow.record_failure(connection::SSH_TCP_TIMEOUT);
+                    return Err(format!(
+                        "SSH transport connection host={host:?} port={port} timed out after {}",
+                        timeout_label(connect_timeout)
+                    ));
+                }
+            };
             let handle = wait_for_ssh_handshake_with_network_timeout(
                 "SSH protocol handshake",
                 host_verification_waiting,
@@ -452,7 +467,8 @@ async fn open_session_hop(
         &interaction,
         interaction_timeout,
     )
-    .await?
+    .await
+    .inspect_err(|_| flow.record_failure(connection::SSH_AUTH_INCOMPLETE))?
     {
         let endpoint = selected_route.map(|selected| {
             if let Some(policy) = policy {
@@ -482,6 +498,7 @@ async fn open_session_hop(
         }
         Ok((remote_sshid, disconnect_reason, endpoint))
     } else {
+        flow.record_failure(connection::SSH_AUTH_FAILURE);
         Err(format!(
             "SSH Authentication failed at {host}:{port} (configured method: {auth_type})"
         ))

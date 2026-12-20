@@ -97,11 +97,12 @@ pub async fn app_resolve_ssh_interaction(
             "SSH interaction request is no longer pending".to_string(),
         ));
     };
-    state.connection_operations.resolve_interaction(
-        &request_id,
-        response.get("canceled").and_then(serde_json::Value::as_bool).unwrap_or(false),
-    ).await;
-    if tx.send(response).is_err() {
+    let cancelled = response["canceled"] == true || response["decision"] == "cancel";
+    if !state
+        .connection_operations
+        .resolve_interaction(&request_id, cancelled, || tx.send(response).is_ok())
+        .await
+    {
         crate::services::logging::warn(
             &app,
             "ssh-interaction",

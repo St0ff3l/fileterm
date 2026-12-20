@@ -1,3 +1,15 @@
+#[derive(Debug)]
+enum SshTransportError {
+    Tcp(std::io::Error),
+    Other(String),
+}
+
+impl From<String> for SshTransportError {
+    fn from(error: String) -> Self {
+        Self::Other(error)
+    }
+}
+
 /// Creates the raw transport used by russh. Profiles with a SOCKS5 or HTTP
 /// CONNECT proxy must reach the target through that proxy before SSH begins
 /// its handshake; passing the profile directly to `russh::connect` bypasses
@@ -6,7 +18,7 @@ async fn connect_ssh_transport(
     profile: &Value,
     host: &str,
     port: u16,
-) -> Result<BoxedSshTransport, String> {
+) -> Result<BoxedSshTransport, SshTransportError> {
     use crate::services::ssh_network_interface;
     if let Some(preference) = ssh_network_interface::validate(profile)? {
         let stream = ssh_network_interface::connect(preference, host, port).await?;
@@ -20,11 +32,9 @@ async fn connect_ssh_transport(
         .unwrap_or("none");
 
     if proxy_type == "none" {
-        // 外层 wait_for_ssh_stage(SSH_TRANSPORT_TIMEOUT) 已提供 30s 超时保护，
-        // 此处无需再加内层 timeout。
         let stream = TcpStream::connect((host, port))
             .await
-            .map_err(|error| format!("SSH connect failed: host={host:?} port={port}: {error}"))?;
+            .map_err(SshTransportError::Tcp)?;
         let _ = stream.set_nodelay(true);
         return Ok(Box::new(stream));
     }
@@ -80,7 +90,7 @@ async fn connect_ssh_transport(
         "http" => Ok(Box::new(
             connect_http_proxy(proxy_host, proxy_port, host, port, username, password).await?,
         )),
-        other => Err(format!("Unsupported proxy type: {other}")),
+        other => Err(format!("Unsupported proxy type: {other}").into()),
     }
 }
 

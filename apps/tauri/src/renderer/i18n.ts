@@ -601,6 +601,8 @@ const zhCN = {
   terminalDisconnected: '连接已断开',
   terminalConnectionClosed: '[连接已关闭]',
   sshCredentialsCanceled: '已取消输入 SSH 登录凭据',
+  sshInteractionClosed: 'SSH 交互通道已关闭，请恢复 FileTerm 主窗口后重试',
+  sshConnectionCanceled: 'SSH 连接操作已取消',
   sshCredentialsTimedOut: '等待输入 SSH 登录凭据超时',
   sshStandaloneStartupInteractionRequired: '自启动需要手动交互确认（{kind}），请点击启动以继续',
   sshStandaloneInteractionHostVerification: '主机密钥验证',
@@ -3429,6 +3431,8 @@ const enUS: typeof zhCN = {
   terminalDisconnected: 'Connection closed',
   terminalConnectionClosed: '[connection closed]',
   sshCredentialsCanceled: 'SSH credentials request was canceled',
+  sshInteractionClosed: 'SSH interaction channel closed. Restore the FileTerm main window and try again.',
+  sshConnectionCanceled: 'SSH connection was canceled',
   sshCredentialsTimedOut: 'SSH credentials request timed out',
   sshStandaloneStartupInteractionRequired: 'Auto-start requires {kind}; start the tunnel manually to continue',
   sshStandaloneInteractionHostVerification: 'host verification',
@@ -5923,6 +5927,8 @@ export function localizeConnectionErrorText(value: string) {
     .replace(/Telnet connect failed:\s*/gi, t.telnetConnectionFailedPrefix)
     .replace(/^SSH Authentication failed(?: \(via jump host\))?$/i, t.sshAuthenticationFailed)
     .replace(/SSH credentials request canceled/gi, t.sshCredentialsCanceled)
+    .replace(/SSH interaction channel closed/gi, t.sshInteractionClosed)
+    .replace(/SSH connection canceled/gi, t.sshConnectionCanceled)
     .replace(/SSH credentials request timed out/gi, t.sshCredentialsTimedOut)
     .replace(/The associated SSH connection no longer exists/gi, t.tunnelConnectionMissing)
     .replace(/SSH startup requires ([^;]+); start the tunnel manually to continue/gi, (_match, kind: string) => {

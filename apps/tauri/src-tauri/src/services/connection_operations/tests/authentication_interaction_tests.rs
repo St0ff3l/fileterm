@@ -13,7 +13,12 @@ async fn credential_interactions_wake_waiters_without_implying_authentication_su
     let info = registry.info(&operation.id).await.unwrap();
     assert_eq!(info.interactions[0].kind, "keyboard-interactive");
     assert_eq!(info.interactions[0].status, "requested");
-    registry.resolve_interaction("request", false).await;
+    assert!(!registry.resolve_interaction("request", false, || false).await);
+    assert_eq!(
+        registry.info(&operation.id).await.unwrap().interactions[0].status,
+        "requested"
+    );
+    assert!(registry.resolve_interaction("request", false, || true).await);
     let info = registry.info(&operation.id).await.unwrap();
     assert_eq!(info.interactions[0].status, "input-completed");
     assert_eq!(
@@ -32,6 +37,18 @@ async fn credential_interactions_wake_waiters_without_implying_authentication_su
         registry.info(&operation.id).await.unwrap().interactions[0].status,
         "input-completed"
     );
+}
+
+#[tokio::test]
+async fn a_late_prompt_response_cannot_reach_a_stopped_connection() {
+    let registry = ConnectionOperationRegistry::default();
+    let operation = registry.begin("profile").await;
+    registry.attach_tab(&operation.id, "tab").await.unwrap();
+    registry.request_interaction("tab", "request", "credentials").await;
+    registry.forget_tab("tab").await;
+    assert!(!registry
+        .resolve_interaction("request", false, || panic!("stale response delivered"))
+        .await);
 }
 
 #[tokio::test]
