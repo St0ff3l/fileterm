@@ -29,6 +29,7 @@ FileTerm 的桌面运行时是 Rust + Tauri（唯一维护、构建和发布的�
 ## WinGet 更新与重试
 
 - `St0ff3l.FileTerm` 已从 2.3.4 起收录。正式版 Release 发布成功后，`update-winget` 调用 [Update WinGet](../../.github/workflows/winget.yml)，核对 x64 和 ARM64 NSIS 安装包、SHA-256、隐私政策与版本说明链接，再提交更新 PR。预发布版跳过。
+- 正式提交前，工作流确认提交令牌所属账号的 `winget-pkgs` Fork 来自 `microsoft/winget-pkgs`，然后快进同步上游默认分支。请提前创建 Fork。分支分叉或同步失败时停止提交，保留现有提交。仅验证清单时跳过同步。
 - 如需重试，在 Actions → Update WinGet → Run workflow 选择 `main`，输入已发布的正式版 tag（例如 `v2.3.4`）。默认只生成并检查清单。确认上游尚未收录目标版本且没有同版本待审 PR 后，勾选提交选项再运行。无需重跑 Release 或重建 tag。
 - 检查微软仓库的验证和审批结果。提交成功仅表示已发起 PR，收录和软件源同步需另行核实。
 

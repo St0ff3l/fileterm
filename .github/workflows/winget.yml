@@ -96,6 +96,22 @@ jobs:
           "directory=$($locale.DirectoryName)" >> $env:GITHUB_OUTPUT
           Get-Content "$($locale.DirectoryName)/*.yaml"
 
+      - name: Fast-forward the WinGet submission fork
+        if: steps.credentials.outputs.ready == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          owner=$(gh api user --jq '.login')
+          fork="$owner/winget-pkgs"
+          parent=$(gh api "repos/$fork" --jq '.parent.full_name')
+          if [[ "$parent" != microsoft/winget-pkgs ]]; then
+            echo "::error::$fork must be a fork of microsoft/winget-pkgs"
+            exit 1
+          fi
+          gh repo sync "$fork" --source microsoft/winget-pkgs
+
       - name: Submit the verified manifest
         if: steps.credentials.outputs.ready == 'true'
         env:
