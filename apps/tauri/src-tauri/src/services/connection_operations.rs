@@ -245,7 +245,9 @@ impl ConnectionOperationRegistry {
         // can publish its terminal result. Never store the response itself.
         let mut state = self.state.write().await;
         let pending = state.records.values_mut().find_map(|record| {
-            record.interactions.iter_mut()
+            record
+                .interactions
+                .iter_mut()
                 .find(|item| item.request_id == request_id)
                 .map(|item| (&record.sender, item))
         });
@@ -256,7 +258,11 @@ impl ConnectionOperationRegistry {
         if sender.borrow().is_terminal() || !deliver() {
             return false;
         }
-        interaction.status = if cancelled { "cancelled" } else { "input-completed" };
+        interaction.status = if cancelled {
+            "cancelled"
+        } else {
+            "input-completed"
+        };
         sender.send_modify(|_| {});
         true
     }
@@ -392,8 +398,12 @@ pub fn ssh_tcp_error_code(kind: std::io::ErrorKind) -> &'static str {
 pub fn ssh_allows_auto_reconnect(code: &str) -> bool {
     matches!(
         code,
-        FILETERM_CONNECTION_FAILED | SSH_TCP_UNREACHABLE | SSH_TCP_REFUSED
-            | SSH_TCP_TIMEOUT | SSH_TCP_FAILED | SSH_ROUTE_FAILED
+        FILETERM_CONNECTION_FAILED
+            | SSH_TCP_UNREACHABLE
+            | SSH_TCP_REFUSED
+            | SSH_TCP_TIMEOUT
+            | SSH_TCP_FAILED
+            | SSH_ROUTE_FAILED
     )
 }
 
