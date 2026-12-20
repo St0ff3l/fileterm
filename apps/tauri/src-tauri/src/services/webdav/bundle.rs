@@ -300,7 +300,7 @@ pub(crate) async fn import_bundle(
     }
     let mut dependencies = dependencies::restore(app, &decoded.dependencies, &mut profiles)?;
     let (merged, imported, updated) = merge_profiles(&existing, profiles, mode)?;
-    let persist = || profile_ops::replace_profiles(app, merged);
+    let persist = || profile_ops::replace_profiles(app, &existing, merged);
     let key_summary = if let Some(keys) = decoded.ssh_keys.as_deref() {
         ssh_keys::restore_for_backup(app, keys, persist)?
     } else {

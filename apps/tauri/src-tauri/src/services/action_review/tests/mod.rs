@@ -150,9 +150,36 @@ mod tests {
 
     #[test]
     fn sudo_wrapper_keeps_password_out_of_the_command_text() {
-        let command = wrap_sudo_command("  sudo -u root id");
+        let (command, _) = wrap_sudo_command("  sudo -u root id").unwrap();
         assert_eq!(command, "sudo -S -p '' -u root id");
         assert!(!command.contains("secret"));
+    }
+
+    #[test]
+    fn sudo_leaves_shell_redirects_for_the_program() {
+        use crate::sessions::system_metrics::ExecPty;
+        for cmd in [
+            "sudo /usr/local/bin/python3.11 - <<'PY'\nfrom pathlib import Path\nPY",
+            "sudo -u root cat < /tmp/input",
+            "sudo bash <<-EOF\necho ok\nEOF",
+            "sudo cat 0</dev/null",
+            "sudo cat <<< 'text'",
+        ] {
+            let (wrapped, mode) = wrap_sudo_command(cmd).unwrap();
+            assert!(matches!(mode, ExecPty::Sudo(_)));
+            assert!(wrapped.ends_with(&cmd[4..]));
+            assert!(!wrapped.contains("sudo -S"));
+        }
+        for cmd in [
+            "sudo sh -c 'cat < file'",
+            r#"sudo echo "a<b""#,
+            r"sudo echo \<",
+            "sudo id | cat < file",
+            "sudo id && cat < file",
+        ] {
+            assert!(matches!(wrap_sudo_command(cmd).unwrap().1, ExecPty::None));
+        }
+        assert!(wrap_sudo_command("sudo -u root -S cat < file").is_err());
     }
 
     #[test]
@@ -210,4 +237,78 @@ mod tests {
         let error = resolve_privileged_password(PrivilegedCommandKind::Su, None, None).unwrap_err();
         assert!(matches!(error, AppError::Command(message) if message == "SU_PASSWORD_NEEDED"));
     }
+}
+
+#[tokio::test]
+async fn saved_privilege_is_reused_and_rejection_only_suspends_the_matching_credential() {
+    use crate::services::mcp::background_command_tests::simulate_completion;
+    use crate::services::profile_ops;
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let open = || {
+        AppHandle::from_web(crate::runtime::WebRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ))
+    };
+    let app = open();
+    profile_ops::replace_profiles(
+        &app,
+        &[],
+        vec![serde_json::json!({"id":"p","type":"ssh","password":"login","suPassword":"su-value"})],
+    )
+    .unwrap();
+    let prepare = |app: &AppHandle, password: Option<&str>, save| {
+        prepare_remote_exec(
+            app,
+            "p",
+            "sudo id",
+            password.map(str::to_owned),
+            None,
+            save,
+            false,
+        )
+    };
+    let finish = |password, save| prepare(&app, password, save).unwrap().completion.unwrap();
+    simulate_completion(finish(Some("once"), false), false, false).await;
+    simulate_completion(finish(Some("cancelled"), true), false, true).await;
+    assert!(prepare(&app, None, false).is_err());
+    finish(Some("bad"), true).finish_background(Some(1), b"sudo: 1 incorrect password attempt");
+    assert!(prepare(&app, None, false).is_err());
+    simulate_completion(finish(Some("saved"), true), true, false).await;
+    assert_eq!(
+        prepare(&open(), None, false).unwrap().stdin.as_deref(),
+        Some("saved\n")
+    );
+    finish(None, false)
+        .finish(Some(1), "log: authentication failure")
+        .unwrap();
+    finish(None, false)
+        .finish(Some(0), "sudo: authentication failure")
+        .unwrap();
+    assert!(
+        matches!(finish(None,false).finish(Some(1),"sudo: 1 incorrect password attempt"), Err(AppError::Command(code)) if code == SUDO_AUTH_FAILURE)
+    );
+    assert!(
+        matches!(prepare(&app,None,false),Err(AppError::Command(code)) if code == SUDO_PASSWORD_NEEDED)
+    );
+    assert_eq!(
+        profile_ops::read_sudo_password(&app, "p")
+            .unwrap()
+            .as_deref(),
+        Some("saved")
+    );
+    assert_eq!(
+        prepare_remote_exec(&app, "p", "su -", None, None, false, false)
+            .unwrap()
+            .stdin
+            .as_deref(),
+        Some("su-value\n")
+    );
+    simulate_completion(finish(Some("new"), true), false, false).await;
+    assert_eq!(
+        prepare(&app, None, false).unwrap().stdin.as_deref(),
+        Some("new\n")
+    );
+    std::fs::remove_dir_all(root).unwrap();
 }

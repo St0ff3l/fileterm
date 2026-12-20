@@ -486,7 +486,7 @@ pub async fn exec_command_with_stdin_status_timeout_detailed_cancellable<H: Hand
     handle: &Handle<H>,
     cmd: &str,
     stdin: &str,
-    request_pty: bool,
+    request_pty: impl Into<ExecPty>,
     command_timeout: Duration,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
 ) -> Result<ExecCommandResult, String> {
@@ -510,13 +510,14 @@ pub(crate) async fn open_background_exec_channel<H: Handler>(
     handle: &Handle<H>,
     cmd: &str,
     stdin: Option<&str>,
-    request_pty: bool,
+    request_pty: impl Into<ExecPty>,
     startup_timeout: Duration,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
 ) -> Result<BackgroundExecChannel, String> {
     let deadline = Some(tokio::time::Instant::now() + startup_timeout);
     let channel = open_exec_channel_with_retry(handle, deadline, cancellation).await?;
-    if request_pty {
+    let request_pty = request_pty.into();
+    if !matches!(request_pty, ExecPty::None) {
         if let Err(error) = await_exec_stage(
             channel.request_pty(
                 true,
@@ -548,9 +549,7 @@ pub(crate) async fn open_background_exec_channel<H: Handler>(
         return Err(error);
     }
 
-    let pending_pty_stdin = if request_pty {
-        stdin.map(str::as_bytes).map(ToOwned::to_owned)
-    } else if let Some(stdin) = stdin {
+    if let Some(stdin) = stdin.filter(|_| matches!(request_pty, ExecPty::None)) {
         if let Err(error) = await_exec_stage(channel.data(stdin.as_bytes()), deadline, cancellation).await {
             let _ = terminate_remote_exec(&channel).await;
             return Err(error);
@@ -559,10 +558,8 @@ pub(crate) async fn open_background_exec_channel<H: Handler>(
             let _ = terminate_remote_exec(&channel).await;
             return Err(error);
         }
-        None
-    } else {
-        None
-    };
+    }
+    let pending_pty_stdin = PtyInput::new(request_pty, stdin.map(str::as_bytes));
 
     if cancellation.is_some_and(|token| token.is_cancelled()) {
         let _ = terminate_remote_exec(&channel).await;
@@ -580,7 +577,7 @@ async fn exec_command_internal<H: Handler>(
     handle: &Handle<H>,
     cmd: &str,
     stdin: Option<&[u8]>,
-    request_pty: bool,
+    request_pty: impl Into<ExecPty>,
     command_timeout: Option<Duration>,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
     output_cap: usize,
@@ -590,7 +587,8 @@ async fn exec_command_internal<H: Handler>(
     }
     let deadline = command_timeout.map(|duration| tokio::time::Instant::now() + duration);
     let mut channel = open_exec_channel_with_retry(handle, deadline, cancellation).await?;
-    if request_pty {
+    let request_pty = request_pty.into();
+    if !matches!(request_pty, ExecPty::None) {
         let result = await_exec_stage(
             channel.request_pty(
                 true,
@@ -629,8 +627,7 @@ async fn exec_command_internal<H: Handler>(
     // races PAM on several OpenSSH/PAM combinations and leaves `su -c`
     // blocked forever. Keep PTY input pending until the prompt arrives;
     // non-PTY execs (notably `sudo -S`) continue to use pipe semantics.
-    let mut pending_pty_stdin = if request_pty { stdin } else { None };
-    if let Some(stdin) = stdin.filter(|_| !request_pty) {
+    if let Some(stdin) = stdin.filter(|_| matches!(request_pty, ExecPty::None)) {
         if let Err(error) = await_exec_stage(channel.data(stdin), deadline, cancellation).await {
             let _ = terminate_remote_exec(&channel).await;
             return Err(error);
@@ -642,7 +639,7 @@ async fn exec_command_internal<H: Handler>(
     }
 
     let mut output: Vec<u8> = Vec::new();
-    let mut pty_prompt_window: Vec<u8> = Vec::new();
+    let mut pending_pty_stdin = PtyInput::new(request_pty, stdin);
     let mut exit_status = None;
     let mut draining_after_close = false;
     let mut capped = false;
@@ -703,58 +700,14 @@ async fn exec_command_internal<H: Handler>(
             }
         };
         match message {
-            Some(ChannelMsg::Data { data }) => {
+            Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) => {
+                let (visible, input) = pending_pty_stdin.receive(data.as_ref());
                 if !capped {
-                    extend_with_cap(&mut output, data.as_ref(), &mut capped, output_cap);
+                    extend_with_cap(&mut output, &visible, &mut capped, output_cap);
                 }
-                append_pty_prompt_window(&mut pty_prompt_window, data.as_ref());
-                if pending_pty_stdin.is_some() && pty_password_prompt_detected(&pty_prompt_window) {
-                    let stdin = pending_pty_stdin
-                        .take()
-                        .expect("pending PTY input was checked above");
+                if let Some(stdin) = input {
                     if let Err(error) =
-                        await_exec_stage(channel.data(stdin), deadline, cancellation).await
-                    {
-                        let _ = terminate_remote_exec(&channel).await;
-                        return Err(error);
-                    }
-                    // A PTY is a terminal, not a pipe: SSH channel EOF does
-                    // not reliably become stdin EOF. Send the terminal's VEOF
-                    // byte after the password's newline so `su -c` observes
-                    // the same end-of-input as Ctrl+D if it needs it.
-                    if let Err(error) = await_exec_stage(
-                        channel.data_bytes(vec![0x04]),
-                        deadline,
-                        cancellation,
-                    )
-                    .await
-                    {
-                        let _ = terminate_remote_exec(&channel).await;
-                        return Err(error);
-                    }
-                }
-            }
-            Some(ChannelMsg::ExtendedData { data, .. }) => {
-                if !capped {
-                    extend_with_cap(&mut output, data.as_ref(), &mut capped, output_cap);
-                }
-                append_pty_prompt_window(&mut pty_prompt_window, data.as_ref());
-                if pending_pty_stdin.is_some() && pty_password_prompt_detected(&pty_prompt_window) {
-                    let stdin = pending_pty_stdin
-                        .take()
-                        .expect("pending PTY input was checked above");
-                    if let Err(error) =
-                        await_exec_stage(channel.data(stdin), deadline, cancellation).await
-                    {
-                        let _ = terminate_remote_exec(&channel).await;
-                        return Err(error);
-                    }
-                    if let Err(error) = await_exec_stage(
-                        channel.data_bytes(vec![0x04]),
-                        deadline,
-                        cancellation,
-                    )
-                    .await
+                        await_exec_stage(channel.data_bytes(stdin), deadline, cancellation).await
                     {
                         let _ = terminate_remote_exec(&channel).await;
                         return Err(error);
@@ -773,6 +726,9 @@ async fn exec_command_internal<H: Handler>(
             None => break,
             _ => {}
         }
+    }
+    if !capped {
+        extend_with_cap(&mut output, pending_pty_stdin.remaining_output(), &mut capped, output_cap);
     }
     Ok(ExecCommandResult {
         output: String::from_utf8_lossy(&output).into_owned(),

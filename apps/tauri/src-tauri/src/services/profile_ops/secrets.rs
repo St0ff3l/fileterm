@@ -1,57 +1,8 @@
-/// Read a secret only for an internal Rust execution path. Callers must never
-/// forward the returned value to a renderer, snapshot, log, or agent.
-fn read_profile_secret(
-    app: &AppHandle,
-    profile_id: &str,
-    field: &str,
-) -> Result<Option<String>, AppError> {
-    let path = workspace_file(app, "profile-secrets.json")?;
-    if path.exists() {
-        lock_down_secret_file(&path)?;
-    }
-    let profiles = read_json_array(app, "profiles.json")?;
-    if !profiles
-        .iter()
-        .any(|profile| profile.get("id").and_then(Value::as_str) == Some(profile_id))
-    {
-        return Err(AppError::Storage("Profile not found".to_string()));
-    }
-    let Some(mut store) = read_profile_secret_store(&path)? else {
-        return Ok(None);
-    };
-    let Some(stored_value) =
-        current_profile_secret(Some(&store), profile_id, field).and_then(Value::as_str)
-    else {
-        return Ok(None);
-    };
-    let storage_root = profile_secret_storage_root(&path)?;
-    let scope = format!("profile/{profile_id}/{field}");
-    let (value, should_migrate) =
-        crate::services::secret_crypto::decrypt_or_migrate(storage_root, &scope, stored_value)?;
-    if should_migrate {
-        let encrypted = crate::services::secret_crypto::encrypt(storage_root, &scope, &value)?;
-        if let Some(secret) = store
-            .get_mut("profiles")
-            .and_then(Value::as_object_mut)
-            .and_then(|profiles| profiles.get_mut(profile_id))
-            .and_then(Value::as_object_mut)
-            .and_then(|profile| profile.get_mut(field))
-            .and_then(Value::as_object_mut)
-        {
-            secret.insert(
-                "storage".to_string(),
-                Value::String(crate::services::secret_crypto::ENCRYPTED_STORAGE.to_string()),
-            );
-            secret.insert("value".to_string(), Value::String(encrypted));
-            let content = serde_json::to_vec_pretty(&store)
-                .map_err(|error| AppError::Serialization(error.to_string()))?;
-            write_secure_secret_file(&path, &content)?;
-        }
-    }
-    Ok(Some(value))
-}
-
-fn hydrate_profile_secrets(path: &std::path::Path, profiles: &mut [Value]) -> Result<(), AppError> {
+fn hydrate_profile_secrets(
+    path: &std::path::Path,
+    profiles: &mut [Value],
+) -> Result<bool, AppError> {
+    let mut legacy = false;
     let store = read_profile_secret_store(path)?;
     let storage_root = profile_secret_storage_root(path)?;
     for profile in profiles {
@@ -75,11 +26,12 @@ fn hydrate_profile_secrets(path: &std::path::Path, profiles: &mut [Value]) -> Re
                 continue;
             };
             let scope = format!("profile/{profile_id}/{field}");
-            let (value, _) = crate::services::secret_crypto::decrypt_or_migrate(
+            let (value, migrate) = crate::services::secret_crypto::decrypt_or_migrate(
                 storage_root,
                 &scope,
                 stored_value,
             )?;
+            legacy |= migrate;
             profile_object.insert(field.to_string(), Value::String(value));
         }
         if let Some(stored_value) =
@@ -87,11 +39,12 @@ fn hydrate_profile_secrets(path: &std::path::Path, profiles: &mut [Value]) -> Re
                 .and_then(Value::as_str)
         {
             let scope = format!("profile/{profile_id}/proxyPassword");
-            let (value, _) = crate::services::secret_crypto::decrypt_or_migrate(
+            let (value, migrate) = crate::services::secret_crypto::decrypt_or_migrate(
                 storage_root,
                 &scope,
                 stored_value,
             )?;
+            legacy |= migrate;
             if let Some(proxy) = profile_object
                 .entry("proxy")
                 .or_insert_with(|| Value::Object(Map::new()))
@@ -124,74 +77,124 @@ fn hydrate_profile_secrets(path: &std::path::Path, profiles: &mut [Value]) -> Re
             }
         }
     }
-    Ok(())
+    Ok(legacy)
 }
 
-pub fn read_sudo_password(app: &AppHandle, profile_id: &str) -> Result<Option<String>, AppError> {
-    read_profile_secret(app, profile_id, "sudoPassword")
+// Bind delayed saves to the original account and encrypted field, never a password hash.
+fn credential_revision(app: &AppHandle, profile: &Value, field: &str) -> Result<String, AppError> {
+    let store = read_profile_secret_store(&workspace_file(app, "profile-secrets.json")?)?;
+    let id = profile["id"]
+        .as_str()
+        .ok_or_else(|| AppError::Storage("Profile not found".into()))?;
+    let ciphertext = current_profile_secret(store.as_ref(), id, field);
+    let identity = serde_json::json!([
+        id,
+        field,
+        profile["type"],
+        profile["host"],
+        profile["port"],
+        profile["username"],
+        ciphertext
+    ]);
+    Ok(profile_digest(identity.to_string().as_bytes()))
 }
 
-pub fn read_su_password(app: &AppHandle, profile_id: &str) -> Result<Option<String>, AppError> {
-    read_profile_secret(app, profile_id, "suPassword")
-}
-
-fn set_profile_secret(
+pub(crate) fn read_privileged_credential(
     app: &AppHandle,
     profile_id: &str,
     field: &str,
-    value: Option<&str>,
-) -> Result<(), AppError> {
+) -> Result<(Option<String>, String), AppError> {
     if !matches!(field, "sudoPassword" | "suPassword") {
         return Err(AppError::Command(
-            "Unsupported privileged profile secret".to_string(),
+            "Unsupported privileged profile secret".into(),
         ));
     }
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (_guard, profiles, _) = read_profiles_for_update(app)?;
     let profile = profiles
-        .iter_mut()
-        .find(|profile| profile.get("id").and_then(Value::as_str) == Some(profile_id))
+        .iter()
+        .find(|p| p["id"].as_str() == Some(profile_id))
         .ok_or_else(|| AppError::Storage("Profile not found".to_string()))?;
-    let object = profile
-        .as_object_mut()
-        .ok_or_else(|| AppError::Storage("Profile shape is invalid".to_string()))?;
-    match value.filter(|value| !value.is_empty()) {
-        Some(value) => {
-            object.insert(field.to_string(), Value::String(value.to_string()));
+    let password = profile[field]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    Ok((password, credential_revision(app, profile, field)?))
+}
+
+pub fn read_sudo_password(app: &AppHandle, profile_id: &str) -> Result<Option<String>, AppError> {
+    Ok(read_privileged_credential(app, profile_id, "sudoPassword")?.0)
+}
+
+// Detached commands may run for hours. Keep only the encrypted candidate until exit.
+pub(crate) struct PendingPrivilegedCredential {
+    profile_id: String,
+    field: &'static str,
+    encrypted: Value,
+}
+
+impl PendingPrivilegedCredential {
+    pub(crate) fn new(
+        app: &AppHandle,
+        profile_id: &str,
+        field: &'static str,
+        value: &str,
+    ) -> Result<Self, AppError> {
+        if !matches!(field, "sudoPassword" | "suPassword") || value.is_empty() {
+            return Err(AppError::Command(
+                "Invalid privileged profile secret".into(),
+            ));
         }
-        None => {
-            object.remove(field);
-        }
+        let root = crate::storage::storage_root(app)?;
+        let encrypted = encrypted_profile_secret(&root, None, profile_id, field, value)?;
+        Ok(Self {
+            profile_id: profile_id.to_owned(),
+            field,
+            encrypted,
+        })
     }
-    persist_profiles(app, &profiles)
-}
 
-pub fn set_sudo_password(
-    app: &AppHandle,
-    profile_id: &str,
-    value: Option<&str>,
-) -> Result<(), AppError> {
-    set_profile_secret(app, profile_id, "sudoPassword", value)
-}
-
-pub fn set_su_password(
-    app: &AppHandle,
-    profile_id: &str,
-    value: Option<&str>,
-) -> Result<(), AppError> {
-    set_profile_secret(app, profile_id, "suPassword", value)
+    pub(crate) fn save(self, app: &AppHandle, revision: &str) -> Result<(), AppError> {
+        let (_guard, profiles, _) = read_profiles_for_update(app)?;
+        let profile = profiles
+            .iter()
+            .find(|p| p["id"].as_str() == Some(&self.profile_id))
+            .ok_or_else(|| AppError::Storage("Profile not found".to_string()))?;
+        if credential_revision(app, profile, self.field)? != revision {
+            return Err(AppError::Storage(
+                "连接或提权密码已更改，已保留最新配置".into(),
+            ));
+        }
+        let path = workspace_file(app, "profile-secrets.json")?;
+        let mut store = read_profile_secret_store(&path)?
+            .unwrap_or_else(|| serde_json::json!({"version":1,"profiles":{}}));
+        // An installation key can disappear or change while a detached job is running.
+        let scope = format!("profile/{}/{}", self.profile_id, self.field);
+        let ciphertext = self.encrypted["value"]
+            .as_str()
+            .ok_or_else(|| AppError::Storage("提权凭据格式无效".into()))?;
+        let _verified = zeroize::Zeroizing::new(crate::services::secret_crypto::decrypt(
+            profile_secret_storage_root(&path)?,
+            &scope,
+            ciphertext,
+        )?);
+        store["profiles"][&self.profile_id][self.field] = self.encrypted;
+        let content = serde_json::to_vec_pretty(&store)
+            .map_err(|e| AppError::Serialization(e.to_string()))?;
+        write_secure_secret_file(&path, &content)
+    }
 }
 
 /// Delete a profile by id.
 pub fn delete_profile(app: &AppHandle, profile_id: &str) -> Result<(), AppError> {
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     profiles.retain(|p| p.get("id").and_then(|v| v.as_str()) != Some(profile_id));
-    persist_profiles(app, &profiles)
+    persist_profiles_locked(app, &profiles, guard)
 }
 
 /// Record a successful user-initiated open so renderer "recent connections"
 /// can use the same persisted `lastUsedAt` ordering as Electron.
 pub fn touch_profile(app: &AppHandle, profile_id: &str) -> Result<(), AppError> {
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (_guard, mut profiles, _) = read_profiles_for_update(app)?;
     let mut found = false;
     for profile in &mut profiles {
         if profile.get("id").and_then(Value::as_str) == Some(profile_id) {
@@ -229,7 +232,7 @@ pub async fn update_trusted_host_fingerprint(
     let fingerprint = fingerprint.to_string();
     let host = host.to_string();
     tokio::task::spawn_blocking(move || {
-        let (mut profiles, _) = read_and_heal_profiles(&app)?;
+        let (_guard, mut profiles, _) = read_profiles_for_update(&app)?;
         let profile = profiles
             .iter_mut()
             .find(|p| p["id"].as_str() == Some(profile_id.as_str()))
@@ -251,7 +254,7 @@ pub async fn update_trusted_host_fingerprint(
 
 /// Explicitly clear the SSH host key trust record for a profile.
 pub fn clear_trusted_host_fingerprint(app: &AppHandle, profile_id: &str) -> Result<(), AppError> {
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     let profile = profiles
         .iter_mut()
         .find(|profile| profile.get("id").and_then(Value::as_str) == Some(profile_id))
@@ -263,7 +266,7 @@ pub fn clear_trusted_host_fingerprint(app: &AppHandle, profile_id: &str) -> Resu
         "trustedHostFingerprint".to_string(),
         Value::String(String::new()),
     );
-    persist_profiles(app, &profiles)
+    persist_profiles_locked(app, &profiles, guard)
 }
 
 fn profile_secret_storage_root(path: &std::path::Path) -> Result<&std::path::Path, AppError> {
@@ -402,9 +405,33 @@ fn write_secure_secret_file(path: &std::path::Path, content: &[u8]) -> Result<()
 
 fn read_profile_secret_store(path: &std::path::Path) -> Result<Option<Value>, AppError> {
     match std::fs::read_to_string(path) {
-        Ok(content) => serde_json::from_str(&content)
-            .map(Some)
-            .map_err(|error| AppError::Serialization(error.to_string())),
+        Ok(content) => {
+            let store: Value = serde_json::from_str(&content)
+                .map_err(|error| AppError::Serialization(error.to_string()))?;
+            let valid = store["profiles"].as_object().is_some_and(|entries| {
+                entries.values().all(|entry| {
+                    entry.as_object().is_some_and(|fields| {
+                        fields.values().all(|field| {
+                            field["value"].as_str().is_some_and(|value| {
+                                match field.get("storage").and_then(Value::as_str) {
+                                    Some(crate::services::secret_crypto::ENCRYPTED_STORAGE) => {
+                                        crate::services::secret_crypto::is_encrypted(value)
+                                    }
+                                    Some("plain-text-fallback") | None => true,
+                                    Some(_) => false,
+                                }
+                            })
+                        })
+                    })
+                })
+            });
+            if !valid || store.get("version").is_some_and(|version| version != 1) {
+                return Err(AppError::Storage(
+                    "连接凭据格式异常或版本不支持，已保留原文件".into(),
+                ));
+            }
+            Ok(Some(store))
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(AppError::Storage(error.to_string())),
     }
@@ -437,9 +464,17 @@ fn restore_secret_file(path: &std::path::Path, content: Option<&[u8]>) -> Result
 /// Persist both halves of the profile store. Secrets are written first; if
 /// the public profile write fails, the previous secret file is restored so a
 /// failed operation cannot silently strand a profile without its credentials.
+#[cfg(test)]
 fn persist_profiles(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError> {
+    persist_profiles_locked(app, profiles, lock_profile_pair(app)?)
+}
+
+fn persist_profiles_locked(
+    app: &AppHandle,
+    profiles: &[Value],
+    _guard: std::fs::File,
+) -> Result<(), AppError> {
     let secrets_path = workspace_file(app, "profile-secrets.json")?;
-    let guard = lock_profile_pair(app)?;
     let previous_secrets = read_optional_file(&secrets_path)?;
     let previous: Option<Value> = previous_secrets
         .as_deref()
@@ -447,22 +482,6 @@ fn persist_profiles(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError>
         .transpose()
         .map_err(|error| AppError::Serialization(error.to_string()))?;
     let mut pending = build_profile_secrets(&secrets_path, profiles, previous.as_ref())?;
-    if let (Some(old), Some(new)) = (
-        previous
-            .as_ref()
-            .and_then(|value| value["profiles"].as_object()),
-        pending["profiles"].as_object_mut(),
-    ) {
-        let ids: std::collections::HashSet<_> = profiles
-            .iter()
-            .filter_map(|profile| profile["id"].as_str())
-            .collect();
-        for (id, values) in old {
-            if !ids.contains(id.as_str()) {
-                new.entry(id.clone()).or_insert_with(|| values.clone());
-            }
-        }
-    }
     let profile_path = workspace_file(app, "profiles.json")?;
     if previous.is_none()
         && !profile_path
@@ -470,6 +489,20 @@ fn persist_profiles(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError>
             .map_err(|error| AppError::Storage(error.to_string()))?
     {
         write_json_array(app, "profiles.json", &[])?;
+    }
+    // A missing ID in a partial public file is not an explicit deletion.
+    let before: Vec<Value> = crate::storage::read_json_file(&profile_path)?;
+    if let Some(old) = previous.as_ref().and_then(|v| v["profiles"].as_object()) {
+        let known: std::collections::HashSet<_> = before
+            .iter()
+            .chain(profiles)
+            .filter_map(|p| p["id"].as_str())
+            .collect();
+        for (id, values) in old {
+            if !known.contains(id.as_str()) {
+                pending["profiles"][id] = values.clone();
+            }
+        }
     }
     let content = serde_json::to_vec_pretty(&pending)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
@@ -487,22 +520,21 @@ fn persist_profiles(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError>
         }
         remove_file_if_present(&path)?;
     }
-    drop(guard);
-    if let Err(error) = reconcile_profile_secrets(app, profiles) {
-        crate::services::logging::warn(
-            app,
-            "profile",
-            format!("已保存连接，凭据清理将在下次读取重试: {error}"),
-        );
-    }
     Ok(())
 }
 
-/// Heal legacy modes and prune stale secret IDs on normal profile reads.
+/// Migrate matching fields without pruning credentials absent from the read snapshot.
 fn reconcile_profile_secrets(app: &AppHandle, profiles: &[Value]) -> Result<(), AppError> {
     let path = workspace_file(app, "profile-secrets.json")?;
     let current = read_profile_secret_store(&path)?;
-    let expected = build_profile_secrets(&path, profiles, current.as_ref())?;
+    let mut expected = build_profile_secrets(&path, profiles, current.as_ref())?;
+    if let Some(entries) = current.as_ref().and_then(|v| v["profiles"].as_object()) {
+        for (id, fields) in entries {
+            if expected["profiles"].get(id).is_none() {
+                expected["profiles"][id] = fields.clone();
+            }
+        }
+    }
 
     let expected_has_secrets = expected["profiles"]
         .as_object()

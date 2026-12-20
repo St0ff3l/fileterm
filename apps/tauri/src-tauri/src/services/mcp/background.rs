@@ -81,6 +81,7 @@ pub struct BackgroundRemoteCommandPage {
 
 #[derive(Debug)]
 struct BackgroundRemoteCommandState {
+    privileged: Option<crate::services::action_review::PrivilegedCompletion>,
     output: Vec<u8>,
     running: bool,
     exit_code: Option<u32>,
@@ -89,6 +90,16 @@ struct BackgroundRemoteCommandState {
     cancelled: bool,
     output_truncated: bool,
     finished_at: Option<u64>,
+}
+
+impl BackgroundRemoteCommandState {
+    fn finish_privileged(&mut self) {
+        if let Some(completion) = self.privileged.take() {
+            if !self.timed_out && !self.cancelled && self.exit_signal.is_none() {
+                completion.finish_background(self.exit_code, &self.output);
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -140,7 +151,7 @@ impl BackgroundRemoteCommandRegistry {
         timeout_duration: Duration,
         reader: ChannelReadHalf,
         writer: BackgroundRemoteCommandWriter,
-        pending_pty_stdin: Option<Vec<u8>>,
+        pending_pty_stdin: crate::sessions::system_metrics::PtyInput,
         lifetime_cancellation: CancellationToken,
     ) -> Result<BackgroundRemoteCommandStart, String> {
         self.prune_finished().await;
@@ -152,6 +163,7 @@ impl BackgroundRemoteCommandRegistry {
             started_at,
             writer: AsyncMutex::new(Some(writer)),
             state: AsyncMutex::new(BackgroundRemoteCommandState {
+                privileged: None,
                 output: Vec::new(),
                 running: true,
                 exit_code: None,
@@ -199,6 +211,22 @@ impl BackgroundRemoteCommandRegistry {
             tab_id,
             started_at,
         })
+    }
+
+    pub(crate) async fn track_privileged_command(
+        &self,
+        tab_id: &str,
+        command_id: &str,
+        completion: crate::services::action_review::PrivilegedCompletion,
+    ) -> Result<(), String> {
+        let command = self.lookup_for_tab(tab_id, command_id).await?;
+        let mut state = command.state.lock().await;
+        state.privileged = Some(completion);
+        // A short command may already have exited before the worker returned its ID.
+        if !state.running {
+            state.finish_privileged();
+        }
+        Ok(())
     }
 
     pub(crate) async fn read(
@@ -398,12 +426,11 @@ async fn run_background_remote_command(
     command: Arc<BackgroundRemoteCommand>,
     mut reader: ChannelReadHalf,
     timeout_duration: Duration,
-    mut pending_pty_stdin: Option<Vec<u8>>,
+    mut pending_pty_stdin: crate::sessions::system_metrics::PtyInput,
     lifetime_cancellation: CancellationToken,
 ) {
     let command_deadline = tokio::time::Instant::now() + timeout_duration;
     let mut drain_deadline = None;
-    let mut prompt_window = Vec::new();
     let mut exit_code = None;
     let mut exit_signal = None;
     let mut timed_out = false;
@@ -439,27 +466,18 @@ async fn run_background_remote_command(
         };
         match message {
             ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } => {
-                append_output(&command, data.as_ref()).await;
-                if pending_pty_stdin.is_some() {
-                    append_prompt_window(&mut prompt_window, data.as_ref());
-                    if crate::sessions::system_metrics::pty_password_prompt_detected(&prompt_window)
-                    {
-                        let stdin = pending_pty_stdin
-                            .take()
-                            .expect("pending PTY input was checked above");
-                        let writer = command.writer.lock().await;
-                        if let Some(writer) = writer.as_ref() {
-                            let _ = timeout(
-                                BACKGROUND_REMOTE_COMMAND_SIGNAL_TIMEOUT,
-                                writer.data_bytes(stdin),
-                            )
-                            .await;
-                            let _ = timeout(
-                                BACKGROUND_REMOTE_COMMAND_SIGNAL_TIMEOUT,
-                                writer.data_bytes(vec![0x04]),
-                            )
-                            .await;
-                        }
+                let (visible, input) = pending_pty_stdin.receive(data.as_ref());
+                if !visible.is_empty() {
+                    append_output(&command, &visible).await;
+                }
+                if let Some(stdin) = input {
+                    let writer = command.writer.lock().await;
+                    if let Some(writer) = writer.as_ref() {
+                        let _ = timeout(
+                            BACKGROUND_REMOTE_COMMAND_SIGNAL_TIMEOUT,
+                            writer.data_bytes(stdin),
+                        )
+                        .await;
                     }
                 }
             }
@@ -477,11 +495,19 @@ async fn run_background_remote_command(
                     tokio::time::Instant::now() + BACKGROUND_REMOTE_COMMAND_DRAIN_TIMEOUT,
                 );
             }
-            ChannelMsg::Eof | ChannelMsg::Close => break,
+            // The SSH stream can reach EOF before the server reports the exit status.
+            ChannelMsg::Eof | ChannelMsg::Close => {
+                drain_deadline.get_or_insert_with(|| {
+                    tokio::time::Instant::now() + BACKGROUND_REMOTE_COMMAND_DRAIN_TIMEOUT
+                });
+            }
             _ => {}
         }
     }
 
+    if !pending_pty_stdin.remaining_output().is_empty() {
+        append_output(&command, pending_pty_stdin.remaining_output()).await;
+    }
     {
         let mut state = command.state.lock().await;
         state.running = false;
@@ -490,6 +516,7 @@ async fn run_background_remote_command(
         state.timed_out = timed_out;
         state.cancelled = cancelled;
         state.finished_at = Some(now_millis());
+        state.finish_privileged();
     }
     if let Some(writer) = command.writer.lock().await.take() {
         let _ = close_writer(&writer).await;
@@ -663,15 +690,6 @@ async fn close_writer(writer: &BackgroundRemoteCommandWriter) -> bool {
     .is_ok_and(|result| result.is_ok())
 }
 
-fn append_prompt_window(window: &mut Vec<u8>, chunk: &[u8]) {
-    const PROMPT_WINDOW_BYTES: usize = 2 * 1024;
-    window.extend_from_slice(chunk);
-    if window.len() > PROMPT_WINDOW_BYTES {
-        let keep_from = window.len() - PROMPT_WINDOW_BYTES;
-        window.drain(..keep_from);
-    }
-}
-
 fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -681,7 +699,7 @@ fn now_millis() -> u64 {
 }
 
 #[cfg(test)]
-mod background_command_tests {
+pub(crate) mod background_command_tests {
     use super::*;
 
     #[test]
@@ -706,15 +724,14 @@ mod background_command_tests {
         }
     }
 
-    #[tokio::test]
-    async fn close_leaves_a_running_command_available_for_reads() {
-        let registry = BackgroundRemoteCommandRegistry::default();
+    async fn running_job(registry: &BackgroundRemoteCommandRegistry) -> Arc<BackgroundRemoteCommand> {
         let command = Arc::new(BackgroundRemoteCommand {
             command_id: "job".to_string(),
             tab_id: "tab".to_string(),
             started_at: 0,
             writer: AsyncMutex::new(None),
             state: AsyncMutex::new(BackgroundRemoteCommandState {
+                privileged: None,
                 output: Vec::new(),
                 running: true,
                 exit_code: None,
@@ -733,6 +750,35 @@ mod background_command_tests {
             .await
             .insert(command.command_id.clone(), Arc::clone(&command));
 
+        command
+    }
+
+    pub(crate) async fn simulate_completion(
+        completion: crate::services::action_review::PrivilegedCompletion,
+        already_exited: bool,
+        cancelled: bool,
+    ) {
+        let registry = BackgroundRemoteCommandRegistry::default();
+        let command = running_job(&registry).await;
+        {
+            let mut state = command.state.lock().await;
+            state.running = !already_exited;
+            state.exit_code = Some(0);
+            state.cancelled = cancelled;
+            state.output = b"sudo: authentication failure".to_vec();
+        }
+        registry.track_privileged_command("tab", "job", completion).await.unwrap();
+        let mut state = command.state.lock().await;
+        assert_eq!(state.privileged.is_some(), !already_exited);
+        state.running = false;
+        state.finish_privileged();
+        assert!(state.privileged.is_none());
+    }
+
+    #[tokio::test]
+    async fn close_leaves_a_running_command_available_for_reads() {
+        let registry = BackgroundRemoteCommandRegistry::default();
+        let command = running_job(&registry).await;
         assert!(registry
             .close("tab", "job")
             .await

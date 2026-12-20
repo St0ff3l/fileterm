@@ -576,7 +576,8 @@ pub async fn commit_import_plan(
                     .and_then(Value::as_str)
                     .map(ToOwned::to_owned)
                     .ok_or_else(|| command_error("重复连接缺少 ID"))?;
-                let mut merged = existing;
+                // Let update_profile fill omitted secrets from its locked, current copy.
+                let mut merged = profile_ops::strip_secret_fields(&existing);
                 let target = merged
                     .as_object_mut()
                     .ok_or_else(|| command_error("重复连接格式无效"))?;

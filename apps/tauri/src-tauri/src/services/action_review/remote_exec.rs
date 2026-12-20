@@ -4,14 +4,11 @@ enum PrivilegedCommandKind {
     Su,
 }
 
-#[derive(Debug)]
 struct PreparedRemoteExec {
     command: String,
     stdin: Option<String>,
-    request_pty: bool,
-    kind: Option<PrivilegedCommandKind>,
-    used_saved_password: bool,
-    save_password: Option<(String, PrivilegedCommandKind, String)>,
+    request_pty: crate::sessions::system_metrics::ExecPty,
+    completion: Option<PrivilegedCompletion>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -320,6 +317,11 @@ async fn execute_remote_command_inner(
                 return Err(error);
             }
             let kind = privileged_command_kind(&command).ok_or(error)?;
+            let (_, revision) = crate::services::profile_ops::read_privileged_credential(
+                app,
+                &profile_id,
+                kind.field(),
+            )?;
             let (password, save) = request_sudo_password_prompt(
                 app,
                 &state,
@@ -337,7 +339,7 @@ async fn execute_remote_command_inner(
             check_cancellation(cancellation)?;
             ensure_expected_session_revision(&state, &tab_id, bound_session_revision.as_deref())
                 .await?;
-            prepare_remote_exec(
+            let prepared = prepare_remote_exec(
                 app,
                 &profile_id,
                 &command,
@@ -345,7 +347,15 @@ async fn execute_remote_command_inner(
                 matches!(kind, PrivilegedCommandKind::Su).then_some(password),
                 matches!(kind, PrivilegedCommandKind::Sudo) && save,
                 matches!(kind, PrivilegedCommandKind::Su) && save,
-            )?
+            )?;
+            if prepared
+                .completion
+                .as_ref()
+                .is_none_or(|c| c.revision != revision)
+            {
+                return Err(AppError::Command("连接或提权密码已更改，请重新确认".into()));
+            }
+            prepared
         }
         Err(error) => return Err(error),
     };
@@ -364,7 +374,7 @@ async fn execute_remote_command_inner(
                     cwd: cwd.clone(),
                     timeout_ms,
                     stdin: prepared.stdin.clone(),
-                    request_pty: prepared.request_pty,
+                    request_pty: prepared.request_pty.clone(),
                     cancellation: cancellation.cloned(),
                     respond_to,
                 },
@@ -392,7 +402,7 @@ async fn execute_remote_command_inner(
                     cwd: cwd.clone(),
                     timeout_ms,
                     stdin: prepared.stdin.clone(),
-                    request_pty: prepared.request_pty,
+                    request_pty: prepared.request_pty.clone(),
                     start_cancellation: cancellation.cloned(),
                     lifetime_cancellation,
                     respond_to,
@@ -405,48 +415,23 @@ async fn execute_remote_command_inner(
             )?)
         }
     };
-    let RemoteExecOperationResult::Completed(parsed) = result else {
-        return Ok(result);
-    };
-    if let Some(kind) = prepared.kind {
-        if detect_privileged_auth_failure(&parsed.output, kind) {
-            if prepared.used_saved_password {
-                let clear_result = match kind {
-                    PrivilegedCommandKind::Sudo => {
-                        crate::services::profile_ops::set_sudo_password(app, &profile_id, None)
-                    }
-                    PrivilegedCommandKind::Su => {
-                        crate::services::profile_ops::set_su_password(app, &profile_id, None)
-                    }
-                };
-                if let Err(error) = clear_result {
-                    crate::services::logging::warn(
-                        app,
-                        "security",
-                        format!("failed to clear invalid saved privileged password: {error}"),
-                    );
+    if let Some(completion) = prepared.completion {
+        match &result {
+            RemoteExecOperationResult::Completed(parsed) => {
+                if !parsed.timed_out {
+                    completion.finish(parsed.exit_code, &parsed.output)?;
                 }
             }
-            return Err(AppError::Command(
-                match kind {
-                    PrivilegedCommandKind::Sudo => SUDO_AUTH_FAILURE,
-                    PrivilegedCommandKind::Su => SU_AUTH_FAILURE,
-                }
-                .to_string(),
-            ));
-        }
-    }
-    if let Some((profile_id, kind, password)) = prepared.save_password.as_ref() {
-        match kind {
-            PrivilegedCommandKind::Sudo => {
-                crate::services::profile_ops::set_sudo_password(app, profile_id, Some(password))?
-            }
-            PrivilegedCommandKind::Su => {
-                crate::services::profile_ops::set_su_password(app, profile_id, Some(password))?
+            RemoteExecOperationResult::Started(started) => {
+                state
+                    .background_remote_commands
+                    .track_privileged_command(&started.tab_id, &started.command_id, completion)
+                    .await
+                    .map_err(AppError::Command)?;
             }
         }
     }
-    Ok(RemoteExecOperationResult::Completed(parsed))
+    Ok(result)
 }
 
 fn parse_background_remote_command_start(

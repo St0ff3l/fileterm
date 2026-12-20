@@ -83,6 +83,9 @@ mod tests {
         let current = root.join("portable").join("config");
         fs::create_dir_all(source.join("ai-conversations")).unwrap();
         fs::create_dir_all(&current).unwrap();
+        // Logging and profile locking happen before portable migration.
+        fs::create_dir_all(current.join("logs")).unwrap();
+        fs::write(current.join(".profiles.lock"), b"").unwrap();
         fs::write(source.join("profiles.json"), b"profiles").unwrap();
         fs::write(source.join("secret-store-v1.key"), b"seed").unwrap();
         fs::write(
@@ -109,7 +112,7 @@ mod tests {
             b"conversation"
         );
         assert!(!current.join("mcp-runtime.json").exists());
-        assert!(!current.join("logs").exists());
+        assert!(!current.join("logs/app.log").exists());
         assert!(current.join("portable-migration.json").exists());
 
         fs::write(source.join("profiles.json"), b"changed source").unwrap();
@@ -346,6 +349,24 @@ mod tests {
             serde_json::from_slice(&fs::read(current.join("profile-secrets.json")).unwrap())
                 .unwrap();
         assert_eq!(secrets["profiles"], json!({}));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn migration_with_partial_public_profiles_preserves_local_credentials() {
+        let (root, current, legacy) = test_dirs("partial-local-profiles");
+        let secrets = json!({"version":1,"profiles":{"local":{"password":{"value":"test"}}}});
+        write_json(&current.join("profiles.json"), &json!([]));
+        write_json(&current.join("profile-secrets.json"), &secrets);
+        write_json(
+            &legacy.join("profile-secrets.json"),
+            &json!({"version":1,"profiles":{}}),
+        );
+        migrate_legacy_store(&current, &legacy).unwrap();
+        let saved: Value =
+            serde_json::from_slice(&fs::read(current.join("profile-secrets.json")).unwrap())
+                .unwrap();
+        assert_eq!(saved, secrets);
         fs::remove_dir_all(root).unwrap();
     }
 

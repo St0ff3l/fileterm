@@ -78,11 +78,11 @@ pub(crate) fn assign_ssh_proxy(
                 "The selected proxy no longer exists. Refresh the list and try again.".into(),
             )
         })?;
-    let (mut profiles, _) = read_and_heal_profiles(app)?;
+    let (guard, mut profiles, _) = read_profiles_for_update(app)?;
     if !apply_assignments(&mut profiles, &proxy, &input.changes)? {
         return Ok(false);
     }
-    persist_profiles(app, &profiles)?;
+    persist_profiles_locked(app, &profiles, guard)?;
     Ok(true)
 }
 

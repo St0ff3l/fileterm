@@ -1,6 +1,6 @@
 /// Update a folder. If `name` is changed, cascade to children profiles' `group`.
 pub fn update_folder(app: &AppHandle, folder_id: &str, updates: Value) -> Result<Value, AppError> {
-    let (profiles, mut folders) = read_and_heal_profiles(app)?;
+    let (_guard, profiles, mut folders) = read_profiles_for_update(app)?;
     let idx = folders
         .iter()
         .position(|f| f.get("id").and_then(|v| v.as_str()) == Some(folder_id))
@@ -46,7 +46,7 @@ pub fn update_folder(app: &AppHandle, folder_id: &str, updates: Value) -> Result
 /// parent. Child profiles get their `group` updated to the parent folder name
 /// (or `默认` if the deleted folder was at root).
 pub fn delete_folder(app: &AppHandle, folder_id: &str) -> Result<(), AppError> {
-    let (mut profiles, mut folders) = read_and_heal_profiles(app)?;
+    let (_guard, mut profiles, mut folders) = read_profiles_for_update(app)?;
     let folder = folders
         .iter()
         .find(|f| f.get("id").and_then(|v| v.as_str()) == Some(folder_id))
@@ -135,7 +135,7 @@ pub fn update_entity_order(
     new_parent_id: Option<String>,
     new_order: f64,
 ) -> Result<(), AppError> {
-    let (mut profiles, mut folders) = read_and_heal_profiles(app)?;
+    let (_guard, mut profiles, mut folders) = read_profiles_for_update(app)?;
 
     // Try profile first.
     let profile_idx = profiles

@@ -9,7 +9,7 @@ fn spawn_remote_command(
     cwd: Option<String>,
     timeout_ms: u64,
     stdin: Option<String>,
-    request_pty: bool,
+    request_pty: crate::sessions::system_metrics::ExecPty,
     cancellation: Option<tokio_util::sync::CancellationToken>,
     respond_to: oneshot::Sender<Result<Value, String>>,
 ) {
@@ -65,7 +65,7 @@ fn spawn_background_remote_command(
     cwd: Option<String>,
     timeout_ms: u64,
     stdin: Option<String>,
-    request_pty: bool,
+    request_pty: crate::sessions::system_metrics::ExecPty,
     start_cancellation: Option<tokio_util::sync::CancellationToken>,
     lifetime_cancellation: tokio_util::sync::CancellationToken,
     registry: Arc<crate::services::mcp::BackgroundRemoteCommandRegistry>,
@@ -188,7 +188,7 @@ fn spawn_network_connections(
     respond_to: oneshot::Sender<Result<Value, String>>,
 ) {
     if file_access_mode != "root" {
-        spawn_remote_command(handle, crate::sessions::network_connections::COMMAND.into(), None, 8000, None, false, None, respond_to);
+        spawn_remote_command(handle, crate::sessions::network_connections::COMMAND.into(), None, 8000, None, false.into(), None, respond_to);
         return;
     }
     let handle = Arc::clone(handle);

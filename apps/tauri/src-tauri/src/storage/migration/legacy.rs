@@ -91,12 +91,14 @@ fn migrate_legacy_store(
                     continue;
                 }
 
-                let legacy: Value = read_json_file(&source)?;
-                let mut merged = merge_json_values(store.mode, current.clone(), legacy)?;
+                let mut legacy: Value = read_json_file(&source)?;
+                // A partial local profile list must never prune the current credential store.
+                if store.name == "profile-secrets.json" && legacy.get("profiles").is_some() {
+                    retain_nested_keys(&mut legacy, "profiles", &profile_ids)?;
+                }
+                let merged = merge_json_values(store.mode, current.clone(), legacy)?;
                 if store.name == "profiles.json" {
                     profile_ids = value_ids(&merged);
-                } else if store.name == "profile-secrets.json" {
-                    retain_nested_keys(&mut merged, "profiles", &profile_ids)?;
                 }
 
                 if current.as_ref() == Some(&merged) {

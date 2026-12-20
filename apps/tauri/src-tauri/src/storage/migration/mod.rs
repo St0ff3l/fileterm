@@ -5,6 +5,7 @@
 /// by another read of Electron's still-live store.
 pub fn migrate_legacy_data_once(app: &AppHandle) -> Result<(), AppError> {
     let current_dir = storage_root(app)?;
+    let _profiles = crate::services::profile_ops::lock_profile_pair(app)?;
     crate::services::logging::info(
         app,
         "storage",

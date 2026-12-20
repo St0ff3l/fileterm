@@ -28,6 +28,7 @@ impl Default for WorkspaceState {
             pending_backup_passwords: Arc::new(RwLock::new(HashMap::new())),
             backup_password_renderer_registration: Arc::new(RwLock::new(None)),
             pending_sudo_passwords: Arc::new(RwLock::new(HashMap::new())),
+            rejected_privileged_credentials: Default::default(),
             sudo_password_renderer_registration: Arc::new(RwLock::new(None)),
             pending_action_approvals: Arc::new(RwLock::new(HashMap::new())),
             background_remote_commands: Arc::new(
