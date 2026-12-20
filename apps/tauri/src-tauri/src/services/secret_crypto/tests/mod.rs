@@ -68,3 +68,30 @@ fn installation_seed_is_owner_only() {
 
     fs::remove_dir_all(directory).expect("fixture directory should be removed");
 }
+
+#[test]
+fn simultaneous_first_writers_share_one_seed_and_missing_seed_is_not_replaced_on_read() {
+    let directory = fixture_directory();
+    let barrier = std::sync::Barrier::new(8);
+    let values = std::thread::scope(|scope| {
+        let threads = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    barrier.wait();
+                    encrypt(&directory, "field", "test").unwrap()
+                })
+            })
+            .collect::<Vec<_>>();
+        threads
+            .into_iter()
+            .map(|t| t.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    for value in &values {
+        assert_eq!(decrypt(&directory, "field", value).unwrap(), "test");
+    }
+    fs::remove_file(seed_path(&directory)).unwrap();
+    assert!(decrypt(&directory, "field", &values[0]).is_err());
+    assert!(!seed_path(&directory).exists());
+    fs::remove_dir_all(directory).unwrap();
+}

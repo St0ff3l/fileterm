@@ -71,7 +71,20 @@ fn read_optional_json_file(path: &Path) -> Result<Option<Value>, AppError> {
     }
 }
 
-fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, AppError> {
+// Keep the lock on a separate inode across atomic replacements and app restarts.
+pub(crate) fn lock_store(path: &Path) -> Result<fs::File, AppError> {
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|e| AppError::Storage(e.to_string()))?;
+    file.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+    Ok(file)
+}
+
+pub(crate) fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, AppError> {
     let content = fs::read_to_string(path).map_err(|error| AppError::Storage(error.to_string()))?;
     serde_json::from_str(&content).map_err(|error| AppError::Serialization(error.to_string()))
 }

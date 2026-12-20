@@ -54,6 +54,13 @@ fn decode_seed(bytes: &[u8]) -> Result<[u8; SEED_BYTES], AppError> {
 
 fn create_seed(storage_root: &Path, path: &Path) -> Result<[u8; SEED_BYTES], AppError> {
     fs::create_dir_all(storage_root).map_err(|error| AppError::Storage(error.to_string()))?;
+    let _guard = crate::storage::lock_store(&storage_root.join(".secret-store.lock"))?;
+    // Another process may have initialized the shared installation while we waited.
+    match fs::read(path) {
+        Ok(existing) => return decode_seed(&existing),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(AppError::Storage(error.to_string())),
+    }
     let generated = aes_gcm::Key::<Aes256Gcm>::generate();
     let mut seed = [0_u8; SEED_BYTES];
     seed.copy_from_slice(&generated);
@@ -63,32 +70,16 @@ fn create_seed(storage_root: &Path, path: &Path) -> Result<[u8; SEED_BYTES], App
     content.extend_from_slice(&seed);
     let temporary = path.with_file_name(format!(".{SEED_FILE}.{}.tmp", uuid::Uuid::new_v4()));
 
-    match crate::storage::write_restricted_file(&temporary, &content) {
-        Ok(()) => match crate::storage::replace_file_atomically(&temporary, path) {
-            Ok(()) => Ok(seed),
-            Err(error) => {
-                let _ = fs::remove_file(&temporary);
-                Err(error)
-            }
-        },
-        Err(_error) if path.exists() => {
-            let _ = fs::remove_file(&temporary);
-            fs::read(path)
-                .map_err(|read_error| AppError::Storage(read_error.to_string()))
-                .and_then(|existing| decode_seed(&existing))
-        }
-        Err(error) => {
-            let _ = fs::remove_file(&temporary);
-            Err(error)
-        }
-    }
+    crate::storage::write_restricted_file(&temporary, &content)?;
+    crate::storage::replace_file_atomically(&temporary, path)?;
+    Ok(seed)
 }
 
-fn load_or_create_seed(storage_root: &Path) -> Result<[u8; SEED_BYTES], AppError> {
+fn load_seed(storage_root: &Path, create: bool) -> Result<[u8; SEED_BYTES], AppError> {
     let path = seed_path(storage_root);
     match fs::read(&path) {
         Ok(seed) => decode_seed(&seed),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(error) if create && error.kind() == std::io::ErrorKind::NotFound => {
             create_seed(storage_root, &path)
         }
         Err(error) => Err(AppError::Storage(error.to_string())),
@@ -158,8 +149,8 @@ fn machine_identifier() -> Vec<u8> {
     b"fileterm-machine-identifier-unavailable".to_vec()
 }
 
-fn derive_key(storage_root: &Path) -> Result<[u8; SEED_BYTES], AppError> {
-    let mut seed = load_or_create_seed(storage_root)?;
+fn derive_key(storage_root: &Path, create: bool) -> Result<[u8; SEED_BYTES], AppError> {
+    let mut seed = load_seed(storage_root, create)?;
     let mut mac = HmacSha256::new_from_slice(&seed).map_err(|_| encryption_error())?;
     seed.zeroize();
     mac.update(KEY_CONTEXT);
@@ -180,7 +171,7 @@ pub(crate) fn encrypt(
     scope: &str,
     plaintext: &str,
 ) -> Result<String, AppError> {
-    let mut key = derive_key(storage_root)?;
+    let mut key = derive_key(storage_root, true)?;
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| encryption_error())?;
     key.zeroize();
     let nonce = Nonce::<U12>::generate();
@@ -216,7 +207,7 @@ pub(crate) fn decrypt(
     if payload.len() < NONCE_BYTES + TAG_BYTES {
         return Err(decryption_error());
     }
-    let mut key = derive_key(storage_root)?;
+    let mut key = derive_key(storage_root, false)?;
     let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| decryption_error())?;
     key.zeroize();
     let nonce = Nonce::<U12>::try_from(&payload[..NONCE_BYTES]).map_err(|_| decryption_error())?;
