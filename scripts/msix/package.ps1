@@ -32,3 +32,18 @@ if ($Target -eq 'bundle') {
     & $sdk.FullName pack /d stage /p "msix-packages/FileTerm-$version-$Target.msix"
 }
 if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed: $Target" }
+
+if ($Target -eq 'bundle') {
+    $zip = [IO.Compression.ZipFile]::OpenRead("$PWD/store/FileTerm-$version.msixbundle")
+    try {
+        $reader = [IO.StreamReader]::new($zip.GetEntry('AppxMetadata/AppxBundleManifest.xml').Open())
+        try { [xml]$manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        $architectures = $manifest.Bundle.Packages.Package | Where-Object Type -eq 'application' |
+            Select-Object -ExpandProperty Architecture | Sort-Object
+        if ($manifest.Bundle.Identity.Name -cne 'St0ff3l.FileTerm' -or
+            $manifest.Bundle.Identity.Version -ne "$version.0" -or
+            ($architectures -join ',') -ne 'arm64,x64') {
+            throw 'Unexpected Microsoft Store bundle identity, version or architectures'
+        }
+    } finally { $zip.Dispose() }
+}

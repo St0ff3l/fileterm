@@ -1,19 +1,13 @@
 name: Microsoft Store
 on:
-  workflow_dispatch:
-  push:
-    branches: ['feat/microsoft-store']
+  pull_request:
     paths: ['scripts/msix/**', '.github/workflows/microsoft-store.yml']
+  workflow_dispatch:
   workflow_call:
     inputs:
       submit:
         type: boolean
         default: false
-    secrets:
-      PARTNER_CENTER_TENANT_ID: {}
-      PARTNER_CENTER_SELLER_ID: {}
-      PARTNER_CENTER_CLIENT_ID: {}
-      PARTNER_CENTER_CLIENT_SECRET: {}
 
 permissions:
   contents: read
@@ -80,6 +74,7 @@ jobs:
     needs: bundle
     if: inputs.submit && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && !contains(github.ref_name, '-') && vars.MS_STORE_AUTO_SUBMIT == 'true'
     runs-on: windows-latest
+    environment: microsoft-store
     concurrency: microsoft-store-submission
     steps:
       - uses: actions/download-artifact@v4
@@ -87,6 +82,8 @@ jobs:
           name: FileTerm-Store
           path: store
       - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with:
+          version: v0.4.5
       - name: Submit stable update to Partner Center
         env:
           TENANT: ${{ secrets.PARTNER_CENTER_TENANT_ID }}

@@ -33,6 +33,13 @@ FileTerm 的桌面运行时是 Rust + Tauri（唯一维护、构建和发布的�
 - 如需重试，在 Actions → Update WinGet → Run workflow 选择 `main`，输入已发布的正式版 tag（例如 `v2.3.4`）。默认只生成并检查清单。确认上游尚未收录目标版本且没有同版本待审 PR 后，勾选提交选项再运行。无需重跑 Release 或重建 tag。
 - 检查微软仓库的验证和审批结果。提交成功仅表示已发起 PR，收录和软件源同步需另行核实。
 
+## Microsoft Store
+
+- [Microsoft Store 工作流](../../.github/workflows/microsoft-store.yml) 在正式版 GitHub Release 成功后构建 x64 和 ARM64。手动运行只打包，不送审。商店版独立编译，设置 `FILETERM_MSIX=1` 后由商店负责更新。不要上传 NSIS 或便携版。
+- 首次上架从 Actions 的 `FileTerm-Store` 产物中解压出 `.msixbundle`，在 [Partner Center](https://partner.microsoft.com/en-us/dashboard/products/9P4T134BBDBR/overview) 提交。检查产品标识、双架构、版本第四段为零及中英文商店说明。首次提交需完成 IARC 分级和 `runFullTrust` 用途说明。
+- 按[微软提交 API 前置要求](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-and-manage-submissions-using-windows-store-services)关联 Entra 应用。只在 GitHub 的 `microsoft-store` 环境保存 `PARTNER_CENTER_TENANT_ID`、`PARTNER_CENTER_SELLER_ID`、`PARTNER_CENTER_CLIENT_ID`、`PARTNER_CENTER_CLIENT_SECRET`，限制部署来源为版本标签。不要在仓库或日志记录值。
+- 首次发布完成且没有待处理草稿后，将仓库 Actions 变量 `MS_STORE_AUTO_SUBMIT` 设为 `true`。后续稳定标签会自动送审。撤销该变量可暂停送审。若提交报错，先检查 Partner Center 中的提交进度，避免重复提交。商店认证与上线状态以后台为准。
+
 ## 升级验收
 
 必须使用已安装的旧版本测试，不能只运行开发态或直接打开新安装包。
