@@ -7,6 +7,23 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 
+test('FileTerm navigation colors leave presets and custom themes on their own hover surfaces', () => {
+  const tokens = (name) =>
+    readFileSync(new URL(`../../src/renderer/styles/tokens/${name}.css`, import.meta.url), 'utf8')
+  for (const variant of ['light', 'dark']) {
+    const css = tokens(`fileterm-${variant}`)
+    const rules = css.split('}').filter((rule) => rule.includes('--ref-sidebar-navigation-highlight:'))
+    assert.equal(rules.length, 1)
+    const selector = rules[0].split('{')[0].replace(/\s/g, '')
+    assert.ok(selector.includes(':not([data-theme-preset])'))
+    assert.ok(selector.includes(":not([data-theme-custom='true'])"))
+  }
+  assert.match(
+    tokens('semantic'),
+    /--sidebar-navigation-highlight: var\(--ref-sidebar-navigation-highlight, var\(--surface-hover\)\)/
+  )
+})
+
 function loadTsModule(relativePath, dependencies = {}) {
   const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8')
   const output = ts.transpileModule(source, {

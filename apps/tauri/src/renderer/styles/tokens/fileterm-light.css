@@ -20,7 +20,6 @@
   --ref-surface-context-menu: #fafafa;
   --ref-surface-overlay: rgba(0, 0, 0, 0.4);
   --ref-surface-hover: #efefef;
-  --ref-sidebar-navigation-highlight: #e7e7ea;
   --ref-surface-active: #e0e0e4;
   --ref-surface-input: #fafafa;
   --ref-surface-input-focus: #fafafa;
@@ -133,4 +132,10 @@
   --ref-preview-light-sidebar: #f0f0f2;
   --ref-preview-dark-content: #303030;
   --ref-preview-light-content: #ebebee;
+}
+
+:root:is([data-theme='fileterm-light'], [data-theme='default-light']):not([data-theme-preset]):not(
+    [data-theme-custom='true']
+  ) {
+  --ref-sidebar-navigation-highlight: #e7e7ea;
 }
