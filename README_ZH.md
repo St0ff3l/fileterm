@@ -29,6 +29,10 @@
   <a href="./README.md">English</a>
 </p>
 
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9P4T134BBDBR"><img src="https://get.microsoft.com/images/zh-cn%20dark.svg" width="161" height="44" alt="从 Microsoft Store 下载 FileTerm" /></a>
+</p>
+
 <p align="center"><img width="100%" alt="FileTerm 深色与浅色工作区预览" src="./docs/assets/fileterm-dark-light-35deg.png" /></p>
 
 ## 下载正式版

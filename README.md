@@ -29,6 +29,10 @@
   <a href="./README_ZH.md">简体中文</a>
 </p>
 
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9P4T134BBDBR"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="161" height="44" alt="Download FileTerm from the Microsoft Store" /></a>
+</p>
+
 <p align="center"><img width="100%" alt="FileTerm workspace in dark and light themes" src="./docs/assets/fileterm-dark-light-35deg.png" /></p>
 
 ## Download the Official Release
