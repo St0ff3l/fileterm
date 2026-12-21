@@ -135,7 +135,9 @@
   --ref-preview-light-content: #ebebee;
 }
 
-:root:not([data-theme*='light']):not([data-theme-preset]) {
+:root:not([data-theme*='light']):not([data-theme='codex-dark']):not([data-theme-preset]):not(
+    [data-theme-custom='true']
+  ) {
   --ref-sidebar-navigation-highlight: #303030;
   --ref-toolbar-control-hover: #303030;
 }
