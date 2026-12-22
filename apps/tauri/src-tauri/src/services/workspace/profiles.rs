@@ -1,3 +1,17 @@
+pub(crate) const TEMPORARY_SSH_PREFIX: &str = "temporary-ssh-";
+
+pub(crate) fn is_temporary_ssh(id: &str) -> bool {
+    id.starts_with(TEMPORARY_SSH_PREFIX)
+}
+
+pub(crate) fn session_summary(tab_id: &str, username: &str, host: &str) -> String {
+    if is_temporary_ssh(tab_id) {
+        host.to_string()
+    } else {
+        format!("{username}@{host}")
+    }
+}
+
 /// Return the reconnect policy that belongs to a persisted network/device
 /// profile. The runtime uses this for the status snapshot as well as for the
 /// reconnect action; local sessions deliberately have no network policy.

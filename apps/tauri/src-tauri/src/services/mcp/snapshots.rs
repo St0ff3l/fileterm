@@ -41,7 +41,10 @@ fn compact_session(tab: &Value, session: &Value, tab_id: &str) -> Value {
 }
 
 fn compact_snapshot(snapshot: &Value, tab_id: Option<&str>, operation: &str) -> Value {
-    let tab_id = tab_id.or_else(|| snapshot.get("activeTabId").and_then(Value::as_str));
+    let active_tab_id = snapshot["activeTabId"]
+        .as_str()
+        .filter(|id| !crate::services::workspace::is_temporary_ssh(id));
+    let tab_id = tab_id.or(active_tab_id);
     let session = tab_id.and_then(|id| {
         let tab = snapshot
             .get("tabs")
@@ -55,7 +58,7 @@ fn compact_snapshot(snapshot: &Value, tab_id: Option<&str>, operation: &str) -> 
     });
     json!({
         "operation": operation,
-        "activeTabId": snapshot.get("activeTabId"),
+        "activeTabId": active_tab_id,
         "session": session,
     })
 }

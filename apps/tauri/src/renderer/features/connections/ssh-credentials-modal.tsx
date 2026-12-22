@@ -80,7 +80,7 @@ export function SshCredentialsModal({
             <fieldset className="ssh-fieldset root-access-fieldset" disabled={isSubmitting}>
               <legend>{t.auth}</legend>
               <div className="ssh-grid">
-                {request.authType !== 'kubernetes' ? (
+                {!request.passwordOnly && request.authType !== 'kubernetes' ? (
                   <div className="ssh-form-field span-2">
                     <div className="ssh-form-field__header">
                       <label htmlFor="ssh-login-method">{t.method}:</label>
@@ -96,23 +96,26 @@ export function SshCredentialsModal({
                     />
                   </div>
                 ) : null}
-                <div className="ssh-form-field span-2">
-                  <div className="ssh-form-field__header">
-                    <label htmlFor="ssh-login-username">{t.sshAuthPromptUsername}:</label>
+                {!request.passwordOnly ? (
+                  <div className="ssh-form-field span-2">
+                    <div className="ssh-form-field__header">
+                      <label htmlFor="ssh-login-username">{t.sshAuthPromptUsername}:</label>
+                    </div>
+                    <input
+                      autoComplete="username"
+                      autoFocus
+                      id="ssh-login-username"
+                      spellCheck={false}
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value)}
+                    />
                   </div>
-                  <input
-                    autoComplete="username"
-                    autoFocus
-                    id="ssh-login-username"
-                    spellCheck={false}
-                    value={username}
-                    onChange={(event) => setUsername(event.target.value)}
-                  />
-                </div>
+                ) : null}
                 {authType === 'privateKey' ? (
                   <SshPrivateKeyField privateKeyId={privateKeyId} onChange={setPrivateKeyId} />
                 ) : (
                   <ConnectionSecretField
+                    autoFocus={request.passwordOnly}
                     canClear={false}
                     fullWidth
                     hasSavedValue={false}

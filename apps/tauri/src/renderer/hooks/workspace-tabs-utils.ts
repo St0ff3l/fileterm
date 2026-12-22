@@ -18,6 +18,16 @@ export function formatSystemInfoTabTitle(sourceTabTitle: string, view?: HostInfo
   return `${title} · ${sourceTabTitle || t.untitledTab}`
 }
 
+export function isTemporarySshTab(tabId?: string | null) {
+  return tabId?.startsWith('temporary-ssh-') === true
+}
+
+export function isReconnectableSshTab(tab: WorkspaceTab) {
+  return (
+    tab.sessionType === 'ssh' && !isTemporarySshTab(tab.id) && tab.status !== 'connected' && tab.status !== 'connecting'
+  )
+}
+
 export function formatSessionTabTitle(tab: WorkspaceTab) {
   if (tab.sessionType === 'local' && (!tab.title || tab.title === 'Local Terminal')) {
     return t.localTerminal

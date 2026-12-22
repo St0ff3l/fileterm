@@ -17,6 +17,7 @@ function load(path, context = {}) {
 }
 
 const utils = load('../../src/renderer/app/app-shell-utils.ts')
+const tabUtils = load('../../src/renderer/hooks/workspace-tabs-utils.ts', { require: () => ({}) })
 
 function sidebarFixture() {
   let widths = {}
@@ -182,6 +183,9 @@ function renderWorkspace({
   viewportWidth = 1280,
   hostTools = {},
   sessionType,
+  activeTab,
+  detachSessionToBackground,
+  addHomeTab,
   activePaneSession,
   onHostToolsTarget,
   onToggleCopilot,
@@ -226,6 +230,8 @@ function renderWorkspace({
         }
       }
       if (name === './tab-bar') return { TabBar: 'TabBar' }
+      if (name.endsWith('/workspace-tabs-utils')) return tabUtils
+      if (name.endsWith('/transfer-center-host')) return { TransferCenterHost: 'TransferCenterHost' }
       if (name === './host-groups') return { sessionHostGroupKey: () => null }
       if (name.endsWith('/shared-monitoring')) return { resolveMonitoringSource: () => ({ peers: [] }) }
       if (name.endsWith('/app-shell-utils')) return utils
@@ -251,7 +257,9 @@ function renderWorkspace({
         isLocalTerminalWorkspace: local,
         shouldShowAiCopilot: copilot,
         activeLocalTab: transfers ? { kind: 'transfers' } : home ? { kind: 'home' } : null,
-        activeTab: sessionType ? { id: 'remote-session', sessionType } : null,
+        activeTab: activeTab ?? (sessionType ? { id: 'remote-session', sessionType } : null),
+        detachSessionToBackground,
+        addHomeTab,
         activePaneTab: activePaneSession ? { id: 'split-pane', sessionType: 'ssh', title: 'Split pane' } : null,
         activePaneSession,
         orderedTabs: [],
@@ -269,6 +277,24 @@ function renderWorkspace({
   onHostToolsTarget?.(workspace.children[1]?.props.target)
   return workspace.children[0]
 }
+
+test('temporary CLI tabs keep their source label but cannot hide or reopen a saved profile', () => {
+  const detach = () => {}
+  let homes = 0
+  for (const id of ['temporary-ssh-fixture', 'tab-saved']) {
+    const shell = renderWorkspace({
+      management: true,
+      activeTab: { id, sessionType: 'ssh', source: 'cli' },
+      detachSessionToBackground: detach,
+      addHomeTab: () => homes++
+    })
+    const footer = shell.children.find((child) => child?.type === 'TransferCenterHost').props
+    assert.equal(footer.activeTabSource, 'cli')
+    assert.equal(footer.onHideToBackground, id === 'tab-saved' ? detach : undefined)
+    if (id === 'temporary-ssh-fixture') shell.children.find((child) => child?.type === 'TabBar').props.onAddTab()
+  }
+  assert.equal(homes, 1)
+})
 
 test('the workspace close shortcut dismisses host tools before closing a tab', () => {
   const actions = []

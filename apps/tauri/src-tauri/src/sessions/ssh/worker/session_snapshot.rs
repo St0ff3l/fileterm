@@ -82,7 +82,7 @@ let state = startup.state;
                 profile,
             ),
             access_host: format!("{}:{}", host, port),
-            summary: format!("{}@{}", username, host),
+            summary: crate::services::workspace::session_summary(tab_id, username, host),
             terminal_transcript: existing_transcript,
             remote_path,
             shell_cwd: existing_shell_cwd,

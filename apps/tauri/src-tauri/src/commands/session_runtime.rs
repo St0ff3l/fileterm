@@ -423,9 +423,7 @@ fn create_tab_layout(profile: &serde_json::Value) -> String {
     let profile_type = profile.get("type").and_then(Value::as_str).unwrap_or("ssh");
     match profile_type {
         "ssh"
-            if crate::services::workspace::ConnectionCapabilities::is_network_device_profile(
-                profile,
-            ) =>
+            if !crate::services::workspace::ConnectionCapabilities::for_profile(profile).files =>
         {
             "terminal-only".to_string()
         }

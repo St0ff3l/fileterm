@@ -363,6 +363,12 @@ fileterm mcp             fileterm cli --jsonl fileterm cli <cmd>
 - **内置 AI Copilot 不通过本机 MCP 反向调用自己**，也不 spawn `claude` / `codex` 子进程；它直接读 workspace runtime 拿会话上下文。纯对话请求不携带 Provider tools；半自动 / 全自动使用 Rust-owned 的 `tool-call -> approval/guardrail -> isolated exec -> tool-result` 循环，工具调用绑定 L2、leaf/root、CWD/user 和 `sessionRevision`。详见 `docs/plans/completed/ai-copilot-modes.md`。
 - 当前完成度：核心代码已构建、已注册，覆盖协议、连接去重、访问策略、CLI JSONL 审批/取消、交互提示识别、脱敏与审计纯函数测试；`apps/tauri/src-tauri/tests/cli.rs` 覆盖 CLI/CLI JSONL 子进程 stdout、stderr 和退出码回归。打包产物手工验收与真实 SSH/FTP/网络设备连接仍按目标环境验收。
 
+### 外部助手打开临时 SSH 终端
+
+`fileterm ssh` 通过现有本机桥向已运行的桌面端发出 `request_ssh_tab`。只读模式拒绝请求。其他模式下，用户必须在主窗口确认实际 SSH 地址，随后照常验证主机密钥。该操作不读取已保存的登录凭据，不改变连接白名单，只返回标签已打开。CLI 和 MCP 都不能查询或控制这个临时终端。
+
+临时连接在进程内使用独立的 `temporary-ssh-` ID，关闭后不保留连接条目。登录名可能是堡垒机会话票据，工作区摘要只显示主机。单次会话只开交互终端，不启用 SFTP、exec 探测、资源监控和自动重连。配置示例见 [CLI 使用说明](fileterm-cli.md#open-a-temporary-ssh-terminal-from-teleport)。
+
 ## 5. 当前仓库结构
 
 ```txt

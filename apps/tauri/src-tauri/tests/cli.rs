@@ -65,6 +65,40 @@ fn cli_help_is_headless_and_keeps_stdout_clean() {
 }
 
 #[test]
+fn ssh_launch_validates_before_contacting_the_desktop_and_keeps_tickets_private() {
+    let help = run_fileterm(&["cli", "ssh", "--help"], None);
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--empty-password"));
+    let mut args = vec!["ssh", "--host", "127.0.0.1", "--user", "TP--test-ticket"];
+    for extra in [
+        &["--port", "0"][..],
+        &["--port", "65536"],
+        &["--password", "test-secret"],
+        &["--title", "bad\ntitle"],
+        &["--host", "duplicate"],
+        &["test-ticket"],
+    ] {
+        let output = run_fileterm(&[&args[..], extra].concat(), None);
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success() && output.stdout.is_empty());
+        assert!(!error.contains("test-ticket") && !error.contains("test-secret"));
+        assert!(!error.contains("desktop app is not running"));
+    }
+    args.extend([
+        "--port",
+        "52022",
+        "--title",
+        "192.0.2.8",
+        "--empty-password",
+    ]);
+    let output = run_fileterm(&args, None);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success() && output.stdout.is_empty());
+    assert!(error.contains("desktop app is not running"), "{error}");
+    assert!(!error.contains("test-ticket"));
+}
+
+#[test]
 fn cli_exposes_both_local_input_entrypoints() {
     for command in ["input-single", "input-multiple"] {
         let output = run_fileterm(&[command, "--help"], None);

@@ -226,6 +226,9 @@ impl Drop for McpCallAudit {
 }
 
 fn safe_action(action: &str) -> &str {
+    if action == REQUEST_SSH_TAB {
+        return REQUEST_SSH_TAB;
+    }
     let arguments = if action == "open_connection" {
         json!({"execution_mode": "background"})
     } else {

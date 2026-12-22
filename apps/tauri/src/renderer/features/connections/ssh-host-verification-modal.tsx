@@ -4,6 +4,7 @@ import { CloseButton } from '../common/close-button'
 import { StableButtonLabel } from '../common/stable-button-content'
 import { Button } from '../../components/common/button/button'
 import { t } from '../../i18n'
+import { isTemporarySshTab } from '../../hooks/workspace-tabs-utils'
 import { sshInteractionConnectionLabel } from './ssh-interaction-labels'
 
 export function SshHostVerificationModal({
@@ -20,6 +21,7 @@ export function SshHostVerificationModal({
   onReject(): void
 }) {
   const rdp = request.protocol === 'rdp'
+  const temporary = isTemporarySshTab(request.tabId)
   const fingerprintLabel = rdp ? t.desktopFingerprint : t.sshHostFingerprintLabel
   return (
     <div className="modal-backdrop">
@@ -67,19 +69,26 @@ export function SshHostVerificationModal({
           <Button variant="secondary" disabled={isSubmitting} onClick={onReject} type="button">
             {t.sshHostReject}
           </Button>
-          <Button variant="secondary" disabled={isSubmitting} onClick={onAcceptOnce} type="button">
-            {t.sshHostAcceptOnce}
-          </Button>
           <Button
-            loading={isSubmitting}
-            reserveLoadingSpace
-            variant="primary"
+            variant={temporary ? 'primary' : 'secondary'}
             disabled={isSubmitting}
-            onClick={onAcceptAndSave}
+            onClick={onAcceptOnce}
             type="button"
           >
-            <StableButtonLabel label={t.sshHostAcceptAndSave} />
+            {t.sshHostAcceptOnce}
           </Button>
+          {!temporary && (
+            <Button
+              loading={isSubmitting}
+              reserveLoadingSpace
+              variant="primary"
+              disabled={isSubmitting}
+              onClick={onAcceptAndSave}
+              type="button"
+            >
+              <StableButtonLabel label={t.sshHostAcceptAndSave} />
+            </Button>
+          )}
         </div>
       </div>
     </div>

@@ -8,7 +8,9 @@ import type { HostInfoView, WorkspaceTabContextAction, WorkspaceTabsActionContex
 import {
   formatSessionTabTitle,
   formatSystemInfoTabTitle,
+  isReconnectableSshTab,
   isTabActivelyConnected,
+  isTemporarySshTab,
   nextTabAfterClose,
   nextTabInHostGroup
 } from './workspace-tabs-utils'
@@ -327,7 +329,7 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
     }
 
     if (action === 'clone') {
-      if (target.kind !== 'session' || !desktopApi) {
+      if (target.kind !== 'session' || !desktopApi || isTemporarySshTab(target.id)) {
         return
       }
 
@@ -364,9 +366,7 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
       if (!desktopApi) {
         return
       }
-      const reconnectableTabs = visibleWorkspaceTabs.filter(
-        (tab) => tab.sessionType === 'ssh' && tab.status !== 'connected' && tab.status !== 'connecting'
-      )
+      const reconnectableTabs = visibleWorkspaceTabs.filter(isReconnectableSshTab)
       if (!reconnectableTabs.length) {
         return
       }

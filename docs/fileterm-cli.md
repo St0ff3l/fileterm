@@ -147,6 +147,25 @@ By default, CLI `open` creates a background session and returns a reusable sessi
 
 The one-shot CLI is intended for manual debugging and shell scripts. Every call creates a new CLI process and exits when the call finishes; it does not reuse a CLI process and should not be used by an AI Agent for per-action calls.
 
+### Open a temporary SSH terminal from Teleport
+
+Start FileTerm first. Point the assistant at the same executable that runs the desktop app. Check that `fileterm ssh --help` lists the launcher options. The published v2.3.5 did not include this command.
+
+In the TP4A assistant, choose **自定义** under **本地 SSH 客户端配置**. Set **程序路径** for your platform.
+
+- [Windows](https://github.com/tp4a/teleport/blob/49d79ce8c6b4efb3c1547e4f4bed6dff4d83bc51/client/tp_assist_win/ts_http_rpc.cpp#L918-L962) — select the full path to `fileterm.exe` without extra quotes. For a development build started with `npm run dev`, select `apps\tauri\src-tauri\target\debug\fileterm.exe` under the repository root.
+- [macOS](https://github.com/tp4a/teleport/blob/49d79ce8c6b4efb3c1547e4f4bed6dff4d83bc51/client/tp_assist_macos/src/csrc/ts_http_rpc.cpp#L682-L690) — select `/Applications/FileTerm.app/Contents/MacOS/fileterm` for a standard installation.
+
+For accounts whose credentials are managed by Teleport, put this line in **命令参数** on either platform.
+
+```text
+ssh --host {host_ip} --port {host_port} --user {user_name} --title {real_ip} --empty-password
+```
+
+If the account requires a password at login, omit `--empty-password` and enter it in FileTerm. Keep passwords out of the command line. The assistant [substitutes the gateway address, port and session ticket](https://github.com/tp4a/teleport/blob/49d79ce8c6b4efb3c1547e4f4bed6dff4d83bc51/client/tp_assist_macos/src/csrc/ts_http_rpc.cpp#L794-L808). The resulting username can appear in process arguments and assistant logs. Redact it before sharing diagnostics. The real IP only labels the tab. FileTerm does not use the assistant's tools directory.
+
+Confirm the gateway address and check its host key in FileTerm. Read-only mode blocks the request. Other modes always require confirmation, even with full access. The launcher returns `{"opened": true}` when the tab opens. Login continues in the window. The tab has no saved profile, background probes, SFTP or external Agent access. To reconnect, launch a fresh session from Teleport.
+
 ## Permissions and confirmation
 
 MCP, the one-shot CLI, and CLI JSONL share the connection scope and operation permissions configured in FileTerm.

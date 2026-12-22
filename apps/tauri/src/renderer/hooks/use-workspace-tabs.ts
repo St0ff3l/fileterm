@@ -28,6 +28,7 @@ import {
   findFailedTabToAutoClose,
   formatSystemInfoTabTitle,
   isDefaultPlaceholderHomeTab,
+  isTemporarySshTab,
   parseStoredMainTabUiState,
   reconcileTabOrder,
   resolveFallbackHomeTabId,
@@ -136,6 +137,13 @@ export function useWorkspaceTabs({
   }, [desktopApi, isMainWorkspaceWindow])
 
   const closingSessionTabIdSet = useMemo(() => new Set(closingSessionTabIds), [closingSessionTabIds])
+  // A launcher activates its tab outside the normal click handler, even from Home.
+  useEffect(() => {
+    if (isMainWorkspaceWindow && hasHydratedMainTabUiState && isTemporarySshTab(workspace.activeTabId)) {
+      setActiveLocalTabId(null)
+    }
+  }, [hasHydratedMainTabUiState, isMainWorkspaceWindow, workspace.activeTabId])
+
   // 分屏 leaf tab id 集合：新建的 leaf 不在 tab bar 显示；持有 paneRoot 的
   // root tab 仍需保留，不能因为它也作为树中的第一个 leaf 而被误隐藏。
   const leafTabIds = useMemo(() => {
@@ -361,7 +369,9 @@ export function useWorkspaceTabs({
   // refreshes the per-server memory used when returning from the overview.
   useEffect(() => {
     const activeSessionTab = visibleWorkspaceTabs.find((tab) => tab.id === visibleActiveSessionTabId)
-    if (activeSessionTab) rememberSessionTab(activeSessionTab.id, activeSessionTab.profileId)
+    if (activeSessionTab && !isTemporarySshTab(activeSessionTab.id)) {
+      rememberSessionTab(activeSessionTab.id, activeSessionTab.profileId)
+    }
   }, [visibleActiveSessionTabId, visibleWorkspaceTabs])
   const displayedSessionTabId = activeLocalTab
     ? activeLocalTab.kind === 'system'
@@ -786,6 +796,11 @@ export function useWorkspaceTabs({
     reconnectSessionTab,
     disconnectSessionTab,
     closeSessionTab,
+    closeCanceledTemporaryTab: (tabId: string) => {
+      if (isTemporarySshTab(tabId)) {
+        void closeSessionTabById(tabId).catch((error) => onError('关闭临时 SSH 标签', error))
+      }
+    },
     activateHomeTab,
     addHomeTab,
     openSystemInfo,

@@ -282,9 +282,27 @@ test('closing a managed terminal keeps the server connection in the background',
   assert.equal(state.activeLocalTabId, 'home-1')
 })
 
-for (const sessionType of ['rdp', 'vnc']) {
-  test(`closing the last managed ${sessionType} tab closes its session and returns to the overview`, async () => {
-    const tab = { ...tabs[0], sessionType, layout: 'desktop' }
+test('connect all skips one-time gateway tickets', () => {
+  const saved = { ...tabs[0], status: 'closed' }
+  const temporary = { ...saved, id: 'temporary-ssh-fixture' }
+  assert.deepEqual([temporary, saved, tabs[0]].filter(utils.isReconnectableSshTab), [saved])
+})
+
+test('a temporary CLI terminal cannot be hidden in the background or reconnected', async () => {
+  const tab = { ...tabs[0], id: 'temporary-ssh-fixture', source: 'cli' }
+  const { actions, state } = fixture({}, null, null, [tab])
+  await actions.detachSessionToBackground(tab.id)
+  await actions.reconnectSessionTab(tab.id)
+  assert.equal(state.errors.length, 0)
+  assert.equal(state.snapshots.length, 0)
+})
+
+for (const tab of [
+  { ...tabs[0], sessionType: 'rdp', layout: 'desktop' },
+  { ...tabs[0], sessionType: 'vnc', layout: 'desktop' },
+  { ...tabs[0], id: 'temporary-ssh-fixture', layout: 'terminal-only' }
+]) {
+  test(`closing the last managed ${tab.sessionType} ${tab.layout} tab closes its session and returns to the overview`, async () => {
     const calls = []
     const { state, actions } = fixture(
       {
@@ -293,7 +311,7 @@ for (const sessionType of ['rdp', 'vnc']) {
           return { tabs: [], activeTabId: null }
         },
         hideSessionToBackground: async () => {
-          assert.fail('remote desktop sessions cannot be hidden')
+          assert.fail('this session cannot be hidden')
         }
       },
       null,

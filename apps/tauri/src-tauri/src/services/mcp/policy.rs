@@ -6,7 +6,12 @@ async fn dispatch_bridge_request(
     cancellation: Option<tokio_util::sync::CancellationToken>,
     audit: &mut McpCallAudit,
 ) -> Result<Value, String> {
-    audit.resolve_target(app, &request.params).await;
+    let launch = if request.action == REQUEST_SSH_TAB {
+        Some(SshLaunch::parse(&request.params)?)
+    } else {
+        audit.resolve_target(app, &request.params).await;
+        None
+    };
     let progress_token = request.progress_token.clone();
     let policy = match enforce_mcp_access_policy(app, &request).await {
         Ok(policy) => policy,
@@ -34,8 +39,10 @@ async fn dispatch_bridge_request(
                 .await
                 .map_err(public_app_error)?;
         }
-        let mut details =
-            approval_details(&request.action, &request.params, approved_template.as_ref())?;
+        let mut details = match &launch {
+            Some(launch) => launch.approval(),
+            None => approval_details(&request.action, &request.params, approved_template.as_ref())?,
+        };
         if let Some(tab_id) = &tab_id {
             if let Some(tab) = state.tabs.read().await.iter().find(|tab| tab.id == *tab_id) {
                 let target = details.target.as_deref().filter(|target| *target != tab_id);
@@ -80,6 +87,12 @@ async fn dispatch_bridge_request(
             }
         }
         enforce_mcp_access_policy(app, &request).await?;
+        if let Some(launch) = launch {
+            crate::commands::open_temporary_ssh(app, &launch.profile())
+                .await
+                .map_err(public_app_error)?;
+            return Ok(json!({"opened": true}));
+        }
     }
 
     match request.action.as_str() {
@@ -199,6 +212,19 @@ async fn enforce_mcp_access_policy(
         ));
     }
 
+    // A launcher may ask the user to open a new GUI terminal, never use a saved
+    // connection or control the resulting tab, even with full Agent access.
+    if request.action == REQUEST_SSH_TAB {
+        if request.source != WorkspaceSessionSource::Cli {
+            return Err(format!("{MCP_SCOPE_DENIED}: SSH launch requires the CLI"));
+        }
+        return Ok(policy);
+    }
+    if request.params["tab_id"].as_str().is_some_and(|id| {
+        crate::services::workspace::is_temporary_ssh(id.trim())
+    }) {
+        return Err(format!("{MCP_SCOPE_DENIED}: temporary SSH tabs are desktop-only"));
+    }
     match policy.connection_scope.as_str() {
         "all-saved-connections" => {}
         "selected-connections" => enforce_selected_connection_scope(app, request, &policy).await?,
@@ -226,6 +252,9 @@ fn mcp_access_policy(app: &AppHandle) -> Result<McpAccessPolicy, String> {
 }
 
 fn should_request_mcp_approval(policy: &McpAccessPolicy, request: &BridgeRequest) -> bool {
+    if request.action == REQUEST_SSH_TAB {
+        return true;
+    }
     matches!(
         policy.operation_policy.as_str(),
         "basic-safe-operations" | "approved-operations"

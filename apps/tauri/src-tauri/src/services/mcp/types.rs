@@ -38,6 +38,9 @@ impl McpVisibility {
     }
 
     fn allows_tab(&self, tab_id: Option<&str>) -> bool {
+        if tab_id.is_some_and(crate::services::workspace::is_temporary_ssh) {
+            return false;
+        }
         match self.scope {
             McpVisibilityScope::AllSavedConnections => true,
             McpVisibilityScope::SelectedConnections => {
@@ -278,7 +281,7 @@ impl BridgeProgress {
             status: "input-required".to_string(),
             code: "FILETERM_ACTION_APPROVAL_REQUIRED".to_string(),
             message: format!(
-                "FileTerm is waiting for confirmation before running the external operation: {action}. Confirm it in the main window; the MCP request remains pending."
+                "FileTerm is waiting for confirmation before running the external operation: {action}. Confirm it in the main window."
             ),
             progress_token,
         }

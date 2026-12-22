@@ -112,6 +112,7 @@ use bridge::{BridgeClient, BridgeFrame};
 include!("types.rs");
 mod call_log;
 mod config_input;
+mod ssh_launch;
 use call_log::McpCallAudit;
 pub use call_log::{read_call_log, McpCallLogPage};
 pub(crate) use config_input::ConfigInputKind;
@@ -119,6 +120,7 @@ use config_input::{
     CONFIG_INPUT_CANCELLED, CONFIG_INPUT_UNAVAILABLE, CONFIG_INPUT_WRITE_FAILED,
     CREATE_REMOTE_ENV_FILE, INPUT_MULTIPLE, INPUT_SINGLE,
 };
+use ssh_launch::{SshLaunch, REQUEST_SSH_TAB};
 include!("interactions.rs");
 include!("agent_contract.rs");
 include!("background.rs");
