@@ -207,6 +207,7 @@ export function useAppWorkspace({
     activateHomeTab,
     closeHomeTab,
     closeSessionTab,
+    closeCanceledTemporaryTab,
     openSystemInfo,
     openNetworkConnections,
     openProcesses,
@@ -600,6 +601,7 @@ export function useAppWorkspace({
     isMainWorkspaceWindow,
     isConnectionFormWindow,
     isConnectionFormOpen: showConnectionForm,
+    onCanceled: closeCanceledTemporaryTab,
     onHostTrustAccepted: (request) => {
       setForm((current) => acceptConnectionTestHostTrust(current, request, editingProfileId))
     },

@@ -796,6 +796,11 @@ export function useWorkspaceTabs({
     reconnectSessionTab,
     disconnectSessionTab,
     closeSessionTab,
+    closeCanceledTemporaryTab: (tabId: string) => {
+      if (isTemporarySshTab(tabId)) {
+        void closeSessionTabById(tabId).catch((error) => onError('关闭临时 SSH 标签', error))
+      }
+    },
     activateHomeTab,
     addHomeTab,
     openSystemInfo,

@@ -24,6 +24,7 @@ export type UseSshInteractionsOptions = {
   isConnectionFormWindow?: boolean
   isConnectionFormOpen?: boolean
   onHostTrustAccepted?(request: SshHostVerificationRequest): void
+  onCanceled?(tabId: string): void
   onError(scope: string, error: unknown): void
 }
 
@@ -59,6 +60,7 @@ export function useSshInteractions({
   isConnectionFormWindow = false,
   isConnectionFormOpen = false,
   onHostTrustAccepted,
+  onCanceled,
   onError
 }: UseSshInteractionsOptions): UseSshInteractionsResult {
   const [queue, setQueue] = useState(createSshInteractionQueue)
@@ -151,6 +153,11 @@ export function useSshInteractions({
         await desktopApi.resolveSshInteraction(requestId, response)
         setQueue((current) => removeSshInteraction(current, requestId))
         setErrorMessage(null)
+        const active = getActiveSshInteraction(queue)
+        const canceled = response.kind === 'host-verification' ? response.decision === 'cancel' : response.canceled
+        if (canceled && active?.requestId === requestId) {
+          onCanceled?.(active.tabId)
+        }
         return true
       } catch (error) {
         onError('响应 SSH 交互', error)
@@ -170,7 +177,7 @@ export function useSshInteractions({
         setResolvingRequestId((current) => (current === requestId ? null : current))
       }
     },
-    [desktopApi, onError]
+    [desktopApi, onError, onCanceled, queue]
   )
 
   const request = getActiveSshInteraction(queue)

@@ -281,7 +281,7 @@ impl BridgeProgress {
             status: "input-required".to_string(),
             code: "FILETERM_ACTION_APPROVAL_REQUIRED".to_string(),
             message: format!(
-                "FileTerm is waiting for confirmation before running the external operation: {action}. Confirm it in the main window; the MCP request remains pending."
+                "FileTerm is waiting for confirmation before running the external operation: {action}. Confirm it in the main window."
             ),
             progress_token,
         }

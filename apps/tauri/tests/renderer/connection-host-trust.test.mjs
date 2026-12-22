@@ -109,6 +109,7 @@ async function interactionFixture({
   const responses = []
   const errors = []
   let acceptedCount = 0
+  const canceledTabs = []
   const render = hookHarness('use-ssh-interactions', { './ssh-interaction-queue': queue })
   const options = {
     desktopApi: {
@@ -124,6 +125,7 @@ async function interactionFixture({
       }
     },
     isConnectionFormWindow: true,
+    onCanceled: (tabId) => canceledTabs.push(tabId),
     onError: (_scope, error) => errors.push(error),
     onHostTrustAccepted: (accepted) => {
       acceptedCount++
@@ -134,6 +136,7 @@ async function interactionFixture({
   listener(prompt)
   return {
     hook: render('useSshInteractions', options),
+    canceledTabs,
     responses,
     errors,
     get form() {
@@ -314,10 +317,20 @@ test('existing connection: newly accepted key replaces the stale form key on upd
   assert.equal((await saveForm(fixture.form, 'profile-1')).trustedHostFingerprint, request.fingerprint)
 })
 
+test('only a resolved credential cancellation reports the originating tab', async () => {
+  const fixture = await interactionFixture({ prompt: credentialsPrompt })
+  await fixture.hook.cancelCredentials()
+  assert.deepEqual(fixture.canceledTabs, [credentialsPrompt.tabId])
+  const failed = await interactionFixture({ prompt: credentialsPrompt, failure: 'IPC failed' })
+  await failed.hook.cancelCredentials()
+  assert.deepEqual(failed.canceledTabs, [])
+})
+
 for (const action of ['acceptHostOnce', 'rejectHost']) {
   test(action + ' does not save trust', async () => {
     const fixture = await interactionFixture()
     await fixture.hook[action]()
+    assert.deepEqual(fixture.canceledTabs, action === 'rejectHost' ? [request.tabId] : [])
     assert.equal(fixture.acceptedCount, 0)
     assert.equal((await saveForm(fixture.form)).trustedHostFingerprint, '')
   })
