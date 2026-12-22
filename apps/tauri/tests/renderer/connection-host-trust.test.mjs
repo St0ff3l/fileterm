@@ -216,6 +216,15 @@ test('SSH login retains password input exactly and trims only the username', asy
   assert.equal(fixture.responses[0].password, '  secret  ')
 })
 
+test('gateway login can submit only a password while Rust holds the ticket', async () => {
+  const fixture = await interactionFixture({ prompt: { ...credentialsPrompt, passwordOnly: true } })
+  await fixture.hook.submitCredentials({ authType: 'password', username: '', password: '' })
+  assert.equal(fixture.responses.length, 0)
+  await fixture.hook.submitCredentials({ authType: 'password', username: '', password: 'manual-fixture' })
+  assert.equal(fixture.responses[0].password, 'manual-fixture')
+  assert.equal(fixture.responses[0].username, '')
+})
+
 test('SSH login rejects an empty username, password, or key selection before IPC', async () => {
   const fixture = await interactionFixture({ prompt: credentialsPrompt })
   for (const input of [

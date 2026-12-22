@@ -22,7 +22,9 @@ let route_hint = startup.route_hint;
 // not tear down an otherwise healthy SSH shell: keep terminal
 // and tunnel features available while exposing the file-channel error.
 let sftp_enabled = effective_sftp_enabled(profile);
-let (sftp_arc, sftp_unavailable_reason) = if network_device_mode {
+let (sftp_arc, sftp_unavailable_reason) = if crate::services::workspace::is_temporary_ssh(tab_id) {
+    (None, None)
+} else if network_device_mode {
     crate::services::logging::session(
         app,
         "INFO",

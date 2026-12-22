@@ -286,6 +286,12 @@ impl ConnectionCapabilities {
     }
 
     pub fn for_profile(profile: &serde_json::Value) -> Self {
+        if profile["id"].as_str().is_some_and(is_temporary_ssh) {
+            return Self {
+                terminal: true, files: false, resource_monitoring: false,
+                shell_integration: false, file_access: false, tunnels: false,
+            };
+        }
         if Self::is_network_device_profile(profile) {
             return Self {
                 terminal: true,

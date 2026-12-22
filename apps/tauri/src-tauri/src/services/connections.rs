@@ -61,7 +61,7 @@ fn normalize_host(raw: &str) -> String {
     }
 }
 
-fn valid_host(raw: &str) -> Option<String> {
+pub(crate) fn valid_host(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let host = normalize_host(raw);
     if host.is_empty()

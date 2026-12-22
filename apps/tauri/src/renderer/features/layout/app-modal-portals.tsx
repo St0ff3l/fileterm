@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { isReconnectableSshTab, isTemporarySshTab } from '../../hooks/workspace-tabs-utils'
 import { ExternalOperationConfirmation } from '../connections/external-operation-confirmation'
 import { ConnectionImportPreviewModal } from '../connections/connection-import-preview-modal'
 import { ModalPortalManager, type FileActionModalBinding } from './modal-portal-manager'
@@ -429,9 +430,8 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
         tabContextMenu={
           tabContextMenu
             ? {
-                canConnectAll: visibleWorkspaceTabs.some(
-                  (tab) => tab.status !== 'connected' && tab.status !== 'connecting'
-                ),
+                canConnectAll: visibleWorkspaceTabs.some(isReconnectableSshTab),
+                canReopen: tabContextMenu.target.kind === 'session' && !isTemporarySshTab(tabContextMenu.target.id),
                 canCloseAll: localTabs.length + visibleWorkspaceTabs.length > 0,
                 canCloseCurrent:
                   tabContextMenu.target.kind === 'session' ? true : localTabs.length + visibleWorkspaceTabs.length > 1,

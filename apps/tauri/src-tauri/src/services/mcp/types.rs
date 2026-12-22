@@ -38,6 +38,9 @@ impl McpVisibility {
     }
 
     fn allows_tab(&self, tab_id: Option<&str>) -> bool {
+        if tab_id.is_some_and(crate::services::workspace::is_temporary_ssh) {
+            return false;
+        }
         match self.scope {
             McpVisibilityScope::AllSavedConnections => true,
             McpVisibilityScope::SelectedConnections => {

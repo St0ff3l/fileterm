@@ -112,6 +112,8 @@ use bridge::{BridgeClient, BridgeFrame};
 include!("types.rs");
 mod call_log;
 mod config_input;
+mod ssh_launch;
+use ssh_launch::{SshLaunch, REQUEST_SSH_TAB};
 use call_log::McpCallAudit;
 pub use call_log::{read_call_log, McpCallLogPage};
 pub(crate) use config_input::ConfigInputKind;

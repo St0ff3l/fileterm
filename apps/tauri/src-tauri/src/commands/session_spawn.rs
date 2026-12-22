@@ -14,12 +14,20 @@ async fn spawn_session_for_profile(
     app: &AppHandle,
     state: &crate::services::workspace::WorkspaceState,
     profile: &serde_json::Value,
-    profile_id: &str,
+    saved_profile_id: Option<&str>,
     pane_root_tab_id: Option<String>,
     connection_operation_id: Option<&str>,
     options: SessionSpawnOptions,
 ) -> Result<String, AppError> {
-    let resolved_profile = resolve_profile_for_session(app, profile, true)?;
+    let (tab_id, resolved_profile) = if saved_profile_id.is_some() {
+        (format!("tab-{}", uuid::Uuid::new_v4()), resolve_profile_for_session(app, profile, true)?)
+    } else {
+        let id = format!("{}{}", crate::services::workspace::TEMPORARY_SSH_PREFIX, uuid::Uuid::new_v4());
+        let mut resolved = resolve_connection_defaults(app, profile)?;
+        resolved["id"] = Value::String(id.clone());
+        (id, resolved)
+    };
+    let profile_id = saved_profile_id.unwrap_or(&tab_id);
     let profile = &resolved_profile;
     let profile_type = profile
         .get("type")
@@ -35,7 +43,6 @@ async fn spawn_session_for_profile(
         .and_then(|n| n.as_str())
         .unwrap_or("SSH Session");
 
-    let tab_id = format!("tab-{}", uuid::Uuid::new_v4());
     let capabilities = crate::services::workspace::ConnectionCapabilities::for_profile(profile);
     let new_tab = crate::services::WorkspaceTab {
         id: tab_id.clone(),
@@ -102,7 +109,7 @@ async fn spawn_session_for_profile(
                     profile,
                 ),
                 access_host: format!("{}:{}", host, port),
-                summary: format!("{}@{}", username, host),
+                summary: crate::services::workspace::session_summary(&tab_id, username, host),
                 terminal_transcript: "连接主机...\r\n".to_string(),
                 remote_path: initial_remote_path,
                 shell_cwd: None,

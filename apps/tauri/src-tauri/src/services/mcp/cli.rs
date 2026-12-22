@@ -149,6 +149,14 @@ pub fn run_cli(arguments: &[String]) -> Result<(), String> {
             &["operation-id"],
         ),
         "tunnels" => cli_action("list_ssh_tunnels", options, &["tab-id"], &["tab-id"]),
+        "ssh" => {
+            if has_cli_help(options) {
+                println!("{}", ssh_launch::USAGE);
+                return Ok(());
+            }
+            let request = ssh_launch::cli_request(options)?;
+            print_cli_result(call_desktop_bridge(request)?)
+        }
         "open" => cli_action(
             "open_connection",
             options,
@@ -514,7 +522,7 @@ fn cli_values_to_params(values: &HashMap<String, String>) -> Result<Value, Strin
             "recursive" | "target-is-symlink" => Value::Bool(parse_cli_bool(key, value)?),
             "wait-for-ready" => Value::Bool(parse_cli_bool("wait-for-ready", value)?),
             "save-sudo-password" | "save-su-password" => Value::Bool(parse_cli_bool(key, value)?),
-            "limit" | "offset" | "timeout-ms" | "max-bytes" | "wait-ms" => {
+            "limit" | "offset" | "timeout-ms" | "max-bytes" | "wait-ms" | "port" => {
                 json!(parse_cli_usize(key, value)?)
             }
             _ => Value::String(value.clone()),
@@ -656,6 +664,7 @@ fn print_cli_help() {
         "FileTerm CLI {}\n\nUsage:\n  fileterm connections [--limit N] [--offset N]\n  fileterm sessions [--profile-id PROFILE_ID]\n  fileterm directory --tab-id TAB_ID [--path REMOTE_PATH] [--limit N] [--offset N]\n  fileterm read --tab-id TAB_ID --path REMOTE_PATH [--encoding utf-8]\n  fileterm exec --tab-id TAB_ID --command COMMAND [--cwd PATH] [--timeout-ms N]\n  fileterm write --tab-id TAB_ID --path REMOTE_PATH --content TEXT\n  fileterm upload --tab-id TAB_ID --local-path PATH --remote-directory PATH\n  fileterm download --tab-id TAB_ID --remote-path REMOTE_PATH --local-directory PATH\n  fileterm transfers [--limit N] [--offset N]\n  fileterm wait-transfer --transfer-id ID [--timeout-ms N]\n  fileterm mkdir|touch|copy|move|rename|delete|chmod|access ...\n  fileterm tunnels|create-tunnel|start-tunnel|stop-tunnel|delete-tunnel ...\n  fileterm call ACTION --params-json JSON\n  fileterm mcp\n\n`exec` uses a dedicated non-interactive SSH channel for ordinary servers. A network-device session instead sends one single-line native CLI command through the visible raw terminal and returns `rawTerminal=true` with `exitCode=null`; its output can include the command echo and prompt. If a command needs generic input such as MFA, a confirmation, or a REPL answer, it returns REMOTE_INTERACTIVE_INPUT_REQUIRED. The isolated background call has ended; no prompt is waiting in the visible terminal. Inspect partial effects before any retry. For sudo/su, submit separate commands beginning with sudo or su so FileTerm can use saved credentials or its secure prompt. For other interactive input, ask the user to choose visible-terminal before starting a new operation there. For saved sudo/su credentials or a secure password prompt, submit a separate command beginning with sudo or su. Only the leading sudo/su is prepared; later sudo/su invocations in a compound command or script do not receive credentials. Approval authorizes execution; it does not authenticate sudo/su. Sudo/su credentials use explicit trusted parameters, encrypted profiles, or the FileTerm main-window secure prompt, and apply only to ordinary server sessions. CLI operations are explicit user-invoked JSON commands and require a running FileTerm desktop app. The shared policy runs queries and ordinary safe commands automatically; dangerous, privileged, mutating or unrecognized commands, session changes, file or transfer changes, tunnels, sudo/su and unknown actions use the FileTerm main-window approval unless Full access is selected.\nUse `fileterm cli <command>` as an equivalent spelling.",
         env!("CARGO_PKG_VERSION")
     );
+    println!("{}", ssh_launch::USAGE);
     println!(
         "When FileTerm opens its secure sudo/su prompt, `exec` waits and reports input-required on stderr; enter the password in the FileTerm window and do not retry the command."
     );

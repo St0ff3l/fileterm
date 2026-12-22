@@ -96,6 +96,7 @@ async fn ensure_ssh_credentials(
             interaction_timeout.as_secs()
         ),
     );
+    let password_only = crate::services::workspace::is_temporary_ssh(&interaction.tab_id);
     let payload = serde_json::json!({
         "requestId": request_id.clone(),
         "kind": "credentials",
@@ -110,7 +111,8 @@ async fn ensure_ssh_credentials(
         "expiresAt": expires_at,
         "host": interaction.host,
         "port": interaction.port,
-        "username": profile.get("username").and_then(Value::as_str),
+        "username": profile.get("username").filter(|_| !password_only).and_then(Value::as_str),
+        "passwordOnly": password_only,
         "authType": profile.get("authType").and_then(Value::as_str).unwrap_or("password"),
         "passwordRequired": true,
         "reason": reason,
@@ -219,6 +221,21 @@ async fn ensure_ssh_credentials(
 }
 
 fn apply_ssh_credentials_response(profile: &mut Value, response: &Value) -> Result<(), String> {
+    // Keep the launcher's ticket in the SSH worker, even during manual login.
+    if profile["id"]
+        .as_str()
+        .is_some_and(crate::services::workspace::is_temporary_ssh)
+    {
+        if response["authType"] != "password" {
+            return Err("Temporary SSH sessions require password authentication".into());
+        }
+        let password = response["password"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("SSH password is required")?;
+        profile["password"] = Value::String(password.to_string());
+        return Ok(());
+    }
     let username = response
         .get("username")
         .and_then(Value::as_str)

@@ -10,7 +10,13 @@ import { t } from '../i18n'
 import { runProfileOpenOnce } from './profile-open-guard'
 import { rememberSessionTab } from './session-tab-memory'
 import type { WorkspaceTabsActionContext } from './workspace-tabs-types'
-import { isTabActivelyConnected, nextTabAfterClose, nextTabInHostGroup, uniqueStrings } from './workspace-tabs-utils'
+import {
+  isTabActivelyConnected,
+  isTemporarySshTab,
+  nextTabAfterClose,
+  nextTabInHostGroup,
+  uniqueStrings
+} from './workspace-tabs-utils'
 
 export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionContext) {
   const {
@@ -276,7 +282,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
 
     // Background sessions have no tab yet; attaching is what opens the terminal.
     const targetTab = workspace.tabs.find((tab) => tab.id === tabId)
-    if (targetTab) rememberSessionTab(targetTab.id, targetTab.profileId)
+    if (targetTab && !isTemporarySshTab(targetTab.id)) rememberSessionTab(targetTab.id, targetTab.profileId)
     if (targetTab?.isBackground) {
       const requestId = ++tabActivationRequestRef.current
       setPendingActiveTabId(tabId)
@@ -372,7 +378,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
     }
 
     const targetTab = visibleWorkspaceTabs.find((tab) => tab.id === tabId)
-    if (!targetTab?.source) {
+    if (!targetTab?.source || isTemporarySshTab(tabId)) {
       return
     }
 
@@ -432,7 +438,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
   }
 
   const reconnectSessionTab = async (tabId: string) => {
-    if (!desktopApi) {
+    if (!desktopApi || isTemporarySshTab(tabId)) {
       return
     }
 
@@ -497,7 +503,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
   // Closing a managed server's last terminal view should not tear down the
   // connection that backs the overview; hide it in the background instead.
   const shouldHideLastManagedSession = (tabId: string) => {
-    if (!context.serverManagementMode) {
+    if (!context.serverManagementMode || isTemporarySshTab(tabId)) {
       return false
     }
     const closingTab = workspace.tabs.find((tab) => tab.id === tabId)

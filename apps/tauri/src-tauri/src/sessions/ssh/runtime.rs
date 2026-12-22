@@ -673,6 +673,7 @@ impl Handler for ClientHandler {
             }
         };
         match decision.as_str() {
+            "accept-and-save" if crate::services::workspace::is_temporary_ssh(&self.tab_id) => Ok(true),
             "accept-and-save" => {
                 // Persist the trusted fingerprint so future connects
                 // short-circuit the prompt.

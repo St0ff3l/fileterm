@@ -1,14 +1,14 @@
 import { APP_EVENT, dispatchAppEvent } from '../lib/app-events'
 import { t } from '../i18n'
 import type { WorkspaceTabsActionContext } from './workspace-tabs-types'
-import { collectPaneLeafTabIds, findAdjacentPaneTabId } from './workspace-tabs-utils'
+import { collectPaneLeafTabIds, findAdjacentPaneTabId, isTemporarySshTab } from './workspace-tabs-utils'
 
 export function createWorkspaceTabsPaneActions(context: WorkspaceTabsActionContext) {
   const { desktopApi, workspace, onBusyChange, onSnapshot, onError } = context
 
   /** 基于指定 pane 新建独立 SSH session 或本地 PTY，不共享运行时。 */
   const splitPane = async (sourceTabId: string, direction: 'row' | 'column') => {
-    if (!desktopApi) {
+    if (!desktopApi || isTemporarySshTab(sourceTabId)) {
       return
     }
 

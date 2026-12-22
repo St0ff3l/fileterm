@@ -33,6 +33,7 @@ import {
 } from '../../app/app-shell-utils'
 import { t, setLocale } from '../../i18n'
 import { resolveSshJumpRoute } from '../../app/ssh-jump-route'
+import { isTemporarySshTab } from '../../hooks/workspace-tabs-utils'
 import type { ServerManagementNavigation, ServerManagementPage } from '../server-management/server-management-types'
 import { HostToolsWing, useHostToolsWing } from './host-tools-wing'
 
@@ -368,6 +369,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   }
   const addTabToActiveGroup = () => {
     if (!activeTab) return
+    if (isTemporarySshTab(activeTab.id)) return navigateServerManagementPage('overview')
     if (activeTab.sessionType === 'local') void openLocalTerminal()
     else void openProfile(activeTab.profileId)
   }
@@ -791,7 +793,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
           desktopApi={desktopApi}
           fullWidth={!shouldShowSystemSidebar}
           isPending={isBusy}
-          onHideToBackground={detachSessionToBackground}
+          onHideToBackground={isTemporarySshTab(activeTab?.id) ? undefined : detachSessionToBackground}
           onApplySnapshot={shell.applySnapshot}
           onError={shell.reportError}
           sessionTabs={visibleWorkspaceTabs.filter((tab) => tab.sessionType !== 'local')}

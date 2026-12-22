@@ -1681,6 +1681,8 @@ export interface SshCredentialsPromptRequest extends SshInteractionEnvelope {
   host: string
   port: number
   username?: string
+  /** The SSH worker retains the gateway ticket in place of a username. */
+  passwordOnly?: boolean
   authType?: 'password' | 'kubernetes'
   passwordRequired: boolean
   reason: 'missing-username' | 'missing-password'

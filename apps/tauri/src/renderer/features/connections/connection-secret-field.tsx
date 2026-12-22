@@ -9,6 +9,7 @@ export function ConnectionSecretField({
   value,
   hasSavedValue,
   canClear,
+  autoFocus = false,
   fullWidth = false,
   inline = false,
   optional = false,
@@ -24,6 +25,7 @@ export function ConnectionSecretField({
   value: string | null | undefined
   hasSavedValue: boolean
   canClear: boolean
+  autoFocus?: boolean
   fullWidth?: boolean
   inline?: boolean
   optional?: boolean
@@ -89,6 +91,7 @@ export function ConnectionSecretField({
         id={id}
         aria-describedby={annotation ? `${id}-annotation` : undefined}
         autoComplete="new-password"
+        autoFocus={autoFocus}
         disabled={disabled || markedForClear}
         placeholder={
           markedForClear

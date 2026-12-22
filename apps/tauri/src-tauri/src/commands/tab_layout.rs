@@ -19,7 +19,7 @@ pub async fn app_open_profile(
         &app,
         &state,
         profile,
-        &profile_id,
+        Some(&profile_id),
         None,
         None,
         SessionSpawnOptions::default(),
@@ -32,6 +32,28 @@ pub async fn app_open_profile(
     }
 
     get_workspace_snapshot_and_emit(&app).await
+}
+
+pub(crate) async fn open_temporary_ssh(app: &AppHandle, profile: &Value) -> Result<(), AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let _library_guard = lock_library_after_transfer_hydration(app).await?;
+    let tab_id = spawn_session_for_profile(
+        app,
+        &state,
+        profile,
+        None,
+        None,
+        None,
+        SessionSpawnOptions {
+            is_background: false,
+            source: Some(crate::services::WorkspaceSessionSource::Cli),
+        },
+    )
+    .await?;
+    *state.active_tab_id.write().await = Some(tab_id);
+    get_workspace_snapshot_and_emit(app).await?;
+    app.show_main_window();
+    Ok(())
 }
 
 /// Connect a profile without opening a visible terminal tab. The dashboard's
@@ -56,7 +78,7 @@ pub async fn app_open_profile_background(
         &app,
         &state,
         profile,
-        &profile_id,
+        Some(&profile_id),
         None,
         None,
         SessionSpawnOptions {
@@ -95,7 +117,7 @@ pub async fn app_open_profile_with_operation(
         &app,
         &state,
         profile,
-        &profile_id,
+        Some(&profile_id),
         None,
         Some(&connection_operation_id),
         SessionSpawnOptions {
@@ -199,7 +221,7 @@ pub async fn app_split_tab(
                 &app,
                 &state,
                 profile,
-                &profile_id,
+                Some(&profile_id),
                 Some(pane_root_tab_id),
                 None,
                 SessionSpawnOptions::default(),
@@ -577,9 +599,9 @@ fn detach_session_to_background_in_tabs(
         .iter_mut()
         .find(|tab| tab.id == top_level_tab_id)
         .ok_or_else(|| AppError::Storage(format!("Root session not found: {top_level_tab_id}")))?;
-    if tab.source.is_none() {
+    if tab.source.is_none() || crate::services::workspace::is_temporary_ssh(&tab.id) {
         return Err(AppError::Storage(
-            "Only CLI or MCP sessions can be hidden in background".to_string(),
+            "Only reusable CLI or MCP sessions can be hidden in background".to_string(),
         ));
     }
     tab.is_background = true;
@@ -610,6 +632,9 @@ pub async fn app_hide_session_to_background(
             .iter_mut()
             .find(|tab| tab.id == top_level_tab_id)
             .ok_or_else(|| AppError::Storage(format!("Root session not found: {top_level_tab_id}")))?;
+        if crate::services::workspace::is_temporary_ssh(&tab.id) {
+            return Err(AppError::Storage("Temporary SSH tabs must stay in the foreground".into()));
+        }
         if tab.layout == "desktop" {
             return Err(AppError::Storage("Remote desktop tabs cannot be hidden in the background".into()));
         }

@@ -4,6 +4,7 @@ import { ContextMenu } from '../common/context-menu'
 
 export function TabContextMenu({
   canConnectAll,
+  canReopen,
   canCloseAll,
   canCloseCurrent,
   canCloseOthers,
@@ -15,6 +16,7 @@ export function TabContextMenu({
   tabStatus
 }: {
   canConnectAll: boolean
+  canReopen: boolean
   canCloseAll: boolean
   canCloseCurrent: boolean
   canCloseOthers: boolean
@@ -37,14 +39,14 @@ export function TabContextMenu({
   tabStatus: WorkspaceTab['status'] | null
 }) {
   const canDisconnect = isSessionTab && tabStatus === 'connected'
-  const canConnect = isSessionTab && (tabStatus === 'idle' || tabStatus === 'error' || tabStatus === 'closed')
+  const canConnect = canReopen && (tabStatus === 'idle' || tabStatus === 'error' || tabStatus === 'closed')
 
   return (
     <ContextMenu
       className="tab-context-menu"
       items={[
         { label: t.copyTab, action: () => onAction('copy') },
-        { label: t.cloneTab, disabled: !isSessionTab, action: () => onAction('clone') },
+        { label: t.cloneTab, disabled: !canReopen, action: () => onAction('clone') },
         { separator: true },
         { label: t.connect, disabled: !canConnect, action: () => onAction('connect') },
         { label: t.connectAll, disabled: !isSessionTab || !canConnectAll, action: () => onAction('connectAll') },

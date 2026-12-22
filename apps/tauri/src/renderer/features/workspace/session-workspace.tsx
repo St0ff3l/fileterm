@@ -19,6 +19,7 @@ import type {
   WorkspaceTab
 } from '@fileterm/core'
 import { TerminalView } from '../../components/terminal-view'
+import { isTemporarySshTab } from '../../hooks/workspace-tabs-utils'
 import type { SendScope, SessionSendTarget } from '../common/session-send-targets'
 import { AppIcon } from '../common/app-icon'
 import { FileManager } from '../files/file-manager'
@@ -609,7 +610,7 @@ export function SessionWorkspace({
           await window.fileterm?.reconnectTab(terminalActiveTab.id)
         }
       : undefined
-  const canSplitTerminal = terminalActiveTab.sessionType === 'ssh'
+  const canSplitTerminal = terminalActiveTab.sessionType === 'ssh' && !isTemporarySshTab(terminalActiveTab.id)
 
   return (
     <section

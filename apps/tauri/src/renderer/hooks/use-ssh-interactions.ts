@@ -218,7 +218,7 @@ export function useSshInteractions({
       }
 
       const username = input.username.trim()
-      if (!username) {
+      if (!username && !credentialsRequest.passwordOnly) {
         setErrorMessage(t.sshAuthPromptUsernameRequired)
         return
       }
