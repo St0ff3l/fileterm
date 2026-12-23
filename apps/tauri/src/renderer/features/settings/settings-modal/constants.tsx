@@ -87,7 +87,7 @@ export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
     'autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor 连接 默认值 重连 监控',
   security: 'security session lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据',
   sync: 'sync webdav s3 backup cloud configuration 同步 备份 云端',
-  updates: 'update release version beta stable 更新 版本 发布',
+  updates: 'update release version beta stable route proxy mirror 更新 版本 发布 线路 代理 测速',
   logs: 'log diagnostics category performance ssh monitoring transfer 日志 诊断 分类 开关 性能 监控 传输',
   language: 'language locale chinese english 中文 英文 语言',
   about: 'about fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源'

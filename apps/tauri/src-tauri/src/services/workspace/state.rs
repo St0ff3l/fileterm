@@ -61,6 +61,11 @@ impl Default for WorkspaceState {
                 feature = "desktop",
                 any(target_os = "windows", target_os = "macos", target_os = "linux")
             ))]
+            update_plan: Default::default(),
+            #[cfg(all(
+                feature = "desktop",
+                any(target_os = "windows", target_os = "macos", target_os = "linux")
+            ))]
             downloaded_update: Arc::new(Mutex::new(None)),
         }
     }

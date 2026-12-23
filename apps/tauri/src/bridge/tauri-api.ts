@@ -333,6 +333,7 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
     },
     {
       getUpdateStatus: () => invoke<AppUpdateStatus>('app_get_update_status'),
+      probeUpdateRoutes: () => invoke('app_probe_update_routes'),
       checkForUpdates: () => invoke<AppUpdateStatus>('app_check_for_updates'),
       downloadUpdate: () => invoke<void>('app_download_update'),
       installUpdate: () => invoke<void>('app_install_update'),

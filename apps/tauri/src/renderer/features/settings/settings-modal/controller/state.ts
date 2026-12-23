@@ -44,6 +44,7 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
   const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null)
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(() => uiPreferences?.autoCheckUpdates ?? true)
   const [updateChannel, setUpdateChannel] = useState<'stable' | 'beta'>(() => uiPreferences?.updateChannel ?? 'beta')
+  const [updateRoutes, setUpdateRoutes] = useState(uiPreferences?.updateRoutes)
   const [isSavingUpdatePreference, setIsSavingUpdatePreference] = useState(false)
   const [updatePreferenceError, setUpdatePreferenceError] = useState<string | null>(null)
   const [updatePreferenceLoadError, setUpdatePreferenceLoadError] = useState<string | null>(null)
@@ -201,6 +202,8 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
     setAutoCheckUpdates,
     updateChannel,
     setUpdateChannel,
+    updateRoutes,
+    setUpdateRoutes,
     isSavingUpdatePreference,
     setIsSavingUpdatePreference,
     updatePreferenceError,

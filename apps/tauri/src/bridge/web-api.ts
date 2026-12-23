@@ -106,6 +106,9 @@ export async function createWebApi(): Promise<FileTermDesktopApi> {
     },
     {
       getUpdateStatus: async () => disabledUpdateStatus(),
+      probeUpdateRoutes: async () => {
+        throw new Error('Desktop only')
+      },
       checkForUpdates: async () => disabledUpdateStatus(),
       downloadUpdate: async () => undefined,
       installUpdate: async () => undefined,

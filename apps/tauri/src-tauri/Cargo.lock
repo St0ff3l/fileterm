@@ -1888,6 +1888,7 @@ dependencies = [
  "keepawake",
  "libc",
  "mime_guess",
+ "minisign-verify",
  "native-tls",
  "objc2",
  "objc2-app-kit",

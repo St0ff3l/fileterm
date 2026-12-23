@@ -100,6 +100,7 @@ import type { BridgeMetadata, BridgeTransport } from './transport'
 export type DesktopOnlyApiKeys =
   | 'getUpdateStatus'
   | 'checkForUpdates'
+  | 'probeUpdateRoutes'
   | 'downloadUpdate'
   | 'installUpdate'
   | 'onUpdateStatus'
