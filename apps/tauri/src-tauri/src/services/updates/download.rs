@@ -175,7 +175,7 @@ pub(super) async fn run(app: &AppHandle) -> Result<(), AppError> {
     if status["state"] != "available" {
         return Ok(());
     }
-    if status["updateMode"] == RELEASE_PAGE_UPDATE_MODE {
+    if super::current_update_mode(&status) == RELEASE_PAGE_UPDATE_MODE {
         return super::open_release_page(app).await;
     }
     let prefs = match crate::commands::app_get_ui_preferences(app.clone()) {

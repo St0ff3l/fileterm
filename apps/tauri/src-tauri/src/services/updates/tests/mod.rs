@@ -2,6 +2,22 @@ use super::{is_newer, select_release, windows_update_target_for_portable, Github
 
 #[cfg(feature = "desktop")]
 #[test]
+fn update_mode_preserves_release_page_fallback_and_legacy_in_app_status() {
+    use serde_json::json;
+
+    let fallback = json!({"state": "available", "updateMode": "release-page"});
+    assert_eq!(super::current_update_mode(&fallback), "release-page");
+    for status in [
+        json!({"state": "downloaded", "updateMode": "in-app"}),
+        json!({"state": "downloaded"}),
+        json!({"updateMode": null}),
+    ] {
+        assert_eq!(super::current_update_mode(&status), "in-app");
+    }
+}
+
+#[cfg(feature = "desktop")]
+#[test]
 fn routes_keep_direct_private_and_reject_unsafe_or_duplicate_prefixes() {
     use super::RoutePreferences;
     let prefs = RoutePreferences::default();

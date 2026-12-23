@@ -156,6 +156,14 @@ const fn primary_update_mode(_: &AppHandle) -> &'static str {
     RELEASE_PAGE_UPDATE_MODE
 }
 
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+fn current_update_mode(status: &serde_json::Value) -> &str {
+    status["updateMode"].as_str().unwrap_or(IN_APP_UPDATE_MODE)
+}
+
 fn initial_update_message(update_mode: &str) -> &'static str {
     if update_mode == RELEASE_PAGE_UPDATE_MODE {
         "检查 GitHub Release；安装将通过发布页完成。"
