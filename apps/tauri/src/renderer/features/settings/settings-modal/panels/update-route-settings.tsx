@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { Input } from '../../../../components/common/input/input'
 import { Button } from '../../../../components/common/button/button'
 import type { LocaleMessages } from '../../../../i18n'
+import { AppIcon } from '../../../common/app-icon'
 import { ConfirmActionDialog } from '../../../common/confirm-action-dialog'
 import { DropdownSelect } from '../../../common/dropdown-select'
 import { useSettingsModalContext } from '../context'
@@ -31,6 +32,7 @@ export function UpdateRouteSettings() {
     setIsSavingUpdatePreference
   } = useSettingsModalContext<RouteContext>()
   const [input, setInput] = useState('')
+  const [addOpen, setAddOpen] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -123,70 +125,123 @@ export function UpdateRouteSettings() {
         />
       </div>
       <div className="update-route-list">
-        {routes.map((route) => {
-          const row = active?.find((r) => r.route === route)
-          return (
-            <div key={route} className="update-route-row">
-              <span className="update-route-name" title={route}>
-                {routeLabel(route)}
-              </span>
-              {row && report?.selected === route ? <span className="update-route-best">{t.routeSelected}</span> : null}
-              <span>{row ? (row.state === 'ok' ? row.ms + ' ms' : errors[row.state]) : t.routeUntested}</span>
-              {route !== 'github' ? (
-                <Button
-                  size="panel"
-                  variant="ghost"
-                  disabled={locked}
-                  aria-label={t.routeRemove + ' ' + routeLabel(route)}
-                  onClick={() => setRemoving(route)}
-                >
-                  {t.routeRemove}
-                </Button>
-              ) : null}
-            </div>
-          )
-        })}
-        <div className="update-route-row">
+        <div className="update-route-table" role="list">
+          {routes.map((route) => {
+            const row = active?.find((r) => r.route === route)
+            const isSelected = Boolean(row && report?.selected === route)
+            const statusTone = !row ? 'idle' : row.state === 'ok' ? (row.ms >= 1000 ? 'slow' : 'ok') : 'error'
+            return (
+              <div key={route} className="update-route-row" role="listitem">
+                <span className="update-route-identity">
+                  <span className={`update-route-dot is-${statusTone}`} aria-hidden="true" />
+                  <span className="update-route-name" title={route}>
+                    {routeLabel(route)}
+                  </span>
+                </span>
+                <span className="update-route-badge-cell">
+                  {isSelected ? <span className="update-route-best">{t.routeSelected}</span> : null}
+                </span>
+                <span className={`update-route-metric is-${statusTone}`}>
+                  {row ? (row.state === 'ok' ? `${row.ms} ms` : errors[row.state]) : t.routeUntested}
+                </span>
+                <span className="update-route-action-cell">
+                  {route !== 'github' ? (
+                    <button
+                      type="button"
+                      className="update-route-remove-btn"
+                      disabled={locked}
+                      title={t.routeRemove}
+                      aria-label={t.routeRemove + ' ' + routeLabel(route)}
+                      onClick={() => setRemoving(route)}
+                    >
+                      <AppIcon name="trash" size={13} />
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+        <div className="update-route-toolbar">
           <span className="update-route-note">
             {active?.length && report ? new Date(report.checkedAt).toLocaleTimeString() + ' · ' : ''}
             {t.routeProbeHint}
           </span>
           <Button size="panel" disabled={busy} loading={testing} onClick={() => void probe()}>
-            {testing ? t.routeTesting : t.routeProbe}
+            {!testing ? <AppIcon name="refresh" size={13} /> : null}
+            <span>{testing ? t.routeTesting : t.routeProbe}</span>
           </Button>
         </div>
-        <div className="update-route-row update-route-add">
-          <Input
-            sizeVariant="panel"
-            aria-label={t.routeNew}
-            placeholder={t.routeNew + ' · https://proxy.example.com/'}
-            value={input}
+        {addOpen || input.length > 0 ? (
+          <div className="update-route-add">
+            <Input
+              sizeVariant="panel"
+              aria-label={t.routeNew}
+              placeholder="https://proxy.example.com/"
+              value={input}
+              disabled={locked}
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              onChange={(event) => {
+                setInput(event.target.value)
+                setError('')
+                setMessage('')
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  add()
+                } else if (event.key === 'Escape' && !input) {
+                  event.stopPropagation()
+                  setAddOpen(false)
+                  setError('')
+                }
+              }}
+            />
+            <Button size="panel" disabled={locked || !input.trim()} onClick={add}>
+              {t.routeAdd}
+            </Button>
+            <button
+              type="button"
+              className="update-route-remove-btn update-route-cancel-btn"
+              disabled={locked}
+              aria-label={t.cancel}
+              onClick={() => {
+                setInput('')
+                setAddOpen(false)
+                setError('')
+              }}
+            >
+              <AppIcon name="close" size={13} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="update-route-add-toggle"
             disabled={locked}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => {
-              setInput(event.target.value)
+            onClick={() => {
+              setAddOpen(true)
               setError('')
               setMessage('')
             }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                event.stopPropagation()
-                add()
-              }
-            }}
-          />
-          <Button size="panel" disabled={locked || !input.trim()} onClick={add}>
-            {t.routeAdd}
-          </Button>
-        </div>
+          >
+            <AppIcon name="plus" size={13} />
+            <span>{t.routeNew}</span>
+          </button>
+        )}
         {error ? (
-          <p className="modal-error" role="alert">
+          <p className="modal-error update-route-feedback" role="alert">
             {error}
           </p>
         ) : null}
-        {message ? <span role="status">{message}</span> : null}
+        {message ? (
+          <span className="update-route-status" role="status">
+            {message}
+          </span>
+        ) : null}
       </div>
       {removing ? (
         <ConfirmActionDialog
