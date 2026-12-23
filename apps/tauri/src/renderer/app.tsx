@@ -128,6 +128,7 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
   })
 
   const resizeState = useAppResize({
+    isMainWorkspaceWindow,
     isHomeWorkspaceVisible: workspaceState.isHomeWorkspaceVisible,
     isResizingSidebar: shell.isResizingSidebar,
     setIsResizingSidebar: shell.setIsResizingSidebar,

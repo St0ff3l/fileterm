@@ -1,8 +1,9 @@
-import { useId } from 'react'
-import type { ReactNode } from 'react'
+import { memo, useCallback, useId, useLayoutEffect, useRef, type ChangeEvent, type ReactNode } from 'react'
 import { SelectionControl } from '../../../features/common/selection-control'
 import './segmented-control.css'
 import { useSelectionIndicator } from '../../../features/common/use-selection-indicator'
+
+const SegmentRadio = memo(SelectionControl)
 
 export function SegmentedControl<Value extends string>({
   ariaLabel,
@@ -22,6 +23,14 @@ export function SegmentedControl<Value extends string>({
   onChange(value: Value): void
 }) {
   const groupId = useId()
+  // Keep the native radio group intact while other inputs in the form change.
+  const changeRef = useRef(onChange)
+  useLayoutEffect(() => {
+    changeRef.current = onChange
+  }, [onChange])
+  const select = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+    changeRef.current(event.currentTarget.value as Value)
+  }, [])
   const { rootRef, indicatorRef } = useSelectionIndicator(value, ':scope > .is-selected', options)
   return (
     <div
@@ -36,13 +45,13 @@ export function SegmentedControl<Value extends string>({
           key={option.value}
           className={`ft-segmented-control__option${value === option.value ? ' is-selected' : ''}${option.disabled ? ' is-disabled' : ''}`}
         >
-          <SelectionControl
+          <SegmentRadio
             type="radio"
             name={groupId}
             value={option.value}
             checked={value === option.value}
             disabled={option.disabled}
-            onChange={() => onChange(option.value)}
+            onChange={select}
           />
           <span className="ft-segmented-control__label">{option.label}</span>
         </label>

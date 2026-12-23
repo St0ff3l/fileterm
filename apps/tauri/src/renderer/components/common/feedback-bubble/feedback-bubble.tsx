@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AppIcon } from '../../../features/common/app-icon'
 import { CloseButton } from '../../../features/common/close-button'
 import { FeedbackText, type FeedbackTextTone } from '../../../features/common/feedback-text'
+import { motionDurationMs } from '../../../features/common/motion-duration'
 import { VerticalScrollbar } from '../../../features/common/vertical-scrollbar'
 import { t } from '../../../i18n'
 import './feedback-bubble.css'
@@ -221,7 +222,7 @@ export function FeedbackBubbleViewport() {
       if (!reduceMotion && previousTop !== undefined && previousTop !== top) {
         const animation = item.animate([{ translate: `0px ${previousTop - top}px` }, { translate: '0px 0px' }], {
           composite: 'add',
-          duration: Number.parseFloat(motion.getPropertyValue('--duration-move')) || 180,
+          duration: motionDurationMs(motion, '--duration-move', 180),
           easing: motion.getPropertyValue('--ease-in-out').trim() || 'ease-in-out'
         })
         reorderAnimationsRef.current.set(id, animation)

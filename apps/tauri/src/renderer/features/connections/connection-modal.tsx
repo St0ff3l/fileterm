@@ -1,6 +1,6 @@
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type {
   ConnectionFormMode,
   CreateProfileInput,
@@ -10,6 +10,7 @@ import type {
   SshProfile
 } from '@fileterm/core'
 import { t } from '../../i18n'
+import { matchesTestedForm } from '../../hooks/connection-host-trust'
 import { getSshRoutingMode, hasIncompleteSshJumpRoute, resolveSshJumpRoute } from '../../app/ssh-jump-route'
 import { isUsedAsJumpHost } from '../../app/ssh-network-interface'
 import './connection-modal.css'
@@ -82,12 +83,16 @@ export function ConnectionModal({
     'ssh' | 'files' | 'network' | 'terminal' | 'advanced' | 'reliability' | 'session-log'
   >('ssh')
   const [protocolDrafts] = useState(() => new Map<string, CreateProfileInput>())
-  const editingType = profiles.find((profile) => profile.id === editingProfileId)?.type
+  const tagSuggestions = useMemo(() => collectKnownConnectionTags(profiles), [profiles])
+  const editingType = editingProfileId ? profiles.find((profile) => profile.id === editingProfileId)?.type : undefined
   const createAdditional = Boolean(editingType && form.type !== editingType)
   const usesSavedCredentials = !createAdditional
-  const hasCopiedPassword = profiles.some(
-    (profile) => profile.id === form.copyPasswordFromProfileId && profile.type === form.type && profile.hasSavedPassword
-  )
+  const hasCopiedPassword =
+    Boolean(form.copyPasswordFromProfileId) &&
+    profiles.some(
+      (profile) =>
+        profile.id === form.copyPasswordFromProfileId && profile.type === form.type && profile.hasSavedPassword
+    )
   const [isSelectingSessionLogDirectory, setIsSelectingSessionLogDirectory] = useState(false)
   const [serialPorts, setSerialPorts] = useState<SerialPortInfo[]>([])
   const [isLoadingSerialPorts, setIsLoadingSerialPorts] = useState(false)
@@ -96,7 +101,7 @@ export function ConnectionModal({
   const [isTestingConnection, setIsTestingConnection] = useState(false)
   const [isTestRetryCoolingDown, setIsTestRetryCoolingDown] = useState(false)
   const [saveConfirmation, setSaveConfirmation] = useState<number | null>(null)
-  const [connectionTestSucceeded, setConnectionTestSucceeded] = useState(false)
+  const [testedForm, setTestedForm] = useState<CreateProfileInput | null>(null)
   const routingMode = getSshRoutingMode(form)
   const serialPortRefreshInFlightRef = useRef(false)
   const graphical = form.type === 'rdp' || form.type === 'vnc'
@@ -116,8 +121,10 @@ export function ConnectionModal({
   const supportsBuiltInRs485 = ['linux', 'darwin'].includes(platform ?? '') && form.flowControl !== 'hardware'
   const supportsExtendedParity = ['linux', 'win32'].includes(platform ?? '') || (isMacOs && form.dataBits === 7)
   const jumpRoute = resolveSshJumpRoute({ ...form, id: editingProfileId ?? undefined }, profiles)
-  const jumpHosts = profiles.filter(
-    (profile): profile is SshProfile => profile.type === 'ssh' && profile.id !== editingProfileId
+  const jumpHosts = useMemo(
+    () =>
+      profiles.filter((profile): profile is SshProfile => profile.type === 'ssh' && profile.id !== editingProfileId),
+    [profiles, editingProfileId]
   )
   const jumpRouteErrors = {
     cycle: t.sshJumpRouteCycle,
@@ -142,9 +149,10 @@ export function ConnectionModal({
           ? '/dev/ttyUSB0 / /dev/ttyACM0'
           : 'COM3 / /dev/ttyUSB0 / /dev/cu.usbserial'
 
+  const connectionTestSucceeded = matchesTestedForm(testedForm, form)
   useEffect(() => {
-    setConnectionTestSucceeded(false)
-  }, [form])
+    if (testedForm && testedForm !== form) setTestedForm(connectionTestSucceeded ? form : null)
+  }, [connectionTestSucceeded, form, testedForm])
 
   useEffect(() => {
     if (
@@ -211,10 +219,10 @@ export function ConnectionModal({
     }
 
     setIsTestingConnection(true)
-    setConnectionTestSucceeded(false)
+    setTestedForm(null)
     setSerialValidationError(null)
     try {
-      setConnectionTestSucceeded(await onTestConnection(!usesSavedCredentials))
+      if (await onTestConnection(!usesSavedCredentials)) setTestedForm(form)
     } finally {
       setIsTestingConnection(false)
       setIsTestRetryCoolingDown(true)
@@ -461,7 +469,7 @@ export function ConnectionModal({
                     connectionDefaults={connectionDefaults}
                     form={form}
                     groupOptions={groupOptions}
-                    tagSuggestions={collectKnownConnectionTags(profiles)}
+                    tagSuggestions={tagSuggestions}
                     hasSavedPassword={usesSavedCredentials && (hasSavedPassword || hasCopiedPassword)}
                     hasSavedOtpSecret={usesSavedCredentials && hasSavedOtpSecret}
                     hasSavedSuPassword={usesSavedCredentials && hasSavedSuPassword}

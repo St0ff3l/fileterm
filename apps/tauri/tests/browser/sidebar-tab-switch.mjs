@@ -74,7 +74,10 @@ try {
           // The real home workspace spans the shell and supplies its own sidebar;
           // here we measure the shared grid track and titlebar boundary.
           shell.classList.toggle('is-home-active', !visible)
+          document.querySelector('.fs-main').classList.toggle('full-width', !visible)
           frame.classList.toggle('is-visible', visible)
+          const stage = document.querySelector('.workspace-stage')
+          const firstWidth = stage.getBoundingClientRect().width
           await new Promise(requestAnimationFrame)
           const animation = frame.getAnimations().find((item) => item.transitionProperty === 'width')
           const hasTransition = Boolean(animation)
@@ -83,8 +86,10 @@ try {
             animation.currentTime = 120
           }
           const halfwayWidth = frame.getBoundingClientRect().width
-          for (const item of frame.getAnimations()) item.finish()
+          const movingWidth = stage.getBoundingClientRect().width
+          for (const item of [...shell.getAnimations(), ...frame.getAnimations()]) item.finish()
           return {
+            widths: [firstWidth, movingWidth, stage.getBoundingClientRect().width],
             sidebar: parseFloat(getComputedStyle(shell).gridTemplateColumns),
             brand: document.querySelector('.titlebar-brand').getBoundingClientRect().width,
             frame: frame.getBoundingClientRect().width,
@@ -95,6 +100,9 @@ try {
         assert.equal(geometry.sidebar, 220, `${platform}/${theme}: sidebar must not move`)
         assert.equal(geometry.brand, 220, `${platform}/${theme}: titlebar must align`)
         assert.equal(geometry.frame, visible ? 12 : 0)
+        if (visible) {
+          assert.equal(new Set(geometry.widths).size, 1, `${platform}/${theme}: SSH must not reflow as the edge opens`)
+        }
         assert.ok(geometry.hasTransition, `${platform}/${theme}/${visible}: opening and closing must animate`)
         assert.ok(geometry.halfwayWidth > 0 && geometry.halfwayWidth < 12)
       }

@@ -75,7 +75,6 @@ export function SessionWorkspace({
   isLocalNetworkShare,
   isLocalDirectoryLoading,
   isWorkspaceRefreshing,
-  isWorkspaceSwitching,
   canPasteToLocal,
   canPasteToRemote,
   clipboardStatusText,
@@ -154,7 +153,6 @@ export function SessionWorkspace({
   isLocalNetworkShare: boolean
   isLocalDirectoryLoading: boolean
   isWorkspaceRefreshing: boolean
-  isWorkspaceSwitching: boolean
   canPasteToLocal: boolean
   canPasteToRemote: boolean
   clipboardStatusText: string | null
@@ -729,7 +727,6 @@ export function SessionWorkspace({
               isLocalNetworkShare={isLocalNetworkShare}
               isLocalDirectoryLoading={isLocalDirectoryLoading}
               isWorkspaceRefreshing={isWorkspaceRefreshing}
-              isWorkspaceSwitching={isWorkspaceSwitching}
               canPasteToLocal={canPasteToLocal}
               canPasteToRemote={canPasteToRemote}
               clipboardStatusText={clipboardStatusText}

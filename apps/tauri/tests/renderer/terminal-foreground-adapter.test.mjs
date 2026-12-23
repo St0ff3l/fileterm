@@ -15,33 +15,47 @@ vm.runInNewContext(
   { exports, Uint32Array, queueMicrotask, require: () => ({ trackRendererWork: (_phase, work) => work }) }
 )
 
-function fixture() {
+function fixture(viewportY = 0, lines) {
   const handlers = new Map()
   let reads = 0
-  let refreshes = 0
+  const ranges = []
   const data = new Uint32Array([65, 0x03ffffff, 0])
   const subscribe = (event) => (callback) => {
     handlers.set(event, callback)
     return { dispose: () => handlers.delete(event) }
   }
   const buffer = {
-    viewportY: 0,
-    length: 1,
-    getLine: () => {
+    viewportY,
+    length: viewportY + (lines?.length ?? 1),
+    getLine: (index) => {
       reads++
-      return { length: 1, _line: { _data: data } }
+      return { length: 1, _line: { _data: lines ? lines[index - viewportY] : data } }
     }
   }
   const adapter = exports.registerTerminalForegroundAdapter({
-    rows: 1,
+    rows: lines?.length ?? 1,
     buffer: { active: buffer, onBufferChange: subscribe('buffer') },
     onWriteParsed: subscribe('parsed'),
     onScroll: subscribe('scroll'),
     onResize: subscribe('resize'),
-    refresh: () => refreshes++
+    refresh: (start, end) => ranges.push([start, end])
   })
-  return { adapter, handlers, data, reads: () => reads, refreshes: () => refreshes }
+  return { adapter, handlers, data, reads: () => reads, refreshes: () => ranges.length, ranges }
 }
+
+test('foreground updates refresh only the affected viewport range after scrolling', () => {
+  const lines = [0, 0x03ffffff, 0, 0x03ffffff, 0].map((fg) => new Uint32Array([65, fg, 0]))
+  const f = fixture(120, lines)
+  f.handlers.get('parsed')()
+  f.handlers.get('parsed')()
+  lines[2][1] = 0x03ffffff
+  f.handlers.get('parsed')()
+  assert.deepEqual(f.ranges, [
+    [1, 3],
+    [2, 2]
+  ])
+  f.adapter.dispose()
+})
 
 test('a parsed batch supersedes its scroll scans without waiting for animation frames', async () => {
   const f = fixture()

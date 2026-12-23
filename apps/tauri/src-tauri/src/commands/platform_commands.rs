@@ -34,6 +34,11 @@ pub fn app_get_linux_window_corner_style() -> &'static str {
         .filter(|value| !value.trim().is_empty())
         .or_else(|| std::env::var("XDG_SESSION_DESKTOP").ok())
         .unwrap_or_default();
+    #[cfg(all(feature = "desktop", target_os = "linux"))]
+    if let Some(backend) = crate::GTK_BACKEND.get() {
+        let session = if backend.is_wayland() { "wayland" } else { "x11" };
+        return resolve_linux_window_corner_style(&desktop, session);
+    }
     let session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
     resolve_linux_window_corner_style(&desktop, &session_type)
 }

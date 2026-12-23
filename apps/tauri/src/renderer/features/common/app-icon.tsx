@@ -1,10 +1,11 @@
 /* eslint-disable @eslint-react/dom-no-dangerously-set-innerhtml -- Only checked-in SVG assets are injected; asset tests reject executable content. */
+import { memo } from 'react'
 import { APP_ICON_ASSETS, type AppIconName } from './app-icon-assets'
 import { iconSvgMarkup } from './icon-svg-markup'
 
 export type { AppIconName } from './app-icon-assets'
 
-export function AppIcon({
+export const AppIcon = memo(function AppIcon({
   name,
   size = 14,
   strokeWidth = 1.8,
@@ -26,4 +27,4 @@ export function AppIcon({
       dangerouslySetInnerHTML={{ __html: iconSvgMarkup(asset.content, strokeWidth) }}
     />
   )
-}
+})

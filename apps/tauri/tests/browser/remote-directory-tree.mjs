@@ -11,7 +11,7 @@ import react from '@vitejs/plugin-react'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'fileterm-directory-tree-')))
-const root = fileURLToPath(new URL('../../../../', import.meta.url))
+const root = fileURLToPath(new URL('../../../../', import.meta.url)).replaceAll('\\', '/')
 writeFileSync(
   join(directory, 'index.html'),
   '<html data-theme="fileterm-dark"><body><div id="root"></div><script type="module" src="/fixture.tsx"></script></body></html>'
@@ -77,8 +77,13 @@ window.fileterm = new Proxy({
   }
 }, {get:(target,key) => target[key] ?? (String(key).startsWith('on') ? () => () => {} : async () => [])})
 function Fixture() {
-  const [session,setSession] = useState({profileId:'preview',connected:true,remotePath:'/home/user',remoteFiles:catalog['/home/user'],capabilities:{files:true,tunnels:false}})
+  const [session,setSession] = useState({profileId:'preview',connected:true,remotePath:'/home/user',remoteFiles:catalog['/home/user'],capabilities:{files:true,tunnels:true}})
+  const [active,setActive] = useState(true)
+  window.fixtureActivate = setActive
   const [access,setAccess] = useState('user')
+  const [view,setView] = useState('file')
+  const [refreshing,setRefreshing] = useState(false)
+  window.fixtureRefresh = setRefreshing
   const [paneMode,setPaneMode] = useState(() => sessionStorage.getItem('fixture-pane-mode') || 'local')
   const [showPresetSync,setShowPresetSync] = useState(false)
   const navigate = (path) => setSession(current=>({...current,remotePath:path,remoteFiles:catalog[path]||[]}))
@@ -87,15 +92,16 @@ function Fixture() {
   window.fixtureAccess = setAccess
   window.fixtureStartPresetSync = () => setShowPresetSync(true)
   const noop = () => {}
+  if (!active) return null
   return <><main style={{height:'calc(100vh - 32px)',margin:16,display:'grid',gridTemplateRows:'minmax(0,1fr)'}}><FileManager
-    activeSession={session} activeTab={{id:'preview-tab',profileId:'preview',sessionType:'ssh'}} activeView="file"
+    activeSession={session} activeTab={{id:'preview-tab',profileId:'preview',sessionType:'ssh'}} activeView={view}
     localPath="/Users/demo" localPanePath="/Users/demo" localItems={[folder('/Users/demo/Documents'),file('/Users/demo/local.txt')]}
     filePaneMode={paneMode} onSetProfileFilePaneMode={async (_,mode)=>{sessionStorage.setItem('fixture-pane-mode',mode);setPaneMode(mode)}}
     commandPaneWidth={240} sendTargets={[]} commandFolders={[]} commandTemplates={[]}
-    isBusy={false} isLocalNetworkShare={false} isLocalDirectoryLoading={false} isWorkspaceRefreshing={false} isWorkspaceSwitching={false}
+    isBusy={false} isLocalNetworkShare={false} isLocalDirectoryLoading={false} isWorkspaceRefreshing={refreshing}
     canPasteToLocal={false} canPasteToRemote={false} clipboardStatusText={null} localCutPaths={[]} remoteCutPaths={[]}
     remoteFileAccessMode={access} isRemoteDirectoryLoading={false}
-    onActiveViewChange={noop} onCommandPaneWidthChange={noop} onExecuteCommand={noop} onSendTerminalCommand={async()=>{}}
+    onActiveViewChange={setView} onCommandPaneWidthChange={noop} onExecuteCommand={noop} onSendTerminalCommand={async()=>{}}
     onSaveTemporaryCommand={noop} onUpdateCommand={noop} onOpenCommandManager={noop} onCopyItems={noop} onCutItems={noop} onClearCutState={noop}
     onOpenLocalItem={noop} onOpenLocalPath={noop} onBackToLocalComputer={noop} onOpenRemoteItem={item=>navigate(item.path)} onOpenRemotePath={navigate}
     onPasteIntoPane={noop} onRefresh={()=>setSession(current=>({...current,remoteFiles:[...catalog[current.remotePath]]}))}
@@ -388,6 +394,26 @@ try {
     await page.goto(`${address}/?platform=${platform}`)
     await page.evaluate((platform) => (document.documentElement.dataset.platform = platform), platform)
     await page.locator('.local-pane').waitFor()
+    const tabs = page.locator('.file-tabs-left > button')
+    const overlay = page.locator('.workspace-loading-state--overlay')
+    await overlay.waitFor({ state: 'detached' })
+    for (const index of [1, 2, 0]) {
+      await tabs.nth(index).click()
+      await overlay.waitFor({ timeout: 1500 })
+      await overlay.waitFor({ state: 'detached' })
+      // SessionWorkspace keeps the terminal alive but mounts FileManager only for the active tab.
+      await page.evaluate(() => window.fixtureActivate(false))
+      await tabs.first().waitFor({ state: 'detached' })
+      await page.evaluate(() => window.fixtureActivate(true))
+      await overlay.waitFor({ timeout: 1500 })
+      assert.equal(await tabs.nth(index).evaluate((tab) => tab.classList.contains('active')), true)
+      await overlay.waitFor({ state: 'detached' })
+    }
+    await page.evaluate(() => window.fixtureRefresh(true))
+    await overlay.waitFor()
+    assert.equal(await page.locator('.file-split').getAttribute('aria-busy'), 'true')
+    await page.evaluate(() => window.fixtureRefresh(false))
+    await overlay.waitFor({ state: 'detached' })
     const localName = page.locator('.local-pane .file-name-cell').filter({ hasText: 'local.txt' })
     const remoteName = page.locator('.remote-pane .file-name-cell').filter({ hasText: 'note.txt' })
     const dragTo = async (source, target) => {

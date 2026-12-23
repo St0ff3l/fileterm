@@ -80,7 +80,7 @@ export type FileOperationErrorDetails = {
 }
 
 export interface UseFileOperationsOptions {
-  initializeLocalDirectory?: boolean
+  isMainWorkspaceWindow: boolean
   desktopApi?: FileTermDesktopApi
   workspace: WorkspaceSnapshot
   activeTab: WorkspaceTab | null

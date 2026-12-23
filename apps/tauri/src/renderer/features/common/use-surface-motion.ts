@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { motionDurationMs } from './motion-duration'
 
 /** Sample the current frame before interrupting an entrance or exit. */
 export function useSurfaceMotion(
@@ -27,11 +28,9 @@ export function useSurfaceMotion(
       animationRef.current?.cancel()
       const target = { opacity: open ? '1' : '0', transform: open || reduced.matches ? 'none' : entryTransform }
       if (reduced.matches) previous.transform = 'none'
+      const duration = open ? (reduced.matches ? '--duration-fade' : durationToken) : '--duration-exit'
       animationRef.current = node.animate([previous, target], {
-        duration:
-          Number.parseFloat(
-            style.getPropertyValue(open ? (reduced.matches ? '--duration-fade' : durationToken) : '--duration-exit')
-          ) || 150,
+        duration: motionDurationMs(style, duration, 150),
         easing: style.getPropertyValue(open ? '--ease-out' : '--ease-in').trim() || (open ? 'ease-out' : 'ease-in'),
         fill: 'both'
       })

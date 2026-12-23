@@ -3,6 +3,16 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import * as motion from '../../src/renderer/features/common/motion-duration.ts'
+
+test('motion durations accept minified seconds and preserve zero without accepting invalid tokens', () => {
+  const duration = (value) => motion.motionDurationMs({ getPropertyValue: () => value }, '--duration-move', 99)
+  assert.equal(duration(' 180ms '), 180)
+  assert.equal(duration('.18s'), 180)
+  assert.equal(duration('1.25s'), 1250)
+  assert.equal(duration('0ms'), 0)
+  for (const value of ['', 'bogus', '-1s', '180px']) assert.equal(duration(value), 99)
+})
 
 function fixture(file, name, globals = {}) {
   const slots = []
@@ -44,11 +54,17 @@ function fixture(file, name, globals = {}) {
     ).outputText,
     {
       exports,
-      require: (name) => (name === 'react' ? hook : {}),
+      require: (name) => (name === 'react' ? hook : name === './motion-duration' ? motion : {}),
       getComputedStyle: (node) => ({
         opacity: node.opacity ?? '1',
         transform: node.transform ?? 'none',
-        getPropertyValue: (key) => (key.startsWith('--ease') ? 'ease-in-out' : '150ms')
+        getPropertyValue: (key) =>
+          ({
+            '--duration-move': '.18s',
+            '--duration-sm': '.18s',
+            '--duration-exit': '.15s',
+            '--duration-fade': '.15s'
+          })[key] ?? 'ease-in-out'
       }),
       ...globals
     }
@@ -138,16 +154,19 @@ test('interrupted surface animations resume from the visible frame and honor cha
   const ref = { current: node }
   runner.render([ref, true, 'scale(0.96)'])
   assert.equal(animations[0].frames[0].opacity, '0')
+  assert.equal(animations[0].options.duration, 180)
   node.opacity = '0.6'
   node.transform = 'matrix(0.98, 0, 0, 0.98, 0, 0)'
   runner.render([ref, false, 'scale(0.96)'])
   assert.equal(animations[0].cancelled, true)
   assert.equal(animations[1].frames[0].opacity, '0.6')
+  assert.equal(animations[1].options.duration, 150)
   assert.equal(animations[1].frames[0].transform, node.transform)
   runner.render([ref, true, 'scale(0.96)'])
   assert.equal(animations[1].cancelled, true)
   reduced.change(true)
   const latest = animations.at(-1)
+  assert.equal(latest.options.duration, 150)
   assert.equal(latest.frames[0].transform, 'none')
   assert.equal(latest.frames[1].transform, 'none')
   runner.dispose()
@@ -163,6 +182,7 @@ test('selection highlights interrupt at their current position, resize without a
   let visualX
   const root = {
     dataset: {},
+    children: [node, {}, {}],
     clientLeft: 0,
     clientTop: 0,
     scrollLeft: 0,
@@ -205,6 +225,7 @@ test('selection highlights interrupt at their current position, resize without a
   assert.equal(animations.length, 0)
   selectedX = 100
   runner.render(['two', '.selected'], mount)
+  assert.equal(animations[0].options.duration, 180)
   assert.match(animations[0].frames[0].transform, /translate\(-100px, 0px\)/)
   visualX = 40
   selectedX = 200
@@ -226,5 +247,17 @@ test('selection highlights interrupt at their current position, resize without a
   hasSelection = true
   runner.render(['one', '.selected'], mount)
   assert.equal(root.dataset.selectionMotion, 'ready')
+  const renderGroup = (...keys) => runner.render(['one', '.selected', keys.map((value) => ({ value }))], mount)
+  renderGroup('one', 'two')
+  const initialObserver = observers.at(-1)
+  renderGroup('one', 'two')
+  assert.equal(observers.at(-1), initialObserver)
+  selectedX = 60
+  renderGroup('two', 'one')
+  assert.notEqual(observers.at(-1), initialObserver)
+  assert.equal(node.style.left, '60px')
+  selectedX = 90
+  observers.at(-1)()
+  assert.equal(node.style.left, '90px')
   runner.dispose()
 })

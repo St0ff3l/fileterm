@@ -1,8 +1,8 @@
-import { useEffect, useRef, type DragEvent } from 'react'
+import { useEffect, useEffectEvent, type DragEvent } from 'react'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { getFileDropTarget } from '../features/files/file-drop-target'
 import { createUploadBatch } from './upload-batch'
-import { APP_EVENT, onAppEvent } from '../lib/app-events'
+import { APP_EVENT, onAppEvent, type AppEventDetailMap } from '../lib/app-events'
 import { t } from '../i18n'
 import { WINDOWS_DRIVES_PATH } from '../app/app-utils'
 import type {
@@ -39,6 +39,7 @@ type FileOperationsNavigation = {
 export function useFileOperationsTransfers(context: FileOperationsRuntime, navigation: FileOperationsNavigation) {
   const {
     desktopApi,
+    isMainWorkspaceWindow,
     workspace,
     activeTab,
     activeSession,
@@ -93,42 +94,43 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     }
   }
 
-  useEffect(() => {
-    const handleNativeDrop = (detail: { paths: string[]; consume: () => void; position: { x: number; y: number } }) => {
-      const paths = detail.paths.filter((path) => typeof path === 'string' && path.length > 0)
-      const position = detail.position
-      if (!paths.length || typeof position.x !== 'number' || typeof position.y !== 'number') {
-        return
-      }
-
-      const targetMarkedByDragOver = Date.now() - nativeRemoteDropTargetAtRef.current < 1_500
-      const ratio = window.devicePixelRatio || 1
-      const pathsByPane = { local: localPath, remote: activeSession?.remotePath ?? '' }
-      const target = getFileDropTarget(document.elementFromPoint(position.x / ratio, position.y / ratio), pathsByPane)
-      const remoteTarget = target?.pane === 'remote' ? target : null
-      if (!targetMarkedByDragOver && !remoteTarget) {
-        return
-      }
-      if (typeof detail.consume === 'function') {
-        detail.consume()
-      }
-      nativeRemoteDropTargetAtRef.current = 0
-      nativeDropConsumedAtRef.current = Date.now()
-
-      void (async () => {
-        try {
-          onBusyChange(true)
-          await uploadLocalPaths(paths, remoteTarget?.path)
-        } catch (error) {
-          reportStatusError('上传文件', error)
-        } finally {
-          onBusyChange(false)
-        }
-      })()
+  const handleNativeDrop = useEffectEvent((detail: AppEventDetailMap[typeof APP_EVENT.tauriNativeDrop]) => {
+    const paths = detail.paths.filter((path) => typeof path === 'string' && path.length > 0)
+    const position = detail.position
+    if (!paths.length || typeof position.x !== 'number' || typeof position.y !== 'number') {
+      return
     }
 
-    return onAppEvent(APP_EVENT.tauriNativeDrop, handleNativeDrop)
-  }, [activeSession, activeTab, desktopApi, onBusyChange, reportStatusError, uploadLocalPaths])
+    const targetMarkedByDragOver = Date.now() - nativeRemoteDropTargetAtRef.current < 1_500
+    const ratio = window.devicePixelRatio || 1
+    const pathsByPane = { local: localPath, remote: activeSession?.remotePath ?? '' }
+    const target = getFileDropTarget(document.elementFromPoint(position.x / ratio, position.y / ratio), pathsByPane)
+    const remoteTarget = target?.pane === 'remote' ? target : null
+    if (!targetMarkedByDragOver && !remoteTarget) {
+      return
+    }
+    if (typeof detail.consume === 'function') {
+      detail.consume()
+    }
+    nativeRemoteDropTargetAtRef.current = 0
+    nativeDropConsumedAtRef.current = Date.now()
+
+    void (async () => {
+      try {
+        onBusyChange(true)
+        await uploadLocalPaths(paths, remoteTarget?.path)
+      } catch (error) {
+        reportStatusError('上传文件', error)
+      } finally {
+        onBusyChange(false)
+      }
+    })()
+  })
+
+  useEffect(() => {
+    if (!isMainWorkspaceWindow) return
+    return onAppEvent(APP_EVENT.tauriNativeDrop, (detail) => handleNativeDrop(detail))
+  }, [isMainWorkspaceWindow])
 
   const handleDropUpload = async (event: DragEvent<HTMLDivElement>, targetDirectory?: string) => {
     event.preventDefault()
@@ -202,10 +204,9 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     })()
   }
 
-  const refreshLocalPane = useRef(refreshCurrentPane)
-  refreshLocalPane.current = refreshCurrentPane
+  const refreshLocalPane = useEffectEvent(() => refreshCurrentPane('local'))
   useEffect(() => {
-    if (!desktopApi?.isDesktop) return
+    if (!isMainWorkspaceWindow || !desktopApi?.isDesktop) return
     return desktopApi.onTransferUpdate((transfer) => {
       if (
         transfer.direction === 'download' &&
@@ -213,10 +214,10 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
         transfer.destinationPath &&
         areLocalPathsEqual(localDirname(transfer.destinationPath), localPath)
       ) {
-        void refreshLocalPane.current('local')
+        void refreshLocalPane()
       }
     })
-  }, [desktopApi, localPath])
+  }, [isMainWorkspaceWindow, desktopApi, localPath])
 
   // Undefined uses the current local directory. Null requests the directory picker.
   const handleDownloadFiles = (items: RemoteFileItem[], targetDirectory?: string | null) => {

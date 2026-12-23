@@ -1,5 +1,23 @@
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    let context = {
+        use gtk::gdk::prelude::DisplayExtManual;
+        // XWayland can inherit WAYLAND_DISPLAY. Cache GTK's choice on the UI thread.
+        gtk::init().expect("failed to initialize GTK");
+        if let Some(display) = gtk::gdk::Display::default() {
+            let _ = GTK_BACKEND.set(display.backend());
+        }
+        let mut context = context;
+        if crate::commands::app_get_linux_window_corner_style() == "square" {
+            for window in &mut context.config_mut().app.windows {
+                window.transparent = false;
+                window.background_color = Some(Color(21, 21, 21, 255));
+            }
+        }
+        context
+    };
     let builder = tauri::Builder::default();
     // Supported desktop packages share Tauri's signed updater.
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
@@ -96,6 +114,17 @@ pub fn run() {
                     std::env::consts::ARCH
                 ),
             );
+            #[cfg(target_os = "linux")]
+            crate::services::logging::info(
+                &runtime_app,
+                "window",
+                format!(
+                    "GTK backend={:?} corners={} dmabuf_override={}",
+                    GTK_BACKEND.get(),
+                    crate::commands::app_get_linux_window_corner_style(),
+                    std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some()
+                ),
+            );
             app.manage(crate::services::WorkspaceState::default());
             app.manage(MainWindowGeometryPersistence::default());
             crate::services::serial_ports::start_watcher(&runtime_app);
@@ -150,6 +179,8 @@ pub fn run() {
             );
 
             let app_handle = app.handle().clone();
+            let resized_window = main_window.clone();
+            let last_maximized = AtomicBool::new(main_window.is_maximized().unwrap_or(false));
             main_window.on_window_event(move |event| match event {
                 #[cfg(target_os = "windows")]
                 WindowEvent::Focused(false) | WindowEvent::Destroyed => crate::rdp_keyboard::release(),
@@ -165,19 +196,19 @@ pub fn run() {
                 }
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     schedule_main_window_geometry_save(&app_handle);
-                    if let Some(window) = app_handle.get_webview_window("main") {
+                    if let Ok(maximized) = resized_window.is_maximized() {
                         let geometry = app_handle.state::<MainWindowGeometryPersistence>();
-                        if !window.is_maximized().unwrap_or(true)
-                            && !window.is_fullscreen().unwrap_or(true)
-                            && geometry.tools_close_pending.swap(false, std::sync::atomic::Ordering::Relaxed)
-                            && resize_host_tools(&app_handle, &window, 0, false, false).is_err()
+                        if !maximized
+                            && geometry.tools_close_pending.load(Ordering::Relaxed)
+                            && !resized_window.is_fullscreen().unwrap_or(true)
+                            && geometry.tools_close_pending.swap(false, Ordering::Relaxed)
+                            && resize_host_tools(&app_handle, &resized_window, 0, false, false).is_err()
                         {
-                            geometry.tools_close_pending.store(true, std::sync::atomic::Ordering::Relaxed);
+                            geometry.tools_close_pending.store(true, Ordering::Relaxed);
                         }
-                        let _ = app_handle.emit(
-                            "app:window-maximized-change",
-                            window.is_maximized().unwrap_or(false),
-                        );
+                        if last_maximized.swap(maximized, Ordering::Relaxed) != maximized {
+                            let _ = app_handle.emit("app:window-maximized-change", maximized);
+                        }
                     }
                 }
                 _ => {}
@@ -779,7 +810,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_select_local_files,
             crate::commands::tauri_ipc::app_select_local_directory
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building FileTerm Tauri application")
         .run(|_app_handle, _event| {
             // Restore the saved icon after native windows are available.

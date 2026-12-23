@@ -1,6 +1,15 @@
 import type { CreateProfileInput, SshHostVerificationRequest } from '@fileterm/core'
 import { normalizeConnectionHost } from '@fileterm/shared'
 
+/** Testing can write an accepted host key back into the otherwise unchanged draft. */
+export function matchesTestedForm(tested: CreateProfileInput | null, form: CreateProfileInput): boolean {
+  if (!tested || tested === form) return tested === form
+  const fingerprint = form.type === 'rdp' ? 'rdpFingerprint' : 'trustedHostFingerprint'
+  if (!form[fingerprint] || form[fingerprint] === tested[fingerprint]) return false
+  const fields = Object.keys({ ...tested, ...form }) as (keyof CreateProfileInput)[]
+  return fields.every((key) => key === fingerprint || tested[key] === form[key])
+}
+
 function sshEndpointMatches(form: CreateProfileInput, host: string, port: number): boolean {
   return (
     (form.type === 'ssh' || form.type === 'sftp') &&

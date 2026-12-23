@@ -5,8 +5,6 @@ import type { FileContextMenuState } from './file-manager-types'
 import type { RemoteFileSortState } from './file-tables'
 import type { FilePaneMode } from '@fileterm/core'
 
-const VIEW_TRANSITION_LOADING_MS = 180
-
 export type FileManagerStateSyncOptions = {
   leftPaneMode: FilePaneMode
   isLocalDirectoryLoading: boolean
@@ -19,8 +17,6 @@ export type FileManagerStateSyncOptions = {
   activeTabId: string | null
   activeView: 'file' | 'command' | 'tunnel'
   canManageTunnels: boolean
-  isViewLoading: boolean
-  setIsViewLoading: Dispatch<SetStateAction<boolean>>
   setLocalPathInput: Dispatch<SetStateAction<string>>
   setSelectedLocalPaths: Dispatch<SetStateAction<string[]>>
   setRemotePathInput: Dispatch<SetStateAction<string>>
@@ -43,8 +39,6 @@ export function useFileManagerStateSync({
   activeTabId,
   activeView,
   canManageTunnels,
-  isViewLoading,
-  setIsViewLoading,
   setLocalPathInput,
   setSelectedLocalPaths,
   setRemotePathInput,
@@ -108,10 +102,4 @@ export function useFileManagerStateSync({
       onActiveViewChange('file')
     }
   }, [activeView, canManageTunnels, onActiveViewChange])
-
-  useEffect(() => {
-    if (!isViewLoading) return
-    const timer = window.setTimeout(() => setIsViewLoading(false), VIEW_TRANSITION_LOADING_MS)
-    return () => window.clearTimeout(timer)
-  }, [activeView, isViewLoading, setIsViewLoading])
 }

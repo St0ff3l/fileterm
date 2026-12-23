@@ -11,7 +11,44 @@ import {
   getSidebarMaxWidth
 } from '../app/app-shell-utils'
 
+function trackPanelResize(className: string, resize: (clientX: number) => void, finish: () => void) {
+  let frame: number | undefined
+  let clientX = 0
+  const flush = () => {
+    frame = undefined
+    resize(clientX)
+  }
+  const move = (event: MouseEvent) => {
+    clientX = event.clientX
+    frame ??= window.requestAnimationFrame(flush)
+  }
+  const stop = () => {
+    if (frame !== undefined) {
+      window.cancelAnimationFrame(frame)
+      flush()
+    }
+    window.getSelection()?.removeAllRanges()
+    finish()
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', stop)
+  window.addEventListener('blur', stop)
+  document.body.classList.add(className)
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+  return () => {
+    if (frame !== undefined) window.cancelAnimationFrame(frame)
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', stop)
+    window.removeEventListener('blur', stop)
+    document.body.classList.remove(className)
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+  }
+}
+
 export type AppResizeOptions = {
+  isMainWorkspaceWindow: boolean
   isHomeWorkspaceVisible: boolean
   isResizingSidebar: boolean
   setIsResizingSidebar: Dispatch<SetStateAction<boolean>>
@@ -30,6 +67,7 @@ export type AppResizeOptions = {
 }
 
 export function useAppResize({
+  isMainWorkspaceWindow,
   isHomeWorkspaceVisible,
   isResizingSidebar,
   setIsResizingSidebar,
@@ -62,7 +100,7 @@ export function useAppResize({
     if (!isResizingSidebar && !isResizingHostRail) {
       return
     }
-    const onMouseMove = (event: globalThis.MouseEvent) => {
+    const resize = (clientX: number) => {
       const systemSidebar =
         !isHomeWorkspaceVisible && !isResizingHostRail
           ? document.querySelector<HTMLElement>('.fs-shell > .fs-sidebar')
@@ -71,7 +109,7 @@ export function useAppResize({
       const bounds = sidebar?.getBoundingClientRect()
       const isRightDocked = systemSidebar?.parentElement?.classList.contains('has-host-rail')
       const maxWidth = getSidebarMaxWidth(window.innerWidth, isHomeWorkspaceVisible && !isResizingHostRail)
-      const rawWidth = isRightDocked && bounds ? bounds.right - event.clientX : event.clientX - (bounds?.left ?? 0)
+      const rawWidth = isRightDocked && bounds ? bounds.right - clientX : clientX - (bounds?.left ?? 0)
       const minWidth = systemSidebar ? MONITOR_SIDEBAR_MIN_WIDTH : SIDEBAR_MIN_WIDTH
       const nextWidth = Math.min(maxWidth, Math.max(minWidth, rawWidth))
       const setWidth = isResizingHostRail ? setSidebarWidth : setActiveSidebarWidth
@@ -81,33 +119,19 @@ export function useAppResize({
           : nextWidth
       )
     }
-    const onMouseUp = () => {
-      window.getSelection()?.removeAllRanges()
+    return trackPanelResize('is-resizing-sidebar', resize, () => {
       setIsResizingSidebar(false)
       setIsResizingHostRail(false)
-    }
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
-    window.addEventListener('blur', onMouseUp)
-    document.body.classList.add('is-resizing-sidebar')
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
-      window.removeEventListener('blur', onMouseUp)
-      document.body.classList.remove('is-resizing-sidebar')
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-    }
+    })
   }, [isHomeWorkspaceVisible, isResizingSidebar, isResizingHostRail, setActiveSidebarWidth])
 
   useEffect(() => {
+    if (!isMainWorkspaceWindow) return
     const updateViewportWidth = () => setViewportWidth(window.innerWidth)
     updateViewportWidth()
     window.addEventListener('resize', updateViewportWidth)
     return () => window.removeEventListener('resize', updateViewportWidth)
-  }, [])
+  }, [isMainWorkspaceWindow])
 
   const startAiCopilotResize = useCallback(() => {
     window.getSelection()?.removeAllRanges()
@@ -119,15 +143,15 @@ export function useAppResize({
     if (!isResizingAiCopilot) {
       return
     }
-    const onMouseMove = (event: globalThis.MouseEvent) => {
+    const resize = (clientX: number) => {
       const shell = document.querySelector<HTMLElement>('.fs-shell')
-      const right = shell?.getBoundingClientRect().right ?? window.innerWidth
-      const rawWidth = right - event.clientX
+      const bounds = shell?.getBoundingClientRect()
+      const rawWidth = (bounds?.right ?? window.innerWidth) - clientX
       const hostRailWidth = shell?.querySelector<HTMLElement>('.fs-host-rail')?.getBoundingClientRect().width ?? 0
       const systemSidebarWidth =
         shell?.querySelector<HTMLElement>(':scope > .fs-sidebar')?.getBoundingClientRect().width ?? 0
       const currentLeftWidth = hostRailWidth + systemSidebarWidth
-      const available = shell?.getBoundingClientRect().width ?? window.innerWidth
+      const available = bounds?.width ?? window.innerWidth
       const maxAllowedWidth = Math.max(
         AI_COPILOT_MIN_WIDTH,
         Math.min(600, available - currentLeftWidth - WORKSPACE_MIN_WIDTH)
@@ -136,24 +160,7 @@ export function useAppResize({
       const defaultCopilotWidth = 368
       setAiCopilotWidth(Math.abs(nextWidth - defaultCopilotWidth) <= 12 ? defaultCopilotWidth : nextWidth)
     }
-    const onMouseUp = () => {
-      window.getSelection()?.removeAllRanges()
-      setIsResizingAiCopilot(false)
-    }
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
-    window.addEventListener('blur', onMouseUp)
-    document.body.classList.add('is-resizing-copilot')
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
-      window.removeEventListener('blur', onMouseUp)
-      document.body.classList.remove('is-resizing-copilot')
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-    }
+    return trackPanelResize('is-resizing-copilot', resize, () => setIsResizingAiCopilot(false))
   }, [isResizingAiCopilot, setAiCopilotWidth])
 
   useEffect(() => {

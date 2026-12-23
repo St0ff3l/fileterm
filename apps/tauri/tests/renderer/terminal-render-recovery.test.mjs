@@ -109,7 +109,8 @@ test('activation recovery retries zero-sized hosts and cannot focus a tab deacti
       host,
       () => active,
       resize,
-      () => {}
+      () => {},
+      null
     )
   assert.equal(recover(), true)
   assert.deepEqual(refreshes, [])
@@ -117,4 +118,25 @@ test('activation recovery retries zero-sized hosts and cannot focus a tab deacti
   assert.equal(recover(), false)
   assert.deepEqual(refreshes, ['clear'])
   assert.equal(focused, 0)
+})
+
+test('returning to an unchanged terminal repaints without clearing the shared atlas', () => {
+  const { exports, terminal, refreshes } = fixture()
+  let focused = 0
+  terminal.focus = () => focused++
+  const host = { getBoundingClientRect: () => ({ width: 800.5, height: 400.5 }) }
+  const activate = (width) =>
+    exports.recoverTerminalRenderSurface(
+      terminal,
+      host,
+      () => true,
+      () => {},
+      () => {},
+      { width, height: 400 }
+    )
+  assert.equal(activate(800), false)
+  assert.deepEqual(refreshes, [[0, 23]])
+  assert.equal(focused, 1)
+  activate(720)
+  assert.deepEqual(refreshes, [[0, 23], 'clear', [0, 23]])
 })

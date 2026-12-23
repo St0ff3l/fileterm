@@ -26,7 +26,8 @@ export function recoverTerminalRenderSurface(
   host: HTMLElement,
   isActive: () => boolean,
   resize: () => void,
-  report: (stage: string, details: Record<string, unknown>) => void
+  report: (stage: string, details: Record<string, unknown>) => void,
+  lastSize: { width: number; height: number } | null
 ): boolean {
   const { width, height } = host.getBoundingClientRect()
   if (width <= 0 || height <= 0) {
@@ -34,7 +35,10 @@ export function recoverTerminalRenderSurface(
     return true
   }
 
-  terminal.clearTextureAtlas()
+  // A same-size tab switch only needs a repaint. Clearing the atlas also invalidates other tabs.
+  if (lastSize?.width !== Math.floor(width) || lastSize.height !== Math.floor(height)) {
+    terminal.clearTextureAtlas()
+  }
   resize()
   // Resizing can activate another tab; never focus a surface that became inactive.
   if (!isActive()) return false

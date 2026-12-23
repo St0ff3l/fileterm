@@ -352,6 +352,22 @@ fn host_tools_restore_skips_if_user_moved_window() {
     assert_eq!(restored, None);
 }
 
+#[tokio::test]
+async fn resize_burst_uses_one_timer_and_close_invalidates_the_last_save() {
+    let state = MainWindowGeometryPersistence::default();
+    let now = tokio::time::Instant::now();
+    assert!(state.schedule_save(now));
+    let end = now + Duration::from_millis(5);
+    for _ in 0..500 {
+        assert!(!state.schedule_save(end));
+    }
+    assert_eq!(state.wait_for_save(now).await, Some(501));
+    assert!(tokio::time::Instant::now() >= end);
+    assert!(state.schedule_save(end));
+    state.revision.fetch_add(1, Ordering::Relaxed);
+    assert_eq!(state.wait_for_save(end).await, None);
+}
+
 #[test]
 fn close_can_flush_during_resize_capture_without_a_stale_overwrite() {
     let state = MainWindowGeometryPersistence::default();
