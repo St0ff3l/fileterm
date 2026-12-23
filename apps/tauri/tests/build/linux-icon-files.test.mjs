@@ -10,6 +10,17 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const script = join(root, 'scripts/verify-linux-icon-files.py')
 const python = process.platform === 'win32' ? 'python' : 'python3'
 
+test('native Linux packages install the visible launcher once and keep the Wayland alias', () => {
+  const config = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.release.linux.conf.json'), 'utf8'))
+  for (const format of ['rpm', 'deb']) {
+    const { desktopTemplate, files } = config.bundle.linux[format]
+    assert.equal(desktopTemplate, 'linux/FileTerm.desktop')
+    // Tauri generates this path from desktopTemplate before adding extra files.
+    assert.equal(files['/usr/share/applications/FileTerm.desktop'], undefined, format)
+    assert.equal(files['/usr/share/applications/com.fileterm.desktop.desktop'], 'linux/com.fileterm.desktop.desktop')
+  }
+})
+
 test('Linux package verification checks installed launchers and portable AppImage entries', () => {
   const fixture = mkdtempSync(join(tmpdir(), 'fileterm-package-icons-'))
   const put = (path, contents) => {

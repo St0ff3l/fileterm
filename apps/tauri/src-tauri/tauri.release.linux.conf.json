@@ -48,7 +48,6 @@
         "priority": "optional",
         "depends": ["libssl3 | libssl3t64", "xdg-utils"],
         "files": {
-          "/usr/share/applications/FileTerm.desktop": "linux/FileTerm.desktop",
           "/usr/share/applications/com.fileterm.desktop.desktop": "linux/com.fileterm.desktop.desktop",
           "/usr/share/metainfo/com.fileterm.desktop.metainfo.xml": "linux/com.fileterm.desktop.metainfo.xml",
           "/usr/share/pixmaps/com.fileterm.desktop.png": "icons/app/shared/glass-light-1024.png",
@@ -67,7 +66,6 @@
           "libcrypto.so.3()(64bit)"
         ],
         "files": {
-          "/usr/share/applications/FileTerm.desktop": "linux/FileTerm.desktop",
           "/usr/share/applications/com.fileterm.desktop.desktop": "linux/com.fileterm.desktop.desktop",
           "/usr/share/metainfo/com.fileterm.desktop.metainfo.xml": "linux/com.fileterm.desktop.metainfo.xml",
           "/usr/share/pixmaps/com.fileterm.desktop.png": "icons/app/shared/glass-light-1024.png",
