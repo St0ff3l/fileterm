@@ -299,6 +299,11 @@ pub struct WorkspaceState {
         feature = "desktop",
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
+    pub update_plan: Arc<Mutex<Option<crate::services::updates::DownloadPlan>>>,
+    #[cfg(all(
+        feature = "desktop",
+        any(target_os = "windows", target_os = "macos", target_os = "linux")
+    ))]
     pub downloaded_update:
         Arc<Mutex<Option<crate::services::updates::DownloadedUpdate>>>,
 }

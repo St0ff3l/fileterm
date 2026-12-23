@@ -59,6 +59,11 @@ pub async fn app_get_update_status(app: AppHandle) -> Result<serde_json::Value, 
 }
 
 #[tauri::command]
+pub async fn app_probe_update_routes(app: AppHandle) -> Result<serde_json::Value, AppError> {
+    crate::services::updates::probe_routes(&crate::runtime_app(&app)).await
+}
+
+#[tauri::command]
 pub async fn app_check_for_updates(app: AppHandle) -> Result<serde_json::Value, AppError> {
     shared::app_check_for_updates(crate::runtime_app(&app)).await
 }

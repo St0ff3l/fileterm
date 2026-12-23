@@ -25,6 +25,8 @@ test('Windows manifest separates installer and portable signed payloads', async 
       })
     assert.equal(run().status, 0)
     const manifest = JSON.parse(await fs.readFile(path.join(directory, 'latest.json'), 'utf8'))
+    assert.equal(manifest.filetermManifestVersion, 1)
+    assert.equal(manifest.platforms['windows-x86_64'].size, 7)
     assert.equal(manifest.version, '9.0.0')
     assert.equal(manifest.platforms['windows-x86_64'].signature, 'installer-signature')
     assert.equal(manifest.platforms['windows-x86_64-portable'].signature, 'portable-signature')

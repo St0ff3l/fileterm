@@ -1,6 +1,6 @@
 # FileTerm Privacy Policy
 
-Last updated December 13, 2026
+Last updated December 23, 2026
 
 This policy covers the FileTerm desktop application, including version 2.2.31. Features vary by version and platform.
 
@@ -23,7 +23,7 @@ Network services can see connection details such as your IP address, request tim
 - **Remote sessions and transfers.** FileTerm communicates with the hosts, proxies, and other endpoints you configure. Depending on the protocol, they receive authentication information, commands, file names and contents, or forwarded traffic. SSH public-key authentication signs data locally. Plain FTP and Telnet can expose credentials and session content in transit. Use encrypted protocols where available.
 - **AI assistance.** When you use AI features, FileTerm sends requests to the provider endpoint you select, which may be local or operated by a third party such as OpenAI or Anthropic. Requests can include an API key for authentication, prompts, prior messages, workspace context, terminal output, and tool results such as file contents. Context can include information you did not type into the chat. Review the endpoint and its data-use policy before using AI with sensitive sessions. You can leave AI unconfigured or remove the provider.
 - **WebDAV and S3-compatible backups.** Testing a connection contacts the configured server or storage provider with authentication and request information. When you upload a backup, FileTerm encrypts the configuration bundle locally with a backup password. Version 2.2.31 backs up connection profiles, which can include credentials. Versions that support key-library backup can also include private keys and passphrases. The provider can see the remote path or object name, size, and timing. Use a trusted HTTPS endpoint. You can keep configurations local by skipping online backup.
-- **Updates.** FileTerm contacts GitHub for release information and uses GitHub's download infrastructure for update files. These requests can reveal the requested version and platform. You can switch update checks to manual in Settings. Manual checks and downloads still contact GitHub.
+- **Updates.** By default FileTerm contacts only GitHub and its download infrastructure for updates. In Settings, you can switch checks to manual, enable automatic route selection, or select an HTTPS proxy. Automatic selection tests GitHub, the built-in proxy (gh-proxy.com) if retained, and all saved custom routes. Removed proxies are excluded from future checks and downloads. A fixed proxy is used alongside GitHub for checks and alone for downloads. Checks, route tests and downloads can reveal your IP address, requested paths, version and platform to the services used. Custom prefixes are stored in local preferences. Do not include credentials in them.
 - **External tools.** If you connect an external client through the Model Context Protocol (MCP) or the command line, it can receive information returned by the operations it runs, including session details, command output, and file contents. Only grant access to clients you trust. Those clients may forward results to their own services.
 
 ## Retention and deletion

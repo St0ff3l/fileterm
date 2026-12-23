@@ -81,7 +81,9 @@ export function SidebarUpdateHint({ active, collapsed = false }: { active: boole
           className={`sidebar-update-hint is-${updateStatus?.state}`}
           disabled={updateStatus?.state === 'downloading'}
           onClick={updateAction}
-          title={updateHint.title}
+          title={
+            updateStatus?.updateRoute ? [updateHint.title, updateStatus.updateRoute].join(' · ') : updateHint.title
+          }
           type="button"
         >
           <MaterialIcon name={updateHint.icon} aria-hidden="true" className="material-symbols-outlined" />

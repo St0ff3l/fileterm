@@ -2544,6 +2544,7 @@ export interface UiPreferences {
   showMacosMenuBarIcon: boolean
   appIcon: AppIconVariant
   updateChannel: AppUpdateChannel
+  updateRoutes?: UpdateRoutes
   terminalCommandCompletion: boolean
   terminalZoomLocked: boolean
   uiZoomLocked: boolean
@@ -2585,6 +2586,7 @@ export interface UiPreferencesInput {
   showMacosMenuBarIcon?: boolean
   appIcon?: AppIconVariant
   updateChannel?: UiPreferences['updateChannel']
+  updateRoutes?: UpdateRoutes
   terminalCommandCompletion?: boolean
   terminalZoomLocked?: boolean
   uiZoomLocked?: boolean
@@ -3079,6 +3081,7 @@ export interface FileTermDesktopApi {
   isDesktop: boolean
   getUpdateStatus(): Promise<AppUpdateStatus>
   checkForUpdates(): Promise<AppUpdateStatus>
+  probeUpdateRoutes(): Promise<UpdateRouteReport>
   downloadUpdate(): Promise<void>
   installUpdate(): Promise<void>
   onUpdateStatus(listener: (status: AppUpdateStatus) => void): () => void
@@ -3433,7 +3436,28 @@ export type AppUpdateMode = 'in-app' | 'release-page'
 
 export type AppUpdateChannel = 'stable' | 'beta'
 
+export interface UpdateRoutes {
+  selected: string
+  builtins?: string[]
+  custom: string[]
+}
+
+export interface UpdateRouteReport {
+  mode: string
+  channel: AppUpdateChannel
+  checkedAt: number
+  selected: string | null
+  routes: Array<{
+    route: string
+    ms: number
+    state: 'ok' | 'stale' | 'invalid' | 'missing' | 'offline' | 'timeout'
+  }>
+}
+
 export interface AppUpdateStatus {
+  updateRoute?: string
+  switchedRoute?: boolean
+  routeReport?: UpdateRouteReport
   state: AppUpdateState
   currentVersion: string
   updateMode?: AppUpdateMode

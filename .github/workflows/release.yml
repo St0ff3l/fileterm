@@ -312,7 +312,7 @@ jobs:
           $bundleDir = "apps/tauri/src-tauri/target/$env:WINDOWS_TARGET/release/bundle/nsis"
           $portable = Get-ChildItem -LiteralPath $bundleDir -Filter '*-portable.exe' -File | Select-Object -First 1
           if (-not $portable) { throw 'Portable Windows executable was not generated.' }
-          npx tauri signer sign $portable.FullName
+          npx tauri signer sign --app-version ($env:GITHUB_REF_NAME -replace '^v', '') $portable.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Portable updater signing failed.' }
 
       - name: Verify Windows updater artifacts
@@ -490,7 +490,7 @@ jobs:
             directory="${format,,}"
             artifact="$bundle_root/$directory/FileTerm-${GITHUB_REF_NAME#v}-linux-${LINUX_ASSET_ARCH}.$format"
             test -s "$artifact"
-            npx tauri signer sign "$artifact"
+            npx tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$artifact"
             test -s "$artifact.sig"
           done
 
@@ -561,8 +561,25 @@ jobs:
         with:
           pattern: FileTerm-*
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked signing tools
+        run: npm ci --ignore-scripts
+
       - name: Create combined desktop updater manifest
         run: node ./apps/tauri/scripts/create-updater-manifest.mjs --merge ./FileTerm-Windows-x64 ./FileTerm-Windows-arm64 ./FileTerm-macOS-arm64 ./FileTerm-macOS-x64 ./FileTerm-Linux-x86_64 ./FileTerm-Linux-arm64
+
+      - name: Sign combined desktop updater manifest
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          npx --no-install tauri signer sign --app-version "${GITHUB_REF_NAME#v}" latest.json
+          test -s latest.json.sig
 
       - name: Publish GitHub Release
         shell: bash
@@ -589,7 +606,7 @@ jobs:
             release_flags+=(--prerelease)
           fi
 
-          mapfile -d '' assets < <(find . -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.sig' -o -name '*.zip' -o -name 'latest.json' \) -print0)
+          mapfile -d '' assets < <(find ./FileTerm-* ./latest.json ./latest.json.sig -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' -o -name '*.AppImage' -o -name '*.AppImage.zsync' -o -name '*.sig' -o -name '*.zip' -o -name 'latest.json' \) -print0)
           if [ "${#assets[@]}" -eq 0 ]; then
             echo 'No Tauri release assets were downloaded.'
             exit 1

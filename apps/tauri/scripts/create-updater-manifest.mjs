@@ -33,7 +33,7 @@ for (const directory of bundleDirectories) {
     if (!payload.isFile() || payload.size === 0) throw new Error(`Invalid or empty updater payload: ${artifact}`)
     const signature = (await fs.readFile(path.join(bundleDirectory, `${artifact}.sig`), 'utf8')).trim()
     if (!signature) throw new Error(`Updater signature is empty: ${artifact}.sig`)
-    platforms[platform] = { signature, url: assetUrl(artifact) }
+    platforms[platform] = { signature, size: payload.size, url: assetUrl(artifact) }
   }
 
   const linuxBundles = artifacts.filter((artifact) => /\.(AppImage|deb|rpm)$/.test(artifact))
@@ -84,6 +84,7 @@ for (const directory of bundleDirectories) {
 }
 
 const manifest = {
+  filetermManifestVersion: 1,
   version,
   notes: process.env.FILETERM_UPDATE_NOTES ?? `FileTerm ${version}`,
   pub_date: new Date().toISOString(),

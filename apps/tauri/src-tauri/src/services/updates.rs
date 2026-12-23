@@ -12,6 +12,24 @@ use serde::Deserialize;
 
 use crate::AppError;
 
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+mod download;
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+mod routes;
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+pub use download::DownloadPlan;
+mod preferences;
+pub use preferences::RoutePreferences;
+
 #[cfg(all(feature = "desktop", any(test, target_os = "windows")))]
 pub mod portable;
 
@@ -77,7 +95,7 @@ fn current_version(app: &AppHandle) -> String {
 
 fn normalize_update_channel(value: &str) -> &'static str {
     match value {
-        "beta" => "beta",
+        "stable" => "stable",
         _ => DEFAULT_UPDATE_CHANNEL,
     }
 }
@@ -201,18 +219,6 @@ fn is_newer(candidate: &str, current: &str) -> bool {
     match (parse_version(candidate), parse_version(current)) {
         (Some(candidate), Some(current)) => candidate > current,
         _ => false,
-    }
-}
-
-#[cfg(all(
-    feature = "desktop",
-    any(target_os = "windows", target_os = "macos", target_os = "linux")
-))]
-fn fallback_release_page(channel: &str) -> &'static str {
-    if channel == "beta" {
-        ALL_RELEASES_PAGE
-    } else {
-        LATEST_RELEASE_PAGE
     }
 }
 
@@ -363,6 +369,7 @@ fn updater_for_release(
         .timeout(std::time::Duration::from_secs(20))
         .configure_client(|client| {
             client
+                .https_only(true)
                 .connect_timeout(std::time::Duration::from_secs(15))
                 .read_timeout(std::time::Duration::from_secs(60))
         })
@@ -377,64 +384,38 @@ fn updater_for_release(
     feature = "desktop",
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
-async fn check_signed_update(app: &AppHandle) -> serde_json::Value {
-    let selection = match fetch_release_selection(app).await {
-        Ok(selection) => selection,
-        Err(error) => {
-            let channel = update_channel(app);
-            return status_error(app, "in-app", &channel, error);
-        }
-    };
-    let current = current_version(app);
-    let version = selection.release.version.to_string();
-    if !is_newer(&version, &current) {
-        return status_not_available(app, "in-app", &selection.channel);
+pub async fn probe_routes(app: &AppHandle) -> Result<serde_json::Value, AppError> {
+    if STORE_BUILD || primary_update_mode(app) != IN_APP_UPDATE_MODE {
+        return Err(AppError::Command("当前安装不支持测速".into()));
     }
+    let prefs = crate::commands::app_get_ui_preferences(app.clone())?;
+    routes::measure(app, &prefs.update_routes, &prefs.update_channel)
+        .await
+        .map(|r| r.snapshot(&prefs.update_channel))
+        .map_err(AppError::Command)
+}
 
-    let updater = match updater_for_release(app, &selection.release.tag_name) {
-        Ok(updater) => updater,
-        Err(error) => {
-            crate::services::logging::warn(
-                app,
-                "update",
-                format!("in-app updater unavailable, using release page fallback: {error}"),
-            );
-            let mut fallback = check_release_page_update(app).await;
-            if fallback.get("state").and_then(serde_json::Value::as_str) == Some("available") {
-                fallback["message"] = serde_json::Value::String(
-                    "自动更新暂不可用，已切换到 GitHub 下载。".to_string(),
-                );
-            }
-            return fallback;
-        }
+#[cfg(all(
+    feature = "desktop",
+    any(target_os = "windows", target_os = "macos", target_os = "linux")
+))]
+async fn check_signed_update(app: &AppHandle, channel: &str) -> serde_json::Value {
+    let fail = |msg: String| status_error(app, IN_APP_UPDATE_MODE, channel, msg);
+    let prefs = match crate::commands::app_get_ui_preferences(app.clone()) {
+        Ok(p) => p.update_routes,
+        Err(_) => return fail("读取更新线路失败".into()),
     };
+    let report = match routes::measure(app, &prefs, channel).await {
+        Ok(report) => report,
+        Err(e) => return fail(e),
+    };
+    let mut status = download::prepare(app, channel, prefs, &report).await;
+    status["routeReport"] = report.snapshot(channel);
+    status
+}
 
-    match updater.check().await {
-        Ok(Some(update)) => serde_json::json!({
-            "state": "available",
-            "currentVersion": current,
-            "updateMode": "in-app",
-            "updateChannel": selection.channel,
-            "availableVersion": update.version,
-            "releaseTag": selection.release.tag_name,
-            "releaseUrl": selection.release.html_url,
-        }),
-        Ok(None) => status_not_available(app, "in-app", &selection.channel),
-        Err(error) => {
-            crate::services::logging::warn(
-                app,
-                "update",
-                format!("in-app update check failed, using release page fallback: {error}"),
-            );
-            let mut fallback = check_release_page_update(app).await;
-            if fallback.get("state").and_then(serde_json::Value::as_str) == Some("available") {
-                fallback["message"] = serde_json::Value::String(
-                    "自动更新暂不可用，已切换到 GitHub 下载。".to_string(),
-                );
-            }
-            fallback
-        }
-    }
+fn pending_install(status: &serde_json::Value) -> bool {
+    matches!(status["state"].as_str(), Some("downloading" | "downloaded"))
 }
 
 pub async fn check(app: &AppHandle) -> Result<serde_json::Value, AppError> {
@@ -462,16 +443,11 @@ pub async fn check(app: &AppHandle) -> Result<serde_json::Value, AppError> {
         .clone();
     let _operation_guard = operation.lock().await;
 
-    #[cfg(all(
-        feature = "desktop",
-        any(target_os = "windows", target_os = "macos", target_os = "linux")
-    ))]
-    {
-        app.state::<crate::services::workspace::WorkspaceState>()
-            .downloaded_update
-            .lock()
-            .await
-            .take();
+    // A queued check can resume after another window has finished
+    // downloading. Keep the restart prompt and its verified bytes together.
+    let current = get_status(app).await;
+    if pending_install(&current) {
+        return Ok(current);
     }
 
     crate::services::logging::info(app, "update", "check started");
@@ -492,7 +468,7 @@ pub async fn check(app: &AppHandle) -> Result<serde_json::Value, AppError> {
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     let status = if primary_update_mode(app) == IN_APP_UPDATE_MODE {
-        check_signed_update(app).await
+        check_signed_update(app, &channel).await
     } else {
         check_release_page_update(app).await
     };
@@ -532,172 +508,6 @@ pub async fn open_release_page(app: &AppHandle) -> Result<(), AppError> {
         ),
     }
     result
-}
-
-#[cfg(all(
-    feature = "desktop",
-    any(target_os = "windows", target_os = "macos", target_os = "linux")
-))]
-fn current_update_mode(status: &serde_json::Value) -> &str {
-    status
-        .get("updateMode")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("in-app")
-}
-
-#[cfg(all(
-    feature = "desktop",
-    any(target_os = "windows", target_os = "macos", target_os = "linux")
-))]
-async fn download_signed_update(app: &AppHandle) -> Result<(), AppError> {
-    let update_operation = app
-        .state::<crate::services::workspace::WorkspaceState>()
-        .update_operation
-        .clone();
-    let _operation_guard = update_operation.lock().await;
-    let existing_status = get_status(app).await;
-    if primary_update_mode(app) == RELEASE_PAGE_UPDATE_MODE
-        || current_update_mode(&existing_status) == RELEASE_PAGE_UPDATE_MODE
-    {
-        return open_release_page(app).await;
-    }
-
-    let channel = update_channel(app);
-    let status_channel = existing_status
-        .get("updateChannel")
-        .and_then(serde_json::Value::as_str);
-    let status_tag = existing_status
-        .get("releaseTag")
-        .and_then(serde_json::Value::as_str)
-        .filter(|_| status_channel == Some(channel.as_str()))
-        .map(str::to_string);
-    let status_release_url = existing_status
-        .get("releaseUrl")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string);
-    let (release_tag, release_url) = match status_tag {
-        Some(tag) => (
-            tag,
-            status_release_url.unwrap_or_else(|| fallback_release_page(&channel).to_string()),
-        ),
-        None => match fetch_release_selection(app).await {
-            Ok(selection) => (selection.release.tag_name, selection.release.html_url),
-            Err(error) => {
-                set_status(app, status_error(app, "in-app", &channel, error)).await;
-                return Ok(());
-            }
-        },
-    };
-
-    let updater = match updater_for_release(app, &release_tag) {
-        Ok(updater) => updater,
-        Err(error) => {
-            set_status(app, status_error(app, "in-app", &channel, error)).await;
-            return Ok(());
-        }
-    };
-    let update = match updater.check().await {
-        Ok(Some(update)) => update,
-        Ok(None) => {
-            let status = status_not_available(app, "in-app", &channel);
-            set_status(app, status).await;
-            return Ok(());
-        }
-        Err(error) => {
-            let status = status_error(
-                app,
-                "in-app",
-                &channel,
-                format!("重新检查更新失败: {error}"),
-            );
-            set_status(app, status).await;
-            return Ok(());
-        }
-    };
-
-    let version = update.version.clone();
-    let current = current_version(app);
-    set_status(
-        app,
-        serde_json::json!({
-            "state": "downloading", "currentVersion": current, "updateMode": "in-app",
-            "updateChannel": channel.clone(), "availableVersion": version, "releaseTag": release_tag.clone(),
-            "releaseUrl": release_url.clone(), "progress": 0,
-        }),
-    )
-    .await;
-
-    let app_for_progress = app.clone();
-    let status_store = app
-        .state::<crate::services::workspace::WorkspaceState>()
-        .update_status
-        .clone();
-    let progress_current = current_version(app);
-    let progress_version = version.clone();
-    let progress_channel = channel.clone();
-    let progress_tag = release_tag.clone();
-    let progress_url = release_url.clone();
-    let mut received = 0_u64;
-    let mut last_progress = 0_u64;
-    let bytes = update
-        .download(
-            move |chunk_length, content_length| {
-                received = received.saturating_add(chunk_length as u64);
-                let progress = content_length
-                    .filter(|total| *total > 0)
-                    .map(|total| (received.saturating_mul(100) / total).min(100))
-                    .unwrap_or(0);
-                if progress == last_progress && progress != 100 {
-                    return;
-                }
-                last_progress = progress;
-                let status = serde_json::json!({
-                    "state": "downloading", "currentVersion": progress_current.clone(),
-                    "updateMode": "in-app", "updateChannel": progress_channel.clone(),
-                    "availableVersion": progress_version.clone(), "releaseTag": progress_tag.clone(),
-                    "releaseUrl": progress_url.clone(),
-                    "progress": progress,
-                });
-                if let Ok(mut current_status) = status_store.try_write() {
-                    *current_status = Some(status.clone());
-                }
-                let _ = app_for_progress.emit("app:update-status", status);
-            },
-            || {},
-        )
-        .await;
-
-    let bytes = match bytes {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            let status = serde_json::json!({
-                "state": "error", "currentVersion": current_version(app), "updateMode": "in-app",
-                "updateChannel": channel, "availableVersion": version, "releaseTag": release_tag,
-                "releaseUrl": release_url,
-                "message": format!("更新包下载或签名验证失败: {error}"),
-            });
-            set_status(app, status).await;
-            crate::services::logging::warn(
-                app,
-                "update",
-                "download or signature verification failed",
-            );
-            return Ok(());
-        }
-    };
-
-    *app.state::<crate::services::workspace::WorkspaceState>()
-        .downloaded_update
-        .lock()
-        .await = Some(DownloadedUpdate { update, bytes });
-    let status = serde_json::json!({
-        "state": "downloaded", "currentVersion": current_version(app), "updateMode": "in-app",
-        "updateChannel": channel, "availableVersion": version, "releaseTag": release_tag,
-        "releaseUrl": release_url,
-    });
-    set_status(app, status).await;
-    crate::services::logging::info(app, "update", "signed update downloaded and verified");
-    Ok(())
 }
 
 #[cfg(all(feature = "desktop", target_os = "windows"))]
@@ -773,7 +583,7 @@ pub async fn download(app: &AppHandle) -> Result<(), AppError> {
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     {
-        return download_signed_update(app).await;
+        return download::run(app).await;
     }
     #[cfg(not(all(
         feature = "desktop",

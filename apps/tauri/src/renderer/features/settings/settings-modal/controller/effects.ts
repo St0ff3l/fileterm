@@ -29,6 +29,7 @@ export function useSettingsModalEffects({
     setUpdateStatus,
     setAutoCheckUpdates,
     setUpdateChannel,
+    setUpdateRoutes,
     setTerminalZoomLocked,
     setTerminalRenderer,
     setUiZoomLocked,
@@ -138,6 +139,7 @@ export function useSettingsModalEffects({
       setUpdatePreferenceLoadError(null)
       setAutoCheckUpdates(preferences.autoCheckUpdates)
       setUpdateChannel(preferences.updateChannel)
+      setUpdateRoutes(preferences.updateRoutes)
       setTerminalZoomLocked(preferences.terminalZoomLocked)
       setTerminalRenderer(preferences.terminalRenderer)
       setUiZoomLocked(preferences.uiZoomLocked)

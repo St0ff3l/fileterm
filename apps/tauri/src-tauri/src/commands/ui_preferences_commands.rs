@@ -25,6 +25,7 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
             app_icon: default_app_icon(),
             app_icon_defaults_version: 1,
             update_channel: default_update_channel(),
+            update_routes: Default::default(),
             terminal_command_completion: true,
             terminal_zoom_locked: false,
             ui_zoom_locked: false,
@@ -126,6 +127,12 @@ pub fn app_set_ui_preferences(
     }
     if let Some(app_icon) = input.app_icon {
         preferences.app_icon = app_icon;
+    }
+    if let Some(routes) = input.update_routes {
+        if app.is_web() {
+            return Err(AppError::Command("Desktop only".into()));
+        }
+        preferences.update_routes = routes.validate().map_err(|code| AppError::Command(code.into()))?;
     }
     if let Some(update_channel) = input.update_channel {
         preferences.update_channel = update_channel;
@@ -428,6 +435,7 @@ pub fn app_toggle_terminal_zoom_lock(app: AppHandle) -> Result<UiPreferences, Ap
             show_macos_menu_bar_icon: None,
             app_icon: None,
             update_channel: None,
+            update_routes: None,
             terminal_command_completion: None,
             terminal_zoom_locked: Some(!current.terminal_zoom_locked),
             ui_zoom_locked: None,
@@ -477,6 +485,7 @@ pub fn app_toggle_ui_zoom_lock(app: AppHandle) -> Result<UiPreferences, AppError
             show_macos_menu_bar_icon: None,
             app_icon: None,
             update_channel: None,
+            update_routes: None,
             terminal_command_completion: None,
             terminal_zoom_locked: None,
             ui_zoom_locked: Some(!current.ui_zoom_locked),
@@ -533,6 +542,7 @@ pub fn app_adjust_ui_zoom(app: AppHandle, operation: &str) -> Result<UiPreferenc
             show_macos_menu_bar_icon: None,
             app_icon: None,
             update_channel: None,
+            update_routes: None,
             terminal_command_completion: None,
             terminal_zoom_locked: None,
             ui_zoom_locked: None,

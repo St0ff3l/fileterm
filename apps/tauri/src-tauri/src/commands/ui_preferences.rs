@@ -61,6 +61,8 @@ pub struct UiPreferences {
     app_icon_defaults_version: u8,
     #[serde(default = "default_update_channel")]
     pub update_channel: String,
+    #[serde(default)]
+    pub update_routes: crate::services::updates::RoutePreferences,
     #[serde(default = "default_terminal_command_completion")]
     pub terminal_command_completion: bool,
     #[serde(default)]
@@ -132,6 +134,7 @@ pub struct UiPreferencesInput {
     pub show_macos_menu_bar_icon: Option<bool>,
     pub app_icon: Option<String>,
     pub update_channel: Option<String>,
+    pub update_routes: Option<crate::services::updates::RoutePreferences>,
     pub terminal_command_completion: Option<bool>,
     pub terminal_zoom_locked: Option<bool>,
     pub ui_zoom_locked: Option<bool>,
@@ -637,6 +640,7 @@ fn normalize_ui_preferences(mut preferences: UiPreferences) -> UiPreferences {
     if !matches!(preferences.locale.as_str(), "zhCN" | "enUS") {
         preferences.locale = default_ui_locale().to_string();
     }
+    preferences.update_routes = preferences.update_routes.validate().unwrap_or_default();
     if !matches!(preferences.update_channel.as_str(), "stable" | "beta") {
         preferences.update_channel = default_update_channel();
     }

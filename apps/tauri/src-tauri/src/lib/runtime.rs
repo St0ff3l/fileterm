@@ -567,6 +567,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_write_clipboard_text,
             crate::commands::tauri_ipc::app_open_external_url,
             crate::commands::tauri_ipc::app_get_update_status,
+            crate::commands::tauri_ipc::app_probe_update_routes,
             crate::commands::tauri_ipc::app_check_for_updates,
             crate::commands::tauri_ipc::app_download_update,
             crate::commands::tauri_ipc::app_install_update,

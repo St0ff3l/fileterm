@@ -1,4 +1,6 @@
 import './updates-settings-panel.css'
+import { UpdateRouteSettings } from './update-route-settings'
+import { routeLabel } from './update-routes'
 import type { AppUpdateStatus, FileTermDesktopApi, UiPreferences } from '@fileterm/core'
 import { useState } from 'react'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
@@ -79,10 +81,21 @@ export function UpdatesSettingsPanel() {
         </div>
         {updatePreferenceLoadError ? <p className="modal-error">{updatePreferenceLoadError}</p> : null}
         <FeedbackBubble message={updatePreferenceError} sourceKey="settings.updates.preferences" tone="error" />
+        {desktopApi?.isDesktop && (updateStatus?.updateMode === 'in-app' || updateStatus?.routeReport) ? (
+          <UpdateRouteSettings />
+        ) : null}
         <div className="update-status-card" aria-live="polite">
           <div>
             <strong>{t.updateStatus}</strong>
             <p>{getUpdateStatusLabel(updateStatus, t, autoCheckUpdates)}</p>
+            {updateStatus?.updateRoute &&
+            (updateStatus.state === 'downloading' ||
+              updateStatus.state === 'downloaded' ||
+              updateStatus.state === 'error') ? (
+              <p className="update-route-active">
+                {updateStatus.switchedRoute ? t.routeSwitched : t.routeActive} · {routeLabel(updateStatus.updateRoute)}
+              </p>
+            ) : null}
           </div>
           <span className={`update-status-indicator ${updateStatus?.state ?? 'idle'}`} />
         </div>
@@ -99,6 +112,7 @@ export function UpdatesSettingsPanel() {
           {updateStatus?.state === 'available' ? (
             <button
               className="primary-button compact"
+              disabled={isSavingUpdatePreference}
               onClick={() => {
                 if (updateStatus.updateMode === 'release-page') {
                   if (updateStatus.isPortable) {
@@ -143,7 +157,9 @@ export function UpdatesSettingsPanel() {
             <button
               aria-busy={updateStatus?.state === 'checking'}
               className="flat-button compact"
-              disabled={updateStatus?.state === 'checking' || updateStatus?.state === 'unsupported'}
+              disabled={
+                isSavingUpdatePreference || updateStatus?.state === 'checking' || updateStatus?.state === 'unsupported'
+              }
               onClick={() => void desktopApi?.checkForUpdates()}
               type="button"
             >

@@ -18,3 +18,55 @@
 .settings-panel .update-check-preference-select.ft-select-shell select {
   min-width: 0;
 }
+
+.update-routes {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-card);
+}
+.update-routes .update-check-preference {
+  border: 0;
+}
+.update-route-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 16px;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--ui-font-size-12px, 12px);
+  color: var(--text-muted);
+}
+.update-route-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.update-route-name,
+.update-route-note,
+.update-route-add .ft-input-wrapper {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.update-route-name {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-route-note {
+  line-height: 1.5;
+}
+.update-route-best {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.update-route-active {
+  overflow-wrap: anywhere;
+}
+.update-route-add .ft-input-wrapper {
+  width: auto;
+}

@@ -12,6 +12,7 @@ desktop = [
   "dep:tauri",
   "dep:tauri-build",
   "dep:tauri-plugin-updater",
+  "dep:minisign-verify",
   "dep:arboard",
   "dep:open",
   "dep:keepawake",
@@ -76,6 +77,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 semver = "1"
 tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico", "macos-private-api"], optional = true }
+minisign-verify = { version = "0.3", optional = true }
 tauri-plugin-updater = { version = "2.14.1", optional = true }
 thiserror = "2"
 url = "2"
