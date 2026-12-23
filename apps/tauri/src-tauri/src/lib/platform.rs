@@ -235,8 +235,18 @@ fn window_url(input: &OpenWindowInput) -> WebviewUrl {
     WebviewUrl::App(format!("index.html?{}", window_query(input)).into())
 }
 
-fn child_window_should_be_transparent(platform: &str, decorations: bool) -> bool {
-    matches!(platform, "macos" | "linux") && !decorations
+#[cfg(target_os = "linux")]
+static GTK_BACKEND: std::sync::OnceLock<gtk::gdk::Backend> = std::sync::OnceLock::new();
+
+fn is_wayland() -> bool {
+    #[cfg(target_os = "linux")]
+    return GTK_BACKEND.get().is_some_and(|backend| backend.is_wayland());
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+fn child_window_should_be_transparent(platform: &str, decorations: bool, rounded: bool) -> bool {
+    !decorations && (platform == "macos" || (platform == "linux" && rounded))
 }
 
 /// Calculates a child window position centered over the main window's native
@@ -294,6 +304,9 @@ fn center_child_window_position(
 /// centering remains the safe fallback when a desktop backend cannot expose
 /// native bounds (for example, some Wayland compositors).
 fn center_child_window_on_main(app: &AppHandle<Wry>, child: &WebviewWindow<Wry>) {
+    if is_wayland() {
+        return;
+    }
     let label = child.label();
     let Some(main) = app.get_webview_window("main") else {
         crate::services::logging::warn(

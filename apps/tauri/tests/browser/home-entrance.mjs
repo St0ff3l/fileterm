@@ -12,7 +12,7 @@ import ts from 'typescript'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
-const home = join(root, 'apps/tauri/src/renderer/features/workspace/home-workspace.tsx')
+const home = join(root, 'apps/tauri/src/renderer/features/workspace/home-workspace.tsx').replaceAll('\\', '/')
 const directory = mkdtempSync(join(tmpdir(), 'fileterm-home-entrance-'))
 let browser
 try {
@@ -52,6 +52,7 @@ export const t = new Proxy({}, { get: (_, key) => String(key) })
 export const resolveRendererPlatform = (platform) => platform
 export const useExternalUrl = () => ({openExternalUrl: async () => {}, externalUrlError: null})
 export const MaterialIcon = () => null
+export const getHomeBrandContent = () => null
 export const SidebarAlignedLabel = ({children}) => <span>{children}</span>
 export const OverviewPage = () => <div className="overview-page"><section data-card>Overview</section></div>
 export const ServerManagementOverview = () => <div className="server-management-overview"><section data-card>Management overview</section></div>
@@ -62,6 +63,9 @@ ${[
   'AppIcon',
   'VerticalScrollbar',
   'PortableUpdateDialog',
+  'SidebarUpdateHint',
+  'McpCallLogPage',
+  'ServerTopologyPage',
   'ProxyManagerPage',
   'CommandManagerModal',
   'SshKeyManagerPage',
@@ -107,6 +111,7 @@ ${[
   await page.setContent(
     '<div class="workspace-stage-transition is-transitioning"><div class="workspace-content-stack__item is-active"><div id="root"></div></div></div>'
   )
+  await page.addStyleTag({ path: join(root, 'apps/tauri/src/renderer/styles/tokens/foundations.css') })
   for (const name of ['shell.css', 'home.css']) {
     await page.addStyleTag({ path: join(root, 'apps/tauri/src/renderer/styles/features', name) })
   }

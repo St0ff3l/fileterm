@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef } from 'react'
+import { motionDurationMs } from './motion-duration'
 import '../../components/common/selection-indicator/selection-indicator.css'
 
 /** One highlight follows the selected control without moving its hit target. */
 export function useSelectionIndicator<Element extends HTMLElement = HTMLDivElement>(
   value: string,
   selector: string,
-  layoutKey?: unknown
+  layout?: string | readonly { value: string }[]
 ) {
+  // Option arrays are recreated on unrelated form edits. Only their order affects placement.
+  const grouped = typeof layout === 'object'
+  const layoutKey = grouped ? JSON.stringify(layout.map((item) => item.value)) : layout
   const rootRef = useRef<Element>(null)
   const indicatorRef = useRef<HTMLSpanElement>(null)
   const animationRef = useRef<Animation | null>(null)
@@ -53,7 +57,7 @@ export function useSelectionIndicator<Element extends HTMLElement = HTMLDivEleme
             { transform: 'none' }
           ],
           {
-            duration: Number.parseFloat(tokens.getPropertyValue('--duration-move')) || 180,
+            duration: motionDurationMs(tokens, '--duration-move', 180),
             easing: tokens.getPropertyValue('--ease-in-out').trim() || 'ease-in-out'
           }
         )
@@ -62,8 +66,13 @@ export function useSelectionIndicator<Element extends HTMLElement = HTMLDivEleme
     place(true)
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place(false))
     observer?.observe(root)
-    const selected = root.querySelector(selector)
-    if (selected) observer?.observe(selected)
+    if (grouped) {
+      // A preceding label can change width without resizing the selected option.
+      for (const child of root.children) if (child !== indicator) observer?.observe(child)
+    } else {
+      const selected = root.querySelector(selector)
+      if (selected) observer?.observe(selected)
+    }
     const stopMotion = () => {
       if (reduced.matches) animationRef.current?.cancel()
     }
@@ -72,7 +81,7 @@ export function useSelectionIndicator<Element extends HTMLElement = HTMLDivEleme
       observer?.disconnect()
       reduced.removeEventListener('change', stopMotion)
     }
-  }, [value, selector, layoutKey])
+  }, [value, selector, layoutKey, grouped])
 
   useLayoutEffect(
     () => () => {

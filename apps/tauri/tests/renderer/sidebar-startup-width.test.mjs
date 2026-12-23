@@ -62,6 +62,8 @@ test('tabs and windows start at the same default and retain independent custom w
 
 function fixture(initialViewportWidth, initialSidebarWidth = utils.DEFAULT_SIDEBAR_WIDTH) {
   const listeners = new Map()
+  const frames = new Map()
+  let nextFrame = 0
   const states = []
   const effects = []
   let stateIndex = 0
@@ -69,6 +71,12 @@ function fixture(initialViewportWidth, initialSidebarWidth = utils.DEFAULT_SIDEB
   let preferredWidth = initialSidebarWidth
   const window = {
     innerWidth: initialViewportWidth,
+    getSelection: () => null,
+    requestAnimationFrame(callback) {
+      frames.set(nextFrame, callback)
+      return nextFrame++
+    },
+    cancelAnimationFrame: (id) => frames.delete(id),
     addEventListener(name, callback) {
       if (!listeners.has(name)) listeners.set(name, new Set())
       listeners.get(name).add(callback)
@@ -77,6 +85,13 @@ function fixture(initialViewportWidth, initialSidebarWidth = utils.DEFAULT_SIDEB
   }
   const hook = load('../../src/renderer/hooks/use-app-resize.ts', {
     window,
+    document: {
+      body: { style: {}, classList: { add() {}, remove() {} } },
+      querySelector: () => ({
+        getBoundingClientRect: () => ({ left: 100, right: 1600, width: 1500 }),
+        querySelector: () => null
+      })
+    },
     require(name) {
       if (name === '../app/app-shell-utils') return utils
       assert.equal(name, 'react')
@@ -102,16 +117,20 @@ function fixture(initialViewportWidth, initialSidebarWidth = utils.DEFAULT_SIDEB
       }
     }
   })
-  const render = (home = true) => {
+  const render = (home = true, isMainWorkspaceWindow = true, drag = {}) => {
     stateIndex = effectIndex = 0
     return hook.useAppResize({
+      isMainWorkspaceWindow,
       isHomeWorkspaceVisible: home,
       activeSidebarWidth: preferredWidth,
-      workspace: { tabs: [] }
+      workspace: { tabs: [] },
+      ...drag
     })
   }
   return {
     render,
+    frames,
+    emit: (name, clientX) => listeners.get(name)?.forEach((callback) => callback({ clientX })),
     resize(width) {
       window.innerWidth = width
       listeners.get('resize')?.forEach((callback) => callback())
@@ -126,6 +145,43 @@ function fixture(initialViewportWidth, initialSidebarWidth = utils.DEFAULT_SIDEB
     }
   }
 }
+
+test('panel drags use the latest position per frame and flush pending moves on release or blur', () => {
+  for (const copilot of [false, true]) {
+    const app = fixture(1600)
+    const widths = []
+    app.render(false, true, {
+      isResizingSidebar: !copilot,
+      isResizingAiCopilot: copilot,
+      setActiveSidebarWidth: (width) => widths.push(width),
+      setAiCopilotWidth: (width) => widths.push(width),
+      setIsResizingSidebar() {},
+      setIsResizingAiCopilot() {}
+    })
+    const x = copilot ? 1170 : 400
+    for (let i = 20; i >= 0; i--) app.emit('mousemove', x - i)
+    assert.deepEqual(widths, [])
+    assert.equal(app.frames.size, 1)
+    app.frames.get(0)()
+    app.frames.clear()
+    app.emit('mousemove', x + 10)
+    app.emit(copilot ? 'blur' : 'mouseup')
+    assert.deepEqual(widths, copilot ? [430, 420] : [300, 310])
+    assert.equal(app.frames.size, 0)
+    app.dispose()
+    app.emit('mousemove', x)
+    assert.equal(app.frames.size, 0)
+  }
+})
+
+test('standalone forms do not subscribe to workspace viewport changes', () => {
+  const app = fixture(860)
+  app.render(false, false)
+  assert.equal(app.resizeListenerCount, 0)
+  app.render()
+  assert.equal(app.resizeListenerCount, 1)
+  app.dispose()
+})
 
 test('a temporary startup viewport does not permanently shrink the default sidebar', () => {
   for (const width of [1, 800, 1120]) {

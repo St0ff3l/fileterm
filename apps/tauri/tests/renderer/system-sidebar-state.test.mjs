@@ -17,16 +17,23 @@ function fixture(options = {}) {
     ...options
   }
   const tab = { id: 'ssh-tab', profileId: 'profile', sessionType }
+  let key = 'session:ssh-tab'
+  const slots = []
+  let index = 0
+  const createdHomes = new Set()
   let userCollapsed = collapsed
   let focusModes = { [tab.id]: focus, other: true }
   const dependencies = {
     react: {
       useCallback: (fn) => fn,
       useMemo: (fn) => fn(),
-      useRef: (value) => ({ current: value }),
-      useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
+      useRef: (value) => (slots[index++] ??= { current: value }),
+      useState(value) {
+        const state = (slots[index++] ??= { value: typeof value === 'function' ? value() : value })
+        return [state.value, (next) => (state.value = next)]
+      },
       useEffect: () => {},
-      useLayoutEffect: () => {}
+      useLayoutEffect: (effect) => effect()
     },
     '../lib/diagnostic-log': {},
     '../app/app-shell-utils': { DEFAULT_FILE_PANEL_RATIO: 30, DEFAULT_COMMAND_LIST_WIDTH: 250 },
@@ -38,6 +45,7 @@ function fixture(options = {}) {
     './use-workspace-tabs': {
       useWorkspaceTabs: () => ({
         activeTab: tab,
+        activeWorkspaceOrderKey: key,
         activeProfile: { type: sessionType, ...profile },
         activeSession: { connected: true, capabilities: { resourceMonitoring: monitoring } },
         isSystemSidebarCollapsed: userCollapsed,
@@ -59,8 +67,7 @@ function fixture(options = {}) {
   ])
     dependencies[path] = { [symbol]: () => ({}) }
   dependencies['../features/workspace/home-transition'] = {
-    consumeHomeTabTransition: () => false,
-    peekHomeTabTransition: () => false
+    consumeHomeTabTransition: (id) => createdHomes.delete(id)
   }
   const exports = {}
   vm.runInNewContext(
@@ -79,8 +86,16 @@ function fixture(options = {}) {
     }
   )
   return {
-    render: () =>
-      exports.useAppWorkspace({
+    activate(nextKey, created = false) {
+      key = nextKey
+      if (created) createdHomes.add(key)
+      if (key.startsWith('session:')) tab.id = key.slice('session:'.length)
+      this.render()
+      return this.render().isWorkspaceTransitionActive
+    },
+    render() {
+      index = 0
+      return exports.useAppWorkspace({
         workspace: {},
         connectionDefaults: { enableResourceMonitoring: true },
         workspaceFocusModes: focusModes,
@@ -92,10 +107,23 @@ function fixture(options = {}) {
         setWorkspaceFocusModes: (update) => {
           focusModes = update(focusModes)
         }
-      }),
+      })
+    },
     focusModes: () => focusModes
   }
 }
+
+test('first visits animate but returning to a kept-alive session never fades the whole workspace', () => {
+  const view = fixture()
+  assert.equal(view.activate('home:first'), true)
+  assert.equal(view.activate('session:ssh-tab'), true)
+  assert.equal(view.activate('home:second', true), true)
+  assert.equal(view.activate('session:ssh-tab'), false)
+  assert.equal(view.activate('home:second'), false)
+  assert.equal(view.activate('session:other'), true)
+  assert.equal(view.activate('session:ssh-tab'), false)
+  assert.equal(view.activate('session:other'), false)
+})
 
 test('monitoring disabled, unsupported or pending never prevents sidebar expansion', () => {
   for (const options of [

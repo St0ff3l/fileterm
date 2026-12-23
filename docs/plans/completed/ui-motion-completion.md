@@ -260,6 +260,20 @@
 - 原生开发进程路径与项目目录已确认，Vite 端口 5188；Computer Use 无法精确绑定未打包进程，因此未操作其他安装版本代替验收。浏览器完整入口依赖 Tauri metadata，运行验证使用实际组件的隔离挂载，不冒充原生桌面验收。
 - Windows/Linux/WKWebView、真实终端高负载布局性能与屏幕阅读器仍需原生环境实测；CSS contract 原有 12 处 !important 与约 6 处直接颜色警告未增加。
 
+## 2026-12-23 压缩构建的动效时长
+
+CSS 压缩会把 `180ms` 写成 `.18s`。选中指示器、弹窗和下拉菜单、退场卸载计时器、反馈气泡换位统一通过 `motionDurationMs` 转为毫秒。显式零时长保留，缺失或无效值沿用原有回退。未改动样式、缓动曲线或关键帧。
+
+使用 Vite 压缩真实控件后，在 Windows 无头 Edge 验证选中指示器从 0.18 ms 恢复到 180 ms，轨迹和缓动一致，减少动态效果时停止滑动。Edge 和 WSL WebKitGTK 均验证了弹窗入场 280 ms、下拉菜单入场 180 ms、退场 150 ms、中途重开及气泡换位 180 ms。
+
+## 2026-12-23 SSH 与主页往返闪烁
+
+- 仅在会话首次激活时淡入。切回已访问的会话时直接显示缓存内容，离开可见标签列表后释放访问记录。保留首次主页、加号新建主页和侧栏导航动画。
+- 2026-12-24 按反馈恢复顶部切换时的 240 ms 加载动画。激活会话时挂载的 `FileManager` 独立显示内容区遮罩，终端和底部工具栏保持可见。底部文件、命令、隧道互切使用 180 ms 计时，取消上一轮计时。目录读取和手动刷新继续使用实际加载状态。
+- 有系统侧栏的会话在右边框展开前就预留最终宽度，边框继续做宽度和透明度动画。相同尺寸下恢复终端时保留共享字形缓存，继续重绘并恢复焦点。
+- Windows 无头 Edge 使用实际工作区 hook、TerminalView 和模拟的会话事件测试。仅修正淡入时，右边框仍使终端宽度从 1152 px 逐步缩到 1140 px，并发出 172 列的调整请求。修复后 WebGL 和 DOM 两种渲染均保持 170 列、41 行。各跑 8 次快速往返和 4 轮截图抽样，未观察到透明帧、文字消失或额外的远端尺寸通知。
+- 回归入口为 `sidebar-tab-switch.mjs`、`home-entrance.mjs`、`remote-directory-tree.mjs --drag-only`、`system-sidebar-state.test.mjs` 和 `terminal-render-recovery.test.mjs`。平台样式分支在同一 Chromium 中运行，未覆盖真实 SSH 主机或各平台原生合成器。
+
 ## 修改文件
 
 - `apps/tauri/src/renderer/components/common/button/button.css`

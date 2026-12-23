@@ -1,3 +1,4 @@
+import { changedTerminalRows } from './terminal-row-changes'
 import { trackRendererWork } from '../lib/renderer-work-log'
 import type { Terminal } from '@xterm/xterm'
 
@@ -13,42 +14,54 @@ type ThemeServiceView = { _core?: { _themeService?: { colors?: SelectionPalette 
  * but let the selection layer own the background once per row.
  */
 export function registerTerminalSelectionRenderer(terminal: Terminal) {
-  const render = trackRendererWork('selection-layout', () => {
-    const selection = terminal.getSelectionPosition()
-    if (!selection) return
-    // Guard the same xterm 6 palette boundary as the block glyph renderer.
-    const colors = (terminal as unknown as ThemeServiceView)._core?._themeService?.colors
-    const rows = terminal.element?.querySelector('.xterm-rows')
-    if (!colors || !rows) return
-    const cellWidth = rows.getBoundingClientRect().width / terminal.cols
-    if (cellWidth <= 0) return
-    const probe = rows.ownerDocument.createElement('span')
-    const backgrounds = [colors.selectionBackgroundOpaque, colors.selectionInactiveBackgroundOpaque].map(({ css }) => {
-      probe.style.backgroundColor = css
-      return probe.style.backgroundColor
-    })
-    Array.from(rows.children).forEach((row, index) => {
-      const bufferRow = terminal.buffer.active.viewportY + index
-      if (bufferRow < selection.start.y || bufferRow > selection.end.y) return
-      const firstColumn = bufferRow === selection.start.y ? selection.start.x : 0
-      const lastColumn = bufferRow === selection.end.y ? selection.end.x : terminal.cols
-      const rowLeft = row.getBoundingClientRect().left
-      row.querySelectorAll<HTMLElement>(':scope > .xterm-decoration-top').forEach((span) => {
-        // Search/top decorations with their own background retain it. xterm
-        // marks selected text as a top decoration too, with this palette color.
-        const column = Math.round((span.getBoundingClientRect().left - rowLeft) / cellWidth)
-        if (
-          column >= firstColumn &&
-          column < lastColumn &&
-          !span.classList.contains('xterm-cursor') &&
-          backgrounds.includes(span.style.backgroundColor)
-        ) {
-          span.style.backgroundColor = 'transparent'
+  const rows = terminal.element?.querySelector('.xterm-rows')
+  const probe = rows?.ownerDocument.createElement('span')
+  const render = trackRendererWork(
+    'selection-layout',
+    (records: MutationRecord[], range?: { start: number; end: number }) => {
+      const selection = terminal.getSelectionPosition()
+      const position = JSON.stringify(selection)
+      if (position !== observedSelection) {
+        observedSelection = position
+        refresh()
+      }
+      if (!selection || !rows || !probe) return
+      const colors = (terminal as unknown as ThemeServiceView)._core?._themeService?.colors
+      if (!colors) return
+      const top = terminal.buffer.active.viewportY
+      const indexes = changedTerminalRows(rows, records, range)
+      if (!indexes.length) return
+      const backgrounds = [colors.selectionBackgroundOpaque, colors.selectionInactiveBackgroundOpaque].map(
+        ({ css }) => {
+          probe.style.backgroundColor = css
+          return probe.style.backgroundColor
         }
-      })
-    })
-  })
-  const subscription = terminal.onRender(render)
+      )
+      const updates: HTMLElement[] = []
+      let cellWidth: number | undefined
+      for (const index of indexes) {
+        const bufferRow = top + index
+        if (bufferRow < selection.start.y || bufferRow > selection.end.y) continue
+        const firstColumn = bufferRow === selection.start.y ? selection.start.x : 0
+        const lastColumn = bufferRow === selection.end.y ? selection.end.x : terminal.cols
+        const row = rows.children[index]
+        let rowLeft: number | undefined
+        for (const span of row.querySelectorAll<HTMLElement>(':scope > .xterm-decoration-top')) {
+          if (span.classList.contains('xterm-cursor') || !backgrounds.includes(span.style.backgroundColor)) continue
+          // Only the partially selected edge rows need column measurements.
+          if (firstColumn > 0 || lastColumn < terminal.cols) {
+            cellWidth ??= rows.getBoundingClientRect().width / terminal.cols
+            if (cellWidth <= 0) continue
+            rowLeft ??= row.getBoundingClientRect().left
+            const column = Math.round((span.getBoundingClientRect().left - rowLeft) / cellWidth)
+            if (column < firstColumn || column >= lastColumn) continue
+          }
+          updates.push(span)
+        }
+      }
+      for (const span of updates) span.style.backgroundColor = 'transparent'
+    }
+  )
   // DOM selection updates repaint rows directly without emitting onRender.
   // Request the public render cycle so both this adapter and graphical cells
   // receive the new selection, including partial selections and clearing.
@@ -70,17 +83,8 @@ export function registerTerminalSelectionRenderer(terminal: Terminal) {
   // Only a new selection schedules a public refresh (for graphical cells);
   // refreshing itself also replaces spans and must not create a render loop.
   let observedSelection = JSON.stringify(terminal.getSelectionPosition())
-  const observer =
-    view &&
-    new view.MutationObserver(() => {
-      render()
-      const selection = JSON.stringify(terminal.getSelectionPosition())
-      if (selection !== observedSelection) {
-        observedSelection = selection
-        refresh()
-      }
-    })
-  const rows = terminal.element?.querySelector('.xterm-rows')
+  const observer = view && new view.MutationObserver((records) => render(records))
+  const subscription = terminal.onRender((range) => render(observer?.takeRecords() ?? [], range))
   if (rows) observer?.observe(rows, { childList: true, subtree: true })
   terminal.textarea?.addEventListener('focus', refresh)
   terminal.textarea?.addEventListener('blur', refresh)

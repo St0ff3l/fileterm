@@ -27,7 +27,8 @@ function load(path, modules = {}) {
       window: { fileterm: { isDesktop: true } },
       require: (name) => {
         if (name in modules) return modules[name]
-        if (name === 'react') return { useEffect() {}, useRef: (current) => ({ current }) }
+        if (name === 'react')
+          return { useEffect() {}, useEffectEvent: (callback) => callback, useRef: (current) => ({ current }) }
         if (name === 'react/jsx-runtime') return jsxRuntime
         if (name.endsWith('/app-utils')) return { WINDOWS_DRIVES_PATH: 'fileterm://windows-drives' }
         if (name.endsWith('/i18n')) return { t }
@@ -44,6 +45,22 @@ const { FileContextMenu } = load('features/files/file-context-menu.tsx')
 const { FileManagerContextMenuHost } = load('features/files/file-manager-context-menu-host.tsx', {
   './path-bookmark-provider': { useAddPathBookmark: () => () => {} },
   './file-context-menu': { FileContextMenu }
+})
+
+test('only the main workspace subscribes to native drops and completed downloads', () => {
+  const subscriptions = []
+  const transfers = load('hooks/file-operations-transfers.ts', {
+    react: { useEffect: (effect) => effect(), useEffectEvent: (callback) => callback },
+    '../lib/app-events': {
+      APP_EVENT: { tauriNativeDrop: 'drop' },
+      onAppEvent: (name) => subscriptions.push(name)
+    }
+  })
+  const desktopApi = { isDesktop: true, onTransferUpdate: () => subscriptions.push('transfer') }
+  transfers.useFileOperationsTransfers({ desktopApi, isMainWorkspaceWindow: false }, {})
+  assert.deepEqual(subscriptions, [])
+  transfers.useFileOperationsTransfers({ desktopApi, isMainWorkspaceWindow: true }, {})
+  assert.deepEqual(subscriptions, ['drop', 'transfer'])
 })
 
 function fixture({ isDesktop = true, chosen = '/chosen', localPath = '/shown' } = {}) {

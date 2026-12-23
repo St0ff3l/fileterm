@@ -21,7 +21,7 @@ import { DEFAULT_COMMAND_LIST_WIDTH, DEFAULT_FILE_PANEL_RATIO, retainOpenTabUiSt
 import type { ErrorDetails } from '../app/app-error-utils'
 import { useWorkspaceTabs } from './use-workspace-tabs'
 import { useWorkspaceSidebarWidth } from './use-workspace-sidebar-width'
-import { consumeHomeTabTransition, peekHomeTabTransition } from '../features/workspace/home-transition'
+import { consumeHomeTabTransition } from '../features/workspace/home-transition'
 import type { UseWorkspaceTabsOptions } from './workspace-tabs-types'
 import { useWorkspaceModals } from './use-workspace-modals'
 import { useFileEditor } from './use-file-editor'
@@ -153,11 +153,8 @@ export function useAppWorkspace({
   closeCurrentWindow,
   requestQuitApp
 }: AppWorkspaceOptions) {
-  const [isWorkspaceTransitionActive, setIsWorkspaceTransitionActive] = useState(true)
-  const [isWorkspaceSwitching, setIsWorkspaceSwitching] = useState(false)
-  const initialWorkspaceTransitionRef = useRef(true)
-  const allowedHomeTransitionKeyRef = useRef<string | null>(null)
-  const hasRenderedWorkspaceRef = useRef(false)
+  const visitedSessions = useRef(new Set<string>())
+  const previousWorkspaceKey = useRef<string | null>(null)
   const lastResourceMonitoringDiagnosticRef = useRef('')
 
   const {
@@ -389,6 +386,9 @@ export function useAppWorkspace({
 
   useEffect(() => {
     const openTabIds = new Set([...visibleWorkspaceTabs.map((tab) => tab.id), ...localTabs.map((tab) => tab.id)])
+    for (const id of visitedSessions.current) {
+      if (!openTabIds.has(id)) visitedSessions.current.delete(id)
+    }
     setFilePanelHeights((currentHeights) => retainOpenTabUiState(currentHeights, openTabIds))
     setCommandPaneWidths((currentWidths) => retainOpenTabUiState(currentWidths, openTabIds))
     setWorkspaceFocusModes((currentModes) => retainOpenTabUiState(currentModes, openTabIds))
@@ -558,7 +558,7 @@ export function useAppWorkspace({
   }, [desktopApi, isFileEditorDirty, isFileEditorSaving, isFileEditorWindow])
 
   const fileOperations = useFileOperations({
-    initializeLocalDirectory: isMainWorkspaceWindow,
+    isMainWorkspaceWindow,
     desktopApi,
     workspace,
     activeTab,
@@ -672,50 +672,22 @@ export function useAppWorkspace({
     onError
   })
 
+  // A kept-alive tab must be opaque on its first frame back, even during rapid switches.
+  const [entranceKey, setEntranceKey] = useState<string | null>(activeWorkspaceOrderKey)
   useLayoutEffect(() => {
-    // Remove the previous stage fade before this render is painted. The
-    // regular effect below runs after paint and is too late for the first
-    // switch/close that follows an allowed entrance.
-    if (
-      !initialWorkspaceTransitionRef.current &&
-      activeWorkspaceOrderKey.startsWith('home:') &&
-      allowedHomeTransitionKeyRef.current !== activeWorkspaceOrderKey &&
-      !peekHomeTabTransition(activeWorkspaceOrderKey)
-    ) {
-      setIsWorkspaceTransitionActive(false)
+    const previous = previousWorkspaceKey.current
+    if (previous === activeWorkspaceOrderKey) return
+    previousWorkspaceKey.current = activeWorkspaceOrderKey
+    if (activeWorkspaceOrderKey.startsWith('home:')) {
+      const created = consumeHomeTabTransition(activeWorkspaceOrderKey)
+      setEntranceKey(previous === null || created ? activeWorkspaceOrderKey : null)
+    } else if (activeTabId) {
+      setEntranceKey(visitedSessions.current.has(activeTabId) ? null : activeWorkspaceOrderKey)
+      visitedSessions.current.add(activeTabId)
+    } else {
+      setEntranceKey(null)
     }
-  }, [activeWorkspaceOrderKey])
-  useEffect(() => {
-    const isInitial = initialWorkspaceTransitionRef.current
-    initialWorkspaceTransitionRef.current = false
-    const isHome = activeWorkspaceOrderKey.startsWith('home:')
-    // Home tab switches and closes must not replay the stage fade. Only the
-    // initial view and "+"-created tabs are allowed to animate.
-    if (isHome) {
-      if (isInitial) {
-        allowedHomeTransitionKeyRef.current = activeWorkspaceOrderKey
-      } else if (allowedHomeTransitionKeyRef.current !== activeWorkspaceOrderKey) {
-        if (!consumeHomeTabTransition(activeWorkspaceOrderKey)) {
-          allowedHomeTransitionKeyRef.current = null
-          setIsWorkspaceTransitionActive(false)
-          return
-        }
-        allowedHomeTransitionKeyRef.current = activeWorkspaceOrderKey
-      }
-    }
-    setIsWorkspaceTransitionActive(false)
-    const frame = window.requestAnimationFrame(() => setIsWorkspaceTransitionActive(true))
-    return () => window.cancelAnimationFrame(frame)
-  }, [activeWorkspaceOrderKey])
-  useEffect(() => {
-    if (!hasRenderedWorkspaceRef.current) {
-      hasRenderedWorkspaceRef.current = true
-      return
-    }
-    setIsWorkspaceSwitching(true)
-    const timeout = window.setTimeout(() => setIsWorkspaceSwitching(false), 240)
-    return () => window.clearTimeout(timeout)
-  }, [activeWorkspaceOrderKey])
+  }, [activeWorkspaceOrderKey, activeTabId])
 
   const launchLocalAgent = useCallback(
     (client: McpAgentClientStatus) => {
@@ -859,7 +831,6 @@ export function useAppWorkspace({
     submitSudoPassword,
     waitForSshInteractionListener,
     launchLocalAgent,
-    isWorkspaceTransitionActive,
-    isWorkspaceSwitching
+    isWorkspaceTransitionActive: entranceKey === activeWorkspaceOrderKey
   }
 }

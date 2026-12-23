@@ -25,8 +25,11 @@ export function registerTerminalForegroundAdapter(terminal: Terminal): IDisposab
     pending = false
     if (disposed) return
     const buffer = terminal.buffer.active
-    let changed = false
-    for (let row = buffer.viewportY; row < Math.min(buffer.length, buffer.viewportY + terminal.rows); row++) {
+    const top = buffer.viewportY
+    const bottom = Math.min(buffer.length, top + terminal.rows)
+    let first = bottom
+    let last = -1
+    for (let row = top; row < bottom; row++) {
       const line = buffer.getLine(row)
       const data = (line as LineView | undefined)?._line?._data
       if (!line || !(data instanceof Uint32Array) || data.length !== line.length * CELL_WORDS) continue
@@ -37,11 +40,12 @@ export function registerTerminalForegroundAdapter(terminal: Terminal): IDisposab
         const background = data[index + 2]
         if ((foreground & COLOR_MASK) === RGB_WHITE && !(foreground & INVERSE) && !(background & COLOR_MODE_MASK)) {
           data[index + 1] = foreground & ~COLOR_MASK
-          changed = true
+          first = Math.min(first, row)
+          last = row
         }
       }
     }
-    if (changed) terminal.refresh(0, Math.max(0, terminal.rows - 1))
+    if (last >= first) terminal.refresh(first - top, last - top)
   })
 
   const scheduleAdaptViewport = () => {

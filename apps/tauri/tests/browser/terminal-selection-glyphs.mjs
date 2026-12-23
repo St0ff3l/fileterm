@@ -171,17 +171,29 @@ try {
           await paint()
           await paint()
           const settledRenders = renders
+          const selectedRow = document.querySelectorAll('.xterm-rows > div')[3]
+          const measure = selectedRow.getBoundingClientRect
+          let unrelatedReads = 0
+          selectedRow.getBoundingClientRect = () => {
+            unrelatedReads++
+            return measure.call(selectedRow)
+          }
+          terminal.refresh(5, 5)
+          await paint()
+          delete selectedRow.getBoundingClientRect
           window.testSelectionRenderer.dispose()
           terminal.refresh(0, terminal.rows - 1)
           await paint()
           subscription.dispose()
           return {
             settledRenders,
+            unrelatedReads,
             background: document.querySelectorAll('.xterm-rows > div')[3].querySelector('.xterm-decoration-top').style
               .backgroundColor
           }
         })
         assert.equal(lifecycle.settledRenders, 0, 'row observation must settle without a refresh loop')
+        assert.equal(lifecycle.unrelatedReads, 0, 'painting another row must skip unchanged selection geometry')
         assert.notEqual(lifecycle.background, 'transparent', 'disposed adapter must stop observing row replacements')
       }
       await page.evaluate(() => window.testTerminal.dispose())

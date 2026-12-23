@@ -24,7 +24,7 @@ export * from './file-operations-utils'
 
 export function useFileOperations({
   desktopApi,
-  initializeLocalDirectory,
+  isMainWorkspaceWindow,
   workspace,
   activeTab,
   activeSession,
@@ -69,6 +69,7 @@ export function useFileOperations({
   const nativeDropConsumedAtRef = useRef(0)
 
   useEffect(() => {
+    if (!isMainWorkspaceWindow) return
     const markRemoteDropTarget = () => {
       nativeRemoteDropTargetAtRef.current = Date.now()
     }
@@ -89,7 +90,7 @@ export function useFileOperations({
       offRemoteDragOver()
       offNativeDragOver()
     }
-  }, [])
+  }, [isMainWorkspaceWindow])
 
   useEffect(() => {
     if (!fileClipboard) {
@@ -129,7 +130,7 @@ export function useFileOperations({
   }
 
   useConnectionLocalDirectory({
-    enabled: initializeLocalDirectory === true,
+    enabled: isMainWorkspaceWindow,
     tabs: workspace.tabs,
     desktopApi,
     tabId: activeTab?.id,
@@ -145,6 +146,7 @@ export function useFileOperations({
   })
 
   const runtime: FileOperationsRuntime = {
+    isMainWorkspaceWindow,
     desktopApi,
     workspace,
     activeTab,

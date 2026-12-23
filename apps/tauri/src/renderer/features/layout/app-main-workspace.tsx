@@ -84,7 +84,6 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   const [serverManagementFolderId, setServerManagementFolderId] = useState<string | null>(null)
   const {
     isWorkspaceTransitionActive,
-    isWorkspaceSwitching,
     visibleWorkspaceTabs,
     backgroundWorkspaceTabs,
     activeLocalTab,
@@ -641,7 +640,6 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 isLocalNetworkShare={workspaceState.isLocalNetworkShare}
                 isLocalDirectoryLoading={shell.isLocalDirectoryLoading}
                 isWorkspaceRefreshing={isWorkspaceRefreshing}
-                isWorkspaceSwitching={isWorkspaceSwitching}
                 canPasteToLocal={canPasteIntoLocal}
                 canPasteToRemote={canPasteIntoRemote}
                 clipboardStatusText={clipboardStatusText}

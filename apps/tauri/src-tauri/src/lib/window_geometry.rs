@@ -31,6 +31,7 @@ impl Default for MainWindowGeometry {
 #[derive(Default)]
 struct MainWindowGeometryPersistence {
     revision: std::sync::atomic::AtomicU64,
+    pending_save: Mutex<Option<(tokio::time::Instant, u64)>>,
     write_lock: std::sync::Mutex<()>,
     tools_width: std::sync::atomic::AtomicU32,
     tools_minimum_width: std::sync::atomic::AtomicU32,
@@ -434,7 +435,7 @@ pub(crate) fn resize_host_tools(
         return Ok(0);
     }
 
-    if fixed || cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() {
+    if fixed || is_wayland() {
         return Ok(0);
     }
     if reserved != 0 {
@@ -547,7 +548,7 @@ pub(crate) fn set_host_tools_minimum_width(
     if physical_width > 0
         && missing_width > 0
         && !host_tools_window_is_fixed(window)?
-        && !(cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some())
+        && !is_wayland()
     {
         let pos = window.outer_position()?;
         if let Some(plan) = compute_host_tools_expand_plan(
@@ -671,7 +672,7 @@ fn watch_window_display_changes(window: &WebviewWindow<Wry>, minimum: LogicalSiz
             .state::<MainWindowGeometryPersistence>()
             .tools_minimum_width
             .load(std::sync::atomic::Ordering::Relaxed);
-        let minimum = if tools_minimum_width == 0 {
+        let minimum = if tracked.label() != "main" || tools_minimum_width == 0 {
             minimum
         } else {
             main_window_minimum_for_tools(tools_minimum_width)
@@ -702,6 +703,9 @@ fn fit_existing_window_to_display(
     }
     if size != current {
         window.set_size(size)?;
+    }
+    if is_wayland() {
+        return Ok(());
     }
     let outer_size = window.outer_size()?;
     let current_position = window.outer_position()?;
@@ -785,7 +789,7 @@ fn restore_main_window_geometry(
                 format!("unable to restore maximized main window: {error}"),
             );
         }
-    } else if let Some(monitor) = monitor {
+    } else if let Some(monitor) = monitor.filter(|_| !is_wayland()) {
         let (position, area) = monitor_work_area(&monitor);
         if let Ok(outer_size) = window.outer_size() {
             let centered =
@@ -801,24 +805,39 @@ fn restore_main_window_geometry(
     }
 }
 
+impl MainWindowGeometryPersistence {
+    fn schedule_save(&self, deadline: tokio::time::Instant) -> bool {
+        let mut pending = self.pending_save.lock().unwrap_or_else(|e| e.into_inner());
+        let revision = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
+        pending.replace((deadline, revision)).is_none()
+    }
+
+    async fn wait_for_save(&self, mut deadline: tokio::time::Instant) -> Option<u64> {
+        loop {
+            tokio::time::sleep_until(deadline).await;
+            let mut pending = self.pending_save.lock().unwrap_or_else(|e| e.into_inner());
+            let (next, revision) = (*pending)?;
+            if next <= tokio::time::Instant::now() {
+                *pending = None;
+                return (self.revision.load(Ordering::Relaxed) == revision).then_some(revision);
+            }
+            deadline = next;
+        }
+    }
+}
+
 fn schedule_main_window_geometry_save(app: &AppHandle<Wry>) {
-    let revision = app
-        .state::<MainWindowGeometryPersistence>()
-        .revision
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        + 1;
+    let state = app.state::<MainWindowGeometryPersistence>();
+    let deadline = tokio::time::Instant::now() + MAIN_WINDOW_RESIZE_DEBOUNCE;
+    if !state.schedule_save(deadline) {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(MAIN_WINDOW_RESIZE_DEBOUNCE).await;
-        if app
-            .state::<MainWindowGeometryPersistence>()
-            .revision
-            .load(std::sync::atomic::Ordering::Relaxed)
-            != revision
-        {
-            return;
+        let state = app.state::<MainWindowGeometryPersistence>();
+        if let Some(revision) = state.wait_for_save(deadline).await {
+            persist_main_window_geometry(&app, revision);
         }
-        persist_main_window_geometry(&app, revision);
     });
 }
 

@@ -48,6 +48,9 @@ import { getDragPreviewIcon, sortRemoteFiles } from './file-manager-utils'
 import type { FileContextMenuState, FilePane, InternalFileDrag, InternalFileDragPreview } from './file-manager-types'
 import type { FileDropTarget } from './file-drop-target'
 
+const WORKSPACE_SWITCH_LOADING_MS = 240
+const VIEW_TRANSITION_LOADING_MS = 180
+
 export function FileManager({
   activeSession,
   activeTab,
@@ -65,7 +68,6 @@ export function FileManager({
   isLocalNetworkShare,
   isLocalDirectoryLoading,
   isWorkspaceRefreshing,
-  isWorkspaceSwitching,
   canPasteToLocal,
   canPasteToRemote,
   clipboardStatusText,
@@ -121,7 +123,6 @@ export function FileManager({
   isLocalNetworkShare: boolean
   isLocalDirectoryLoading: boolean
   isWorkspaceRefreshing: boolean
-  isWorkspaceSwitching: boolean
   canPasteToLocal: boolean
   canPasteToRemote: boolean
   clipboardStatusText: string | null
@@ -180,7 +181,9 @@ export function FileManager({
   const showRemoteDirectoryLoading = isRemoteDirectoryLoading || activeSession.remoteFilesLoading === true
   const showLocalDirectoryLoading = isLocalDirectoryLoading && !isWorkspaceRefreshing
   const showPaneRemoteDirectoryLoading = showRemoteDirectoryLoading && !isWorkspaceRefreshing
-  const [isViewLoading, setIsViewLoading] = useState(false)
+  // SessionWorkspace mounts this panel on activation while leaving the terminal in place.
+  const [viewLoadingMs, setViewLoadingMs] = useState(WORKSPACE_SWITCH_LOADING_MS)
+  const isViewLoading = viewLoadingMs > 0
   const [localPathInput, setLocalPathInput] = useState(localPath)
   const [remotePathInput, setRemotePathInput] = useState(activeSession.remotePath)
   const [remoteSort, setRemoteSort] = useState<RemoteFileSortState>(defaultRemoteSort)
@@ -234,9 +237,15 @@ export function FileManager({
       return
     }
 
-    setIsViewLoading(true)
+    setViewLoadingMs(VIEW_TRANSITION_LOADING_MS)
     onActiveViewChange(nextView)
   }
+
+  useEffect(() => {
+    if (!viewLoadingMs) return
+    const timer = window.setTimeout(() => setViewLoadingMs(0), viewLoadingMs)
+    return () => window.clearTimeout(timer)
+  }, [activeView, viewLoadingMs])
 
   useFileManagerStateSync({
     leftPaneMode: filePaneMode,
@@ -250,8 +259,6 @@ export function FileManager({
     activeTabId: activeTab?.id ?? null,
     activeView,
     canManageTunnels,
-    isViewLoading,
-    setIsViewLoading,
     setLocalPathInput,
     setSelectedLocalPaths,
     setRemotePathInput,
@@ -764,9 +771,7 @@ export function FileManager({
           {activeView === 'tunnel' && canManageTunnels && activeTab ? (
             <div className="workspace-view-content">
               <SshTunnelPanel tabId={activeTab.id} />
-              {isViewLoading || isWorkspaceSwitching ? (
-                <WorkspaceLoadingState className="workspace-loading-state--overlay" />
-              ) : null}
+              {isViewLoading ? <WorkspaceLoadingState className="workspace-loading-state--overlay" /> : null}
             </div>
           ) : activeView === 'command' && isSshSession ? (
             <div className="workspace-view-content">
@@ -783,9 +788,7 @@ export function FileManager({
                 paneWidth={commandPaneWidth}
                 onPaneWidthChange={onCommandPaneWidthChange}
               />
-              {isViewLoading || isWorkspaceSwitching ? (
-                <WorkspaceLoadingState className="workspace-loading-state--overlay" />
-              ) : null}
+              {isViewLoading ? <WorkspaceLoadingState className="workspace-loading-state--overlay" /> : null}
             </div>
           ) : (
             <FileManagerPanes
@@ -813,7 +816,6 @@ export function FileManager({
               isSshSession={isSshSession}
               isViewLoading={isViewLoading}
               isWorkspaceRefreshing={isWorkspaceRefreshing}
-              isWorkspaceSwitching={isWorkspaceSwitching}
               localAnchorPath={localAnchorPath}
               localDragSelection={localDragSelection}
               localFilter={localFilter}

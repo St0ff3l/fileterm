@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { changedTerminalRows } from '../../src/renderer/xterm-adapters/terminal-row-changes.ts'
 
 const ROWS = 4
 const COLS = 80
@@ -143,6 +144,7 @@ function render(codesByRow, dimensions, frames = [], run) {
       NodeFilter: { SHOW_TEXT: 4 },
       HTMLElement: Element,
       require: (id) => {
+        if (id === './terminal-row-changes') return { changedTerminalRows }
         if (id === '../lib/renderer-work-log') return { trackRendererWork: (_phase, work) => work }
         if (id === './terminal-graphic-glyphs')
           return {

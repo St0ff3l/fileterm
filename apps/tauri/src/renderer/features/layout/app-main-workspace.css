@@ -22,6 +22,12 @@
   --workspace-right-width: var(--workspace-frame-size);
 }
 
+/* Reserve the final gutter before xterm fits. The animated edge must not resize the PTY. */
+.fs-shell:has(> .terminal-right-frame.is-visible) > .fs-main:not(.full-width) {
+  grid-column: 2 / -1;
+  margin-right: var(--workspace-right-width);
+}
+
 .fs-shell.has-workspace-left-frame {
   --workspace-left-width: var(--workspace-frame-size);
 }

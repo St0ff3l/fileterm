@@ -170,13 +170,14 @@ mod tests {
     }
 
     #[test]
-    fn frameless_macos_and_linux_child_windows_use_transparency() {
-        assert!(child_window_should_be_transparent("macos", false));
-        assert!(!child_window_should_be_transparent("macos", true));
-        assert!(!child_window_should_be_transparent("windows", false));
-        assert!(!child_window_should_be_transparent("windows", true));
-        assert!(child_window_should_be_transparent("linux", false));
-        assert!(!child_window_should_be_transparent("linux", true));
+    fn frameless_child_windows_only_use_transparency_for_rounded_corners() {
+        assert!(child_window_should_be_transparent("macos", false, false));
+        assert!(!child_window_should_be_transparent("macos", true, true));
+        assert!(!child_window_should_be_transparent("windows", false, true));
+        assert!(!child_window_should_be_transparent("windows", true, false));
+        assert!(child_window_should_be_transparent("linux", false, true));
+        assert!(!child_window_should_be_transparent("linux", false, false));
+        assert!(!child_window_should_be_transparent("linux", true, true));
     }
 
     #[test]

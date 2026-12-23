@@ -53,7 +53,6 @@ export function FileManagerPanes({
   isSshSession,
   isViewLoading,
   isWorkspaceRefreshing,
-  isWorkspaceSwitching,
   localAnchorPath,
   localDragSelection,
   localFilter,
@@ -125,7 +124,6 @@ export function FileManagerPanes({
   isSshSession: boolean
   isViewLoading: boolean
   isWorkspaceRefreshing: boolean
-  isWorkspaceSwitching: boolean
   localAnchorPath: string | null
   localDragSelection: MutableRefObject<DragSelection | null>
   localFilter: FileFilterConfig
@@ -238,13 +236,7 @@ export function FileManagerPanes({
   )
   return (
     <div
-      aria-busy={
-        isViewLoading ||
-        isWorkspaceRefreshing ||
-        isWorkspaceSwitching ||
-        isLocalDirectoryLoading ||
-        showRemoteDirectoryLoading
-      }
+      aria-busy={isViewLoading || isWorkspaceRefreshing || isLocalDirectoryLoading || showRemoteDirectoryLoading}
       className={`file-split ${leftPaneMode === 'remote-tree' ? 'file-split--remote-tree' : ''}`}
       ref={splitRef}
     >
@@ -580,7 +572,7 @@ export function FileManagerPanes({
           ) : null}
         </div>
       </div>
-      {isViewLoading || isWorkspaceRefreshing || isWorkspaceSwitching ? (
+      {isViewLoading || isWorkspaceRefreshing ? (
         <WorkspaceLoadingState className="workspace-loading-state--overlay" label={t.loadingWorkspace} />
       ) : null}
     </div>

@@ -70,11 +70,11 @@ pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), 
         _ => return Ok(()),
     };
 
-    // Frameless macOS and Linux windows use a transparent native surface so
-    // the renderer's rounded standalone frame can clip all four corners.
-    // Keep Windows opaque: WebView2 otherwise exposes the desktop through
-    // those corners when the renderer applies its rounded frame.
-    let transparent = child_window_should_be_transparent(std::env::consts::OS, decorations);
+    let transparent = child_window_should_be_transparent(
+        std::env::consts::OS,
+        decorations,
+        crate::commands::app_get_linux_window_corner_style() == "rounded",
+    );
     let background_color = if transparent {
         Color(0, 0, 0, 0)
     } else {
@@ -93,11 +93,12 @@ pub fn open_child_window(app: &AppHandle, input: OpenWindowInput) -> Result<(), 
         })
         .unwrap_or((desired, minimum));
 
-    let window = WebviewWindowBuilder::new(app, &label, window_url(&input))
+    let builder = WebviewWindowBuilder::new(app, &label, window_url(&input))
         .title(title)
         .inner_size(size.width, size.height)
-        .min_inner_size(minimum.width, minimum.height)
-        .center()
+        .min_inner_size(minimum.width, minimum.height);
+    let builder = if is_wayland() { builder } else { builder.center() };
+    let window = builder
         .decorations(decorations)
         // Match Electron's `show: false` + `ready-to-show` lifecycle. Wry
         // otherwise shows a transparent native frame before React and the

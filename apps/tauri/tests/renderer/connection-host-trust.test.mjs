@@ -7,7 +7,8 @@ import * as shared from '@fileterm/shared'
 import * as queue from '../../src/renderer/hooks/ssh-interaction-queue.ts'
 import {
   acceptConnectionTestHostTrust,
-  invalidateChangedConnectionHostTrust
+  invalidateChangedConnectionHostTrust,
+  matchesTestedForm
 } from '../../src/renderer/hooks/connection-host-trust.ts'
 
 const draft = {
@@ -36,6 +37,17 @@ const request = {
   port: draft.port,
   fingerprint: 'SHA256:accepted-key'
 }
+
+test('successful tests survive fingerprint writeback but never a changed destination', () => {
+  assert.equal(matchesTestedForm(null, draft), false)
+  assert.equal(matchesTestedForm(draft, draft), true)
+  const trusted = acceptConnectionTestHostTrust(draft, request, null)
+  assert.equal(matchesTestedForm(draft, trusted), true)
+  assert.equal(matchesTestedForm(draft, { ...trusted, host: 'changed.test' }), false)
+  assert.equal(matchesTestedForm(trusted, draft), false)
+  const rdp = { ...draft, type: 'rdp' }
+  assert.equal(matchesTestedForm(rdp, { ...rdp, rdpFingerprint: 'accepted' }), true)
+})
 
 // Execute the production hooks with deterministic state and IPC boundaries.
 function hookHarness(file, dependencies) {

@@ -1,3 +1,4 @@
+import { changedTerminalRows } from './terminal-row-changes'
 import { trackRendererWork } from '../lib/renderer-work-log'
 import type { IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
 import { isBoxDrawingGlyph } from './box-drawing'
@@ -190,25 +191,17 @@ export function registerTerminalSymbolGlyphRenderer(terminal: Terminal) {
       if (row instanceof view.HTMLElement) collectRow(row, index, cellWidth, updates)
     }
     for (const update of updates) update()
-    // Our wrappers are already fitted; observing them again only repeats the row scan.
+    // Ignore the wrappers we just fitted.
     observer.takeRecords()
   })
-  const render = (start = 0, end = rows.children.length - 1) =>
-    renderRows(Array.from({ length: Math.max(0, end - start + 1) }, (_, index) => start + index))
-  const subscription = terminal.onRender(({ start, end }) => render(start, end))
-  const observer = new view.MutationObserver((records) => {
-    const changed = new Set<HTMLElement>()
-    for (const record of records) {
-      // xterm replaces a row's direct children; nested mutations are our own
-      // symbol/block wrappers and must not trigger a second full row scan.
-      if (record.target instanceof view.HTMLElement && record.target.parentElement === rows) changed.add(record.target)
-    }
-    const children = Array.from(rows.children)
-    const indexes = [...changed].map((row) => children.indexOf(row)).filter((index) => index >= 0)
+  const render = (records: MutationRecord[], range?: { start: number; end: number }) => {
+    const indexes = changedTerminalRows(rows, records, range)
     if (indexes.length) renderRows(indexes)
-  })
+  }
+  const observer = new view.MutationObserver((records) => render(records))
   observer.observe(rows, { childList: true, subtree: true })
-  render()
+  const subscription = terminal.onRender((range) => render(observer.takeRecords(), range))
+  renderRows(Array.from(rows.children, (_, index) => index))
   return {
     dispose() {
       subscription.dispose()

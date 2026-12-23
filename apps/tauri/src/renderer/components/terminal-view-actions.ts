@@ -612,7 +612,8 @@ export function useTerminalViewActions({
         host,
         () => isActiveRef.current,
         () => syncTerminalSize(fitAddon, terminal, { force: true }),
-        (stage, details) => logTerminalRender(terminal, stage, { tabId: tabIdRef.current, reason, ...details })
+        (stage, details) => logTerminalRender(terminal, stage, { tabId: tabIdRef.current, reason, ...details }),
+        lastSyncedSizeRef.current
       )
     },
     [syncTerminalSize]

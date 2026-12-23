@@ -81,7 +81,6 @@ function WorkspaceStageContent({
   isLocalNetworkShare,
   isLocalDirectoryLoading,
   isWorkspaceRefreshing,
-  isWorkspaceSwitching,
   canPasteToLocal,
   canPasteToRemote,
   clipboardStatusText,
@@ -214,7 +213,6 @@ function WorkspaceStageContent({
   isLocalNetworkShare: boolean
   isLocalDirectoryLoading: boolean
   isWorkspaceRefreshing: boolean
-  isWorkspaceSwitching: boolean
   canPasteToLocal: boolean
   canPasteToRemote: boolean
   clipboardStatusText: string | null
@@ -483,7 +481,6 @@ function WorkspaceStageContent({
         isLocalNetworkShare={isLocalNetworkShare}
         isLocalDirectoryLoading={isLocalDirectoryLoading}
         isWorkspaceRefreshing={isWorkspaceRefreshing}
-        isWorkspaceSwitching={isWorkspaceSwitching}
         canPasteToLocal={canPasteToLocal}
         canPasteToRemote={canPasteToRemote}
         clipboardStatusText={clipboardStatusText}
@@ -694,7 +691,6 @@ export function KeepAliveWorkspaceStage({
           filePanelRatio={tabFilePanelRatio}
           filePanelSnapTarget={tabFilePanelSnapTarget}
           activePaneTabId={isCurrentTab ? stageProps.activePaneTabId : undefined}
-          isWorkspaceSwitching={isCurrentTab ? stageProps.isWorkspaceSwitching : false}
           isWorkspaceFocusMode={tabWorkspaceFocusMode}
           isWorkspaceActive={isActive}
         />

@@ -1,3 +1,4 @@
+import { changedTerminalRows } from './terminal-row-changes'
 import { trackRendererWork } from '../lib/renderer-work-log'
 import type { IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
 import { drawTerminalGraphicGlyph, isGraphicGlyph } from './terminal-graphic-glyphs'
@@ -263,17 +264,12 @@ function replaceBlockGlyphs(
  * keeps ANSI style-span boundaries and glyph bearings from shifting block art.
  */
 export function registerTerminalBlockGlyphRenderer(terminal: Terminal) {
+  const screen = terminal.element?.querySelector<HTMLElement>('.xterm-screen')
+  const rowsElement = terminal.element?.querySelector<HTMLElement>('.xterm-rows')
   const sourceBackgrounds = new WeakMap<HTMLElement, SourceBackground>()
   const reusableCell = terminal.buffer.active.getNullCell()
   let rowGeometry: { cellHeight: number; pixelRatio: number; height: number } | undefined
-  const renderRows = trackRendererWork('block-layout', (start: number, end: number) => {
-    // xterm rewrites rows just before onRender, so this pass already covers them.
-    // Drop those records up front: ranges without graphic rows return early
-    // below, and leaving them queued would make the observer repeat the scan.
-    observer?.takeRecords()
-    const element = terminal.element
-    const screen = element?.querySelector<HTMLElement>('.xterm-screen')
-    const rowsElement = element?.querySelector<HTMLElement>('.xterm-rows')
+  const renderRows = trackRendererWork('block-layout', (indexes: number[]) => {
     const rows = rowsElement?.children
     // Guard this narrow xterm 6 internal access; a future incompatible version
     // falls back to its native DOM renderer rather than guessing palette colors.
@@ -288,12 +284,10 @@ export function registerTerminalBlockGlyphRenderer(terminal: Terminal) {
       if (index >= rows.length) canvas.remove()
       else canvases.set(index, canvas)
     })
-    const first = Math.max(0, start)
-    const last = Math.min(end, rows.length - 1)
     const buffer = terminal.buffer.active
     const drawBoldTextInBrightColors = terminal.options.drawBoldTextInBrightColors ?? true
     const affected: Array<{ index: number; row: HTMLElement; bufferGlyphs: BufferGlyph[] }> = []
-    for (let index = first; index <= last; index++) {
+    for (const index of indexes) {
       const row = rows[index]
       if (!(row instanceof HTMLElement)) continue
       const bufferGlyphs = collectGraphicGlyphs(
@@ -378,32 +372,22 @@ export function registerTerminalBlockGlyphRenderer(terminal: Terminal) {
     observer?.takeRecords()
   })
 
-  const renderAllRows = () => renderRows(0, terminal.rows - 1)
   // xterm replaces a row's direct children when the selection or cursor state
   // changes. Without re-wrapping them the canvas keeps painting while the fresh
   // text is visible again, which reads as a heavier glyph until the next scroll.
   // The symbol adapter observes the same rows and registers first, so its rewrite
   // lands before this pass and the placeholders win.
-  const rowsElement = terminal.element?.querySelector<HTMLElement>('.xterm-rows')
   const view = rowsElement?.ownerDocument?.defaultView
-  const observer =
-    rowsElement && view && typeof view.MutationObserver === 'function'
-      ? new view.MutationObserver((records) => {
-          const changed = new Set<HTMLElement>()
-          for (const record of records) {
-            if (record.target instanceof view.HTMLElement && record.target.parentElement === rowsElement) {
-              changed.add(record.target as HTMLElement)
-            }
-          }
-          const children = Array.from(rowsElement.children)
-          const indexes = [...changed].map((row) => children.indexOf(row)).filter((index) => index >= 0)
-          if (indexes.length) renderRows(Math.min(...indexes), Math.max(...indexes))
-        })
-      : null
+  const render = (records: MutationRecord[], range?: { start: number; end: number }) => {
+    if (!rowsElement) return
+    const indexes = changedTerminalRows(rowsElement, records, range)
+    if (indexes.length) renderRows(indexes)
+  }
+  const observer = view?.MutationObserver ? new view.MutationObserver((records) => render(records)) : null
   if (observer && rowsElement) observer.observe(rowsElement, { childList: true, subtree: true })
   // xterm batches scroll/resize into onRender; their immediate events still have stale DOM rows.
-  const disposable = terminal.onRender(({ start, end }) => renderRows(start, end))
-  renderAllRows()
+  const disposable = terminal.onRender((range) => render(observer?.takeRecords() ?? [], range))
+  render([], { start: 0, end: terminal.rows - 1 })
   return {
     dispose() {
       disposable.dispose()
