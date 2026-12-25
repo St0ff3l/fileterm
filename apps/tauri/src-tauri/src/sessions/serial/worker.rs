@@ -22,13 +22,13 @@ pub fn start_serial_worker(
                     );
                     true
                 }
-                Err(error) if cancellation.is_cancelled() => {
+                Err(_) if cancellation.is_cancelled() => {
                     crate::services::logging::session(
                         &app,
                         "INFO",
                         "serial",
                         &tab_id,
-                        format!("worker canceled: {error}"),
+                        "worker canceled",
                     );
                     false
                 }
@@ -38,7 +38,7 @@ pub fn start_serial_worker(
                         "ERROR",
                         "serial",
                         &tab_id,
-                        error.message.as_str(),
+                        error.diagnostic(),
                     );
                     emit_terminal_data(&app, &tab_id, &format!("\r\n[串口] {error}\r\n")).await;
                     set_terminal_state(
@@ -69,35 +69,27 @@ async fn run_serial_worker(
         .and_then(Value::as_str)
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| SerialWorkerError::fatal("串口设备路径不能为空"))?;
+    let baud_rate = serial_baud_rate(profile).map_err(SerialWorkerError::fatal)?;
     let device_path = resolve_serial_device(profile, configured_device_path).await?;
-    let has_saved_identity = profile
+    let binding = if profile
         .get("deviceSerialNumber")
         .and_then(Value::as_str)
         .is_some_and(|value| !value.trim().is_empty())
-        || profile
-            .get("deviceVendorId")
-            .and_then(Value::as_u64)
-            .is_some()
+    {
+        "serial-number"
+    } else if profile
+        .get("deviceVendorId")
+        .and_then(Value::as_u64)
+        .is_some()
         || profile
             .get("deviceProductId")
             .and_then(Value::as_u64)
-            .is_some();
-    if !has_saved_identity {
-        crate::services::logging::session(
-            app,
-            "WARN",
-            "serial",
-            tab_id,
-            format!(
-                "serial device is path-bound; select a detected USB port to persist VID/PID/serial (path={configured_device_path})"
-            ),
-        );
-    }
-    let baud_rate_value = profile
-        .get("baudRate")
-        .and_then(Value::as_u64)
-        .unwrap_or(115_200);
-    let baud_rate = serial_baud_rate(baud_rate_value).map_err(SerialWorkerError::fatal)?;
+            .is_some()
+    {
+        "model-and-path"
+    } else {
+        "path"
+    };
     let encoding = profile
         .get("encoding")
         .and_then(Value::as_str)
@@ -185,7 +177,7 @@ async fn run_serial_worker(
     }
     let mut stream = open_serial_port(builder, control_state, &cancellation)
         .await
-        .map_err(|error| SerialWorkerError::retryable(serial_error(&device_path, error)))?;
+        .map_err(|error| SerialWorkerError::retryable("open", serial_error(&device_path, error)))?;
     if matches!(parity_wire_mode, SerialParityWireMode::Native) {
         if let Err(error) = apply_platform_parity(&stream, serial_parity) {
             close_native_serial_stream(&mut stream, control_state, app, tab_id).await;
@@ -225,10 +217,10 @@ async fn run_serial_worker(
     let mut control_state = control_state;
     if let Err(error) = apply_initial_lines(&mut stream, control_state) {
         close_native_serial_stream(&mut stream, control_state, app, tab_id).await;
-        return Err(SerialWorkerError::retryable(serial_error(
-            &device_path,
-            error,
-        )));
+        return Err(SerialWorkerError::retryable(
+            "initial-lines",
+            serial_error(&device_path, error),
+        ));
     }
     if cancellation.is_cancelled() {
         close_native_serial_stream(&mut stream, control_state, app, tab_id).await;
@@ -245,7 +237,11 @@ async fn run_serial_worker(
         "INFO",
         "serial",
         tab_id,
-        format!("connected baud_rate={baud_rate}"),
+        format!(
+            "connected binding={binding} remapped={} baud_rate={baud_rate} data_bits={data_bits_value} parity={serial_parity:?} stop_bits={stop_bits_value} flow={configured_flow_control} rs485={configured_rs485_mode} input={input_mode} output={output_mode} newline={newline_mode} line_mode={line_mode} write_timeout_ms={}",
+            device_path != configured_device_path,
+            pacing.write_timeout.as_millis(),
+        ),
     );
     set_terminal_state(
         app,
@@ -283,8 +279,21 @@ async fn run_serial_worker(
             }
             command = command_rx.recv() => {
                 match command {
-                    Some(WorkerCmd::WriteTerminal(data)) => {
-                        let inputs = if input_mode == "hex" {
+                    Some(WorkerCmd::WriteTerminal(mut data)) => {
+                        let receipts = std::mem::take(&mut data.write_receipts);
+                        let mut result = Ok(());
+                        // Quick send and paced paste supply complete frames, including optional Enter.
+                        let inputs = if data.mode == crate::sessions::terminal_input::TerminalInputMode::SerialFrame {
+                            if !hex_input_buffer.is_empty() || !line_input_buffer.is_empty() {
+                                for receipt in receipts {
+                                    let _ = receipt.send(Err("串口有未完成的输入，请先提交或清空缓冲区".to_string()));
+                                }
+                                continue;
+                            }
+                            line_input_pending_lf = false;
+                            hex_input_pending_lf = false;
+                            vec![SerialInputChunk::Line { value: data.to_string(), terminator: String::new() }]
+                        } else if input_mode == "hex" {
                             consume_serial_hex_input(
                                 &mut hex_input_buffer,
                                 &data,
@@ -298,7 +307,7 @@ async fn run_serial_worker(
                             )
                         } else {
                             vec![SerialInputChunk::Line {
-                                value: data.to_string(),
+                                value: codec::immediate_text(&data, &newline_mode, &mut line_input_pending_lf).to_string(),
                                 terminator: String::new(),
                             }]
                         };
@@ -321,25 +330,14 @@ async fn run_serial_worker(
                                         &newline_mode,
                                     ) {
                                         Ok(encoded) => encoded,
-                                        Err(error) if input_mode == "hex" => {
-                                            emit_terminal_data(
-                                                app,
-                                                tab_id,
-                                                &format!("\r\n[Hex] {error}\r\n"),
-                                            )
-                                            .await;
-                                            continue;
-                                        }
                                         Err(error) => {
-                                            close_serial_halves(
-                                                reader,
-                                                writer,
-                                                control_state,
-                                                app,
-                                                tab_id,
-                                            )
-                                            .await;
-                                            return Err(SerialWorkerError::fatal(error));
+                                            let label = if input_mode == "hex" { "Hex" } else { "串口" };
+                                            emit_terminal_data(app, tab_id, &format!("\r\n[{label}] {error}\r\n")).await;
+                                            result = Err(error);
+                                            // Never execute the rest of a rejected paste on the device.
+                                            hex_input_buffer.clear();
+                                            line_input_buffer.clear();
+                                            break;
                                         }
                                     }
                                 }
@@ -372,15 +370,10 @@ async fn run_serial_worker(
                                 Err(error)
                                     if error.kind() == std::io::ErrorKind::TimedOut =>
                                 {
-                                    let worker_error = SerialWorkerError::retryable(format!(
-                                        "串口 {device_path} 写入等待硬件流控超时，可能已发送部分数据；连接已重置"
-                                    ));
-                                    emit_terminal_data(
-                                        app,
-                                        tab_id,
-                                        "\r\n[串口] 发送等待 CTS/硬件流控超时，可能已发送部分数据，连接将重置\r\n",
-                                    )
-                                    .await;
+                                    let worker_error = SerialWorkerError::retryable(
+                                        "write-timeout",
+                                        "串口写入超时，可能已发送部分数据，连接已重置",
+                                    );
                                     close_serial_halves(
                                         reader,
                                         writer,
@@ -392,7 +385,7 @@ async fn run_serial_worker(
                                     return Err(worker_error);
                                 }
                                 Err(error) => {
-                                    let worker_error = SerialWorkerError::retryable(
+                                    let worker_error = SerialWorkerError::retryable("duplex-io",
                                         serial_error(&device_path, error),
                                     );
                                     close_serial_halves(
@@ -439,6 +432,9 @@ async fn run_serial_worker(
                                 emit_terminal_data(app, tab_id, &echoed).await;
                             }
                         }
+                        for receipt in receipts {
+                            let _ = receipt.send(result.clone());
+                        }
                         // In line/hex mode the parser retains unfinished input between commands.
                         if line_input_buffer.is_empty() && hex_input_buffer.is_empty() {
                             pending_input_budget = Vec::new();
@@ -464,6 +460,14 @@ async fn run_serial_worker(
                             &cancellation,
                         )
                         .await;
+                        if result.is_ok() && matches!(action, super::SerialControlAction::ClearBuffers | super::SerialControlAction::Reset) {
+                            hex_input_buffer = String::new();
+                            line_input_buffer = String::new();
+                            pending_input_budget = Vec::new();
+                            hex_input_pending_lf = false;
+                            line_input_pending_lf = false;
+                            text_decoder = SerialTextDecoder::new(&encoding);
+                        }
                         let (next_reader, next_writer) = tokio::io::split(stream);
                         reader = next_reader;
                         writer = next_writer;
@@ -517,7 +521,7 @@ async fn run_serial_worker(
                         let _ = respond_to.send(result);
                         if let Some(error) = failure {
                             close_serial_stream(&mut stream, control_state, app, tab_id).await;
-                            return Err(SerialWorkerError::retryable(format!(
+                            return Err(SerialWorkerError::retryable("transfer", format!(
                                 "串口文件传输失败，连接已重置：{error}"
                             )));
                         }
@@ -555,7 +559,7 @@ async fn run_serial_worker(
                 let count = match read {
                     Ok(count) => count,
                     Err(error) => {
-                        let worker_error = SerialWorkerError::retryable(serial_error(
+                        let worker_error = SerialWorkerError::retryable("read", serial_error(
                             &device_path,
                             error,
                         ));

@@ -104,6 +104,12 @@ export function useAppDataOperations({
       setFormError(t.serialDevicePathRequired)
       return null
     }
+    if (form.type === 'serial' && form.baudRate !== undefined) {
+      if (!Number.isInteger(form.baudRate) || form.baudRate <= 0 || form.baudRate > 0xffffffff) {
+        setFormError(form.baudRate <= 0 ? t.serialBaudInvalid : t.serialBaudOutOfRange)
+        return null
+      }
+    }
     if (requireSaveFields && (!form.name || !form.group)) {
       setFormError(t.connectionNameAndGroupRequired)
       return null

@@ -2,9 +2,18 @@ use super::*;
 
 #[test]
 fn validates_serial_codecs_and_line_endings() {
-    assert_eq!(baud_rate(115_200).unwrap(), 115_200);
-    assert!(baud_rate(0).is_err());
-    assert!(baud_rate(u64::from(u32::MAX) + 1).is_err());
+    use serde_json::json;
+    assert_eq!(baud_rate(&json!({})).unwrap(), 115_200);
+    assert_eq!(baud_rate(&json!({"baudRate": 9600})).unwrap(), 9600);
+    for rate in [
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!("bad"),
+        json!(u64::from(u32::MAX) + 1),
+    ] {
+        assert!(baud_rate(&json!({"baudRate": rate})).is_err());
+    }
     assert!(validate_modes("crlf", "hex", "text").is_ok());
     assert!(validate_modes("bad", "text", "text").is_err());
     assert_eq!(
@@ -26,6 +35,10 @@ fn encodes_text_and_hex_input() {
     assert_eq!(
         encode_input("41\r", "UTF-8", "hex", "none").unwrap(),
         b"A\r"
+    );
+    assert_eq!(
+        encode_input("00 FF", "UTF-8", "hex", "crlf").unwrap(),
+        [0, 255]
     );
     assert!(encode_input("ABC", "UTF-8", "hex", "none").is_err());
 }
@@ -110,10 +123,10 @@ fn keeps_a_split_lf_for_newline_none_mode() {
 #[test]
 fn parses_and_formats_hex() {
     assert_eq!(parse_hex("0x41:42,43_44").unwrap(), b"ABCD");
-    assert_eq!(format_hex(&[0x00, 0x0a, 0xff]), "00 0A FF");
+    assert_eq!(format_hex(&[0x00, 0x0a, 0xff]), "00 0A FF ");
     assert_eq!(
         display(&[0x00, 0x0a, 0xff], "UTF-8", "hex").unwrap(),
-        "00 0A FF"
+        "00 0A FF "
     );
 }
 
@@ -129,4 +142,35 @@ fn preserves_multibyte_text_when_reads_split_a_character() {
     assert_eq!(decoder.decode(&[0xd6]), "");
     assert_eq!(decoder.decode(&[0xd0]), "中");
     assert_eq!(decoder.finish(), "");
+}
+
+#[test]
+fn rejects_invalid_hex_and_unrepresentable_text_without_substituting_bytes() {
+    for input in ["中文", "🚀", "0x", "+1", "1Z", "AA 4"] {
+        assert!(parse_hex(input).is_err());
+    }
+    assert!(encode_input("🚀", "GBK", "text", "none").is_err());
+    assert_eq!(
+        encode_input("中", "GBK", "text", "none").unwrap(),
+        [0xd6, 0xd0]
+    );
+    assert_eq!(format_hex(&[0xaa]) + &format_hex(&[0xbb]), "AA BB ");
+}
+
+#[test]
+fn immediate_text_preserves_raw_bytes_and_normalizes_split_crlf_once() {
+    for mode in ["none", "cr", "lf", "crlf"] {
+        let mut pending_cr = false;
+        let mut actual = Vec::new();
+        for part in ["a\r", "", "\nb\r", "\r", "\n", "\n"] {
+            let text = immediate_text(part, mode, &mut pending_cr);
+            actual.extend(encode_input(text, "UTF-8", "text", mode).unwrap());
+        }
+        assert_eq!(
+            actual,
+            normalize_newlines("a\r\nb\r\r\n\n", mode)
+                .unwrap()
+                .as_bytes()
+        );
+    }
 }

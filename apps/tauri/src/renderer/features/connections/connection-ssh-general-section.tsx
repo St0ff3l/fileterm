@@ -113,8 +113,10 @@ export function ConnectionSshGeneralSection({
               {t.serialPortScanFailed}: {localizeSerialTerminalText(serialPortLoadError)}
             </div>
           ) : null}
-          {form.deviceSerialNumber || form.deviceVendorId !== undefined || form.deviceProductId !== undefined ? (
+          {form.deviceSerialNumber?.trim() ? (
             <div className="span-2 ssh-field-hint">{t.serialPortIdentitySaved}</div>
+          ) : form.deviceVendorId !== undefined || form.deviceProductId !== undefined ? (
+            <div className="span-2 ssh-field-hint">{t.serialNoSerialNumber}</div>
           ) : (
             <div className="span-2 ssh-field-hint">{t.serialPortIdentityMissing}</div>
           )}
@@ -279,8 +281,11 @@ export function ConnectionSshGeneralSection({
             {t.baudRate}:
             <input
               inputMode="numeric"
-              value={form.baudRate ?? 115200}
-              onChange={(event) => setForm((prev) => ({ ...prev, baudRate: Number(event.target.value) || 115200 }))}
+              value={form.baudRate === 0 ? '' : (form.baudRate ?? 115200)}
+              onChange={(event) => {
+                const value = event.target.value
+                if (/^\d{0,10}$/.test(value)) setForm((prev) => ({ ...prev, baudRate: Number(value) }))
+              }}
             />
           </label>
           <label>

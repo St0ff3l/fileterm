@@ -63,3 +63,24 @@ async fn blocked_write_returns_a_timeout_instead_of_waiting_forever() {
     .unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
 }
+
+#[tokio::test]
+async fn line_delay_waits_after_the_complete_crlf() {
+    use tokio::io::AsyncReadExt;
+    let (mut writer, mut reader) = duplex(8);
+    let cancel = CancellationToken::new();
+    let pacing = SerialPacing {
+        line_delay: Duration::from_secs(60),
+        ..Default::default()
+    };
+    let write = write_serial_bytes(&mut writer, b"A\r\nB", &cancel, pacing);
+    tokio::pin!(write);
+    let mut bytes = [0; 4];
+    tokio::select! {
+        biased;
+        _ = &mut write => panic!("line delay skipped"),
+        count = reader.read(&mut bytes) => assert_eq!(&bytes[..count.unwrap()], b"A\r\n"),
+    }
+    cancel.cancel();
+    assert!(!write.await.unwrap());
+}

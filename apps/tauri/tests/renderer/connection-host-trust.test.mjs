@@ -453,7 +453,12 @@ test('connection testing reports only the endpoint required by the selected prot
     '../features/common/session-send-targets': {},
     './use-workspace-data-ops': { useWorkspaceDataOps: () => ({}) },
     '../i18n': {
-      t: { connectionHostRequired: 'host required', serialDevicePathRequired: 'serial device required' }
+      t: {
+        connectionHostRequired: 'host required',
+        serialDevicePathRequired: 'serial device required',
+        serialBaudInvalid: 'invalid rate',
+        serialBaudOutOfRange: 'rate out of range'
+      }
     }
   })
   for (const type of ['rdp', 'vnc', 'serial']) {
@@ -463,5 +468,18 @@ test('connection testing reports only the endpoint required by the selected prot
     })
     assert.equal(await hook.handleTestConnection(), false)
   }
-  assert.deepEqual(errors, ['host required', 'host required', 'serial device required'])
+  for (const baudRate of [0, 4294967296]) {
+    const hook = render('useAppDataOperations', {
+      form: { type: 'serial', host: '', devicePath: 'COM1', baudRate },
+      setFormError: (error) => errors.push(error)
+    })
+    assert.equal(await hook.handleTestConnection(), false)
+  }
+  assert.deepEqual(errors, [
+    'host required',
+    'host required',
+    'serial device required',
+    'invalid rate',
+    'rate out of range'
+  ])
 })

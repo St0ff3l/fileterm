@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
 
+use crate::sessions::file_encoding::{encode_text, normalize_encoding};
+use crate::sessions::terminal::decode_terminal;
 pub(super) use crate::sessions::terminal::TextDecoder;
-use crate::sessions::terminal::{decode_terminal, encode_terminal};
 
 pub(super) fn validate_modes(
     newline_mode: &str,
@@ -20,7 +21,13 @@ pub(super) fn validate_modes(
     Ok(())
 }
 
-pub(super) fn baud_rate(value: u64) -> Result<u32, String> {
+pub(super) fn baud_rate(profile: &serde_json::Value) -> Result<u32, String> {
+    let Some(value) = profile.get("baudRate") else {
+        return Ok(115_200);
+    };
+    let value = value
+        .as_u64()
+        .ok_or_else(|| "串口波特率超出支持范围".to_string())?;
     let baud_rate = u32::try_from(value).map_err(|_| "串口波特率超出支持范围".to_string())?;
     if baud_rate == 0 {
         return Err("串口波特率必须大于 0".to_string());
@@ -49,6 +56,20 @@ fn newline_bytes(mode: &str) -> &'static [u8] {
     }
 }
 
+// A split CRLF in immediate text mode is still a single logical Enter.
+pub(super) fn immediate_text<'a>(data: &'a str, mode: &str, pending_cr: &mut bool) -> &'a str {
+    if mode == "none" || data.is_empty() {
+        return data;
+    }
+    let previous_cr = *pending_cr;
+    *pending_cr = data.ends_with('\r');
+    if previous_cr {
+        data.strip_prefix('\n').unwrap_or(data)
+    } else {
+        data
+    }
+}
+
 pub(super) fn encode_input(
     value: &str,
     encoding: &str,
@@ -58,7 +79,11 @@ pub(super) fn encode_input(
     let has_line_break = value.contains('\r') || value.contains('\n');
     let transformed = normalize_newlines(value, newline_mode)?;
     match input_mode {
-        "text" => Ok(encode_terminal(&transformed, encoding)),
+        "text" => match normalize_encoding(encoding) {
+            "gbk" | "gb18030" | "big5" | "shift_jis" | "euc-jp" | "euc-kr" | "windows-1252"
+            | "iso-8859-1" => encode_text(&transformed, encoding),
+            _ => Ok(transformed.into_bytes()),
+        },
         "hex" => {
             // In hex mode Enter terminates the editor. Keep the actual line
             // ending when newlineMode is `none`; dropping it made Hex line
@@ -172,12 +197,14 @@ pub(super) fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
             .or_else(|| token.strip_prefix("0X"))
             .unwrap_or(token);
         if digits.is_empty() || digits.len() % 2 != 0 {
-            return Err(format!("Hex 输入必须按两个字符表示一个字节：{token}"));
+            return Err("Hex 输入必须按两个字符表示一个字节".to_string());
         }
-        for pair in digits.as_bytes().chunks(2) {
-            let pair = std::str::from_utf8(pair).expect("hex input is ASCII-compatible");
-            let byte = u8::from_str_radix(pair, 16)
-                .map_err(|_| format!("Hex 输入包含无效字节：{pair}"))?;
+        if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("Hex 输入包含无效字节，请使用 00 到 FF".to_string());
+        }
+        for index in (0..digits.len()).step_by(2) {
+            let byte = u8::from_str_radix(&digits[index..index + 2], 16)
+                .map_err(|_| "Hex 输入包含无效字节".to_string())?;
             bytes.push(byte);
         }
     }
@@ -206,11 +233,9 @@ pub(super) fn display(bytes: &[u8], encoding: &str, output_mode: &str) -> Result
 
 pub(super) fn format_hex(bytes: &[u8]) -> String {
     let mut output = String::with_capacity(bytes.len().saturating_mul(3));
-    for (index, byte) in bytes.iter().enumerate() {
-        if index > 0 {
-            output.push(' ');
-        }
-        let _ = write!(output, "{byte:02X}");
+    // Consecutive reads and local echo share the same terminal stream.
+    for byte in bytes {
+        let _ = write!(output, "{byte:02X} ");
     }
     output
 }

@@ -211,23 +211,18 @@ fn log_ssh_device_mode_resolution(
         Some("server") => "server",
         _ => "legacy-default",
     };
-    let identification = normalize_ssh_identification(remote_sshid);
     crate::services::logging::session(
         app,
         "INFO",
         "ssh",
         tab_id,
         format!(
-            "device mode resolved mode={} source={} configured={} family={} identification={}",
+            "device mode resolved mode={} source={} configured={} family={} identification_bytes={}",
             resolution.mode.as_log_value(),
             resolution.source,
             configured_mode,
             resolution.family.unwrap_or("unknown"),
-            if identification.is_empty() {
-                "unknown"
-            } else {
-                identification.as_str()
-            }
+            remote_sshid.len()
         ),
     );
 }

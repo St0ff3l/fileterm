@@ -3,6 +3,7 @@ import type { FileTermDesktopApi } from '@fileterm/core'
 export type DiagnosticLogLevel = Parameters<FileTermDesktopApi['writeDiagnosticLog']>[0]
 
 export const DIAGNOSTIC_SCOPES = {
+  devicePaste: 'terminal:device-paste',
   workspace: 'renderer:workspace',
   monitoring: 'renderer:monitoring',
   performance: 'renderer:performance',

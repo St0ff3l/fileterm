@@ -159,13 +159,19 @@ export function useTerminalView({
   onClosePaneRef.current = onClosePane
   onCloseTabRef.current = onCloseTab
   canClosePaneRef.current = canClosePane
-  const { pendingPaste, interceptPaste, resolvePaste } = useNetworkDevicePaste({
-    enabled: sessionType === 'ssh' && deviceMode === 'network-device' && connected && isActive && !connecting,
+  const { pendingPaste, pasteError, interceptPaste, resolvePaste, stopPaste } = useNetworkDevicePaste({
+    protocol: sessionType === 'serial' ? 'serial' : 'ssh',
+    enabled:
+      (sessionType === 'serial' || (sessionType === 'ssh' && deviceMode === 'network-device')) &&
+      connected &&
+      isActive &&
+      !connecting,
     tabId,
     revision: sessionRevision,
     hostRef,
     terminalRef,
-    canSend: () => connectedRef.current && isActiveRef.current && !connectingRef.current
+    canSend: () =>
+      connectedRef.current && isActiveRef.current && !connectingRef.current && !serialTransferBusyRef.current
   })
 
   useEffect(() => {
@@ -176,9 +182,10 @@ export function useTerminalView({
     return window.fileterm.onSerialTransferProgress((progress) => {
       if (progress.tabId === tabId) {
         serialTransferBusyRef.current = progress.status === 'running'
+        if (serialTransferBusyRef.current) stopPaste()
       }
     })
-  }, [sessionType, tabId])
+  }, [sessionType, tabId, stopPaste])
   const [hasSelection, setHasSelection] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; selectedText?: string } | null>(null)
   const [findOpen, setFindOpen] = useState(false)
@@ -609,6 +616,7 @@ export function useTerminalView({
 
   return {
     pendingPaste,
+    pasteError,
     resolvePaste,
     completionPopup,
     acceptCompletion,

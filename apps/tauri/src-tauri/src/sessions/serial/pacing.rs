@@ -125,22 +125,20 @@ where
         };
     }
 
-    let mut previous_was_cr = false;
-    for byte in bytes {
+    for (index, byte) in bytes.iter().enumerate() {
         tokio::select! {
             _ = cancellation.cancelled() => return Ok(false),
             result = write_with_timeout(writer, std::slice::from_ref(byte), pacing.write_timeout) => result?,
         }
 
         let is_line_end = matches!(byte, b'\n' | b'\r');
-        let is_crlf_second_byte = *byte == b'\n' && previous_was_cr;
-        previous_was_cr = *byte == b'\r';
+        let starts_crlf = *byte == b'\r' && bytes.get(index + 1) == Some(&b'\n');
 
         if !wait_with_cancellation(pacing.char_delay, cancellation).await {
             return Ok(false);
         }
         if is_line_end
-            && !is_crlf_second_byte
+            && !starts_crlf
             && !wait_with_cancellation(pacing.line_delay, cancellation).await
         {
             return Ok(false);

@@ -6,20 +6,30 @@ enum SerialWorkerExit {
 #[derive(Debug)]
 struct SerialWorkerError {
     message: String,
+    reason: &'static str,
     retryable: bool,
 }
 
 impl SerialWorkerError {
+    fn diagnostic(&self) -> String {
+        format!(
+            "serial worker failed reason={} retryable={}",
+            self.reason, self.retryable
+        )
+    }
+
     fn fatal(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            reason: "configuration",
             retryable: false,
         }
     }
 
-    fn retryable(message: impl Into<String>) -> Self {
+    fn retryable(reason: &'static str, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            reason,
             retryable: true,
         }
     }
@@ -62,33 +72,59 @@ async fn resolve_serial_device(
         crate::runtime::spawn_blocking(tokio_serial::available_ports),
     )
     .await
-    .map_err(|_| SerialWorkerError::retryable("串口设备身份扫描超时".to_string()))?
-    .map_err(|error| SerialWorkerError::retryable(format!("串口设备身份扫描失败：{error}")))?
-    .map_err(|error| SerialWorkerError::retryable(format!("串口设备身份扫描失败：{error}")))?;
-
-    let configured = scan.iter().find(|port| port.port_name == configured_path);
-    if let Some(port) = configured {
-        if serial_port_matches_identity(port, serial_number, vendor_id, product_id, port_type) {
-            return Ok(configured_path.to_string());
-        }
-    }
+    .map_err(|_| SerialWorkerError::retryable("scan-timeout", "串口设备身份扫描超时"))?
+    .map_err(|error| {
+        SerialWorkerError::retryable("scan-failed", format!("串口设备身份扫描失败：{error}"))
+    })?
+    .map_err(|error| {
+        SerialWorkerError::retryable("scan-failed", format!("串口设备身份扫描失败：{error}"))
+    })?;
 
     let matches = scan
         .iter()
         .filter(|port| {
             serial_port_matches_identity(port, serial_number, vendor_id, product_id, port_type)
         })
-        .map(|port| port.port_name.clone())
-        .collect::<Vec<_>>();
+        .map(|port| port.port_name.as_str());
+    select_serial_path(configured_path, serial_number.is_some(), matches)
+}
+
+fn select_serial_path<'a>(
+    configured_path: &str,
+    has_serial_number: bool,
+    matches: impl Iterator<Item = &'a str>,
+) -> Result<String, SerialWorkerError> {
+    // macOS lists both callout and dial-in names for the same interface.
+    let prefix = ["/dev/cu.", "/dev/tty."]
+        .into_iter()
+        .find(|prefix| configured_path.starts_with(prefix));
+    let matches: Vec<_> = matches
+        .filter(|path| prefix.is_none_or(|prefix| path.starts_with(prefix)))
+        .collect();
+    if matches.contains(&configured_path) {
+        return Ok(configured_path.to_string());
+    }
+    // VID/PID identify a model, not a particular adapter.
+    if !has_serial_number && !matches.is_empty() {
+        return Err(SerialWorkerError::retryable(
+            "reselect-port",
+            "串口设备没有序列号，端口变化后请重新选择".to_string(),
+        ));
+    }
     match matches.as_slice() {
-        [path] => Ok(path.clone()),
-        [] => Err(SerialWorkerError::retryable(format!(
-            "串口设备身份未找到匹配端口（当前配置：{configured_path}）"
-        ))),
-        _ => Err(SerialWorkerError::fatal(format!(
-            "串口设备身份匹配到多个端口，请在连接设置中重新选择（{}）",
-            matches.join("、")
-        ))),
+        [path] => Ok((*path).to_string()),
+        [] => Err(SerialWorkerError::retryable(
+            "identity-missing",
+            format!("串口设备身份未找到匹配端口（当前配置：{configured_path}）"),
+        )),
+        _ => Err(SerialWorkerError {
+            reason: "identity-ambiguous",
+            retryable: false,
+            message: format!(
+                "串口设备身份匹配到多个端口，请在连接设置中重新选择（{}）",
+                matches.join("、")
+            ),
+        }),
     }
 }
 
@@ -101,15 +137,10 @@ pub async fn test_connection(app: &AppHandle, profile: &Value, tab_id: &str) -> 
         .and_then(Value::as_str)
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| "串口设备路径不能为空".to_string())?;
+    let baud_rate = serial_baud_rate(profile)?;
     let device_path = resolve_serial_device(profile, configured_device_path)
         .await
         .map_err(|error| error.to_string())?;
-    let baud_rate = serial_baud_rate(
-        profile
-            .get("baudRate")
-            .and_then(Value::as_u64)
-            .unwrap_or(115_200),
-    )?;
     let serial_parity = parity(
         profile
             .get("parity")
@@ -313,8 +344,9 @@ fn serial_port_matches_identity(
     }
     match &port.port_type {
         tokio_serial::SerialPortType::UsbPort(info) => {
-            serial_number.is_none_or(|expected| info.serial_number.as_deref() == Some(expected))
-                && vendor_id.is_none_or(|expected| info.vid == expected)
+            serial_number.is_none_or(|expected| {
+                info.serial_number.as_deref().map(str::trim) == Some(expected)
+            }) && vendor_id.is_none_or(|expected| info.vid == expected)
                 && product_id.is_none_or(|expected| info.pid == expected)
         }
         _ => serial_number.is_none() && vendor_id.is_none() && product_id.is_none(),

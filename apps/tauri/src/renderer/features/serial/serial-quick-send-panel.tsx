@@ -45,10 +45,12 @@ function loadHistory(profileId: string): string[] {
 
 export function SerialQuickSendPanel({
   profileId,
+  revision,
   tabId,
   connected
 }: {
   profileId: string
+  revision?: string
   tabId: string
   connected: boolean
 }) {
@@ -58,7 +60,8 @@ export function SerialQuickSendPanel({
   const [macros, setMacros] = useState<SerialMacro[]>(() => loadMacros(profileId))
   const [history, setHistory] = useState<string[]>(() => loadHistory(profileId))
   const [loopInterval, setLoopInterval] = useState(1000)
-  const [looping, setLooping] = useState(false)
+  const [loopRevision, setLoopRevision] = useState<string>()
+  const looping = revision !== undefined && loopRevision === revision
   const [message, setMessage] = useState<string | null>(null)
   const loopWriteInFlight = useRef(false)
 
@@ -66,7 +69,7 @@ export function SerialQuickSendPanel({
     setMacros(loadMacros(profileId))
     setHistory(loadHistory(profileId))
     setDraft('')
-    setLooping(false)
+    setLoopRevision(undefined)
   }, [profileId])
 
   useEffect(() => {
@@ -74,7 +77,7 @@ export function SerialQuickSendPanel({
       // A reconnect must never silently resume a macro that was running on a
       // different serial session. Require an explicit user action after the
       // port is available again.
-      setLooping(false)
+      setLoopRevision(undefined)
       loopWriteInFlight.current = false
     }
   }, [connected])
@@ -86,10 +89,10 @@ export function SerialQuickSendPanel({
       () => {
         if (loopWriteInFlight.current) return
         loopWriteInFlight.current = true
-        void writeTerminal(tabId, appendNewline ? `${draft}\r` : draft)
+        void writeTerminal(tabId, appendNewline ? `${draft}\r` : draft, undefined, revision)
           .catch((error) => {
             setMessage(localizeSerialTerminalText(String(error)))
-            setLooping(false)
+            setLoopRevision(undefined)
           })
           .finally(() => {
             loopWriteInFlight.current = false
@@ -98,12 +101,12 @@ export function SerialQuickSendPanel({
       Math.min(3_600_000, Math.max(50, loopInterval))
     )
     return () => window.clearInterval(timer)
-  }, [appendNewline, connected, draft, loopInterval, looping, tabId])
+  }, [appendNewline, connected, draft, loopInterval, looping, revision, tabId])
 
   const send = async (value: string) => {
     if (!connected || !window.fileterm?.writeTerminal || !value) return
     try {
-      await window.fileterm.writeTerminal(tabId, appendNewline ? `${value}\r` : value)
+      await window.fileterm.writeTerminal(tabId, appendNewline ? `${value}\r` : value, undefined, revision)
       setHistory((previous) => {
         const next = [value, ...previous.filter((item) => item !== value)].slice(0, 30)
         try {
@@ -149,7 +152,7 @@ export function SerialQuickSendPanel({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 void send(draft)
               }
@@ -172,7 +175,7 @@ export function SerialQuickSendPanel({
           <div className="serial-quick-panel__items">
             <span>{t.serialQuickSendHistory}:</span>
             {history.slice(0, 6).map((item) => (
-              <button key={item} type="button" onClick={() => setDraft(item)}>
+              <button key={item} disabled={looping} type="button" onClick={() => setDraft(item)}>
                 {item}
               </button>
             ))}
@@ -219,11 +222,11 @@ export function SerialQuickSendPanel({
             />
           </label>
           {looping ? (
-            <button type="button" onClick={() => setLooping(false)}>
+            <button type="button" onClick={() => setLoopRevision(undefined)}>
               {t.serialQuickSendLoopStop}
             </button>
           ) : (
-            <button disabled={!connected || !draft} type="button" onClick={() => setLooping(true)}>
+            <button disabled={!connected || !draft} type="button" onClick={() => setLoopRevision(revision)}>
               <AppIcon name="play" size={12} />
               {t.serialQuickSendLoopStart}
             </button>

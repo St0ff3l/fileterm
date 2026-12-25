@@ -229,7 +229,11 @@ pub async fn app_test_connection(
             "ERROR",
             "connection-test",
             &test_tab_id,
-            format!("connection test command failed type={profile_type} error={error}"),
+            if profile_type == "serial" {
+                "connection test command failed type=serial".to_string()
+            } else {
+                format!("connection test command failed type={profile_type} error={error}")
+            },
         ),
     }
     connection_tests_in_flight.lock().await.remove(&test_key);

@@ -578,7 +578,10 @@ const zhCN = {
   cut: '剪切',
   paste: '粘贴',
   terminalMultilinePasteTitle: '粘贴到网络设备',
-  terminalMultilinePasteDescription: '将发送 {count} 行。逐行发送每行间隔 250 毫秒，按 Ctrl+C 可停止发送剩余行。',
+  terminalSerialPasteTitle: '粘贴到串口',
+  terminalMultilinePasteDescription: '共 {count} 行。逐行发送至少间隔 250 毫秒，按 Ctrl+C 停止后续发送。',
+  terminalPasteWaitPrompt: '逐行发送时等待交换机提示符，遇到分页、报错或等待超过 10 秒时停止。',
+  terminalPasteNoPrompt: '未识别到交换机提示符，未发送。请确认设备状态后重试。',
   terminalPasteNow: '直接发送',
   terminalPasteLineByLine: '逐行发送',
   terminalLinePasteFailed: '逐行粘贴已停止。请检查终端输出，确认设备已收到哪些行。',
@@ -787,6 +790,7 @@ const zhCN = {
   serialRtsHardwareManaged: '已启用硬件流控，RTS 由驱动自动管理。',
   serialRtsRs485Managed: '已启用 RS-485 半双工，RTS 由驱动或软件自动管理。',
   serialRs485FlowConflict: 'RS-485 半双工不能与硬件流控同时启用。',
+  serialPartialWriteTimeout: '串口写入超时，可能已发送部分数据，连接已重置。',
   serialWriteTimeout: '串口写入等待硬件流控超时。',
   serialWriteTimeoutInvalid: '串口写入超时必须在 250 到 600000 毫秒之间。',
   serialPermissionError: '无法访问串口 {path}：请确认设备驱动和系统访问权限。',
@@ -799,11 +803,13 @@ const zhCN = {
   serialGenericPrefix: '串口 {path}：',
   serialScanFailedPrefix: '串口设备扫描失败：',
   serialScanTimeout: '串口设备扫描超时，请稍后重试或手动输入设备路径。',
-  serialHexFormatPrefix: 'Hex 输入必须按两个字符表示一个字节：',
-  serialHexInvalidBytePrefix: 'Hex 输入包含无效字节：',
+  serialHexFormatPrefix: 'Hex 输入必须按两个字符表示一个字节。',
+  serialHexInvalidBytePrefix: 'Hex 输入包含无效字节，请使用 00 到 FF。',
   devicePath: '设备路径',
   serialPortSelect: '选择已检测到的串口设备',
   serialPortNoDevices: '未检测到串口设备，可手动输入路径',
+  serialPendingInput: '串口有未完成的输入，请先提交或清空缓冲区。',
+  serialNoSerialNumber: '串口设备没有序列号，端口变化后请重新选择',
   serialPortIdentitySaved: '已记住设备身份；端口名称变化时会尝试自动匹配。',
   serialPortIdentityMissing: '当前仅按设备路径保存；USB 串口重连可能匹配到另一设备，建议从设备列表选择。',
   serialPortRefresh: '刷新设备列表',
@@ -3436,8 +3442,11 @@ const enUS: typeof zhCN = {
   cut: 'Cut',
   paste: 'Paste',
   terminalMultilinePasteTitle: 'Paste to network device',
+  terminalSerialPasteTitle: 'Paste to serial port',
   terminalMultilinePasteDescription:
-    'Send {count} lines. Line-by-line mode waits 250 ms between lines. Press Ctrl+C to stop the remaining lines.',
+    '{count} lines. Line-by-line mode waits at least 250 ms between lines. Press Ctrl+C to stop.',
+  terminalPasteWaitPrompt: 'Wait for a switch prompt between lines. Stop on a pager, an error or a 10-second timeout.',
+  terminalPasteNoPrompt: 'No switch prompt detected. Nothing sent. Check the device before retrying.',
   terminalPasteNow: 'Send now',
   terminalPasteLineByLine: 'Send line by line',
   terminalLinePasteFailed: 'Line-by-line paste stopped. Check the terminal to see which lines reached the device.',
@@ -3650,6 +3659,7 @@ const enUS: typeof zhCN = {
   serialRtsHardwareManaged: 'Hardware flow control is enabled; RTS is managed by the driver.',
   serialRtsRs485Managed: 'RS-485 half duplex is enabled; RTS is managed by the driver or software.',
   serialRs485FlowConflict: 'RS-485 half duplex cannot be combined with hardware flow control.',
+  serialPartialWriteTimeout: 'Serial write timed out. Some data may have been sent. The connection was reset.',
   serialWriteTimeout: 'Timed out waiting for hardware flow control while writing to the serial port.',
   serialWriteTimeoutInvalid: 'Serial write timeout must be between 250 and 600000 milliseconds.',
   serialPermissionError: 'Unable to access serial port {path}: check the device driver and system permissions.',
@@ -3662,11 +3672,13 @@ const enUS: typeof zhCN = {
   serialGenericPrefix: 'Serial {path}: ',
   serialScanFailedPrefix: 'Unable to scan serial ports: ',
   serialScanTimeout: 'Serial port scanning timed out. Try again later or enter the device path manually.',
-  serialHexFormatPrefix: 'Hex input must use two characters per byte: ',
-  serialHexInvalidBytePrefix: 'Hex input contains an invalid byte: ',
+  serialHexFormatPrefix: 'Hex input must use two characters per byte.',
+  serialHexInvalidBytePrefix: 'Invalid hex byte. Use 00 to FF.',
   devicePath: 'Device path',
   serialPortSelect: 'Select a detected serial port',
   serialPortNoDevices: 'No serial ports detected; enter a path manually',
+  serialPendingInput: 'Finish the current line or clear the serial buffers before sending.',
+  serialNoSerialNumber: 'This adapter has no serial number. Select the port again if its name changes.',
   serialPortIdentitySaved: 'The device identity is saved; a changed port name can be matched automatically.',
   serialPortIdentityMissing:
     'Only the device path is saved; reconnecting a USB serial port may select another device. Select a detected port to bind its identity.',
@@ -6197,6 +6209,7 @@ export function localizeSerialTerminalText(value: string, options: { preserveUnk
     .replaceAll('串口启用硬件流控时不能手动控制 RTS', t.serialRtsHardwareManaged)
     .replaceAll('串口启用 RS-485 半双工时不能手动控制 RTS', t.serialRtsRs485Managed)
     .replaceAll('串口 RS-485 半双工不能与硬件流控同时启用', t.serialRs485FlowConflict)
+    .replaceAll('串口写入超时，可能已发送部分数据，连接已重置', t.serialPartialWriteTimeout)
     .replaceAll('串口写入等待硬件流控超时', t.serialWriteTimeout)
     .replaceAll('串口刷新等待硬件流控超时', t.serialWriteTimeout)
     .replace(/串口写入超时必须在 250 到 600000 毫秒之间/g, t.serialWriteTimeoutInvalid)
@@ -6218,6 +6231,8 @@ export function localizeSerialTerminalText(value: string, options: { preserveUnk
       formatMessage(t.serialUnavailable, { path })
     )
     .replace(/串口设备 (.*) 已被其他程序占用。/g, (_match, path: string) => formatMessage(t.serialBusy, { path }))
+    .replaceAll('串口有未完成的输入，请先提交或清空缓冲区', t.serialPendingInput)
+    .replaceAll('串口设备没有序列号，端口变化后请重新选择', t.serialNoSerialNumber)
     .replaceAll('串口设备身份扫描超时', t.serialIdentityScanTimeout)
     .replace(/串口设备身份扫描失败：/g, t.serialIdentityScanFailed)
     .replace(/串口设备身份未找到匹配端口（当前配置：(.*)）/g, (_match, path: string) =>
@@ -6296,8 +6311,8 @@ export function localizeSerialTerminalText(value: string, options: { preserveUnk
     .replaceAll('[串口] ', '[Serial] ')
     .replace(/串口设备扫描失败：\s*/g, t.serialScanFailedPrefix)
     .replaceAll('串口设备扫描超时', t.serialScanTimeout)
-    .replace(/Hex 输入必须按两个字符表示一个字节：\s*/g, t.serialHexFormatPrefix)
-    .replace(/Hex 输入包含无效字节：\s*/g, t.serialHexInvalidBytePrefix)
+    .replace(/Hex 输入必须按两个字符表示一个字节/g, t.serialHexFormatPrefix)
+    .replace(/Hex 输入包含无效字节(?:，请使用 00 到 FF)?/g, t.serialHexInvalidBytePrefix)
 
   // Terminal data is also passed through this helper. Only replace an
   // untranslated Chinese string when it is an internal FileTerm serial

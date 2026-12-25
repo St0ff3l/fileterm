@@ -583,6 +583,81 @@ mod reconnect_tests {
         }
     }
 
+    #[tokio::test]
+    async fn paced_writes_accept_the_first_snapshot_and_reject_stale_revisions() {
+        use super::{send_terminal_input, WorkerCmd};
+        use crate::services::workspace::WorkspaceState;
+        use tokio::sync::mpsc;
+
+        let state = WorkspaceState::default();
+        let (ssh, mut input) = mpsc::unbounded_channel();
+        state
+            .tabs
+            .write()
+            .await
+            .push(tab(WorkspaceTabStatus::Connected));
+        state
+            .terminal_inputs
+            .write()
+            .await
+            .insert("tab-1".into(), ssh);
+        let send = |revision| {
+            let state = &state;
+            async move {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(3),
+                    send_terminal_input(state, "tab-1", "show\r".into(), false, Some(revision)),
+                )
+                .await
+                .unwrap()
+            }
+        };
+        let (result, ()) = tokio::join!(send("0"), async {
+            let mut line = tokio::time::timeout(std::time::Duration::from_secs(2), input.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(line.as_str(), "show\r");
+            line.write_receipts.pop().unwrap().send(Ok(())).unwrap();
+        });
+        result.unwrap();
+        state.touch_ai_session_revision("tab-1").await;
+        assert!(send("0").await.is_err());
+        assert!(input.try_recv().is_err());
+
+        state.tabs.write().await[0].session_type = "serial".into();
+        let (worker, mut commands) = mpsc::channel(1);
+        state.workers.write().await.insert("tab-1".into(), worker);
+        let (result, ()) = tokio::join!(send("1"), async {
+            let Some(WorkerCmd::WriteTerminal(mut line)) =
+                tokio::time::timeout(std::time::Duration::from_secs(2), commands.recv())
+                    .await
+                    .unwrap()
+            else {
+                panic!("missing serial write")
+            };
+            assert!(line.mode == crate::sessions::terminal_input::TerminalInputMode::SerialFrame);
+            line.write_receipts
+                .pop()
+                .unwrap()
+                .send(Err("invalid hex".into()))
+                .unwrap();
+        });
+        assert!(result.unwrap_err().to_string().contains("invalid hex"));
+        state.serial_transfer_cancellations.write().await.insert(
+            "tab-1".into(),
+            (
+                "transfer".into(),
+                tokio_util::sync::CancellationToken::new(),
+            ),
+        );
+        assert!(send("1").await.is_err());
+        state.serial_transfer_cancellations.write().await.clear();
+        state.tabs.write().await[0].status = WorkspaceTabStatus::Closed;
+        assert!(send("1").await.is_err());
+        assert!(commands.try_recv().is_err());
+    }
+
     #[test]
     fn reconnect_can_only_be_claimed_once_while_connecting() {
         let mut tabs = vec![tab(WorkspaceTabStatus::Closed)];
