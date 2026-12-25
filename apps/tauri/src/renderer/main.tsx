@@ -21,6 +21,7 @@ import { setTerminalZoomLockedPreference } from './app/terminal-zoom-lock-prefer
 import { MainWindowReveal } from './lib/main-window-reveal'
 import './styles/index.css'
 import { installRendererErrorLogging, reportRendererError } from './lib/renderer-error-log'
+import { installLinuxRendererPulse } from './lib/linux-renderer-pulse'
 import { installRendererPerformanceLogging } from './lib/renderer-performance-log'
 
 const removeErrorLogging = installRendererErrorLogging()
@@ -126,6 +127,10 @@ void createRuntimeApi()
     window.fileterm = api
     document.documentElement.dataset.platform = resolveRendererPlatform(api.platform)
     if (api.platform === 'linux') {
+      if (api.reportRendererActivity) {
+        const dispose = installLinuxRendererPulse(api.reportRendererActivity)
+        if (import.meta.hot) import.meta.hot.dispose(dispose)
+      }
       document.documentElement.dataset.linuxWindowCorners = api.linuxWindowCornerStyle ?? 'square'
     }
 

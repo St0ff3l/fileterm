@@ -33,6 +33,7 @@ export function ConnectionIdentitySection({
           <label>
             {t.group}:
             <DropdownSelect
+              diagnosticControl="group"
               value={form.group ?? ''}
               options={groupOptions.map((group) => ({ value: group, label: group }))}
               onChange={(value) => setForm((prev) => ({ ...prev, group: value }))}
@@ -41,6 +42,7 @@ export function ConnectionIdentitySection({
           <label>
             {t.connectionDeviceRole}:
             <DropdownSelect
+              diagnosticControl="device"
               ariaLabel={t.connectionDeviceRole}
               value={form.deviceRole ?? 'server'}
               options={deviceRoleOptions}

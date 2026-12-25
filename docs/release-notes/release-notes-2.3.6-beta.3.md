@@ -1,6 +1,6 @@
 ## FileTerm 2.3.6-beta.3
 
-本测试版改进连接备份恢复，并增加终端回看和鼠标操作设置。
+本测试版改进连接备份恢复，增加终端回看和鼠标操作设置，并补充 Linux 窗口卡死诊断。
 
 **下载地址** · <a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/zh-CN.md"><img align="texttop" width="93" height="19" alt="简体中文安装指南" src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97-0969DA?style=plastic&labelColor=555" /></a>
 
@@ -21,10 +21,11 @@
 - 终端支持设置回看行数、选中复制和右键粘贴。调小回看行数会立即丢弃较早内容，不限行数会增加内存占用。
 - 右键粘贴开启时可使用 Shift + 右键打开菜单，网络设备的多行粘贴确认仍然生效。
 - 备份包含连接凭据和密钥，使用会话安全中设置的密码加密。恢复前请确认目标和合并或覆盖模式。
+- Linux 新增窗口心跳和 WebKit 进程状态记录，方便排查 [#483](https://github.com/St0ff3l/fileterm/issues/483) 中的卡死现象。复测时可打开「设置 → 日志 → 性能与卡顿」查看详细记录。
 
 ### 本版本包含的主要 PR 和问题修复
 
-- [连接备份与终端设置 (#487)](https://github.com/St0ff3l/fileterm/pull/487)，关联 [Issue #486](https://github.com/St0ff3l/fileterm/issues/486) 和 [Issue #481](https://github.com/St0ff3l/fileterm/issues/481)
+- [连接备份、终端设置和 Linux 卡死诊断 (#488)](https://github.com/St0ff3l/fileterm/pull/488)，关联 [Issue #486](https://github.com/St0ff3l/fileterm/issues/486) 和 [Issue #481](https://github.com/St0ff3l/fileterm/issues/481)
 
 完整变更记录请查看 [v2.3.6-beta.2 与 v2.3.6-beta.3 的比较](https://github.com/St0ff3l/fileterm/compare/v2.3.6-beta.2...v2.3.6-beta.3)。
 
@@ -37,7 +38,7 @@
 
 ## FileTerm 2.3.6-beta.3
 
-This beta improves connection backup restoration and adds terminal scrollback and mouse settings.
+This beta improves connection backup restoration, adds terminal scrollback and mouse settings, and expands Linux diagnostics for unresponsive windows.
 
 **Downloads** · <a href="https://github.com/St0ff3l/fileterm/blob/main/docs/installation/en-US.md"><img align="texttop" width="165" height="19" alt="English Installation Guide" src="https://img.shields.io/badge/English-Installation_Guide-0969DA?style=plastic&labelColor=555" /></a>
 
@@ -58,10 +59,11 @@ This beta improves connection backup restoration and adds terminal scrollback an
 - Configure terminal scrollback, copy on selection, and right-click paste. Reducing the limit immediately discards older lines. Unlimited scrollback can increase memory use.
 - Use Shift + right-click to open the menu when right-click paste is enabled. Multiline paste confirmation remains available for network devices.
 - Backups contain connection credentials and keys encrypted with the password set in Session Security. Check the destination and merge or overwrite mode before restoring.
+- Linux now logs window heartbeats that stall and changes in WebKit process responsiveness to help diagnose [#483](https://github.com/St0ff3l/fileterm/issues/483). Enable detailed performance logging under Settings → Logs when reproducing the issue.
 
 ### Main PRs and issues
 
-- [Connection backup and terminal settings (#487)](https://github.com/St0ff3l/fileterm/pull/487), related to [Issue #486](https://github.com/St0ff3l/fileterm/issues/486) and [Issue #481](https://github.com/St0ff3l/fileterm/issues/481)
+- [Connection backups, terminal settings and Linux diagnostics (#488)](https://github.com/St0ff3l/fileterm/pull/488), related to [Issue #486](https://github.com/St0ff3l/fileterm/issues/486) and [Issue #481](https://github.com/St0ff3l/fileterm/issues/481)
 
 See the [comparison between v2.3.6-beta.2 and v2.3.6-beta.3](https://github.com/St0ff3l/fileterm/compare/v2.3.6-beta.2...v2.3.6-beta.3) for the complete change set.
 

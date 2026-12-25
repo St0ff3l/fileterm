@@ -98,6 +98,7 @@ import type {
 import type { BridgeMetadata, BridgeTransport } from './transport'
 
 export type DesktopOnlyApiKeys =
+  | 'reportRendererActivity'
   | 'getUpdateStatus'
   | 'checkForUpdates'
   | 'probeUpdateRoutes'

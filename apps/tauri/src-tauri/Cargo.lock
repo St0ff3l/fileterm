@@ -1931,6 +1931,7 @@ dependencies = [
  "url",
  "uuid",
  "vnc-rs",
+ "webkit2gtk",
  "webview2-com",
  "window-vibrancy 0.6.0",
  "windows",

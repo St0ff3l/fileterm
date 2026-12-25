@@ -18,6 +18,7 @@ desktop = [
   "dep:keepawake",
   "dep:rfd",
   "dep:gtk",
+  "dep:webkit2gtk",
   "dep:gdk",
   "dep:objc2",
   "dep:objc2-foundation",
@@ -235,6 +236,7 @@ window-vibrancy = { version = "0.6", optional = true }
 # macOS or Windows builds.
 gtk = { version = "0.18", features = ["v3_24"], optional = true }
 gdk = { version = "0.18", optional = true }
+webkit2gtk = { version = "2", features = ["v2_40"], optional = true }
 
 [dev-dependencies]
 rand = "0.10"

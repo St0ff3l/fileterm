@@ -83,6 +83,15 @@ pub fn app_open_logs_directory(app: AppHandle) -> Result<(), AppError> {
     shared::app_open_logs_directory(crate::runtime_app(&app))
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn app_renderer_activity(
+    window: WebviewWindow,
+    activity: crate::services::logging::linux_renderer::Activity,
+) {
+    crate::services::logging::linux_renderer::record(window.label(), activity);
+}
+
 #[tauri::command]
 pub fn app_write_diagnostic_log(
     app: AppHandle,

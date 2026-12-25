@@ -3078,7 +3078,15 @@ export interface McpCallLogPage {
   hasMore: boolean
 }
 
+export type RendererActivity =
+  | 'pulse'
+  | 'frame-pending'
+  | 'hidden'
+  | 'theme-apply'
+  | `${'dropdown' | 'group' | 'device' | 'theme'}-${'open' | 'close'}`
+
 export interface FileTermDesktopApi {
+  reportRendererActivity?(activity: RendererActivity): void
   platform: string
   /** Conservative native desktop/session policy; absent metadata means square on Linux. */
   linuxWindowCornerStyle?: LinuxWindowCornerStyle

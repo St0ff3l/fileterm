@@ -5,6 +5,8 @@ mod category;
 mod format;
 mod layer;
 mod level;
+#[cfg(any(all(feature = "desktop", target_os = "linux"), test))]
+pub(crate) mod linux_renderer;
 mod panic;
 mod preferences;
 #[cfg(any(target_os = "windows", test))]

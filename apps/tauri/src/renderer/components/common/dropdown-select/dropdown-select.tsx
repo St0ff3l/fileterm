@@ -46,6 +46,7 @@ export function DropdownSelect({
   menuClassName,
   portalContainer,
   forceCustomMenu = false,
+  diagnosticControl = 'dropdown',
   hideArrow = false
 }: {
   id?: string
@@ -67,6 +68,7 @@ export function DropdownSelect({
   menuClassName?: string
   portalContainer?: HTMLElement | null
   forceCustomMenu?: boolean
+  diagnosticControl?: 'dropdown' | 'device' | 'group' | 'theme'
   hideArrow?: boolean
 }) {
   const nativeSelect = useNativeSelect() && !forceCustomMenu
@@ -121,12 +123,13 @@ export function DropdownSelect({
   }, [])
 
   const closeMenu = useCallback(() => {
+    window.fileterm?.reportRendererActivity?.(`${diagnosticControl}-close`)
     setOpen(false)
     const previousFocus = previousFocusRef.current
     if (previousFocus?.isConnected) {
       previousFocus.focus()
     }
-  }, [])
+  }, [diagnosticControl])
 
   const toggleMenu = useCallback(() => {
     if (disabled) return
@@ -134,9 +137,10 @@ export function DropdownSelect({
       closeMenu()
     } else {
       previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      window.fileterm?.reportRendererActivity?.(`${diagnosticControl}-open`)
       setOpen(true)
     }
-  }, [disabled, open, closeMenu])
+  }, [disabled, open, closeMenu, diagnosticControl])
 
   useEffect(() => {
     if (!open) return
