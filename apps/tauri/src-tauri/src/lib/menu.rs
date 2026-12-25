@@ -6,10 +6,10 @@ pub(crate) enum WindowMenuKind {
     Window,
 }
 
-impl TryFrom<&str> for WindowMenuKind {
-    type Error = AppError;
+impl std::str::FromStr for WindowMenuKind {
+    type Err = AppError;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "app" => Ok(Self::App),
             "file" => Ok(Self::File),

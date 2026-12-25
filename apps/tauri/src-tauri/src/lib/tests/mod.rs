@@ -207,22 +207,22 @@ mod tests {
     #[test]
     fn window_menu_kind_accepts_the_public_bridge_values_only() {
         assert_eq!(
-            WindowMenuKind::try_from("app").unwrap(),
+            "app".parse::<WindowMenuKind>().unwrap(),
             WindowMenuKind::App
         );
         assert_eq!(
-            WindowMenuKind::try_from("file").unwrap(),
+            "file".parse::<WindowMenuKind>().unwrap(),
             WindowMenuKind::File
         );
         assert_eq!(
-            WindowMenuKind::try_from("view").unwrap(),
+            "view".parse::<WindowMenuKind>().unwrap(),
             WindowMenuKind::View
         );
         assert_eq!(
-            WindowMenuKind::try_from("window").unwrap(),
+            "window".parse::<WindowMenuKind>().unwrap(),
             WindowMenuKind::Window
         );
-        assert!(WindowMenuKind::try_from("developer").is_err());
+        assert!("developer".parse::<WindowMenuKind>().is_err());
     }
 
     #[test]
