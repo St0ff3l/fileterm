@@ -1,3 +1,4 @@
+import { getTerminalInteraction } from '../app/terminal-interaction-preferences'
 import { forwardRetargetedTerminalWheel, type PinchGestureEvent } from '../xterm-adapters/terminal-wheel-compat'
 import { getVimVisualSelection } from '../xterm-adapters/terminal-vim-selection'
 import { APP_EVENT, onAppEvent } from '../lib/app-events'
@@ -56,6 +57,12 @@ export function registerTerminalInteractionHandlers(
     // The earlier pointerdown/mousedown capture handlers are responsible for
     // stopping xterm's mouse-reporting handlers.
     event.stopImmediatePropagation()
+    if (getTerminalInteraction().rightClickPaste && event.button === 2 && !event.shiftKey && !event.ctrlKey) {
+      markTerminalFocused()
+      setContextMenu(null)
+      void runPaste()
+      return
+    }
     // Read selection state when the menu is about to show: xterm.js finishes
     // its selection on pointerup, so at contextmenu time terminal.hasSelection()
     // is authoritative. Pointerdown/mousedown are too early.
@@ -147,7 +154,16 @@ export function registerTerminalInteractionHandlers(
     isLastFocusedTerminal() &&
     (document.activeElement === terminalTextarea || isEventInsideTerminal(event))
 
+  // xterm finalizes the selection on document mouseup. Only a left-button
+  // selection started here may copy, never a search match or Vim highlight.
+  let selecting = false
+  const onMouseUp = (event: MouseEvent) => {
+    if (!selecting || event.button !== 0) return
+    selecting = false
+    if (isActiveRef.current && isLastFocusedTerminal() && terminal.hasSelection()) runCopy()
+  }
   const onMouseDown = (event: MouseEvent) => {
+    selecting = event.button === 0 && !isSecondaryButton(event) && getTerminalInteraction().copyOnSelect
     if (!isSecondaryButton(event)) {
       return
     }
@@ -417,6 +433,7 @@ export function registerTerminalInteractionHandlers(
     }
   }
   const onWindowBlur = () => {
+    selecting = false
     // A keyup can be delivered to a different native surface after the app
     // loses focus. Do not let a stale Ctrl state turn later touchpad scrolls
     // into zoom gestures.
@@ -511,6 +528,7 @@ export function registerTerminalInteractionHandlers(
   document.addEventListener('contextmenu', onDocumentContextMenu, true)
   window.addEventListener('keydown', onKeyDown, true)
   window.addEventListener('keyup', onKeyUp, true)
+  window.addEventListener('mouseup', onMouseUp)
   window.addEventListener('blur', onWindowBlur)
   window.addEventListener('focus', onWindowFocus)
   document.addEventListener('selectionchange', onDocumentSelectionChange)
@@ -545,6 +563,7 @@ export function registerTerminalInteractionHandlers(
       document.removeEventListener('contextmenu', onDocumentContextMenu, true)
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('mouseup', onMouseUp)
       window.removeEventListener('blur', onWindowBlur)
       window.removeEventListener('focus', onWindowFocus)
       document.removeEventListener('selectionchange', onDocumentSelectionChange)

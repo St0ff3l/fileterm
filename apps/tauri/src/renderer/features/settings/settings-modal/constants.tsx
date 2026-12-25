@@ -80,7 +80,7 @@ export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
   'workspace-mode':
     'work mode workspace mode standard mode server management multi-server overview recent connections quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作',
   'local-terminal':
-    'terminal display renderer dom webgl font weight zoom local shell powershell pwsh bash zsh fish nushell 终端显示 渲染器 字重 终端缩放 本地终端 本地 Shell',
+    'terminal display renderer dom webgl font weight zoom scrollback unlimited mouse copy on select right-click paste local shell powershell pwsh bash zsh fish nushell 终端显示 渲染器 字重 终端缩放 回看行数 不限行数 鼠标 左键 选中复制 右键粘贴 本地终端 本地 Shell',
   ai: 'ai provider model api key openai anthropic 模型 服务 密钥',
   agent: 'agent mcp cli command tool automation 代理 命令 工具',
   connections:

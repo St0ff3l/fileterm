@@ -97,7 +97,7 @@ fn merge_profiles(
             let mut saved = profile;
             if let Some(previous) = previous {
                 for key in ["order", "lastUsedAt"] {
-                    if let Some(value) = previous.get(key) {
+                    if let Some(value) = previous.get(key).filter(|_| saved.get(key).is_none()) {
                         saved[key] = value.clone();
                     }
                 }

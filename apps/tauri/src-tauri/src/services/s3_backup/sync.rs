@@ -282,6 +282,7 @@ async fn download_inner(app: &AppHandle, mode: webdav::DownloadMode) -> Result<V
             webdav::DownloadMode::MergeLocal => "merge-local",
         },
         "message": message,
+        "foldersChanged": summary.folders_changed,
         "imported": summary.imported,
         "updated": summary.updated,
         "replaced": summary.replaced,

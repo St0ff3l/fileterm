@@ -148,6 +148,16 @@ app.log 在下一条日志导致超过 2 MiB 前轮转为 app.log.1，仅保留�
 
 这些性能记录不包含终端文本、终端输入或传输文件内容。普通 `app.log` 还包含各功能主动写入的运行与错误事件；启用的终端会话 transcript 单独保存在 `session-logs/`，其内容策略见“范围”。
 
+### Linux 窗口卡死（Refs #483）
+
+复测前在「设置 → 日志」保留基础日志。需要逐次比对下拉操作时，再打开「性能与卡顿」。记录卡住的时间、窗口和另一个窗口能否操作。条件允许时，保持卡住的窗口在前台至少 12 秒，再从日志目录提取相应时间段的 `app.log`。对外分享前检查并移除敏感信息。
+
+- 启动时查看 `GTK backend`、`webkitgtk`、`drm_drivers`、`WEBKIT_DISABLE_DMABUF_RENDERER` 和 `WEBKIT_DMABUF_RENDERER_FORCE_SHM`。驱动列表来自系统 DRM 设备，环境变量只记录 `unset`、`0`、`1` 或 `other`。两者不能证明 WebKit 实际使用了哪张显卡或哪条渲染路径。
+- 可见页面每 2 秒发一次心跳，最多等待一个动画帧回调。Rust 线程每 2 秒检查一次，连续 10 秒没有进展时在 `performance:linux` 记录 `renderer-stalled`。按 `window` 区分主窗和独立表单。检查时状态恢复会记录 `renderer-resumed`。窗口隐藏时暂停，销毁后移除。
+- `signal=heartbeat` 表示没有收到前端心跳，可能涉及 JS 或 IPC。若心跳继续到达但帧回调不再执行，会看到 `signal=animation-frame`。回调触发也不保证屏幕成功显示。WebKit 自身报告的响应变化和进程退出分别记为 `webkit-unresponsive`、`webkit-responsive`、`webkit-terminated`。
+- 告警中的 `recent` 最多列出 8 项操作及距记录时刻的毫秒数，连续缩放合并。操作仅有固定类别，不含名称、地址、按键或选项值。性能详情开启时，另记下拉开关和主题应用等 DEBUG 事件。无须启用终端会话内容日志。
+- 定时器与信号均正常时仍可能发生显示停滞。进程直接退出、写盘失败或日志级别过滤也可能使线索缺失。
+
 ### Windows 窗口恢复与终端停更
 
 在「设置 → 日志」启用「应用与窗口」「性能与卡顿」「终端」，保留 DEBUG 级别。排查托盘操作时也开启「其他诊断」。无需开启会话正文日志。

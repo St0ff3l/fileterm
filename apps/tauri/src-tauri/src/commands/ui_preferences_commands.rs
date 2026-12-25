@@ -12,6 +12,7 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
             follow_system_theme: false,
             theme: DEFAULT_UI_THEME.to_string(),
             locale: default_ui_locale().to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: default_terminal_renderer(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -101,6 +102,9 @@ pub fn app_set_ui_preferences(
     }
     if let Some(line_height) = input.terminal_line_height {
         preferences.terminal_line_height = line_height;
+    }
+    if let Some(interaction) = input.terminal_interaction {
+        preferences.terminal_interaction = interaction;
     }
     if let Some(terminal_renderer) = input.terminal_renderer {
         preferences.terminal_renderer = terminal_renderer;
@@ -424,6 +428,7 @@ pub fn app_toggle_terminal_zoom_lock(app: AppHandle) -> Result<UiPreferences, Ap
             follow_system_theme: None,
             theme: None,
             locale: None,
+            terminal_interaction: None,
             terminal_renderer: None,
             terminal_font_weight: None,
             terminal_line_height: None,
@@ -474,6 +479,7 @@ pub fn app_toggle_ui_zoom_lock(app: AppHandle) -> Result<UiPreferences, AppError
             follow_system_theme: None,
             theme: None,
             locale: None,
+            terminal_interaction: None,
             terminal_renderer: None,
             terminal_font_weight: None,
             terminal_line_height: None,
@@ -531,6 +537,7 @@ pub fn app_adjust_ui_zoom(app: AppHandle, operation: &str) -> Result<UiPreferenc
             follow_system_theme: None,
             theme: None,
             locale: None,
+            terminal_interaction: None,
             terminal_renderer: None,
             terminal_font_weight: None,
             terminal_line_height: None,

@@ -11,6 +11,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { createSharedDesktopApi } from './shared-api'
 import type { BridgeTransport } from './transport'
 import type {
+  LinuxRenderingMode,
   AiChatRequest,
   AiStreamEvent,
   AppUpdateStatus,
@@ -316,6 +317,7 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
   registerNativeDragDrop()
 
   const metadata = await getRuntimeMetadata()
+  let pulsePending = false
   const transport: BridgeTransport = {
     invoke: <T>(command: string, args?: Record<string, unknown>) =>
       args === undefined ? invoke<T>(command) : invoke<T>(command, args),
@@ -332,6 +334,23 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       isDesktop: true
     },
     {
+      linuxRenderingMode:
+        metadata.platform === 'linux'
+          ? (mode) => invoke<LinuxRenderingMode>('app_linux_rendering_mode', { mode: mode ?? null })
+          : undefined,
+      reportRendererActivity:
+        metadata.platform === 'linux'
+          ? (activity) => {
+              const pulse = activity === 'pulse' || activity === 'frame-pending'
+              if (pulse && pulsePending) return
+              if (pulse) pulsePending = true
+              void invoke<void>('app_renderer_activity', { activity })
+                .catch(() => undefined)
+                .finally(() => {
+                  if (pulse) pulsePending = false
+                })
+            }
+          : undefined,
       getUpdateStatus: () => invoke<AppUpdateStatus>('app_get_update_status'),
       probeUpdateRoutes: () => invoke('app_probe_update_routes'),
       checkForUpdates: () => invoke<AppUpdateStatus>('app_check_for_updates'),

@@ -162,9 +162,13 @@ export function InterfaceSettingsPanel() {
           <div className="theme-config-preset-control">
             <span className="theme-config-label">{t.themePreset}</span>
             <DropdownSelect
+              diagnosticControl="theme"
               ariaLabel={t.themePreset}
               className="theme-config-select"
-              onChange={applyThemePreset}
+              onChange={(preset) => {
+                window.fileterm?.reportRendererActivity?.('theme-apply')
+                applyThemePreset(preset)
+              }}
               options={[
                 ...THEME_PRESETS.map((preset) => ({ value: preset.id, label: t[preset.labelKey] })),
                 ...customThemes.map((savedTheme) => ({

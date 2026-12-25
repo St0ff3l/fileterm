@@ -96,6 +96,10 @@ pub fn heal_profiles(profiles: &mut [Value], folders: &[Value]) -> bool {
         let group_is_default = group.is_empty() || group == DEFAULT_GROUP;
 
         if !group_is_default {
+            // A valid parent disambiguates equal names in different branches.
+            if parent_id.as_ref().and_then(|id| folder_name_by_id.get(id)) == Some(&group) {
+                continue;
+            }
             // group is authoritative
             if let Some(matching_id) = folder_by_name.get(&group) {
                 if parent_id.as_deref() != Some(matching_id.as_str()) {

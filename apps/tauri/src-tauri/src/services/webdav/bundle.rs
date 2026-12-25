@@ -26,15 +26,20 @@ pub fn export_timestamp() -> String {
     )
 }
 
+struct BackupSnapshot {
+    profiles: Vec<Value>,
+    folders: Vec<Value>,
+    keys: Vec<Value>,
+    dependencies: backup_crypto::BackupDependencies,
+}
+
 /// Serializes the complete connection bundle for an explicit user-initiated
 /// backup. S3 backup shares this payload format with WebDAV so both targets
 /// preserve the same secret-handling and integrity semantics.
-async fn local_backup_snapshot(
-    app: &AppHandle,
-) -> Result<(Vec<Value>, Vec<Value>, backup_crypto::BackupDependencies), AppError> {
+async fn local_backup_snapshot(app: &AppHandle) -> Result<BackupSnapshot, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _guard = state.library_mutation.lock().await;
-    let (profiles, _) = profile_ops::read_and_heal_profiles(app)?;
+    let (profiles, folders) = profile_ops::read_and_heal_profiles(app)?;
     let keys = ssh_keys::export_for_backup(app)?;
     let root = workspace_file(app, "profiles.json")?;
     let dependencies = dependencies::export_at(
@@ -42,19 +47,31 @@ async fn local_backup_snapshot(
             .ok_or_else(|| command_error("无法解析备份目录"))?,
         &profiles,
     )?;
-    Ok((profiles, keys, dependencies))
+    Ok(BackupSnapshot {
+        profiles,
+        folders,
+        keys,
+        dependencies,
+    })
 }
 
 pub(crate) async fn export_bundle(
     app: &AppHandle,
     password: &str,
 ) -> Result<(Vec<u8>, String), AppError> {
-    let (profiles, keys, dependencies) = local_backup_snapshot(app).await?;
-    build_export_bundle(profiles, keys, dependencies, password)
+    let local = local_backup_snapshot(app).await?;
+    build_export_bundle(
+        local.profiles,
+        &local.folders,
+        local.keys,
+        local.dependencies,
+        password,
+    )
 }
 
 pub(crate) fn build_export_bundle(
     mut profiles: Vec<Value>,
+    folders: &[Value],
     mut ssh_keys: Vec<Value>,
     dependencies: backup_crypto::BackupDependencies,
     password: &str,
@@ -66,6 +83,7 @@ pub(crate) fn build_export_bundle(
     }
     let (bytes, hash) = backup_crypto::encrypt_bundle(
         profiles,
+        Some(folders),
         ssh_keys,
         dependencies,
         password,
@@ -140,7 +158,10 @@ fn sanitize_import_profile(value: &Value) -> Result<Value, String> {
         .and_then(Value::as_str)
         .unwrap_or("ssh")
         .to_ascii_lowercase();
-    if !matches!(kind.as_str(), "ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc") {
+    if !matches!(
+        kind.as_str(),
+        "ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc"
+    ) {
         return Err("不支持的连接类型".to_string());
     }
     let name = object
@@ -180,8 +201,9 @@ fn sanitize_import_profile(value: &Value) -> Result<Value, String> {
     object
         .entry("username".to_string())
         .or_insert_with(|| Value::String(String::new()));
-    for key in ["parentId", "order", "lastUsedAt"] {
-        object.remove(key);
+    object.remove("lastUsedAt");
+    if !object.get("order").is_some_and(Value::is_number) {
+        object.remove("order");
     }
     Ok(Value::Object(object))
 }
@@ -195,7 +217,7 @@ fn merge_synced_profile(existing: &Value, incoming: &Value) -> Result<Value, Str
         .as_object()
         .ok_or_else(|| "远端配置项不是对象".to_string())?;
     for (key, value) in incoming {
-        if !matches!(key.as_str(), "id" | "parentId" | "order" | "lastUsedAt") {
+        if !matches!(key.as_str(), "id" | "order" | "lastUsedAt") {
             merged.insert(key.clone(), value.clone());
         }
     }
@@ -212,7 +234,7 @@ pub(crate) async fn merge_bundle_with_local(
     password: &str,
 ) -> Result<(Vec<u8>, String), AppError> {
     let mut decoded = parse_bundle(remote_bytes, Some(password))?;
-    let (local_profiles, local_keys, local_dependencies) = local_backup_snapshot(app).await?;
+    let mut local = local_backup_snapshot(app).await?;
     let (mut remote, skipped) =
         prepare_import_profiles(decoded.profiles.to_vec(), DownloadMode::OverwriteLocal)?;
     if skipped > 0 {
@@ -227,11 +249,24 @@ pub(crate) async fn merge_bundle_with_local(
             profile["id"] = Value::String(crate::storage::new_id("profile"));
         }
     }
-    let (merged, _, _) = merge_profiles(&remote, local_profiles, DownloadMode::MergeLocal)?;
-    let keys = ssh_keys::merge_for_upload(decoded.ssh_keys.as_deref(), local_keys)?;
-    dependencies::merge(&mut decoded.dependencies, local_dependencies);
+    let remote_folders = folders::restore(
+        &[],
+        decoded.folders.as_deref(),
+        &mut remote,
+        DownloadMode::OverwriteLocal,
+    )?;
+    let folders = folders::restore(
+        &remote_folders,
+        Some(&local.folders),
+        &mut local.profiles,
+        DownloadMode::MergeLocal,
+    )?;
+    let (merged, _, _) = merge_profiles(&remote, local.profiles, DownloadMode::MergeLocal)?;
+    let keys = ssh_keys::merge_for_upload(decoded.ssh_keys.as_deref(), local.keys)?;
+    dependencies::merge(&mut decoded.dependencies, local.dependencies);
     build_export_bundle(
         merged,
+        &folders,
         keys,
         std::mem::take(&mut decoded.dependencies),
         password,
@@ -267,6 +302,7 @@ fn prepare_import_profiles(
 }
 
 pub(crate) struct ProfileImportSummary {
+    pub folders_changed: bool,
     pub imported: u64,
     pub updated: u64,
     pub replaced: u64,
@@ -288,7 +324,7 @@ pub(crate) async fn import_bundle(
     let decoded = parse_bundle(bytes, password)?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _guard = state.library_mutation.lock().await;
-    let (existing, _) = profile_ops::read_and_heal_profiles(app)?;
+    let (existing, previous_folders) = profile_ops::read_and_heal_profiles(app)?;
     let (mut profiles, skipped) = prepare_import_profiles(decoded.profiles.to_vec(), mode)?;
     if let Some(keys) = decoded.ssh_keys.as_deref() {
         validate_profile_key_references(&profiles, keys)?;
@@ -298,9 +334,16 @@ pub(crate) async fn import_bundle(
             crate::services::totp::validate_profile(profile)?;
         }
     }
+    let folders = folders::restore(
+        &previous_folders,
+        decoded.folders.as_deref(),
+        &mut profiles,
+        mode,
+    )?;
     let mut dependencies = dependencies::restore(app, &decoded.dependencies, &mut profiles)?;
     let (merged, imported, updated) = merge_profiles(&existing, profiles, mode)?;
-    let persist = || profile_ops::replace_profiles(app, &existing, merged);
+    let persist =
+        || profile_ops::replace_library(app, &existing, merged, &previous_folders, &folders);
     let key_summary = if let Some(keys) = decoded.ssh_keys.as_deref() {
         ssh_keys::restore_for_backup(app, keys, persist)?
     } else {
@@ -309,6 +352,7 @@ pub(crate) async fn import_bundle(
     };
     dependencies.commit();
     Ok(ProfileImportSummary {
+        folders_changed: previous_folders != folders,
         imported,
         updated,
         replaced: if mode == DownloadMode::OverwriteLocal {

@@ -1,3 +1,4 @@
+import { getTerminalScrollback, subscribeTerminalInteraction } from '../app/terminal-interaction-preferences'
 import { registerTerminalDiagnostics } from '../xterm-adapters/terminal-diagnostics'
 import { getTerminalCompatibilityOptions } from '../xterm-adapters/terminal-options'
 import { Terminal, type IDisposable } from '@xterm/xterm'
@@ -97,7 +98,7 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     cursorWidth: 2,
     allowProposedApi: true,
     allowTransparency: true,
-    scrollback: 6000,
+    scrollback: getTerminalScrollback(),
     overviewRuler: { width: 0 },
     linkHandler: {
       activate: (_event, uri) => {
@@ -408,6 +409,10 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     return matchesZoomReset ? 'reset' : matchesZoomIn ? 'in' : matchesZoomOut ? 'out' : null
   }
 
+  const offInteraction = subscribeTerminalInteraction(() => {
+    const scrollback = getTerminalScrollback()
+    if (terminal.options.scrollback !== scrollback) terminal.options.scrollback = scrollback
+  })
   return {
     ...options,
     terminal,
@@ -442,6 +447,7 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
         }
         webglAddon = null
       }
+      offInteraction()
       terminalDiagnostics.dispose()
       terminalInputWriteQueue.dispose()
       terminalTextarea?.removeEventListener('focus', markTerminalFocused)

@@ -810,9 +810,7 @@ mod tests {
             let stride = CVPixelBufferGetBytesPerRow(src_buf);
             for row in 0..H {
                 let line = slice::from_raw_parts_mut(base.add(row * stride), W * 4);
-                for px in line.chunks_exact_mut(4) {
-                    px.copy_from_slice(&[32, 200, 100, 255]);
-                }
+                line.as_chunks_mut::<4>().0.fill([32, 200, 100, 255]);
             }
             assert_eq!(CVPixelBufferUnlockBaseAddress(src_buf, 0), 0);
 

@@ -4,6 +4,9 @@
 ))]
 mod app_icon;
 pub mod commands;
+#[cfg(all(feature = "desktop", any(target_os = "linux", test)))]
+#[path = "lib/linux_rendering.rs"]
+pub mod linux_rendering;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod macos_icon;
 #[cfg(all(feature = "desktop", target_os = "windows"))]

@@ -2527,7 +2527,15 @@ export const TOPOLOGY_SERVICE_PROBE_INTERVAL_OPTIONS = [20, 30, 60, 120, 300] as
 export type TopologyServiceProbeIntervalSeconds = (typeof TOPOLOGY_SERVICE_PROBE_INTERVAL_OPTIONS)[number]
 export const DEFAULT_TOPOLOGY_SERVICE_PROBE_INTERVAL_SECONDS: TopologyServiceProbeIntervalSeconds = 60
 
+export interface TerminalInteractionPreferences {
+  scrollbackLines: number
+  unlimitedScrollback: boolean
+  copyOnSelect: boolean
+  rightClickPaste: boolean
+}
+
 export interface UiPreferences {
+  terminalInteraction: TerminalInteractionPreferences
   followSystemTheme: boolean
   theme: ThemeMode
   locale: 'zhCN' | 'enUS'
@@ -2572,6 +2580,7 @@ export interface UiPreferences {
 }
 
 export interface UiPreferencesInput {
+  terminalInteraction?: TerminalInteractionPreferences
   followSystemTheme?: boolean
   theme?: UiPreferences['theme']
   locale?: UiPreferences['locale']
@@ -3069,7 +3078,18 @@ export interface McpCallLogPage {
   hasMore: boolean
 }
 
+export type LinuxRenderingMode = 'auto' | 'shm' | 'compatibility'
+
+export type RendererActivity =
+  | 'pulse'
+  | 'frame-pending'
+  | 'hidden'
+  | 'theme-apply'
+  | `${'dropdown' | 'group' | 'device' | 'theme'}-${'open' | 'close'}`
+
 export interface FileTermDesktopApi {
+  linuxRenderingMode?(mode?: LinuxRenderingMode): Promise<LinuxRenderingMode>
+  reportRendererActivity?(activity: RendererActivity): void
   platform: string
   /** Conservative native desktop/session policy; absent metadata means square on Linux. */
   linuxWindowCornerStyle?: LinuxWindowCornerStyle

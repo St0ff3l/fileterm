@@ -15,11 +15,13 @@ import { dragMacWindow } from './features/layout/macos-window-drag'
 import { applyUiZoomPercent } from './app/ui-zoom'
 import { applyUiFontScalePercent } from './app/ui-font-scale'
 import { setTerminalFontWeight, setTerminalLineHeight } from './app/font-metrics'
+import { setTerminalInteraction } from './app/terminal-interaction-preferences'
 import { setTerminalRendererPreference } from './app/terminal-renderer-preference'
 import { setTerminalZoomLockedPreference } from './app/terminal-zoom-lock-preference'
 import { MainWindowReveal } from './lib/main-window-reveal'
 import './styles/index.css'
 import { installRendererErrorLogging, reportRendererError } from './lib/renderer-error-log'
+import { installLinuxRendererPulse } from './lib/linux-renderer-pulse'
 import { installRendererPerformanceLogging } from './lib/renderer-performance-log'
 
 const removeErrorLogging = installRendererErrorLogging()
@@ -125,6 +127,10 @@ void createRuntimeApi()
     window.fileterm = api
     document.documentElement.dataset.platform = resolveRendererPlatform(api.platform)
     if (api.platform === 'linux') {
+      if (api.reportRendererActivity) {
+        const dispose = installLinuxRendererPulse(api.reportRendererActivity)
+        if (import.meta.hot) import.meta.hot.dispose(dispose)
+      }
       document.documentElement.dataset.linuxWindowCorners = api.linuxWindowCornerStyle ?? 'square'
     }
 
@@ -146,6 +152,7 @@ void createRuntimeApi()
         return undefined
       })
       .then(async (initialUiPreferences) => {
+        setTerminalInteraction(initialUiPreferences?.terminalInteraction)
         setTerminalRendererPreference(initialUiPreferences?.terminalRenderer ?? 'webgl')
         setTerminalZoomLockedPreference(initialUiPreferences?.terminalZoomLocked ?? false)
         setTerminalFontWeight(initialUiPreferences?.terminalFontWeight ?? 400)

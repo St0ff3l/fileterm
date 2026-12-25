@@ -32,6 +32,8 @@ pub struct LocalTerminalShellPreferencesInput {
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferences {
     #[serde(default)]
+    pub terminal_interaction: TerminalInteractionPreferences,
+    #[serde(default)]
     pub follow_system_theme: bool,
     pub theme: String,
     pub locale: String,
@@ -120,6 +122,7 @@ pub struct UiPreferences {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferencesInput {
+    pub terminal_interaction: Option<TerminalInteractionPreferences>,
     pub follow_system_theme: Option<bool>,
     pub theme: Option<String>,
     pub locale: Option<String>,
@@ -203,6 +206,26 @@ fn default_terminal_line_height() -> f64 {
 const TERMINAL_LINE_HEIGHT_OPTIONS: [f64; 11] = [
     1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5,
 ];
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TerminalInteractionPreferences {
+    pub scrollback_lines: u32,
+    pub unlimited_scrollback: bool,
+    pub copy_on_select: bool,
+    pub right_click_paste: bool,
+}
+
+impl Default for TerminalInteractionPreferences {
+    fn default() -> Self {
+        Self {
+            scrollback_lines: 6000,
+            unlimited_scrollback: false,
+            copy_on_select: false,
+            right_click_paste: false,
+        }
+    }
+}
 
 fn default_terminal_renderer() -> String {
     DEFAULT_TERMINAL_RENDERER.to_string()

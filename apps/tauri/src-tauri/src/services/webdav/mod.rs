@@ -91,6 +91,7 @@ include!("config.rs");
 include!("bundle.rs");
 include!("profile_merge.rs");
 mod dependencies;
+mod folders;
 include!("download.rs");
 include!("sync.rs");
 include!("tests/mod.rs");

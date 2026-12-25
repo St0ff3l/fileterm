@@ -1855,7 +1855,7 @@ dependencies = [
 
 [[package]]
 name = "fileterm"
-version = "2.3.6-beta.2"
+version = "2.3.6-beta.3"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -1866,6 +1866,7 @@ dependencies = [
  "block2",
  "chrono",
  "data-encoding",
+ "dirs",
  "encoding_rs",
  "flate2",
  "futures-util",
@@ -1931,6 +1932,7 @@ dependencies = [
  "url",
  "uuid",
  "vnc-rs",
+ "webkit2gtk",
  "webview2-com",
  "window-vibrancy 0.6.0",
  "windows",

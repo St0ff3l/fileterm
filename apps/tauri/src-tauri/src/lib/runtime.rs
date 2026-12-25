@@ -137,6 +137,9 @@ pub fn run() {
                 .get_webview_window("main")
                 .ok_or_else(|| "Failed to find main window".to_string())?;
 
+            #[cfg(target_os = "linux")]
+            crate::services::logging::linux_renderer::start(&main_window);
+
             // ── Platform-specific window chrome ────────────────────────────
             // macOS: keep decorations + Overlay titleBarStyle so the traffic
             //        lights float over renderer content. AppKit control size
@@ -590,6 +593,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             crate::commands::tauri_ipc::app_get_platform,
             crate::commands::tauri_ipc::app_get_linux_window_corner_style,
+            #[cfg(target_os = "linux")]
+            crate::commands::tauri_ipc::app_linux_rendering_mode,
             crate::commands::tauri_ipc::app_get_mcp_agent_setup,
             crate::commands::tauri_ipc::app_read_mcp_call_log,
             crate::commands::tauri_ipc::app_get_arch,
@@ -604,6 +609,8 @@ pub fn run() {
             crate::commands::tauri_ipc::app_install_update,
             crate::commands::tauri_ipc::app_open_logs_directory,
             crate::commands::tauri_ipc::app_write_diagnostic_log,
+            #[cfg(target_os = "linux")]
+            crate::commands::tauri_ipc::app_renderer_activity,
             crate::commands::tauri_ipc::app_list_serial_ports,
             crate::commands::tauri_ipc::app_serial_control,
             crate::commands::tauri_ipc::app_serial_transfer,
