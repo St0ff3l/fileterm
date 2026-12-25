@@ -284,6 +284,7 @@ async fn download_inner(app: &AppHandle, mode: DownloadMode) -> Result<Value, Ap
             DownloadMode::MergeLocal => "merge-local",
         },
         "message": message,
+        "foldersChanged": summary.folders_changed,
         "imported": summary.imported,
         "updated": summary.updated,
         "replaced": summary.replaced,

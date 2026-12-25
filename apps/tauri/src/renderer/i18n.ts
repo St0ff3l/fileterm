@@ -2752,7 +2752,7 @@ const zhCN = {
   syncUploadTitle: '上传备份至云端',
   syncUploadHint: '将本地所有配置打包上传并备份至远端存储，使用“会话安全”中保存的远程备份密码。',
   syncDownloadTitle: '从云端恢复备份',
-  syncDownloadHint: '从远端存储拉取配置，使用“会话安全”中保存的远程备份密码解密，再按策略合并或覆盖本地数据。',
+  syncDownloadHint: '使用“会话安全”中的备份密码解密。覆盖会替换本地连接及文件夹，合并会保留本地独有的内容。',
   lastSync: '上次同步：{time}',
   loadingSyncConfig: '正在读取同步配置…',
   newKey: '新建密钥',
@@ -5723,7 +5723,7 @@ const enUS: typeof zhCN = {
   syncUploadHint: 'Package and upload all local configurations using the saved Session Security backup password.',
   syncDownloadTitle: 'Restore Backup from Cloud',
   syncDownloadHint:
-    'Pull and decrypt configurations with the saved Session Security backup password, then merge or overwrite locally.',
+    'Decrypt with the password in Session Security. Overwrite replaces local connections and folders. Merge keeps local-only items.',
   lastSync: 'Last sync: {time}',
   loadingSyncConfig: 'Reading sync configuration…',
   newKey: 'New Key',

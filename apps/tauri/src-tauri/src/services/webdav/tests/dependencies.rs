@@ -36,9 +36,15 @@ fn referenced_proxy_credentials_and_tunnel_rules_round_trip_inside_encryption() 
     assert_eq!(dependencies.tunnels[0]["forwards"][0]["bindPort"], 1080);
     validate("proxy", &dependencies.proxies[0]).unwrap();
     validate("tunnel", &dependencies.tunnels[0]).unwrap();
-    let (bytes, _) =
-        backup_crypto::encrypt_bundle(profiles, vec![], dependencies, "Backup password 8", "now")
-            .unwrap();
+    let (bytes, _) = backup_crypto::encrypt_bundle(
+        profiles,
+        None,
+        vec![],
+        dependencies,
+        "Backup password 8",
+        "now",
+    )
+    .unwrap();
     assert!(!String::from_utf8_lossy(&bytes).contains("proxy-secret"));
     let decoded = backup_crypto::decode_bundle(&bytes, Some("Backup password 8")).unwrap();
     assert_eq!(decoded.dependencies.proxies[0]["password"], "proxy-secret");

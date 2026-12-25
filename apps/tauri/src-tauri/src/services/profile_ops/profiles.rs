@@ -3,6 +3,7 @@ pub fn create_folder(
     name: &str,
     parent_id: Option<&str>,
 ) -> Result<Value, AppError> {
+    let _guard = lock_profile_pair(app)?;
     let mut folders = read_and_heal_connection_folders(app)?;
     let folder = serde_json::json!({
         "id": new_id("folder"),
@@ -125,36 +126,32 @@ fn create_profile_inner(
     Ok(profile_value)
 }
 
-/// Replace the complete local connection list with already-validated backup
-/// profiles. The remote bundle does not carry local ids or ordering metadata,
-/// so those fields are rebuilt here while the local encrypted secret store is
-/// persisted atomically with the public profile list.
+#[cfg(test)]
 pub fn replace_profiles(
     app: &AppHandle,
     expected: &[Value],
     inputs: Vec<Value>,
 ) -> Result<(), AppError> {
-    let (guard, current, folders) = read_profiles_for_update(app)?;
-    // The merge ran outside the file lock and may predate a completed background job.
-    if current != expected {
-        return Err(AppError::Storage("合并期间连接或凭据已更改，请重新导入".into()));
+    replace_library(app, expected, inputs, &[], &[])
+}
+
+pub(crate) fn replace_library(
+    app: &AppHandle,
+    expected: &[Value],
+    inputs: Vec<Value>,
+    expected_folders: &[Value],
+    folders: &[Value],
+) -> Result<(), AppError> {
+    let (guard, current, current_folders) = read_profiles_for_update(app)?;
+    if current != expected || current_folders != expected_folders {
+        return Err(AppError::Storage(
+            "合并期间连接、文件夹或凭据已更改，请重新导入".into(),
+        ));
     }
     let mut profiles = Vec::with_capacity(inputs.len());
     let now = chrono_now_ms();
 
     for (index, input) in inputs.into_iter().enumerate() {
-        let group = input
-            .get("group")
-            .and_then(Value::as_str)
-            .unwrap_or(DEFAULT_GROUP)
-            .to_string();
-        let matching_folder = folders
-            .iter()
-            .find(|folder| folder.get("name").and_then(Value::as_str) == Some(group.as_str()));
-        let parent_id = matching_folder
-            .and_then(|folder| folder.get("id").and_then(Value::as_str))
-            .map(|id| Value::String(id.to_string()))
-            .unwrap_or(Value::Null);
         let mut profile = ensure_object(&input);
         profile.remove(COPY_LOGIN_PASSWORD_FIELD);
         crate::services::totp::validate_profile(&profile)?;
@@ -167,9 +164,7 @@ pub fn replace_profiles(
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| new_id("profile"));
         profile.insert("id".to_string(), Value::String(profile_id));
-        profile.insert("group".to_string(), Value::String(group));
-        profile.insert("parentId".to_string(), parent_id);
-        if profile.get("order").and_then(Value::as_i64).is_none() {
+        if profile.get("order").and_then(Value::as_f64).is_none() {
             profile.insert(
                 "order".to_string(),
                 Value::Number(now.saturating_add(index as i64).into()),
@@ -178,7 +173,8 @@ pub fn replace_profiles(
         profiles.push(Value::Object(profile));
     }
 
-    persist_profiles_locked(app, &profiles, guard)
+    let changes = (current_folders != folders).then_some((current_folders.as_slice(), folders));
+    persist_library_locked(app, &profiles, guard, changes)
 }
 
 /// Update an existing profile.

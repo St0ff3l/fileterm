@@ -110,6 +110,7 @@ impl Drop for BackupDependencies {
 #[derive(Debug)]
 pub(crate) struct DecodedBundle {
     pub profiles: Vec<Value>,
+    pub folders: Option<Vec<Value>>,
     pub ssh_keys: Option<Vec<Value>>,
     pub legacy_plaintext: bool,
     pub dependencies: BackupDependencies,
@@ -354,6 +355,7 @@ fn decode_legacy(mut value: Value) -> Result<DecodedBundle, BackupCryptoError> {
         profiles,
         ssh_keys: None,
         legacy_plaintext: true,
+        folders: None,
         dependencies,
     })
 }
@@ -395,13 +397,23 @@ fn decrypt_v3(
         )
         .map_err(|_| BackupCryptoError::InvalidPasswordOrBundle)?;
     let plaintext = Zeroizing::new(plaintext);
-    let value: Value = serde_json::from_slice(&plaintext)
+    let mut value: Value = serde_json::from_slice(&plaintext)
         .map_err(|_| BackupCryptoError::InvalidPasswordOrBundle)?;
+    let folders = match value.as_object_mut().and_then(|o| o.remove("folders")) {
+        None => None,
+        Some(Value::Array(folders)) => Some(folders),
+        Some(mut invalid) => {
+            zeroize_json(&mut invalid);
+            zeroize_json(&mut value);
+            return Err(BackupCryptoError::InvalidBundle);
+        }
+    };
     let (profiles, ssh_keys, dependencies) = extract_bundle(value)?;
     Ok(DecodedBundle {
         profiles,
         ssh_keys,
         legacy_plaintext: false,
+        folders,
         dependencies,
     })
 }
@@ -410,12 +422,15 @@ fn decrypt_v3(
 #[serde(rename_all = "camelCase")]
 struct BackupPayload<'a> {
     profiles: &'a [Value],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folders: Option<&'a [Value]>,
     ssh_keys: &'a [Value],
     connection_dependencies: &'a BackupDependencies,
 }
 
 pub(crate) fn encrypt_bundle(
     mut profiles: Vec<Value>,
+    folders: Option<&[Value]>,
     mut ssh_keys: Vec<Value>,
     dependencies: BackupDependencies,
     password: &str,
@@ -441,6 +456,7 @@ pub(crate) fn encrypt_bundle(
         key.zeroize();
         let payload = BackupPayload {
             profiles: &profiles,
+            folders,
             ssh_keys: &ssh_keys,
             connection_dependencies: &dependencies,
         };

@@ -3,6 +3,7 @@ struct ProfileRollback {
     before: String,
     after: String,
     previous_secrets: Option<String>,
+    previous_folders: Option<Vec<Value>>,
 }
 
 fn profile_digest(bytes: &[u8]) -> String {
@@ -20,6 +21,9 @@ pub(crate) fn lock_profile_pair(app: &AppHandle) -> Result<std::fs::File, AppErr
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let current = profile_digest(&public);
         if current == rollback.before {
+            if let Some(folders) = rollback.previous_folders {
+                write_json_array(app, "folders.json", &folders)?;
+            }
             restore_secret_file(
                 &workspace_file(app, "profile-secrets.json")?,
                 rollback.previous_secrets.as_deref().map(str::as_bytes),
@@ -38,6 +42,7 @@ fn prepare_profile_rollback(
     app: &AppHandle,
     public: &[Value],
     previous: Option<&[u8]>,
+    previous_folders: Option<&[Value]>,
 ) -> Result<Option<std::path::PathBuf>, AppError> {
     let before = std::fs::read(workspace_file(app, "profiles.json")?)
         .map_err(|e| AppError::Storage(e.to_string()))?;
@@ -48,6 +53,7 @@ fn prepare_profile_rollback(
     }
     let marker = workspace_file(app, ".profile-rollback.json")?;
     let rollback = ProfileRollback {
+        previous_folders: previous_folders.map(<[Value]>::to_vec),
         before: profile_digest(&before),
         after: profile_digest(&after),
         previous_secrets: previous
@@ -76,14 +82,24 @@ fn interrupted_profile_replacement_recovers_the_matching_secret_generation() {
         persist_profiles(&app, &old).unwrap();
         let path = workspace_file(&app, "profile-secrets.json").unwrap();
         let public = [strip_secret_fields(&new[0])];
-        let marker = prepare_profile_rollback(&app, &public, Some(&std::fs::read(&path).unwrap()))
-            .unwrap()
-            .unwrap();
+        let marker = prepare_profile_rollback(
+            &app,
+            &public,
+            Some(&std::fs::read(&path).unwrap()),
+            Some(&[]),
+        )
+        .unwrap()
+        .unwrap();
+        write_json_array(&app, "folders.json", &[serde_json::json!({"id":"new"})]).unwrap();
         persist_profile_secrets_at(&path, &new).unwrap();
         if committed {
             write_json_array(&app, "profiles.json", &public).unwrap();
         }
         let profiles = read_json_array(&app, "profiles.json").unwrap();
+        assert_eq!(
+            read_json_array(&app, "folders.json").unwrap().len(),
+            usize::from(committed)
+        );
         let expected = if committed { &new } else { &old };
         assert_eq!(profiles[0]["host"], expected[0]["host"]);
         assert_eq!(profiles[0]["password"], expected[0]["password"]);

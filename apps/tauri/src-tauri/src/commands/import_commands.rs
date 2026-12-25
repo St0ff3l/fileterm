@@ -271,7 +271,10 @@ pub async fn app_download_webdav_sync(
     let _guard = lock_library_after_transfer_hydration(&app).await?;
     let changed = result.get("imported").and_then(Value::as_u64).unwrap_or(0)
         + result.get("updated").and_then(Value::as_u64).unwrap_or(0);
-    if changed > 0 || result.get("mode").and_then(Value::as_str) == Some("overwrite-local") {
+    if changed > 0
+        || result["foldersChanged"] == true
+        || result.get("mode").and_then(Value::as_str) == Some("overwrite-local")
+    {
         if let Ok(snapshot) = get_workspace_snapshot_unlocked(app.clone()).await {
             let _ = app.emit("workspace:snapshot", snapshot);
         }
@@ -312,7 +315,10 @@ pub async fn app_download_s3_backup(
     let _guard = lock_library_after_transfer_hydration(&app).await?;
     let changed = result.get("imported").and_then(Value::as_u64).unwrap_or(0)
         + result.get("updated").and_then(Value::as_u64).unwrap_or(0);
-    if changed > 0 || result.get("mode").and_then(Value::as_str) == Some("overwrite-local") {
+    if changed > 0
+        || result["foldersChanged"] == true
+        || result.get("mode").and_then(Value::as_str) == Some("overwrite-local")
+    {
         if let Ok(snapshot) = get_workspace_snapshot_unlocked(app.clone()).await {
             let _ = app.emit("workspace:snapshot", snapshot);
         }

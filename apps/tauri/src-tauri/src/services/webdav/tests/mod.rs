@@ -206,6 +206,7 @@ mod tests {
         })];
         let (bytes, _) = build_export_bundle(
             profiles,
+            &[],
             Vec::new(),
             crate::services::backup_crypto::BackupDependencies::default(),
             "Backup password 8",
