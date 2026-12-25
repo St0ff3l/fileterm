@@ -20,11 +20,26 @@ await build({
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
+import { Terminal } from '@xterm/xterm'
+import { SettingsModalProvider } from './apps/tauri/src/renderer/features/settings/settings-modal/context'
+import { TerminalInteractionSettingsSection } from './apps/tauri/src/renderer/features/settings/settings-modal/panels/terminal-interaction-settings-section'
 import { TerminalView } from './apps/tauri/src/renderer/components/terminal-view'
 import { SystemSidebarShell } from './apps/tauri/src/renderer/features/system/system-sidebar-shell'
 import { t } from './apps/tauri/src/renderer/i18n'
 import './apps/tauri/src/renderer/styles/index.css'
 window.labels = { paste: t.paste }
+const open = Terminal.prototype.open
+Terminal.prototype.open = function (...args) {
+  window.terminal = this
+  return open.apply(this, args)
+}
+window.mountSettings = () => {
+  const root = document.body.appendChild(document.createElement('div'))
+  root.id = 'preferences'
+  createRoot(root).render(<SettingsModalProvider value={{t, desktopApi: window.fileterm}}>
+    <TerminalInteractionSettingsSection />
+  </SettingsModalProvider>)
+}
 function Fixture() {
   const [connected, setConnected] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -51,7 +66,7 @@ function Fixture() {
         onResizeStart={() => {}} onRestoreWidth={() => setWidth(214)} onToggleCollapsed={setCollapsed}/>
     </div>
     <div style={{flex:1,minWidth:0}}>
-      <TerminalView profileId="profile" tabId="tab" sessionType="ssh" connected={connected}
+      <TerminalView profileId="profile" tabId="tab" sessionType="ssh" deviceMode="network-device" connected={connected}
         connecting={!connected} bootText={connected ? 'fixture shell\\r\\n$ ' : ''}
         onActivate={() => {}} onStatus={() => {}}/>
     </div>
@@ -104,6 +119,10 @@ try {
       getUiPreferences: async () => ({ terminalZoomLocked: false }),
       getUiStateItem: async () => null,
       setUiStateItem: async () => {},
+      setUiPreferences: async (patch) => patch,
+      writeClipboardText: async (value) => {
+        window.copied = value
+      },
       onUiPreferencesChanged: () => () => {},
       onTerminalData: () => () => {},
       onTerminalState: () => () => {},
@@ -181,9 +200,59 @@ try {
     await toggle.click()
     await toggle.click()
   }
+  await page.evaluate(() => window.mountSettings())
+  const panel = page.locator('#preferences')
+  const lines = panel.locator('input[type="number"]')
+  const toggles = panel.locator('input[type="checkbox"]')
+  assert.equal(await lines.inputValue(), '6000')
+  assert.equal(await page.evaluate(() => window.terminal.options.scrollback), 6000)
+  await lines.fill('12')
+  await lines.press('Enter')
+  await page.waitForFunction(() => window.terminal.options.scrollback === 12)
+  await toggles.nth(0).click()
+  await page.waitForFunction(() => window.terminal.options.scrollback === 0xffffffff)
+  assert.equal(await lines.isDisabled(), true)
+  await toggles.nth(0).click()
+  await page.waitForFunction(() => window.terminal.options.scrollback === 12)
+  await toggles.nth(1).click()
+  await toggles.nth(2).click()
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        window.terminal.write('\x1b[2J\x1b[Hcopy-me', resolve)
+      })
+  )
+  await page.evaluate(() => window.terminal.select(0, 0, 4))
+  assert.equal(await page.evaluate(() => window.copied), undefined)
+  await page.evaluate(() => window.terminal.clearSelection())
+  await host.scrollIntoViewIfNeeded()
+  const screen = await host.locator('.xterm-screen').boundingBox()
+  const { cols, rows } = await page.evaluate(() => ({ cols: window.terminal.cols, rows: window.terminal.rows }))
+  await page.mouse.move(screen.x + 1, screen.y + screen.height / rows / 2)
+  await page.mouse.down()
+  await page.mouse.move(screen.x + (screen.width / cols) * 7, screen.y + screen.height / rows / 2, { steps: 5 })
+  assert.equal(await page.evaluate(() => window.copied), undefined)
+  await page.mouse.up()
+  await page.waitForFunction(() => window.copied === 'copy-me', undefined, { timeout: 3000 })
+  await host.click({ button: 'right', position: { x: 100, y: 80 } })
+  await page.waitForFunction(() => window.clipboardReads === 41, undefined, { timeout: 3000 })
+  assert.equal(await page.locator('.terminal-context-menu').count(), 0)
+  await host.click({ button: 'right', modifiers: ['Shift'], position: { x: 100, y: 80 } })
+  await page.locator('.terminal-context-menu').waitFor({ timeout: 3000 })
+  assert.equal(await page.evaluate(() => window.clipboardReads), 41)
+  await page.keyboard.press('Escape')
+  await page.locator('.terminal-context-menu').waitFor({ state: 'detached' })
+  await page.evaluate(() => {
+    window.clipboardText = 'first\nsecond'
+  })
+  await host.click({ button: 'right', position: { x: 100, y: 80 } })
+  await page.locator('.confirm-action-dialog').waitFor({ timeout: 3000 })
+  await page.keyboard.press('Escape')
+  await page.locator('.confirm-action-dialog').waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => window.writes.some((text) => text.includes('first'))), false)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, no React errors'
+    'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, live scrollback, selection copy, right-click paste, Shift menu and multiline confirmation'
   )
 } finally {
   await browser?.close()

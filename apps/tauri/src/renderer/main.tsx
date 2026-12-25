@@ -15,6 +15,7 @@ import { dragMacWindow } from './features/layout/macos-window-drag'
 import { applyUiZoomPercent } from './app/ui-zoom'
 import { applyUiFontScalePercent } from './app/ui-font-scale'
 import { setTerminalFontWeight, setTerminalLineHeight } from './app/font-metrics'
+import { setTerminalInteraction } from './app/terminal-interaction-preferences'
 import { setTerminalRendererPreference } from './app/terminal-renderer-preference'
 import { setTerminalZoomLockedPreference } from './app/terminal-zoom-lock-preference'
 import { MainWindowReveal } from './lib/main-window-reveal'
@@ -146,6 +147,7 @@ void createRuntimeApi()
         return undefined
       })
       .then(async (initialUiPreferences) => {
+        setTerminalInteraction(initialUiPreferences?.terminalInteraction)
         setTerminalRendererPreference(initialUiPreferences?.terminalRenderer ?? 'webgl')
         setTerminalZoomLockedPreference(initialUiPreferences?.terminalZoomLocked ?? false)
         setTerminalFontWeight(initialUiPreferences?.terminalFontWeight ?? 400)

@@ -946,6 +946,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "dom".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -1021,6 +1022,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "fileterm-light".to_string(),
             locale: "zhCN".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "dom".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -1074,6 +1076,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "unknown-theme".to_string(),
             locale: "unknown-locale".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "invalid".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -1197,6 +1200,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "default-light".to_string(),
             locale: "enUS".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "webgl".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -1270,6 +1274,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "dom".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -1344,6 +1349,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "dom".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -1408,6 +1414,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "dom".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),
@@ -1601,12 +1608,37 @@ mod ui_preferences_tests {
     }
 
     #[test]
+    fn terminal_interaction_survives_unrelated_preference_updates() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let app = crate::runtime::AppHandle::from_web(crate::runtime::WebRuntime::new(
+            root.clone(), root.clone(), root.clone(),
+        ));
+        let settings = serde_json::json!({
+            "scrollbackLines": 20000, "unlimitedScrollback": true,
+            "copyOnSelect": true, "rightClickPaste": true
+        });
+        for patch in [serde_json::json!({"terminalInteraction": settings}), serde_json::json!({"terminalZoomLocked": true})] {
+            super::app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap()).unwrap();
+        }
+        let saved = serde_json::to_value(super::app_get_ui_preferences(app).unwrap()).unwrap();
+        assert_eq!(saved["terminalInteraction"], settings);
+        assert!(serde_json::from_value::<UiPreferencesInput>(serde_json::json!({
+            "terminalInteraction": {"scrollbackLines": -1}
+        })).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn uses_camel_case_for_the_update_check_preference_contract() {
         let legacy: UiPreferences = serde_json::from_value(serde_json::json!({
             "theme": "fileterm-dark",
             "locale": "enUS"
         }))
         .expect("legacy preferences without the tray setting should deserialize");
+        assert_eq!(legacy.terminal_interaction.scrollback_lines, 6000);
+        assert!(!legacy.terminal_interaction.unlimited_scrollback);
+        assert!(!legacy.terminal_interaction.copy_on_select);
+        assert!(!legacy.terminal_interaction.right_click_paste);
         assert!(legacy.show_macos_menu_bar_icon);
         assert_eq!(legacy.workspace_mode, "standard");
         assert!(!legacy.compact_tab_bar);
@@ -1660,6 +1692,7 @@ mod ui_preferences_tests {
             follow_system_theme: false,
             theme: "default-dark".to_string(),
             locale: "zhCN".to_string(),
+            terminal_interaction: Default::default(),
             terminal_renderer: "dom".to_string(),
             terminal_font_weight: default_terminal_font_weight(),
             terminal_line_height: default_terminal_line_height(),

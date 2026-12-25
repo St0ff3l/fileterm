@@ -12,6 +12,7 @@ import { DropdownSelect } from '../../../common/dropdown-select'
 import { StableButtonContent } from '../../../common/stable-button-content'
 import { formatMessage, type LocaleMessages } from '../../../../i18n'
 import { useSettingsModalContext } from '../context'
+import { TerminalInteractionSettingsSection } from './terminal-interaction-settings-section'
 import { TerminalDisplaySettingsSection } from './terminal-display-settings-section'
 
 type LocalTerminalShellConfig = {
@@ -77,6 +78,7 @@ export function LocalTerminalSettingsPanel({ showCommands = false }: { showComma
   return (
     <div className="settings-panel">
       <TerminalDisplaySettingsSection />
+      <TerminalInteractionSettingsSection />
       <section className="settings-section">
         <h3>{t.localTerminalSettings}</h3>
         <div className="overview-preference-list" aria-busy={savingCommands}>

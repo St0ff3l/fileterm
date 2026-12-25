@@ -31,6 +31,7 @@ import {
 import { emptyState, localPreviewFiles, previewLocalPath, previewState } from '../app/app-data'
 import { t } from '../i18n'
 import { setTerminalFontWeight, setTerminalLineHeight } from '../app/font-metrics'
+import { setTerminalInteraction } from '../app/terminal-interaction-preferences'
 import { setTerminalRendererPreference } from '../app/terminal-renderer-preference'
 import { setTerminalZoomLockedPreference } from '../app/terminal-zoom-lock-preference'
 import { resolveRendererPlatform } from '../lib/renderer-platform'
@@ -263,6 +264,7 @@ export function useWorkspaceIpcSync({
     }
 
     return desktopApi.onUiPreferencesChanged((preferences) => {
+      setTerminalInteraction(preferences.terminalInteraction)
       setTerminalRendererPreference(preferences.terminalRenderer)
       setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
       setTerminalFontWeight(preferences.terminalFontWeight)
@@ -310,6 +312,7 @@ export function useWorkspaceIpcSync({
         if (canceled) {
           return
         }
+        setTerminalInteraction(preferences.terminalInteraction)
         setTerminalRendererPreference(preferences.terminalRenderer)
         setTerminalZoomLockedPreference(preferences.terminalZoomLocked)
         setTerminalFontWeight(preferences.terminalFontWeight)
