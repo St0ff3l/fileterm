@@ -98,7 +98,11 @@ impl SerialTransferReporter {
         }
         self.last_emitted_at = Some(now);
         let elapsed = now.saturating_duration_since(self.started_at).as_secs_f64();
-        let speed = (elapsed > 0.0).then(|| (bytes as f64 / elapsed) as u64);
+        let speed = if elapsed > 0.0 {
+            Some((bytes as f64 / elapsed) as u64)
+        } else {
+            None
+        };
         let Some(app) = &self.app else {
             return;
         };
