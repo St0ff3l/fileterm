@@ -20,3 +20,48 @@ fn formats_local_timestamp_with_an_explicit_offset() {
     assert!(timestamp.contains('T'));
     assert!(local_filename_timestamp().contains('-'));
 }
+
+#[test]
+fn serial_logs_respect_input_consent_for_both_wire_and_decoded_records() {
+    use super::*;
+    for raw in [false, true] {
+        let (sender, mut records) = mpsc::channel(8);
+        let mut sink = SerialLogSink {
+            handle: SessionLogHandle {
+                sender,
+                options: SessionLogOptions {
+                    serial: true,
+                    include_input: false,
+                    timestamps: false,
+                    raw,
+                },
+                path: PathBuf::new(),
+                dropped_chunks: Arc::new(AtomicU64::new(0)),
+            },
+        };
+        sink.append_wire(SerialLogDirection::Tx, b"secret");
+        sink.append(SerialLogDirection::Tx, b"secret", None, "utf-8");
+        assert!(records.try_recv().is_err());
+        sink.append(SerialLogDirection::Rx, &[0xe4], Some(""), "utf-8");
+        if !raw {
+            assert!(records.try_recv().is_err());
+        } else {
+            assert!(
+                matches!(records.try_recv(), Ok(SessionLogMessage::Chunk(line)) if line == "RX: E4\r\n")
+            );
+        }
+        sink.handle.options.include_input = true;
+        sink.append_wire(SerialLogDirection::Tx, &[0xc1]);
+        sink.append(SerialLogDirection::Tx, b"A", None, "utf-8");
+        if raw {
+            assert!(
+                matches!(records.try_recv(), Ok(SessionLogMessage::Chunk(line)) if line == "WIRE TX: C1\r\n")
+            );
+        }
+        let expected = if raw { "TX: 41\r\n" } else { "TX: A\r\n" };
+        assert!(
+            matches!(records.try_recv(), Ok(SessionLogMessage::Chunk(line)) if line == expected)
+        );
+        assert!(records.try_recv().is_err());
+    }
+}

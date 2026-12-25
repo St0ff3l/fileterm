@@ -5,7 +5,10 @@ mod tests {
     #[test]
     fn exposes_retryable_worker_errors_for_reconnect() {
         assert!(!SerialWorkerError::fatal("invalid configuration").retryable);
-        assert!(SerialWorkerError::retryable("device unavailable").retryable);
+        let failure = SerialWorkerError::retryable("open", "device /dev/cu.private-id unavailable");
+        assert!(failure.retryable);
+        assert_eq!(failure.diagnostic(), "serial worker failed reason=open retryable=true");
+        assert!(failure.to_string().contains("private-id"));
     }
 
     #[test]

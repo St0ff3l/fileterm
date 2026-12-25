@@ -2,8 +2,8 @@
 //!
 //! Session logs are deliberately separate from the diagnostic logger. They
 //! contain decoded terminal output by default. Serial logs can explicitly opt
-//! into TX bytes and raw wire records; passwords and other renderer-side
-//! secrets are never added by this service. Automatic logging uses a small
+//! into TX bytes and raw wire records. Device echoes and explicitly recorded
+//! traffic can contain sensitive data. Automatic logging uses a small
 //! async writer queue so a slow disk cannot block an SSH/serial worker.
 
 use std::path::{Path, PathBuf};
@@ -85,6 +85,10 @@ impl SerialLogSink {
                 .map(str::to_string)
                 .unwrap_or_else(|| decode_terminal(bytes, encoding))
         };
+        // A streaming decoder may be holding an incomplete character until the next read.
+        if payload.is_empty() {
+            return;
+        }
         let timestamp = if self.handle.options.timestamps {
             format!("[{}] ", timestamp_rfc3339())
         } else {

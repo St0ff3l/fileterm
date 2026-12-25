@@ -160,6 +160,7 @@ export function useTerminalView({
   onCloseTabRef.current = onCloseTab
   canClosePaneRef.current = canClosePane
   const { pendingPaste, pasteError, interceptPaste, resolvePaste, stopPaste } = useNetworkDevicePaste({
+    protocol: sessionType === 'serial' ? 'serial' : 'ssh',
     enabled:
       (sessionType === 'serial' || (sessionType === 'ssh' && deviceMode === 'network-device')) &&
       connected &&

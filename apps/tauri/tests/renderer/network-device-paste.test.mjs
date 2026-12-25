@@ -10,10 +10,26 @@ const source = readFileSync(
 )
 let now = 0
 const exports = {}
+const bridge = {}
+const diagnostics = []
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
   exports,
   performance: { now: () => now },
-  require: () => ({})
+  AbortController,
+  window: { fileterm: bridge },
+  setTimeout(resolve, delay) {
+    now += delay
+    resolve()
+  },
+  require: () => ({
+    useCallback: (fn) => fn,
+    useState: () => [null, () => {}],
+    useRef: (current) => ({ current }),
+    useEffect: () => {},
+    DIAGNOSTIC_SCOPES: { devicePaste: 'terminal:device-paste' },
+    writeDiagnosticLog: (...args) => diagnostics.push(args),
+    t: {}
+  })
 })
 const { deviceReply, splitTerminalPaste, sendTerminalPasteLines } = exports
 
@@ -106,21 +122,70 @@ test('prompt mode waits through split ANSI, unrelated output and mode changes', 
 })
 
 test('prompt mode stops on errors, paging, questions, skipped output or timeout', async () => {
-  for (const chunks of [
-    ['--Mo', 're--'],
-    ['  ---- More ----'],
-    ['Proceed? [Y/N]:'],
-    ['[confirm]'],
-    ['Password:'],
-    ['% Inval', 'id input detected\r\nSW-1#'],
-    ['Error: Unrecognized command\r\n<SW-1>'],
-    ['[FileTerm: window display skipped 20 bytes]\r\nSW-1#'],
-    ['<OTHER>'],
-    []
+  for (const [reason, ...chunks] of [
+    ['pager', '--Mo', 're--'],
+    ['pager', '  ---- More ----'],
+    ['interactive', 'Proceed? [Y/N]:'],
+    ['interactive', '[confirm]'],
+    ['interactive', 'Password:'],
+    ['cli-error', '% Inval', 'id input detected\r\nSW-1#'],
+    ['cli-error', '% Too many parameters.\r\n<SW-1>'],
+    ['cli-error', '% Wrong para', "meter found at '^' position.\r\n[SW-1]"],
+    ['cli-error', 'Error: Unrecognized command\r\n<SW-1>'],
+    ['output-gap', '[FileTerm: window display skipped 20 bytes]\r\nSW-1#'],
+    ['prompt-timeout', '<OTHER>'],
+    ['prompt-timeout', 'SW-1-backup#'],
+    ['prompt-timeout', '<SW>'],
+    ['prompt-timeout']
   ]) {
     const fixture = pasteFixture(chunks)
-    await assert.rejects(fixture.run, /Device prompt unavailable/)
+    assert.equal(await fixture.run, reason)
     assert.deepEqual(fixture.lines, ['first\r'])
     assert.ok(fixture.disposed())
+  }
+})
+
+test('line diagnostics count acknowledged writes without recording clipboard, prompt, response or error text', async () => {
+  const terminal = {
+    buffer: { active: { getLine: () => ({ translateToString: () => 'private-name#' }) } },
+    focus() {},
+    writeln() {}
+  }
+  const paste = exports.useNetworkDevicePaste({
+    protocol: 'ssh',
+    enabled: true,
+    tabId: 'tab',
+    revision: 'rev',
+    canSend: () => true,
+    terminalRef: { current: terminal }
+  })
+  let observe
+  bridge.onTerminalData = (listener) => {
+    observe = listener
+    return () => {
+      observe = undefined
+    }
+  }
+  bridge.writeTerminal = async () => {
+    observe({ tabId: 'other', chunk: '--More--' })
+    observe({ tabId: 'tab', chunk: 'private response\r\nPassword:' })
+  }
+  for (const [outcome, count] of [
+    ['interactive', 1],
+    ['write-failed', 0]
+  ]) {
+    paste.interceptPaste('private command\nsecond')
+    paste.resolvePaste('lines', true)
+    await new Promise(setImmediate)
+    assert.equal(observe, undefined)
+    assert.equal(diagnostics.length, 1)
+    const [level, scope, message] = diagnostics.pop()
+    assert.equal(level, 'WARN')
+    assert.equal(scope, 'terminal:device-paste')
+    assert.ok(message.includes('outcome=' + outcome + ' written_lines=' + count + ' elapsed_ms='))
+    assert.doesNotMatch(message, /private|Password|second/)
+    bridge.writeTerminal = async () => {
+      throw new Error('private error')
+    }
   }
 })

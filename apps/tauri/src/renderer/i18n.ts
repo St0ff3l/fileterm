@@ -790,6 +790,7 @@ const zhCN = {
   serialRtsHardwareManaged: '已启用硬件流控，RTS 由驱动自动管理。',
   serialRtsRs485Managed: '已启用 RS-485 半双工，RTS 由驱动或软件自动管理。',
   serialRs485FlowConflict: 'RS-485 半双工不能与硬件流控同时启用。',
+  serialPartialWriteTimeout: '串口写入超时，可能已发送部分数据，连接已重置。',
   serialWriteTimeout: '串口写入等待硬件流控超时。',
   serialWriteTimeoutInvalid: '串口写入超时必须在 250 到 600000 毫秒之间。',
   serialPermissionError: '无法访问串口 {path}：请确认设备驱动和系统访问权限。',
@@ -3658,6 +3659,7 @@ const enUS: typeof zhCN = {
   serialRtsHardwareManaged: 'Hardware flow control is enabled; RTS is managed by the driver.',
   serialRtsRs485Managed: 'RS-485 half duplex is enabled; RTS is managed by the driver or software.',
   serialRs485FlowConflict: 'RS-485 half duplex cannot be combined with hardware flow control.',
+  serialPartialWriteTimeout: 'Serial write timed out. Some data may have been sent. The connection was reset.',
   serialWriteTimeout: 'Timed out waiting for hardware flow control while writing to the serial port.',
   serialWriteTimeoutInvalid: 'Serial write timeout must be between 250 and 600000 milliseconds.',
   serialPermissionError: 'Unable to access serial port {path}: check the device driver and system permissions.',
@@ -6207,6 +6209,7 @@ export function localizeSerialTerminalText(value: string, options: { preserveUnk
     .replaceAll('串口启用硬件流控时不能手动控制 RTS', t.serialRtsHardwareManaged)
     .replaceAll('串口启用 RS-485 半双工时不能手动控制 RTS', t.serialRtsRs485Managed)
     .replaceAll('串口 RS-485 半双工不能与硬件流控同时启用', t.serialRs485FlowConflict)
+    .replaceAll('串口写入超时，可能已发送部分数据，连接已重置', t.serialPartialWriteTimeout)
     .replaceAll('串口写入等待硬件流控超时', t.serialWriteTimeout)
     .replaceAll('串口刷新等待硬件流控超时', t.serialWriteTimeout)
     .replace(/串口写入超时必须在 250 到 600000 毫秒之间/g, t.serialWriteTimeoutInvalid)

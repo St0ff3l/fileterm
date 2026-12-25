@@ -6,20 +6,30 @@ enum SerialWorkerExit {
 #[derive(Debug)]
 struct SerialWorkerError {
     message: String,
+    reason: &'static str,
     retryable: bool,
 }
 
 impl SerialWorkerError {
+    fn diagnostic(&self) -> String {
+        format!(
+            "serial worker failed reason={} retryable={}",
+            self.reason, self.retryable
+        )
+    }
+
     fn fatal(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            reason: "configuration",
             retryable: false,
         }
     }
 
-    fn retryable(message: impl Into<String>) -> Self {
+    fn retryable(reason: &'static str, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            reason,
             retryable: true,
         }
     }
@@ -62,9 +72,13 @@ async fn resolve_serial_device(
         crate::runtime::spawn_blocking(tokio_serial::available_ports),
     )
     .await
-    .map_err(|_| SerialWorkerError::retryable("串口设备身份扫描超时".to_string()))?
-    .map_err(|error| SerialWorkerError::retryable(format!("串口设备身份扫描失败：{error}")))?
-    .map_err(|error| SerialWorkerError::retryable(format!("串口设备身份扫描失败：{error}")))?;
+    .map_err(|_| SerialWorkerError::retryable("scan-timeout", "串口设备身份扫描超时"))?
+    .map_err(|error| {
+        SerialWorkerError::retryable("scan-failed", format!("串口设备身份扫描失败：{error}"))
+    })?
+    .map_err(|error| {
+        SerialWorkerError::retryable("scan-failed", format!("串口设备身份扫描失败：{error}"))
+    })?;
 
     let matches = scan
         .iter()
@@ -93,18 +107,24 @@ fn select_serial_path<'a>(
     // VID/PID identify a model, not a particular adapter.
     if !has_serial_number && !matches.is_empty() {
         return Err(SerialWorkerError::retryable(
+            "reselect-port",
             "串口设备没有序列号，端口变化后请重新选择".to_string(),
         ));
     }
     match matches.as_slice() {
         [path] => Ok((*path).to_string()),
-        [] => Err(SerialWorkerError::retryable(format!(
-            "串口设备身份未找到匹配端口（当前配置：{configured_path}）"
-        ))),
-        _ => Err(SerialWorkerError::fatal(format!(
-            "串口设备身份匹配到多个端口，请在连接设置中重新选择（{}）",
-            matches.join("、")
-        ))),
+        [] => Err(SerialWorkerError::retryable(
+            "identity-missing",
+            format!("串口设备身份未找到匹配端口（当前配置：{configured_path}）"),
+        )),
+        _ => Err(SerialWorkerError {
+            reason: "identity-ambiguous",
+            retryable: false,
+            message: format!(
+                "串口设备身份匹配到多个端口，请在连接设置中重新选择（{}）",
+                matches.join("、")
+            ),
+        }),
     }
 }
 

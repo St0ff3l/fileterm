@@ -23,6 +23,15 @@ SSH 连接选择「网络设备」，或使用自动识别命中的连接。对�
 | 串口换行与编码                                                | 配置换行转换时跨包 CRLF 只转换一次。行延迟放在完整 CRLF 后。非法 Hex 和无法编码的文本报错，保留连接。                                                         |
 | USB 端口变化                                                  | 已保存序列号时仅接受唯一匹配，macOS 保留原有 cu 或 tty 类型。仅有 VID/PID 时不跨路径重选。手填路径仍按原路径连接。                                            |
 
+## 官方资料与判断依据
+
+- [Cisco Catalyst 9300 控制台](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/hardware/install/b_c9300_hig/Configuring-a-switch.pdf#page=2)指定 9600、8N1、无流控。其他型号应按各自手册设置，保留通用串口默认值。
+- [Cisco IOS XE](https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9400/software/release/26-x/command_reference/b_26x_9400_cr/using_the_command_line_interface.html) 和 [H3C Comware](https://www.h3c.com/cn/d_202603/2780904_30005_0.htm) 的命令错误与分页可能和提示符出现在同一批输出里。遇到语法错误、参数错误或参数过多时，优先停止后续行。
+- [华为 VRP 两阶段提交](https://info.support.huawei.com/network/ptmngsys/Web/tsrev_ne/en/content/ne/10_edesk_vrp_new_or_modified_configuration_cannot_take_effect_v8/edesk_vrp_new_or_modified_configuration_cannot_take_effect_v8_edesk001.html)的 `[~设备名]`、`[*设备名]` 都可用于判断 CLI 是否返回。程序不会自动提交配置。
+- [pySerial](https://pyserial.readthedocs.io/en/stable/tools.html) 与 [serialport](https://docs.rs/serialport/4.9.0/serialport/struct.UsbPortInfo.html) 的 USB 序列号都是可选信息。只有端口路径发生变化时才尝试按唯一序列号匹配迁移。
+- [Windows DCB](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-dcb?view=windowsdesktop-latest) 的 CTS 流控由配置决定。[Tokio 写入](https://docs.rs/tokio/latest/tokio/io/trait.AsyncWriteExt.html#method.write_all)中途取消时部分数据可能已经发出。超时后断开连接，避免自动重放，也不推断一定是 CTS 导致。
+- [SSH 会话与 PTY](https://www.rfc-editor.org/rfc/rfc4254.html#section-6.2) 和 [xterm.js 粘贴接口](https://xtermjs.org/docs/api/terminal/classes/terminal/#paste)沿用已有实现。逐行发送另走有会话版本校验的写入通道。排查时参见[串口与交换机诊断日志](../../quality/logging.md#串口与交换机)。
+
 ## 复核范围
 
 - Rust 测试覆盖串口内存流、编码与节奏、端口选择、写入回执、重连版本、文件传输互斥，以及已有的 russh 模拟网络设备会话和能力隔离。
