@@ -30,6 +30,22 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn changed_paths_require_a_unique_serial_match_and_preserve_callout_kind() {
+        let select = |path: &str, serial, ports: &[&str]| {
+            super::select_serial_path(path, serial, ports.iter().copied())
+        };
+        assert_eq!(select("COM1", false, &["COM1", "COM2"]).unwrap(), "COM1");
+        assert!(select("COM1", false, &["COM2"]).unwrap_err().retryable);
+        assert_eq!(select("COM1", true, &["COM2"]).unwrap(), "COM2");
+        assert!(select("COM1", true, &[]).unwrap_err().retryable);
+        assert!(!select("COM1", true, &["COM2", "COM3"]).unwrap_err().retryable);
+        let aliases = ["/dev/cu.usb2", "/dev/tty.usb2"];
+        assert_eq!(select("/dev/cu.usb1", true, &aliases).unwrap(), aliases[0]);
+        assert_eq!(select("/dev/tty.usb1", true, &aliases).unwrap(), aliases[1]);
+        assert!(select("/dev/cu.usb1", true, &aliases[1..]).is_err());
+    }
+
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn virtual_pty_round_trip_exercises_the_real_serial_stack() {

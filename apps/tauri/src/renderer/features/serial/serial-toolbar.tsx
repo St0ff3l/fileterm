@@ -27,10 +27,12 @@ function lineValue(value: boolean | null | undefined) {
 
 export function SerialToolbar({
   profileId,
+  revision,
   tabId,
   connected
 }: {
   profileId: string
+  revision?: string
   tabId: string
   connected: boolean
 }) {
@@ -197,7 +199,12 @@ export function SerialToolbar({
       </div>
       {error ? <div className="serial-toolbar__error">{error}</div> : null}
       <SerialTransferPanel connected={connected} onBusyChange={setTransferBusy} tabId={tabId} />
-      <SerialQuickSendPanel connected={connected && !transferBusy} profileId={profileId} tabId={tabId} />
+      <SerialQuickSendPanel
+        revision={revision}
+        connected={connected && !transferBusy && revision !== undefined}
+        profileId={profileId}
+        tabId={tabId}
+      />
       {pendingAction ? (
         <ConfirmActionDialog
           description={pendingAction === 'reset' ? t.serialControlResetConfirm : t.serialControlClearConfirm}

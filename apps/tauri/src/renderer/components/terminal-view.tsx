@@ -1,8 +1,9 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { formatMessage, t } from '../i18n'
 import '@xterm/xterm/css/xterm.css'
 import '../xterm-adapters/xterm-compat.css'
 import { VerticalScrollbar } from '../features/common/vertical-scrollbar'
+import { SelectionControl } from '../features/common/selection-control'
 import { SerialToolbar } from '../features/serial/serial-toolbar'
 import { TerminalCompletionPopup } from '../features/terminal/autocomplete/terminal-completion-popup'
 import { TerminalContextMenu } from './terminal-context-menu'
@@ -25,6 +26,7 @@ export const TerminalView = memo(function TerminalView(props: TerminalViewProps)
   } = props
   const {
     pendingPaste,
+    pasteError,
     resolvePaste,
     completionPopup,
     acceptCompletion,
@@ -59,13 +61,17 @@ export const TerminalView = memo(function TerminalView(props: TerminalViewProps)
     runClosePane
   } = useTerminalView(props)
 
+  const [waitForPrompt, setWaitForPrompt] = useState(sessionType === 'ssh')
+
   return (
     <div
       className={`terminal-view ${sessionType === 'serial' ? 'terminal-view--serial' : ''}`}
       onFocusCapture={onActivate}
       onMouseDown={onActivate}
     >
-      {sessionType === 'serial' ? <SerialToolbar connected={connected} profileId={profileId} tabId={tabId} /> : null}
+      {sessionType === 'serial' ? (
+        <SerialToolbar revision={props.sessionRevision} connected={connected} profileId={profileId} tabId={tabId} />
+      ) : null}
       <div className="terminal-host">
         <div className="terminal-inner" ref={hostRef} />
       </div>
@@ -75,21 +81,34 @@ export const TerminalView = memo(function TerminalView(props: TerminalViewProps)
       ) : null}
       {pendingPaste !== null ? (
         <ConfirmActionDialog
-          title={t.terminalMultilinePasteTitle}
-          description={formatMessage(t.terminalMultilinePasteDescription, {
-            count: splitTerminalPaste(pendingPaste).length
-          })}
-          confirmLabel={t.terminalPasteNow}
+          title={sessionType === 'serial' ? t.terminalSerialPasteTitle : t.terminalMultilinePasteTitle}
+          description={
+            <>
+              <p>
+                {formatMessage(t.terminalMultilinePasteDescription, { count: splitTerminalPaste(pendingPaste).length })}
+              </p>
+              <label>
+                <SelectionControl
+                  type="checkbox"
+                  checked={waitForPrompt}
+                  onChange={(event) => setWaitForPrompt(event.target.checked)}
+                />{' '}
+                {t.terminalPasteWaitPrompt}
+              </label>
+            </>
+          }
+          errorMessage={waitForPrompt ? pasteError : null}
+          confirmLabel={t.terminalPasteLineByLine}
           confirmVariant="primary"
-          onConfirm={() => resolvePaste('send')}
+          onConfirm={() => resolvePaste('lines', waitForPrompt)}
           onClose={() => resolvePaste('cancel')}
           extraActions={
             <Button
               className="confirm-action-dialog__button confirm-action-dialog__button--secondary"
-              onClick={() => resolvePaste('lines')}
+              onClick={() => resolvePaste('send')}
               type="button"
             >
-              {t.terminalPasteLineByLine}
+              {t.terminalPasteNow}
             </Button>
           }
         />

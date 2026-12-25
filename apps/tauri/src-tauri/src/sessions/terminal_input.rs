@@ -24,6 +24,7 @@ pub(crate) enum TerminalInputMode {
     Normal,
     Ime,
     Character,
+    SerialFrame,
 }
 
 impl TerminalInput<String> {

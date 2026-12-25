@@ -7,14 +7,6 @@ pub(crate) async fn send_terminal_input(
     ime: bool,
     session_revision: Option<&str>,
 ) -> Result<(), AppError> {
-    if state
-        .serial_transfer_cancellations
-        .read()
-        .await
-        .contains_key(tab_id)
-    {
-        return Err(AppError::Command("serial transfer active".to_string()));
-    }
     let mut data = crate::sessions::terminal_input::TerminalInput::try_new(data)
         .map_err(|error| AppError::Command(error.to_string()))?;
     if ime {
@@ -24,28 +16,63 @@ pub(crate) async fn send_terminal_input(
         let response = {
             let tabs = state.tabs.read().await;
             let revisions = state.ai_session_revisions.read().await;
-            let connected = tabs.iter().any(|tab| {
-                tab.id == tab_id && tab.status.is_connected() && tab.session_type == "ssh"
-            });
-            if !connected || revisions.get(tab_id).map(u64::to_string).as_deref() != Some(revision)
+            let tab = tabs
+                .iter()
+                .find(|tab| tab.id == tab_id && tab.status.is_connected())
+                .ok_or_else(|| AppError::Command("Terminal session changed".to_string()))?;
+            // A fresh SSH snapshot reports revision zero before its first target change.
+            if revisions
+                .get(tab_id)
+                .copied()
+                .unwrap_or_default()
+                .to_string()
+                != revision
             {
                 return Err(AppError::Command("Terminal session changed".to_string()));
             }
-            let senders = state.terminal_inputs.read().await;
-            let sender = senders
-                .get(tab_id)
-                .ok_or_else(|| AppError::Storage("Terminal session closed".to_string()))?;
             let (receipt, response) = tokio::sync::oneshot::channel();
             data.write_receipts.push(receipt);
-            sender
-                .send(data)
-                .map_err(|_| AppError::Storage("Terminal session closed".to_string()))?;
+            match tab.session_type.as_str() {
+                "ssh" => state
+                    .terminal_inputs
+                    .read()
+                    .await
+                    .get(tab_id)
+                    .ok_or_else(|| AppError::Storage("Terminal session closed".to_string()))?
+                    .send(data)
+                    .map_err(|_| AppError::Storage("Terminal session closed".to_string()))?,
+                "serial" => {
+                    data.mode = crate::sessions::terminal_input::TerminalInputMode::SerialFrame;
+                    // Transfer registration must not race a paced line into the protocol queue.
+                    let transfers = state.serial_transfer_cancellations.read().await;
+                    if transfers.contains_key(tab_id) {
+                        return Err(AppError::Command("serial transfer active".to_string()));
+                    }
+                    state
+                        .workers
+                        .read()
+                        .await
+                        .get(tab_id)
+                        .ok_or_else(|| AppError::Storage("Terminal session closed".to_string()))?
+                        .try_send(WorkerCmd::WriteTerminal(data))
+                        .map_err(|error| AppError::Storage(error.to_string()))?;
+                }
+                _ => return Err(AppError::Command("Terminal session changed".to_string())),
+            }
             response
         };
         return response
             .await
             .map_err(|_| AppError::Storage("Terminal session closed before writing".to_string()))?
             .map_err(AppError::Command);
+    }
+    if state
+        .serial_transfer_cancellations
+        .read()
+        .await
+        .contains_key(tab_id)
+    {
+        return Err(AppError::Command("serial transfer active".to_string()));
     }
     if let Some(sender) = state.terminal_inputs.read().await.get(tab_id).cloned() {
         return sender
