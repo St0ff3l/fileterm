@@ -60,5 +60,7 @@ fn main() {
     }
     #[cfg(target_os = "macos")]
     set_macos_process_name();
+    #[cfg(target_os = "linux")]
+    fileterm_lib::linux_rendering::apply_before_startup();
     fileterm_lib::run()
 }

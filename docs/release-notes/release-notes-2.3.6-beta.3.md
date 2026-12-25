@@ -21,6 +21,7 @@
 - 终端支持设置回看行数、选中复制和右键粘贴。调小回看行数会立即丢弃较早内容，不限行数会增加内存占用。
 - 右键粘贴开启时可使用 Shift + 右键打开菜单，网络设备的多行粘贴确认仍然生效。
 - 备份包含连接凭据和密钥，使用会话安全中设置的密码加密。恢复前请确认目标和合并或覆盖模式。
+- Linux 在「设置 → 外观与布局」新增渲染模式。默认由 WebKitGTK 自动选择，也可以试用共享内存或兼容模式。设置仅保存在本机，完全退出并重新启动后生效。
 - Linux 新增窗口心跳和 WebKit 进程状态记录，方便排查 [#483](https://github.com/St0ff3l/fileterm/issues/483) 中的卡死现象。复测时可打开「设置 → 日志 → 性能与卡顿」查看详细记录。
 
 ### 本版本包含的主要 PR 和问题修复
@@ -59,6 +60,7 @@ This beta improves connection backup restoration, adds terminal scrollback and m
 - Configure terminal scrollback, copy on selection, and right-click paste. Reducing the limit immediately discards older lines. Unlimited scrollback can increase memory use.
 - Use Shift + right-click to open the menu when right-click paste is enabled. Multiline paste confirmation remains available for network devices.
 - Backups contain connection credentials and keys encrypted with the password set in Session Security. Check the destination and merge or overwrite mode before restoring.
+- On Linux, choose Automatic (the WebKitGTK default), Shared memory or Compatibility mode under Settings → Appearance & Layout. The setting applies only to this device. Quit completely and reopen FileTerm to apply it.
 - Linux now logs window heartbeats that stall and changes in WebKit process responsiveness to help diagnose [#483](https://github.com/St0ff3l/fileterm/issues/483). Enable detailed performance logging under Settings → Logs when reproducing the issue.
 
 ### Main PRs and issues

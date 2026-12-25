@@ -262,7 +262,7 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 - Tauri 的 renderer UI 状态通过 Rust command 持久化为 `ui-state.json` 键值对象；读取时兼容历史 `{ version, values }` 包装格式和早期 `{ key, value }[]` 数组格式，业务组件不得自行假设另一种文件结构。
 - 文件面板左侧显示模式通过 `file-panel.left-pane-mode` UI state 保存，默认 `local`，可选择 `remote-tree`。目录树使用 `app_list_remote_directory` 只读 IPC，复用既有带超时和取消的协议 worker，不更新会话当前目录或列表；节点缓存按标签、连接和 user/root 模式隔离，路径联动由现有 workspace 快照驱动。
 - CSS 使用 `data-platform` 和稳定 class 做 macOS/Windows/Linux 差异化布局。
-- Linux 桌面版沿用 WebKitGTK 的渲染选择，保留用户设置的 `WEBKIT_DISABLE_DMABUF_RENDERER` 和 `WEBKIT_DISABLE_COMPOSITING_MODE`。发行版名称和 DRM 节点是否可见都不足以判断哪种方式更快。启动日志记录 GTK 后端、窗口圆角和是否有 DMA-BUF 环境变量覆盖。
+- Linux 桌面版在 GTK 启动前读取本机配置目录（默认 `~/.config/com.fileterm.desktop/linux-rendering.json`）。自动模式由 WebKitGTK 选择，共享内存设置 `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1`，兼容模式设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1`。启动环境已指定其中任一变量或 `WEBKIT_DISABLE_COMPOSITING_MODE` 时跳过应用设置。偏好不随连接备份同步，也不在 CLI 和 MCP 入口应用。
 - 主窗口连续缩放共用一个延时保存任务，最后一次变化后 300 毫秒保存尺寸。关闭时同步保存，旧任务不能覆盖新快照。独立窗口不订阅主工作区的宽度更新。
 - Linux 桌面版在主线程读取 GTK 实际使用的显示后端。原生 Wayland 由合成器定位窗口，X11 和 XWayland 保留窗口居中和位置修正。主窗口和独立窗口仅在支持圆角的 GNOME Wayland 会话使用透明原生表面，直角窗口使用不透明表面。Linux 独立窗口不得附加 GTK 应用菜单。
 - macOS 无边框子窗口使用透明原生表面，由 renderer 的 `standalone-window-frame` 裁切圆角。Windows 窗口使用不透明原生表面，避免 WebView2 圆角处透出桌面。Windows/Linux 主窗口使用无边框 renderer chrome，并共用紧凑菜单栏。三端主窗口均以 `visible: false` 创建。`renderer/lib/main-window-reveal.tsx` 在应用首屏 React 提交并经过绘制机会后，通过 `tauri-api.ts` 的 `showCurrentWindow()` 显示主窗口，含定时兜底以兼容隐藏 WebView 暂停动画帧。

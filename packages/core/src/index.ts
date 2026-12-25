@@ -3078,6 +3078,8 @@ export interface McpCallLogPage {
   hasMore: boolean
 }
 
+export type LinuxRenderingMode = 'auto' | 'shm' | 'compatibility'
+
 export type RendererActivity =
   | 'pulse'
   | 'frame-pending'
@@ -3086,6 +3088,7 @@ export type RendererActivity =
   | `${'dropdown' | 'group' | 'device' | 'theme'}-${'open' | 'close'}`
 
 export interface FileTermDesktopApi {
+  linuxRenderingMode?(mode?: LinuxRenderingMode): Promise<LinuxRenderingMode>
   reportRendererActivity?(activity: RendererActivity): void
   platform: string
   /** Conservative native desktop/session policy; absent metadata means square on Linux. */

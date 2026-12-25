@@ -1866,6 +1866,7 @@ dependencies = [
  "block2",
  "chrono",
  "data-encoding",
+ "dirs",
  "encoding_rs",
  "flate2",
  "futures-util",

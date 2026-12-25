@@ -11,6 +11,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { createSharedDesktopApi } from './shared-api'
 import type { BridgeTransport } from './transport'
 import type {
+  LinuxRenderingMode,
   AiChatRequest,
   AiStreamEvent,
   AppUpdateStatus,
@@ -333,6 +334,10 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       isDesktop: true
     },
     {
+      linuxRenderingMode:
+        metadata.platform === 'linux'
+          ? (mode) => invoke<LinuxRenderingMode>('app_linux_rendering_mode', { mode: mode ?? null })
+          : undefined,
       reportRendererActivity:
         metadata.platform === 'linux'
           ? (activity) => {

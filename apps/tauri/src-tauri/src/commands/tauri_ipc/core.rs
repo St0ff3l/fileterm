@@ -8,6 +8,14 @@ pub fn app_get_platform() -> String {
     shared::app_get_platform()
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn app_linux_rendering_mode(
+    mode: Option<crate::linux_rendering::Mode>,
+) -> Result<crate::linux_rendering::Mode, AppError> {
+    crate::linux_rendering::configure(mode).map_err(|err| AppError::Storage(err.to_string()))
+}
+
 #[tauri::command]
 pub fn app_get_linux_window_corner_style() -> &'static str {
     shared::app_get_linux_window_corner_style()

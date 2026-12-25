@@ -1,4 +1,5 @@
-import type { FileTermDesktopApi } from '@fileterm/core'
+import { useEffect, useState } from 'react'
+import type { FileTermDesktopApi, LinuxRenderingMode } from '@fileterm/core'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import {
   MAX_EFFECTIVE_UI_TEXT_SCALE_PERCENT,
@@ -52,6 +53,68 @@ type InterfaceDisplaySettingsContext = {
   isSavingMaskConnectionAddresses: boolean
   maskConnectionAddressesError: string | null
   setMaskConnectionAddressesPreference(nextValue: boolean): void
+}
+
+function LinuxRenderingPreference({
+  configure,
+  t
+}: {
+  configure: NonNullable<FileTermDesktopApi['linuxRenderingMode']>
+  t: LocaleMessages
+}) {
+  const [mode, setMode] = useState<LinuxRenderingMode>()
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    void configure()
+      .then((value) => {
+        if (active) setMode(value)
+      })
+      .catch(() => {
+        if (active) setFailed(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [configure])
+  const change = async (next: LinuxRenderingMode) => {
+    if (saving || mode === undefined) return
+    setSaving(true)
+    setFailed(false)
+    try {
+      setMode(await configure(next))
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <section className="settings-section" aria-busy={saving}>
+      <h3>{t.linuxRenderingMode}</h3>
+      <p className="settings-tools-hint">{t.linuxRenderingHint}</p>
+      <div className="advanced-toggle-list" role="radiogroup" aria-label={t.linuxRenderingMode}>
+        {(['auto', 'shm', 'compatibility'] as const).map((value) => (
+          <div className="advanced-toggle-row" key={value}>
+            <label className="ssh-checkbox advanced-toggle-label">
+              <SelectionControl
+                type="radio"
+                name="linux-rendering-mode"
+                value={value}
+                checked={mode === value}
+                disabled={saving || mode === undefined}
+                onChange={() => void change(value)}
+              />
+              <span className="advanced-toggle-name">{t[`linuxMode_${value}`]}</span>
+            </label>
+            <p className="advanced-toggle-hint">{t[`linuxHint_${value}`]}</p>
+          </div>
+        ))}
+      </div>
+      {failed && <p role="alert">{t.linuxRenderingError}</p>}
+    </section>
+  )
 }
 
 /** Interface layout and window preferences. */
@@ -258,6 +321,7 @@ export function InterfaceDisplaySettingsSections() {
           tone="error"
         />
       </section>
+      {desktopApi?.linuxRenderingMode && <LinuxRenderingPreference configure={desktopApi.linuxRenderingMode} t={t} />}
 
       <section className="settings-section">
         <h3>{t.windowAppSettings}</h3>

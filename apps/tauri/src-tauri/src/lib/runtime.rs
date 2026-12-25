@@ -593,6 +593,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             crate::commands::tauri_ipc::app_get_platform,
             crate::commands::tauri_ipc::app_get_linux_window_corner_style,
+            #[cfg(target_os = "linux")]
+            crate::commands::tauri_ipc::app_linux_rendering_mode,
             crate::commands::tauri_ipc::app_get_mcp_agent_setup,
             crate::commands::tauri_ipc::app_read_mcp_call_log,
             crate::commands::tauri_ipc::app_get_arch,

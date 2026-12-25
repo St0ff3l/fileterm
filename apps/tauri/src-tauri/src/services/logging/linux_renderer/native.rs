@@ -24,19 +24,21 @@ pub(crate) fn start(main: &WebviewWindow) {
             ffi::webkit_get_micro_version()
         )
     };
-    let dmabuf = match std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").as_deref() {
+    let flag = |key: &str| match std::env::var(key).as_deref() {
         Ok("1") => "1",
         Ok("0") => "0",
         Err(std::env::VarError::NotPresent) => "unset",
         _ => "other",
     };
+    let dmabuf = flag("WEBKIT_DISABLE_DMABUF_RENDERER");
+    let shm = flag("WEBKIT_DMABUF_RENDERER_FORCE_SHM");
     if let Err(err) = std::thread::Builder::new()
         .name("renderer-watch".into())
         .spawn(move || {
             info_global(
                 "window",
                 format!(
-                    "webkitgtk={version} WEBKIT_DISABLE_DMABUF_RENDERER={dmabuf} drm_drivers={}",
+                    "webkitgtk={version} WEBKIT_DISABLE_DMABUF_RENDERER={dmabuf} WEBKIT_DMABUF_RENDERER_FORCE_SHM={shm} drm_drivers={}",
                     drm_drivers()
                 ),
             );
