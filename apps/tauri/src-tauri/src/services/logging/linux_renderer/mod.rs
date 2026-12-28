@@ -90,6 +90,16 @@ impl Monitor {
             .join(",")
     }
 
+    fn needs_compatibility(&self) -> bool {
+        // A missing heartbeat alone can also mean the machine was suspended.
+        self.stalled == Some("animation-frame")
+            || (self.stalled == Some("heartbeat")
+                && self.recent.back().is_some_and(|(at, _)| {
+                    self.pulse
+                        .is_some_and(|pulse| pulse.saturating_duration_since(*at) < TIMEOUT)
+                }))
+    }
+
     fn check(&mut self, now: Instant) -> Option<String> {
         let pulse = now.saturating_duration_since(self.pulse?);
         let frame = now.saturating_duration_since(self.frame?);

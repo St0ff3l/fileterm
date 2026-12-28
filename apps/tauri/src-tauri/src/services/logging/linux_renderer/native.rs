@@ -42,6 +42,7 @@ pub(crate) fn start(main: &WebviewWindow) {
                     drm_drivers()
                 ),
             );
+            let mut marked = false;
             loop {
                 std::thread::sleep(Duration::from_secs(2));
                 // Never call GTK/Tauri from the watchdog or hold the map during log I/O.
@@ -57,7 +58,14 @@ pub(crate) fn start(main: &WebviewWindow) {
                             .map(|event| format!("window={label} {event}"))
                     })
                     .collect();
+                let stalled = windows.values().any(Monitor::needs_compatibility);
                 drop(windows);
+                if stalled != marked {
+                    match crate::linux_rendering::record_stall(stalled) {
+                        Ok(()) => marked = stalled,
+                        Err(error) => warn_global(SCOPE, format!("renderer recovery marker failed: {error}")),
+                    }
+                }
                 for event in events {
                     warn_global(SCOPE, event);
                 }

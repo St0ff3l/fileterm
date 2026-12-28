@@ -1805,11 +1805,12 @@ const zhCN = {
   uiZoomOut: '缩小界面',
   uiZoomReset: '重置界面缩放',
   linuxRenderingMode: 'Linux 渲染模式',
-  linuxRenderingHint: '仅保存在本机。请完全退出 FileTerm（包括托盘）再启动。手动设置的渲染环境变量优先。',
+  linuxRenderingHint:
+    '完全退出 FileTerm（包括托盘）后重启生效。检测到持续卡死且退出前未恢复时，下次启动将改用兼容模式。设置仅保存在本机，手动设置的渲染环境变量优先。',
   linuxMode_auto: '自动（默认）',
   linuxHint_auto: '由 WebKitGTK 选择渲染方式。',
   linuxMode_shm: '共享内存（SHM）',
-  linuxHint_shm: '通过共享内存传递画面。较旧的 WebKitGTK 可能不支持。',
+  linuxHint_shm: '通过共享内存传递画面，仍使用 DMA-BUF 渲染器。如果仍会卡死，请选择兼容模式。',
   linuxMode_compatibility: '兼容模式',
   linuxHint_compatibility: '禁用 DMA-BUF 渲染器。菜单、主题切换或窗口缩放卡死时可尝试，滚动和动画可能变慢。',
   linuxRenderingError: '无法读取或保存渲染设置，请检查本机配置目录权限。',
@@ -4756,11 +4757,11 @@ const enUS: typeof zhCN = {
   uiZoomReset: 'Reset Interface Zoom',
   linuxRenderingMode: 'Linux rendering mode',
   linuxRenderingHint:
-    'Saved on this device. Quit FileTerm completely, including the tray, then reopen it. Explicit rendering environment variables take priority.',
+    'Quit FileTerm completely, including the tray, then reopen it. After a detected freeze that lasts until exit, FileTerm switches to compatibility mode on the next launch. Settings stay on this device. Explicit rendering environment variables take priority.',
   linuxMode_auto: 'Automatic (default)',
   linuxHint_auto: 'Let WebKitGTK choose how to render.',
   linuxMode_shm: 'Shared memory (SHM)',
-  linuxHint_shm: 'Transfer frames through shared memory. Older WebKitGTK versions may ignore this option.',
+  linuxHint_shm: 'Use shared memory with the DMA-BUF renderer. If freezes persist, select compatibility mode.',
   linuxMode_compatibility: 'Compatibility mode',
   linuxHint_compatibility:
     'Disable the DMA-BUF renderer if menus, theme changes or resizing freeze the window. Scrolling and animations may slow down.',

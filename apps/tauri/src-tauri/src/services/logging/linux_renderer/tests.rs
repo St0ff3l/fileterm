@@ -15,6 +15,7 @@ fn reports_a_stopped_window_once_and_tracks_recovery_independently() {
     let event = form.check(now + TIMEOUT).unwrap();
     assert!(event.contains("renderer-stalled signal=heartbeat"));
     assert!(event.contains("DeviceClose@-10000ms"));
+    assert!(form.needs_compatibility());
     assert!(form.check(now + TIMEOUT * 2).is_none());
     form.record(now + TIMEOUT * 2, Activity::Pulse);
     assert!(form
@@ -22,6 +23,7 @@ fn reports_a_stopped_window_once_and_tracks_recovery_independently() {
         .unwrap()
         .contains("renderer-resumed"));
     assert!(form.check(now + TIMEOUT * 2).is_none());
+    assert!(!form.needs_compatibility());
 }
 
 #[test]
@@ -34,7 +36,9 @@ fn pending_frames_are_distinct_from_missing_pulses_and_hidden_time_is_ignored() 
         .check(now + TIMEOUT)
         .unwrap()
         .contains("signal=animation-frame"));
+    assert!(monitor.needs_compatibility());
     monitor.record(now + TIMEOUT, Activity::Hidden);
+    assert!(!monitor.needs_compatibility());
     assert!(monitor.check(now + TIMEOUT * 3).is_none());
     monitor.record(now + TIMEOUT * 3, Activity::Pulse);
     assert!(monitor.check(now + TIMEOUT * 3).is_none());
@@ -77,4 +81,14 @@ fn queued_renderer_messages_cannot_rearm_an_unmapped_native_window() {
     monitor.record(now + TIMEOUT, Activity::Mapped);
     monitor.record(now + TIMEOUT, Activity::Pulse);
     assert!(monitor.check(now + TIMEOUT * 2).is_some());
+}
+
+#[test]
+fn idle_heartbeat_loss_does_not_schedule_rendering_recovery() {
+    let mut monitor = Monitor::default();
+    let now = Instant::now();
+    monitor.record(now, Activity::Resize);
+    monitor.record(now + TIMEOUT * 2, Activity::Pulse);
+    assert!(monitor.check(now + TIMEOUT * 3).is_some());
+    assert!(!monitor.needs_compatibility());
 }
