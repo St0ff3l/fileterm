@@ -214,6 +214,10 @@ pub(crate) async fn test(
         .map_err(|_| "Remote desktop connection test timed out".to_string())?
 }
 
+fn is_standard_rdp(profile: &Value) -> bool {
+    field(profile, "type") == "rdp" && profile["rdpStandardSecurity"] == true
+}
+
 pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: CancellationToken) {
     crate::runtime::spawn(async move {
         let state = app.state::<WorkspaceState>();
@@ -225,7 +229,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         let audio_ready = Arc::new(Notify::new());
         let closed = Arc::new(AtomicBool::new(false));
         let webcodecs_h264 = state.webcodecs_h264.load(Ordering::Acquire);
-        let clipboard = Some(clipboard::RemoteClipboard::default());
+        let clipboard = (!is_standard_rdp(&profile)).then(clipboard::RemoteClipboard::default);
         let rdp_shares: SharedRdpShares = Arc::default();
         let (input, mut commands) = mpsc::channel(256);
         {
@@ -373,6 +377,9 @@ impl Session<'_> {
             .get_mut(self.tab_id)
         {
             snapshot.rdp_resize_on_reconnect = rdp_resize_on_reconnect.then_some(true);
+            // The saved profile may have been edited while this desktop is connected.
+            snapshot.rdp_standard_security =
+                (field(self.profile, "type") == "rdp").then(|| is_standard_rdp(self.profile));
         }
         set_terminal_state(
             self.app,

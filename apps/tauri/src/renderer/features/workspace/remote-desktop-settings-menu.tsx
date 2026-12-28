@@ -51,7 +51,7 @@ export function SettingsMenu({
   graphicsModeBusy: boolean
   frameRateBusy: boolean
   rdpScale: number
-  graphicsMode: RdpGraphicsMode
+  graphicsMode?: RdpGraphicsMode
   frameRate: DesktopFrameRate
   resizeWaiting: boolean
   hasDisplaySettings: boolean
@@ -117,6 +117,10 @@ export function SettingsMenu({
               ]}
               onChange={(value) => onSelectRdpScale(Number(value))}
             />
+          </>
+        )}
+        {isRdp && graphicsMode && (
+          <>
             <span>{t.desktopGraphicsMode}</span>
             <DropdownSelect
               ariaLabel={t.desktopGraphicsMode}

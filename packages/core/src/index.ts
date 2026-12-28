@@ -718,6 +718,7 @@ export interface RemoteDesktopProfile extends NetworkProfile {
   proxyProfileId?: string
   rdpDomain?: string
   rdpFingerprint?: string
+  rdpStandardSecurity?: boolean
   rdpTlsOnly?: boolean
   rdpPromptForLogin?: boolean
   desktopClipboard?: boolean
@@ -1286,6 +1287,7 @@ export interface SessionSnapshot {
   loginUser?: string
   connected?: boolean
   rdpResizeOnReconnect?: boolean
+  rdpStandardSecurity?: boolean
   monitoring?: ResourceMonitoringState
   systemMetrics?: SystemMetrics
   /** Explains a runtime capability downgrade without exposing remote output. */
@@ -1518,6 +1520,7 @@ export interface CreateProfileInput {
   copyPasswordFromProfileId?: string
   rdpDomain?: string
   rdpFingerprint?: string
+  rdpStandardSecurity?: boolean
   rdpTlsOnly?: boolean
   rdpPromptForLogin?: boolean
   desktopClipboard?: boolean

@@ -66,6 +66,7 @@ export function changeConnectionProtocol(
           trustedHostFingerprint: '',
           rdpDomain: undefined,
           rdpFingerprint: undefined,
+          rdpStandardSecurity: undefined,
           rdpTlsOnly: undefined,
           rdpPromptForLogin: undefined,
           desktopClipboard: undefined,

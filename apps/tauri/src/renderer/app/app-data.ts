@@ -233,6 +233,7 @@ export function profileToForm(
       ? {
           rdpDomain: profile.rdpDomain,
           rdpFingerprint: profile.rdpFingerprint,
+          rdpStandardSecurity: profile.rdpStandardSecurity,
           rdpTlsOnly: profile.rdpTlsOnly,
           rdpPromptForLogin: profile.rdpPromptForLogin,
           desktopClipboard: profile.desktopClipboard,

@@ -23,6 +23,7 @@ const i18nStub = {
     desktopUsername: '用户名',
     desktopDomain: '域',
     desktopRdpSecurity: '安全模式',
+    rdpStandardHint: '请在远端登录',
     desktopFingerprint: '证书 SHA-256 指纹',
     desktopClipboard: '启用文本剪贴板',
     desktopRdpTrustHint: 'rdp hint',
@@ -168,6 +169,7 @@ test('ConnectionSecretField renders label and input side-by-side when inline is 
 test('RDP, VNC, Telnet, and Serial use inline full-width password fields while SSH keeps stacked layout', () => {
   const ConnectionSecretField = loadConnectionSecretField()
 
+  let security
   const { ConnectionDesktopSection, ConnectionRdpAdvancedSection } = loadTsxModule(
     '../../src/renderer/features/connections/connection-desktop-section.tsx',
     {
@@ -178,7 +180,10 @@ test('RDP, VNC, Telnet, and Serial use inline full-width password fields while S
         SelectionControl: (props) => React.createElement('input', props)
       },
       '../common/dropdown-select': {
-        DropdownSelect: () => React.createElement('div')
+        DropdownSelect: (props) => {
+          security = props
+          return null
+        }
       },
       './connection-secret-field': { ConnectionSecretField }
     }
@@ -213,6 +218,24 @@ test('RDP, VNC, Telnet, and Serial use inline full-width password fields while S
   )
   assert.ok(advanced.includes(fingerprint))
   assert.doesNotMatch(advanced, /<input/)
+  assert.equal(security.options.find((option) => option.value === 'standard').disabled, true)
+  let form = { type: 'rdp', rdpTlsOnly: true, rdpPromptForLogin: true, desktopClipboard: true }
+  const setForm = (update) => {
+    form = update(form)
+  }
+  renderToStaticMarkup(React.createElement(ConnectionRdpAdvancedSection, { form, setForm }))
+  assert.equal(security.options.find((option) => option.value === 'standard').disabled, false)
+  security.onChange('standard')
+  assert.equal(form.rdpStandardSecurity, true)
+  assert.equal(form.rdpTlsOnly, undefined)
+  assert.equal(form.rdpPromptForLogin, undefined)
+  const legacy = renderToStaticMarkup(
+    React.createElement(ConnectionDesktopSection, { form, setForm, hasSavedPassword: true })
+  )
+  assert.match(legacy, /请在远端登录/)
+  assert.doesNotMatch(legacy, /<input|密码|剪贴板/)
+  security.onChange('auto')
+  assert.equal(form.rdpStandardSecurity, undefined)
 
   const { ConnectionSshAuthSection } = loadTsxModule(
     '../../src/renderer/features/connections/connection-ssh-auth-section.tsx',

@@ -1995,6 +1995,14 @@ const zhCN = {
   desktopDomain: '域（可选）',
   desktopRdpSecurity: '安全模式',
   desktopRdpSecurityAuto: '自动（NLA / TLS）',
+  rdpStandard: '传统 RDP（远端登录）',
+  rdpStandardHint:
+    '仅供可信网络中的旧服务器使用。传统 RDP 无法验证服务器身份。请在远端登录，已保存的账号和密码不会发送。剪贴板同步、共享文件夹和音频已停用。',
+  rdpStandardPinConflict: '已固定 TLS 证书的连接无法使用传统 RDP。请为旧服务器单独新建连接。',
+  rdpStandardRequired:
+    '服务器选择了传统 RDP，自动模式不会降级。如果确认是可信的旧服务器，可在「高级 → 安全模式」选择「传统 RDP」。',
+  rdpStandardUnsupported: '此服务器的传统 RDP 配置不受支持。需要双向 128 位加密和 RDP 专有证书。',
+  rdpNegotiationHint: 'RDP 安全协商失败，请核对连接的安全模式和远端桌面服务配置。',
   desktopRdpTlsPromptForLogin: 'TLS（显示远端登录窗口）',
   desktopFingerprint: '证书 SHA-256 指纹',
   rdpCertificateObserved:
@@ -4950,6 +4958,16 @@ const enUS: typeof zhCN = {
   desktopDomain: 'Domain (optional)',
   desktopRdpSecurity: 'Security mode',
   desktopRdpSecurityAuto: 'Auto (NLA / TLS)',
+  rdpStandard: 'Standard RDP (remote sign-in)',
+  rdpStandardHint:
+    'Only for legacy servers on trusted networks. Standard RDP cannot verify the server identity. Sign in on the remote desktop. Saved credentials, clipboard sync, shared folders and audio are disabled.',
+  rdpStandardPinConflict:
+    'A pinned TLS certificate prevents Standard RDP. Create a separate connection for the legacy server.',
+  rdpStandardRequired:
+    'The server selected Standard RDP. Auto mode will not downgrade. For a trusted legacy server, choose Standard RDP under Advanced → Security mode.',
+  rdpStandardUnsupported:
+    'This server requires an unsupported Standard RDP configuration. Bidirectional 128-bit encryption and a proprietary RDP certificate are required.',
+  rdpNegotiationHint: 'RDP negotiation failed. Check the security mode and the Remote Desktop service configuration.',
   desktopRdpTlsPromptForLogin: 'TLS (show remote sign-in)',
   desktopFingerprint: 'Certificate SHA-256 fingerprint',
   rdpCertificateObserved:
@@ -6039,6 +6057,13 @@ export function localizeConnectionErrorText(value: string) {
   if (/^(?:command error:\s*)?RDP certificate was not trusted$/i.test(value)) return t.rdpCertificateRejected
   if (/^(?:command error:\s*)?RDP certificate confirmation timed out$/i.test(value))
     return t.rdpCertificateConfirmationTimeout
+
+  if (/RDP negotiation failed:.*(?:selected STANDARD_RDP_SECURITY|only supports Standard RDP Security)/i.test(value))
+    return formatMessage(t.connectionErrorDiagnostic, { hint: t.rdpStandardRequired, error: value })
+  if (/RDP standard security conflicts/i.test(value)) return t.rdpStandardPinConflict
+  if (/RDP standard security requires/i.test(value)) return t.rdpStandardUnsupported
+  if (/RDP negotiation failed:/i.test(value))
+    return formatMessage(t.connectionErrorDiagnostic, { hint: t.rdpNegotiationHint, error: value })
 
   const nla = /^RDP NLA failed: (.+)$/i.exec(value)
   if (nla) {

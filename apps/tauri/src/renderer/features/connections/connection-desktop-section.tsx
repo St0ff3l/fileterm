@@ -16,6 +16,7 @@ export function ConnectionDesktopSection({
   hasSavedPassword: boolean
 }) {
   const rdp = form.type === 'rdp'
+  if (rdp && form.rdpStandardSecurity) return <p className="ssh-field-hint">{t.rdpStandardHint}</p>
   return (
     <div className="ssh-grid">
       {rdp && (
@@ -71,13 +72,15 @@ export function ConnectionRdpAdvancedSection({
   form: CreateProfileInput
   setForm: ConnectionFormSetter
 }) {
-  const mode = form.rdpTlsOnly
-    ? form.rdpPromptForLogin
-      ? 'tls-prompt'
-      : 'tls'
-    : form.rdpTlsOnly === false
-      ? 'nla'
-      : 'auto'
+  const mode = form.rdpStandardSecurity
+    ? 'standard'
+    : form.rdpTlsOnly
+      ? form.rdpPromptForLogin
+        ? 'tls-prompt'
+        : 'tls'
+      : form.rdpTlsOnly === false
+        ? 'nla'
+        : 'auto'
   return (
     <div className="ssh-form-page">
       <fieldset className="ssh-fieldset">
@@ -89,34 +92,40 @@ export function ConnectionRdpAdvancedSection({
             { value: 'auto', label: t.desktopRdpSecurityAuto },
             { value: 'nla', label: 'NLA (CredSSP)' },
             { value: 'tls', label: 'TLS' },
-            { value: 'tls-prompt', label: t.desktopRdpTlsPromptForLogin }
+            { value: 'tls-prompt', label: t.desktopRdpTlsPromptForLogin },
+            { value: 'standard', label: t.rdpStandard, disabled: Boolean(form.rdpFingerprint) }
           ]}
           onChange={(value) =>
             setForm((prev) => ({
               ...prev,
-              rdpTlsOnly: value === 'auto' ? undefined : value !== 'nla',
+              rdpStandardSecurity: value === 'standard' ? true : undefined,
+              rdpTlsOnly: value === 'auto' || value === 'standard' ? undefined : value !== 'nla',
               rdpPromptForLogin: value === 'tls-prompt' ? true : undefined
             }))
           }
         />
+        {mode === 'standard' && <p className="ssh-field-hint">{t.rdpStandardHint}</p>}
+        {form.rdpFingerprint && <p className="ssh-field-hint">{t.rdpStandardPinConflict}</p>}
       </fieldset>
-      <fieldset className="ssh-fieldset ssh-verification-fieldset">
-        <legend>{t.rdpCertificateSettings}</legend>
-        {form.rdpFingerprint ? (
-          <>
-            <div className="ssh-verification-box">
-              <span>{t.desktopFingerprint}</span>
-              <strong>{form.rdpFingerprint}</strong>
-            </div>
-            <p className="ssh-field-hint">{t.rdpClearFingerprintHint}</p>
-            <Button onClick={() => setForm((prev) => ({ ...prev, rdpFingerprint: '' }))}>
-              {t.clearSavedFingerprint}
-            </Button>
-          </>
-        ) : (
-          <p className="ssh-field-hint">{t.desktopRdpTrustHint}</p>
-        )}
-      </fieldset>
+      {(mode !== 'standard' || form.rdpFingerprint) && (
+        <fieldset className="ssh-fieldset ssh-verification-fieldset">
+          <legend>{t.rdpCertificateSettings}</legend>
+          {form.rdpFingerprint ? (
+            <>
+              <div className="ssh-verification-box">
+                <span>{t.desktopFingerprint}</span>
+                <strong>{form.rdpFingerprint}</strong>
+              </div>
+              <p className="ssh-field-hint">{t.rdpClearFingerprintHint}</p>
+              <Button onClick={() => setForm((prev) => ({ ...prev, rdpFingerprint: '' }))}>
+                {t.clearSavedFingerprint}
+              </Button>
+            </>
+          ) : (
+            <p className="ssh-field-hint">{t.desktopRdpTrustHint}</p>
+          )}
+        </fieldset>
+      )}
     </div>
   )
 }

@@ -4,95 +4,73 @@ use ironrdp_pdu::{
         mouse::PointerFlags,
         scan_code, unicode, InputEvent, InputEventPdu, MousePdu, ScanCodePdu, UnicodePdu,
     },
-    rdp::{
-        capability_sets::InputFlags,
-        headers::{encode_share_data, ShareDataPdu},
-    },
+    rdp::{capability_sets::InputFlags, headers::ShareDataPdu},
 };
 use ironrdp_session::{image::DecodedImage, ActiveStage, ActiveStageOutput};
 use tokio::sync::mpsc;
 
 use crate::sessions::desktop::DesktopInput;
 
-pub(super) struct InputPath {
-    pub flags: InputFlags,
-    pub user: u16,
-    pub io: u16,
-    pub share: u32,
-}
-
-impl InputPath {
-    pub(super) fn encode(
-        &self,
-        stage: &mut ActiveStage,
-        image: &mut DecodedImage,
-        events: &[FastPathInputEvent],
-    ) -> Result<Vec<ActiveStageOutput>, String> {
-        if self
-            .flags
-            .intersects(InputFlags::FASTPATH_INPUT | InputFlags::FASTPATH_INPUT_2)
-        {
-            let mut output = Vec::new();
-            for batch in events.chunks(100) {
-                output.extend(
-                    stage
-                        .process_fastpath_input(image, batch)
-                        .map_err(|e| e.to_string())?,
-                );
-            }
-            return Ok(output);
+pub(super) fn encode_input(
+    flags: InputFlags,
+    stage: &mut ActiveStage,
+    image: &mut DecodedImage,
+    events: &[FastPathInputEvent],
+) -> Result<Vec<ActiveStageOutput>, String> {
+    if flags.intersects(InputFlags::FASTPATH_INPUT | InputFlags::FASTPATH_INPUT_2) {
+        let mut output = Vec::new();
+        for batch in events.chunks(100) {
+            output.extend(
+                stage
+                    .process_fastpath_input(image, batch)
+                    .map_err(|e| e.to_string())?,
+            );
         }
-
-        let events = events
-            .iter()
-            .filter_map(|event| match *event {
-                FastPathInputEvent::KeyboardEvent(flags, code) => {
-                    let mut slow = scan_code::KeyboardFlags::empty();
-                    slow.set(
-                        scan_code::KeyboardFlags::EXTENDED,
-                        flags.contains(KeyboardFlags::EXTENDED),
-                    );
-                    slow.set(
-                        scan_code::KeyboardFlags::RELEASE,
-                        flags.contains(KeyboardFlags::RELEASE),
-                    );
-                    slow.set(
-                        scan_code::KeyboardFlags::DOWN,
-                        !flags.contains(KeyboardFlags::RELEASE),
-                    );
-                    Some(InputEvent::ScanCode(ScanCodePdu {
-                        flags: slow,
-                        key_code: u16::from(code),
-                    }))
-                }
-                FastPathInputEvent::UnicodeKeyboardEvent(flags, code) => {
-                    let mut slow = unicode::KeyboardFlags::empty();
-                    slow.set(
-                        unicode::KeyboardFlags::RELEASE,
-                        flags.contains(KeyboardFlags::RELEASE),
-                    );
-                    Some(InputEvent::Unicode(UnicodePdu {
-                        flags: slow,
-                        unicode_code: code,
-                    }))
-                }
-                FastPathInputEvent::MouseEvent(mouse) => Some(InputEvent::Mouse(mouse)),
-                _ => None,
-            })
-            .collect();
-        let mut frame = ironrdp_core::WriteBuf::new();
-        encode_share_data(
-            self.user,
-            self.io,
-            self.share,
-            ShareDataPdu::Input(InputEventPdu(events)),
-            &mut frame,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(vec![ActiveStageOutput::ResponseFrame(
-            frame.filled().to_vec(),
-        )])
+        return Ok(output);
     }
+
+    let events = events
+        .iter()
+        .filter_map(|event| match *event {
+            FastPathInputEvent::KeyboardEvent(flags, code) => {
+                let mut slow = scan_code::KeyboardFlags::empty();
+                slow.set(
+                    scan_code::KeyboardFlags::EXTENDED,
+                    flags.contains(KeyboardFlags::EXTENDED),
+                );
+                slow.set(
+                    scan_code::KeyboardFlags::RELEASE,
+                    flags.contains(KeyboardFlags::RELEASE),
+                );
+                slow.set(
+                    scan_code::KeyboardFlags::DOWN,
+                    !flags.contains(KeyboardFlags::RELEASE),
+                );
+                Some(InputEvent::ScanCode(ScanCodePdu {
+                    flags: slow,
+                    key_code: u16::from(code),
+                }))
+            }
+            FastPathInputEvent::UnicodeKeyboardEvent(flags, code) => {
+                let mut slow = unicode::KeyboardFlags::empty();
+                slow.set(
+                    unicode::KeyboardFlags::RELEASE,
+                    flags.contains(KeyboardFlags::RELEASE),
+                );
+                Some(InputEvent::Unicode(UnicodePdu {
+                    flags: slow,
+                    unicode_code: code,
+                }))
+            }
+            FastPathInputEvent::MouseEvent(mouse) => Some(InputEvent::Mouse(mouse)),
+            _ => None,
+        })
+        .collect();
+    let mut frame = ironrdp_core::WriteBuf::new();
+    stage
+        .encode_static(&mut frame, ShareDataPdu::Input(InputEventPdu(events)))
+        .map_err(|e| e.to_string())?;
+    Ok(vec![ActiveStageOutput::ResponseFrame(frame.into_inner())])
 }
 
 fn mouse(x: u16, y: u16, flags: PointerFlags, delta: i16) -> FastPathInputEvent {

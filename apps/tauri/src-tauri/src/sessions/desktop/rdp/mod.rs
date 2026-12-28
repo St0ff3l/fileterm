@@ -5,7 +5,7 @@ use ironrdp_displaycontrol::pdu::MonitorLayoutEntry;
 use ironrdp_egfx::client::GraphicsPipelineClient;
 use ironrdp_graphics::image_processing::PixelFormat;
 use ironrdp_session::{image::DecodedImage, ActiveStageBuilder, ActiveStageOutput};
-use ironrdp_tokio::{reqwest::ReqwestNetworkClient, FramedWrite};
+use ironrdp_tokio::FramedWrite;
 use tokio::{
     sync::mpsc,
     time::{sleep_until, timeout, Instant},
@@ -28,7 +28,7 @@ use egfx_passthrough::EgfxPassthroughClient;
 use frame_updates::FrameUpdates;
 use h264::{HW_ACCELERATED, HW_UNKNOWN};
 use handshake::{codec_label, connection_failure, desktop_scale, negotiate, NegotiatedRdp, Wire};
-use input::{batch_input, InputPath};
+use input::{batch_input, encode_input};
 pub use monitors::LocalMonitorSpec;
 pub(crate) use rdpdr::{RdpShareStatus, RdpdrHandle};
 
@@ -39,12 +39,13 @@ pub(super) async fn run(
     webcodecs_h264: bool,
     commands: &mut mpsc::Receiver<DesktopInput>,
 ) -> Result<(), String> {
+    let standard = super::is_standard_rdp(session.profile);
     let clipboard = session
         .clipboard
         .cloned()
         .map(super::clipboard::Clipboard::new);
     let profile_id = field(session.profile, "id");
-    let initial_folders = if profile_id.is_empty() {
+    let initial_folders = if standard || profile_id.is_empty() {
         Vec::new()
     } else {
         crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id)
@@ -70,17 +71,15 @@ pub(super) async fn run(
         initial_folders,
     )
     .await?;
-    let resize_on_reconnect =
-        handshake::uses_compatible_graphics(session.profile, connector.config.enable_tls);
+    let resize_on_reconnect = standard
+        || handshake::uses_compatible_graphics(session.profile, connector.config.enable_tls);
     let result = timeout(Duration::from_secs(30), async {
-        let result = ironrdp_tokio::connect_finalize(
+        let result = handshake::activate(
             upgraded,
             connector,
             &mut framed,
-            &mut ReqwestNetworkClient::new(),
-            field(session.profile, "host").trim().to_owned().into(),
+            field(session.profile, "host"),
             key,
-            None,
         )
         .await
         .map_err(|error| {
@@ -112,12 +111,7 @@ pub(super) async fn run(
     let activation = result.activation_factory;
     let mut refresh_rect_support = result.refresh_rect_support;
     let mut suppress_output_support = result.suppress_output_support;
-    let mut input_path = InputPath {
-        flags: result.input_flags,
-        user: result.user_channel_id,
-        io: result.io_channel_id,
-        share: result.share_id,
-    };
+    let mut input_path = result.input_flags;
     lock_frame(session.frame).resize(size.width, size.height)?;
     let mut image = DecodedImage::new(PixelFormat::RgbA32, size.width, size.height);
     let mut stage = ActiveStageBuilder {
@@ -131,15 +125,17 @@ pub(super) async fn run(
         pointer_software_rendering: result.pointer_software_rendering,
     }
     .build();
-    rdpdr.connected();
-    if let Ok(mut shares) = session.rdp_shares.lock() {
-        *shares = Some(rdpdr.clone());
-    }
-    // Changes saved during the connection handshake must also reach this session.
-    if let Ok(folders) =
-        crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id)
-    {
-        rdpdr.update_folders(folders);
+    if let Some(rdpdr) = &rdpdr {
+        rdpdr.connected();
+        if let Ok(mut shares) = session.rdp_shares.lock() {
+            *shares = Some(rdpdr.clone());
+        }
+        // Changes saved during the connection handshake must also reach this session.
+        if let Ok(folders) =
+            crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id)
+        {
+            rdpdr.update_folders(folders);
+        }
     }
     if resize_on_reconnect {
         crate::services::logging::session(
@@ -393,15 +389,17 @@ pub(super) async fn run(
                         Vec::new()
                     }
                     Some(DesktopInput::ReloadSharedFolders) => {
-                        if let Ok(folders) = crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id) {
-                            rdpdr.update_folders(folders);
+                        if let Some(rdpdr) = &rdpdr {
+                            if let Ok(folders) = crate::services::rdp_shared_folders::list_for_profile(session.app, profile_id) {
+                                rdpdr.update_folders(folders);
+                            }
                         }
                         Vec::new()
                     }
                     Some(input) => {
                         let events = batch_input(input, commands, &mut deferred_input, &mut buttons);
                         if events.is_empty() { continue; }
-                        input_path.encode(&mut stage, &mut image, &events)?
+                        encode_input(input_path, &mut stage, &mut image, &events)?
                     }
                     None => return Ok(()),
                 }
@@ -640,12 +638,7 @@ pub(super) async fn run(
                                 ) {
                                     return Err("RDP reactivation failed".into());
                                 }
-                                input_path = InputPath {
-                                    flags: input_flags,
-                                    user: sequence.user_channel_id(),
-                                    io: sequence.io_channel_id(),
-                                    share: share_id,
-                                };
+                                input_path = input_flags;
                                 // Some servers wait for an explicit redraw after reactivation,
                                 // even when the desktop dimensions have not changed.
                                 for frame in stage
@@ -699,8 +692,10 @@ pub(super) async fn run(
                 write(&mut framed, &frame).await?;
             }
         }
-        for frame in rdpdr.take_messages(&mut stage)? {
-            write(&mut framed, &frame).await?;
+        if let Some(rdpdr) = &rdpdr {
+            for frame in rdpdr.take_messages(&mut stage)? {
+                write(&mut framed, &frame).await?;
+            }
         }
     }
 }

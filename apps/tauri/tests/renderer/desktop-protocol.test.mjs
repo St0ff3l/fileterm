@@ -38,7 +38,9 @@ test('switching from SSH to a desktop protocol resets the endpoint port and cred
   assert.equal(rdp.jumpProfileIds.length, 0)
   assert.equal(rdp.privateKeyId, undefined)
   assert.equal(ssh.port, 4022)
-  assert.equal(changeConnectionProtocol(rdp, 'vnc', {}).port, 5900)
+  const vnc = changeConnectionProtocol({ ...rdp, rdpStandardSecurity: true }, 'vnc', {})
+  assert.equal(vnc.port, 5900)
+  assert.equal(vnc.rdpStandardSecurity, undefined)
 })
 
 test('keyboard mapping keeps RDP scan codes and VNC keysyms distinct', () => {
