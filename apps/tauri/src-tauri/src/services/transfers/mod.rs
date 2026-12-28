@@ -21,6 +21,7 @@ include!("directory_entry.rs");
 include!("cleanup.rs");
 include!("tests/mod.rs");
 
+mod journal;
 mod power;
 
 #[cfg(test)]
@@ -34,3 +35,7 @@ mod cancellation_tests;
 #[cfg(test)]
 #[path = "tests/local_download.rs"]
 mod local_download_tests;
+
+#[cfg(test)]
+#[path = "tests/transfer_database.rs"]
+mod database_tests;

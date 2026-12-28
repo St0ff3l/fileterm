@@ -172,6 +172,23 @@ fn stage_portable_entry(
             source.display()
         )));
     }
+    if relative == Path::new(TRANSFER_DATABASE) {
+        // The installed app can still be writing. Copy a consistent SQLite snapshot.
+        let parent = source
+            .parent()
+            .ok_or_else(|| AppError::Storage("缺少传输数据库目录".into()))?;
+        let db = open_transfer_database(parent, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let staged = staged_dir.join(relative);
+        db.backup(rusqlite::MAIN_DB, &staged, rusqlite::backup::NO_PROGRESS)?;
+        pending.push(PendingFile {
+            target: current_dir.join(relative),
+            staged,
+            backup: backup_dir.join(relative),
+            confidential,
+        });
+        copied_files.push(TRANSFER_DATABASE.to_string());
+        return Ok(());
+    }
     if metadata.is_file() {
         stage_file_copy(
             current_dir,

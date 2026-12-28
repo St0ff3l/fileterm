@@ -15,6 +15,13 @@ The bundled fonts and icon fonts below remain under their own licenses.
 - Purpose: inhibit idle system sleep while file transfers are running.
 - Packaged license: `licenses/keepawake/LICENSE.txt`
 
+### SQLite and rusqlite
+
+FileTerm stores local transfer history with [SQLite 3.55.0](https://sqlite.org/)
+and [rusqlite 0.44.0](https://github.com/rusqlite/rusqlite). SQLite is in the public domain.
+The MIT notices for rusqlite, libsqlite3-sys, fallible-iterator and
+fallible-streaming-iterator are bundled in `licenses/sqlite/LICENSE.txt`.
+
 ## Bundled fonts
 
 ### Outfit

@@ -1,21 +1,23 @@
+#[derive(Default)]
+pub(crate) struct TransferJournalState {
+    revision: Option<String>,
+    retry_pending: bool,
+}
+
 pub async fn ensure_loaded(app: &AppHandle) -> Result<(), AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let mut loaded = state.transfer_journal_loaded.lock().await;
     if *loaded {
         return Ok(());
     }
-    // Keep the journal mutex before the transfers lock, matching `persist`.
-    // The first load also rewrites the normalized snapshot; taking these
-    // locks in the opposite order would deadlock with a concurrent persist.
-    let _write = state.transfer_journal_write.lock().await;
-    let mut tasks = read_journal(app)?;
-    prune_transfer_history(&mut tasks);
-    *state.transfers.write().await = tasks.clone();
-    write_journal(app, &tasks)?;
-    drop(_write);
-    // Publish the loaded flag only after the normalized journal is durable.
-    // Otherwise a concurrent mutation can write a newer snapshot and then be
-    // overwritten by this initial, stale `tasks` clone.
+    let mut journal = state.transfer_journal_write.lock().await;
+    let root = crate::storage::storage_root(app)?;
+    let (tasks, version) = tokio::task::spawn_blocking(move || journal::load(&root))
+        .await
+        .map_err(|error| AppError::Storage(error.to_string()))??;
+    *state.transfers.write().await = tasks;
+    journal.revision = Some(version);
+    drop(journal);
     *loaded = true;
     drop(loaded);
     // `retry_pending_local_cleanup` updates the now-loaded journal through the
@@ -39,19 +41,46 @@ pub async fn list(app: &AppHandle) -> Result<Vec<TransferTask>, AppError> {
 }
 
 async fn persist(app: &AppHandle) -> Result<(), AppError> {
+    persist_if_needed(app, true).await
+}
+
+async fn persist_if_needed(app: &AppHandle, changed: bool) -> Result<(), AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let write_guard = state.transfer_journal_write.clone().lock_owned().await;
-    let tasks = {
-        let mut tasks = state.transfers.write().await;
-        prune_transfer_history(&mut tasks);
-        tasks.clone()
-    };
-    let journal_app = app.clone();
-    // Serialization and fsync for large directory journals must not occupy
-    // a Tokio worker also responsible for terminal IO and UI commands.
+    let mut journal = state.transfer_journal_write.clone().lock_owned().await;
+    if !changed && !journal.retry_pending {
+        return Ok(());
+    }
+    journal.retry_pending = true;
+    let transfers = state.transfers.clone();
+    let root = crate::storage::storage_root(app)?;
     tokio::task::spawn_blocking(move || {
-        let _write = write_guard;
-        write_journal(&journal_app, &tasks)
+        let expected = journal
+            .revision
+            .as_ref()
+            .ok_or_else(|| transfer_error("传输记录尚未加载"))?;
+        let snapshot = {
+            let mut tasks = transfers.blocking_write();
+            prune_transfer_history(&mut tasks);
+            journal::snapshot(&mut tasks)
+        };
+        match journal::save(&root, expected, &snapshot) {
+            Ok(next) => {
+                journal.revision = Some(next);
+                journal.retry_pending = false;
+                Ok(())
+            }
+            Err(error) => {
+                // A rolled-back batch must stay eligible for the next checkpoint.
+                for task in transfers.blocking_write().iter_mut() {
+                    if let Some(manifest) = &mut task.manifest {
+                        if !matches!(manifest.storage, ManifestStorage::Deferred { .. }) {
+                            manifest.storage = ManifestStorage::New;
+                        }
+                    }
+                }
+                Err(error)
+            }
+        }
     })
     .await
     .map_err(|error| AppError::Storage(error.to_string()))?
@@ -177,11 +206,8 @@ fn apply_transfer_progress(task: &mut TransferTask, transferred: u64, total: u64
     let (aggregate_transferred, aggregate_total) = if let Some(manifest) =
         task.manifest.as_mut().filter(|_| task.direction != "copy")
     {
-        if let Some(entry) = manifest
-            .files
-            .iter_mut()
-            .find(|entry| entry.status == "running")
-        {
+        if let Some(index) = manifest.files.iter().position(|entry| entry.status == "running") {
+            let entry = manifest.file_mut(index);
             entry.transferred_bytes = transferred.min(entry.source_identity.size);
         }
         manifest_totals(manifest)

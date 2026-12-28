@@ -5,7 +5,7 @@ mod tests {
         is_permanent_transfer_error, is_root_upload_staging_path, join_remote_path,
         manifest_totals, normalize_root_upload_staging, partial_path, progress_event_due,
         relative_remote_path, root_staging_path, select_journal_tasks, transient_retry_backoff,
-        TransferFileIdentity, TransferManifest, TransferManifestEntry, TransferTask,
+        ManifestStorage, TransferFileIdentity, TransferManifest, TransferManifestEntry, TransferTask,
         JOURNAL_MAX_TASKS, TRANSIENT_MAX_ATTEMPTS, UPDATE_INTERVAL,
     };
     use std::time::Duration;
@@ -346,6 +346,7 @@ mod tests {
     #[test]
     fn manifest_totals_count_completed_and_partial_files_once() {
         let manifest = TransferManifest {
+            storage: ManifestStorage::New,
             version: 1,
             directories: vec!["/tmp/export".to_string()],
             files: vec![
@@ -407,6 +408,7 @@ mod tests {
             staging_path: None,
             source_identity: None,
             manifest: Some(TransferManifest {
+                storage: ManifestStorage::New,
                 version: 1,
                 directories: vec![
                     "/remote/node_modules/a".to_string(),
@@ -850,6 +852,7 @@ mod large_directory_regressions {
     #[test]
     fn many_small_files_keep_completed_and_active_entries_without_reallocating_the_tree() {
         let mut manifest = TransferManifest {
+            storage: ManifestStorage::New,
             version: 1,
             directories: vec!["/remote".to_string()],
             files: (0..20_000).map(entry).collect(),
@@ -896,6 +899,7 @@ mod large_directory_regressions {
             "transferredBytes":320_000, "totalBytes":3_200_000,
         })).unwrap();
         task.manifest = Some(TransferManifest {
+            storage: ManifestStorage::New,
             version: 1,
             directories: vec!["/remote".to_string(); 1000],
             files: (0..100_000).map(entry).collect(),

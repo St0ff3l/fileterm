@@ -122,8 +122,12 @@ async fn transfer_directory_entry_once(
         }
     }
 
-    let is_fresh_entry =
-        !resume_requested || (entry.status == "pending" && entry.transferred_bytes == 0);
+    // The last durable batch may predate this file. Only adopt a pending checkpoint owned by this task.
+    let is_fresh_entry = !resume_requested
+        || (entry.status == "pending"
+            && entry.transferred_bytes == 0
+            && entry.partial_path
+                != owned_checkpoint(&entry.destination_path, transfer_id, direction == "download"));
     let (upload_plan, offset) = if direction == "upload" {
         if is_fresh_entry {
             let upload_path = entry

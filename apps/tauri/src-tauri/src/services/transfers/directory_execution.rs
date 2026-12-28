@@ -583,6 +583,7 @@ async fn fail_if_running(
             app,
             transfer_id,
             |task| {
+                manifest.storage = ManifestStorage::New;
                 task.manifest = Some(manifest);
                 task.status = failure_status(resumable).to_string();
                 task.message = Some(error);
@@ -659,12 +660,19 @@ fn sync_directory_manifest(
     changed_entry: Option<usize>,
 ) {
     if let (Some(current), Some(index)) = (current.as_mut(), changed_entry) {
-        if let (Some(target), Some(source)) =
-            (current.files.get_mut(index), manifest.files.get(index))
-        {
-            *target = source.clone();
+        if index < current.files.len() && index < manifest.files.len() {
+            *current.file_mut(index) = manifest.files[index].clone();
             return;
         }
     }
-    *current = Some(manifest.clone());
+    if current.as_ref().is_some_and(|stored| {
+        stored.version == manifest.version
+            && stored.directories == manifest.directories
+            && stored.files == manifest.files
+    }) {
+        return;
+    }
+    let mut replacement = manifest.clone();
+    replacement.storage = ManifestStorage::New;
+    *current = Some(replacement);
 }
