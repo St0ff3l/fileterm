@@ -24,9 +24,15 @@ const tabs = [
 function fixture(platform, entries = tabs, activeKey = entries[0]?.key) {
   const listeners = []
   const activated = []
-  const state = { modal: false, remoteCanvasFocused: false, remoteInputs: 0 }
+  const state = { modal: false, backdrop: false, remoteCanvasFocused: false, remoteInputs: 0 }
   let cleanup
+  const storage = new Map()
   const window = {
+    localStorage: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: (key) => storage.delete(key)
+    },
     fileterm: { platform },
     addEventListener(type, handler, capture) {
       listeners.push({ type, handler, capture })
@@ -38,24 +44,29 @@ function fixture(platform, entries = tabs, activeKey = entries[0]?.key) {
       if (index >= 0) listeners.splice(index, 1)
     }
   }
-  const { useWorkspaceTabShortcuts } = load('../../src/renderer/features/layout/use-workspace-tab-shortcuts.ts', {
-    window,
-    document: {
-      querySelector: (selector) =>
-        (selector.includes('aria-modal') && state.modal) ||
-        (selector.endsWith('canvas:focus') && state.remoteCanvasFocused)
-          ? {}
-          : null
-    },
-    require: () => ({
-      useEffect: (effect) => {
-        cleanup = effect()
-      }
-    })
-  })
+  const { useWorkspaceTabShortcuts, saveTabShortcut } = load(
+    '../../src/renderer/features/layout/use-workspace-tab-shortcuts.ts',
+    {
+      window,
+      document: {
+        querySelector: (selector) =>
+          (selector.includes('aria-modal') && state.modal) ||
+          (selector.includes('.modal-backdrop') && state.backdrop) ||
+          (selector.endsWith('canvas:focus') && state.remoteCanvasFocused)
+            ? {}
+            : null
+      },
+      require: () => ({
+        useEffect: (effect) => {
+          cleanup = effect()
+        }
+      })
+    }
+  )
   useWorkspaceTabShortcuts({
     tabs: entries,
     activeKey,
+    onAddTab: () => activated.push('new'),
     onActivateHome: (id) => activated.push(`home:${id}`),
     onActivateSession: (id) => activated.push(`session:${id}`)
   })
@@ -85,7 +96,7 @@ function fixture(platform, entries = tabs, activeKey = entries[0]?.key) {
     if (!event.propagationStopped) state.remoteInputs++
     return event
   }
-  return { fire, activated, state, window, cleanup: () => cleanup?.(), listeners }
+  return { fire, activated, state, window, saveTabShortcut, cleanup: () => cleanup?.(), listeners }
 }
 
 test('Ctrl+Tab cycles in displayed order on every platform, wraps and never reaches xterm', () => {
@@ -181,6 +192,10 @@ test('single and empty tab lists avoid redundant activation, and unmount removes
   assert.equal(single.listeners.length, 0)
   assert.equal(single.fire('Tab', { ctrlKey: true }).defaultPrevented, false)
   const empty = fixture('linux', [])
+  assert.equal(empty.fire('Tab', { ctrlKey: true }).defaultPrevented, false)
+  assert.equal(empty.fire('T', { ctrlKey: true, shiftKey: true }).defaultPrevented, true)
+  assert.deepEqual(empty.activated, ['new'])
+  empty.cleanup()
   assert.equal(empty.listeners.length, 0)
 })
 
@@ -222,4 +237,52 @@ test('tab chords cannot be mistaken for double modifier taps, even when tracker 
     tap(false)
     assert.equal(doubleTaps, 1)
   }
+})
+
+test('macOS tab keys work before xterm and leave native menu actions alone', () => {
+  const { fire, activated, state } = fixture('darwin')
+  const cmd = { metaKey: true }
+  for (const key of ['w', 'q', ',', '.']) {
+    assert.equal(fire(key, cmd).defaultPrevented, false)
+  }
+  assert.equal(fire('t', cmd).propagationStopped, true)
+  assert.equal(fire('t', { ...cmd, repeat: true }).defaultPrevented, true)
+  fire('<', cmd)
+  fire('.', { ...cmd, shiftKey: true, code: 'Period' })
+  fire('>', cmd)
+  assert.deepEqual(activated, ['new', 'home:files', 'home:start', 'session:nas'])
+  state.modal = true
+  assert.equal(fire('t', cmd).defaultPrevented, false)
+  state.modal = false
+  state.backdrop = true
+  assert.equal(fire('t', cmd).defaultPrevented, false)
+  state.backdrop = false
+  state.remoteCanvasFocused = true
+  for (const key of ['t', '>', '2']) assert.equal(fire(key, cmd).defaultPrevented, false)
+  assert.equal(fixture('web').fire('t', { ctrlKey: true, shiftKey: true }).defaultPrevented, false)
+})
+
+test('a running workspace observes changed settings and survives inaccessible storage', () => {
+  const { fire, activated, saveTabShortcut, window } = fixture('darwin')
+  const cmd = { metaKey: true }
+  saveTabShortcut('newTab', 'shift')
+  assert.equal(fire('t', cmd).defaultPrevented, false)
+  assert.equal(fire('T', { ...cmd, shiftKey: true }).defaultPrevented, true)
+  for (const [name, key, mods] of [
+    ['numbers', '2', cmd],
+    ['angles', '>', cmd],
+    ['cycle', 'Tab', { ctrlKey: true }],
+    ['adjacent', 'ArrowRight', { ...cmd, altKey: true }],
+    ['newTab', 'T', { ...cmd, shiftKey: true }]
+  ]) {
+    saveTabShortcut(name, 'off')
+    assert.equal(fire(key, mods).defaultPrevented, false)
+  }
+  saveTabShortcut('newTab', 'default')
+  fire('t', cmd)
+  window.localStorage.getItem = () => {
+    throw new Error('disabled')
+  }
+  fire('2', cmd)
+  assert.deepEqual(activated, ['new', 'new', 'session:nas'])
 })

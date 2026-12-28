@@ -1,0 +1,27 @@
+.advanced-toggle-row.shortcut-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+label.shortcut-row {
+  cursor: pointer;
+}
+
+.shortcut-row .advanced-toggle-name {
+  margin-inline-end: auto;
+}
+
+.shortcut-row .ft-select-shell,
+.shortcut-row .dropdown-select-trigger {
+  width: 144px;
+  max-width: 100%;
+}
+
+.shortcut-row kbd {
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--ui-font-size-12px, 12px);
+  overflow-wrap: anywhere;
+}
