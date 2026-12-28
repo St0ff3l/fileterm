@@ -8,7 +8,7 @@ import {
 import { sameOverviewSectionOrder, SETTINGS_SIDEBAR_ITEMS, type SettingsTab } from '../constants'
 import { registerImportedFonts } from '../../../../app/imported-fonts'
 import { t } from '../../../../i18n'
-import type { SettingsModalState } from './state'
+import { readTransferPreferences, type SettingsModalState } from './state'
 
 export function useSettingsModalEffects({
   state,
@@ -45,7 +45,7 @@ export function useSettingsModalEffects({
     setTopologyServiceProbeIntervalSeconds,
     setMcpAgentPreferences,
     setConnectionDefaults,
-    setTransferSidebarCollapsedByDefault,
+    setTransferPreferences,
     setOverviewShowStats,
     setOverviewShowRecent,
     setOverviewShowAllConnections,
@@ -155,7 +155,7 @@ export function useSettingsModalEffects({
       setTopologyServiceProbeIntervalSeconds(preferences.topologyServiceProbeIntervalSeconds)
       setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })
       setConnectionDefaults({ ...DEFAULT_SSH_CONNECTION_DEFAULTS, ...preferences.connectionDefaults })
-      setTransferSidebarCollapsedByDefault(preferences.transferSidebarCollapsedByDefault)
+      setTransferPreferences(readTransferPreferences(preferences))
       setOverviewShowStats(preferences.overviewShowStats)
       setOverviewShowRecent(preferences.overviewShowRecent)
       setOverviewShowAllConnections(preferences.overviewShowAllConnections)

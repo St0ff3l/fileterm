@@ -2181,13 +2181,16 @@ const zhCN = {
   localTerminalShellSaved: '本地终端默认 Shell 已保存。',
   localTerminalShellSaveFailed: '无法保存本地终端默认 Shell。',
   connectionDefaults: '连接默认值',
-  connectionDefaultsHint: 'SSH 默认值只对新建连接生效；文件区域显示模式是工作区偏好，适用于所有连接标签。',
+  connectionDefaultsHint: 'SSH 默认值用于新建连接。文件区域显示模式和 SFTP 并发预读适用于所有连接。',
   connectionDefaultsSaveFailed: '无法保存连接默认值。',
   transferSidebarCollapsedByDefault: 'FTP/SFTP 默认收起侧边栏',
   transferSidebarCollapsedByDefaultHint: 'FTP/SFTP 会话默认收起左侧侧边栏；手动调整过的会话保持当前状态。',
   connectionTransferSidebarCollapsedByDefault: '此连接默认收起左侧侧边栏',
   connectionTransferSidebarCollapsedByDefaultHint: '未单独修改时跟随全局 FTP/SFTP 默认；会话手动调整后的状态仍优先。',
   transferSidebarPreferenceSaveFailed: '无法保存 FTP/SFTP 侧边栏显示设置。',
+  sftpConcurrentReads: 'SFTP 并发预读',
+  sftpConcurrentReadsHint: '并发读取、按序写入，适合 VPN 等高延迟网络。开始或继续下载时生效。若不兼容，请关闭后重试。',
+  sftpConcurrentReadsSaveFailed: '无法保存 SFTP 并发预读设置。',
   securitySettings: '会话安全',
   securitySettingsHint:
     '用主密码保护当前工作区，并统一管理 WebDAV / S3 远程备份密码；配置主密码后可从左下角随时手动锁屏。',
@@ -5139,7 +5142,7 @@ const enUS: typeof zhCN = {
   localTerminalShellSaveFailed: 'Unable to save the default local terminal shells.',
   connectionDefaults: 'Connection Defaults',
   connectionDefaultsHint:
-    'SSH defaults apply to new connections. The file area display mode is a workspace preference shared across connection tabs.',
+    'SSH defaults apply to new connections. File area display and SFTP read-ahead settings apply across all connections.',
   connectionDefaultsSaveFailed: 'Unable to save connection defaults.',
   transferSidebarCollapsedByDefault: 'Collapse FTP/SFTP sidebar by default',
   transferSidebarCollapsedByDefaultHint:
@@ -5148,6 +5151,10 @@ const enUS: typeof zhCN = {
   connectionTransferSidebarCollapsedByDefaultHint:
     'If unchanged, follows the global FTP/SFTP default. A manual per-session choice still takes precedence.',
   transferSidebarPreferenceSaveFailed: 'Unable to save the FTP/SFTP sidebar display setting.',
+  sftpConcurrentReads: 'SFTP read-ahead',
+  sftpConcurrentReadsHint:
+    'Read blocks in parallel and write them in order to speed up downloads on high-latency links. Applies to new and resumed downloads. Turn off if your server has trouble.',
+  sftpConcurrentReadsSaveFailed: 'Unable to save the SFTP read-ahead setting.',
   securitySettings: 'Session Security',
   securitySettingsHint:
     'Protect the current workspace with a master password and manage the shared WebDAV / S3 backup password. Once configured, you can lock the session anytime from the lower-left corner.',

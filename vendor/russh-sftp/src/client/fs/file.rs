@@ -67,6 +67,51 @@ impl File {
         }
     }
 
+    fn max_read_len(&self) -> u32 {
+        let packet_limit = self
+            .features
+            .max_packet_len
+            .saturating_sub(READ_OVERHEAD_LENGTH);
+        self.features
+            .limits
+            .and_then(|l| l.read_len)
+            .map_or(packet_limit, |limit| {
+                limit.min(u64::from(packet_limit)) as u32
+            })
+    }
+
+    /// Read a fixed range without moving the cursor. Multiple ranges may share one handle.
+    pub async fn read_exact_at(&self, mut offset: u64, mut len: u32) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        while len > 0 {
+            let request = len.min(self.max_read_len());
+            let data = match self.session.read(&self.handle, offset, request).await {
+                Ok(data) => data.data,
+                Err(Error::Status(status)) if status.status_code == StatusCode::Eof => Vec::new(),
+                Err(e) => return Err(io::Error::other(e.to_string())),
+            };
+            if data.is_empty() {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            if data.len() > request as usize {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "oversized SFTP DATA",
+                ));
+            }
+            offset = offset
+                .checked_add(data.len() as u64)
+                .ok_or(io::ErrorKind::InvalidInput)?;
+            len -= data.len() as u32;
+            if bytes.is_empty() {
+                bytes = data;
+            } else {
+                bytes.extend_from_slice(&data);
+            }
+        }
+        Ok(bytes)
+    }
+
     /// Queries metadata about the remote file.
     pub async fn metadata(&self) -> SftpResult<Metadata> {
         Ok(self.session.fstat(self.handle.as_str()).await?.attrs)
@@ -152,16 +197,7 @@ impl AsyncRead for File {
             Some(f) => f,
             None => {
                 let session = self.session.clone();
-                let max_read_len = self
-                    .features
-                    .limits
-                    .and_then(|l| l.read_len)
-                    .unwrap_or_else(|| {
-                        self.features
-                            .max_packet_len
-                            .saturating_sub(READ_OVERHEAD_LENGTH) as u64
-                    }) as usize;
-
+                let max_read_len = self.max_read_len() as usize;
                 let file_handle = self.handle.clone();
 
                 let offset = self.pos;

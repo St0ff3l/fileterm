@@ -175,6 +175,7 @@ async fn run_directory_transfer(
     task: &TransferTask,
     cancel: CancellationToken,
     resume_requested: bool,
+    sftp_concurrent_reads: bool,
 ) -> Result<(), AppError> {
     let download_root = task.download_root.as_deref();
     let mut manifest = task
@@ -289,6 +290,7 @@ async fn run_directory_transfer(
                 task.conflict_policy,
                 &cancel,
                 resume_requested,
+                sftp_concurrent_reads,
                 &mut manifest,
                 index,
                 current_transferred,

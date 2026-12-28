@@ -84,7 +84,7 @@ export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
   ai: 'ai provider model api key openai anthropic 模型 服务 密钥',
   agent: 'agent mcp cli command tool automation 代理 命令 工具',
   connections:
-    'autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor 连接 默认值 重连 监控',
+    'autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor sftp download sftp read-ahead concurrent 连接 默认值 重连 监控 下载 sftp 并发预读',
   security: 'security session lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据',
   sync: 'sync webdav s3 backup cloud configuration 同步 备份 云端',
   updates: 'update release version beta stable route proxy mirror 更新 版本 发布 线路 代理 测速',

@@ -141,6 +141,25 @@ async fn ensure_transfer_parent_dir(sftp: &SftpSession, path: &str) -> Result<()
     Ok(())
 }
 
+// Keep up to 2 MiB in flight on one handle. Only contiguous ranges may reach the checkpoint.
+fn download_reader(
+    file: &russh_sftp::client::fs::File,
+    start: u64,
+    end: u64,
+) -> impl AsyncRead + Unpin + '_ {
+    use futures_util::{stream, StreamExt};
+    use tokio_util::{bytes::Bytes, io::StreamReader};
+
+    const CHUNK: usize = 128 * 1024;
+    let reads = stream::iter((start..end).step_by(CHUNK))
+        .map(move |offset| async move {
+            let len = (end - offset).min(CHUNK as u64) as u32;
+            file.read_exact_at(offset, len).await.map(Bytes::from)
+        })
+        .buffered(16);
+    StreamReader::new(reads)
+}
+
 async fn read_remote_transfer_chunk<R: AsyncRead + Unpin>(
     file: &mut R,
     buffer: &mut [u8],
@@ -158,7 +177,10 @@ async fn read_remote_transfer_chunk<R: AsyncRead + Unpin>(
         _ = cancel.cancelled() => return Err(TRANSFER_CANCELED.to_string()),
         result = timeout(io_timeout, file.read(&mut buffer[..limit])) => {
             result.map_err(|_| "读取远端下载数据超时".to_string())?
-                .map_err(|error| format!("读取远端下载数据失败: {error}"))?
+                .map_err(|error| match error.kind() {
+                    std::io::ErrorKind::UnexpectedEof => "下载源提前结束，断点已保留".to_string(),
+                    _ => format!("读取远端下载数据失败: {error}"),
+                })?
         }
     };
     if count == 0 {
@@ -306,6 +328,7 @@ async fn download_remote_file(
     remote_path: &str,
     local_path: &str,
     resume_offset: u64,
+    sftp_concurrent_reads: bool,
     transfer_id: &str,
     cancel: tokio_util::sync::CancellationToken,
     app: &AppHandle,
@@ -320,14 +343,18 @@ async fn download_remote_file(
         return Err("下载断点大于源文件".to_string());
     }
     tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "remote-open", "SFTP download stage started");
-    let mut source = sftp
+    let mut file = sftp
         .open(remote_path)
         .await
         .map_err(|error| sftp_transfer_error("OPEN download", remote_path, error))?;
-    source
-        .seek(std::io::SeekFrom::Start(resume_offset))
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut source = if sftp_concurrent_reads {
+        tokio_util::either::Either::Left(download_reader(&file, resume_offset, total))
+    } else {
+        file.seek(std::io::SeekFrom::Start(resume_offset))
+            .await
+            .map_err(|error| error.to_string())?;
+        tokio_util::either::Either::Right(&mut file)
+    };
     tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "local-open", "SFTP download stage started");
     let mut destination = crate::sessions::transfer_file_safety::open_local_download_checkpoint(
         local_path,
@@ -342,7 +369,7 @@ async fn download_remote_file(
     let mut transferred = resume_offset;
     let mut buffer = vec![0_u8; crate::sessions::TRANSFER_IO_BUFFER_BYTES];
     crate::services::transfers::report_progress(app, transfer_id, transferred, total).await;
-    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "download-read", total_bytes = total, resume_offset, "SFTP download stage started");
+    tracing::info!(category = "transfer", scope = "transfer", %transfer_id, stage = "download-read", total_bytes = total, resume_offset, sftp_concurrent_reads, "SFTP download stage started");
     loop {
         let read = read_remote_transfer_chunk(
             &mut source,

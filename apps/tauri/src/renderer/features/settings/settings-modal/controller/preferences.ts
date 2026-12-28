@@ -108,12 +108,12 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setIsSavingConnectionDefaults,
     connectionDefaultsError,
     setConnectionDefaultsError,
-    transferSidebarCollapsedByDefault,
-    setTransferSidebarCollapsedByDefault,
-    isSavingTransferSidebarPreference,
-    setIsSavingTransferSidebarPreference,
-    transferSidebarPreferenceError,
-    setTransferSidebarPreferenceError
+    transferPreferences,
+    setTransferPreferences,
+    isSavingTransferPreference,
+    setIsSavingTransferPreference,
+    transferPreferenceError,
+    setTransferPreferenceError
   } = state
 
   const platformLabel = (() => {
@@ -350,23 +350,24 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
       .finally(() => setIsSavingFilePanelPreference(false))
   }
 
-  const setTransferSidebarCollapsedByDefaultPreference = (nextValue: boolean) => {
-    if (!desktopApi || isSavingTransferSidebarPreference || nextValue === transferSidebarCollapsedByDefault) {
-      return
-    }
+  const setTransferPreference = (key: keyof typeof transferPreferences, nextValue: boolean) => {
+    const previousValue = transferPreferences[key]
+    if (!desktopApi || isSavingTransferPreference || nextValue === previousValue) return
 
-    const previousValue = transferSidebarCollapsedByDefault
-    setTransferSidebarCollapsedByDefault(nextValue)
-    setTransferSidebarPreferenceError(null)
-    setIsSavingTransferSidebarPreference(true)
+    const apply = (value: boolean) => setTransferPreferences((current) => ({ ...current, [key]: value }))
+    apply(nextValue)
+    setTransferPreferenceError(null)
+    setIsSavingTransferPreference(true)
     void desktopApi
-      .setUiPreferences({ transferSidebarCollapsedByDefault: nextValue })
-      .then((preferences) => setTransferSidebarCollapsedByDefault(preferences.transferSidebarCollapsedByDefault))
+      .setUiPreferences({ [key]: nextValue })
+      .then((preferences) => apply(preferences[key]))
       .catch(() => {
-        setTransferSidebarCollapsedByDefault(previousValue)
-        setTransferSidebarPreferenceError(t.transferSidebarPreferenceSaveFailed)
+        apply(previousValue)
+        setTransferPreferenceError(
+          key === 'sftpConcurrentReads' ? t.sftpConcurrentReadsSaveFailed : t.transferSidebarPreferenceSaveFailed
+        )
       })
-      .finally(() => setIsSavingTransferSidebarPreference(false))
+      .finally(() => setIsSavingTransferPreference(false))
   }
 
   const setRememberWindowSizePreference = (nextValue: boolean) => {
@@ -526,10 +527,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     isSavingConnectionDefaults,
     setConnectionDefault,
     connectionDefaultsError,
-    transferSidebarCollapsedByDefault,
-    isSavingTransferSidebarPreference,
-    transferSidebarPreferenceError,
-    setTransferSidebarCollapsedByDefaultPreference,
+    ...transferPreferences,
+    isSavingTransferPreference,
+    transferPreferenceError,
+    setTransferPreference,
     terminalZoomLocked,
     terminalRenderer,
     isSavingTerminalRendererPreference,

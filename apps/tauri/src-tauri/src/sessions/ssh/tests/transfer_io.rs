@@ -163,8 +163,8 @@ async fn sftp_resume_does_not_request_eof_from_a_server_that_never_answers_it() 
         },
     ));
     let sftp = SftpSession::new(client).await.unwrap();
-    let mut file = sftp.open("file").await.unwrap();
-    file.seek(std::io::SeekFrom::Start(1)).await.unwrap();
+    let source = sftp.open("file").await.unwrap();
+    let mut file = download_reader(&source, 1, 3);
     let cancel = CancellationToken::new();
     let mut buffer = [0; 32];
     assert_eq!(
@@ -181,6 +181,33 @@ async fn sftp_resume_does_not_request_eof_from_a_server_that_never_answers_it() 
         0
     );
     assert_eq!(*reads.lock().unwrap(), vec![(1, 2)]);
+    // An advertised size larger than the actual file must not leave the pipeline hanging.
+    let mut stalled = download_reader(&source, 3, 4);
+    assert_eq!(
+        read_remote_transfer_chunk(
+            &mut stalled,
+            &mut buffer,
+            1,
+            &cancel,
+            Duration::from_millis(50)
+        )
+        .await
+        .unwrap_err(),
+        "读取远端下载数据超时"
+    );
+    cancel.cancel();
+    assert_eq!(
+        read_remote_transfer_chunk(
+            &mut stalled,
+            &mut buffer,
+            1,
+            &cancel,
+            Duration::from_secs(1)
+        )
+        .await
+        .unwrap_err(),
+        TRANSFER_CANCELED
+    );
     server.abort();
 }
 
@@ -196,7 +223,8 @@ async fn sftp_download_finishes_when_the_server_denies_reads_past_eof() {
         },
     ));
     let sftp = SftpSession::new(client).await.unwrap();
-    let mut file = sftp.open("file").await.unwrap();
+    let source = sftp.open("file").await.unwrap();
+    let mut file = download_reader(&source, 0, 3);
     let cancel = CancellationToken::new();
     let mut buffer = [0; 32];
     let mut downloaded = Vec::new();
@@ -219,7 +247,7 @@ async fn sftp_download_finishes_when_the_server_denies_reads_past_eof() {
     assert_eq!(*reads.lock().unwrap(), vec![(0, 3)]);
 
     // Prove the extra READ used by the old loop produces the reported SFTP error.
-    let error = timeout(Duration::from_secs(1), file.read(&mut buffer[..1]))
+    let error = timeout(Duration::from_secs(1), source.read_exact_at(3, 1))
         .await
         .unwrap()
         .unwrap_err();
@@ -671,4 +699,160 @@ async fn denied_resume_write_reports_append_permission_and_preserves_checkpoint(
     assert!(error.contains("追加/覆盖权限"), "{error}");
     tokio::fs::remove_file(local).await.unwrap();
     server.abort();
+}
+
+#[tokio::test]
+async fn download_resumes_serially_without_read_ahead() {
+    check_download_checkpoint(false, false).await;
+}
+
+#[tokio::test]
+async fn download_pipelines_ranges_and_fills_short_replies_before_writing_the_checkpoint() {
+    check_download_checkpoint(true, false).await;
+}
+
+#[tokio::test]
+async fn download_canceled_after_out_of_order_reply_keeps_only_the_contiguous_prefix() {
+    check_download_checkpoint(true, true).await;
+}
+
+async fn check_download_checkpoint(concurrent: bool, cancel_after_last: bool) {
+    use crate::runtime::WebRuntime;
+    use russh_sftp::protocol::{Attrs, Data, FileAttributes, Handle, Packet, Version};
+    use tokio::io::DuplexStream;
+    use tokio_util::bytes::Bytes;
+
+    async fn request(stream: &mut DuplexStream) -> Packet {
+        let mut bytes = vec![0; stream.read_u32().await.unwrap() as usize];
+        stream.read_exact(&mut bytes).await.unwrap();
+        Packet::try_from(&mut Bytes::from(bytes)).unwrap()
+    }
+    async fn reply(stream: &mut DuplexStream, packet: impl Into<Packet>) {
+        stream
+            .write_all(&Bytes::try_from(packet.into()).unwrap())
+            .await
+            .unwrap();
+    }
+
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let app = AppHandle::from_web(WebRuntime::new(dir.clone(), dir.clone(), dir.clone()));
+    let path = dir.join("checkpoint");
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    tokio::fs::write(&path, b"abc").await.unwrap();
+    let (client, mut server) = tokio::io::duplex(4096);
+    let cancel = CancellationToken::new();
+    let serve = async {
+        assert!(matches!(request(&mut server).await, Packet::Init(_)));
+        reply(&mut server, Version::new()).await;
+        let Packet::Stat(stat) = request(&mut server).await else {
+            panic!()
+        };
+        let size = 3 + 128 * 1024 + 2;
+        reply(
+            &mut server,
+            Attrs {
+                id: stat.id,
+                attrs: FileAttributes {
+                    size: Some(size),
+                    ..Default::default()
+                },
+            },
+        )
+        .await;
+        let Packet::Open(open) = request(&mut server).await else {
+            panic!()
+        };
+        reply(
+            &mut server,
+            Handle {
+                id: open.id,
+                handle: "file".into(),
+            },
+        )
+        .await;
+
+        let Packet::Read(first) = request(&mut server).await else {
+            panic!()
+        };
+        if concurrent {
+            assert_eq!((first.offset, first.len), (3, 128 * 1024));
+            // Both requests must arrive before we answer either of them.
+            let Packet::Read(last) = request(&mut server).await else {
+                panic!()
+            };
+            assert_eq!((last.offset, last.len), (size - 2, 2));
+            reply(
+                &mut server,
+                Data {
+                    id: last.id,
+                    data: b"yz".to_vec(),
+                },
+            )
+            .await;
+        } else {
+            assert_eq!((first.offset, first.len), (3, 128 * 1024 + 2));
+        }
+        reply(
+            &mut server,
+            Data {
+                id: first.id,
+                data: vec![1; 1024],
+            },
+        )
+        .await;
+        let Packet::Read(rest) = request(&mut server).await else {
+            panic!()
+        };
+        assert_eq!((rest.offset, rest.len), (1027, first.len - 1024));
+        if cancel_after_last {
+            // A retry for the missing suffix proves the client processed the earlier packets.
+            cancel.cancel();
+            assert!(matches!(request(&mut server).await, Packet::Close(_)));
+            return;
+        }
+        let mut data = vec![2; 127 * 1024];
+        if !concurrent {
+            data.extend_from_slice(b"yz");
+        }
+        reply(&mut server, Data { id: rest.id, data }).await;
+        assert!(matches!(request(&mut server).await, Packet::Close(_)));
+    };
+    let download = async {
+        let sftp = SftpSession::new(client).await.unwrap();
+        download_remote_file(
+            &sftp,
+            "file",
+            path.to_str().unwrap(),
+            3,
+            concurrent,
+            "test",
+            cancel.clone(),
+            &app,
+            Duration::from_secs(2),
+        )
+        .await
+    };
+    let (_, result) = timeout(Duration::from_secs(5), async {
+        tokio::join!(serve, download)
+    })
+    .await
+    .unwrap();
+    let content = tokio::fs::read(&path).await.unwrap();
+    tokio::fs::remove_dir_all(dir).await.unwrap();
+    if cancel_after_last {
+        assert_eq!(result.unwrap_err(), TRANSFER_CANCELED);
+        assert_eq!(content, b"abc");
+        return;
+    }
+    result.unwrap();
+    assert_eq!(
+        content,
+        [
+            b"abc".as_slice(),
+            &vec![1; 1024],
+            &vec![2; 127 * 1024],
+            b"yz"
+        ]
+        .concat()
+    );
 }

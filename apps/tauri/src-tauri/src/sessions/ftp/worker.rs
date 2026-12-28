@@ -480,6 +480,7 @@ async fn run_ftp_worker(
                 });
             }
             Some(WorkerCmd::DownloadRemoteFile {
+                sftp_concurrent_reads: _,
                 remote_path,
                 local_path,
                 resume_offset,

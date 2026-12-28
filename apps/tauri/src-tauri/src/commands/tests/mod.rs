@@ -1059,6 +1059,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: true,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: true,
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
@@ -1122,6 +1123,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: true,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: true,
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
@@ -1176,6 +1178,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: true,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: true,
             workspace_mode: "sideways".to_string(),
             topology_service_probe_interval_seconds: 60,
@@ -1300,6 +1303,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: false,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: true,
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
@@ -1374,6 +1378,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: true,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: true,
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
@@ -1449,6 +1454,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: true,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: true,
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
@@ -1514,6 +1520,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: true,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: true,
             workspace_mode: default_workspace_mode(),
             topology_service_probe_interval_seconds: 60,
@@ -1718,6 +1725,7 @@ mod ui_preferences_tests {
         assert_eq!(legacy.workspace_mode, "standard");
         assert!(!legacy.compact_tab_bar);
         assert!(!legacy.pill_buttons);
+        assert!(!legacy.sftp_concurrent_reads);
 
         let input: UiPreferencesInput = serde_json::from_value(serde_json::json!({
             "terminalRenderer": "dom",
@@ -1792,6 +1800,7 @@ mod ui_preferences_tests {
             legacy_file_list_font_size: None,
             file_panel_remember_ratio: false,
             transfer_sidebar_collapsed_by_default: true,
+            sftp_concurrent_reads: false,
             remember_window_size: false,
             workspace_mode: "server-management".to_string(),
             topology_service_probe_interval_seconds: 60,

@@ -25,6 +25,7 @@ async fn transfer_directory_entry_once(
     conflict_policy: Option<TransferConflictPolicy>,
     cancel: &CancellationToken,
     resume_requested: bool,
+    sftp_concurrent_reads: bool,
     manifest: &mut TransferManifest,
     index: usize,
     current_transferred: u64,
@@ -233,6 +234,7 @@ async fn transfer_directory_entry_once(
         check_download_file_parent(root, &entry.partial_path, true).await?;
         worker_data_call_with_cancel(app, tab_id, cancel, |respond_to, token| {
             WorkerCmd::DownloadRemoteFile {
+                sftp_concurrent_reads,
                 remote_path: entry.source_path.clone(),
                 local_path: entry.partial_path.clone(),
                 resume_offset: offset,

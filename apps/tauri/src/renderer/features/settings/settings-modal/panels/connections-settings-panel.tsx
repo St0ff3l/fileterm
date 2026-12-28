@@ -17,9 +17,10 @@ type ConnectionsSettingsPanelContext = {
   setConnectionDefault<K extends keyof SshConnectionDefaults>(key: K, value: SshConnectionDefaults[K]): void
   connectionDefaultsError: string | null
   transferSidebarCollapsedByDefault: boolean
-  isSavingTransferSidebarPreference: boolean
-  setTransferSidebarCollapsedByDefaultPreference(value: boolean): void
-  transferSidebarPreferenceError: string | null
+  sftpConcurrentReads: boolean
+  isSavingTransferPreference: boolean
+  setTransferPreference(key: 'transferSidebarCollapsedByDefault' | 'sftpConcurrentReads', value: boolean): void
+  transferPreferenceError: string | null
 }
 
 export function ConnectionsSettingsPanel() {
@@ -31,9 +32,10 @@ export function ConnectionsSettingsPanel() {
     setConnectionDefault,
     connectionDefaultsError,
     transferSidebarCollapsedByDefault,
-    isSavingTransferSidebarPreference,
-    setTransferSidebarCollapsedByDefaultPreference,
-    transferSidebarPreferenceError
+    isSavingTransferPreference,
+    sftpConcurrentReads,
+    setTransferPreference,
+    transferPreferenceError
   } = useSettingsModalContext<ConnectionsSettingsPanelContext>()
   // Commit the socket path on blur/Enter instead of saving every keystroke.
   const [agentSocketDraft, setAgentSocketDraft] = useState(connectionDefaults.sshAgentSocketPath)
@@ -51,8 +53,8 @@ export function ConnectionsSettingsPanel() {
         <fieldset
           className="settings-connection-defaults"
           disabled={!desktopApi}
-          inert={isSavingConnectionDefaults || isSavingTransferSidebarPreference}
-          aria-busy={isSavingConnectionDefaults || isSavingTransferSidebarPreference}
+          inert={isSavingConnectionDefaults || isSavingTransferPreference}
+          aria-busy={isSavingConnectionDefaults || isSavingTransferPreference}
           style={{ border: 0, margin: 0, padding: 0 }}
         >
           <div className="settings-connection-defaults__group">
@@ -132,10 +134,17 @@ export function ConnectionsSettingsPanel() {
               </div>
               <TransferSidebarSettingControl
                 checked={transferSidebarCollapsedByDefault}
-                disabled={!desktopApi || isSavingTransferSidebarPreference}
+                disabled={!desktopApi || isSavingTransferPreference}
                 hint={t.transferSidebarCollapsedByDefaultHint}
                 label={t.transferSidebarCollapsedByDefault}
-                onChange={setTransferSidebarCollapsedByDefaultPreference}
+                onChange={(value) => setTransferPreference('transferSidebarCollapsedByDefault', value)}
+              />
+              <TransferSidebarSettingControl
+                checked={sftpConcurrentReads}
+                disabled={!desktopApi || isSavingTransferPreference}
+                hint={t.sftpConcurrentReadsHint}
+                label={t.sftpConcurrentReads}
+                onChange={(value) => setTransferPreference('sftpConcurrentReads', value)}
               />
               <div className="advanced-toggle-row">
                 <label className="ssh-checkbox advanced-toggle-label">
@@ -214,11 +223,7 @@ export function ConnectionsSettingsPanel() {
           </div>
         </fieldset>
         <FeedbackBubble message={connectionDefaultsError} sourceKey="settings.connections.defaults" tone="error" />
-        <FeedbackBubble
-          message={transferSidebarPreferenceError}
-          sourceKey="settings.connections.transfer-sidebar"
-          tone="error"
-        />
+        <FeedbackBubble message={transferPreferenceError} sourceKey="settings.connections.transfer" tone="error" />
       </section>
     </div>
   )

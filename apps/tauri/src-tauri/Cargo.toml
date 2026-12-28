@@ -48,7 +48,7 @@ desktop = [
   "dep:zune-jpeg",
   "dep:zune-core",
 ]
-web = ["dep:axum", "dep:tower-http", "dep:futures-util", "dep:mime_guess", "dep:tar"]
+web = ["dep:axum", "dep:tower-http", "dep:mime_guess", "dep:tar"]
 windows-scheduler-fixture = []
 
 [[bin]]
@@ -88,7 +88,7 @@ russh = "0.63.1"
 russh-sftp = "2.3"
 async-trait = "0.1"
 tokio = { version = "1", features = ["full"] }
-tokio-util = { version = "0.7", features = ["rt"] }
+tokio-util = { version = "0.7", features = ["rt", "io"] }
 regex = "1"
 encoding_rs = "0.8"
 rfd = { version = "0.17", optional = true }
@@ -117,7 +117,7 @@ portable-pty = "0.9"
 sys-locale = "0.3.2"
 axum = { version = "0.8", features = ["ws", "multipart"], optional = true }
 tower-http = { version = "0.6", features = ["fs", "limit"], optional = true }
-futures-util = { version = "0.3", optional = true }
+futures-util = "0.3"
 mime_guess = { version = "2", optional = true }
 tar = { version = "0.4", optional = true }
 native-tls = { version = "0.2", optional = true }

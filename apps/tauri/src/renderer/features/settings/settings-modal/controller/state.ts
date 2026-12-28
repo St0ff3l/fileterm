@@ -36,6 +36,13 @@ import {
   type SyncFeedback as SettingsSyncFeedback
 } from '../constants'
 
+export function readTransferPreferences(preferences?: UiPreferences) {
+  return {
+    transferSidebarCollapsedByDefault: preferences?.transferSidebarCollapsedByDefault ?? true,
+    sftpConcurrentReads: preferences?.sftpConcurrentReads ?? false
+  }
+}
+
 export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: UiPreferences) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab)
   const [settingsSearchQuery, setSettingsSearchQuery] = useState('')
@@ -132,11 +139,9 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
   }))
   const [isSavingConnectionDefaults, setIsSavingConnectionDefaults] = useState(false)
   const [connectionDefaultsError, setConnectionDefaultsError] = useState<string | null>(null)
-  const [transferSidebarCollapsedByDefault, setTransferSidebarCollapsedByDefault] = useState(
-    () => uiPreferences?.transferSidebarCollapsedByDefault ?? true
-  )
-  const [isSavingTransferSidebarPreference, setIsSavingTransferSidebarPreference] = useState(false)
-  const [transferSidebarPreferenceError, setTransferSidebarPreferenceError] = useState<string | null>(null)
+  const [transferPreferences, setTransferPreferences] = useState(() => readTransferPreferences(uiPreferences))
+  const [isSavingTransferPreference, setIsSavingTransferPreference] = useState(false)
+  const [transferPreferenceError, setTransferPreferenceError] = useState<string | null>(null)
   const [overviewShowStats, setOverviewShowStats] = useState(() => uiPreferences?.overviewShowStats ?? true)
   const [overviewShowRecent, setOverviewShowRecent] = useState(() => uiPreferences?.overviewShowRecent ?? true)
   const [overviewShowAllConnections, setOverviewShowAllConnections] = useState(
@@ -326,12 +331,12 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
     setIsSavingConnectionDefaults,
     connectionDefaultsError,
     setConnectionDefaultsError,
-    transferSidebarCollapsedByDefault,
-    setTransferSidebarCollapsedByDefault,
-    isSavingTransferSidebarPreference,
-    setIsSavingTransferSidebarPreference,
-    transferSidebarPreferenceError,
-    setTransferSidebarPreferenceError,
+    transferPreferences,
+    setTransferPreferences,
+    isSavingTransferPreference,
+    setIsSavingTransferPreference,
+    transferPreferenceError,
+    setTransferPreferenceError,
     overviewShowStats,
     setOverviewShowStats,
     overviewShowRecent,

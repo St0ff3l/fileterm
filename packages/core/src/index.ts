@@ -2568,6 +2568,7 @@ export interface UiPreferences {
   localTerminalShells: LocalTerminalShellPreferences
   filePanelRememberRatio: boolean
   transferSidebarCollapsedByDefault: boolean
+  sftpConcurrentReads: boolean
   resourceMonitoringMetrics: ResourceMonitoringMetric[]
   resourceMonitoringMetricOrder: ResourceMonitoringMetric[]
   connectionDefaults: SshConnectionDefaults
@@ -2611,6 +2612,7 @@ export interface UiPreferencesInput {
   localTerminalShells?: Partial<LocalTerminalShellPreferences>
   filePanelRememberRatio?: boolean
   transferSidebarCollapsedByDefault?: boolean
+  sftpConcurrentReads?: boolean
   resourceMonitoringMetrics?: ResourceMonitoringMetric[]
   resourceMonitoringMetricOrder?: ResourceMonitoringMetric[]
   connectionDefaults?: Partial<SshConnectionDefaults>
