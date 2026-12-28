@@ -23,6 +23,7 @@ export function Input({
 }: InputProps) {
   const wrapperClasses = [
     'ft-input-wrapper',
+    `ft-input-wrapper--${sizeVariant}`,
     isError ? 'ft-input-wrapper--error' : '',
     disabled ? 'ft-input-wrapper--disabled' : '',
     className

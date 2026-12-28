@@ -25,7 +25,7 @@ description: 修改 FileTerm renderer 的 React/TSX、组件 CSS、主题 token�
 
 - 修改 token、自定义主题、颜色迁移、首屏主题或编辑器主题时，读 [主题实现与迁移](references/theme-contract.md) 对应章节。
 - 修改具体控件、图标、选择状态或系统指标时，读 [公共控件与资产约束](references/controls.md) 对应条目。
-- 新增按钮或调整单行控件的字体、图标、内边距与缩放时，按[按钮对齐 skill](../fileterm-button-alignment/SKILL.md)核对清单和实测范围。
+- 新增或调整输入框、多行文本框、下拉框、按钮等控件的尺寸、字体、图标、内边距与缩放时，按[控件对齐 skill](../fileterm-control-alignment/SKILL.md)核对清单和实测范围。
 - 原生窗口、平台差异与快捷键另读 [跨平台 skill](../fileterm-multiplatform-desktop/SKILL.md)。
 
 ## 验证与完成

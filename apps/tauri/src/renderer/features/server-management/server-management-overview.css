@@ -137,7 +137,6 @@
   min-width: 0;
   appearance: none;
   padding-inline: 8px;
-  font-size: var(--font-size-md);
 }
 
 .server-dashboard-search .ft-input::placeholder {

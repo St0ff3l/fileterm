@@ -74,6 +74,10 @@ const bundle = await build({
           <Button size="compact">Copy</Button>
           <DropdownSelect value="skip" options={[{value:'skip',label:'同名跳过'}]} forceCustomMenu hideArrow onChange={()=>{}}/>
         </div>
+        <div className="compact fields">
+          <DropdownSelect value="gl" options={[{value:'gl',label:'WebGL'}]} forceCustomMenu hideArrow onChange={()=>{}}/>
+          <DropdownSelect value="weight" options={[{value:'weight',label:'Regular (400)'}]} forceCustomMenu hideArrow onChange={()=>{}}/>
+        </div>
       </>)
     `
   },
@@ -98,7 +102,7 @@ try {
   }
   for (const platform of ['win32', 'linux', 'darwin'])
     for (const scale of platform === 'darwin' ? [2] : [1, 1.25, 1.5, 2]) {
-      const clip = { x: 0, y: 0, width: 300, height: 450 }
+      const clip = { x: 0, y: 0, width: 300, height: 490 }
       const instance = fractional.get(scale)
       const page = instance
         ? await instance.newPage({ viewport: null })
@@ -124,7 +128,8 @@ try {
       .compact .ft-subtab-bar__tab { font-size: 13px; height: 25px }
       .compact label { height: 28px }
       .compact.english button { font-size: 11px; height: 26px }
-      .tools .dropdown-select-trigger { font: 400 var(--choice-font-size)/1 var(--font-ui); height: 28px }
+      .tools .dropdown-select-trigger { font: 400 var(--control-font-size-sm)/1 var(--font-ui); height: 28px }
+      .fields .dropdown-select-trigger { font: 400 var(--control-font-size-md)/1 var(--font-ui); height: 36px }
       .compact input, .stable-button-label-reserve { display: none }
       .stable-button-label { display: grid }
       .row { display: flex; align-items: center; gap: 12px; height: 50px; font: 500 13.5px/1.4 var(--font-ui); }
@@ -148,7 +153,7 @@ try {
         await page
           .locator('.tools button')
           .evaluateAll((buttons) => buttons.map((b) => window.getComputedStyle(b).fontSize)),
-        [expectedSize, scale === 1.25 ? '11.5px' : '11px', scale === 1.25 ? '12px' : expectedSize]
+        [expectedSize, scale === 1.25 ? '11.5px' : '11px', scale === 1.25 ? '11.5px' : '11px']
       )
       for (const family of [
         '"HarmonyOS Sans", "HarmonyOS Sans SC"',
@@ -235,6 +240,10 @@ try {
           offsets.every((offset, index) => index === 2 || offset <= (family.includes('Noto Sans SC') ? 2 : 1.5)),
           `${family} at ${scale}: ${offsets}`
         )
+        if (family.includes('HarmonyOS Sans')) {
+          const webgl = offsets.at(-2) * scale
+          assert.ok(webgl <= 1, `${platform} at ${scale}: WebGL is ${webgl} device pixels off center`)
+        }
         if (family === 'ImportedTest') assert.ok(offsets[2] > 1.5, `Control did not expose the issue: ${offsets}`)
         for (const selector of ['.home', '.settings']) {
           const clipped = await page.locator(selector).screenshot()

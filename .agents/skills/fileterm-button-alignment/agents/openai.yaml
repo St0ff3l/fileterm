@@ -1,4 +1,0 @@
-interface:
-  display_name: 'FileTerm 按钮对齐'
-  short_description: '按 FileTerm 按钮高度检查字号、图标和间距，验证中英文与多档缩放下的对齐。'
-  default_prompt: '使用 $fileterm-button-alignment 核对清单和尺寸表，验证各档按钮的中英文、图标与间距。'

@@ -1,104 +1,181 @@
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import {
-  splitPaneShortcutsForPlatform,
-  terminalFindShortcutForPlatform
-} from '../../../../components/terminal-view-utils'
+  defaultShortcuts,
+  formatShortcut,
+  isNativeShortcut,
+  saveShortcut,
+  shortcutFromEvent,
+  shortcutLabel,
+  type ShortcutAction
+} from '../../../../app/keyboard-shortcuts'
+import { Button } from '../../../../components/common/button/button'
+import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type { LocaleMessages } from '../../../../i18n'
-import { DropdownSelect } from '../../../common/dropdown-select'
-import { SelectionControl } from '../../../common/selection-control'
-import {
-  readTabShortcut,
-  saveTabShortcut,
-  type ShortcutChoice,
-  type TabShortcut
-} from '../../../layout/use-workspace-tab-shortcuts'
+import { AppIcon } from '../../../common/app-icon'
 import { useSettingsModalContext } from '../context'
 import './shortcut-settings-panel.css'
 
 export function ShortcutSettingsPanel() {
   const { t } = useSettingsModalContext<{ t: LocaleMessages }>()
   const platform = window.fileterm?.platform
-  const mac = platform === 'darwin'
-  const desktop = mac || platform === 'win32' || platform === 'linux'
-  const split = splitPaneShortcutsForPlatform(platform)
-  const [choices, setChoices] = useState(() => ({
-    newTab: readTabShortcut('newTab'),
-    numbers: readTabShortcut('numbers'),
-    cycle: readTabShortcut('cycle'),
-    adjacent: readTabShortcut('adjacent'),
-    angles: readTabShortcut('angles')
-  }))
-  const [failed, setFailed] = useState(false)
+  const defaults = defaultShortcuts(platform)
+  const [{ recording, feedback }, setEditor] = useState<{
+    recording?: ShortcutAction
+    feedback?: { id: number; message: string; tone: 'warning' | 'error' }
+  }>({})
+  const labels: Record<ShortcutAction, string> = {
+    newTab: t.newTab,
+    numbers: t.shortcutNumbers,
+    anglePrevious: t.shortcutAngles + ' · ' + t.shortcutPrevious,
+    angleNext: t.shortcutAngles + ' · ' + t.shortcutNext,
+    previous: t.shortcutPrevious,
+    next: t.shortcutNext,
+    cycleNext: t.shortcutCycle + ' · ' + t.shortcutNext,
+    cyclePrevious: t.shortcutCycle + ' · ' + t.shortcutPrevious,
+    close: t.shortcutClose,
+    quit: t.shortcutQuit,
+    copy: t.copy,
+    paste: t.paste,
+    find: t.find,
+    splitVertical: t.splitVertically,
+    splitHorizontal: t.splitHorizontally,
+    zoomIn: t.terminalZoomIn,
+    zoomOut: t.terminalZoomOut,
+    zoomReset: t.terminalZoomReset
+  }
 
-  function change(name: TabShortcut, value: ShortcutChoice) {
+  function notify(message: string, tone: 'warning' | 'error' = 'warning') {
+    setEditor((current) => ({ ...current, feedback: { id: (current.feedback?.id ?? 0) + 1, message, tone } }))
+  }
+
+  function change(action: ShortcutAction, binding: string) {
     try {
-      saveTabShortcut(name, value)
-      setChoices((current) => ({ ...current, [name]: value }))
-      setFailed(false)
+      const conflict = saveShortcut(action, binding, platform)
+      if (conflict)
+        return notify(
+          conflict === 'invalid' ? t.shortcutInvalid : t.shortcutConflict.replace('{action}', labels[conflict])
+        )
+      setEditor({})
     } catch {
-      setFailed(true)
+      notify(t.shortcutSaveError, 'error')
     }
   }
 
-  const toggle = (name: TabShortcut, label: string, keys: string) => (
-    <label className="advanced-toggle-row shortcut-row">
-      <SelectionControl
-        type="checkbox"
-        checked={choices[name] !== 'off'}
-        onChange={(event) => change(name, event.target.checked ? 'default' : 'off')}
-      />
-      <span className="advanced-toggle-name">{label}</span>
-      <kbd>{keys}</kbd>
-    </label>
-  )
-  const reference = (label: string, keys: string) => (
-    <div className="advanced-toggle-row shortcut-row">
-      <span className="advanced-toggle-name">{label}</span>
-      <kbd>{keys}</kbd>
-    </div>
-  )
+  function record(action: ShortcutAction, event: KeyboardEvent<HTMLButtonElement>) {
+    if (recording !== action) return
+    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (
+      event.repeat ||
+      event.nativeEvent.isComposing ||
+      ['Meta', 'Control', 'Alt', 'Shift', 'AltGraph'].includes(event.key)
+    )
+      return
+    if (event.key === 'Escape') return setEditor({})
+    if (event.key === 'Backspace') return change(action, isNativeShortcut(action, platform) ? defaults[action] : '')
+    const chord = shortcutFromEvent(event.nativeEvent, action === 'numbers')
+    if (!chord) return notify(t.shortcutInvalid)
+    change(action, chord)
+  }
+
+  function keyButton(action: ShortcutAction) {
+    const active = recording === action
+    const value = shortcutLabel(action, platform)
+    const text = active ? (action === 'numbers' ? t.shortcutRecordNumber : t.shortcutRecord) : value || t.disabled
+    const reset = t.shortcutReset + ' · ' + labels[action]
+    return (
+      <div key={action} className="shortcut-binding">
+        <Button
+          aria-label={labels[action] + ' · ' + text}
+          aria-pressed={active}
+          className="shortcut-key"
+          data-shortcut={action}
+          title={labels[action]}
+          variant="secondary"
+          onClick={(event) => {
+            event.currentTarget.focus()
+            setEditor(active ? {} : { recording: action })
+          }}
+          onBlur={() => {
+            if (active) setEditor({})
+          }}
+          onKeyDown={(event) => record(action, event)}
+        >
+          {!active && value ? (
+            <AlignedLabel as="kbd" alignTo="button">
+              {value}
+            </AlignedLabel>
+          ) : (
+            text
+          )}
+        </Button>
+        {value !== formatShortcut(defaults[action]) && (
+          <Button
+            aria-label={reset}
+            title={reset}
+            data-shortcut-reset={action}
+            size="compact"
+            variant="ghost"
+            icon={<AppIcon name="rotate-ccw" size={14} />}
+            onClick={() => change(action, defaults[action])}
+          />
+        )}
+      </div>
+    )
+  }
+
+  function row(action: ShortcutAction, label = labels[action], second?: ShortcutAction) {
+    if (!defaults[action]) return null
+    return (
+      <div className="advanced-toggle-row shortcut-row">
+        <span className="advanced-toggle-name">{label}</span>
+        {keyButton(action)}
+        {second && keyButton(second)}
+      </div>
+    )
+  }
 
   return (
     <div className="settings-panel">
+      <FeedbackBubble
+        eventId={feedback?.id}
+        message={feedback?.message}
+        sourceKey="settings.shortcuts"
+        tone={feedback?.tone}
+      />
       <section className="settings-section">
         <h3>{t.shortcutTabs}</h3>
-        <p className="settings-tools-hint">{t.shortcutTabsHint}</p>
+        <p className="settings-tools-hint">
+          {t.shortcutRecordHint} {t.shortcutTabsHint}
+        </p>
         <div className="advanced-toggle-list">
-          {desktop && (
-            <div className="advanced-toggle-row shortcut-row">
-              <span className="advanced-toggle-name">{t.newTab}</span>
-              <DropdownSelect
-                ariaLabel={t.newTab}
-                value={choices.newTab}
-                options={[
-                  { value: 'default', label: mac ? '⌘T' : 'Ctrl+Shift+T' },
-                  ...(mac ? [{ value: 'shift', label: '⇧⌘T' }] : []),
-                  { value: 'off', label: t.disabled }
-                ]}
-                onChange={(value) => change('newTab', value === 'off' || value === 'shift' ? value : 'default')}
-              />
-            </div>
-          )}
-          {toggle('numbers', t.shortcutNumbers, mac ? '⌘1–9' : platform === 'win32' ? 'Alt+1–9' : 'Ctrl+1–9')}
-          {mac && toggle('angles', t.shortcutAngles, '⌘< / ⌘>')}
-          {toggle('adjacent', t.shortcutAdjacent, mac ? '⌘⌥← / ⌘⌥→' : 'Ctrl+PageUp / Ctrl+PageDown')}
-          {toggle('cycle', t.shortcutCycle, 'Ctrl+Tab / Ctrl+Shift+Tab')}
+          {row('newTab')}
+          {row('numbers')}
+          {row('anglePrevious', t.shortcutAngles, 'angleNext')}
+          {row('previous', t.shortcutAdjacent, 'next')}
+          {row('cycleNext', t.shortcutCycle, 'cyclePrevious')}
         </div>
-        {failed && <p role="alert">{t.shortcutSaveError}</p>}
       </section>
       <section className="settings-section">
         <h3>{t.shortcutReference}</h3>
+        {defaults.quit && (
+          <p className="settings-tools-hint">
+            {t.shortcutNative.replace('{keys}', platform === 'darwin' ? '⌘Q / ⌘W / ⌘C / ⌘V' : 'Alt+F4')}
+          </p>
+        )}
         <div className="advanced-toggle-list">
-          {reference(t.shortcutClose, split.closePane)}
-          {desktop && reference(t.shortcutQuit, mac ? '⌘Q' : 'Alt+F4')}
-          {reference(t.copy, mac ? '⌘C' : 'Ctrl+Shift+C')}
-          {reference(t.paste, mac ? '⌘V' : 'Ctrl+Shift+V')}
-          {reference(t.find, terminalFindShortcutForPlatform(platform))}
-          {reference(t.splitVertically, split.vertical)}
-          {reference(t.splitHorizontally, split.horizontal)}
-          {reference(t.terminalZoomIn, mac ? '⌘+' : 'Ctrl+Shift++')}
-          {reference(t.terminalZoomOut, mac ? '⌘−' : 'Ctrl+Shift+−')}
-          {reference(t.terminalZoomReset, mac ? '⌘0' : 'Ctrl+0')}
+          {row('close')}
+          {row('quit')}
+          {row('copy')}
+          {row('paste')}
+          {row('find')}
+          {row('splitVertical')}
+          {row('splitHorizontal')}
+          {row('zoomIn')}
+          {row('zoomOut')}
+          {row('zoomReset')}
         </div>
       </section>
     </div>

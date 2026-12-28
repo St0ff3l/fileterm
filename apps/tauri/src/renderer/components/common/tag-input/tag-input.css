@@ -99,7 +99,7 @@
   background: transparent;
   color: var(--text-primary);
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size-md);
   line-height: normal;
   outline: none;
   box-shadow: none;
@@ -146,7 +146,7 @@
   background: transparent;
   color: var(--text-context-menu);
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size-md);
   font-weight: 400;
   text-align: left;
   white-space: nowrap;

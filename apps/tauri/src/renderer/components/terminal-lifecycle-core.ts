@@ -85,7 +85,7 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     return null
   }
 
-  const { isMac, isWindowsPty } = options
+  const { isWindowsPty } = options
   const terminal = new Terminal({
     ...getTerminalCompatibilityOptions(isWindowsPty),
     fontFamily: getConfiguredMonoFontFamily(),
@@ -384,30 +384,6 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
       })
     return true
   }
-  const getTerminalZoomOperation = (event: KeyboardEvent): TerminalZoomOperation | null => {
-    const isZoomInKey = event.key === '+' || event.key === '=' || event.code === 'Equal' || event.code === 'NumpadAdd'
-    const isZoomOutKey =
-      event.key === '-' || event.key === '_' || event.code === 'Minus' || event.code === 'NumpadSubtract'
-    const isZoomResetKey = event.code === 'Digit0' || event.code === 'Numpad0' || event.key === '0' || event.key === ')'
-
-    // Keep app/window zoom out of the way of remote programs. Cmd± on macOS
-    // and Ctrl+Shift± on Windows/Linux adjust only this terminal.
-    const matchesZoomIn = isMac
-      ? event.metaKey && !event.ctrlKey && !event.altKey && isZoomInKey
-      : event.ctrlKey && event.shiftKey && !event.altKey && isZoomInKey
-    const matchesZoomOut = isMac
-      ? event.metaKey && !event.ctrlKey && !event.altKey && isZoomOutKey
-      : event.ctrlKey && event.shiftKey && !event.altKey && isZoomOutKey
-    // Keep the browser-standard Cmd+0 reset on macOS. Windows/Linux use
-    // Ctrl+0: Ctrl+Shift+0 is intercepted by Windows IME/layout switching
-    // before WebView2 ever forwards the physical zero key. Some keyboard
-    // layouts report Shift+0 as ')', so always prefer code too.
-    const matchesZoomReset = isMac
-      ? event.metaKey && !event.ctrlKey && !event.altKey && isZoomResetKey
-      : event.ctrlKey && !event.altKey && isZoomResetKey
-
-    return matchesZoomReset ? 'reset' : matchesZoomIn ? 'in' : matchesZoomOut ? 'out' : null
-  }
 
   const offInteraction = subscribeTerminalInteraction(() => {
     const scrollback = getTerminalScrollback()
@@ -428,7 +404,6 @@ export function createTerminalLifecycleRuntime(options: TerminalLifecycleOptions
     writeReconnectHint,
     writeTerminalInput,
     requestReconnect,
-    getTerminalZoomOperation,
     isLastFocusedTerminal: () => lastFocusedTerminal === terminal,
     isTerminalUnderPointer: () => terminalUnderPointer === terminal,
     clearGlobalTerminalState: () => clearTerminalGlobalState(terminal),

@@ -9,12 +9,12 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'vite'
+import { build, normalizePath } from 'vite'
 import react from '@vitejs/plugin-react'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'fileterm-button-ui-')))
-const root = fileURLToPath(new URL('../../../../', import.meta.url))
+const root = normalizePath(fileURLToPath(new URL('../../../../', import.meta.url)))
 writeFileSync(
   join(directory, 'index.html'),
   '<html><head><style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script type="module" src="/fixture.tsx"></script></body></html>'
@@ -25,7 +25,7 @@ const cssFiles = execFileSync('git', ['ls-files', `${renderer}*.css`], { cwd: ro
   .split('\n')
 function hoverRules(source) {
   const rules = []
-  postcss.parse(source).walkRules((rule) => {
+  postcss.parse(source.replaceAll('\r\n', '\n')).walkRules((rule) => {
     for (const selector of rule.selectors.filter((s) => s.includes(':hover')))
       rules.push([
         selector.replace(/\s+/g, ' '),
@@ -62,6 +62,12 @@ const input=<input id="field" aria-label="Field" defaultValue="value"/>;
 const dropdown=<DropdownSelect ariaLabel="Field" className={kind==='toolbar'?'file-pane-mode-select':undefined} options={[{value:'a',label:'Local files'},{value:'b',label:'Remote files'}]} value="a" onChange={value=>window.chosen=value}/>;
 let content;
 if(kind==='input')content=<Input id="field" aria-label="Field" defaultValue="value"/>;
+else if(kind==='tiers')content=<>
+  {['sm','panel','md','lg'].map(size=><Input key={size} sizeVariant={size} type="number" defaultValue="6000" placeholder="Rows" />)}
+  <Textarea defaultValue="备注 Notes"/>
+  {dropdown}
+  <DropdownSelect size="panel" options={[{value:'a',label:'Compact'}]} value="a" onChange={noop}/>
+</>;
 else if(kind==='error')content=<Input id="field" aria-label="Field" defaultValue="value" isError/>;
 else if(kind==='disabled')content=<Input id="field" aria-label="Field" defaultValue="value" disabled/>;
 else if(kind==='textarea')content=<Textarea id="field" aria-label="Field" defaultValue="value"/>;
@@ -86,7 +92,7 @@ flushSync(()=>root.render(<main style={{width:kind==='proxy-manager'?'100%':420,
 const baselineFiles = [...cssFiles, `${renderer}app/theme-config.ts`]
 const baseline = new Map(
   baselineFiles.map((file) => [
-    join(root, file),
+    normalizePath(join(root, file)),
     execFileSync('git', ['show', `HEAD:${file}`], { cwd: root, encoding: 'utf8' })
   ])
 )
@@ -160,6 +166,36 @@ try {
       return document.fonts.ready
     })
     await target.mouse.move(950, 650)
+  }
+  for (const native of [false, true]) {
+    await render(page, 'tiers', 'fileterm-dark', native)
+    const sizes = await page.evaluate(() => {
+      const font = (node) => parseFloat(getComputedStyle(node).fontSize)
+      const fields = [...document.querySelectorAll('.ft-input-wrapper')].map((node) => [
+        node.getBoundingClientRect().height,
+        font(node.querySelector('input')),
+        parseFloat(getComputedStyle(node.querySelector('input'), '::placeholder').fontSize)
+      ])
+      const selects = [...document.querySelectorAll('.dropdown-select-trigger, .ft-select-shell')].map((node) => [
+        node.getBoundingClientRect().height,
+        font(node),
+        font(node.querySelector('select, .dropdown-select-value'))
+      ])
+      return { fields, selects, textarea: font(document.querySelector('textarea')) }
+    })
+    assert.deepEqual(sizes, {
+      fields: [
+        [28, 11, 11],
+        [32, 12, 12],
+        [36, 13, 13],
+        [40, 14, 14]
+      ],
+      selects: [
+        [36, 13, 13],
+        [32, 12, 12]
+      ],
+      textarea: 13
+    })
   }
   const feedback = (kind) =>
     ({
@@ -260,12 +296,14 @@ try {
         const frame = await page.locator('.command-code-area').boundingBox()
         assert.ok(Math.abs(gutter.x - frame.x - 1) < 1, 'left frame must sit outside the line-number gutter')
       }
-      if (kind === 'tunnel') {
+      if (
+        ['input', 'textarea', 'connection', 'tunnel', 'proxy', 'security', 'ai', 'theme', 'dropdown'].includes(kind)
+      ) {
         const font = await target.evaluate((node) => getComputedStyle(node).fontSize)
         assert.equal(
           font,
           await page.evaluate(() =>
-            getComputedStyle(document.documentElement).getPropertyValue('--font-size-sm').trim()
+            getComputedStyle(document.documentElement).getPropertyValue('--control-font-size-md').trim()
           )
         )
       }
@@ -306,7 +344,9 @@ try {
     }))
     assert.equal(
       idle.font,
-      await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-size-sm').trim())
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--control-font-size-md').trim()
+      )
     )
     assert.equal(idle.shadow, 'none')
     assert.equal(idle.width, '1px')
@@ -338,7 +378,17 @@ try {
     assert.equal(await page.evaluate(() => window.chosen), 'b')
   }
   await render(page, 'dropdown', 'fileterm-dark')
+  await page.getByLabel('Field').evaluate((node) => {
+    node.style.fontSize = '15px'
+  })
   await page.getByLabel('Field').click()
+  assert.equal(
+    await page
+      .getByRole('menuitem')
+      .first()
+      .evaluate((node) => getComputedStyle(node).fontSize),
+    '15px'
+  )
   assert.ok(
     (await style(page, '.dropdown-select-trigger')).shadow.includes('inset'),
     'open dropdown shares neutral focus feedback'
@@ -364,6 +414,8 @@ try {
       const input = page.locator('.connection-manager-search input')
       const search = page.locator('.connection-manager-search')
       const idle = await search.boundingBox()
+      assert.equal(idle.height, 36)
+      assert.equal(await input.evaluate((node) => getComputedStyle(node).fontSize), '13px')
       await input.focus()
       await page.waitForTimeout(300)
       assert.deepEqual(await search.boundingBox(), idle, 'search focus must not move the header')

@@ -292,14 +292,20 @@
 .ssh-key-note-dialog__field .ft-select-shell,
 .ssh-key-note-dialog__field textarea {
   width: 100%;
-  min-height: 36px;
-  padding: 6px 10px;
+  height: var(--control-height-md);
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-sm, 4px);
   background: var(--input-bg, var(--surface-input));
   color: var(--text-primary);
   box-sizing: border-box;
   font-weight: 400;
+  font-size: var(--control-font-size-md);
+}
+
+.ssh-key-note-dialog__field .dropdown-select-trigger,
+.ssh-key-note-dialog__field .ft-select-shell {
+  line-height: 1.2;
 }
 
 .ssh-key-note-dialog__field input:focus-visible,
@@ -311,10 +317,11 @@
 }
 
 .ssh-key-note-dialog__field textarea {
+  height: auto;
   min-height: 176px;
+  padding-block: 6px;
   resize: vertical;
   font-family: var(--font-mono);
-  font-size: var(--ui-font-size-12px, 12px);
   line-height: 1.45;
   white-space: pre;
 }

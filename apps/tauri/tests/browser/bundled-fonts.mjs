@@ -164,6 +164,40 @@ try {
     ],
     'button height, font size, icon width and gap at 125%'
   )
+  const fieldTiers = await page.evaluate(() => {
+    const root = document.documentElement
+    root.lang = 'zh-CN'
+    root.dataset.platform = 'linux'
+    document.body.innerHTML = `
+      <div class="ft-input-wrapper ft-input-wrapper--sm"><input class="ft-input"></div>
+      <button class="dropdown-select-trigger dropdown-select-trigger--panel">Panel</button>
+      <div class="ft-input-wrapper ft-input-wrapper--md"><input class="ft-input" type="number" value="6000"></div>
+      <button class="dropdown-select-trigger">WebGL</button>
+      <div class="ssh-grid"><input value="SSH"><textarea>备注</textarea></div>
+      <div class="sensitive-input-dialog"><label class="file-action-field"><textarea></textarea></label></div>
+      <label class="file-permission-dialog__mode-input"><input value="0755"></label>
+      <div class="session-lock-card__form"><input type="password" placeholder="Password"></div>
+      <div class="ft-input-wrapper ft-input-wrapper--lg"><input class="ft-input"></div>`
+    const sizes = [1, 1.25, 1.5].map((scale) => {
+      root.dataset.buttonDpr = String(scale)
+      return Array.from(document.querySelectorAll('input, button, textarea'), (node) =>
+        parseFloat(window.getComputedStyle(node).fontSize)
+      )
+    })
+    root.lang = 'en'
+    root.dataset.platform = 'web'
+    root.dataset.buttonDpr = String(window.devicePixelRatio)
+    return sizes
+  })
+  assert.deepEqual(
+    fieldTiers,
+    [
+      [11, 13, 13.5, 13.5, 13.5, 13.5, 13.5, 13.5, 14, 14],
+      [11.5, 12.5, 13, 13, 13, 13, 13, 13, 14, 14],
+      [11, 12.5, 13, 13, 13, 13, 13, 13, 14, 14]
+    ],
+    'packaged form controls at 100%, 125% and 150%'
+  )
   const result = await page.evaluate(async () => {
     const faces = [...document.fonts]
     await Promise.all(faces.map((face) => face.load()))

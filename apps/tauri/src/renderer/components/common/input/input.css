@@ -8,6 +8,9 @@
   align-items: center;
   position: relative;
   width: 100%;
+  box-sizing: border-box;
+  height: var(--control-height-md);
+  font-size: var(--control-font-size-md);
   border-radius: var(--radius-sm);
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
@@ -47,16 +50,32 @@
   cursor: not-allowed;
 }
 
-/* Deduct 2px for .ft-input-wrapper top/bottom borders so total control height matches 36px/28px/32px/40px */
+/* Size the border box. A 1px border can round to a fractional CSS pixel at 125% or 150%. */
+.ft-input-wrapper--sm {
+  height: var(--control-height-sm);
+  font-size: var(--control-font-size-sm);
+}
+
+.ft-input-wrapper--panel {
+  height: var(--control-height-panel);
+  font-size: var(--control-font-size-panel);
+}
+
+.ft-input-wrapper--lg {
+  height: var(--control-height-lg);
+  font-size: var(--control-font-size-lg);
+}
+
 .ft-input {
+  min-width: 0;
   width: 100%;
-  height: calc(var(--control-height-md) - 2px);
-  padding: 0 var(--control-padding-x-sm);
+  height: 100%;
+  padding: 0 var(--control-field-padding-x);
   background: transparent;
   border: none;
   outline: none;
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-size: inherit;
   color: var(--text-primary);
   line-height: normal;
 }
@@ -67,21 +86,6 @@
 
 .ft-input:disabled {
   cursor: not-allowed;
-}
-
-.ft-input--sm {
-  height: calc(var(--control-height-sm) - 2px);
-  font-size: var(--font-size-xs);
-}
-
-/* 30px inner height + 2px wrapper border = 32px total panel height */
-.ft-input--panel {
-  height: 30px;
-}
-
-.ft-input--lg {
-  height: calc(var(--control-height-lg) - 2px);
-  font-size: var(--font-size-md);
 }
 
 .ft-input__prefix,
@@ -96,13 +100,13 @@
 .ft-textarea {
   width: 100%;
   min-height: 80px;
-  padding: 8px 10px;
+  padding: 8px var(--control-field-padding-x);
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   outline: none;
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size-md);
   color: var(--text-primary);
   resize: vertical;
   transition:

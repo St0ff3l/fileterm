@@ -4,7 +4,7 @@ import './icon-label.css'
 type Label = {
   element: HTMLElement
   baseline: Element
-  alignTo: 'icon' | 'button' | 'line'
+  alignTo: 'icon' | 'button' | 'field' | 'line'
   control?: Element | null
   shiftedIcon?: SVGSVGElement
 }
@@ -39,7 +39,7 @@ function checkScale() {
   }
 }
 
-function readMetrics({ element }: Label, context: CanvasRenderingContext2D) {
+function readMetrics({ element, alignTo }: Label, context: CanvasRenderingContext2D) {
   const style = getComputedStyle(element)
   // Measure at quarter-device-pixel precision before snapping the baseline once.
   const sampleScale = scale * 4
@@ -56,7 +56,9 @@ function readMetrics({ element }: Label, context: CanvasRenderingContext2D) {
   let center = (ascent - descent) / (2 * sampleScale)
   let latinBaseline = false
   // Average cap height and x-height so descenders don't raise "Import Folder" above "New Folder".
-  if (/[a-z]/.test(text) && /^[\p{Script=Latin}\p{M}\p{P}\p{N}\p{Zs}+]+$/u.test(text)) {
+  // Standalone values and key combinations can mix capitals, digits and symbols.
+  const shareBaseline = alignTo !== 'field' && element.tagName !== 'KBD'
+  if (shareBaseline && /[a-z]/.test(text) && /^[\p{Script=Latin}\p{M}\p{P}\p{N}\p{Zs}+]+$/u.test(text)) {
     const capHeight = context.measureText('H').actualBoundingBoxAscent
     const xHeight = context.measureText('x').actualBoundingBoxAscent
     if (capHeight > 0 && xHeight > 0) {
@@ -168,14 +170,14 @@ export function AlignedLabel({
   title,
   as: Tag = 'span',
   alignTo = 'line'
-}: LabelProps & { as?: 'span' | 'strong' | 'small'; alignTo?: Label['alignTo'] }) {
+}: LabelProps & { as?: 'span' | 'strong' | 'small' | 'kbd'; alignTo?: Label['alignTo'] }) {
   const ref = useRef<HTMLSpanElement>(null)
 
   useLayoutEffect(() => {
     const element = ref.current
     const baseline = element?.firstElementChild
     if (!element || !baseline) return
-    const control = alignTo === 'button' ? element.closest('button, label') : null
+    const control = alignTo === 'button' || alignTo === 'field' ? element.closest('button, label') : null
     const label = { element, baseline, alignTo, control }
     if (!mounted.size) {
       checkScale()

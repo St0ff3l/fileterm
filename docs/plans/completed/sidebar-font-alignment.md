@@ -20,8 +20,9 @@
 
 ## 按钮清查与缩放复测
 
-- 按[按钮清单](../../quality/button-inventory.md)检查公共组件和原生入口。补齐服务器总览、拓扑、路径收藏、文件传输、菜单、下拉和折叠标题等单行标签，多行卡片和纯图标保留各自布局。异步按钮仅测量可见标签。
-- Windows 与 Linux 通过同一个 devicePixelRatio 选择中文字号。WebKitGTK 在页面缩放后 CSS 的 resolution 仍可能为 1dppx。面板和弹窗操作按实际 32px 高度共用字号。125% 中文界面下，26/28、32、36、40/44px 四档文字分别使用 11.5、12.5、13、14px。分段选项和下拉单独使用 `--choice-font-size`。
-- 主题保存与路径收藏的备用文案占据图标和文字两列，切换长短文案时保持图文间距与整组中心。首页显示 AI 侧栏后，从 44px 档切换到 36px 档。尺寸与例外见[按钮对齐说明](../../../.agents/skills/fileterm-button-alignment/SKILL.md#按实际高度选尺寸)。
+- 按[控件清单](../../quality/control-inventory.md)检查公共组件和原生入口。补齐服务器总览、拓扑、路径收藏、文件传输、菜单、下拉和折叠标题等单行标签，多行卡片和纯图标保留各自布局。异步按钮仅测量可见标签。
+- 同一高度的输入、下拉与按钮共用字号变量。输入框由外框确定高度，普通多行文本框沿用 md 字号。自绘下拉的收起值按实际字形居中，展开菜单读取触发器字号，保留共享英文基线。回归包含数值、搜索、占位符、原生外壳和业务封装。
+- Windows 与 Linux 通过同一个 devicePixelRatio 选择中文字号。WebKitGTK 在页面缩放后 CSS 的 resolution 仍可能为 1dppx。面板和弹窗操作按实际 32px 高度共用字号。125% 中文界面下，26/28、32、36、40/44px 四档文字分别使用 11.5、12.5、13、14px。分段选项单独使用 `--choice-font-size`。
+- 主题保存与路径收藏的备用文案占据图标和文字两列，切换长短文案时保持图文间距与整组中心。首页显示 AI 侧栏后，从 44px 档切换到 36px 档。尺寸与例外见[控件对齐说明](../../../.agents/skills/fileterm-control-alignment/SKILL.md#按实际高度选尺寸)。
 - 弹窗和下拉菜单的入场动画完成后重新测量所在区域。拉丁文共用基线恰在两个物理像素中间时取上方像素，给下伸字母留空间。文件传输的英文策略选择框为较长的 Replace existing 预留宽度。
-- 在 Windows Edge 和 WSL Ubuntu WebKitGTK 中分别检查 100%、125%、150% 的中英文渲染。Linux 使用 Xvfb 与 WebView 页面缩放，未覆盖原生 Wayland 分数缩放。后续按[按钮对齐流程](../../../.agents/skills/fileterm-button-alignment/SKILL.md)记录引擎、缩放和实测范围。
+- 在 Windows Edge 和 WSL Ubuntu WebKitGTK 中分别检查 100%、125%、150% 的中英文渲染。Linux 使用 Xvfb 与 WebView 页面缩放，未覆盖原生 Wayland 分数缩放。后续按[控件对齐流程](../../../.agents/skills/fileterm-control-alignment/SKILL.md)记录引擎、缩放和实测范围。

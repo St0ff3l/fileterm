@@ -7,6 +7,8 @@
   min-width: 0;
   min-height: 0;
   --control-height-md: 28px;
+  --control-font-size-md: var(--control-font-size-sm);
+  --control-field-padding-x: 8px;
   --control-padding-x-sm: 8px;
   --file-transfer-frame-width: var(--workspace-frame-size);
   padding: 12px calc(var(--file-transfer-frame-width) + 12px);

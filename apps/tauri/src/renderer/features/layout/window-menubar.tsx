@@ -1,4 +1,5 @@
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
+import { shortcutLabel } from '../../app/keyboard-shortcuts'
 import { useState } from 'react'
 import type { FileTermDesktopApi } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
@@ -15,13 +16,8 @@ interface OpenMenu {
   position: { x: number; y: number }
 }
 
-// Windows/Linux 共用自绘菜单栏（见 app.tsx 的 `usesCustomWindowChrome`
-// 判定）。窗口动作只保留 Alt+F4；终端缩放快捷键仍由最后聚焦的 xterm 处理。
-const SHORTCUT_EXIT = 'Alt+F4'
+// Windows/Linux 的系统窗口关闭键始终保留。
 const SHORTCUT_CLOSE_WINDOW = 'Alt+F4'
-const SHORTCUT_TERMINAL_ZOOM_IN = 'Ctrl+Shift++'
-const SHORTCUT_TERMINAL_ZOOM_OUT = 'Ctrl+Shift+-'
-const SHORTCUT_TERMINAL_ZOOM_RESET = 'Ctrl+0'
 type UiZoomPercentOperation = 'in' | 'out' | 'reset'
 
 // dev 构建才显示"开发者工具"项，与 Rust 端 `#[cfg(debug_assertions)]`
@@ -74,7 +70,7 @@ export function WindowMenubar({
       if (isDesktop) {
         items.push(
           { separator: true },
-          { label: t.windowMenuExit, shortcut: SHORTCUT_EXIT, action: () => void desktopApi?.requestQuitApp() }
+          { label: t.windowMenuExit, shortcut: shortcutLabel('quit'), action: () => void desktopApi?.requestQuitApp() }
         )
       }
       return items
@@ -114,17 +110,17 @@ export function WindowMenubar({
         { separator: true },
         {
           label: t.terminalZoomIn,
-          shortcut: SHORTCUT_TERMINAL_ZOOM_IN,
+          shortcut: shortcutLabel('zoomIn'),
           action: () => dispatchAppEvent(APP_EVENT.terminalZoom, 'in')
         },
         {
           label: t.terminalZoomOut,
-          shortcut: SHORTCUT_TERMINAL_ZOOM_OUT,
+          shortcut: shortcutLabel('zoomOut'),
           action: () => dispatchAppEvent(APP_EVENT.terminalZoom, 'out')
         },
         {
           label: t.terminalZoomReset,
-          shortcut: SHORTCUT_TERMINAL_ZOOM_RESET,
+          shortcut: shortcutLabel('zoomReset'),
           action: () => dispatchAppEvent(APP_EVENT.terminalZoom, 'reset')
         },
         {

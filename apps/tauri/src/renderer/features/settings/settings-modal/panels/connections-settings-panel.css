@@ -28,13 +28,13 @@
 .settings-connection-defaults__field input {
   box-sizing: border-box;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-sm, 4px);
   background: var(--input-bg);
   color: var(--text-primary);
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--control-font-size-md);
 }
 
 .settings-connection-defaults__field input:focus {

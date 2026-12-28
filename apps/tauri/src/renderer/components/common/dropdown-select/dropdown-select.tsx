@@ -172,6 +172,8 @@ export function DropdownSelect({
     if (!trigger || !menu) return
 
     const rect = trigger.getBoundingClientRect()
+    // The portal lives outside the trigger's size and typography overrides.
+    menu.style.fontSize = getComputedStyle(trigger).fontSize
     // Resolve trigger width before measuring wrapping and viewport placement.
     // There is no follow-up React commit to correct dimensions afterwards.
     menu.style.minWidth = menuWidth === 'trigger' ? `${rect.width}px` : ''
@@ -313,7 +315,7 @@ export function DropdownSelect({
         onKeyDown={onKeyDown}
       >
         {typeof triggerContent === 'string' ? (
-          <AlignedLabel className="dropdown-select-value" alignTo="button">
+          <AlignedLabel className="dropdown-select-value" alignTo="field">
             {triggerContent}
           </AlignedLabel>
         ) : (

@@ -14,8 +14,6 @@ import { t } from '../i18n'
 import {
   logTerminalClipboard,
   logTerminalRender,
-  splitPaneShortcutsForPlatform,
-  terminalFindShortcutForPlatform,
   toDisplayTerminalText,
   TERMINAL_FIT_GUARD_ROWS,
   TERMINAL_REMOTE_GUARD_COLS,
@@ -27,7 +25,6 @@ import {
 type MutableRef<T> = { current: T }
 type TerminalSize = { cols: number; rows: number; width: number; height: number }
 export type TerminalViewActionsOptions = {
-  isMac: boolean
   findOpen: boolean
   findQuery: string
   findCaseSensitive: boolean
@@ -64,7 +61,6 @@ export type TerminalViewActionsOptions = {
 }
 
 export function useTerminalViewActions({
-  isMac,
   findOpen,
   findQuery,
   findCaseSensitive,
@@ -99,13 +95,6 @@ export function useTerminalViewActions({
   setActiveFindIndex,
   setFindMiss
 }: TerminalViewActionsOptions) {
-  const shortcuts = {
-    copy: isMac ? '⌘C' : 'Ctrl+Shift+C',
-    paste: isMac ? '⌘V' : 'Ctrl+Shift+V',
-    find: terminalFindShortcutForPlatform(window.fileterm?.platform),
-    ...splitPaneShortcutsForPlatform(window.fileterm?.platform)
-  }
-
   const readColor = (name: string, fallback: string) =>
     getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
@@ -645,7 +634,6 @@ export function useTerminalViewActions({
   }
 
   return {
-    shortcuts,
     buildTerminalTheme,
     applyTerminalTheme,
     buildSearchOptions,

@@ -254,7 +254,6 @@ export function useTerminalView({
   }, [])
 
   const {
-    shortcuts,
     buildTerminalTheme,
     applyTerminalTheme,
     buildSearchOptions,
@@ -284,7 +283,6 @@ export function useTerminalView({
     runCloseTab,
     searchTerminal
   } = useTerminalViewActions({
-    isMac,
     findOpen,
     findQuery,
     findCaseSensitive,
@@ -633,7 +631,6 @@ export function useTerminalView({
     activeFindIndex,
     findCaseSensitive,
     findRegex,
-    shortcuts,
     setContextMenu,
     setFindQuery,
     setFindMiss,

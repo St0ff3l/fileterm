@@ -1,0 +1,4 @@
+interface:
+  display_name: 'FileTerm 控件对齐'
+  short_description: '检查 FileTerm 输入框、下拉框和按钮的字号、间距及中英文在不同缩放下的对齐。'
+  default_prompt: '使用 $fileterm-control-alignment 核对清单和尺寸表，验证各档控件的输入值、占位符、选项、按钮文字和图标。'

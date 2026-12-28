@@ -1,0 +1,9 @@
+.terminal-scrollback-input .ft-input {
+  appearance: textfield;
+}
+
+.terminal-scrollback-input .ft-input::-webkit-inner-spin-button,
+.terminal-scrollback-input .ft-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

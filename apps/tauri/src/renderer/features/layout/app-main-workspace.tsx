@@ -394,6 +394,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
   const addTab = isServerManagementMode ? addTabToActiveGroup : addHomeTab
   useWorkspaceTabShortcuts({
     onAddTab: isServerManagementMode && !activeTab ? openLocalTerminal : addTab,
+    onClose: () => void desktopApi?.requestCloseCurrentWindow(),
+    onQuit: shell.requestQuitApp,
     tabs: tabBarEntries,
     activeKey: effectiveActiveLocalTabId
       ? `home:${effectiveActiveLocalTabId}`

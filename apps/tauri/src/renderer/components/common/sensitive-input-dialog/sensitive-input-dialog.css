@@ -22,13 +22,14 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 8px 12px;
+  padding: 8px var(--control-field-padding-x);
   resize: none;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--surface-input);
   color: var(--text-primary);
   font: inherit;
+  font-size: var(--control-font-size-md);
   -webkit-text-security: disc;
 }
 

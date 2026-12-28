@@ -1,12 +1,12 @@
 import { isTerminalResponseSequence, stripHydratedTerminalResponses } from '../xterm-adapters/terminal-responses'
 import { createTerminalInputCompatibility } from '../xterm-adapters/terminal-input-compat'
+import { shortcutAction } from '../app/keyboard-shortcuts'
 import { trackRendererWork } from '../lib/renderer-work-log'
 import type { TerminalLifecycleInputHandlers, TerminalLifecycleRuntime } from './terminal-lifecycle-types'
 import {
   describeTerminalInput,
+  getTerminalZoomOperation,
   isFocusTrackingSequence,
-  isTerminalClipboardShortcut,
-  isTerminalFindShortcut,
   logTerminalClipboard,
   logTerminalZoom
 } from './terminal-view-utils'
@@ -14,7 +14,6 @@ import {
 export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime): TerminalLifecycleInputHandlers {
   const {
     terminal,
-    isMac,
     isActiveRef,
     connectedRef,
     connectingRef,
@@ -32,7 +31,6 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
     runClosePane,
     runCloseTab,
     applyTerminalZoom,
-    getTerminalZoomOperation,
     requestReconnect,
     writeTerminalInput
   } = runtime
@@ -40,6 +38,7 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
   const inputCompatibility = createTerminalInputCompatibility(runtime)
 
   terminal.attachCustomKeyEventHandler((event) => {
+    if (event.defaultPrevented) return false
     const compatibilityResult = inputCompatibility.handleKeyEvent(event)
     if (compatibilityResult !== null) {
       return compatibilityResult
@@ -58,16 +57,8 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
       return false
     }
 
-    if (event.key === 'Enter' && requestReconnect()) {
-      event.preventDefault()
-      event.stopPropagation()
-      return false
-    }
-
-    const matchesCopy = isTerminalClipboardShortcut(event, isMac, 'copy')
-    const matchesPaste = isTerminalClipboardShortcut(event, isMac, 'paste')
-    const matchesFind = isTerminalFindShortcut(event, window.fileterm?.platform)
-    const terminalZoomOperation = getTerminalZoomOperation(event)
+    const action = shortcutAction(event)
+    const terminalZoomOperation = getTerminalZoomOperation(action)
     if (event.ctrlKey || event.metaKey || terminalZoomOperation) {
       logTerminalZoom(terminal, 'key-xterm-received', {
         ...describeTerminalInput(event),
@@ -76,7 +67,7 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
       })
     }
 
-    if (matchesCopy) {
+    if (action === 'copy') {
       event.preventDefault()
       event.stopPropagation()
       logTerminalClipboard(terminal, 'copy-shortcut-xterm', { key: event.key })
@@ -84,16 +75,17 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
       return false
     }
 
-    if (matchesPaste) {
+    if (action === 'paste') {
       event.preventDefault()
       event.stopPropagation()
       void runPaste()
       return false
     }
 
-    if (matchesFind) {
+    if (action === 'find') {
       event.preventDefault()
       event.stopPropagation()
+      if (event.repeat) return false
       if (findOpenRef.current) {
         closeFind()
       } else {
@@ -109,12 +101,10 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
       return false
     }
 
-    const matchesClose = isMac
-      ? event.metaKey && !event.shiftKey && event.key.toLowerCase() === 'w'
-      : event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'w'
-    if (matchesClose) {
+    if (action === 'close') {
       event.preventDefault()
       event.stopPropagation()
+      if (event.repeat) return false
       if (runtime.canClosePaneRef.current) {
         runClosePane()
       } else {
@@ -123,26 +113,15 @@ export function registerTerminalInputHandlers(runtime: TerminalLifecycleRuntime)
       return false
     }
 
-    const matchesSplitVertical = isMac
-      ? event.metaKey && !event.shiftKey && event.key.toLowerCase() === 'd'
-      : event.altKey &&
-        event.shiftKey &&
-        (event.key === '+' || event.key === '=' || event.code === 'Equal' || event.code === 'NumpadAdd')
-    const matchesSplitHorizontal = isMac
-      ? event.metaKey && event.shiftKey && event.key.toLowerCase() === 'd'
-      : event.altKey &&
-        event.shiftKey &&
-        (event.key === '-' || event.key === '_' || event.code === 'Minus' || event.code === 'NumpadSubtract')
-    if (matchesSplitVertical) {
+    if (action === 'splitVertical' || action === 'splitHorizontal') {
       event.preventDefault()
       event.stopPropagation()
-      runSplitPane('row')
+      if (!event.repeat) runSplitPane(action === 'splitVertical' ? 'row' : 'column')
       return false
     }
-    if (matchesSplitHorizontal) {
+    if (event.key === 'Enter' && requestReconnect()) {
       event.preventDefault()
       event.stopPropagation()
-      runSplitPane('column')
       return false
     }
 

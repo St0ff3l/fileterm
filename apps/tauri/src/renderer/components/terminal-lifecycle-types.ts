@@ -114,7 +114,6 @@ export type TerminalLifecycleRuntime = TerminalLifecycleOptions & {
   writeReconnectHint(): void
   writeTerminalInput(data: string, onFailure?: (error: unknown) => void, ime?: boolean): void
   requestReconnect(): boolean
-  getTerminalZoomOperation(event: KeyboardEvent): TerminalZoomOperation | null
   isLastFocusedTerminal(): boolean
   isTerminalUnderPointer(): boolean
   clearGlobalTerminalState(): void

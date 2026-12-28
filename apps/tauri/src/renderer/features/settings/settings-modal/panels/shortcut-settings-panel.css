@@ -2,26 +2,48 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px 10px;
-}
-
-label.shortcut-row {
-  cursor: pointer;
+  padding-block: 6px;
 }
 
 .shortcut-row .advanced-toggle-name {
   margin-inline-end: auto;
 }
 
-.shortcut-row .ft-select-shell,
-.shortcut-row .dropdown-select-trigger {
-  width: 144px;
-  max-width: 100%;
+.shortcut-binding {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
 }
 
-.shortcut-row kbd {
-  color: var(--text-secondary);
+.shortcut-binding .shortcut-key {
+  --action-secondary-bg: var(--surface-input);
+  --action-secondary-hover: var(--surface-input-focus);
+  --action-secondary-border: var(--border-subtle);
+  --action-secondary-text: var(--text-primary);
+  justify-content: flex-start;
+  min-inline-size: 136px;
+  padding-inline: var(--control-field-padding-x);
+  border-radius: var(--radius-sm);
+  font-weight: 400;
+}
+
+.shortcut-binding .shortcut-key:hover {
+  --action-secondary-border: var(--border-default);
+}
+
+.shortcut-binding .shortcut-key[aria-pressed='true'],
+.shortcut-binding .shortcut-key:focus-visible {
+  background: var(--surface-input-focus);
+  box-shadow: var(--input-focus-shadow);
+}
+
+.shortcut-key kbd {
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
-  overflow-wrap: anywhere;
+}
+
+.shortcut-binding .ft-btn--ghost {
+  padding-inline: 6px;
 }

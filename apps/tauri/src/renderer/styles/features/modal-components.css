@@ -32,12 +32,12 @@
 .file-action-field input {
   width: 100%;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-sm, 4px);
   background: var(--bg-main);
   color: var(--text-main);
-  font-size: var(--ui-font-size-14px, 14px);
+  font-size: var(--control-font-size-md);
   transition:
     background-color var(--duration-hover) var(--ease-out),
     border-color var(--duration-hover) var(--ease-out),
@@ -501,14 +501,14 @@
 
 .file-permission-dialog__mode-input input {
   width: 76px;
-  height: 36px;
-  padding: 0 10px;
+  height: var(--control-height-md);
+  padding: 0 var(--control-field-padding-x);
   border-radius: var(--radius-sm, 4px);
   border: 1px solid color-mix(in srgb, var(--copy-link) 42%, var(--border-light));
   background: var(--input-bg);
   color: var(--copy-link);
   font-family: var(--font-mono);
-  font-size: var(--ui-font-size-16px, 16px);
+  font-size: var(--control-font-size-md);
   text-align: center;
   letter-spacing: 0.08em;
 }
@@ -917,7 +917,7 @@
   align-items: center;
   gap: 8px;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-light);
   border-radius: 8px;
   background: var(--bg-main);
@@ -940,7 +940,7 @@
   border: none;
   background: transparent;
   color: var(--text-main);
-  font-size: var(--ui-font-size-13px, 13px);
+  font-size: var(--control-font-size-md);
   outline: none;
   min-width: 200px;
 }
@@ -1296,13 +1296,13 @@
 .local-terminal-shell-select.ft-select-shell select {
   box-sizing: border-box;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-sm, 4px);
   background: var(--input-bg);
   color: var(--text-main);
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--control-font-size-md);
 }
 
 .local-terminal-shell-input-label input:focus,
@@ -1468,7 +1468,7 @@
   color: var(--text-main);
   cursor: pointer;
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--control-font-size-md);
 }
 
 .update-check-preference-select.dropdown-select-trigger {
@@ -1738,7 +1738,7 @@
   background: var(--input-bg, var(--bg-card));
   color: var(--text-main);
   font: inherit;
-  font-size: var(--ui-font-size-13px, 13px);
+  font-size: var(--control-font-size-md);
   cursor: pointer;
 }
 
@@ -1751,13 +1751,13 @@
   width: 100%;
   height: 36px;
   box-sizing: border-box;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-sm, 4px);
   background: var(--input-bg, var(--bg-card));
   color: var(--text-main);
   font: inherit;
-  font-size: var(--ui-font-size-13px, 13px);
+  font-size: var(--control-font-size-md);
 }
 
 .theme-config-name-input::placeholder {
@@ -2348,7 +2348,7 @@
 
 .webdav-sync-form {
   --settings-form-control-height: 36px;
-  --settings-form-control-inline-padding: 12px;
+  --settings-form-control-inline-padding: var(--control-field-padding-x);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 16px;
@@ -2373,6 +2373,7 @@
   color: var(--text-main);
   padding: 0 var(--settings-form-control-inline-padding);
   font: inherit;
+  font-size: var(--control-font-size-md);
 }
 
 /* Keep native macOS selects and the Windows/Linux custom DropdownSelect on the
@@ -2389,6 +2390,7 @@
   background: var(--bg-input, var(--bg-primary));
   color: var(--text-main);
   font: inherit;
+  font-size: var(--control-font-size-md);
 }
 
 .webdav-sync-form .dropdown-select-trigger {
@@ -2568,6 +2570,7 @@
 
 .sync-op-controls-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
   width: 100%;
@@ -2577,7 +2580,8 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  flex: 1;
+  flex: 1 1 17em;
+  font-size: var(--control-font-size-panel);
   min-width: 0;
 }
 
@@ -2604,7 +2608,7 @@
   background: var(--bg-input, var(--bg-primary));
   color: var(--text-main);
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--control-font-size-panel);
 }
 
 .sync-op-controls-row .dropdown-select-trigger {
@@ -2622,6 +2626,7 @@
 .settings-panel .sync-op-controls-row .sync-op-btn.flat-button.compact,
 .sync-op-btn {
   display: inline-flex;
+  margin-inline-start: auto;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -2686,7 +2691,7 @@
   color: var(--text-main);
   padding: 7px;
   font: inherit;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--control-font-size-md);
   font-weight: 400;
 }
 .connection-import-list {

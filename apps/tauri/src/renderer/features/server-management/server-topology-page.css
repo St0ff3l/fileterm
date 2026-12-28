@@ -396,12 +396,8 @@
 
 .server-topology .server-topology__select.dropdown-select-trigger,
 .server-topology .server-topology__select.ft-select-shell {
-  height: 32px;
-  font-size: var(--font-size-xs);
-}
-
-.server-topology__select.ft-select-shell select {
-  font-size: var(--font-size-xs);
+  height: var(--control-height-panel);
+  font-size: var(--control-font-size-panel);
 }
 
 .server-topology__actions .ft-btn[aria-pressed='true'] {

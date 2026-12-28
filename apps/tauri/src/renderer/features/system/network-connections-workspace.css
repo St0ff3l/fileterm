@@ -44,12 +44,7 @@
 .network-connections-toolbar .ft-select-shell select,
 .network-connections-toolbar .ft-select-shell option {
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
   font-weight: 400;
-}
-
-.network-connections-toolbar .ft-input {
-  height: 100%;
 }
 
 .network-connections-toolbar .network-connections-refresh.ft-btn--loading {
