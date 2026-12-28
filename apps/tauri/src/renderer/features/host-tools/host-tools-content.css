@@ -8,7 +8,7 @@
 }
 
 .host-tools-host,
-.host-tools-module-label,
+.host-tools-modules .ft-segmented-control__label > span,
 .host-tools-row-name,
 .host-tools-row-meta {
   min-width: 0;

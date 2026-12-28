@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './command-editor-modal.css'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
@@ -224,7 +225,7 @@ export function CommandEditorModal({
                     type="button"
                     onClick={() => insertPlaceholder(index)}
                   >
-                    {`p#${index}`}
+                    <AlignedLabel alignTo="button">{`p#${index}`}</AlignedLabel>
                   </button>
                 ))}
               </div>
@@ -290,7 +291,7 @@ export function CommandEditorModal({
       </label>
       <div className="command-editor-footer__buttons">
         <button className="flat-button" disabled={submitLocked} type="button" onClick={onClose}>
-          {t.cancel}
+          <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
         </button>
         <button
           aria-busy={submitLocked}

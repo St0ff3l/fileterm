@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState } from 'react'
 import type { SshCredentialsInput, SshCredentialsPromptRequest } from '@fileterm/core'
 import { AppIcon } from '../common/app-icon'
@@ -140,7 +141,7 @@ export function SshCredentialsModal({
 
         <div className="form-actions root-access-modal__actions">
           <button className="flat-button" disabled={isSubmitting} onClick={onCancel} type="button">
-            {t.cancel}
+            <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
           </button>
           <button
             aria-busy={isSubmitting}

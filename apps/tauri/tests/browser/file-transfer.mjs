@@ -11,7 +11,7 @@ import react from '@vitejs/plugin-react'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'fileterm-transfer-ui-')))
-const root = fileURLToPath(new URL('../../../../', import.meta.url))
+const root = fileURLToPath(new URL('../../../../', import.meta.url)).replaceAll('\\', '/')
 writeFileSync(
   join(directory, 'index.html'),
   '<html><head><style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script type="module" src="/fixture.tsx"></script></body></html>'
@@ -104,6 +104,11 @@ try {
   await page.getByText('config.json', { exact: true }).click()
   const copyButton = page.locator('.file-transfer-workspace__toolbar .ft-btn--primary')
   const policyButton = page.getByRole('button', { name: '同名文件处理', exact: true })
+  assert.equal(
+    await page.locator('.pane-filter-mode-btn [data-aligned-label="button"]').count(),
+    6,
+    'both panes align filter modes'
+  )
   const stableControls = () =>
     page.locator('.file-transfer-workspace__toolbar').evaluate((toolbar) => {
       const controls = [toolbar.querySelector('.ft-btn--primary'), toolbar.querySelector('.dropdown-select-trigger')]
@@ -394,7 +399,7 @@ try {
   for (const label of [
     '刷新',
     '添加到收藏',
-    '打开',
+    '预览 / 编辑远程文件',
     '复制',
     '剪切',
     '粘贴',
@@ -423,7 +428,7 @@ try {
     '/srv/config.json'
   ])
   await config.click({ button: 'right' })
-  await page.getByRole('menuitem', { name: '打开', exact: true }).click()
+  await page.getByRole('menuitem', { name: '预览 / 编辑远程文件', exact: true }).click()
   await page.waitForFunction(() => window.calls.some((call) => call[0] === 'open'))
   assert.equal((await page.evaluate(() => window.calls.find((call) => call[0] === 'open')))[1].tabId, 'a')
   await config.click({ button: 'right' })

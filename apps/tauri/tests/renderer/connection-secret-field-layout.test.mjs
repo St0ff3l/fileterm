@@ -69,6 +69,7 @@ function loadTsxModule(relativePath, dependencies) {
     exports,
     module: { exports },
     require: (name) => {
+      if (name === '../../components/common/icon-label/icon-label') return { AlignedLabel: ({ children }) => children }
       if (name in dependencies) {
         return dependencies[name]
       }

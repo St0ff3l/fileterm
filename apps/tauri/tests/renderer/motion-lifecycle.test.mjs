@@ -154,13 +154,17 @@ test('interrupted surface animations resume from the visible frame and honor cha
   const ref = { current: node }
   runner.render([ref, true, 'scale(0.96)'])
   assert.equal(animations[0].frames[0].opacity, '0')
+  assert.equal(typeof animations[0].onfinish, 'function')
   assert.equal(animations[0].options.duration, 180)
+  assert.equal(animations[0].options.fill, 'backwards')
   node.opacity = '0.6'
   node.transform = 'matrix(0.98, 0, 0, 0.98, 0, 0)'
   runner.render([ref, false, 'scale(0.96)'])
   assert.equal(animations[0].cancelled, true)
   assert.equal(animations[1].frames[0].opacity, '0.6')
+  assert.equal(animations[1].onfinish, undefined)
   assert.equal(animations[1].options.duration, 150)
+  assert.equal(animations[1].options.fill, 'both')
   assert.equal(animations[1].frames[0].transform, node.transform)
   runner.render([ref, true, 'scale(0.96)'])
   assert.equal(animations[1].cancelled, true)

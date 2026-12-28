@@ -135,6 +135,7 @@ test('connection settings show the complete route and explain invalid references
     {
       '../../i18n': { t: new Proxy({}, { get: (_target, key) => key }) },
       '../../app/ssh-jump-route': exports,
+      '../../components/common/icon-label/icon-label': { AlignedLabel: ({ children }) => children },
       '../../components/common/segmented-control/segmented-control': { SegmentedControl: () => null },
       '../common/app-icon': { AppIcon: () => null },
       '../common/dropdown-select': {
@@ -202,6 +203,7 @@ test('connection settings show the complete route and explain invalid references
 test('transfer status exposes every jump host and the final target', () => {
   const { TransferBar } = loadComponent('../../src/renderer/features/transfers/transfer-bar.tsx', {
     '../../i18n': { t: new Proxy({}, { get: (_target, key) => key }) },
+    '../../components/common/icon-label/icon-label': { AlignedLabel: ({ children }) => children },
     '../common/app-icon': { AppIcon: () => null },
     '../common/status-indicator': { StatusIndicator: () => null }
   })

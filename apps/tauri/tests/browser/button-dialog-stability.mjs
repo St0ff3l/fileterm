@@ -14,7 +14,7 @@ import react from '@vitejs/plugin-react'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'fileterm-button-ui-')))
-const root = fileURLToPath(new URL('../../../../', import.meta.url))
+const root = fileURLToPath(new URL('../../../../', import.meta.url)).replaceAll('\\', '/')
 writeFileSync(
   join(directory, 'index.html'),
   '<html><head><style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script type="module" src="/fixture.tsx"></script></body></html>'
@@ -422,10 +422,15 @@ try {
     await page.evaluate(() => (window.calls = []))
   }
   for (const theme of ['fileterm-dark', 'fileterm-light', 'codex-dark', 'codex-light', 'custom']) {
+    await render(page, { kind: 'buttons', theme, model: { reserve: false } })
+    const normal = await bounds(page, '.ft-btn')
+    assert.ok(
+      normal.every((box) => box.height === 36),
+      'standard buttons retain their height'
+    )
     await render(page, { kind: 'buttons', theme, model: { reserve: true } })
-    await render(before, { kind: 'buttons', theme, model: { reserve: true } })
     const idle = await bounds(page, '.ft-btn')
-    assert.deepEqual(idle, await bounds(before, '.ft-btn'), 'normal Button footprint must match HEAD')
+    assert.deepEqual(idle, normal, 'reserving a spinner must not resize standard buttons')
     for (const button of await page.locator('.ft-btn').all()) {
       const box = await button.boundingBox()
       await button.hover()
@@ -565,7 +570,9 @@ try {
         await page
           .locator('.path-bookmarks-dialog .ft-dialog__title')
           .evaluate((node) => getComputedStyle(node).fontSize),
-        '14px'
+        await page.evaluate(() =>
+          getComputedStyle(document.documentElement).getPropertyValue('--dialog-header-font-size').trim()
+        )
       )
       const dialog = await page.locator('.path-bookmarks-dialog').boundingBox()
       assert.ok(dialog.x >= 0 && dialog.x + dialog.width <= width)
@@ -575,6 +582,15 @@ try {
       )
       const add = page.locator('.path-bookmarks-add-btn')
       const idle = await add.boundingBox()
+      const actionLayout = () =>
+        add.evaluate((button) => {
+          const icon = button.querySelector('svg').getBoundingClientRect()
+          const label = button.querySelector('.stable-button-label > span').getBoundingClientRect()
+          const rect = button.getBoundingClientRect()
+          return { gap: label.left - icon.right, center: (icon.left + label.right - rect.left - rect.right) / 2 }
+        })
+      const empty = await actionLayout()
+      assert.ok(Math.abs(empty.center) < 0.5, 'bookmark icon and label should be centered together')
       if (process.env.FILETERM_UI_ARTIFACT_DIR)
         await page.screenshot({
           path: join(process.env.FILETERM_UI_ARTIFACT_DIR, `fileterm-bookmarks-empty-${locale}-${width}.png`)
@@ -592,6 +608,8 @@ try {
       await page.evaluate(() => window.finishBookmarks())
       await page.locator('.path-bookmarks-row').waitFor()
       assert.equal((await add.boundingBox()).width, idle.width, 'already-added label must not resize button')
+      const added = await actionLayout()
+      assert.ok(Math.abs(added.center) < 0.5 && Math.abs(added.gap - empty.gap) < 0.5, 'preserve the icon gap')
       assert.deepEqual(
         await page.locator('.path-bookmarks-dialog').boundingBox(),
         dialog,

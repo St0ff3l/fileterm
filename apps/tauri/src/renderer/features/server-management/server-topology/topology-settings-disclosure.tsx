@@ -1,4 +1,5 @@
 import { useState, type ReactNode, type SyntheticEvent } from 'react'
+import { AlignedLabel } from '../../../components/common/icon-label/icon-label'
 import { AppIcon } from '../../../features/common/app-icon'
 
 export function TopologySettingsDisclosure({
@@ -38,7 +39,7 @@ export function TopologySettingsDisclosure({
     >
       <summary className="server-topology__settings-summary">
         <AppIcon className="server-topology__settings-chevron" name="chevron-right" size={14} />
-        <span>{title}</span>
+        <AlignedLabel>{title}</AlignedLabel>
       </summary>
       {children}
     </details>

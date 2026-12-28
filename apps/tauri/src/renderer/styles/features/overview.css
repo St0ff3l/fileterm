@@ -47,9 +47,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--button-gap-md);
   height: 44px;
-  padding: 0 24px;
+  padding: 0 var(--button-padding-x-lg);
   border-radius: 0;
   font-family: var(--font-ui);
   font-size: var(--button-font-size-prominent);
@@ -498,9 +498,10 @@
 }
 
 .fs-shell.has-ai-copilot .hero-btn {
-  height: 36px;
+  height: var(--button-height-md);
   padding: 0 16px;
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--button-font-size-md);
+  --hero-icon-size: var(--button-icon-size-md);
 }
 
 .fs-shell.has-ai-copilot .recent-grid {

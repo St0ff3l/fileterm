@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useState } from 'react'
 import type { FileTermDesktopApi } from '@fileterm/core'
 import { CloseButton } from '../common/close-button'
@@ -168,7 +169,7 @@ export function WindowMenubar({
           type="button"
           onClick={(event) => openMenuAt('file', event.currentTarget)}
         >
-          {t.nativeMenuFile}
+          <AlignedLabel>{t.nativeMenuFile}</AlignedLabel>
         </button>
         <button
           aria-expanded={openMenu?.kind === 'view'}
@@ -177,7 +178,7 @@ export function WindowMenubar({
           type="button"
           onClick={(event) => openMenuAt('view', event.currentTarget)}
         >
-          {t.nativeMenuView}
+          <AlignedLabel>{t.nativeMenuView}</AlignedLabel>
         </button>
         {isDesktop ? (
           <button
@@ -187,7 +188,7 @@ export function WindowMenubar({
             type="button"
             onClick={(event) => openMenuAt('window', event.currentTarget)}
           >
-            {t.nativeMenuWindow}
+            <AlignedLabel>{t.nativeMenuWindow}</AlignedLabel>
           </button>
         ) : null}
       </div>

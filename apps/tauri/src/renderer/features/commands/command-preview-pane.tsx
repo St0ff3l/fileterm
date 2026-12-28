@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { CommandTemplate, WorkspaceTab } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -127,11 +128,11 @@ export function CommandPreviewPane({
                 onClick={onTemporaryEdit}
               >
                 <MaterialIcon name="edit" className="material-symbols-outlined" aria-hidden="true" />
-                <span>{t.edit}</span>
+                <AlignedLabel alignTo="button">{t.edit}</AlignedLabel>
               </button>
               <button disabled={!temporaryCommand.trim()} type="button" onClick={onTemporarySave}>
                 <AppIcon name="save" size={14} />
-                <span>{t.save}</span>
+                <AlignedLabel alignTo="button">{t.save}</AlignedLabel>
               </button>
               <button
                 aria-busy={isSavingToCommandManager}
@@ -161,7 +162,7 @@ export function CommandPreviewPane({
                 onClick={onTemporaryClear}
                 disabled={!temporaryCommand}
               >
-                {t.clear}
+                <AlignedLabel alignTo="button">{t.clear}</AlignedLabel>
               </button>
               <button
                 aria-busy={isSendingTemporary}
@@ -180,11 +181,11 @@ export function CommandPreviewPane({
             <div className="command-pane-edit-actions">
               <button type="button" onClick={onTemplateEdit} disabled={isEditingTemplate}>
                 <MaterialIcon name="edit" className="material-symbols-outlined" aria-hidden="true" />
-                <span>{t.edit}</span>
+                <AlignedLabel alignTo="button">{t.edit}</AlignedLabel>
               </button>
               <button type="button" onClick={onTemplateSave} disabled={!isEditingTemplate || isBusy}>
                 <AppIcon name="save" size={14} />
-                <span>{t.save}</span>
+                <AlignedLabel alignTo="button">{t.save}</AlignedLabel>
               </button>
             </div>
             <div className="command-template-description command-pane-template-description">
@@ -201,7 +202,7 @@ export function CommandPreviewPane({
                 <span>{t.commandAppendCr}</span>
               </label>
               <button type="button" className="primary-button compact" onClick={onRun} disabled={!canRun}>
-                {t.send}
+                <AlignedLabel alignTo="button">{t.send}</AlignedLabel>
               </button>
               {targetPicker}
             </div>

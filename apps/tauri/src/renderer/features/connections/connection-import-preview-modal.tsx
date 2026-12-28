@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useMemo, useRef, useState } from 'react'
 import type { ConnectionImportConflictStrategy, ConnectionImportPlan } from '@fileterm/core'
@@ -110,7 +111,7 @@ export function ConnectionImportPreviewModal({
             {formatMessage(t.connectionImportSelectedCount, { selected: selected.size, total: readyIds.length })}
           </span>
           <button disabled={isSubmitting} type="button" onClick={onClose}>
-            {t.cancel}
+            <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
           </button>
           <button
             aria-busy={isSubmitting}

@@ -1,0 +1,4 @@
+/* Transforms on plain inline text have no effect outside flex and grid containers. */
+:where([data-aligned-label]) {
+  display: inline-block;
+}

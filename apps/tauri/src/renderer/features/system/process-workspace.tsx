@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useState } from 'react'
 import type { SessionSnapshot } from '@fileterm/core'
 import { Input } from '../../components/common/input/input'
@@ -93,7 +94,7 @@ export function ProcessWorkspace({ session, initialPid }: { session: SessionSnap
             ],
             cells: [
               <button key="pid" type="button" className="network-port-button" aria-pressed={row === selected}>
-                <span>{row.pid}</span>
+                <AlignedLabel alignTo="button">{row.pid}</AlignedLabel>
               </button>,
               row.user || '—',
               row.memory,

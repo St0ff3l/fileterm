@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { CommandFolder, CommandTemplate } from '@fileterm/core'
 import { useMemo, useRef, type ReactNode } from 'react'
 import { t } from '../../i18n'
@@ -52,8 +53,10 @@ export function CommandTemplateLibrary({
                 onClick={() => onFolderChange(id)}
                 type="button"
               >
-                <span>{label}</span>
-                <small>{count}</small>
+                <AlignedLabel alignTo="button">{label}</AlignedLabel>
+                <AlignedLabel alignTo="button" as="small">
+                  {count}
+                </AlignedLabel>
               </button>
             ))}
           </div>
@@ -83,7 +86,9 @@ export function CommandTemplateLibrary({
                           onClick={() => onSelect(template.id)}
                           type="button"
                         >
-                          <strong>{template.name}</strong>
+                          <AlignedLabel alignTo="button" as="strong">
+                            {template.name}
+                          </AlignedLabel>
                         </button>
                       </td>
                     </tr>

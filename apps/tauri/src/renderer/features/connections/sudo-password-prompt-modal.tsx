@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState } from 'react'
 import type { SudoPasswordRequest } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -90,10 +91,10 @@ export function SudoPasswordPromptModal({
         </div>
         <div className="form-actions root-access-modal__actions">
           <button className="flat-button" disabled={isSubmitting} onClick={onCancel} type="button">
-            {t.cancel}
+            <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
           </button>
           <button className="flat-button" disabled={!value || isSubmitting} onClick={() => submit(false)} type="button">
-            {t.sudoPasswordOneTime}
+            <AlignedLabel alignTo="button">{t.sudoPasswordOneTime}</AlignedLabel>
           </button>
           <button
             aria-busy={isSubmitting}

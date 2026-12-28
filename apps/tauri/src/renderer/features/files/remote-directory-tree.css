@@ -111,7 +111,7 @@
   color: var(--status-danger);
   font-size: var(--ui-font-size-11px, 11px);
 }
-.remote-directory-error span {
+.remote-directory-error > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

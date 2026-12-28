@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { type LocaleMessages } from '../../../../i18n'
 import { useSettingsModalContext } from '../context'
 
@@ -20,14 +21,14 @@ export function LanguageSettingsPanel() {
             onClick={() => onSetLocale('zhCN')}
             type="button"
           >
-            {t.languageZhCN}
+            <AlignedLabel alignTo="button">{t.languageZhCN}</AlignedLabel>
           </button>
           <button
             className={`lang-card ${locale === 'enUS' ? 'active' : ''}`}
             onClick={() => onSetLocale('enUS')}
             type="button"
           >
-            {t.languageEnglish}
+            <AlignedLabel alignTo="button">{t.languageEnglish}</AlignedLabel>
           </button>
         </div>
       </section>

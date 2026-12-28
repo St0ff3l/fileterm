@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NetworkConnectionsSnapshot } from '@fileterm/core'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
@@ -182,9 +183,9 @@ export function NetworkConnectionsWorkspace({
           icon={<MaterialIcon name="admin_panel_settings" className="network-connections-access-icon" />}
           onClick={onToggleAccessMode}
         >
-          <span className="network-connections-access-user">
+          <AlignedLabel alignTo="button" className="network-connections-access-user">
             {accessMode === 'root' ? accessUser || 'root' : 'user'}
-          </span>
+          </AlignedLabel>
         </Button>
         <Button
           className="network-connections-refresh"
@@ -253,7 +254,7 @@ export function NetworkConnectionsWorkspace({
                 className="network-port-button"
                 aria-pressed={selected === socket}
               >
-                <span>{socket.localPort}</span>
+                <AlignedLabel alignTo="button">{socket.localPort}</AlignedLabel>
               </button>,
               new Set(related.map((peer) => peer.remoteAddress)).size,
               related.length,

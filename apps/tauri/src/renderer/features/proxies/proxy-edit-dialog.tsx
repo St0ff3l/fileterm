@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { CreateProxyProfileInput, ProxyProfile, UpdateProxyProfileInput } from '@fileterm/core'
@@ -172,22 +173,21 @@ export function ProxyEditDialog({
             type="button"
             onClick={() => setActiveSection('general')}
           >
-            {t.general}
+            <AlignedLabel alignTo="button">{t.general}</AlignedLabel>
           </button>
           <button
             className={activeSection === 'connections' ? 'active' : ''}
             type="button"
             onClick={() => setActiveSection('connections')}
           >
-            {t.proxyBoundConnections}
-            {boundConnections.length > 0 ? ` (${boundConnections.length})` : ''}
+            <AlignedLabel alignTo="button">{`${t.proxyBoundConnections}${boundConnections.length > 0 ? ` (${boundConnections.length})` : ''}`}</AlignedLabel>
           </button>
           <button
             className={activeSection === 'test' ? 'active' : ''}
             type="button"
             onClick={() => setActiveSection('test')}
           >
-            {t.connectivityTest}
+            <AlignedLabel alignTo="button">{t.connectivityTest}</AlignedLabel>
           </button>
         </aside>
 
@@ -387,7 +387,7 @@ export function ProxyEditDialog({
                 <FeedbackText className="connection-test-feedback" message={errorMessage} tone="error" />
               ) : null}
               <button className="flat-button" disabled={isFormBusy} onClick={onClose} type="button">
-                {t.cancel}
+                <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
               </button>
               <button
                 aria-busy={isTesting}

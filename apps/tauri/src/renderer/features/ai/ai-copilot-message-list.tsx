@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { RefObject } from 'react'
 import type { AiConversation, AiMessage, AiToolActivity, ActionApprovalRequest } from '@fileterm/core'
@@ -105,7 +106,7 @@ export function AiCopilotMessageList({
             {canRetry ? (
               <button disabled={isStreaming} type="button" onClick={() => void onRetryLastRequest()}>
                 <MaterialIcon name="refresh" aria-hidden="true" className="material-symbols-outlined" />
-                {t.aiCopilotRetry}
+                <AlignedLabel alignTo="button">{t.aiCopilotRetry}</AlignedLabel>
               </button>
             ) : null}
           </div>

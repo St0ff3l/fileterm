@@ -601,6 +601,7 @@
 }
 
 .file-permission-dialog__actions .ft-btn {
+  --ft-btn-icon-size: var(--button-icon-size-sm);
   min-width: var(--dialog-action-min-width, 84px);
   min-height: var(--dialog-action-height, 36px);
   height: var(--dialog-action-height, 36px);
@@ -1148,13 +1149,13 @@
   gap: 6px;
   box-sizing: border-box;
   min-width: 82px;
-  height: 32px;
-  min-height: 32px;
+  height: var(--button-height-panel);
+  min-height: var(--button-height-panel);
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--button-radius, 9999px);
   font-family: var(--font-ui);
-  font-size: var(--button-font-size-regular, 12px);
+  font-size: var(--button-font-size-panel);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -1643,11 +1644,11 @@
 
 .settings-update-actions .primary-button.compact,
 .settings-update-actions .flat-button.compact {
-  height: 32px;
-  min-height: 32px;
+  height: var(--button-height-panel);
+  min-height: var(--button-height-panel);
   padding: 0 12px;
   border-radius: var(--button-radius, 9999px);
-  font-size: var(--button-font-size-regular, 12px);
+  font-size: var(--button-font-size-panel);
   font-weight: 500;
   gap: 6px;
 }
@@ -1768,12 +1769,22 @@
   box-shadow: var(--input-focus-shadow);
 }
 
+.theme-config-actions-control {
+  --stable-icon-size: var(--button-icon-size-md);
+  --stable-icon-gap: var(--button-gap-md);
+}
+
+.theme-config-actions-control button .app-icon {
+  width: var(--stable-icon-size);
+  height: var(--stable-icon-size);
+}
+
 .settings-modal .theme-config-actions-control .theme-config-save-button {
-  display: inline-flex;
+  display: inline-grid;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--stable-icon-gap);
   height: 36px;
   min-height: 36px;
   padding: 0 12px;
@@ -1788,7 +1799,7 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--button-gap-md);
   height: 36px;
   min-height: 36px;
   padding: 0 12px;
@@ -2431,15 +2442,15 @@
 .sync-config-primary-buttons .flat-button.compact {
   display: inline-flex;
   min-width: 82px;
-  height: 32px;
-  min-height: 32px;
+  height: var(--button-height-panel);
+  min-height: var(--button-height-panel);
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 0 12px;
   border: 1px solid var(--border-light);
   border-radius: var(--button-radius, 8px);
-  font-size: var(--button-font-size-regular, 12px);
+  font-size: var(--button-font-size-panel);
   font-weight: 500;
 }
 
@@ -2615,14 +2626,14 @@
   justify-content: center;
   gap: 6px;
   min-width: 72px;
-  height: 32px;
-  min-height: 32px;
+  height: var(--button-height-panel);
+  min-height: var(--button-height-panel);
   padding: 0 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--button-radius);
   background: var(--surface-input);
   color: var(--text-main);
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--button-font-size-panel);
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;

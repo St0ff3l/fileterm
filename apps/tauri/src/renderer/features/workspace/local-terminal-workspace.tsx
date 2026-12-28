@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useId, type ComponentProps } from 'react'
 import type { SessionSnapshot, WorkspaceTab } from '@fileterm/core'
 import { TerminalView } from '../../components/terminal-view'
@@ -65,7 +66,7 @@ export function LocalTerminalWorkspace({
             type="button"
             onClick={onToggleCommands}
           >
-            {t.command}
+            <AlignedLabel alignTo="button">{t.command}</AlignedLabel>
           </button>
         </div>
         {commandsOpen ? (
@@ -79,7 +80,7 @@ export function LocalTerminalWorkspace({
                 type="button"
                 onClick={onOpenCommandManager}
               >
-                {t.commandManager}
+                <AlignedLabel alignTo="button">{t.commandManager}</AlignedLabel>
               </button>
             </div>
           </>

@@ -83,8 +83,15 @@
 }
 
 .file-transfer-workspace__toolbar .file-transfer-workspace__policy {
-  flex: 0 0 128px;
+  flex: 0 0 auto;
   width: 128px;
+}
+
+/* Reserve the longer "Replace existing" label plus the arrow, gap and padding. */
+.file-transfer-workspace__toolbar .file-transfer-workspace__policy:lang(en) {
+  flex-shrink: 1;
+  min-width: 128px;
+  width: calc(16ch + 44px);
 }
 
 .file-transfer-workspace__toolbar h2 {

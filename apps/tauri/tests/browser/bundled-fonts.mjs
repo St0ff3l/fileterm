@@ -55,22 +55,53 @@ try {
     content: `window.fontStacks = (() => { const exports = {}; ${stacks}; return exports })()`
   })
   const harmonyStack = /^["']?HarmonyOS Sans["']?,\s*["']?HarmonyOS Sans SC/
+  const systemFont = await page.evaluate(() => window.fontStacks.SYSTEM_UI_FONT)
   const harmonyRequests = () => [...requestedFonts].filter((name) => name.startsWith('HarmonyOS')).length
   for (const platform of ['darwin', 'win32', 'linux', 'web']) {
     const defaults = await page.evaluate(async (platform) => {
       const root = document.documentElement
+      window.fileterm = { platform }
       root.dataset.platform = platform
-      document.body.textContent = 'FileTerm 文件管理'
+      root.dataset.buttonDpr = String(window.devicePixelRatio)
+      document.body.innerHTML = `
+        <button class="drawer-option-btn">FileTerm 文件管理</button>
+        <button class="ft-btn confirm-action-dialog__button">Save 保存</button>
+        <div class="overview-page"><button class="hero-btn">New Connection 新建连接</button></div>
+        <button class="sidebar-nav-link">Settings 设置</button>
+        <div class="ft-segmented-control"><label class="ft-segmented-control__option">SSH</label></div>`
       const ui = window.getComputedStyle(document.body).fontFamily
       const mono = window.getComputedStyle(root).getPropertyValue('--font-mono')
       await document.fonts.ready
-      return { ui, mono }
+      const lineHeights = [...document.querySelectorAll('button, label')].map((element) => {
+        const style = window.getComputedStyle(element)
+        return Number((parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toFixed(2))
+      })
+      const action = document.querySelector('.confirm-action-dialog__button')
+      const actionSizes = ['zh-CN', 'en'].map((lang) => {
+        root.lang = lang
+        const style = window.getComputedStyle(action)
+        return [style.height, style.fontSize]
+      })
+      return { ui, mono, lineHeights, actionSizes }
     }, platform)
     const mac = platform === 'darwin'
     assert.match(defaults.ui, mac ? /^["']?SF Pro Text/ : harmonyStack, platform)
     assert.doesNotMatch(defaults.mono, /HarmonyOS/, platform)
+    assert.deepEqual(defaults.lineHeights, [1, 1, 1, 1.4, 1.3], `${platform}: control line heights`)
+    const zhSize = platform === 'win32' || platform === 'linux' ? '13px' : '12px'
+    assert.deepEqual(
+      defaults.actionSizes,
+      [
+        ['32px', zhSize],
+        ['32px', '12px']
+      ],
+      `${platform}: 1× dialog actions`
+    )
     if (mac) assert.equal(harmonyRequests(), 0, 'macOS defaults to system fonts')
-    for (const family of mac ? ['HarmonyOS Sans', 'Inter'] : ['Inter']) {
+    const choices = ['Inter']
+    if (mac) choices.push('HarmonyOS Sans')
+    if (platform === 'win32' || platform === 'linux') choices.push(systemFont)
+    for (const family of choices) {
       const fonts = await page.evaluate(async (family) => {
         const root = document.documentElement
         const applied = new Set()
@@ -84,12 +115,55 @@ try {
         for (const name of applied) root.style.removeProperty(name)
         return { ui, mono, restored: window.getComputedStyle(document.body).fontFamily }
       }, family)
-      assert.match(fonts.ui, family === 'Inter' ? /^["']?Inter/ : harmonyStack, platform)
+      if (family === systemFont) {
+        assert.match(fonts.ui, /^system-ui,/, platform)
+        assert.match(fonts.ui, platform === 'win32' ? /Microsoft YaHei UI/ : /Noto Sans CJK SC/, platform)
+      } else {
+        assert.match(fonts.ui, family === 'Inter' ? /^["']?Inter/ : harmonyStack, platform)
+      }
       assert.equal(fonts.mono, defaults.mono, platform)
       assert.equal(fonts.restored, defaults.ui, platform)
     }
     assert.equal(harmonyRequests(), 2, platform)
   }
+  // Exercise the packaged cascade, including the 32px footer override on a default md button.
+  const tiers = await page.evaluate(() => {
+    const root = document.documentElement
+    root.dataset.platform = 'win32'
+    root.dataset.buttonDpr = '1.25'
+    root.lang = 'zh-CN'
+    document.body.innerHTML = `
+      <button class="drawer-option-btn"><span class="material-symbols-outlined"></span>导入</button>
+      ${['compact', 'panel', 'md confirm-action-dialog__button', 'md', 'lg']
+        .map(
+          (size) =>
+            `<button class="ft-btn ft-btn--${size}"><span class="ft-btn__icon"><svg class="app-icon" width="14" height="14"></svg></span><span data-aligned-label="button">保存</span></button>`
+        )
+        .join('')}
+      <button class="hero-btn"><span class="material-symbols-outlined"></span>新建</button>`
+    const values = Array.from(document.querySelectorAll('button'), (button) => {
+      const style = window.getComputedStyle(button)
+      const icon = button.querySelector('.app-icon, .material-symbols-outlined')
+      return [style.height, style.fontSize, window.getComputedStyle(icon).width, style.columnGap].map(parseFloat)
+    })
+    root.lang = 'en'
+    root.dataset.platform = 'web'
+    root.dataset.buttonDpr = String(window.devicePixelRatio)
+    return values
+  })
+  assert.deepEqual(
+    tiers,
+    [
+      [26, 11.5, 13, 4],
+      [28, 11.5, 14, 6],
+      [32, 12.5, 14, 6],
+      [32, 12.5, 14, 6],
+      [36, 13, 16, 8],
+      [40, 14, 16, 8],
+      [44, 14, 18, 8]
+    ],
+    'button height, font size, icon width and gap at 125%'
+  )
   const result = await page.evaluate(async () => {
     const faces = [...document.fonts]
     await Promise.all(faces.map((face) => face.load()))

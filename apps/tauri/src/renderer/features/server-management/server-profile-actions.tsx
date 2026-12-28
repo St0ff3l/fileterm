@@ -53,14 +53,12 @@ export function ServerProfileActions({
           onClick={() => onConnectProfile(profile.id)}
           size="panel"
         >
-          <span className="server-profile-actions__label">
-            {status?.status === 'connecting' ? t.serverDashboardConnecting : t.connect}
-          </span>
+          {status?.status === 'connecting' ? t.serverDashboardConnecting : t.connect}
         </Button>
       )}
       <Button
         disabled={!desktopProtocol && (!sessionConnected || !sessionTab)}
-        icon={desktopProtocol ? <AppIcon name={desktopProtocol} /> : <MaterialIcon name="terminal" />}
+        icon={desktopProtocol ? <AppIcon name={desktopProtocol} size={14} /> : <MaterialIcon name="terminal" />}
         onClick={() => {
           const target =
             rememberedTab ??
@@ -72,9 +70,7 @@ export function ServerProfileActions({
         }}
         size="panel"
       >
-        <span className="server-profile-actions__label">
-          {desktopProtocol ? t.serverInspectorDesktop : t.serverInspectorTerminal}
-        </span>
+        {desktopProtocol ? t.serverInspectorDesktop : t.serverInspectorTerminal}
       </Button>
       <Button icon={<MaterialIcon name="edit" />} onClick={() => onEditConnection(profile)} size="panel">
         {t.edit}

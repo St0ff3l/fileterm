@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 
 /**
  * Keeps an action button's label footprint stable while an operation runs.
@@ -47,9 +48,14 @@ export function StableButtonLabel({
 }) {
   const resolvedBusyLabel = busyLabel ?? label
 
+  const visibleLabel = busy ? resolvedBusyLabel : label
   return (
     <span className="stable-button-label">
-      <span>{busy ? resolvedBusyLabel : label}</span>
+      {typeof visibleLabel === 'string' ? (
+        <AlignedLabel alignTo="button">{visibleLabel}</AlignedLabel>
+      ) : (
+        <span>{visibleLabel}</span>
+      )}
       <span aria-hidden="true" className="stable-button-label-reserve">
         {busy ? label : resolvedBusyLabel}
       </span>

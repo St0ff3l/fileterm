@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type {
   AiModelCapabilities,
   AiModelReasoningConfig,
@@ -164,7 +165,7 @@ export function AiModelCapabilityEditor({
                   type="button"
                   onClick={() => toggleEffort(effort)}
                 >
-                  {effort}
+                  <AlignedLabel alignTo="button">{effort}</AlignedLabel>
                 </button>
               )
             })}

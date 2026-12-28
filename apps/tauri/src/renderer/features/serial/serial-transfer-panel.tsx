@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState } from 'react'
 import type { SerialTransferMode, SerialTransferProgress } from '@fileterm/core'
 import { formatMessage, localizeSerialTerminalText, t } from '../../i18n'
@@ -125,7 +126,9 @@ export function SerialTransferPanel({
 
   return (
     <details className="serial-transfer-panel">
-      <summary>{t.serialTransfer}</summary>
+      <summary>
+        <AlignedLabel>{t.serialTransfer}</AlignedLabel>
+      </summary>
       <div className="serial-transfer-panel__body">
         <div className="serial-transfer-panel__modes" role="group" aria-label={t.serialTransfer}>
           {MODES.map((nextMode) => (
@@ -137,16 +140,16 @@ export function SerialTransferPanel({
               type="button"
               onClick={() => setMode(nextMode)}
             >
-              {modeLabel(nextMode)}
+              <AlignedLabel alignTo="button">{modeLabel(nextMode)}</AlignedLabel>
             </button>
           ))}
         </div>
         <div className="serial-transfer-panel__row">
           <button disabled={!connected || busy} type="button" onClick={() => void runSend()}>
-            {t.serialTransferSend}
+            <AlignedLabel alignTo="button">{t.serialTransferSend}</AlignedLabel>
           </button>
           <button disabled={busy} type="button" onClick={() => void chooseReceiveDirectory()}>
-            {t.serialTransferChooseDirectory}
+            <AlignedLabel alignTo="button">{t.serialTransferChooseDirectory}</AlignedLabel>
           </button>
           {mode === 'ymodem' || mode === 'zmodem' || mode === 'kermit' ? (
             <span className="serial-transfer-panel__sender-name-hint">
@@ -169,7 +172,7 @@ export function SerialTransferPanel({
             </label>
           )}
           <button disabled={!connected || busy} type="button" onClick={() => void runReceive()}>
-            {t.serialTransferReceive}
+            <AlignedLabel alignTo="button">{t.serialTransferReceive}</AlignedLabel>
           </button>
           <span aria-hidden={!busy} className={`serial-transfer-panel__cancel-slot${busy ? ' is-visible' : ''}`}>
             <button

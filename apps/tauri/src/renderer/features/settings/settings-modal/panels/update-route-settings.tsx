@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type { AppUpdateStatus, FileTermDesktopApi, UpdateRouteReport, UpdateRoutes } from '@fileterm/core'
 import { useRef, useState } from 'react'
 import { Input } from '../../../../components/common/input/input'
@@ -169,7 +170,7 @@ export function UpdateRouteSettings() {
           </span>
           <Button size="panel" disabled={busy} loading={testing} onClick={() => void probe()}>
             {!testing ? <AppIcon name="refresh" size={13} /> : null}
-            <span>{testing ? t.routeTesting : t.routeProbe}</span>
+            <AlignedLabel alignTo="button">{testing ? t.routeTesting : t.routeProbe}</AlignedLabel>
           </Button>
         </div>
         {addOpen || input.length > 0 ? (
@@ -229,7 +230,7 @@ export function UpdateRouteSettings() {
             }}
           >
             <AppIcon name="plus" size={13} />
-            <span>{t.routeNew}</span>
+            <AlignedLabel alignTo="button">{t.routeNew}</AlignedLabel>
           </button>
         )}
         {error ? (

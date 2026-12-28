@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { ConnectionProfile, ConnectionFolder } from '@fileterm/core'
 import { useState, useMemo, useRef, useEffect, type DragEvent } from 'react'
@@ -641,8 +642,12 @@ export function ConnectionManagerModal({
               <span className="connection-manager-sidebar-icon" style={{ paddingLeft: `${item.depth * 12}px` }}>
                 <AppIcon name={item.id === 'all' ? 'connections' : 'folder'} size={14} />
               </span>
-              <span className="connection-manager-sidebar-label">{item.name}</span>
-              <span className="connection-manager-sidebar-count">{item.count}</span>
+              <AlignedLabel alignTo="button" className="connection-manager-sidebar-label">
+                {item.name}
+              </AlignedLabel>
+              <AlignedLabel alignTo="button" className="connection-manager-sidebar-count">
+                {item.count}
+              </AlignedLabel>
             </button>
           ))}
         </aside>
@@ -699,7 +704,7 @@ export function ConnectionManagerModal({
                     }}
                   >
                     <MaterialIcon name="upload_file" className="material-symbols-outlined" />
-                    <span>{t.importConnections}</span>
+                    <AlignedLabel alignTo="button">{t.importConnections}</AlignedLabel>
                   </button>
                   <button
                     className="drawer-option-btn secondary-btn"
@@ -710,7 +715,7 @@ export function ConnectionManagerModal({
                     }}
                   >
                     <MaterialIcon name="folder_open" className="material-symbols-outlined" />
-                    <span>{t.importFolder}</span>
+                    <AlignedLabel alignTo="button">{t.importFolder}</AlignedLabel>
                   </button>
                 </>
               ) : null}
@@ -724,7 +729,7 @@ export function ConnectionManagerModal({
                   }}
                 >
                   <MaterialIcon name="download" className="material-symbols-outlined" />
-                  <span>{t.exportConnections}</span>
+                  <AlignedLabel alignTo="button">{t.exportConnections}</AlignedLabel>
                 </button>
               ) : null}
               <button
@@ -738,7 +743,7 @@ export function ConnectionManagerModal({
                 }}
               >
                 <AppIcon name="folder" size={13} />
-                <span>{t.newFolder}</span>
+                <AlignedLabel alignTo="button">{t.newFolder}</AlignedLabel>
               </button>
               <button
                 className="drawer-option-btn primary-btn"
@@ -749,7 +754,7 @@ export function ConnectionManagerModal({
                 }}
               >
                 <AppIcon name="plus" size={13} />
-                <span>{t.newConnection}</span>
+                <AlignedLabel alignTo="button">{t.newConnection}</AlignedLabel>
               </button>
             </div>
             <button

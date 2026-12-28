@@ -1840,7 +1840,7 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
   border: 1px solid transparent;
   border-radius: var(--button-radius);
   font-family: var(--font-ui);
-  font-size: var(--button-font-size-prominent);
+  font-size: var(--button-font-size-md);
   font-weight: var(--button-font-weight);
   line-height: var(--button-line-height);
   cursor: pointer;
@@ -1938,9 +1938,9 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
 .stable-button-icon {
   display: grid;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
+  width: var(--stable-icon-size, 14px);
+  height: var(--stable-icon-size, 14px);
+  flex: 0 0 var(--stable-icon-size, 14px);
   place-items: center;
 }
 
@@ -1961,6 +1961,34 @@ html[data-platform='linux'].tauri-standalone-window .modal-backdrop {
 
 .stable-button-label-reserve {
   visibility: hidden;
+}
+
+/* Share the reserve across both columns so a shorter label stays next to its icon. */
+button.stable-icon-action {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  gap: var(--stable-icon-gap, var(--button-gap-sm));
+}
+
+.stable-icon-action > :is(.ft-btn__icon, .stable-button-icon) {
+  grid-area: 1 / 1;
+  justify-self: end;
+}
+
+.stable-icon-action > .stable-button-label {
+  display: contents;
+}
+
+.stable-icon-action > .stable-button-label > span {
+  grid-area: 1 / 2;
+  justify-self: start;
+}
+
+.stable-icon-action > .stable-button-label > .stable-button-label-reserve {
+  grid-column: 1 / -1;
+  padding-inline-start: calc(
+    var(--stable-icon-size, var(--button-icon-size-sm)) + var(--stable-icon-gap, var(--button-gap-sm))
+  );
 }
 
 @keyframes button-spinner-rotate {

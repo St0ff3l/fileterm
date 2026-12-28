@@ -2851,7 +2851,7 @@
   border-radius: var(--button-radius);
   background: var(--bg-card);
   color: var(--text-muted);
-  font-size: var(--button-font-size-compact);
+  font-size: var(--button-font-size-md);
   font-weight: var(--button-font-weight);
   box-shadow: none;
   transition:
@@ -3425,6 +3425,7 @@
 .connection-manager-floating-drawer.expanded {
   gap: 8px;
   width: fit-content;
+  height: auto;
   max-width: calc(100% - 40px);
   background-color: var(--floating-drawer-expanded-bg) !important;
   backdrop-filter: blur(20px);
@@ -3449,19 +3450,20 @@
   visibility: hidden;
   max-width: 0;
   overflow: hidden;
+  /* Animate the reveal without rewrapping long labels on every frame. */
   transition:
-    max-width var(--duration-move) var(--ease-in-out),
     opacity var(--duration-move) var(--ease-in-out),
     transform var(--duration-move) var(--ease-in-out),
-    visibility var(--duration-move) var(--ease-in-out),
-    padding-left var(--duration-move) var(--ease-in-out);
-  will-change: max-width, opacity, transform;
+    visibility var(--duration-move) var(--ease-in-out);
+  will-change: opacity, transform;
 }
 
 .connection-manager-floating-drawer.expanded .drawer-options-wrapper {
   flex: 0 1 auto;
+  flex-wrap: wrap;
+  height: auto;
   max-width: min(710px, calc(100vw - 180px));
-  padding-left: 12px; /* Add padding only when expanded */
+  padding: 7px 0 7px 12px;
   opacity: 1;
   transform: translateX(0);
   pointer-events: auto;
@@ -3473,12 +3475,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   height: 26px;
-  padding: 0 6px;
+  /* Keep the five actions on one line in the 760px standalone manager. */
+  padding: 0 clamp(6px, 5vw - 32px, 10px);
   border-radius: 13px;
   font-family: var(--font-ui);
-  font-size: var(--button-font-size-compact);
+  font-size: var(--button-font-size-sm);
   font-weight: var(--button-font-weight);
   line-height: var(--button-line-height);
   cursor: pointer;
@@ -3493,8 +3496,15 @@
   line-height: 1;
 }
 .drawer-option-btn .material-symbols-outlined {
+  align-self: stretch;
+  width: 1em;
   font-size: var(--ui-font-size-13px, 13px);
   line-height: 1;
+}
+
+.drawer-option-btn > .app-icon,
+.drawer-option-btn > .material-symbols-outlined > svg {
+  height: 100%;
 }
 
 .drawer-option-btn.secondary-btn {
@@ -3582,6 +3592,7 @@
   transform: rotate(45deg);
   width: 32px;
   height: 32px;
+  max-height: 40px; /* Keep the opening trigger inside the 42px bordered row. */
   border-radius: 50%;
   background-color: transparent !important; /* Button transitions to transparent when open */
   box-shadow: none !important; /* Button transitions to no shadow when open */

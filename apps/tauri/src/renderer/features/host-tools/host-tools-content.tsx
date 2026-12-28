@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './host-tools-content.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -160,14 +161,9 @@ function HostToolSession({
         onChange={onModuleChange}
         options={modules.map((value, index) => ({
           value,
-          label: (
-            <>
-              <AppIcon name={moduleIcons[value]} size={14} strokeWidth={1.3} />
-              <span className="host-tools-module-label" title={labels[index]}>
-                {labels[index]}
-              </span>
-            </>
-          )
+          label: labels[index],
+          title: labels[index],
+          icon: <AppIcon name={moduleIcons[value]} size={14} strokeWidth={1.3} />
         }))}
       />
       <HostToolList
@@ -339,7 +335,9 @@ function HostToolList({
             icon={<MaterialIcon name="admin_panel_settings" className="host-tools-access-icon" />}
             onClick={onToggleSudo}
           >
-            <span className="host-tools-access-user">{asRoot ? 'sudo' : 'user'}</span>
+            <AlignedLabel alignTo="button" className="host-tools-access-user">
+              {asRoot ? 'sudo' : 'user'}
+            </AlignedLabel>
           </Button>
         )}
         <Button

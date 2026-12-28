@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { FilePaneMode, RemoteFileItem, SessionSnapshot, WorkspaceTab } from '@fileterm/core'
 import { t } from '../../i18n'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { AppIcon } from '../common/app-icon'
 import { StableButtonLabel } from '../common/stable-button-content'
 import { DropdownSelect } from '../common/dropdown-select'
@@ -65,7 +66,7 @@ export function FileManagerToolbar({
           type="button"
           onClick={() => switchActiveView('file')}
         >
-          {t.file}
+          <AlignedLabel alignTo="button">{t.file}</AlignedLabel>
         </button>
         {isSshSession ? (
           <button
@@ -73,7 +74,7 @@ export function FileManagerToolbar({
             type="button"
             onClick={() => switchActiveView('command')}
           >
-            {t.command}
+            <AlignedLabel alignTo="button">{t.command}</AlignedLabel>
           </button>
         ) : null}
         {canManageTunnels ? (
@@ -82,7 +83,7 @@ export function FileManagerToolbar({
             type="button"
             onClick={() => switchActiveView('tunnel')}
           >
-            {t.tunnel}
+            <AlignedLabel alignTo="button">{t.tunnel}</AlignedLabel>
           </button>
         ) : null}
       </div>
@@ -116,7 +117,7 @@ export function FileManagerToolbar({
             onClick={onOpenFileTransfers}
           >
             <AppIcon name="transfer" />
-            {t.fileTransferWorkspace}
+            <AlignedLabel alignTo="button">{t.fileTransferWorkspace}</AlignedLabel>
           </button>
           <DropdownSelect
             className="file-pane-mode-select"
@@ -184,7 +185,7 @@ export function FileManagerToolbar({
       ) : activeView === 'command' ? (
         <div className="file-tab-actions file-tab-actions-command">
           <button className="flat-button compact command-manager-launch" type="button" onClick={onOpenCommandManager}>
-            {t.commandManager}
+            <AlignedLabel alignTo="button">{t.commandManager}</AlignedLabel>
           </button>
         </div>
       ) : null}

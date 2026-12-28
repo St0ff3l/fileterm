@@ -34,47 +34,32 @@ export function ConnectionProtocolSection({
   const mainOptions = [
     {
       value: 'ssh',
-      label: (
-        <>
-          <AppIcon name="shield" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> SSH
-        </>
-      )
+      label: 'SSH',
+      icon: <AppIcon name="shield" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} />
     },
     ...(native
       ? [
           {
             value: 'rdp',
-            label: (
-              <>
-                <AppIcon name="rdp" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> RDP
-              </>
-            )
+            label: 'RDP',
+            icon: <AppIcon name="rdp" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} />
           },
           {
             value: 'vnc',
-            label: (
-              <>
-                <AppIcon name="vnc" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> VNC
-              </>
-            )
+            label: 'VNC',
+            icon: <AppIcon name="vnc" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} />
           }
         ]
       : []),
     {
       value: 'telnet',
-      label: (
-        <>
-          <AppIcon name="terminal" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> Telnet
-        </>
-      )
+      label: 'Telnet',
+      icon: <AppIcon name="terminal" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} />
     },
     {
       value: 'other',
-      label: (
-        <>
-          <AppIcon name="grid" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} /> {t.connectionOtherProtocolMenu}
-        </>
-      )
+      label: t.connectionOtherProtocolMenu,
+      icon: <AppIcon name="grid" size={14} strokeWidth={PROTOCOL_ICON_STROKE_WIDTH} />
     }
   ]
   const extraOptions = [

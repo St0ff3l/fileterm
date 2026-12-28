@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { AiConversation, AiConversationSummary } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -39,7 +40,7 @@ export function AiCopilotConversationList({
           onClick={openNewConversation}
         >
           <MaterialIcon name="add" aria-hidden="true" className="material-symbols-outlined" />
-          {t.aiCopilotNewChat}
+          <AlignedLabel alignTo="button">{t.aiCopilotNewChat}</AlignedLabel>
         </button>
       </header>
       <label className="ai-copilot-conversation-search">

@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { CloseButton } from '../common/close-button'
 import { t } from '../../i18n'
 
@@ -21,13 +22,13 @@ export function ConflictResolutionModal({
         <div className="conflict-resolution-name">{name}</div>
         <div className="conflict-resolution-actions">
           <button className="flat-button" onClick={() => onResolve('skip')} type="button">
-            {t.conflictSkip}
+            <AlignedLabel alignTo="button">{t.conflictSkip}</AlignedLabel>
           </button>
           <button className="flat-button" onClick={() => onResolve('keep-both')} type="button">
-            {t.conflictKeepBoth}
+            <AlignedLabel alignTo="button">{t.conflictKeepBoth}</AlignedLabel>
           </button>
           <button className="primary-button" onClick={() => onResolve('replace')} type="button">
-            {t.conflictReplace}
+            <AlignedLabel alignTo="button">{t.conflictReplace}</AlignedLabel>
           </button>
         </div>
       </div>

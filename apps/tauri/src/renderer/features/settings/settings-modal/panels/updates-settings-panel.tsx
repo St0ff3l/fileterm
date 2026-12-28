@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import './updates-settings-panel.css'
 import { UpdateRouteSettings } from './update-route-settings'
 import { routeLabel } from './update-routes'
@@ -150,7 +151,7 @@ export function UpdatesSettingsPanel() {
               }}
               type="button"
             >
-              {t.restartToUpdate}
+              <AlignedLabel alignTo="button">{t.restartToUpdate}</AlignedLabel>
             </button>
           ) : null}
           {updateStatus?.state !== 'downloading' && updateStatus?.state !== 'downloaded' ? (

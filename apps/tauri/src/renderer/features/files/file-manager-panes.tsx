@@ -15,6 +15,7 @@ import type { FilePaneMode, LocalFileItem, RemoteFileItem, SessionSnapshot } fro
 import { nextSelection, WINDOWS_DRIVES_PATH } from '../../app/app-utils'
 import { APP_EVENT, dispatchAppEvent } from '../../lib/app-events'
 import { t } from '../../i18n'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { AppIcon } from '../common/app-icon'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { WorkspaceLoadingState } from '../common/workspace-loading-state'
@@ -215,7 +216,7 @@ export function FileManagerPanes({
                 }
                 type="button"
               >
-                {t.followShellCwd}
+                <AlignedLabel alignTo="button">{t.followShellCwd}</AlignedLabel>
               </button>
             ) : null}
             <RemoteCapabilityPanel capabilities={activeSession.remoteCapabilities} />
@@ -319,7 +320,7 @@ export function FileManagerPanes({
                     title={t.backToThisPC}
                     onClick={onBackToLocalComputer}
                   >
-                    {t.localComputer}
+                    <AlignedLabel alignTo="button">{t.localComputer}</AlignedLabel>
                   </button>
                 ) : null}
               </div>

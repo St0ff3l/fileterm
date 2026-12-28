@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../icon-label/icon-label'
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AppIcon } from '../../../features/common/app-icon'
 import { t } from '../../../i18n'
@@ -183,9 +184,9 @@ export function TagInput({
                 inputRef.current?.focus()
               }}
             >
-              <span className="ft-tag-input__option-label" title={item}>
+              <AlignedLabel alignTo="button" className="ft-tag-input__option-label" title={item}>
                 {item}
-              </span>
+              </AlignedLabel>
             </button>
           ))}
         </div>

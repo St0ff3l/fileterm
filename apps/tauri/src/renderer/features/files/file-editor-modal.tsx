@@ -5,6 +5,7 @@ import * as monacoEditor from 'monaco-editor'
 import type { FileContentSnapshot, RemoteSystemPlatform } from '@fileterm/core'
 import { isDarkTheme, type ThemeMode } from '../../app/theme-config'
 import { t } from '../../i18n'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { getConfiguredMonoFontFamily, observeCanvasTextMetrics } from '../../app/font-metrics'
 import { CloseButton } from '../common/close-button'
 import { AppIcon } from '../common/app-icon'
@@ -493,7 +494,7 @@ export function FileEditorModal({
               title={isSaving ? t.saving : t.save}
               type="button"
             >
-              {isSaving ? t.saving : t.fileEditorUnsaved}
+              <AlignedLabel alignTo="button">{isSaving ? t.saving : t.fileEditorUnsaved}</AlignedLabel>
             </button>
           ) : justSaved ? (
             <span className="file-editor-status-pill is-saved" role="status">
@@ -582,7 +583,9 @@ export function FileEditorModal({
                     }
                     type="button"
                   >
-                    {ending === '\n' ? 'LF (Unix / Linux)' : 'CRLF (Windows)'}
+                    <AlignedLabel alignTo="button">
+                      {ending === '\n' ? 'LF (Unix / Linux)' : 'CRLF (Windows)'}
+                    </AlignedLabel>
                   </button>
                 ))}
               </StatusMenu>
@@ -598,7 +601,7 @@ export function FileEditorModal({
                     }}
                     type="button"
                   >
-                    {getEditorEncodingLabel(option.value)}
+                    <AlignedLabel alignTo="button">{getEditorEncodingLabel(option.value)}</AlignedLabel>
                   </button>
                 ))}
               </StatusMenu>
@@ -610,7 +613,7 @@ export function FileEditorModal({
                     onClick={() => updateLanguage(option.id)}
                     type="button"
                   >
-                    {option.label}
+                    <AlignedLabel alignTo="button">{option.label}</AlignedLabel>
                   </button>
                 ))}
               </StatusMenu>
@@ -650,7 +653,7 @@ function EditorMenuButton({
         onClick={() => onToggle(open ? null : menu)}
         type="button"
       >
-        {label}
+        <AlignedLabel alignTo="button">{label}</AlignedLabel>
       </button>
       {open ? <div className="file-editor-menu">{children}</div> : null}
     </div>
@@ -679,7 +682,7 @@ function StatusMenu({
         onClick={() => onToggle(open ? null : menu)}
         type="button"
       >
-        {label}
+        <AlignedLabel alignTo="button">{label}</AlignedLabel>
       </button>
       {open ? (
         <div className="file-editor-menu file-editor-menu--wide file-editor-menu--upward file-editor-menu--align-end">
@@ -714,7 +717,7 @@ function MenuToggle({ checked, label, onClick }: { checked: boolean; label: stri
   return (
     <button aria-pressed={checked} className="file-editor-menu-toggle" onClick={onClick} type="button">
       <span className="file-editor-menu-check">{checked ? <AppIcon name="check" size={12} /> : null}</span>
-      {label}
+      <AlignedLabel alignTo="button">{label}</AlignedLabel>
     </button>
   )
 }

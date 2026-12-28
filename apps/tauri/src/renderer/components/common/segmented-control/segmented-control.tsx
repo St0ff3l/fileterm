@@ -1,5 +1,6 @@
 import { memo, useCallback, useId, useLayoutEffect, useRef, type ChangeEvent, type ReactNode } from 'react'
 import { SelectionControl } from '../../../features/common/selection-control'
+import { AlignedLabel } from '../icon-label/icon-label'
 import './segmented-control.css'
 import { useSelectionIndicator } from '../../../features/common/use-selection-indicator'
 
@@ -19,7 +20,7 @@ export function SegmentedControl<Value extends string>({
   variant?: 'primary' | 'neutral'
   fullWidth?: boolean
   value: Value
-  options: readonly { value: Value; label: ReactNode; disabled?: boolean }[]
+  options: readonly { value: Value; label: ReactNode; icon?: ReactNode; title?: string; disabled?: boolean }[]
   onChange(value: Value): void
 }) {
   const groupId = useId()
@@ -53,7 +54,14 @@ export function SegmentedControl<Value extends string>({
             disabled={option.disabled}
             onChange={select}
           />
-          <span className="ft-segmented-control__label">{option.label}</span>
+          <span className="ft-segmented-control__label" title={option.title}>
+            {option.icon}
+            {typeof option.label === 'string' ? (
+              <AlignedLabel alignTo="button">{option.label}</AlignedLabel>
+            ) : (
+              option.label
+            )}
+          </span>
         </label>
       ))}
     </div>

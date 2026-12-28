@@ -1,5 +1,6 @@
 import type { SshProfile, WorkspaceSessionSource } from '@fileterm/core'
 import { t } from '../../i18n'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { AppIcon } from '../common/app-icon'
 import { StatusIndicator, type StatusIndicatorStatus } from '../common/status-indicator'
 
@@ -81,7 +82,9 @@ export function TransferBar({
         ) : null}
       </div>
       <button className="transfer-summary-button" onClick={onOpen} type="button">
-        {activeCount > 0 ? `${activeCount} ${t.runningTasks}` : isPending ? t.updating : `0 ${t.runningTasks}`}
+        <AlignedLabel alignTo="button">
+          {activeCount > 0 ? `${activeCount} ${t.runningTasks}` : isPending ? t.updating : `0 ${t.runningTasks}`}
+        </AlignedLabel>
       </button>
     </footer>
   )

@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { RefObject } from 'react'
 import type {
   DesktopClipboardState,
@@ -269,7 +270,9 @@ export function RemoteDesktopToolbar({
             icon={<AppIcon name="keyboard" size={14} />}
             onClick={onToggleShortcutCapture}
           >
-            <span>{captureShortcuts ? t.desktopShortcutsRemote : t.desktopShortcutsLocal}</span>
+            <AlignedLabel alignTo="button">
+              {captureShortcuts ? t.desktopShortcutsRemote : t.desktopShortcutsLocal}
+            </AlignedLabel>
             {captureShortcuts && <AppIcon name="lock" size={12} />}
           </Button>
           {captureShortcuts && showShortcutHint && (

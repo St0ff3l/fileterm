@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { AiCopilotModeState } from '@fileterm/core'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
@@ -41,14 +42,14 @@ export function AiCopilotDangerousDock({
             onClick={toggleDangerousCommandRestrictions}
           >
             <AppIcon name={dangerousCommandRestrictionsEnabled ? 'shield-check' : 'shield'} size={12} />
-            <span>{t.aiCopilotDangerousCommandRestrictions}</span>
+            <AlignedLabel alignTo="button">{t.aiCopilotDangerousCommandRestrictions}</AlignedLabel>
             <StableButtonLabel
               label={
-                <strong>
+                <AlignedLabel as="strong" alignTo="button">
                   {dangerousCommandRestrictionsEnabled
                     ? t.aiCopilotDangerousCommandRestrictionsOn
                     : t.aiCopilotDangerousCommandRestrictionsOff}
-                </strong>
+                </AlignedLabel>
               }
               reserveLabel={
                 <strong>

@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './tab-bar.css'
 import { useRef, type MouseEvent, type ReactNode } from 'react'
 import type { WorkspaceTab } from '@fileterm/core'
@@ -218,8 +219,8 @@ export function TabBar({
                 role="button"
                 tabIndex={0}
               >
-                <span>{index + 1}</span>
-                <strong>{entry.title}</strong>
+                <AlignedLabel>{String(index + 1)}</AlignedLabel>
+                <AlignedLabel as="strong">{entry.title}</AlignedLabel>
                 <CloseButton
                   aria-label={`${t.closeTab} ${entry.title}`}
                   onClick={(event) => onCloseHomeTab(event, entry.id)}
@@ -262,8 +263,8 @@ export function TabBar({
                 role="button"
                 tabIndex={0}
               >
-                <span>{index + 1}</span>
-                <strong>{getSessionTabTitle(entry.tab)}</strong>
+                <AlignedLabel>{String(index + 1)}</AlignedLabel>
+                <AlignedLabel as="strong">{getSessionTabTitle(entry.tab)}</AlignedLabel>
                 <StatusIndicator aria-hidden="true" status={tabStatusClass(entry.tab.status)} />
                 <CloseButton
                   aria-label={`${t.closeTab} ${getSessionTabTitle(entry.tab)}`}

@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { CommandExecutionOptions, TerminalCommandHistoryEntry, WorkspaceTab } from '@fileterm/core'
 import { APP_EVENT, dispatchAppEvent } from '../../lib/app-events'
@@ -559,7 +560,7 @@ export function TerminalDock({
             void persistHistory([])
           }}
         >
-          {t.terminalDockClearList}
+          <AlignedLabel alignTo="button">{t.terminalDockClearList}</AlignedLabel>
         </button>
       </div>
       <div className="terminal-dock-history-search-wrapper">
@@ -641,7 +642,7 @@ export function TerminalDock({
             type="button"
             onClick={() => setPanel((prev) => (prev === 'history' ? null : 'history'))}
           >
-            {t.history}
+            <AlignedLabel alignTo="button">{t.history}</AlignedLabel>
           </button>
           <button
             aria-pressed={panel === 'options'}
@@ -649,7 +650,7 @@ export function TerminalDock({
             type="button"
             onClick={() => setPanel((prev) => (prev === 'options' ? null : 'options'))}
           >
-            {`${t.options} · ${activeTargetSummary}`}
+            <AlignedLabel alignTo="button">{`${t.options} · ${activeTargetSummary}`}</AlignedLabel>
           </button>
           <button
             className={`terminal-dock-icon-btn terminal-dock-connection ${connectionStateClass}`}

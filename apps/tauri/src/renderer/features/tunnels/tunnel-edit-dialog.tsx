@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type {
@@ -233,15 +234,14 @@ export function TunnelEditDialog({
             type="button"
             onClick={() => setActiveSection('general')}
           >
-            {t.general}
+            <AlignedLabel alignTo="button">{t.general}</AlignedLabel>
           </button>
           <button
             className={activeSection === 'connections' ? 'active' : ''}
             type="button"
             onClick={() => setActiveSection('connections')}
           >
-            {t.tunnelBoundConnections}
-            {boundConnections.length > 0 ? ` (${boundConnections.length})` : ''}
+            <AlignedLabel alignTo="button">{`${t.tunnelBoundConnections}${boundConnections.length > 0 ? ` (${boundConnections.length})` : ''}`}</AlignedLabel>
           </button>
         </aside>
 
@@ -338,7 +338,7 @@ export function TunnelEditDialog({
                       onClick={() => setForwards((current) => [...current, createForwardRule()])}
                     >
                       <AppIcon name="plus" size={14} />
-                      {t.addConnectionTunnel}
+                      <AlignedLabel alignTo="button">{t.addConnectionTunnel}</AlignedLabel>
                     </button>
                   </fieldset>
                 ) : (
@@ -442,7 +442,7 @@ export function TunnelEditDialog({
             <div className="form-actions ssh-actions">
               <FeedbackText className="connection-test-feedback" message={errorMessage} tone="error" />
               <button className="flat-button" disabled={isFormBusy} type="button" onClick={onClose}>
-                {t.cancel}
+                <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
               </button>
               <button aria-busy={isSubmitting} className="primary-button" disabled={isFormBusy} type="submit">
                 <StableButtonContent busy={isSubmitting} label={t.save} />

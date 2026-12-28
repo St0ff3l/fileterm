@@ -16,7 +16,7 @@
   border-radius: var(--radius-sm, 4px);
   color: var(--text-primary);
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-size: var(--choice-font-size);
   font-weight: 400;
   cursor: pointer;
   outline: none;
@@ -110,7 +110,7 @@
 }
 
 .dropdown-select-menu.context-menu button {
-  font-size: var(--font-size-sm);
+  font-size: var(--choice-font-size);
 }
 
 .dropdown-select-menu button:hover:not(:disabled) {

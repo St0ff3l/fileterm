@@ -11,6 +11,7 @@ import {
 } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
 import { DropdownSelect } from '../../components/common/dropdown-select/dropdown-select'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { Input } from '../../components/common/input/input'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
@@ -494,8 +495,10 @@ export function ServerManagementOverview({
                   label: (
                     <>
                       {status !== 'all' ? <StatusIndicator aria-hidden="true" status={status} /> : null}
-                      {filterLabels[status]}
-                      <span className="server-dashboard-filter-count">{statusCounts[status]}</span>
+                      <AlignedLabel alignTo="button">{filterLabels[status]}</AlignedLabel>
+                      <AlignedLabel alignTo="button" className="server-dashboard-filter-count">
+                        {statusCounts[status]}
+                      </AlignedLabel>
                     </>
                   )
                 }))}
@@ -544,8 +547,7 @@ export function ServerManagementOverview({
               onClick={openBatch}
               size="panel"
             >
-              {t.serverBatchRun}
-              {selectedTargets.length ? ` (${selectedTargets.length})` : ''}
+              {selectedTargets.length ? `${t.serverBatchRun} (${selectedTargets.length})` : t.serverBatchRun}
             </Button>
             <Button disabled={!window.fileterm} onClick={() => setBatchDialog({ type: 'history' })} size="panel">
               {t.serverBatchHistory}
@@ -614,7 +616,7 @@ export function ServerManagementOverview({
                         />
                       )}
                       <button aria-pressed={isSelected} className="server-dashboard-card-name" type="button">
-                        {profile.name}
+                        <AlignedLabel alignTo="button">{profile.name}</AlignedLabel>
                       </button>
                       {connectionBadgeStatus === 'idle' ? (
                         <span className="server-dashboard-status is-idle">{t.serverDashboardNotConnected}</span>
@@ -652,7 +654,7 @@ export function ServerManagementOverview({
                               type="button"
                               onClick={() => setSelectedTag((current) => (current === tag ? '' : tag))}
                             >
-                              {tag}
+                              <AlignedLabel alignTo="button">{tag}</AlignedLabel>
                             </button>
                           ))}
                           {profile.tags.length > 3 ? (
@@ -773,7 +775,9 @@ export function ServerManagementOverview({
                   <div className="server-inspector-meta">
                     <span className="server-inspector-role">
                       <AppIcon name={deviceRoleIcon(selectedProfile.deviceRole)} size={12} />
-                      <span>{deviceRoleLabel(resolveProfileDeviceRole(selectedProfile))}</span>
+                      <AlignedLabel alignTo="icon">
+                        {deviceRoleLabel(resolveProfileDeviceRole(selectedProfile))}
+                      </AlignedLabel>
                     </span>
                     {selectedProfile.tags?.map((tag) => (
                       <button
@@ -783,7 +787,7 @@ export function ServerManagementOverview({
                         type="button"
                         onClick={() => setSelectedTag((current) => (current === tag ? '' : tag))}
                       >
-                        {tag}
+                        <AlignedLabel alignTo="button">{tag}</AlignedLabel>
                       </button>
                     ))}
                   </div>

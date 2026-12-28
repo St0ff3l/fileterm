@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { t } from '../../i18n'
 
@@ -10,7 +11,7 @@ export function AiCopilotSetup({ onOpenSettings }: { onOpenSettings(): void }) {
       <p>{t.aiCopilotNotConfiguredDescription}</p>
       <button className="ai-copilot-setup-action" type="button" onClick={onOpenSettings}>
         <MaterialIcon name="tune" aria-hidden="true" className="material-symbols-outlined" />
-        <span>{t.aiCopilotConfigureProvider}</span>
+        <AlignedLabel alignTo="button">{t.aiCopilotConfigureProvider}</AlignedLabel>
         <MaterialIcon
           name="arrow_forward"
           aria-hidden="true"

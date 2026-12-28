@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { SshKeyImportSource } from '@fileterm/core'
 import { useState } from 'react'
 import { useSshKeyLibrary } from '../../hooks/use-ssh-key-library'
@@ -92,7 +93,7 @@ export function SshPrivateKeyField({
             onClick={() => requestImport(privateKeyPath)}
             type="button"
           >
-            {t.privateKeyImportToManager}
+            <AlignedLabel alignTo="button">{t.privateKeyImportToManager}</AlignedLabel>
           </button>
         </div>
       ) : null}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { AlignedLabel } from '../icon-label/icon-label'
 import './subtab-bar.css'
 
 export function SubtabBar<Value extends string>({
@@ -13,7 +14,7 @@ export function SubtabBar<Value extends string>({
   ariaLabel: string
   className?: string
   value: Value
-  options: readonly { value: Value; label: ReactNode }[]
+  options: readonly { value: Value; label: ReactNode; icon?: ReactNode }[]
   onChange(value: Value): void
 }) {
   return (
@@ -29,7 +30,12 @@ export function SubtabBar<Value extends string>({
           type="button"
           onClick={() => onChange(option.value)}
         >
-          {option.label}
+          {option.icon}
+          {typeof option.label === 'string' ? (
+            <AlignedLabel alignTo="button">{option.label}</AlignedLabel>
+          ) : (
+            option.label
+          )}
         </button>
       ))}
     </div>

@@ -91,6 +91,7 @@
 }
 
 .ft-dialog__footer > .ft-btn {
+  --ft-btn-icon-size: var(--button-icon-size-sm);
   min-width: var(--dialog-action-min-width, 68px);
   min-height: var(--dialog-action-height, 32px);
   height: var(--dialog-action-height, 32px);

@@ -1,4 +1,6 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
+import { SYSTEM_UI_FONT } from '../../../../app/font-stacks'
 import { getThemeControlSurfaces } from '../../../../app/theme-config'
 import './interface-font-settings.css'
 import './interface-settings-panel.css'
@@ -115,8 +117,10 @@ export function InterfaceSettingsPanel() {
     updateTerminalAnsiColor,
     updateTerminalSearchColors
   } = useSettingsModalContext<InterfaceSettingsPanelContext>()
-  const isMac = desktopApi?.platform === 'darwin'
+  const platform = desktopApi?.platform
+  const isMac = platform === 'darwin'
   const uiFont = themeConfig.theme.fonts.ui ?? ''
+  const showSystemFont = platform === 'win32' || platform === 'linux' || uiFont === SYSTEM_UI_FONT
   const importedFontFamilies = Array.from(new Set(importedFonts.map((font) => font.family)))
 
   return (
@@ -200,7 +204,11 @@ export function InterfaceSettingsPanel() {
               sourceKey="settings.theme"
               tone={themeConfigMessage?.kind}
             />
-            <button className="primary-button compact theme-config-save-button" onClick={saveCustomTheme} type="button">
+            <button
+              className="primary-button compact theme-config-save-button stable-icon-action"
+              onClick={saveCustomTheme}
+              type="button"
+            >
               <StableButtonContent
                 icon={<AppIcon name={editingSavedTheme ? 'check' : 'edit'} size={14} />}
                 label={editingSavedTheme ? t.themeUpdate : t.themeSave}
@@ -214,7 +222,7 @@ export function InterfaceSettingsPanel() {
                 type="button"
               >
                 <AppIcon name="trash" size={14} />
-                {t.themeDelete}
+                <AlignedLabel alignTo="button">{t.themeDelete}</AlignedLabel>
               </button>
             ) : null}
           </div>
@@ -382,6 +390,7 @@ export function InterfaceSettingsPanel() {
                     onChange={(value) => updateThemeFonts({ ui: value || null })}
                     options={[
                       { value: '', label: isMac ? t.themeSystemDefault : t.themeHarmonyDefault },
+                      ...(showSystemFont ? [{ value: SYSTEM_UI_FONT, label: t.themeSystemFont }] : []),
                       ...(isMac ? [{ value: 'HarmonyOS Sans', label: t.themeHarmonyFont }] : []),
                       { value: 'Inter', label: 'Inter' },
                       ...(uiFont === 'SF Pro Text'

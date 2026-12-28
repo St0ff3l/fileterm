@@ -2,6 +2,7 @@ import '../workspace/workspace-list-rows.css'
 import { useRef } from 'react'
 import type { SystemMetrics } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { t } from '../../i18n'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
@@ -23,17 +24,17 @@ export function ProcessMetricPanel({
       <div className="process-panel-header" data-file-panel-snap-target="process-tabs">
         <div className="mini-tabs">
           <span className={sortMode === 'memory' ? 'active' : ''} onClick={() => onSortModeChange('memory')}>
-            {t.memory}
+            <AlignedLabel>{t.memory}</AlignedLabel>
           </span>
           <span
             title={t.processCpuWholeMachine}
             className={sortMode === 'cpu' ? 'active' : ''}
             onClick={() => onSortModeChange('cpu')}
           >
-            {t.cpu}
+            <AlignedLabel>{t.cpu}</AlignedLabel>
           </span>
           <span className={sortMode === 'command' ? 'active' : ''} onClick={() => onSortModeChange('command')}>
-            {t.command}
+            <AlignedLabel>{t.command}</AlignedLabel>
           </span>
         </div>
         <Button

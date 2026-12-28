@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
   managerSortColumnLabel
@@ -167,8 +168,12 @@ export function SshKeyManagerMain({
             <span className="connection-manager-sidebar-icon">
               <AppIcon name="key" size={14} />
             </span>
-            <span className="connection-manager-sidebar-label">{t.allKeys}</span>
-            <span className="connection-manager-sidebar-count">{keys.length}</span>
+            <AlignedLabel alignTo="button" className="connection-manager-sidebar-label">
+              {t.allKeys}
+            </AlignedLabel>
+            <AlignedLabel alignTo="button" className="connection-manager-sidebar-count">
+              {keys.length}
+            </AlignedLabel>
           </button>
 
           {orderedFolders.map((folder) => (
@@ -184,8 +189,12 @@ export function SshKeyManagerMain({
               <span className="connection-manager-sidebar-icon">
                 <AppIcon name="folder" size={14} />
               </span>
-              <span className="connection-manager-sidebar-label">{folder.name}</span>
-              <span className="connection-manager-sidebar-count">{folderKeyCount(folder.id)}</span>
+              <AlignedLabel alignTo="button" className="connection-manager-sidebar-label">
+                {folder.name}
+              </AlignedLabel>
+              <AlignedLabel alignTo="button" className="connection-manager-sidebar-count">
+                {folderKeyCount(folder.id)}
+              </AlignedLabel>
             </button>
           ))}
         </aside>
@@ -341,11 +350,11 @@ export function SshKeyManagerMain({
             <div className="drawer-options-wrapper">
               <button className="drawer-option-btn secondary-btn" type="button" onClick={onCreateFolderAction}>
                 <AppIcon name="folder" size={13} />
-                <span>{t.newFolder}</span>
+                <AlignedLabel alignTo="button">{t.newFolder}</AlignedLabel>
               </button>
               <button className="drawer-option-btn primary-btn" type="button" onClick={onOpenNewKeyDialog}>
                 <AppIcon name="plus" size={13} />
-                <span>{t.newKey}</span>
+                <AlignedLabel alignTo="button">{t.newKey}</AlignedLabel>
               </button>
             </div>
             <button

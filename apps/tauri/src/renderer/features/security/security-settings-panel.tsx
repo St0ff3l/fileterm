@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../components/common/feedback-bubble/feedback-bubble'
 import { useEffect, useRef, useState } from 'react'
 import type { FileTermDesktopApi, SecuritySettings } from '@fileterm/core'
@@ -482,7 +483,9 @@ export function SecuritySettingsPanel({
                 {isSessionSaving ? <span className="button-spinner" /> : <AppIcon name="check" size={14} />}
               </span>
               <span className="security-action-label">
-                <span>{isSessionSaving ? t.securitySaving : t.securityApplySession}</span>
+                <AlignedLabel alignTo="button">
+                  {isSessionSaving ? t.securitySaving : t.securityApplySession}
+                </AlignedLabel>
                 <span aria-hidden="true" className="security-action-label-reserve">
                   {t.securityApplySession}
                 </span>
@@ -498,7 +501,7 @@ export function SecuritySettingsPanel({
               type="button"
             >
               <AppIcon name="shield-check" size={14} />
-              <span>{t.securityPreviewLockScreen}</span>
+              <AlignedLabel alignTo="button">{t.securityPreviewLockScreen}</AlignedLabel>
             </button>
             {hasLockPassword ? (
               <button
@@ -512,7 +515,7 @@ export function SecuritySettingsPanel({
                 type="button"
               >
                 <AppIcon name="refresh" size={14} />
-                <span>{t.securityRemoveLockPassword}</span>
+                <AlignedLabel alignTo="button">{t.securityRemoveLockPassword}</AlignedLabel>
               </button>
             ) : null}
             {actionFeedback?.target === 'session' ? (
@@ -616,13 +619,13 @@ export function SecuritySettingsPanel({
                 {isBackupSaving ? <span className="button-spinner" /> : <AppIcon name="check" size={14} />}
               </span>
               <span className="security-action-label">
-                <span>
+                <AlignedLabel alignTo="button">
                   {isBackupSaving
                     ? t.securitySaving
                     : hasBackupPassword
                       ? t.securityReplaceBackupPassword
                       : t.securitySaveBackupPassword}
-                </span>
+                </AlignedLabel>
                 <span aria-hidden="true" className="security-action-label-reserve">
                   {t.securitySaveBackupPassword}
                 </span>
@@ -645,7 +648,7 @@ export function SecuritySettingsPanel({
                 type="button"
               >
                 <AppIcon name="refresh" size={14} />
-                <span>{t.securityForgotBackupPassword}</span>
+                <AlignedLabel alignTo="button">{t.securityForgotBackupPassword}</AlignedLabel>
               </button>
             ) : null}
             {actionFeedback?.target === 'backup' ? (
@@ -761,13 +764,13 @@ export function SecuritySettingsPanel({
               type="button"
             >
               <AppIcon name="refresh" size={14} />
-              <span>
+              <AlignedLabel alignTo="button">
                 {previewMode === 'loading' ? t.securitySwitchToLockedPreview : t.securitySwitchToLoadingPreview}
-              </span>
+              </AlignedLabel>
             </button>
             <button className="primary-button compact" onClick={() => setPreviewMode(null)} type="button">
               <AppIcon name="close" size={14} />
-              <span>{t.securityClosePreview}</span>
+              <AlignedLabel alignTo="button">{t.securityClosePreview}</AlignedLabel>
             </button>
           </div>
         </div>

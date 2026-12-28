@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../../i18n'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 
 export type ContextMenuEntry = {
   label?: string
@@ -168,8 +169,12 @@ export function ContextMenu({
             role="menuitem"
             type="button"
           >
-            <span>{item.label}</span>
-            {item.shortcut ? <span className="context-menu-shortcut">{item.shortcut}</span> : null}
+            <AlignedLabel alignTo="button">{item.label ?? ''}</AlignedLabel>
+            {item.shortcut ? (
+              <AlignedLabel alignTo="button" className="context-menu-shortcut">
+                {item.shortcut}
+              </AlignedLabel>
+            ) : null}
             {item.checked !== undefined ? (
               <span className="context-menu-check" aria-hidden="true">
                 {item.checked ? '✓' : ''}
@@ -179,7 +184,7 @@ export function ContextMenu({
         )
       )}
       <button className="context-close" role="menuitem" type="button" onClick={onClose}>
-        {t.closeTab}
+        <AlignedLabel alignTo="button">{t.closeTab}</AlignedLabel>
       </button>
     </div>
   )

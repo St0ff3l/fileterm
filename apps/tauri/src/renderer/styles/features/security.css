@@ -202,11 +202,11 @@
 .security-actions-row .flat-button.compact,
 .security-actions-row .security-reset-password-button {
   min-width: 82px;
-  height: 32px;
-  min-height: 32px;
+  height: var(--button-height-panel);
+  min-height: var(--button-height-panel);
   padding: 0 12px;
   border-radius: var(--button-radius);
-  font-size: var(--button-font-size-regular, 12px);
+  font-size: var(--button-font-size-panel);
   font-weight: 500;
   gap: 6px;
 }

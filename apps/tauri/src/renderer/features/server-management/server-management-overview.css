@@ -225,7 +225,6 @@
   display: block;
   min-width: 0;
   padding: 0;
-  overflow: hidden;
   border: 0;
   border-radius: var(--radius-sm);
   color: inherit;
@@ -234,8 +233,15 @@
   font-size: var(--ui-font-size-12px, 12px);
   font-weight: 600;
   text-align: start;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.server-dashboard-card-name > span,
+.server-dashboard-tag-chip > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .server-dashboard-status {
@@ -393,7 +399,6 @@
   font-size: var(--ui-font-size-10px, 10px);
   line-height: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   transition:

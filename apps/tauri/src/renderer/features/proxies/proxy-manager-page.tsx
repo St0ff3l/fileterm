@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
   managerSortColumnLabel
@@ -370,7 +371,7 @@ export function ProxyManagerPage({
               clearTunnelError()
             }}
           >
-            {t.confirm}
+            <AlignedLabel alignTo="button">{t.confirm}</AlignedLabel>
           </button>
         </div>
       ) : null}
@@ -457,7 +458,7 @@ export function ProxyManagerPage({
                   }}
                 >
                   <AppIcon name="plus" size={13} />
-                  <span>{t.addTunnel}</span>
+                  <AlignedLabel alignTo="button">{t.addTunnel}</AlignedLabel>
                 </button>
                 <button
                   className="drawer-option-btn primary-btn"
@@ -468,7 +469,7 @@ export function ProxyManagerPage({
                   }}
                 >
                   <AppIcon name="plus" size={13} />
-                  <span>{t.addProxy}</span>
+                  <AlignedLabel alignTo="button">{t.addProxy}</AlignedLabel>
                 </button>
               </div>
               <button
@@ -621,8 +622,12 @@ function FilterButton({
       <span className="connection-manager-sidebar-icon">
         <AppIcon name={icon} size={14} />
       </span>
-      <span className="connection-manager-sidebar-label">{label}</span>
-      <span className="connection-manager-sidebar-count">{count}</span>
+      <AlignedLabel alignTo="button" className="connection-manager-sidebar-label">
+        {label}
+      </AlignedLabel>
+      <AlignedLabel alignTo="button" className="connection-manager-sidebar-count">
+        {count}
+      </AlignedLabel>
     </button>
   )
 }
@@ -767,7 +772,7 @@ function ManagerRow({
           title={t.proxyManageAssignments}
           type="button"
         >
-          {entry.item.usageCount ?? boundNames.length}
+          <AlignedLabel alignTo="button">{entry.item.usageCount ?? boundNames.length}</AlignedLabel>
           <AppIcon name="connections" size={13} />
         </button>
       ) : (

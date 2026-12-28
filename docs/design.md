@@ -91,7 +91,7 @@ tokens -> theme vars -> component skins -> terminal colors
 
 字体体系：
 
-- Windows、Linux 和 Web 的界面默认使用内置的 `HarmonyOS Sans` 与 `HarmonyOS Sans SC`，缺字时回退到 Inter、Noto Sans SC 和系统字体。macOS 桌面端默认沿用 SF Pro Text、PingFang SC 等系统字体，可在「界面字体」中选择「鸿蒙黑体」。用户选择的界面字体优先于平台默认值。
+- Windows、Linux 和 Web 的界面默认使用内置的 `HarmonyOS Sans` 与 `HarmonyOS Sans SC`，缺字时回退到 Inter、Noto Sans SC 和系统字体。Windows 和 Linux 可在「界面字体」中选择「系统字体」，跟随本机的 `system-ui`。macOS 桌面端默认沿用 SF Pro Text、PingFang SC 等系统字体，可选择「HarmonyOS Sans」。界面字体和代码字体独立设置。
 - 数字和终端周边：`SF Mono`, `JetBrains Mono`, `Menlo`, `Consolas`, monospace。
 - 终端内容由 xterm 主题控制，必须保证等宽、行高稳定、选择态可见。
 - 组件必须使用 `--font-ui` 或 `--font-mono`，让用户导入或选择的字体覆盖首页、文件区、系统信息、命令和会话控件；固定字体只保留给品牌字标和图标字形。
@@ -99,20 +99,21 @@ tokens -> theme vars -> component skins -> terminal colors
 
 字号建议：
 
-- 标签栏、按钮、表头：11-13px。
+- 标签栏、表头建议使用 11–13px，文字按钮按下面的高度分档。
 - 侧栏指标和文件列表：12-14px。
 - 页面标题和品牌：15-21px。
 - 终端和命令输入：以可读性优先，行高保持稳定，不随窗口宽度缩放。
 
-按钮文字规范：
+文字按钮按实际高度选用同一套字号与图标。下表为界面字号 100% 时的默认值。Windows 与 Linux 中文界面根据设备像素比校准，详见[分档尺寸与验证方法](../.agents/skills/fileterm-button-alignment/SKILL.md#按实际高度选尺寸)。
 
-| 按钮高度 | 字号 | 字重 | 适用范围                               |
-| -------- | ---- | ---- | -------------------------------------- |
-| 24–28px  | 11px | 600  | 紧凑工具栏、行内确认/取消、发送        |
-| 32–38px  | 12px | 600  | 面板操作、表单内确认/取消、次级动作    |
-| 40–44px  | 13px | 600  | 弹窗页脚、主要确认、新建连接等显著操作 |
+| 按钮高度 | 默认字号 | 图标    | 适用范围                       |
+| -------- | -------- | ------- | ------------------------------ |
+| 26–28px  | 11px     | 13–14px | 管理器浮动栏、紧凑操作         |
+| 32px     | 12px     | 14px    | 面板操作、弹窗页脚             |
+| 36px     | 13px     | 16px    | 表单操作、侧栏展开后的首页操作 |
+| 40–44px  | 14px     | 16–18px | 大按钮、首页主操作             |
 
-- 确认和取消按钮一律使用 UI 字体栈、`line-height: 1` 与 `letter-spacing: 0`；不得为同尺寸按钮单独设为 400/500 字重或使用非 UI 字体。
+- 确认和取消按钮共用 UI 字体栈、`line-height: 1` 与 `letter-spacing: 0`。同组使用同一字重，公共按钮和弹窗页脚默认为 500，浮动工具栏和首页主操作为 600。
 - 蓝色主操作使用 `--action-primary-*` 主题变量；取消和次级操作使用 `flat-button` 或对应的中性色 token，不能自行写新的蓝色。
 
 排版规则：

@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState } from 'react'
 import { AppIcon } from '../common/app-icon'
 import { SelectionControl } from '../common/selection-control'
@@ -142,7 +143,9 @@ export function SerialQuickSendPanel({
 
   return (
     <details className="serial-quick-panel">
-      <summary>{t.serialQuickSend}</summary>
+      <summary>
+        <AlignedLabel>{t.serialQuickSend}</AlignedLabel>
+      </summary>
       <div className="serial-quick-panel__body">
         <div className="serial-quick-panel__compose">
           <input
@@ -159,7 +162,7 @@ export function SerialQuickSendPanel({
             }}
           />
           <button disabled={!connected || !draft || looping} type="button" onClick={() => void send(draft)}>
-            {t.serialQuickSendNow}
+            <AlignedLabel alignTo="button">{t.serialQuickSendNow}</AlignedLabel>
           </button>
           <label className="serial-quick-panel__checkbox">
             <SelectionControl
@@ -176,7 +179,7 @@ export function SerialQuickSendPanel({
             <span>{t.serialQuickSendHistory}:</span>
             {history.slice(0, 6).map((item) => (
               <button key={item} disabled={looping} type="button" onClick={() => setDraft(item)}>
-                {item}
+                <AlignedLabel alignTo="button">{item}</AlignedLabel>
               </button>
             ))}
           </div>
@@ -190,7 +193,7 @@ export function SerialQuickSendPanel({
           />
           <button disabled={!draft || !macroName || looping} type="button" onClick={saveMacro}>
             <AppIcon name="plus" size={12} />
-            {t.serialQuickSendSaveMacro}
+            <AlignedLabel alignTo="button">{t.serialQuickSendSaveMacro}</AlignedLabel>
           </button>
         </div>
         {macros.length ? (
@@ -203,7 +206,7 @@ export function SerialQuickSendPanel({
                 type="button"
                 onClick={() => void send(macro.value)}
               >
-                {macro.name}
+                <AlignedLabel alignTo="button">{macro.name}</AlignedLabel>
               </button>
             ))}
           </div>
@@ -223,12 +226,12 @@ export function SerialQuickSendPanel({
           </label>
           {looping ? (
             <button type="button" onClick={() => setLoopRevision(undefined)}>
-              {t.serialQuickSendLoopStop}
+              <AlignedLabel alignTo="button">{t.serialQuickSendLoopStop}</AlignedLabel>
             </button>
           ) : (
             <button disabled={!connected || !draft} type="button" onClick={() => setLoopRevision(revision)}>
               <AppIcon name="play" size={12} />
-              {t.serialQuickSendLoopStart}
+              <AlignedLabel alignTo="button">{t.serialQuickSendLoopStart}</AlignedLabel>
             </button>
           )}
           <span>{t.serialQuickSendLoopHint}</span>

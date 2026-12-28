@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useMemo } from 'react'
 import { isReconnectableSshTab, isTemporarySshTab } from '../../hooks/workspace-tabs-utils'
 import { ExternalOperationConfirmation } from '../connections/external-operation-confirmation'
@@ -186,7 +187,7 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
             onClick={() => resolveWindowCloseConfirmation('hide')}
             type="button"
           >
-            {t.closeConfirmHide}
+            <AlignedLabel alignTo="button">{t.closeConfirmHide}</AlignedLabel>
           </button>
         ) : null,
         initialFocus: 'none' as const,

@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import type {
   FileTermDesktopApi,
@@ -129,7 +130,7 @@ export function LocalTerminalSettingsPanel({ showCommands = false }: { showComma
             type="button"
           >
             <AppIcon name="refresh" size={14} />
-            {t.localTerminalShellDetect}
+            <AlignedLabel alignTo="button">{t.localTerminalShellDetect}</AlignedLabel>
           </button>
         </div>
 
@@ -179,7 +180,7 @@ export function LocalTerminalSettingsPanel({ showCommands = false }: { showComma
                 type="button"
               >
                 <AppIcon name="refresh" size={13} />
-                {t.localTerminalShellReset}
+                <AlignedLabel alignTo="button">{t.localTerminalShellReset}</AlignedLabel>
               </button>
             </div>
           ) : (

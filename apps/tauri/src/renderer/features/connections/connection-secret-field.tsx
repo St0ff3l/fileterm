@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
@@ -74,13 +75,13 @@ export function ConnectionSecretField({
       title={t.clearSavedSecret.replace('{label}', label)}
     >
       <AppIcon name="trash" size={13} />
-      {t.clearSavedSecretCompact}
+      <AlignedLabel alignTo="button">{t.clearSavedSecretCompact}</AlignedLabel>
     </button>
   ) : markedForClear ? (
     <span className="ssh-secret-field__cleared" title={t.secretMarkedForClear.replace('{label}', label)}>
       {t.secretMarkedForClearCompact}
       <button className="ssh-secret-field__undo" type="button" onClick={onUndo}>
-        {t.undoClearSavedPassword}
+        <AlignedLabel alignTo="button">{t.undoClearSavedPassword}</AlignedLabel>
       </button>
     </span>
   ) : null
