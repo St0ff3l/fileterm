@@ -108,6 +108,7 @@ let state = startup.state;
             shell_user: None,
             connected: true,
             rdp_resize_on_reconnect: None,
+            rdp_standard_security: None,
             monitoring: monitoring_allowed.then(|| {
                 crate::services::workspace::MonitoringState {
                     generation: state.next_monitoring_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,

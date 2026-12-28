@@ -35,8 +35,14 @@
 
   /* Control Heights & Metrics */
   --control-height-sm: 28px;
+  --control-height-panel: 32px;
   --control-height-md: 36px;
   --control-height-lg: 40px;
+  --control-font-size-sm: var(--font-size-xs);
+  --control-font-size-panel: var(--font-size-sm);
+  --control-font-size-md: var(--font-size-md);
+  --control-font-size-lg: var(--font-size-base);
+  --control-field-padding-x: 10px;
 
   --control-padding-x-sm: 12px;
   --control-padding-x-md: 20px;
@@ -47,27 +53,34 @@
   --button-radius-sm: var(--radius-sm);
   --button-radius-icon: var(--radius-sm);
   --hero-button-radius: 0px;
-  --button-height-sm: 28px;
-  --button-height-md: 36px;
-  --button-height-lg: 40px;
-  --button-padding-x-sm: 12px;
-  --button-padding-x-md: 20px;
-  --button-padding-x-lg: 24px;
+  --button-height-sm: var(--control-height-sm);
+  --button-height-panel: var(--control-height-panel);
+  --button-height-md: var(--control-height-md);
+  --button-height-lg: var(--control-height-lg);
+  --button-padding-x-sm: var(--control-padding-x-sm);
+  --button-padding-x-md: var(--control-padding-x-md);
+  --button-padding-x-lg: var(--control-padding-x-lg);
+  --button-gap-sm: 6px;
   --button-gap-md: 8px;
-  --button-font-size-compact: var(--ui-font-size-11px, 11px);
-  --button-font-size-regular: var(--ui-font-size-12px, 12px);
-  --button-font-size-prominent: var(--ui-font-size-13px, 13px);
-  --button-font-size-sm: var(--ui-font-size-11px, 11px);
-  --button-font-size-md: var(--ui-font-size-12px, 12px);
-  --button-font-size-lg: var(--ui-font-size-13px, 13px);
+  --button-icon-size-sm: 14px;
+  --button-icon-size-md: 16px;
+  --button-icon-size-hero: 18px;
+  --button-font-size-sm: var(--control-font-size-sm);
+  --button-font-size-panel: var(--control-font-size-panel);
+  --button-font-size-md: var(--control-font-size-md);
+  --button-font-size-lg: var(--control-font-size-lg);
+  --button-font-size-compact: var(--button-font-size-sm);
+  --button-font-size-regular: var(--button-font-size-md);
+  --button-font-size-prominent: var(--button-font-size-lg);
+  --choice-font-size: var(--font-size-sm);
   --button-font-weight: 600;
   --button-line-height: 1;
   --dialog-action-gap: 10px;
-  --dialog-action-height: 32px;
+  --dialog-action-height: var(--button-height-panel);
   --dialog-action-min-width: 68px;
   --dialog-action-padding-x: 14px;
-  --dialog-action-button-gap: 6px;
-  --dialog-action-font-size: var(--ui-font-size-12px, 12px);
+  --dialog-action-button-gap: var(--button-gap-sm);
+  --dialog-action-font-size: var(--button-font-size-panel);
   --dialog-action-font-weight: 500;
 
   /* Elevation Shadows */
@@ -96,6 +109,30 @@
   --transition-fast: 100ms var(--ease-out);
   --transition-normal: var(--duration-fade) var(--ease-out);
   --transition-slow: var(--duration-md) var(--ease-out);
+}
+
+:root[data-platform]:not([data-platform='darwin']) {
+  --font-ui: 'HarmonyOS Sans', 'HarmonyOS Sans SC', 'Inter', 'Noto Sans SC', 'Segoe UI', sans-serif;
+}
+
+/* Use the same device scale as AlignedLabel. Keep control heights and user font scaling intact. */
+:root:is([data-platform='win32'], [data-platform='linux']):lang(zh)[data-button-dpr='1'] {
+  --control-font-size-panel: var(--font-size-md);
+  --control-font-size-md: var(--ui-font-size-13-5px, 13.5px);
+  --choice-font-size: var(--font-size-md);
+}
+
+:root:is([data-platform='win32'], [data-platform='linux']):lang(zh)[data-button-dpr='1.25'] {
+  --control-font-size-sm: var(--ui-font-size-11-5px, 11.5px);
+}
+
+:root:is([data-platform='win32'], [data-platform='linux']):lang(zh)[data-button-dpr='1.25'],
+:root:is([data-platform='win32'], [data-platform='linux']):lang(zh)[data-button-dpr='1.5'] {
+  --control-font-size-panel: var(--ui-font-size-12-5px, 12.5px);
+}
+
+:root:is([data-platform='win32'], [data-platform='linux']):lang(zh)[data-button-dpr='1.5'] {
+  --choice-font-size: var(--button-font-size-panel);
 }
 
 :root[data-button-shape='pill'] {

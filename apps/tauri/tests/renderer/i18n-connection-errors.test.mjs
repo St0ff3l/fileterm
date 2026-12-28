@@ -228,3 +228,22 @@ test('RDP authentication keeps the Windows status code and distinguishes denied 
   const logonDenied = exports.localizeConnectionErrorText('RDP NLA failed: Windows status 0xC000015B')
   assert.match(logonDenied, /远程桌面登录权限.*0xC000015B/)
 })
+
+test('RDP negotiation errors never suggest FTP settings or automatic downgrade', () => {
+  for (const locale of ['zhCN', 'enUS']) {
+    exports.setLocale(locale)
+    const error =
+      'command error: RDP negotiation failed: [Initiation] reason: client advertised SSL, but server selected STANDARD_RDP_SECURITY'
+    const message = exports.localizeConnectionErrorText(error)
+    assert.match(message, locale === 'zhCN' ? /传统 RDP.*安全模式/ : /Standard RDP.*Security mode/)
+    assert.doesNotMatch(message, /FTP/)
+    assert.doesNotMatch(
+      exports.localizeConnectionErrorText('RDP negotiation failed: SSL required'),
+      /FTP|传统 RDP|Standard RDP/
+    )
+    assert.match(
+      exports.localizeConnectionErrorText('RDP standard security requires a proprietary RDP certificate'),
+      /128/
+    )
+  }
+})

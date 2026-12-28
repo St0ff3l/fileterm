@@ -2,6 +2,7 @@ import './ssh-config-host-field.css'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CreateProfileInput, SshConfigHostSummary } from '@fileterm/core'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { t } from '../../i18n'
 import { DropdownSelect } from '../common/dropdown-select'
 import type { ConnectionFormSetter } from './connection-modal-utils'
@@ -210,8 +211,12 @@ export function SshConfigHostField({ form, setForm }: { form: CreateProfileInput
                   onMouseEnter={() => setHighlighted(index)}
                   onClick={() => choose(host)}
                 >
-                  <span className="ssh-config-host-option__alias">{host.alias}</span>
-                  <span className="ssh-config-host-option__target">{describeHost(host)}</span>
+                  <AlignedLabel alignTo="button" className="ssh-config-host-option__alias">
+                    {host.alias}
+                  </AlignedLabel>
+                  <AlignedLabel alignTo="button" className="ssh-config-host-option__target">
+                    {describeHost(host)}
+                  </AlignedLabel>
                 </button>
               ))}
             </div>,

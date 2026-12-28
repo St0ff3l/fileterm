@@ -7,7 +7,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--button-gap-sm);
   border-radius: var(--button-radius, 8px);
   font-family: var(--font-ui);
   font-weight: 500;
@@ -33,7 +33,7 @@
   height: var(--control-height-sm);
   --ft-btn-padding-x: var(--control-padding-x-sm);
   padding: 0 var(--ft-btn-padding-x);
-  font-size: var(--font-size-xs);
+  font-size: var(--button-font-size-sm);
 }
 
 .ft-btn--sm,
@@ -42,8 +42,9 @@
 }
 
 .ft-btn--panel {
-  height: 32px;
+  height: var(--button-height-panel);
   min-inline-size: 72px;
+  font-size: var(--button-font-size-panel);
 }
 
 .ft-btn--md,
@@ -51,7 +52,7 @@
   height: var(--control-height-md);
   --ft-btn-padding-x: var(--control-padding-x-md);
   padding: 0 var(--ft-btn-padding-x);
-  font-size: var(--font-size-sm);
+  font-size: var(--button-font-size-md);
 }
 
 .ft-btn--lg,
@@ -59,7 +60,13 @@
   height: var(--control-height-lg);
   --ft-btn-padding-x: var(--control-padding-x-lg);
   padding: 0 var(--ft-btn-padding-x);
-  font-size: var(--font-size-md);
+  font-size: var(--button-font-size-lg);
+}
+
+/* Leave icon-only controls and 32px dialog actions at their own sizes. */
+:where(.ft-btn--md, .ft-btn--regular, .ft-btn--lg, .ft-btn--prominent):has([data-aligned-label]) {
+  --ft-btn-icon-size: var(--button-icon-size-md);
+  gap: var(--button-gap-md);
 }
 
 /* Variants */
@@ -142,7 +149,12 @@
 }
 
 .ft-btn__icon > .material-symbols-outlined {
-  font-size: var(--ui-font-size-14px, 14px);
+  font-size: var(--ft-btn-icon-size, var(--button-icon-size-sm));
+}
+
+.ft-btn:has([data-aligned-label]) .ft-btn__icon > .app-icon {
+  width: var(--ft-btn-icon-size, var(--button-icon-size-sm));
+  height: var(--ft-btn-icon-size, var(--button-icon-size-sm));
 }
 
 .ft-btn__spinner {

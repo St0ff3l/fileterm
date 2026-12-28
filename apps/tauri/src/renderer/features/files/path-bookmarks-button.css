@@ -132,13 +132,6 @@
   margin-left: auto;
 }
 
-.path-bookmarks-add-btn {
-  flex-shrink: 0;
-  height: 32px;
-  border-radius: var(--button-radius);
-  white-space: nowrap;
-}
-
 /* Region and scrollable list */
 .path-bookmarks-region {
   position: relative;

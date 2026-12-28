@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { ConnectionFolder, ConnectionProfile, SessionSnapshot, WorkspaceTab } from '@fileterm/core'
 import { MaterialIcon, type MaterialIconName } from '../../components/common/material-icon/material-icon'
-import { SidebarAlignedLabel } from '../../components/common/icon-label/icon-label'
+import { AlignedLabel, SidebarAlignedLabel } from '../../components/common/icon-label/icon-label'
 import { SidebarUpdateHint } from '../../components/common/sidebar-update-hint/sidebar-update-hint'
 import { connectionProfileSummary } from '../../app/connection-profile-summary'
 import { t } from '../../i18n'
@@ -105,8 +105,12 @@ export function ServerManagementSidebar({
               type="button"
             >
               <MaterialIcon name="folder" />
-              {!collapsed ? <span className="management-tree-label">{node.name}</span> : null}
-              {!collapsed ? <span className="management-tree-count">{profileCount}</span> : null}
+              {!collapsed ? (
+                <>
+                  <SidebarAlignedLabel className="management-tree-label">{node.name}</SidebarAlignedLabel>
+                  <SidebarAlignedLabel className="management-tree-count">{profileCount}</SidebarAlignedLabel>
+                </>
+              ) : null}
             </button>
           </div>
           {expanded ? <ul>{node.children.map((child) => renderNode(child, depth + 1))}</ul> : null}
@@ -135,13 +139,13 @@ export function ServerManagementSidebar({
           <MaterialIcon name={serverIcon(node)} />
           {!collapsed ? (
             <span className="management-tree-profile-copy">
-              <strong>{node.name}</strong>
-              <small>{connectionProfileSummary(node)}</small>
+              <AlignedLabel as="strong">{node.name}</AlignedLabel>
+              <AlignedLabel as="small">{connectionProfileSummary(node)}</AlignedLabel>
             </span>
           ) : null}
           {!collapsed && profileTabs.length ? (
             <span aria-hidden="true" className="management-tree-profile-count">
-              {profileTabs.length}
+              <AlignedLabel>{profileTabs.length}</AlignedLabel>
             </span>
           ) : null}
           {!collapsed && hasConnectedTab ? (

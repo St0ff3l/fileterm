@@ -17,7 +17,7 @@
 
 ### RDP
 
-- 支持主机/端口、用户名、密码、可选域及 `DOMAIN\user` / UPN 格式；支持 NLA/CredSSP 与 TLS 模式、系统证书验证与 SHA-256 指纹交互确认。
+- 支持主机/端口、用户名、密码、可选域及 `DOMAIN\user` / UPN 格式；支持 NLA/CredSSP 与 TLS 模式、系统证书验证与 SHA-256 指纹交互确认。对仅支持传统 RDP 的旧服务器，提供手动选择的远端登录模式。
 - 支持动态自适应、适应窗口、1:1、拉伸填充、分辨率预设与自定义尺寸、Retina 高清缩放、Windows 显示缩放与多显示器布局（单显示器 / 双屏并排 / 匹配本机显示器）；优先经 `DisplayControl` 通道会话内动态调整。
 - 支持通过 `AUDIO_PLAYBACK_DVC` / `rdpsnd` 通道接收远端 PCM 音频并由前端调节音量与静音。
 - 支持通过 `RDPDR` 虚拟通道挂载本机共享文件夹至 Windows `\\tsclient\<名称>`，共享配置仅存本机而不参与云同步。
@@ -61,6 +61,7 @@ renderer remote-desktop workspace（WebGL2 + WebCodecs GPU 合成 / Canvas 回�
   - 渲染端支持 WebGL2 与 WebCodecs H.264 时，RDP 启用 EGFX GPU 指令透传，通过有界 `GpuQueue` 与动态 `QueueDepth::Suspend` / `AvailableBytes` 背压向前端按序交付 H.264 码流与 Surface 合成指令；浅队列下逐帧派发并标记后续待取标志，避免空取帧往返与突发合帧掉帧。
   - 当宿主 WebView 不满足 WebCodecs H.264 或 WebGL2 条件时，自动回退到 Rust 侧解码（macOS 支持 VideoToolbox H.264 硬解）+ 有界 RGBA 脏矩形/完整帧传输，最终由 WebGL2 或 Canvas 2D 绘制。
   - RDP 安全模式默认为自动。先请求 NLA，收到明确的协议不匹配或 TLS 要求后用新连接请求 TLS，并使用非 AVC 的软件 EGFX 合成。证书验证和固定指纹规则适用于两种模式。手动选择 NLA 或 TLS 时只请求选定模式。使用 xrdp 登录窗口时，可选“TLS（显示远端登录窗口）”，让服务端交互式登录；会话初始化保留用户名，省略密码与自动登录标志，并使用非 AVC 的软件 EGFX 合成。
+  - 传统 RDP 只允许双向 128 位加密与专有 RDP 证书。它不能验证服务器身份，限可信网络。自动模式不会降级到传统 RDP，已固定 TLS 指纹的连接也不能选此模式。传统连接不传保存的凭据，不启用重定向或 EGFX，分辨率在重连时应用。会话统计按实际模式显示 RC4 或 TLS。
   - TLS 兼容会话在连接时协商分辨率和显示布局。手动选择分辨率、布局或远端缩放时保存设置后重连；按窗口分辨率重连时以 Retina 物理像素计算目标尺寸，避免在线 Display Control 调整导致 xrdp 会话卡住。
   - VNC 按 RFB FramebufferUpdate 提交，支持矩形计数及 LastRect 结束标记。解码时先在独立缓冲区按协议顺序应用矩形，更新结束后一次发布脏区域。收到尺寸变更但尚无新像素时保留上一帧。后续增量请求由更新结束事件驱动，空闲时等待服务端响应。
   - 标签页隐藏时保留 GPU 上下文与解码状态、暂停取帧读取；重新激活或触发恢复请求时请求服务端重绘并立刻重画当前表面。
@@ -80,7 +81,7 @@ RDP / VNC 使用主工作区标签页画布。AI 侧栏保持内嵌，主机工�
 
 | 协议 | 引擎与协商                                        | 配置与安全                                                       | 输入与显示                                                                         |
 | ---- | ------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| RDP  | 基于 IronRDP 原生通道与 EGFX / 传统位图回退路径   | 支持 NLA/TLS、可选域名与 SHA-256 证书固定；明确区分认证/策略失败 | 物理扫描码与 Unicode 文本分离；按协商支持单屏 DisplayControl resize 与远端界面缩放 |
+| RDP  | 基于 IronRDP 原生通道与 EGFX / 传统位图回退路径   | 默认 NLA/TLS，支持 SHA-256 证书固定。传统 RDP 需手动选择         | 物理扫描码与 Unicode 文本分离；按协商支持单屏 DisplayControl resize 与远端界面缩放 |
 | VNC  | 基于 `vnc-rs`（RFC 6143），支持多种编码与扩展协商 | 按服务端能力选择密码或无认证，禁止静默截断密码或隐式降级安全模式 | 按 RFB keysym、指针边界和像素格式映射；支持 `CopyRect` 与远端/本地缩放             |
 
 ### 验收口径
@@ -91,7 +92,7 @@ RDP / VNC 使用主工作区标签页画布。AI 侧栏保持内嵌，主机工�
 
 ## 4. 桌面端实现与当前进展
 
-- **协议栈**：RDP 采用 `ironrdp-connector` 0.12、`ironrdp-session` 0.13 与 `ironrdp-egfx` 0.5；VNC 采用 `vnc-rs` 0.6.1。`Cargo.toml` 为开发构建开启热路径解码/协议包 `opt-level = 3`。
+- **协议栈**：RDP 采用 `ironrdp-connector` 0.14、`ironrdp-session` 0.15 与 `ironrdp-egfx` 0.6。VNC 采用 `vnc-rs` 0.6.1。`Cargo.toml` 为开发构建开启热路径解码/协议包 `opt-level = 3`。
 - **配置与表单**：新建/编辑表单集中呈现协议、端口、凭据、路由（直连/代理/SSH 转发）及独立草稿状态；支持同一主机追加 RDP/VNC 独立配置。
 - **低开销显示与控制闭环**：
   - RDP EGFX 透传端（`EgfxPassthroughClient`、`EgfxOpBuffer`、`GpuQueue`）向服务端通告完整位图缓存与 `AVC_THIN_CLIENT` 能力集，透传 H.264 帧与 Surface 合成指令；前端通过每 Surface 独立 `WebCodecsH264Decoder` 与 WebGL2 离屏 FBO 流水线合成，并用 `texSubImage2D` 复用硬件帧上传纹理。

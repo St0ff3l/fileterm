@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { AlignedLabel } from '../../../components/common/icon-label/icon-label'
 import { SegmentedControl } from '../../../components/common/segmented-control/segmented-control'
 import { SelectionControl } from '../../../features/common/selection-control'
 import { usePointerSortFallback, type PointerSortTarget } from '../../../hooks/use-pointer-sort-fallback'
@@ -10,22 +11,6 @@ import {
   type TopologyNodeMetric,
   type TopologyNodeSize
 } from '../server-topology-model'
-
-const metricLabels: Record<TopologyNodeMetric, string> = {
-  ip: t.privateIp,
-  cpu: t.cpu,
-  memory: t.memory,
-  disk: t.disk,
-  gpu: t.gpu,
-  network: t.resourceMonitoringNetwork,
-  processes: t.resourceMonitoringProcesses
-}
-
-const sizeLabels: Record<TopologyNodeSize, string> = {
-  compact: t.serverTopologySizeCompact,
-  standard: t.serverTopologySizeStandard,
-  expanded: t.serverTopologySizeExpanded
-}
 
 export function NodeDisplaySettings({
   size,
@@ -50,6 +35,20 @@ export function NodeDisplaySettings({
   const [dragOverMetric, setDragOverMetric] = useState<TopologyNodeMetric | null>(null)
   const [metricDropPosition, setMetricDropPosition] = useState<'before' | 'after' | null>(null)
   const suppressMetricClickRef = useRef(false)
+  const metricLabels: Record<TopologyNodeMetric, string> = {
+    ip: t.privateIp,
+    cpu: t.cpu,
+    memory: t.memory,
+    disk: t.disk,
+    gpu: t.gpu,
+    network: t.resourceMonitoringNetwork,
+    processes: t.resourceMonitoringProcesses
+  }
+  const sizeLabels: Record<TopologyNodeSize, string> = {
+    compact: t.serverTopologySizeCompact,
+    standard: t.serverTopologySizeStandard,
+    expanded: t.serverTopologySizeExpanded
+  }
 
   const clearMetricDragState = () => {
     setDraggingMetric(null)
@@ -168,7 +167,7 @@ export function NodeDisplaySettings({
                       type="checkbox"
                       value={metric}
                     />
-                    <span>{metricLabels[metric]}</span>
+                    <AlignedLabel alignTo="button">{metricLabels[metric]}</AlignedLabel>
                   </label>
                 )
               })}

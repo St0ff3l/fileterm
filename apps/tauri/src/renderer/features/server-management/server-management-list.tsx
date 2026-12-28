@@ -1,6 +1,7 @@
 import { useRef, type MouseEvent } from 'react'
 import { deviceRoleIcon } from '../../app/device-role'
 import { Button } from '../../components/common/button/button'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { formatMessage, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
@@ -92,7 +93,7 @@ export function ServerManagementList({
                     title={t.serverDashboardSortHint}
                     variant="ghost"
                   >
-                    {heading}
+                    <AlignedLabel alignTo="button">{heading}</AlignedLabel>
                     {column === sort?.column && (
                       <AppIcon name={sort.direction === 'ascending' ? 'arrow-up' : 'arrow-down'} size={12} />
                     )}
@@ -134,7 +135,9 @@ export function ServerManagementList({
                           <AppIcon name={deviceRoleIcon(row.deviceRole)} size={14} />
                         )}
                       </span>
-                      <span className="server-management-list-name">{row.name}</span>
+                      <AlignedLabel alignTo="button" className="server-management-list-name">
+                        {row.name}
+                      </AlignedLabel>
                     </Button>
                   </th>
                   <td>
@@ -164,7 +167,7 @@ export function ServerManagementList({
                               onTagClick?.(tag)
                             }}
                           >
-                            {tag}
+                            <AlignedLabel alignTo="button">{tag}</AlignedLabel>
                           </button>
                         ))}
                         {row.tagList.length > 3 ? (

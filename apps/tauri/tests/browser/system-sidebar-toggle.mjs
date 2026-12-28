@@ -174,7 +174,9 @@ try {
     }
   }
   await page.evaluate(() => window.renderFixture(true, true))
-  await page.locator('.mini-tabs span').first().click()
+  const sortLabels = page.locator('.mini-tabs > span > [data-aligned-label]')
+  assert.equal(await sortLabels.count(), 3)
+  await sortLabels.first().click()
   await page.locator('button.process-row').first().press('Enter')
   const filter = page.getByRole('searchbox')
   assert.equal(await page.locator('.is-selected .network-port-button').textContent(), '421')

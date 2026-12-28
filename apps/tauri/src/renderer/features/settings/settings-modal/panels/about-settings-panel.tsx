@@ -1,6 +1,8 @@
 import type { FileTermDesktopApi } from '@fileterm/core'
+import harmonyLicense from '../../../../assets/fonts/text/harmonyos-sans/LICENSE.txt?raw'
 import type { LocaleMessages } from '../../../../i18n'
 import { useSettingsModalContext } from '../context'
+import { SettingsDisclosureSummary } from '../settings-disclosure-summary'
 import { OpenSourceNotices } from './open-source-notices'
 import './about-settings-panel.css'
 
@@ -29,6 +31,21 @@ export function AboutSettingsPanel() {
             <dd>{platformLabel}</dd>
           </div>
         </dl>
+      </section>
+
+      <section className="settings-section">
+        <h3>{t.themeUiFont}</h3>
+        <div className="about-project-card">
+          <div className="about-font-notice">
+            {t.harmonyFontNotice}
+            <br />
+            Copyright 2021 Huawei Device Co., Ltd.
+          </div>
+          <details className="third-party-license">
+            <SettingsDisclosureSummary>HarmonyOS Sans Fonts License Agreement</SettingsDisclosureSummary>
+            <pre>{harmonyLicense}</pre>
+          </details>
+        </div>
       </section>
 
       <section className="settings-section">

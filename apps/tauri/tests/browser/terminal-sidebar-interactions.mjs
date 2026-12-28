@@ -23,6 +23,8 @@ import { flushSync } from 'react-dom'
 import { Terminal } from '@xterm/xterm'
 import { SettingsModalProvider } from './apps/tauri/src/renderer/features/settings/settings-modal/context'
 import { TerminalInteractionSettingsSection } from './apps/tauri/src/renderer/features/settings/settings-modal/panels/terminal-interaction-settings-section'
+import { ShortcutSettingsPanel } from './apps/tauri/src/renderer/features/settings/settings-modal/panels/shortcut-settings-panel'
+import { FeedbackBubbleViewport } from './apps/tauri/src/renderer/components/common/feedback-bubble/feedback-bubble'
 import { TerminalView } from './apps/tauri/src/renderer/components/terminal-view'
 import { SystemSidebarShell } from './apps/tauri/src/renderer/features/system/system-sidebar-shell'
 import { t } from './apps/tauri/src/renderer/i18n'
@@ -72,7 +74,12 @@ function Fixture() {
     </div>
   </div>
 }
-createRoot(document.getElementById('root')).render(<Fixture/>);
+const app = createRoot(document.getElementById('root'))
+app.render(<Fixture/>)
+window.mountShortcuts = () => app.render(<SettingsModalProvider value={{t}}>
+  <ShortcutSettingsPanel />
+  <FeedbackBubbleViewport />
+</SettingsModalProvider>)
 `
   },
   bundle: true,
@@ -104,9 +111,14 @@ try {
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text())
   })
-  await page.setContent(
-    '<html data-platform="darwin" data-theme="fileterm-light"><body><div id="root"></div></body></html>'
+  // Give shortcut preferences a real storage origin without using the network.
+  await page.route('http://localhost/', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<html data-platform="darwin" data-theme="fileterm-light"><body><div id="root"></div></body></html>'
+    })
   )
+  await page.goto('http://localhost/')
   await page.evaluate(() => {
     window.writes = []
     window.clipboardReads = 0
@@ -205,6 +217,23 @@ try {
   const lines = panel.locator('input[type="number"]')
   const toggles = panel.locator('input[type="checkbox"]')
   assert.equal(await lines.inputValue(), '6000')
+  assert.deepEqual(
+    await lines.evaluate((input) => {
+      const style = window.getComputedStyle(input)
+      return [style.appearance, style.fontSize, input.parentElement.getBoundingClientRect().height]
+    }),
+    ['textfield', '13px', 36]
+  )
+  await lines.press('ArrowUp')
+  assert.equal(await lines.inputValue(), '6001')
+  await lines.press('ArrowDown')
+  assert.equal(await lines.inputValue(), '6000')
+  for (const invalid of ['', '-1', '1.5', '4294967296']) {
+    await lines.fill(invalid)
+    assert.equal(await lines.evaluate((input) => input.validity.valid), false)
+    await lines.press('Tab')
+    assert.equal(await lines.inputValue(), '6000')
+  }
   assert.equal(await page.evaluate(() => window.terminal.options.scrollback), 6000)
   await lines.fill('12')
   await lines.press('Enter')
@@ -250,6 +279,23 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('.confirm-action-dialog').waitFor({ state: 'detached' })
   assert.equal(await page.evaluate(() => window.writes.some((text) => text.includes('first'))), false)
+  await page.evaluate(() => {
+    window.fileterm.platform = 'win32'
+    document.documentElement.dataset.platform = 'win32'
+    window.mountShortcuts()
+  })
+  const reset = page.locator('[data-shortcut="zoomReset"]')
+  await reset.click()
+  const row = reset.locator('xpath=ancestor::div[contains(@class,"shortcut-row")]')
+  const height = await row.evaluate((element) => element.offsetHeight)
+  await page.keyboard.press('Control+Shift+Minus')
+  await page.locator('.feedback-bubble--warning').waitFor({ timeout: 3000 })
+  assert.equal(await row.evaluate((element) => element.offsetHeight), height)
+  assert.equal(await reset.getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('Control+Shift+G')
+  assert.equal(await reset.innerText(), 'Ctrl+Shift+G')
+  await page.locator('[data-shortcut-reset="zoomReset"]').click()
+  assert.equal(await reset.innerText(), 'Ctrl+0')
   assert.deepEqual(errors, [])
   console.log(
     'PASS: connect then immediately right-click without paste, production React, 40 real xterm pastes, 360 open-menu parent updates, 40 sidebar cycles, live scrollback, selection copy, right-click paste, Shift menu and multiline confirmation'

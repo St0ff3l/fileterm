@@ -1,3 +1,14 @@
+/* Let the SVG center its square viewBox inside the button, even at an odd device-pixel height. */
+.hero-btn > .material-symbols-outlined {
+  align-self: stretch;
+  font-size: var(--hero-icon-size, var(--button-icon-size-hero));
+  width: 1em;
+}
+
+.hero-btn > .material-symbols-outlined > svg {
+  height: 100%;
+}
+
 .overview-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

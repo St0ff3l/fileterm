@@ -86,7 +86,7 @@
   width: 100%;
 }
 
-.system-sidebar-layout .mini-tabs span {
+.system-sidebar-layout .mini-tabs > span {
   overflow: hidden;
   white-space: nowrap;
 }
@@ -116,27 +116,27 @@
   background: color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
 
-.process-panel-header .mini-tabs span {
+.process-panel-header .mini-tabs > span {
   color: var(--text-secondary);
   border-radius: var(--radius-sm);
 }
 
-:where([data-theme*='light']) .process-panel-header .mini-tabs span {
+:where([data-theme*='light']) .process-panel-header .mini-tabs > span {
   color: var(--text-muted);
 }
 
-.process-panel-header .mini-tabs span:hover:not(.active) {
+.process-panel-header .mini-tabs > span:hover:not(.active) {
   color: var(--text-primary);
   background: color-mix(in srgb, var(--text-primary) 3%, transparent);
 }
 
-.process-panel-header .mini-tabs span.active {
+.process-panel-header .mini-tabs > span.active {
   background: var(--mini-tab-active-bg);
   color: var(--mini-tab-active-text);
   box-shadow: var(--shadow-xs);
 }
 
-:root[data-theme='fileterm-dark']:not([data-theme-custom='true']) .process-panel-header .mini-tabs span.active {
+:root[data-theme='fileterm-dark']:not([data-theme-custom='true']) .process-panel-header .mini-tabs > span.active {
   background: color-mix(in srgb, var(--action-primary-bg) 33%, var(--surface-hover));
   color: color-mix(in srgb, var(--mini-tab-active-text) 90%, var(--text-secondary));
 }

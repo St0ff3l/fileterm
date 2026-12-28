@@ -17,6 +17,7 @@ import { ConnectionsSettingsPanel } from './panels/connections-settings-panel'
 import { InterfaceSettingsPanel } from './panels/interface-settings-panel'
 import { LanguageSettingsPanel } from './panels/language-settings-panel'
 import { LocalTerminalSettingsPanel } from './panels/local-terminal-settings-panel'
+import { ShortcutSettingsPanel } from './panels/shortcut-settings-panel'
 import { SyncSettingsPanel } from './panels/sync-settings-panel'
 import { AboutSettingsPanel } from './panels/about-settings-panel'
 import { LogsSettingsPanel } from './panels/logs-settings-panel'
@@ -151,6 +152,8 @@ export function SettingsModal({
             {activeTab === 'local-terminal' ? (
               <LocalTerminalSettingsPanel showCommands={uiPreferences?.showLocalTerminalCommands} />
             ) : null}
+
+            {activeTab === 'shortcuts' ? <ShortcutSettingsPanel /> : null}
 
             {activeTab === 'ai' ? <AiSettingsPanel /> : null}
 

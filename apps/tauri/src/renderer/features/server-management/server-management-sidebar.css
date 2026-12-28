@@ -206,6 +206,8 @@
 }
 
 .management-tree-profile-count {
+  display: inline-grid;
+  place-items: center;
   min-width: 16px;
   padding: 0 4px;
   border: 1px solid var(--border-subtle);

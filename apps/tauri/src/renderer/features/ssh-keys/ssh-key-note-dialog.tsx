@@ -125,21 +125,13 @@ export function SshKeyNoteDialog({
                 options={[
                   {
                     value: 'file',
-                    label: (
-                      <>
-                        <AppIcon name="folder" size={14} />
-                        {t.sshKeyNoteInputFile}
-                      </>
-                    )
+                    label: t.sshKeyNoteInputFile,
+                    icon: <AppIcon name="folder" size={14} />
                   },
                   {
                     value: 'text',
-                    label: (
-                      <>
-                        <AppIcon name="edit" size={14} />
-                        {t.sshKeyNoteInputText}
-                      </>
-                    )
+                    label: t.sshKeyNoteInputText,
+                    icon: <AppIcon name="edit" size={14} />
                   }
                 ]}
                 onChange={selectInputMode}

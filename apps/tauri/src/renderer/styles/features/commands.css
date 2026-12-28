@@ -2004,7 +2004,7 @@
   border-width: 1px;
   border-style: solid;
   border-radius: var(--radius-sm);
-  font-size: var(--ui-font-size-13px, 13px);
+  font-size: var(--control-font-size-md);
   font-family: inherit;
   transition:
     border-color var(--duration-hover) var(--ease-out),
@@ -2016,12 +2016,12 @@
 .command-form-standalone-page input:not([type='checkbox']),
 .command-form-standalone-page select {
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
 }
 
 .command-form-standalone-page textarea:not(.command-code-area textarea) {
   min-height: 200px;
-  padding: 12px;
+  padding: 12px var(--control-field-padding-x);
   resize: vertical;
   font-family: var(--font-mono);
   line-height: 1.55;
@@ -2181,12 +2181,12 @@
   box-sizing: border-box;
   width: 100%;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm, 4px);
   background: var(--input-bg, var(--surface-input));
   color: var(--text-primary);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size-md);
   font-family: var(--font-ui);
   font-weight: 400;
 }

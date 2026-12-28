@@ -460,6 +460,28 @@ test('connected RDP toolbar renders grouped identity, shortcut capture, menus, a
   assert.match(html, /app-icon-power/)
 })
 
+test('a connected Standard RDP session never claims TLS or offers redirection after a profile edit', () => {
+  const session = { connected: true, rdpStandardSecurity: true }
+  const render = (openPanel) =>
+    renderToStaticMarkup(React.createElement(RemoteDesktopToolbar, createProps({ session, openPanel })))
+  const stats = render('stats')
+  assert.match(stats, />RC4</)
+  assert.doesNotMatch(stats, /TLS|app-icon-lock|aria-label="(?:剪贴板|共享文件夹 \(RDPDR\)|RDP 音频)"/)
+  assert.doesNotMatch(render('controls'), /data-dropdown="画质与帧率"/)
+  const tls = renderToStaticMarkup(
+    React.createElement(
+      RemoteDesktopToolbar,
+      createProps({
+        session: { connected: true, rdpStandardSecurity: false },
+        displaySettings: { rdpStandardSecurity: true },
+        openPanel: 'stats'
+      })
+    )
+  )
+  assert.match(tls, /TLS/)
+  assert.doesNotMatch(tls, /RC4/)
+})
+
 test('VNC toolbar omits TLS lock, shared folders, and RDP audio while keeping clipboard and screenshot', () => {
   const html = renderToStaticMarkup(
     React.createElement(

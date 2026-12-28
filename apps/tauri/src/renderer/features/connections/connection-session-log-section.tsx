@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { CreateProfileInput } from '@fileterm/core'
 import { t } from '../../i18n'
 import { SelectionControl } from '../common/selection-control'
@@ -58,7 +59,7 @@ export function ConnectionSessionLogSection({
                     onClick={() => setForm((previous) => ({ ...previous, sessionLogDirectory: '' }))}
                     type="button"
                   >
-                    {t.clear}
+                    <AlignedLabel alignTo="button">{t.clear}</AlignedLabel>
                   </button>
                 ) : null}
               </div>

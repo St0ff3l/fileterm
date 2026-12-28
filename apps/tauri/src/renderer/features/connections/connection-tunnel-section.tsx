@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CreateProfileInput, SshForwardRule, TunnelProfile } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -197,7 +198,7 @@ export function ConnectionTunnelSection({
               title={t.newSshTunnel}
             >
               <AppIcon name="plus" size={13} />
-              <span>{t.newSshTunnel}</span>
+              <AlignedLabel alignTo="button">{t.newSshTunnel}</AlignedLabel>
             </button>
           </div>
         </div>
@@ -232,7 +233,7 @@ export function ConnectionTunnelSection({
                 onClick={handleEditTunnel}
               >
                 <AppIcon name="edit" size={13} />
-                <span>{t.edit}</span>
+                <AlignedLabel alignTo="button">{t.edit}</AlignedLabel>
               </button>
             </div>
             <div className="proxy-saved-selected-note">
@@ -271,7 +272,7 @@ export function ConnectionTunnelSection({
               }
             >
               <AppIcon name="plus" size={14} />
-              {t.addConnectionTunnel}
+              <AlignedLabel alignTo="button">{t.addConnectionTunnel}</AlignedLabel>
             </button>
           </div>
         ) : null}

@@ -245,11 +245,8 @@ pub struct WorkspaceState {
     pub transfer_lifecycle: Arc<Mutex<()>>,
     pub next_transfer_generation: Arc<AtomicU64>,
     pub transfer_journal_loaded: Arc<Mutex<bool>>,
-    /// Serializes the complete journal snapshot write. Multiple independent
-    /// transfers can finish on different runtime threads; without this guard
-    /// their shared temp/backup files and stale snapshots can overwrite one
-    /// another.
-    pub transfer_journal_write: Arc<Mutex<()>>,
+    /// Serialize SQLite checkpoints and reject stale snapshots from a different instance.
+    pub(crate) transfer_journal_write: Arc<Mutex<crate::services::transfers::TransferJournalState>>,
     pub transfer_last_event: Arc<Mutex<HashMap<String, std::time::Instant>>>,
     pub transfer_progress_samples: Arc<Mutex<HashMap<String, TransferProgressSample>>>,
     /// Import plans retain sanitized source data in main process until the

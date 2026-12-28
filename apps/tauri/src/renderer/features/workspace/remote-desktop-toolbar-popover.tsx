@@ -161,6 +161,7 @@ export function DesktopSessionStats({
   sample,
   connected,
   protocol,
+  standardRdp,
   resolution,
   scale,
   limit
@@ -168,6 +169,7 @@ export function DesktopSessionStats({
   sample: DesktopLiveStatsSample | null
   connected: boolean
   protocol: 'rdp' | 'vnc'
+  standardRdp?: boolean
   resolution: string
   scale: string
   limit: number
@@ -219,7 +221,9 @@ export function DesktopSessionStats({
         <span>
           {protocol.toUpperCase()} · {limit} FPS
         </span>
-        {protocol === 'rdp' ? (
+        {standardRdp ? (
+          <span title={t.rdpStandardHint}>RC4</span>
+        ) : protocol === 'rdp' ? (
           <span className="remote-desktop-stats-security">
             <AppIcon name="lock" size={12} />
             TLS

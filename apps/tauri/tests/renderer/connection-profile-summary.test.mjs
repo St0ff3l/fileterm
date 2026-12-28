@@ -64,6 +64,7 @@ test('recent and all-connection cards display serial framing instead of network 
     '../../app/device-role': { deviceRoleIcon: () => 'server' },
     '../common/app-icon': { AppIcon: () => null },
     '../connections/connection-tree': tree,
+    '../../components/common/icon-label/icon-label': { AlignedLabel: ({ children }) => children },
     '../../components/common/material-icon/material-icon': { MaterialIcon: () => null }
   })
   const profile = {

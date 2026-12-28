@@ -10,13 +10,13 @@
   gap: 8px;
   width: 100%;
   height: var(--control-height-md);
-  padding: 0 var(--control-padding-x-sm);
+  padding: 0 var(--control-field-padding-x);
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm, 4px);
   color: var(--text-primary);
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size-md);
   font-weight: 400;
   cursor: pointer;
   outline: none;
@@ -110,7 +110,7 @@
 }
 
 .dropdown-select-menu.context-menu button {
-  font-size: var(--font-size-sm);
+  font-size: inherit;
 }
 
 .dropdown-select-menu button:hover:not(:disabled) {
@@ -154,12 +154,12 @@
   gap: 8px;
   width: 100%;
   height: var(--control-height-md);
-  padding: 0 var(--control-padding-x-sm);
+  padding: 0 var(--control-field-padding-x);
   border-radius: var(--radius-sm, 4px);
   background-color: var(--surface-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
-  font-size: var(--font-size-sm);
+  font-size: var(--control-font-size-md);
   box-sizing: border-box;
   transition:
     border-color var(--transition-normal),
@@ -186,7 +186,8 @@
 
 .dropdown-select-trigger.dropdown-select-trigger--panel,
 .ft-select-shell.ft-select-shell--panel {
-  height: 32px;
+  height: var(--control-height-panel);
+  font-size: var(--control-font-size-panel);
 }
 
 .ft-select-shell__value {

@@ -43,6 +43,7 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
             local_terminal_shells: default_local_terminal_shells(),
             file_panel_remember_ratio: default_file_panel_remember_ratio(),
             transfer_sidebar_collapsed_by_default: default_transfer_sidebar_collapsed_by_default(),
+            sftp_concurrent_reads: false,
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
             connection_defaults: SshConnectionDefaults::default(),
@@ -193,6 +194,9 @@ pub fn app_set_ui_preferences(
     }
     if let Some(transfer_sidebar_collapsed_by_default) = input.transfer_sidebar_collapsed_by_default {
         preferences.transfer_sidebar_collapsed_by_default = transfer_sidebar_collapsed_by_default;
+    }
+    if let Some(value) = input.sftp_concurrent_reads {
+        preferences.sftp_concurrent_reads = value;
     }
     if let Some(resource_monitoring_metrics) = input.resource_monitoring_metrics {
         preferences.resource_monitoring_metrics = resource_monitoring_metrics;
@@ -456,6 +460,7 @@ pub fn app_toggle_terminal_zoom_lock(app: AppHandle) -> Result<UiPreferences, Ap
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
             transfer_sidebar_collapsed_by_default: None,
+            sftp_concurrent_reads: None,
             resource_monitoring_metrics: None,
             resource_monitoring_metric_order: None,
             connection_defaults: None,
@@ -507,6 +512,7 @@ pub fn app_toggle_ui_zoom_lock(app: AppHandle) -> Result<UiPreferences, AppError
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
             transfer_sidebar_collapsed_by_default: None,
+            sftp_concurrent_reads: None,
             resource_monitoring_metrics: None,
             resource_monitoring_metric_order: None,
             connection_defaults: None,
@@ -565,6 +571,7 @@ pub fn app_adjust_ui_zoom(app: AppHandle, operation: &str) -> Result<UiPreferenc
             local_terminal_shells: None,
             file_panel_remember_ratio: None,
             transfer_sidebar_collapsed_by_default: None,
+            sftp_concurrent_reads: None,
             resource_monitoring_metrics: None,
             resource_monitoring_metric_order: None,
             connection_defaults: None,

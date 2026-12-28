@@ -147,6 +147,7 @@ async fn scan_copy_manifest(
     }
     directories.sort();
     Ok(TransferManifest {
+        storage: ManifestStorage::New,
         version: 1,
         directories,
         files,
@@ -423,14 +424,15 @@ async fn run_remote_copy(
             &task.id,
             |stored| {
                 if let Some(manifest) = &mut stored.manifest {
-                    manifest.files[index].status =
+                    let file = manifest.file_mut(index);
+                    file.status =
                         if !already_done && before.is_some() && !source.replace_existing {
                             "skipped"
                         } else {
                             "done"
                         }
                         .into();
-                    manifest.files[index].transferred_bytes = current.size;
+                    file.transferred_bytes = current.size;
                 }
             },
             throttler.delivery_for_file_completed(),

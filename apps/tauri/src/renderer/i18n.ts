@@ -67,6 +67,7 @@ const zhCN = {
 
   thirdPartySoftware: '开源致谢',
   thirdPartyLicense: '版权声明与许可证',
+  harmonyFontNotice: 'FileTerm 在 Windows、Linux 和 Web 上默认使用鸿蒙黑体（HarmonyOS Sans）。',
   openSourceInterface: '界面与终端',
   openSourceTransfers: '连接与传输',
   openSourceAssets: '补全、图标与主题',
@@ -1805,11 +1806,12 @@ const zhCN = {
   uiZoomOut: '缩小界面',
   uiZoomReset: '重置界面缩放',
   linuxRenderingMode: 'Linux 渲染模式',
-  linuxRenderingHint: '仅保存在本机。请完全退出 FileTerm（包括托盘）再启动。手动设置的渲染环境变量优先。',
+  linuxRenderingHint:
+    '完全退出 FileTerm（包括托盘）后重启生效。检测到持续卡死且退出前未恢复时，下次启动将改用兼容模式。设置仅保存在本机，手动设置的渲染环境变量优先。',
   linuxMode_auto: '自动（默认）',
   linuxHint_auto: '由 WebKitGTK 选择渲染方式。',
   linuxMode_shm: '共享内存（SHM）',
-  linuxHint_shm: '通过共享内存传递画面。较旧的 WebKitGTK 可能不支持。',
+  linuxHint_shm: '通过共享内存传递画面，仍使用 DMA-BUF 渲染器。如果仍会卡死，请选择兼容模式。',
   linuxMode_compatibility: '兼容模式',
   linuxHint_compatibility: '禁用 DMA-BUF 渲染器。菜单、主题切换或窗口缩放卡死时可尝试，滚动和动画可能变慢。',
   linuxRenderingError: '无法读取或保存渲染设置，请检查本机配置目录权限。',
@@ -1994,6 +1996,14 @@ const zhCN = {
   desktopDomain: '域（可选）',
   desktopRdpSecurity: '安全模式',
   desktopRdpSecurityAuto: '自动（NLA / TLS）',
+  rdpStandard: '传统 RDP（远端登录）',
+  rdpStandardHint:
+    '仅供可信网络中的旧服务器使用。传统 RDP 无法验证服务器身份。请在远端登录，已保存的账号和密码不会发送。剪贴板同步、共享文件夹和音频已停用。',
+  rdpStandardPinConflict: '已固定 TLS 证书的连接无法使用传统 RDP。请为旧服务器单独新建连接。',
+  rdpStandardRequired:
+    '服务器选择了传统 RDP，自动模式不会降级。如果确认是可信的旧服务器，可在「高级 → 安全模式」选择「传统 RDP」。',
+  rdpStandardUnsupported: '此服务器的传统 RDP 配置不受支持。需要双向 128 位加密和 RDP 专有证书。',
+  rdpNegotiationHint: 'RDP 安全协商失败，请核对连接的安全模式和远端桌面服务配置。',
   desktopRdpTlsPromptForLogin: 'TLS（显示远端登录窗口）',
   desktopFingerprint: '证书 SHA-256 指纹',
   rdpCertificateObserved:
@@ -2153,6 +2163,26 @@ const zhCN = {
   hostToolsLogs: '最近 200 行日志',
   hostToolsAttach: '接入 tmux',
   hostToolsAttachPrompt: '接入前请确认当前 SSH 终端在空白的 Shell 提示符处。',
+  shortcutSettings: '快捷键',
+  shortcutRecordHint: '点击按键后按下新组合。Esc 取消，退格键停用，修改仅在本机生效。',
+  shortcutRecord: '请按下组合键',
+  shortcutRecordNumber: '组合键 + 数字 1–9',
+  shortcutReset: '恢复默认快捷键',
+  shortcutPrevious: '上一个标签页',
+  shortcutNext: '下一个标签页',
+  shortcutConflict: '已用于「{action}」，请换一个组合。',
+  shortcutInvalid: '此按键不可用，请尝试其他组合键。',
+  shortcutNative: '系统快捷键 {keys} 保持有效，可为对应操作添加另一个组合。',
+  shortcutTabs: '标签页',
+  shortcutTabsHint: '数字 1–8 按显示顺序选择标签页，9 切换到最后一个。远程桌面捕获键盘时优先接收按键。',
+  shortcutNumbers: '按数字切换标签页',
+  shortcutCycle: '向前 / 向后循环切换',
+  shortcutAngles: '用尖括号切换标签页',
+  shortcutAdjacent: '切换到相邻标签页',
+  shortcutClose: '关闭当前分屏或标签页',
+  shortcutQuit: '退出应用（需要确认）',
+  shortcutReference: '终端与窗口',
+  shortcutSaveError: '无法保存快捷键设置，请检查本机存储权限。',
   terminalSettings: '终端',
   showLocalTerminalCommands: '在本地终端显示命令栏',
   showLocalTerminalCommandsHint: '开启后，可从本地终端底部打开命令面板，使用临时编辑器和已保存的命令。',
@@ -2181,13 +2211,16 @@ const zhCN = {
   localTerminalShellSaved: '本地终端默认 Shell 已保存。',
   localTerminalShellSaveFailed: '无法保存本地终端默认 Shell。',
   connectionDefaults: '连接默认值',
-  connectionDefaultsHint: 'SSH 默认值只对新建连接生效；文件区域显示模式是工作区偏好，适用于所有连接标签。',
+  connectionDefaultsHint: 'SSH 默认值用于新建连接。文件区域显示模式和 SFTP 并发预读适用于所有连接。',
   connectionDefaultsSaveFailed: '无法保存连接默认值。',
   transferSidebarCollapsedByDefault: 'FTP/SFTP 默认收起侧边栏',
   transferSidebarCollapsedByDefaultHint: 'FTP/SFTP 会话默认收起左侧侧边栏；手动调整过的会话保持当前状态。',
   connectionTransferSidebarCollapsedByDefault: '此连接默认收起左侧侧边栏',
   connectionTransferSidebarCollapsedByDefaultHint: '未单独修改时跟随全局 FTP/SFTP 默认；会话手动调整后的状态仍优先。',
   transferSidebarPreferenceSaveFailed: '无法保存 FTP/SFTP 侧边栏显示设置。',
+  sftpConcurrentReads: 'SFTP 并发预读',
+  sftpConcurrentReadsHint: '并发读取、按序写入，适合 VPN 等高延迟网络。开始或继续下载时生效。若不兼容，请关闭后重试。',
+  sftpConcurrentReadsSaveFailed: '无法保存 SFTP 并发预读设置。',
   securitySettings: '会话安全',
   securitySettingsHint:
     '用主密码保护当前工作区，并统一管理 WebDAV / S3 远程备份密码；配置主密码后可从左下角随时手动锁屏。',
@@ -2417,6 +2450,9 @@ const zhCN = {
   themeUiFont: '界面字体',
   themeCodeFont: '代码字体',
   themeSystemDefault: '系统默认',
+  themeSystemFont: '系统字体',
+  themeHarmonyFont: 'HarmonyOS Sans',
+  themeHarmonyDefault: 'HarmonyOS Sans（默认）',
   themeImportFont: '导入字体',
   themeImportFontHint: '导入后，在上方下拉框中选择界面或代码字体。',
   themeImportingFont: '导入中…',
@@ -2921,6 +2957,7 @@ const enUS: typeof zhCN = {
 
   thirdPartySoftware: 'Open Source Credits',
   thirdPartyLicense: 'Copyright and Licenses',
+  harmonyFontNotice: 'FileTerm uses HarmonyOS Sans by default on Windows, Linux and the web.',
   openSourceInterface: 'Interface and terminal',
   openSourceTransfers: 'Connections and transfers',
   openSourceAssets: 'Completion, icons and themes',
@@ -4741,11 +4778,11 @@ const enUS: typeof zhCN = {
   uiZoomReset: 'Reset Interface Zoom',
   linuxRenderingMode: 'Linux rendering mode',
   linuxRenderingHint:
-    'Saved on this device. Quit FileTerm completely, including the tray, then reopen it. Explicit rendering environment variables take priority.',
+    'Quit FileTerm completely, including the tray, then reopen it. After a detected freeze that lasts until exit, FileTerm switches to compatibility mode on the next launch. Settings stay on this device. Explicit rendering environment variables take priority.',
   linuxMode_auto: 'Automatic (default)',
   linuxHint_auto: 'Let WebKitGTK choose how to render.',
   linuxMode_shm: 'Shared memory (SHM)',
-  linuxHint_shm: 'Transfer frames through shared memory. Older WebKitGTK versions may ignore this option.',
+  linuxHint_shm: 'Use shared memory with the DMA-BUF renderer. If freezes persist, select compatibility mode.',
   linuxMode_compatibility: 'Compatibility mode',
   linuxHint_compatibility:
     'Disable the DMA-BUF renderer if menus, theme changes or resizing freeze the window. Scrolling and animations may slow down.',
@@ -4934,6 +4971,16 @@ const enUS: typeof zhCN = {
   desktopDomain: 'Domain (optional)',
   desktopRdpSecurity: 'Security mode',
   desktopRdpSecurityAuto: 'Auto (NLA / TLS)',
+  rdpStandard: 'Standard RDP (remote sign-in)',
+  rdpStandardHint:
+    'Only for legacy servers on trusted networks. Standard RDP cannot verify the server identity. Sign in on the remote desktop. Saved credentials, clipboard sync, shared folders and audio are disabled.',
+  rdpStandardPinConflict:
+    'A pinned TLS certificate prevents Standard RDP. Create a separate connection for the legacy server.',
+  rdpStandardRequired:
+    'The server selected Standard RDP. Auto mode will not downgrade. For a trusted legacy server, choose Standard RDP under Advanced → Security mode.',
+  rdpStandardUnsupported:
+    'This server requires an unsupported Standard RDP configuration. Bidirectional 128-bit encryption and a proprietary RDP certificate are required.',
+  rdpNegotiationHint: 'RDP negotiation failed. Check the security mode and the Remote Desktop service configuration.',
   desktopRdpTlsPromptForLogin: 'TLS (show remote sign-in)',
   desktopFingerprint: 'Certificate SHA-256 fingerprint',
   rdpCertificateObserved:
@@ -5105,6 +5152,28 @@ const enUS: typeof zhCN = {
   hostToolsLogs: 'Last 200 log lines',
   hostToolsAttach: 'Attach to tmux',
   hostToolsAttachPrompt: 'Make sure the current SSH terminal is at an empty shell prompt before attaching.',
+  shortcutSettings: 'Keyboard Shortcuts',
+  shortcutRecordHint:
+    'Click a shortcut and press a new combination. Esc cancels and Backspace disables it. Changes are local to this device.',
+  shortcutRecord: 'Press shortcut',
+  shortcutRecordNumber: 'Modifier + 1–9',
+  shortcutReset: 'Restore default shortcut',
+  shortcutPrevious: 'Previous tab',
+  shortcutNext: 'Next tab',
+  shortcutConflict: 'Already used for “{action}”. Try another combination.',
+  shortcutInvalid: 'Unavailable shortcut. Try a different combination.',
+  shortcutNative: 'System shortcuts {keys} stay active. You can add another combination for each action.',
+  shortcutTabs: 'Tabs',
+  shortcutTabsHint:
+    'Numbers 1–8 select tabs in order and 9 selects the last tab. Remote keyboard capture takes priority.',
+  shortcutNumbers: 'Select tab by number',
+  shortcutCycle: 'Cycle forward / backward',
+  shortcutAngles: 'Switch tabs with angle brackets',
+  shortcutAdjacent: 'Switch to adjacent tab',
+  shortcutClose: 'Close active pane or tab',
+  shortcutQuit: 'Quit app (with confirmation)',
+  shortcutReference: 'Terminal and window',
+  shortcutSaveError: 'Could not save shortcuts. Check local storage permissions.',
   terminalSettings: 'Terminal',
   showLocalTerminalCommands: 'Show the command bar in local terminals',
   showLocalTerminalCommandsHint:
@@ -5139,7 +5208,7 @@ const enUS: typeof zhCN = {
   localTerminalShellSaveFailed: 'Unable to save the default local terminal shells.',
   connectionDefaults: 'Connection Defaults',
   connectionDefaultsHint:
-    'SSH defaults apply to new connections. The file area display mode is a workspace preference shared across connection tabs.',
+    'SSH defaults apply to new connections. File area display and SFTP read-ahead settings apply across all connections.',
   connectionDefaultsSaveFailed: 'Unable to save connection defaults.',
   transferSidebarCollapsedByDefault: 'Collapse FTP/SFTP sidebar by default',
   transferSidebarCollapsedByDefaultHint:
@@ -5148,6 +5217,10 @@ const enUS: typeof zhCN = {
   connectionTransferSidebarCollapsedByDefaultHint:
     'If unchanged, follows the global FTP/SFTP default. A manual per-session choice still takes precedence.',
   transferSidebarPreferenceSaveFailed: 'Unable to save the FTP/SFTP sidebar display setting.',
+  sftpConcurrentReads: 'SFTP read-ahead',
+  sftpConcurrentReadsHint:
+    'Read blocks in parallel and write them in order to speed up downloads on high-latency links. Applies to new and resumed downloads. Turn off if your server has trouble.',
+  sftpConcurrentReadsSaveFailed: 'Unable to save the SFTP read-ahead setting.',
   securitySettings: 'Session Security',
   securitySettingsHint:
     'Protect the current workspace with a master password and manage the shared WebDAV / S3 backup password. Once configured, you can lock the session anytime from the lower-left corner.',
@@ -5397,6 +5470,9 @@ const enUS: typeof zhCN = {
   themeUiFont: 'UI font',
   themeCodeFont: 'Code font',
   themeSystemDefault: 'System default',
+  themeSystemFont: 'System font',
+  themeHarmonyFont: 'HarmonyOS Sans',
+  themeHarmonyDefault: 'HarmonyOS Sans (default)',
   themeImportFont: 'Import font',
   themeImportFontHint: 'After importing, choose the font in the interface or code dropdown above.',
   themeImportingFont: 'Importing…',
@@ -6007,6 +6083,13 @@ export function localizeConnectionErrorText(value: string) {
   if (/^(?:command error:\s*)?RDP certificate was not trusted$/i.test(value)) return t.rdpCertificateRejected
   if (/^(?:command error:\s*)?RDP certificate confirmation timed out$/i.test(value))
     return t.rdpCertificateConfirmationTimeout
+
+  if (/RDP negotiation failed:.*(?:selected STANDARD_RDP_SECURITY|only supports Standard RDP Security)/i.test(value))
+    return formatMessage(t.connectionErrorDiagnostic, { hint: t.rdpStandardRequired, error: value })
+  if (/RDP standard security conflicts/i.test(value)) return t.rdpStandardPinConflict
+  if (/RDP standard security requires/i.test(value)) return t.rdpStandardUnsupported
+  if (/RDP negotiation failed:/i.test(value))
+    return formatMessage(t.connectionErrorDiagnostic, { hint: t.rdpNegotiationHint, error: value })
 
   const nla = /^RDP NLA failed: (.+)$/i.exec(value)
   if (nla) {

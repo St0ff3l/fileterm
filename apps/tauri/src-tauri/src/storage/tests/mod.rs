@@ -87,6 +87,10 @@ mod tests {
         fs::create_dir_all(current.join("logs")).unwrap();
         fs::write(current.join(".profiles.lock"), b"").unwrap();
         fs::write(source.join("profiles.json"), b"profiles").unwrap();
+        let live = rusqlite::Connection::open(source.join(super::TRANSFER_DATABASE)).unwrap();
+        live.execute_batch(
+            "PRAGMA journal_mode=WAL; CREATE TABLE tasks (id INTEGER); INSERT INTO tasks VALUES (42);"
+        ).unwrap();
         fs::write(source.join("secret-store-v1.key"), b"seed").unwrap();
         fs::write(
             source.join("ai-conversations").join("conversation.json"),
@@ -114,6 +118,15 @@ mod tests {
         assert!(!current.join("mcp-runtime.json").exists());
         assert!(!current.join("logs/app.log").exists());
         assert!(current.join("portable-migration.json").exists());
+        let snapshot = rusqlite::Connection::open(current.join(super::TRANSFER_DATABASE)).unwrap();
+        assert_eq!(
+            snapshot
+                .query_row("SELECT id FROM tasks", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            42
+        );
+        drop(snapshot);
+        drop(live);
 
         fs::write(source.join("profiles.json"), b"changed source").unwrap();
         migrate_portable_data_from_source(&current, &source).unwrap();

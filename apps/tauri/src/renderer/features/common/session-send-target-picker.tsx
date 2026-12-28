@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../../i18n'
@@ -101,7 +102,7 @@ export function SessionSendTargetPicker({
         <span>{t.commandSendScope}</span>
         <div className="custom-select-wrapper" ref={wrapperRef}>
           <button type="button" className="custom-select-trigger" onClick={() => setIsOpen((prev) => !prev)}>
-            <span>{currentLabelText}</span>
+            <AlignedLabel alignTo="button">{currentLabelText}</AlignedLabel>
             <AppIcon name="chevron-down" size={10} />
           </button>
 
@@ -116,19 +117,19 @@ export function SessionSendTargetPicker({
                   className={`custom-select-option ${scope === 'current' ? 'is-active' : ''}`}
                   onClick={() => handleScopeSelect('current')}
                 >
-                  {currentLabel ?? t.commandSendCurrent}
+                  <AlignedLabel>{currentLabel ?? t.commandSendCurrent}</AlignedLabel>
                 </div>
                 <div
                   className={`custom-select-option ${scope === 'all-ssh' ? 'is-active' : ''}`}
                   onClick={() => handleScopeSelect('all-ssh')}
                 >
-                  {allLabel ?? t.commandSendAll}
+                  <AlignedLabel>{allLabel ?? t.commandSendAll}</AlignedLabel>
                 </div>
                 <div
                   className={`custom-select-option ${scope === 'selected-ssh' ? 'is-active' : ''}`}
                   onClick={() => handleScopeSelect('selected-ssh')}
                 >
-                  {t.commandSendSelected}
+                  <AlignedLabel>{t.commandSendSelected}</AlignedLabel>
                 </div>
 
                 {scope === 'selected-ssh' && (

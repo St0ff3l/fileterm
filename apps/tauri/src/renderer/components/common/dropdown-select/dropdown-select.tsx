@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { AppIcon } from '../../../features/common/app-icon'
+import { AlignedLabel } from '../icon-label/icon-label'
 import './dropdown-select.css'
 import { useExitPresence } from '../../../features/common/use-exit-presence'
 import { useSurfaceMotion } from '../../../features/common/use-surface-motion'
@@ -171,6 +172,8 @@ export function DropdownSelect({
     if (!trigger || !menu) return
 
     const rect = trigger.getBoundingClientRect()
+    // The portal lives outside the trigger's size and typography overrides.
+    menu.style.fontSize = getComputedStyle(trigger).fontSize
     // Resolve trigger width before measuring wrapping and viewport placement.
     // There is no follow-up React commit to correct dimensions afterwards.
     menu.style.minWidth = menuWidth === 'trigger' ? `${rect.width}px` : ''
@@ -234,6 +237,7 @@ export function DropdownSelect({
     )
   }
 
+  const triggerContent = selectedOption && renderValue ? renderValue(selectedOption) : selectedLabel
   const menuElement = (
     <div
       ref={menuRef}
@@ -276,7 +280,9 @@ export function DropdownSelect({
               <span className="dropdown-select-check-slot">
                 {option.value === value ? <AppIcon className="dropdown-select-check" name="check" size={14} /> : null}
               </span>
-              <span className="dropdown-select-label">{option.label}</span>
+              <AlignedLabel className="dropdown-select-label" alignTo="button">
+                {option.label}
+              </AlignedLabel>
             </>
           )}
         </button>
@@ -308,9 +314,13 @@ export function DropdownSelect({
         onClick={toggleMenu}
         onKeyDown={onKeyDown}
       >
-        <span className="dropdown-select-value">
-          {selectedOption && renderValue ? renderValue(selectedOption) : selectedLabel}
-        </span>
+        {typeof triggerContent === 'string' ? (
+          <AlignedLabel className="dropdown-select-value" alignTo="field">
+            {triggerContent}
+          </AlignedLabel>
+        ) : (
+          <span className="dropdown-select-value">{triggerContent}</span>
+        )}
         {hideArrow ? null : <AppIcon className="dropdown-select-arrow" name="chevron-down" size={arrowSize} />}
       </button>
       {present && portalTarget ? createPortal(menuElement, portalTarget) : null}

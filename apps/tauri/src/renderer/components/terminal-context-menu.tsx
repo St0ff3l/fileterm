@@ -1,3 +1,4 @@
+import { shortcutLabel } from '../app/keyboard-shortcuts'
 import { ContextMenu, type ContextMenuEntry } from '../features/common/context-menu'
 import { t } from '../i18n'
 import type { SplitPaneDirection } from './terminal-view-utils'
@@ -6,14 +7,6 @@ type TerminalContextMenuProps = {
   position: { x: number; y: number }
   selectedText: string
   hasSelection: boolean
-  shortcuts: {
-    copy: string
-    paste: string
-    find: string
-    vertical: string
-    horizontal: string
-    closePane: string
-  }
   hasSplitPane: boolean
   hasCloseablePane: boolean
   setContextMenu(position: { x: number; y: number } | null): void
@@ -31,7 +24,6 @@ export function TerminalContextMenu({
   position,
   selectedText,
   hasSelection,
-  shortcuts,
   hasSplitPane,
   hasCloseablePane,
   setContextMenu,
@@ -45,8 +37,8 @@ export function TerminalContextMenu({
   runClosePane
 }: TerminalContextMenuProps) {
   const items: ContextMenuEntry[] = [
-    { label: t.copy, shortcut: shortcuts.copy, disabled: !hasSelection, action: runCopy },
-    { label: t.paste, shortcut: shortcuts.paste, action: () => void runPaste() },
+    { label: t.copy, shortcut: shortcutLabel('copy'), disabled: !hasSelection, action: runCopy },
+    { label: t.paste, shortcut: shortcutLabel('paste'), action: () => void runPaste() },
     {
       label: t.pasteSelectedText,
       disabled: !selectedText,
@@ -57,21 +49,20 @@ export function TerminalContextMenu({
           { separator: true },
           {
             label: t.splitVertically,
-            shortcut: shortcuts.vertical,
+            shortcut: shortcutLabel('splitVertical'),
             action: () => runSplitPane('row')
           },
           {
             label: t.splitHorizontally,
-            shortcut: shortcuts.horizontal,
+            shortcut: shortcutLabel('splitHorizontal'),
             action: () => runSplitPane('column')
           },
-          // 只在分屏中且还有兄弟 pane 时显示：单 pane 时关闭等价于关 tab，
-          // 走平台关闭键（Cmd+W / Ctrl+Shift+W）的确认流程更合适。
+          // 单 pane 的关闭走标签页确认流程。
           ...(hasCloseablePane
             ? [
                 {
                   label: t.closePane,
-                  shortcut: shortcuts.closePane,
+                  shortcut: shortcutLabel('close'),
                   action: runClosePane
                 }
               ]
@@ -79,7 +70,7 @@ export function TerminalContextMenu({
         ]
       : []),
     { separator: true },
-    { label: t.find, shortcut: shortcuts.find, action: runFind },
+    { label: t.find, shortcut: shortcutLabel('find'), action: runFind },
     { separator: true },
     { label: t.saveSessionLog, action: () => void runSaveSessionLog() },
     { label: t.clearScreen, action: runClear }

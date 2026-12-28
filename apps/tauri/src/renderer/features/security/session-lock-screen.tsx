@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
@@ -87,7 +88,7 @@ export function SessionLockScreen({
         {mode === 'error' ? (
           <button className="session-lock-card__retry-button" onClick={onRetry} type="button">
             <AppIcon name="refresh" size={14} />
-            <span>{t.securityRetry}</span>
+            <AlignedLabel alignTo="button">{t.securityRetry}</AlignedLabel>
           </button>
         ) : mode === 'locked' ? (
           <form className="session-lock-card__form" onSubmit={(event) => void submit(event)}>

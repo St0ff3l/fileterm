@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
+import { AlignedLabel } from '../icon-label/icon-label'
 import './button.css'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -39,6 +40,14 @@ export function Button({
     .filter(Boolean)
     .join(' ')
 
+  const label =
+    typeof children === 'string' || typeof children === 'number' ? (
+      <AlignedLabel alignTo="button" className="ft-btn__text">
+        {children}
+      </AlignedLabel>
+    ) : (
+      children
+    )
   const indicator = loading ? (
     <span className="ft-btn__spinner" aria-hidden="true" />
   ) : icon ? (
@@ -61,13 +70,13 @@ export function Button({
           </span>
           <span className="ft-btn__label">
             {icon ? <span className="ft-btn__icon">{icon}</span> : null}
-            {children}
+            {label}
           </span>
         </>
       ) : (
         <>
           {indicator}
-          {children}
+          {label}
         </>
       )}
     </button>

@@ -235,8 +235,38 @@ async fn task_for(app: &AppHandle, transfer_id: &str) -> Result<TransferTask, Ap
         .iter()
         .find(|task| task.id == transfer_id)
         .cloned()
-        .ok_or_else(|| transfer_error("传输任务不存在"));
-    task
+        .ok_or_else(|| transfer_error("传输任务不存在"))?;
+    if !matches!(
+        task.manifest.as_ref().map(|m| &m.storage),
+        Some(ManifestStorage::Deferred { .. })
+    ) {
+        return Ok(task);
+    }
+    let manifest = task.manifest.unwrap();
+    let journal = state.transfer_journal_write.lock().await;
+    let expected = journal
+        .revision
+        .clone()
+        .ok_or_else(|| transfer_error("传输记录尚未加载"))?;
+    let root = crate::storage::storage_root(app)?;
+    let id = transfer_id.to_string();
+    let loaded = tokio::task::spawn_blocking(move || {
+        journal::load_manifest(&root, &expected, &id, manifest)
+    })
+    .await
+    .map_err(|error| AppError::Storage(error.to_string()))??;
+    let mut tasks = state.transfers.write().await;
+    let task = tasks
+        .iter_mut()
+        .find(|task| task.id == transfer_id)
+        .ok_or_else(|| transfer_error("传输任务不存在"))?;
+    if matches!(
+        task.manifest.as_ref().map(|m| &m.storage),
+        Some(ManifestStorage::Deferred { .. })
+    ) {
+        task.manifest = Some(loaded);
+    }
+    Ok(task.clone())
 }
 
 async fn ensure_remote_directory(

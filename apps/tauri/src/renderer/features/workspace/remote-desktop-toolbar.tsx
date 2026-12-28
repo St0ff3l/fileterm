@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { RefObject } from 'react'
 import type {
   DesktopClipboardState,
@@ -67,6 +68,7 @@ export type RemoteDesktopToolbarProps = {
     RemoteDesktopProfile,
     | 'desktopViewMode'
     | 'desktopResolution'
+    | 'rdpStandardSecurity'
     | 'rdpDesktopScale'
     | 'desktopFrameRate'
     | 'desktopRetinaScale'
@@ -209,6 +211,7 @@ export function RemoteDesktopToolbar({
   onDisconnect
 }: RemoteDesktopToolbarProps) {
   const isRdp = tab.sessionType === 'rdp'
+  const standardRdp = isRdp && (session.rdpStandardSecurity ?? displaySettings?.rdpStandardSecurity) === true
   const isConnecting = tab.status === 'connecting' || (session.connected && !ready)
   const telemetryStateClass = session.connected && ready ? 'is-live' : isConnecting ? 'is-connecting' : 'is-offline'
   const liveStats = useDesktopLiveStats(counters, Boolean(active && session.connected && ready))
@@ -236,7 +239,7 @@ export function RemoteDesktopToolbar({
         <span className="remote-desktop-title" title={tab.title}>
           {tab.sessionType.toUpperCase()}
         </span>
-        {isRdp && (
+        {isRdp && !standardRdp && (
           <span
             className={`remote-desktop-security-badge${session.connected ? ' is-active' : ''}`}
             title={t.desktopTlsEncrypted}
@@ -267,7 +270,9 @@ export function RemoteDesktopToolbar({
             icon={<AppIcon name="keyboard" size={14} />}
             onClick={onToggleShortcutCapture}
           >
-            <span>{captureShortcuts ? t.desktopShortcutsRemote : t.desktopShortcutsLocal}</span>
+            <AlignedLabel alignTo="button">
+              {captureShortcuts ? t.desktopShortcutsRemote : t.desktopShortcutsLocal}
+            </AlignedLabel>
             {captureShortcuts && <AppIcon name="lock" size={12} />}
           </Button>
           {captureShortcuts && showShortcutHint && (
@@ -421,6 +426,7 @@ export function RemoteDesktopToolbar({
               sample={liveStats}
               connected={Boolean(session.connected && ready)}
               protocol={isRdp ? 'rdp' : 'vnc'}
+              standardRdp={standardRdp}
               resolution={remoteSize}
               scale={displayScale}
               limit={frameRate}
@@ -428,7 +434,7 @@ export function RemoteDesktopToolbar({
           )}
         </DesktopToolbarPopover>
 
-        {isRdp && (
+        {isRdp && !standardRdp && (
           <DesktopToolbarPopover
             label={t.desktopSharedFolders}
             iconOnly
@@ -452,7 +458,7 @@ export function RemoteDesktopToolbar({
           </DesktopToolbarPopover>
         )}
 
-        {isRdp && (
+        {isRdp && !standardRdp && (
           <DesktopToolbarPopover
             label={t.desktopRdpAudio}
             iconOnly
@@ -473,35 +479,37 @@ export function RemoteDesktopToolbar({
           </DesktopToolbarPopover>
         )}
 
-        <DesktopToolbarPopover
-          label={t.desktopClipboardMenu}
-          iconOnly
-          align="end"
-          icon={<AppIcon name="clipboard" size={14} />}
-          triggerClassName="remote-desktop-tool"
-          disabled={!ready || !session.connected}
-          open={openPanel === 'clipboard'}
-          setOpen={togglePanel('clipboard')}
-        >
-          {() => (
-            <ClipboardMenu
-              isRdp={isRdp}
-              disabled={!ready || !session.connected}
-              pushBusy={busyActions.has('clipboard-push')}
-              receiveBusy={busyActions.has('clipboard-receive')}
-              filesBusy={busyActions.has('clipboard-files')}
-              downloadBusy={busyActions.has('clipboard-download')}
-              readOnly={readOnly}
-              syncClipboard={syncClipboard}
-              clipboardState={clipboardState}
-              onToggleSync={onToggleSyncClipboard}
-              onPushClipboard={onSendClipboard}
-              onReceiveClipboard={onReceiveClipboard}
-              onPickFiles={onPickClipboardFiles}
-              onDownloadFile={onDownloadClipboardFile}
-            />
-          )}
-        </DesktopToolbarPopover>
+        {!standardRdp && (
+          <DesktopToolbarPopover
+            label={t.desktopClipboardMenu}
+            iconOnly
+            align="end"
+            icon={<AppIcon name="clipboard" size={14} />}
+            triggerClassName="remote-desktop-tool"
+            disabled={!ready || !session.connected}
+            open={openPanel === 'clipboard'}
+            setOpen={togglePanel('clipboard')}
+          >
+            {() => (
+              <ClipboardMenu
+                isRdp={isRdp}
+                disabled={!ready || !session.connected}
+                pushBusy={busyActions.has('clipboard-push')}
+                receiveBusy={busyActions.has('clipboard-receive')}
+                filesBusy={busyActions.has('clipboard-files')}
+                downloadBusy={busyActions.has('clipboard-download')}
+                readOnly={readOnly}
+                syncClipboard={syncClipboard}
+                clipboardState={clipboardState}
+                onToggleSync={onToggleSyncClipboard}
+                onPushClipboard={onSendClipboard}
+                onReceiveClipboard={onReceiveClipboard}
+                onPickFiles={onPickClipboardFiles}
+                onDownloadFile={onDownloadClipboardFile}
+              />
+            )}
+          </DesktopToolbarPopover>
+        )}
 
         <DesktopToolbarPopover
           label={t.desktopSettingsMenu}
@@ -527,7 +535,7 @@ export function RemoteDesktopToolbar({
               retinaScale={retinaScale}
               mapCmdToCtrl={mapCmdToCtrl}
               rdpScale={displaySettings?.rdpDesktopScale ?? 0}
-              graphicsMode={graphicsMode}
+              graphicsMode={standardRdp ? undefined : graphicsMode}
               frameRate={frameRate}
               resizeWaiting={resizeWaiting}
               hasDisplaySettings={Boolean(displaySettings)}

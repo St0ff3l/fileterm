@@ -127,3 +127,22 @@ pub fn state_path(app: &AppHandle) -> Result<PathBuf, AppError> {
 pub fn workspace_file(app: &AppHandle, name: &str) -> Result<PathBuf, AppError> {
     Ok(state_path(app)?.with_file_name(name))
 }
+
+pub(crate) fn open_transfer_database(
+    root: &Path,
+    flags: rusqlite::OpenFlags,
+) -> Result<rusqlite::Connection, AppError> {
+    // NOFOLLOW also rejects system aliases like /var on macOS. Resolve the parent only.
+    #[cfg(unix)]
+    let root = root
+        .canonicalize()
+        .map_err(|e| AppError::Storage(e.to_string()))?;
+    let path = root.join(TRANSFER_DATABASE);
+    if path.is_symlink() {
+        return Err(AppError::Storage("传输数据库不能是符号链接".into()));
+    }
+    Ok(rusqlite::Connection::open_with_flags(
+        path,
+        flags | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?)
+}

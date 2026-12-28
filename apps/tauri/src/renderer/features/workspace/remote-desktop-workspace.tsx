@@ -70,6 +70,7 @@ export function RemoteDesktopWorkspace({
     | 'port'
     | 'desktopViewMode'
     | 'desktopResolution'
+    | 'rdpStandardSecurity'
     | 'rdpDesktopScale'
     | 'desktopFrameRate'
     | 'desktopRetinaScale'
@@ -115,6 +116,7 @@ export function RemoteDesktopWorkspace({
   const busyActionsRef = useRef(new Set<RemoteDesktopToolbarAction>())
   const actionQueue = useRef(Promise.resolve())
   const isRdp = tab.sessionType === 'rdp'
+  const standardRdp = isRdp && (session.rdpStandardSecurity ?? displaySettings?.rdpStandardSecurity) === true
   const displayMode = displaySettings?.desktopViewMode ?? 'fit'
   const frameRate =
     DESKTOP_FRAME_RATES.find((rate) => rate === displaySettings?.desktopFrameRate) ?? DEFAULT_DESKTOP_FRAME_RATE
@@ -423,7 +425,7 @@ export function RemoteDesktopWorkspace({
   }, [toastMessage])
 
   useEffect(() => {
-    if (!isRdp) {
+    if (!isRdp || standardRdp) {
       setSharedFolders([])
       return
     }
@@ -436,11 +438,11 @@ export function RemoteDesktopWorkspace({
     return () => {
       cancelled = true
     }
-  }, [isRdp, tab.profileId])
+  }, [isRdp, standardRdp, tab.profileId])
 
   useEffect(() => {
     setShareStatus([])
-    if (!isRdp || !active || !ready || !session.connected || openPanel !== 'folders') return
+    if (!isRdp || standardRdp || !active || !ready || !session.connected || openPanel !== 'folders') return
     let cancelled = false
     let timer: number | undefined
     async function refresh() {
@@ -461,7 +463,7 @@ export function RemoteDesktopWorkspace({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [active, isRdp, openPanel, ready, session.connected, tab.id])
+  }, [active, isRdp, standardRdp, openPanel, ready, session.connected, tab.id])
 
   const { captureFrame } = useDesktopFrameLoop({
     active,
@@ -480,7 +482,7 @@ export function RemoteDesktopWorkspace({
   })
 
   useDesktopAudio({
-    enabled: isRdp && active,
+    enabled: isRdp && !standardRdp && active,
     connected: Boolean(session.connected && ready),
     tabId: tab.id,
     generation,
@@ -492,7 +494,7 @@ export function RemoteDesktopWorkspace({
     tabId: tab.id,
     isRdp,
     active,
-    ready,
+    ready: ready && !standardRdp,
     connected: Boolean(session.connected),
     readOnly,
     syncClipboard,
@@ -778,7 +780,7 @@ export function RemoteDesktopWorkspace({
             onPointerMove={mouse}
             onPointerCancel={releaseInput}
             onPaste={(event) => {
-              if (!clipboardEnabled || readOnly) return
+              if (standardRdp || !clipboardEnabled || readOnly) return
               const text = event.clipboardData.getData('text/plain')
               if (new TextEncoder().encode(text).length <= 16 * 1024) send({ kind: 'clipboard', text })
               else setError(t.desktopClipboardTooLarge)

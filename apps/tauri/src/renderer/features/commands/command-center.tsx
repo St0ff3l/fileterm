@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import type {
@@ -458,7 +459,7 @@ export function CommandCenter({
                 onClick={() => setActiveFolderId(TEMPORARY_EDITOR_ID)}
               >
                 <MaterialIcon name="edit_note" className="material-symbols-outlined" aria-hidden="true" />
-                <span>{t.commandTemporaryEditor}</span>
+                <AlignedLabel alignTo="button">{t.commandTemporaryEditor}</AlignedLabel>
               </button>
             }
             onFolderChange={setActiveFolderId}
@@ -484,7 +485,7 @@ export function CommandCenter({
                       onClick={handleTemporaryHistoryClear}
                     >
                       <MaterialIcon name="delete_sweep" className="material-symbols-outlined" aria-hidden="true" />
-                      <span>{t.clear}</span>
+                      <AlignedLabel alignTo="button">{t.clear}</AlignedLabel>
                     </button>
                     <button
                       className="flat-button compact command-temporary-history-new"
@@ -494,7 +495,7 @@ export function CommandCenter({
                       onClick={handleTemporaryHistoryNew}
                     >
                       <MaterialIcon name="add" className="material-symbols-outlined" aria-hidden="true" />
-                      <span>{t.commandTemporaryHistoryNew}</span>
+                      <AlignedLabel alignTo="button">{t.commandTemporaryHistoryNew}</AlignedLabel>
                     </button>
                   </div>
                 </div>

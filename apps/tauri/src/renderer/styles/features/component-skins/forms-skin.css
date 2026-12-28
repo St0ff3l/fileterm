@@ -235,10 +235,10 @@
   border: 1px solid var(--border-subtle) !important;
   border-radius: var(--radius-sm, 4px) !important;
   color: var(--text-main) !important;
-  font-size: var(--font-size-sm) !important;
+  font-size: var(--control-font-size-md) !important;
   min-height: 36px !important;
   height: 36px !important;
-  padding: 0 12px !important;
+  padding: 0 var(--control-field-padding-x) !important;
   transition:
     border-color var(--duration-hover) var(--ease-out),
     box-shadow var(--duration-hover) var(--ease-out) !important;
@@ -252,7 +252,7 @@
 :root:not([data-theme*='light']) .command-form-standalone-page textarea:not(.command-code-area textarea),
 :root[data-theme='default'] .command-form-standalone-page textarea:not(.command-code-area textarea) {
   height: auto !important;
-  padding: 10px 12px !important;
+  padding: 10px var(--control-field-padding-x) !important;
 }
 
 /* Hover styles for inputs */

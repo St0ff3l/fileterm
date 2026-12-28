@@ -37,6 +37,7 @@ fn journal_history_limit_never_evicts_unfinished_or_recoverable_work() {
 #[test]
 fn live_history_releases_completed_manifests_but_retains_recovery_data() {
     let manifest = TransferManifest {
+        storage: ManifestStorage::New,
         version: 1,
         directories: vec!["keep-directory".into()],
         files: vec![serde_json::from_value(serde_json::json!({
@@ -91,18 +92,22 @@ fn journal_missing_corrupt_and_backup_recovery_are_distinct() {
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("journal.json");
     let backup = root.join("journal.bak");
-    assert!(read_journal_at(&path, &backup).unwrap().is_empty());
+    let read = || {
+        read_legacy_journal(&path, Some(&backup), None)
+            .map(|snapshot| snapshot.map(|s| s.tasks).unwrap_or_default())
+    };
+    assert!(read().unwrap().is_empty());
     std::fs::write(&path, b"truncated").unwrap();
-    assert!(read_journal_at(&path, &backup).is_err());
+    assert!(read().is_err());
     std::fs::write(&backup, b"also truncated").unwrap();
-    assert!(read_journal_at(&path, &backup).is_err());
+    assert!(read().is_err());
     assert_eq!(std::fs::read(&path).unwrap(), b"truncated");
     let journal = TransferJournal {
         version: JOURNAL_VERSION,
         transfers: vec![task("recover", "running", true, false)],
     };
     std::fs::write(&backup, serde_json::to_vec(&journal).unwrap()).unwrap();
-    let recovered = read_journal_at(&path, &backup).unwrap();
+    let recovered = read().unwrap();
     assert_eq!(recovered[0].id, "recover");
     assert_eq!(recovered[0].status, "paused");
     std::fs::write(
@@ -114,7 +119,7 @@ fn journal_missing_corrupt_and_backup_recovery_are_distinct() {
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(read_journal_at(&path, &backup).unwrap()[0].id, "legacy");
+    assert_eq!(read().unwrap()[0].id, "legacy");
     std::fs::write(
         &path,
         serde_json::to_vec(&TransferJournal {
@@ -124,10 +129,9 @@ fn journal_missing_corrupt_and_backup_recovery_are_distinct() {
         .unwrap(),
     )
     .unwrap();
-    assert!(read_journal_at(&path, &backup)
-        .unwrap_err()
-        .to_string()
-        .contains("版本"));
+    assert!(read().unwrap_err().to_string().contains("版本"));
+    std::fs::write(&path, br#"{"version":4,"transfers":[{"newField":true}]}"#).unwrap();
+    assert!(read().unwrap_err().to_string().contains("版本"));
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -194,8 +198,10 @@ async fn failed_copy_journal_write_releases_target() {
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root.clone());
     let app = AppHandle::from_web(runtime.clone());
-    let (_, temporary, _) = journal_paths(&app).unwrap();
-    std::fs::create_dir_all(temporary).unwrap();
+    ensure_loaded(&app).await.unwrap();
+    let path = root.join(crate::storage::TRANSFER_DATABASE);
+    std::fs::rename(&path, root.join("held.db")).unwrap();
+    std::fs::create_dir(&path).unwrap();
     let mut copy = task("copy", "queued", true, false);
     copy.direction = "copy".into();
     copy.destination_path = Some("/target".into());

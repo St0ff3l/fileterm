@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { MutableRefObject } from 'react'
 import type { AiCopilotMode, AiProviderSummary, AiReasoningEffort } from '@fileterm/core'
@@ -101,10 +102,10 @@ export function AiCopilotComposer({
                     />
                   )}
                 </span>
-                <span>{t.aiCopilotReferenceTerminal}</span>
-                <span className="ai-copilot-context-switch-state">
+                <AlignedLabel alignTo="button">{t.aiCopilotReferenceTerminal}</AlignedLabel>
+                <AlignedLabel alignTo="button" className="ai-copilot-context-switch-state">
                   {referenceTerminal ? t.aiCopilotReferenceTerminalOn : t.aiCopilotReferenceTerminalOff}
-                </span>
+                </AlignedLabel>
               </button>
               <span className="ai-copilot-context-dock-hint">
                 {copilotMode !== 'pure-conversation'

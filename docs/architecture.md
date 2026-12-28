@@ -64,6 +64,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 - 单一连接导入入口同时支持 `~/.ssh/config`、SSH 配置文本和外部 JSON；导入统一采用 main-process preview plan，renderer 不接收导入 secret。
 - Telnet（RFC 854 基础协商）和 Serial（Rust device handle）终端会话；Serial 设备枚举通过 `app_list_serial_ports` 和 `serial:ports-changed` 经 Tauri bridge 暴露，连接表单同时保留手动设备路径。Serial 的换行、Text/Hex 收发、本地回显、调制解调器控制、X/Y/ZMODEM、Kermit 文件传输和断线策略随 profile/会话边界处理；两者不进入 SFTP、CWD、sudo 或系统指标链路。
 - 桌面端的 RDP 和 VNC 使用各自的连接配置和工作区标签。Rust 会话通过 IronRDP 或 vnc-rs 处理协议，直连、HTTP CONNECT、SOCKS5 和选定 SSH 连接的 TCP 转发均保留目标地址。Tauri 仅向主窗口提供会话代数、二进制画面/GPU 合成指令、输入和可选的文本剪贴板。React 工作区优先使用 WebGL2 渲染（支持 WebCodecs H.264 时 RDP 走 EGFX GPU 指令透传与前端硬解合成，否则自动回退至 Rust 侧解码与 RGBA 脏矩形更新），并可等比适应窗口或按原始尺寸显示。RDP 优先协商可用的 EGFX 图形能力，按协议帧提交更新，并保留传统位图路径。
+- RDP 自动模式仅协商 NLA 或 TLS。传统 RDP 需要用户在高级设置显式选用。它使用 [IronRDP 的 Standard RDP Security](https://docs.rs/crate/ironrdp-rdpsec/0.1.0)，仅接受专有 RDP 证书与双向 128 位 RC4 加密，无法验证服务端身份。有 TLS 指纹的连接禁止使用。用户在远端登录，客户端不发送保存的用户名、域名和密码，不建立剪贴板、共享文件夹、音频或 EGFX 通道。连接后由会话快照提供实际安全模式，避免修改配置影响已有会话的状态显示。
 - Serial 普通发送等待期间继续接收，复用同一流式解码、日志和终端输出路径；文件传输仍独占协议流。设备打开在 blocking worker 中执行，连接和测试连接共用 15 秒打开等待上限，取消或超时后的迟到句柄负责线路清理。连接列表和首页显示设备、波特率及帧格式摘要。
 - 设置页的 WebDAV 手动配置同步：加密备份包包含连接密码、被引用的代理/隧道定义及其凭据、FileTerm SSH 密钥库中的私钥及已保存口令；上传使用 ETag 检测冲突，下载导入云端密钥但保留本机独有密钥。连接库快照与保存共用 Rust 锁，网络请求和密码等待不持有该锁；恢复及云端合并通过私有备份身份保持重复连接和重复导入的身份稳定，并重映射跳板引用；私有身份不进入对外快照。代理/隧道遇到本地冲突时创建新配置并重映射引用。renderer 仍不接触明文 payload，界面明确要求仅使用可信 HTTPS WebDAV。
 - 设置页的 S3 兼容配置备份：完整包复用 WebDAV 的密钥打包、安全导入、hash 校验和 ETag 冲突策略；S3 签名、Access Key、Secret Access Key 与含凭据 payload 全部停留在 Rust 服务层。Cloudflare R2 作为预设，固定使用 `region=auto` 与 path-style 地址。
@@ -263,6 +264,7 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 - 文件面板左侧显示模式通过 `file-panel.left-pane-mode` UI state 保存，默认 `local`，可选择 `remote-tree`。目录树使用 `app_list_remote_directory` 只读 IPC，复用既有带超时和取消的协议 worker，不更新会话当前目录或列表；节点缓存按标签、连接和 user/root 模式隔离，路径联动由现有 workspace 快照驱动。
 - CSS 使用 `data-platform` 和稳定 class 做 macOS/Windows/Linux 差异化布局。
 - Linux 桌面版在 GTK 启动前读取本机配置目录（默认 `~/.config/com.fileterm.desktop/linux-rendering.json`）。自动模式由 WebKitGTK 选择，共享内存设置 `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1`，兼容模式设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1`。启动环境已指定其中任一变量或 `WEBKIT_DISABLE_COMPOSITING_MODE` 时跳过应用设置。偏好不随连接备份同步，也不在 CLI 和 MCP 入口应用。
+- 自动和共享内存模式下，渲染监测线程会在持续异常时写入同目录的 `linux-rendering.stalled`。如果退出前未恢复，下次启动会在 GTK 初始化前切换并保存兼容模式。恢复、隐藏窗口或显式修改渲染选择会清除相应标记。显式环境变量优先，判定条件见[本地日志](./quality/logging.md)。
 - 主窗口连续缩放共用一个延时保存任务，最后一次变化后 300 毫秒保存尺寸。关闭时同步保存，旧任务不能覆盖新快照。独立窗口不订阅主工作区的宽度更新。
 - Linux 桌面版在主线程读取 GTK 实际使用的显示后端。原生 Wayland 由合成器定位窗口，X11 和 XWayland 保留窗口居中和位置修正。主窗口和独立窗口仅在支持圆角的 GNOME Wayland 会话使用透明原生表面，直角窗口使用不透明表面。Linux 独立窗口不得附加 GTK 应用菜单。
 - macOS 无边框子窗口使用透明原生表面，由 renderer 的 `standalone-window-frame` 裁切圆角。Windows 窗口使用不透明原生表面，避免 WebView2 圆角处透出桌面。Windows/Linux 主窗口使用无边框 renderer chrome，并共用紧凑菜单栏。三端主窗口均以 `visible: false` 创建。`renderer/lib/main-window-reveal.tsx` 在应用首屏 React 提交并经过绘制机会后，通过 `tauri-api.ts` 的 `showCurrentWindow()` 显示主窗口，含定时兜底以兼容隐藏 WebView 暂停动画帧。
@@ -274,7 +276,9 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 - [桌面更新线路](01-requirements/update-routes/spec.md)沿用 `St0ff3l/fileterm`。旧偏好和新安装均默认 `github`，`updateRoutes` 保存选择、保留的内置加速线路和最多 12 条自定义 HTTPS 前缀。缺少 `builtins` 时仅预设 `gh-proxy.com`，显式空列表表示已移除。迁移旧配置时丢弃已下线的内置项；若它是固定线路，恢复 GitHub 直连。手动添加的自定义线路不受影响。GitHub 直连始终保留。固定模式只用所选源下载，自动模式并行测 GitHub、尚未移除的内置加速线路及自定义源。GitHub API 先选通道与标签，失败时代理可通过 API 查找测试版；只支持转发附件的线路可用 latest 稳定版，不能借此断言测试通道已经最新。域名检查不代替对代理运营方的信任。
 - Rust 对每条线路限时读取清单，验证新格式 `latest.json` 原始字节的独立签名和项目发布路径。旧格式需直连 GitHub 核对完整清单。只在相同可信版本、相同内容的线路中比较响应时间。`app_probe_update_routes` 仅返回检测结果。正常检查将锁定目标保存在内存，新格式通过 Tauri `restore_update` 恢复并强制包签名绑定版本，旧格式通过官方在线检查兼容。下载时按已签名大小和 512 MiB 上限读取，网络错误才按序换源重下，验签或大小错误停止。测速不会更换在途下载，已验签待安装包不会被重新检查清除。
 - Linux AppImage、DEB、RPM 复用签名下载和安装确认，按架构与包类型匹配 `linux-<arch>-<appimage|deb|rpm>`，不跨格式 fallback；DEB/RPM 还须确认当前程序由相应包管理器的 `file-term` 包拥有，防止 Arch 重打包的 DEB 标记误触发安装。AppImage 的签名下载仍走 Tauri，安装额外校验 Type 2 ELF/架构，在原文件所在目录备份和暂存，回读 SHA-256、保留执行权限并刷盘后原子替换；暂存中断不修改原文件，并发变化拒绝覆盖并保留备份；DEB/RPM 通过 Tauri updater 调用系统提权安装，可能要求管理员授权。成功后保存传输断点、停止会话并重启；Arch/pacman、开发态、解包或未确认包归属时继续使用 Release 下载页。Linux 安装前后校验重启路径存在且可执行，不能重启时保持应用运行；包归属查询限时两秒，更新检查限时二十秒，更新网络连接/读取停滞分别限时十五/六十秒。Linux payload 必须在 universal DEB 与 AppImage/zsync 处理完成后签名并合入统一清单。
-- 原生关闭快捷键由 Rust/Tauri backend 统一收口：macOS 使用 `Cmd+Q` 请求应用退出确认、`Cmd+W` 请求关闭当前工作区项/子窗口；Windows/Linux 分别保持 `Alt+F4` 退出与 `Ctrl+W` 关闭窗口语义。最后一个工作区项只触发普通窗口关闭/隐藏，不得直接销毁主窗口；托盘退出和应用退出快捷键必须走同一确认与 transfer journal 清理链路。真正退出前还必须逐个等待独立 Monaco 编辑器完成保存或确认丢弃，任一编辑器取消都会中止 session/transfer shutdown。
+- 原生关闭快捷键由 Rust/Tauri backend 统一收口。macOS 使用 `Cmd+Q` 请求应用退出确认、`Cmd+W` 请求关闭当前工作区项或子窗口。Windows/Linux 保留 `Alt+F4` 退出，默认 `Ctrl+Shift+W` 关闭当前分屏或标签页，裸 `Ctrl+W` 留给终端。最后一个工作区项只触发普通窗口关闭或隐藏，不得直接销毁主窗口。托盘退出和应用退出快捷键走同一确认与 transfer journal 清理链路。真正退出前还必须逐个等待独立 Monaco 编辑器完成保存或确认丢弃，任一编辑器取消都会中止 session/transfer shutdown。
+- 「设置 → 快捷键」、工作区、终端和自绘菜单共用 `renderer/app/keyboard-shortcuts.ts`。本机 WebView 只在 `fileterm.shortcuts` 保存偏离默认值的绑定，首次读取兼容旧的 `fileterm.tab-shortcuts.*`，跨窗口通过 storage 事件刷新。原生退出和 macOS 的关闭、复制、粘贴保留系统组合，另可添加自定义键。
+- 工作区在终端前处理标签页和窗口快捷键，避开正在录入的按键、弹窗、输入法组合和捕获键盘的远程桌面。终端缩放由聚焦终端识别，原生菜单保留点击操作，避免固定快捷键抢先触发。
 - 主题和语言属于 Rust backend 持久化的 UI preferences；Tauri 应用菜单、托盘菜单与 Windows/Linux 自绘 menubar 必须从同一份 locale 构建并在语言切换后刷新。Linux 不安装 GTK 全局应用菜单，避免它注入每个独立窗口并破坏 renderer 主题。macOS 应用菜单保留 About/Services/Hide/Bring All to Front 等标准角色，但 Quit 仍走 FileTerm 自己的脏编辑器、活动连接和 transfer cleanup 确认链路。资源监控是 SSH 连接配置，关闭后该连接不采集资源数据，工作区仅保留窄侧栏；开启时支持 1/5/15/30/60 秒采样，默认保持 1 秒，用户可按需切换到低频模式。
 - 首次启动的 UI 语言由系统首选语言决定：中文语言环境使用简体中文，其余语言环境使用英文；用户保存的语言选择优先。Rust 在创建默认 preferences 时判定系统语言，renderer 在偏好读取失败时按 WebView 的首选语言回退，并同步 HTML `lang` 属性。
 - xterm 与 Monaco 会缓存字体尺寸/像素比并生成运行时样式，统一使用随包的 JetBrains Mono；本地字体完成加载、窗口缩放或跨显示器 DPI 变化后必须主动重测。生产 CSP 仅禁止 Tauri 为 `style-src` 注入 nonce，使声明的 `unsafe-inline` 能供这两个受信任的本地组件生成样式；`script-src` 继续保留 Tauri 的 hash/nonce 加固。
@@ -690,19 +694,25 @@ SSH/SFTP 和 FTP/FTPS 会在会话建立后上报实际能力，而不是把所�
 
 - Rust transfer run 在目录扫描、上传/下载、校验和替换目标期间持有共享系统防睡租约。`services/transfers/power.rs` 使用 `keepawake` 的原生电源请求：Windows `SetThreadExecutionState`、macOS IOPM assertion、Linux logind idle inhibitor。创建和释放均在同一专用线程上执行；最后一个活动任务退出（包括暂停、取消、失败、panic 与应用退出收口）后释放。仅抑制空闲自动睡眠，允许屏幕关闭，尊重用户显式睡眠；申请失败记日志并继续传输。手测步骤见 [传输防睡回归](./quality/transfer-power-regression.md)。
 - 独立“文件传输”本地标签提供本地/远端双栏，浏览命令不修改终端会话目录。服务器间复制采用 `direction=copy`，目标沿用任务的 `profileId/tabId`，来源保存在 `copySource`；普通文件面板也支持跨会话复制粘贴，禁止跨会话剪切。
-- 跨服务器文件流经过 Rust 的有界 duplex 管道，不落地本机完整文件；SSH/SFTP 与 FTP/FTPS 各自维护独立传输通道。复制任务复用 transfer journal、暂停/恢复、目标临时文件与防睡租约；恢复先验证两端配置与源/目标前缀，提交前回读两端 SHA-256。初版只支持普通用户文件通道，目录发现符号链接时停止，默认跳过同名文件，覆盖需显式确认。两端连接实际使用的路由指纹变化时拒绝恢复或清理；相同端点参与的复制任务按固定顺序排队，等待可取消。跨端最终提交拒绝链接与截断回写，使用重命名与备份回滚。文件传输页的本地上传/下载显式持久化冲突策略，在后端逐文件提交时执行；不带策略的旧调用保持原行为。含复制任务或显式策略的 journal 写 v2，仍可读取 v1，旧客户端不会忽略这些安全字段。详见 [跨服务器传输回归](./quality/remote-to-remote-transfer.md)。
-- 单文件和目录 manifest 任务由 Rust backend 持久化到当前存储根目录的 `transfer-journal.json`（便携版位于 exe 旁的 `config`）；renderer 不直接读写 journal。
+- 跨服务器文件流经过 Rust 的有界 duplex 管道，不落地本机完整文件；SSH/SFTP 与 FTP/FTPS 各自维护独立传输通道。复制任务复用 transfer journal、暂停/恢复、目标临时文件与防睡租约；恢复先验证两端配置与源/目标前缀，提交前回读两端 SHA-256。初版只支持普通用户文件通道，目录发现符号链接时停止，默认跳过同名文件，覆盖需显式确认。两端连接实际使用的路由指纹变化时拒绝恢复或清理；相同端点参与的复制任务按固定顺序排队，等待可取消。跨端最终提交拒绝链接与截断回写，使用重命名与备份回滚。文件传输页的本地上传/下载显式持久化冲突策略，在后端逐文件提交时执行；不带策略的旧调用保持原行为。复制任务的双端信息和冲突策略随任务摘要保存。详见 [跨服务器传输回归](./quality/remote-to-remote-transfer.md)。
+- Rust 传输服务把任务摘要、目录路径和文件清单分别保存在当前存储根目录的 `transfers.db`（SQLite）的 `tasks`、`directories` 和 `files` 表。便携版使用 exe 旁的 `config`，首次从安装版复制数据库时使用 SQLite 备份接口。Web 使用服务端的存储目录。renderer 沿用原来的任务接口。
+- 首次初始化在同一事务中完成建表、导入旧版 `transfer-journal.json`（v1–v3）和标记版本。主文件缺失或损坏时尝试 `.bak`，无法恢复或遇到未来版本时停止首次导入。旧文件保持原样，新版只写 SQLite。
+- 每次启动首次加载传输服务时检查旧 JSON 主文件的 SHA-256。内容未变时跳过解析。变更时按任务 ID 增量合并，不按旧日志中缺失的条目删除 SQLite 记录。已有数据库时遇到损坏、重复 ID 或未来版本的 JSON，继续使用 SQLite，留待下次启动重试。若某个旧任务的文件大小、修改时间或进度超出 SQLite 整数范围，增量迁移只跳过该任务并记日志，待旧文件修正后重新处理。旧客户端不会读到 SQLite 的更新。
+- SQLite 版本 2 在 `legacy_seen` 中保留导入、清除和淘汰过的任务 ID。缺失且已见过的任务不会重新加入，日志摘要、ID 和任务数据同时提交。版本 1 的 SQLite 没有删除记录，升级时以数据库文件创建时间为界（无法取得时用修改时间），对缺失 ID 只接收明确晚于建库的任务。新的未完成任务若与现有任务占用同一目标，等目标释放后下次启动再导入。
+- 已有任务优先保留 SQLite 的完成、清理与断点状态。仅当旧日志的原始更新时间更晚、连接和文件身份一致、进度无倒退时合并可续传记录。旧版报告下载完成时检查本地残留断点，迁移不传输或删除文件。实际续传仍按目标端的文件长度和现有校验规则执行。
+- 启动时只加载任务摘要，按需读取要继续或丢弃的目录清单。待清理任务会提前加载，以便重试清理。清单的条目顺序与数量必须匹配。仅查看列表时，对运行中任务的暂停标记只在当前实例生效。无记录可清除或空闲退出时，只有前次写入失败才重试保存。每次写入核对数据库修订号，防止过期快照覆盖其他实例保存的记录。
 - 上传和下载都先写入 `.fileterm-part` 临时文件，校验大小后再替换正式目标。
 - 上传使用任务记录的固定源长度，读取数据块时累计 SHA-256，远端校验与该结果比较，不在上传后重读原文件，也不创建本地副本。SFTP/FTP 续传先核对本地和远端已有前缀的长度与 hash，再追加后缀；FTP 从零回退时重新初始化 hash。旧 root exec 回退路径恢复时必须取得远端完整 SHA-256，否则拒绝提交。原有源身份变化检查保留；固定长度不提供原地改写期间的原子快照语义。
-- 普通 SFTP 下载按远端已知大小限制每次读取，读满后不额外请求 EOF；提前 EOF、缺失大小和读写/flush 超时会失败并保留断点。可选 SSH exec SHA-256 仅在收尾时已确认支持该能力的普通会话上执行，能力未知或不可用会记录跳过，仍校验文件大小；root 校验要求保持不变。大小校验不保证内容一致，也不提供远端并发改写时的原子快照。阶段日志见 [本地诊断日志](./quality/logging.md)。
+- 普通 SFTP 下载默认串行读取。“设置 → 连接默认值 → SFTP 并发预读”保存到 `UiPreferences.sftpConcurrentReads`。单文件或目录每次开始和继续下载时读取一次，目录内重试沿用本次选择。旧配置缺少该项或读取失败时保持串行。该选项不影响上传、root 文件通道、FTP/FTPS 或跨服务器复制。
+- 启用并发预读后，从断点开始，在同一 SFTP 文件句柄上同时预读最多 16 个 128 KiB 区间。每次 READ 遵守服务端读取上限和本地包长限制，短读时只补齐缺失后缀。按偏移顺序写入，读满远端已知大小后不额外请求 EOF。提前 EOF、缺失大小和读写或 flush 超时会失败并保留断点。可选 SSH exec SHA-256 仅在收尾时已确认支持该能力的普通会话上执行，能力未知或不可用会记录跳过，仍校验文件大小；root 校验要求保持不变。大小校验不保证内容一致，也不提供远端并发改写时的原子快照。阶段日志见 [本地诊断日志](./quality/logging.md)。
 - SFTP 与 FTP/FTPS 分别在 controller 内实现 offset 读写和远端收尾，不把协议命令伪统一到 renderer 或 transfer UI。
 - 普通传输继续或清理远端断点时，核对已保存连接 ID、实际线路指纹和文件访问模式。在符合条件的活动会话中优先使用原标签页。跨服务器复制同时核对源端与目标端。缺少线路指纹的旧普通任务保留在历史中，可重新创建传输。root 任务继续前还需要恢复 root 授权。
 - 新任务的断点名称含任务 ID。拼接后超过 255 字节时，改用任务 ID 和文件名的 SHA-256 摘要。旧下载任务没有可验证的根目录时不自动清理本地文件。同一本地目标或同一连接下重叠的目标路径只允许一个未结任务占用。目录扫描在传输生命周期锁外进行，入队时重新核对会话和目标。下载到已有目录会检查选定根目录下的各级父目录，并拒绝符号链接和会重定向路径的 Windows 重解析点。
-- 高频字节进度仍只走 `transfer:update`，UI 投影直接构造且不深拷贝 manifest。目录条目按索引同步内存状态，journal 在任务创建、状态切换、目录检查点和收尾时更新；序列化与 fsync 在 blocking pool 中持有写锁完成，恢复 offset 以实际临时文件大小为准。
+- 高频字节进度通过 `transfer:update` 通知界面，不深拷贝 manifest。任务创建、状态切换、目录检查点和收尾操作在后台线程中串行提交事务。目录清单首次批量写入，常规检查点仅更新有变化的条目。普通目录上传和下载在文件结束时检查，累计 50 个文件或距上次保存满 2 秒时提交。
 - 传输历史在运行内存、renderer 和 journal 使用同一 200 项保留规则；只淘汰不可恢复且无待清理数据的已结束任务，未完成/可恢复/待清理工作全部保留，因此必要任务超过 200 时不强行裁剪。已结束且无需恢复或清理的目录任务释放 manifest 文件/目录数组；首次快照等待期间，传输事件按任务合并为最新状态。
 - 普通断线和暂停保留临时文件；只有显式丢弃才清理断点。
 - 本地最终替换采用可回滚的备份重命名。Windows 文件占用导致替换失败时保留 `.fileterm-part`，避免丢失已传数据。
-- 目录任务持久化逐文件 manifest：已完成文件经过目标大小复核后跳过，当前文件按真实 `.fileterm-part` 长度继续。
+- 目录任务恢复时复核已完成文件的目标大小，当前文件按真实 `.fileterm-part` 长度继续。若最后一次落盘时文件仍为待传且进度为零，仅采纳可验证属于该任务的断点。
 - SFTP root 上传为每个任务同时持久化不可预测的 /var/tmp staging 路径和目标同目录 .fileterm-part：登录用户的 SFTP 通道写入 staging（始终保存源文件从 0 开始的连续前缀），完成校验后由 sudo/su 用短命令复制为目标 partial，再校验并替换正式文件。失败恢复优先检查 staging，若 staging 已提交则改查目标 partial。持久化日志保留原 staging 路径。普通 SFTP/FTP/FTPS 直接写目标同目录断点。
 - FTP 上传优先使用 `APPE`，服务器不支持时回退 `REST + STOR`；回退结果不安全时删除断点并从零重传，避免拼接出等长但错误的文件。
 - FTP 安全模式明确区分未加密 FTP、显式 FTPS 和隐式 FTPS。
@@ -827,7 +837,7 @@ tokens -> theme vars -> component skins -> terminal colors
 ### 本地诊断日志模块
 
 Rust 诊断日志集中在 `services/logging/`，由 `mod.rs` 保留稳定 facade；tracing subscriber/layer 接收结构化事件和 span，级别和分类、脱敏格式化、队列写入与轮转、panic 捕获分别维护。
-Linux 桌面端的 `linux_renderer/` 按 Tauri 窗口接收固定枚举的活动信号。独立 Rust 线程检查心跳和动画帧回调进度，WebKitGTK 通知补充进程响应变化和退出原因。只记录诊断，不重载页面或切换渲染路径。
+Linux 桌面端的 `linux_renderer/` 按 Tauri 窗口接收固定枚举的活动信号。独立 Rust 线程检查心跳和动画帧回调进度，WebKitGTK 通知补充进程响应变化和退出原因。检测到持续卡死时只记录诊断和恢复标记，运行中不重载页面。渲染方式在下次启动前确定。
 Windows 的 `windows_performance/` 保留独立原生进程健康采样；启动时仅回收通过名称、GUID、PID 和进程创建时间验证的孤儿会话，ETW 采集只由既有卡顿告警触发。短时 headless helper 不初始化桌面 runtime，设置时间、事件量、消费线程/整个 helper CPU 与报告体积限制；身份或清理不确定时不启新采集。日志区分线程调度驻留与实际 CPU 执行能力，明确未校正 DPC/ISR，不持久化原始系统事件，不改变绑核或业务线程策略。
 Windows 主窗口及子窗口在创建时登记 WebView2 浏览器 PID 和进程创建时间，窗口销毁时移除；原生分钟采样据此补充父子进程树，普通内存查询仅申请有限查询权限。登记/查询失败与截断明确记录，不以零内存替代未知值，也不依赖 renderer 心跳或管理员权限。
 Renderer 使用 `lib/diagnostic-log.ts` 经已有 IPC 写入本地日志，不直接访问文件。

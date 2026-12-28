@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../icon-label/icon-label'
 import { useEffect, useState } from 'react'
 import type { AppUpdateStatus } from '@fileterm/core'
 import { MaterialIcon, type MaterialIconName } from '../material-icon/material-icon'
@@ -87,7 +88,7 @@ export function SidebarUpdateHint({ active, collapsed = false }: { active: boole
           type="button"
         >
           <MaterialIcon name={updateHint.icon} aria-hidden="true" className="material-symbols-outlined" />
-          <span>{updateHint.label}</span>
+          <AlignedLabel alignTo="button">{updateHint.label}</AlignedLabel>
         </button>
       ) : null}
       <FeedbackText message={externalUrlError} tone="error" />

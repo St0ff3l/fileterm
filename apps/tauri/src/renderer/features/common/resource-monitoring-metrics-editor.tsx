@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useRef, useState } from 'react'
 import { DEFAULT_RESOURCE_MONITORING_METRIC_ORDER, type ResourceMonitoringMetric } from '@fileterm/core'
 import { usePointerSortFallback, type PointerSortTarget } from '../../hooks/use-pointer-sort-fallback'
@@ -203,7 +204,7 @@ export function ResourceMonitoringMetricsEditor({
               type="button"
             >
               <AppIcon name="refresh" size={13} />
-              <span>{t.resourceMonitoringResetOrder}</span>
+              <AlignedLabel alignTo="button">{t.resourceMonitoringResetOrder}</AlignedLabel>
             </button>
           </div>
           <div className="resource-monitoring-items">

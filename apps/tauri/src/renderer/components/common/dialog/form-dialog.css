@@ -72,12 +72,12 @@
 .form-dialog .file-action-field .ft-select-shell {
   box-sizing: border-box;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--control-field-padding-x);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm, 4px);
   background: var(--surface-input);
   color: var(--text-primary);
-  font-size: var(--ui-font-size-13px, 13px);
+  font-size: var(--control-font-size-md);
   transition:
     border-color var(--transition-normal),
     box-shadow var(--transition-normal);
@@ -119,6 +119,7 @@
 }
 
 .form-dialog > .form-actions > .ft-btn {
+  --ft-btn-icon-size: var(--button-icon-size-sm);
   min-width: var(--dialog-action-min-width, 84px);
   min-height: var(--dialog-action-height, 36px);
   height: var(--dialog-action-height, 36px);

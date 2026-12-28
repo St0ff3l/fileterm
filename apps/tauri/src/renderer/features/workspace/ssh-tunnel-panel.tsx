@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './ssh-tunnel-panel.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -107,7 +108,7 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
               setIsAdding(true)
             }}
           >
-            <AppIcon name="plus" size={14} /> {t.addTunnel}
+            <AppIcon name="plus" size={14} /> <AlignedLabel alignTo="button">{t.addTunnel}</AlignedLabel>
           </button>
         </div>
       </header>
@@ -146,7 +147,7 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
                 setIsAdding(true)
               }}
             >
-              {t.createFirstTunnel}
+              <AlignedLabel alignTo="button">{t.createFirstTunnel}</AlignedLabel>
             </button>
           </div>
         )}
@@ -257,7 +258,7 @@ export function SshTunnelPanel({ tabId }: { tabId: string }) {
             </div>
             <div className="ssh-tunnel-form-actions">
               <button className="flat-button" disabled={isCreating} type="button" onClick={() => setIsAdding(false)}>
-                {t.tunnelCancel}
+                <AlignedLabel alignTo="button">{t.tunnelCancel}</AlignedLabel>
               </button>
               <button aria-busy={isCreating} className="primary-button" disabled={isCreating} type="submit">
                 <StableButtonContent busy={isCreating} busyLabel={t.tunnelAdding} label={t.tunnelAddAndStart} />
@@ -402,7 +403,7 @@ function TunnelRow({
                 setIsDeleteConfirmOpen(true)
               }}
             >
-              {t.tunnelDelete}
+              <AlignedLabel alignTo="button">{t.tunnelDelete}</AlignedLabel>
             </button>
           ) : null}
         </div>

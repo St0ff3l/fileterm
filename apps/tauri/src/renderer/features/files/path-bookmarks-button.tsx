@@ -163,12 +163,12 @@ export function PathBookmarksButton({
                 </div>
                 <div className="path-bookmarks-header-actions">
                   <Button
-                    className="path-bookmarks-add-btn"
+                    className="path-bookmarks-add-btn stable-icon-action"
                     variant={isCurrentBookmarked ? 'secondary' : 'primary'}
-                    size="compact"
+                    size="panel"
                     disabled={!canBookmarkCurrent}
                     onClick={() => void update('add', current)}
-                    icon={<AppIcon name={isCurrentBookmarked ? 'check' : 'plus'} size={13} />}
+                    icon={<AppIcon name={isCurrentBookmarked ? 'check' : 'plus'} size={14} />}
                   >
                     <StableButtonLabel
                       label={isCurrentBookmarked ? t.bookmarkAlreadyAdded : t.bookmarkCurrent}
@@ -176,9 +176,8 @@ export function PathBookmarksButton({
                     />
                   </Button>
                   <Button
-                    className="path-bookmarks-add-btn"
                     variant="secondary"
-                    size="compact"
+                    size="panel"
                     disabled={!canSetDefault}
                     onClick={() => void setCurrentAsDefault()}
                   >

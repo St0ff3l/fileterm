@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { refreshAlignedLabels } from '../../components/common/icon-label/icon-label'
 import { motionDurationMs } from './motion-duration'
 
 /** Sample the current frame before interrupting an entrance or exit. */
@@ -32,8 +33,11 @@ export function useSurfaceMotion(
       animationRef.current = node.animate([previous, target], {
         duration: motionDurationMs(style, duration, 150),
         easing: style.getPropertyValue(open ? '--ease-out' : '--ease-in').trim() || (open ? 'ease-out' : 'ease-in'),
-        fill: 'both'
+        // Retaining the finished transform can leave the surface on a separately rounded pixel grid.
+        fill: open ? 'backwards' : 'both'
       })
+      // The opening transform changes the screen-space baseline without resizing the label.
+      if (open && entryTransform !== 'none') animationRef.current.onfinish = () => refreshAlignedLabels(node)
     }
     run()
     reduced.addEventListener('change', run)

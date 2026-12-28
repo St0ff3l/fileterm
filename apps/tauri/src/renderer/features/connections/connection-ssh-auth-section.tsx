@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { ConnectionFormMode, CreateProfileInput, FtpSecurityMode, SshConnectionDefaults } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -322,7 +323,7 @@ export function ConnectionSshAuthSection({
               type="button"
             >
               <MaterialIcon name="restart_alt" aria-hidden="true" className="material-symbols-outlined" />
-              {t.clearSavedFingerprint}
+              <AlignedLabel alignTo="button">{t.clearSavedFingerprint}</AlignedLabel>
             </button>
           </div>
         ) : null}

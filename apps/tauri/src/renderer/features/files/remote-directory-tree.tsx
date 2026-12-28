@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 
 import type { RemoteFileItem } from '@fileterm/core'
 import { APP_EVENT, dispatchAppEvent } from '../../lib/app-events'
 import { t } from '../../i18n'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { AppIcon } from '../common/app-icon'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { remoteDirectoryAncestors, remoteDirectoryRows, type RemoteDirectoryRow } from './remote-directory-tree-model'
@@ -164,7 +165,7 @@ export function RemoteDirectoryTree({
                 <div className="remote-directory-error" role="status">
                   <span title={tree.errors[row.path]}>{tree.errors[row.path]}</span>
                   <button type="button" onClick={() => void tree.load(row.path, true)}>
-                    {t.directoryTreeRetry}
+                    <AlignedLabel alignTo="button">{t.directoryTreeRetry}</AlignedLabel>
                   </button>
                 </div>
               ) : null}

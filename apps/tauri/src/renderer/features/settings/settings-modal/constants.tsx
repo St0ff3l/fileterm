@@ -31,6 +31,7 @@ export type SettingsTab =
   | 'interface'
   | 'workspace-mode'
   | 'local-terminal'
+  | 'shortcuts'
   | 'security'
   | 'sync'
   | 'updates'
@@ -62,6 +63,7 @@ export const SETTINGS_SIDEBAR_ITEMS: SettingsSidebarItem[] = [
   { tab: 'interface', labelKey: 'interfaceSettings', materialIcon: 'palette' },
   { tab: 'workspace-mode', labelKey: 'workspaceMode', appIcon: 'workspace-mode' },
   { tab: 'local-terminal', labelKey: 'terminalSettings', appIcon: 'terminal-file' },
+  { tab: 'shortcuts', labelKey: 'shortcutSettings', appIcon: 'keyboard' },
   { tab: 'ai', labelKey: 'aiSettings', materialIcon: 'auto_awesome' },
   { tab: 'agent', labelKey: 'agentMcpSettings', appIcon: 'terminal-file' },
   { tab: 'connections', labelKey: 'connectionDefaults', materialIcon: 'settings_ethernet' },
@@ -81,10 +83,12 @@ export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
     'work mode workspace mode standard mode server management multi-server overview recent connections quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作',
   'local-terminal':
     'terminal display renderer dom webgl font weight zoom scrollback unlimited mouse copy on select right-click paste local shell powershell pwsh bash zsh fish nushell 终端显示 渲染器 字重 终端缩放 回看行数 不限行数 鼠标 左键 选中复制 右键粘贴 本地终端 本地 Shell',
+  shortcuts:
+    'shortcuts keyboard hotkeys tab close quit copy paste split zoom cmd ctrl 快捷键 键盘 切换 标签页 终端 新建 关闭 退出 分屏 缩放 复制 粘贴 查找',
   ai: 'ai provider model api key openai anthropic 模型 服务 密钥',
   agent: 'agent mcp cli command tool automation 代理 命令 工具',
   connections:
-    'autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor 连接 默认值 重连 监控',
+    'autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor sftp download sftp read-ahead concurrent 连接 默认值 重连 监控 下载 sftp 并发预读',
   security: 'security session lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据',
   sync: 'sync webdav s3 backup cloud configuration 同步 备份 云端',
   updates: 'update release version beta stable route proxy mirror 更新 版本 发布 线路 代理 测速',

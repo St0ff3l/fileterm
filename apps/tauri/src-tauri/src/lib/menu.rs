@@ -233,9 +233,8 @@ fn build_application_menu(app: &AppHandle<Wry>, is_english: bool) -> Result<Menu
     let view_submenu_builder = SubmenuBuilder::new(app, localized(is_english, "View", "视图"))
         .item(&view_split_vertical)
         .item(&view_split_horizontal);
-    // Native View menu zoom controls stay click-only and adjust either the
-    // renderer interface or terminal without using native WebView zoom.
-    #[cfg(target_os = "macos")]
+    // Let the focused terminal resolve the configured shortcuts. Native accelerators
+    // would keep firing even after a binding was changed or disabled.
     let view_submenu_builder = {
         let ui_zoom_in = MenuItemBuilder::with_id(
             "view-ui-zoom-in",
@@ -269,95 +268,18 @@ fn build_application_menu(app: &AppHandle<Wry>, is_english: bool) -> Result<Menu
             "view-terminal-zoom-in",
             localized(is_english, "Zoom Terminal In", "终端放大"),
         )
-        // `+` is Shift+Equal on the physical keyboard. Use the logical Equal
-        // key so macOS keeps the existing Cmd+ zoom shortcut.
-        .accelerator("Cmd+Equal")
         .build(app)
         .map_err(|error| AppError::Window(error.to_string()))?;
         let terminal_zoom_out = MenuItemBuilder::with_id(
             "view-terminal-zoom-out",
             localized(is_english, "Zoom Terminal Out", "终端缩小"),
         )
-        .accelerator("Cmd+Minus")
         .build(app)
         .map_err(|error| AppError::Window(error.to_string()))?;
         let terminal_zoom_reset = MenuItemBuilder::with_id(
             "view-terminal-zoom-reset",
             localized(is_english, "Reset Terminal Zoom", "重置终端字号"),
         )
-        .accelerator("Cmd+0")
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        let terminal_zoom_lock = CheckMenuItemBuilder::with_id(
-            "view-terminal-zoom-lock",
-            localized(is_english, "Lock Terminal Zoom", "锁定终端缩放"),
-        )
-        .checked(terminal_zoom_locked)
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        view_submenu_builder
-            .separator()
-            .item(&ui_zoom_in)
-            .item(&ui_zoom_out)
-            .item(&ui_zoom_reset)
-            .item(&ui_zoom_lock)
-            .separator()
-            .item(&terminal_zoom_in)
-            .item(&terminal_zoom_out)
-            .item(&terminal_zoom_reset)
-            .item(&terminal_zoom_lock)
-    };
-    // Windows/Linux use a renderer-owned menubar; keep native menu events
-    // available without registering zoom accelerators.
-    #[cfg(not(target_os = "macos"))]
-    let view_submenu_builder = {
-        let ui_zoom_in = MenuItemBuilder::with_id(
-            "view-ui-zoom-in",
-            localized(is_english, "Zoom Interface In", "放大界面"),
-        )
-        .enabled(!ui_zoom_locked)
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        let ui_zoom_out = MenuItemBuilder::with_id(
-            "view-ui-zoom-out",
-            localized(is_english, "Zoom Interface Out", "缩小界面"),
-        )
-        .enabled(!ui_zoom_locked)
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        let ui_zoom_reset = MenuItemBuilder::with_id(
-            "view-ui-zoom-reset",
-            localized(is_english, "Reset Interface Zoom", "重置界面缩放"),
-        )
-        .enabled(!ui_zoom_locked)
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        let ui_zoom_lock = CheckMenuItemBuilder::with_id(
-            "view-ui-zoom-lock",
-            localized(is_english, "Lock Interface Zoom", "锁定界面缩放"),
-        )
-        .checked(ui_zoom_locked)
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        let terminal_zoom_in = MenuItemBuilder::with_id(
-            "view-terminal-zoom-in",
-            localized(is_english, "Zoom Terminal In", "终端放大"),
-        )
-        .accelerator("Ctrl+Shift+Equal")
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        let terminal_zoom_out = MenuItemBuilder::with_id(
-            "view-terminal-zoom-out",
-            localized(is_english, "Zoom Terminal Out", "终端缩小"),
-        )
-        .accelerator("Ctrl+Shift+Minus")
-        .build(app)
-        .map_err(|error| AppError::Window(error.to_string()))?;
-        let terminal_zoom_reset = MenuItemBuilder::with_id(
-            "view-terminal-zoom-reset",
-            localized(is_english, "Reset Terminal Zoom", "重置终端字号"),
-        )
-        .accelerator("Ctrl+0")
         .build(app)
         .map_err(|error| AppError::Window(error.to_string()))?;
         let terminal_zoom_lock = CheckMenuItemBuilder::with_id(

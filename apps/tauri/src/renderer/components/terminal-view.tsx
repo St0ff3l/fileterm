@@ -43,7 +43,6 @@ export const TerminalView = memo(function TerminalView(props: TerminalViewProps)
     activeFindIndex,
     findCaseSensitive,
     findRegex,
-    shortcuts,
     setContextMenu,
     setFindQuery,
     setActiveFindIndex,
@@ -135,7 +134,6 @@ export const TerminalView = memo(function TerminalView(props: TerminalViewProps)
           position={contextMenu}
           selectedText={contextMenu.selectedText ?? ''}
           hasSelection={hasSelection}
-          shortcuts={shortcuts}
           hasSplitPane={Boolean(onSplitPane)}
           hasCloseablePane={Boolean(onClosePane && canClosePane)}
           setContextMenu={setContextMenu}

@@ -590,7 +590,7 @@
   height: 26px;
 }
 
-.mini-tabs span {
+.mini-tabs > span {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -603,7 +603,7 @@
     opacity var(--duration-hover) var(--ease-out);
 }
 
-.mini-tabs span:hover {
+.mini-tabs > span:hover {
   opacity: 1;
 }
 

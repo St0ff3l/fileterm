@@ -1,4 +1,5 @@
 import type { RemoteFileCapabilities } from '@fileterm/core'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
 
@@ -38,7 +39,7 @@ export function RemoteCapabilityPanel({ capabilities }: { capabilities?: RemoteF
     <details className="remote-capability-panel">
       <summary aria-label={t.remoteCapabilities} title={t.remoteCapabilities}>
         <AppIcon name="server" size={13} />
-        <span>{protocol}</span>
+        <AlignedLabel>{protocol}</AlignedLabel>
         <AppIcon className="remote-capability-panel__chevron" name="chevron-down" size={11} />
       </summary>
       <dl className="remote-capability-panel__body">

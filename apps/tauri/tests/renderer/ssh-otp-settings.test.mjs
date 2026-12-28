@@ -19,6 +19,8 @@ function loadComponent(path, dependencies) {
         if (name === 'react') return dependencies.react ?? react
         if (name.endsWith('.css')) return {}
         if (name === 'react/jsx-runtime') return jsxRuntime
+        if (name === '../../components/common/icon-label/icon-label')
+          return { AlignedLabel: ({ children }) => children }
         assert.ok(name in dependencies, `Unexpected dependency: ${name}`)
         return dependencies[name]
       }

@@ -1,10 +1,11 @@
 import { getTerminalInteraction } from '../app/terminal-interaction-preferences'
+import { shortcutAction } from '../app/keyboard-shortcuts'
 import { forwardRetargetedTerminalWheel, type PinchGestureEvent } from '../xterm-adapters/terminal-wheel-compat'
 import { getVimVisualSelection } from '../xterm-adapters/terminal-vim-selection'
 import { APP_EVENT, onAppEvent } from '../lib/app-events'
 import {
   describeTerminalInput,
-  isTerminalClipboardShortcut,
+  getTerminalZoomOperation,
   logTerminalClipboard,
   logTerminalRender,
   logTerminalZoom,
@@ -39,7 +40,6 @@ export function registerTerminalInteractionHandlers(
     openFind,
     closeFind,
     applyTerminalZoom,
-    getTerminalZoomOperation,
     markTerminalFocused,
     markTerminalUnderPointer,
     clearTerminalUnderPointer,
@@ -361,16 +361,17 @@ export function registerTerminalInteractionHandlers(
     if (event.key === 'Control') {
       controlKeyActive = true
     }
-    const terminalZoomOperation = getTerminalZoomOperation(event)
+    if (event.defaultPrevented || runtime.imeCompositionActiveRef.current || !isTerminalShortcutTarget(event)) return
+    const action = shortcutAction(event)
+    const terminalZoomOperation = getTerminalZoomOperation(action)
     if (event.ctrlKey || event.metaKey || terminalZoomOperation) {
       logTerminalZoom(terminal, 'key-window-received', {
         ...describeTerminalInput(event),
         operation: terminalZoomOperation,
-        isTerminalShortcutTarget: isTerminalShortcutTarget(event),
         tabId: tabIdRef.current
       })
     }
-    if (terminalZoomOperation && isTerminalShortcutTarget(event)) {
+    if (terminalZoomOperation) {
       // Tauri's WebViews can consume browser-style zoom shortcuts before
       // xterm sees them. Capture the terminal-scoped fallback at window
       // level, including Ctrl+Shift+0 on Windows/Linux.
@@ -380,14 +381,7 @@ export function registerTerminalInteractionHandlers(
       return
     }
 
-    const matchesCopy = isTerminalClipboardShortcut(event, isMac, 'copy')
-    const matchesPaste = isTerminalClipboardShortcut(event, isMac, 'paste')
-    const isFocusedTerminal = isTerminalShortcutTarget(event)
-    if (
-      isFocusedTerminal &&
-      matchesCopy &&
-      (terminal.hasSelection() || Boolean(getVimVisualSelection(terminal, true)))
-    ) {
+    if (action === 'copy' && (terminal.hasSelection() || Boolean(getVimVisualSelection(terminal, true)))) {
       const target = event.target
       const editableTarget = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target : null
       const editableSelection =
@@ -406,7 +400,7 @@ export function registerTerminalInteractionHandlers(
       }
       return
     }
-    if (isFocusedTerminal && matchesPaste) {
+    if (action === 'paste') {
       const target = event.target
       const isExternalEditableTarget =
         target instanceof HTMLInputElement ||

@@ -285,6 +285,7 @@ async fn dispatch_transfer_cmd(
             Ok(false)
         }
         WorkerCmd::DownloadRemoteFile {
+            sftp_concurrent_reads,
             remote_path,
             local_path,
             resume_offset,
@@ -344,6 +345,7 @@ async fn dispatch_transfer_cmd(
                         &remote_path,
                         &local_path,
                         resume_offset,
+                        sftp_concurrent_reads,
                         &transfer_id,
                         cancel.clone(),
                         &app,

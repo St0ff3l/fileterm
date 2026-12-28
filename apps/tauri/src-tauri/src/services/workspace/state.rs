@@ -42,7 +42,7 @@ impl Default for WorkspaceState {
             transfer_lifecycle: Arc::new(Mutex::new(())),
             next_transfer_generation: Arc::new(AtomicU64::new(0)),
             transfer_journal_loaded: Arc::new(Mutex::new(false)),
-            transfer_journal_write: Arc::new(Mutex::new(())),
+            transfer_journal_write: Default::default(),
             transfer_last_event: Arc::new(Mutex::new(HashMap::new())),
             transfer_progress_samples: Arc::new(Mutex::new(HashMap::new())),
             connection_import_plans: Arc::new(RwLock::new(HashMap::new())),

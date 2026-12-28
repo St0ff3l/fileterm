@@ -15,17 +15,18 @@ FileTerm 是 Rust + Tauri + React + TypeScript 桌面远程工作台。仅维护
 
 只读取当前任务需要的资料；小修正不要求先读全部文档。
 
-| 任务                                                           | 入口                                                                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 跨 Rust / bridge / renderer / packages 层，或改变服务边界      | [架构](docs/architecture.md) 与相关 [进行中计划](docs/plans/active/)                                               |
-| React/TSX、组件 CSS、主题、控件或独立窗口 UI                   | [通用组件 skill](.agents/skills/fileterm-common-components/SKILL.md)；视觉设计另见 [设计规范](docs/design.md)      |
-| 平台差异、原生窗口/菜单、快捷键、终端手势/字体                 | [跨平台 skill](.agents/skills/fileterm-multiplatform-desktop/SKILL.md)                                             |
-| FileTerm 应用图标、Dock、任务栏、Linux 启动器、tray 与尺寸问题 | [应用图标 skill](.agents/skills/fileterm-app-icons/SKILL.md)；[平台约束](docs/quality/agent-platform-contracts.md) |
-| SSH 平台探测、CWD、sudo/root、凭据与旧 Comware                 | [平台与协议约束](docs/quality/agent-platform-contracts.md)                                                         |
-| 运行或截图验证桌面 UI                                          | [开发版识别与预览](docs/quality/desktop-ui-preview.md)                                                             |
-| UI/UX 方案、配色/布局探索或体验审查                            | [设计检索 skill](.agents/skills/ui-ux-pro-max/SKILL.md)                                                            |
-| 版本说明、tag、Release 与发布流水线                            | [发布 skill](.agents/skills/fileterm-release/SKILL.md)                                                             |
-| 阶段目标 / 隐藏入口 / 架构决策                                 | [路线图](docs/roadmap.md)、[隐藏功能](docs/hidden-features.md)、[决策](docs/decisions/)                            |
+| 任务                                                           | 入口                                                                                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 跨 Rust / bridge / renderer / packages 层，或改变服务边界      | [架构](docs/architecture.md) 与相关 [进行中计划](docs/plans/active/)                                                |
+| React/TSX、组件 CSS、主题、控件或独立窗口 UI                   | [通用组件 skill](.agents/skills/fileterm-common-components/SKILL.md)；视觉设计另见 [设计规范](docs/design.md)       |
+| 输入框、下拉框、按钮、菜单和分段选项的尺寸、对齐和缩放回归     | [控件对齐 skill](.agents/skills/fileterm-control-alignment/SKILL.md)和[控件清单](docs/quality/control-inventory.md) |
+| 平台差异、原生窗口/菜单、快捷键、终端手势/字体                 | [跨平台 skill](.agents/skills/fileterm-multiplatform-desktop/SKILL.md)                                              |
+| FileTerm 应用图标、Dock、任务栏、Linux 启动器、tray 与尺寸问题 | [应用图标 skill](.agents/skills/fileterm-app-icons/SKILL.md)；[平台约束](docs/quality/agent-platform-contracts.md)  |
+| SSH 平台探测、CWD、sudo/root、凭据与旧 Comware                 | [平台与协议约束](docs/quality/agent-platform-contracts.md)                                                          |
+| 运行或截图验证桌面 UI                                          | [开发版识别与预览](docs/quality/desktop-ui-preview.md)                                                              |
+| UI/UX 方案、配色/布局探索或体验审查                            | [设计检索 skill](.agents/skills/ui-ux-pro-max/SKILL.md)                                                             |
+| 版本说明、tag、Release 与发布流水线                            | [发布 skill](.agents/skills/fileterm-release/SKILL.md)                                                              |
+| 阶段目标 / 隐藏入口 / 架构决策                                 | [路线图](docs/roadmap.md)、[隐藏功能](docs/hidden-features.md)、[决策](docs/decisions/)                             |
 
 ## 架构与数据边界
 

@@ -1,5 +1,24 @@
 # Bundled font audit
 
+## HarmonyOS Sans update, 2026-12-28
+
+Windows, Linux and Web use Huawei's unmodified variable HarmonyOS Sans and
+HarmonyOS Sans SC for the default UI. The shared renderer ships both faces on
+all platforms. The macOS desktop default requests neither. Explicit UI choices
+and monospace settings still use their previous stacks.
+
+The [source and license record](../../apps/tauri/src/renderer/assets/fonts/text/harmonyos-sans/README.md)
+identifies the Huawei archive. The build checks both fonts and the packaged
+agreement against that archive's file hashes. Settings → About displays the
+usage notice and copyright above a dedicated, offline copy of the agreement.
+These fonts are subject to the HarmonyOS Sans Fonts License Agreement.
+
+The current output has 59 bundled faces plus Codicons. Material Symbols now
+uses SVGs. The browser check compares decoded faces and font requests with the
+actual output files and checks the platform defaults and explicit UI selection.
+
+## Original audit, 2026-10-08
+
 Checked on 2026-10-08 against `main` commit `f1101846` and the working-tree
 font packaging changes. This audit covers bundled font assets and their notices;
 it is not a license audit of every application dependency.

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -10,6 +11,7 @@ import { createServer } from 'vite'
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
 const root = fileURLToPath(new URL('../../', import.meta.url))
+const artifacts = process.env.FILETERM_UI_ARTIFACT_DIR || tmpdir()
 const directory = mkdtempSync(join(root, '.file-editor-fixture-'))
 writeFileSync(join(directory, 'index.html'), '<div id="root"></div><script type="module" src="./fixture.tsx"></script>')
 writeFileSync(
@@ -77,6 +79,8 @@ try {
     }
   })
   const url = `http://127.0.0.1:${server.httpServer.address().port}/${basename(directory)}/index.html`
+  // Vite loads the Monaco module graph on the first visit.
+  page.setDefaultNavigationTimeout(120000)
   await page.goto(url)
   await page.waitForFunction(() => window.fixture?.editor())
   assert.equal(await page.evaluate(() => window.fixture.model().getEOL()), '\r\n')
@@ -117,7 +121,7 @@ try {
   await page.getByRole('button', { name: 'Show Whitespace', exact: true }).click()
   await page.waitForFunction(() => !document.querySelector('.file-editor-line-ending'))
   await page.getByRole('button', { name: 'Show Whitespace', exact: true }).click()
-  await page.screenshot({ path: '/tmp/fileterm-editor-dark.png' })
+  await page.screenshot({ path: join(artifacts, 'fileterm-editor-dark.png') })
   await page.reload()
   await page.waitForFunction(() => window.fixture?.editor() && window.fixture.whitespace() === 'all')
 
@@ -144,6 +148,11 @@ try {
       const model = window.fixture.editor()?.getModel()
       return model && model.id !== id && model.id === window.fixture.model()?.id
     }, previousId)
+    // Monaco creates the model before onMount applies the platform default and updates the status button.
+    await page
+      .getByRole('button', { name: expected === '\r\n' ? 'CRLF' : 'LF', exact: true })
+      .locator('[data-aligned-label="button"]')
+      .waitFor()
     assert.equal(await page.evaluate(() => window.fixture.model().getEOL()), expected, `${source} ${platform} ${name}`)
     assert.equal(await page.evaluate(() => window.fixture.model().getValue()), content)
     const breaks = content.split(/\r\n|\r|\n/).length - 1
@@ -186,7 +195,7 @@ try {
   assert.ok((await page.locator('.file-editor-line-ending').count()) > 0, 'markers follow scrolling')
   await page.evaluate(() => window.fixture.theme('default-light'))
   await page.setViewportSize({ width: 800, height: 500 })
-  await page.screenshot({ path: '/tmp/fileterm-editor-light-small.png' })
+  await page.screenshot({ path: join(artifacts, 'fileterm-editor-light-small.png') })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false)
   assert.deepEqual(errors, [])
   console.log(

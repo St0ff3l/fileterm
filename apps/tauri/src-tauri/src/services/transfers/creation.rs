@@ -125,6 +125,7 @@ async fn create_upload_task(
             })
             .collect::<Result<Vec<_>, AppError>>()?;
         let manifest = TransferManifest {
+            storage: ManifestStorage::New,
             version: 1,
             directories: manifest_directories,
             files: manifest_files,
@@ -342,6 +343,7 @@ pub async fn create_download_directory(
         })
         .collect::<Result<Vec<_>, AppError>>()?;
     let manifest = TransferManifest {
+        storage: ManifestStorage::New,
         version: 1,
         directories: manifest_directories,
         files: manifest_files,

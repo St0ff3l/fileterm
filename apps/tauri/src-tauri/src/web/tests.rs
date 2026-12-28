@@ -666,6 +666,7 @@ async fn browser_download_prepares_and_streams_files_and_folders() {
         .await
         .insert("test-tab".into(), tx);
     let runtime = state.runtime.clone();
+    let (mode_tx, mut mode_rx) = tokio::sync::mpsc::unbounded_channel();
     let worker = tokio::spawn(async move {
         while let Some(command) = rx.recv().await {
             match command {
@@ -689,10 +690,12 @@ async fn browser_download_prepares_and_streams_files_and_folders() {
                         .unwrap();
                 }
                 WorkerCmd::DownloadRemoteFile {
+                    sftp_concurrent_reads,
                     local_path,
                     respond_to,
                     ..
                 } => {
+                    mode_tx.send(sftp_concurrent_reads).unwrap();
                     tokio::fs::write(local_path, b"report\n").await.unwrap();
                     respond_to.send(Ok(())).unwrap();
                 }
@@ -700,8 +703,21 @@ async fn browser_download_prepares_and_streams_files_and_folders() {
             }
         }
     });
+    let app = state.app.clone();
     let router = build_router(state);
-    for (target_type, remote_path) in [("file", "/report.txt"), ("folder", "/folder")] {
+    for (target_type, remote_path, preference) in [
+        ("file", "/report.txt", None),
+        ("folder", "/folder", Some(true)),
+        ("file", "/report.txt", Some(true)),
+        ("folder", "/folder", Some(false)),
+    ] {
+        if let Some(enabled) = preference {
+            crate::commands::app_set_ui_preferences(
+                app.clone(),
+                serde_json::from_value(json!({"sftpConcurrentReads": enabled})).unwrap(),
+            )
+            .unwrap();
+        }
         let request = Request::builder()
             .method("POST")
             .uri("/api/web/prepare-download")
@@ -725,6 +741,7 @@ async fn browser_download_prepares_and_streams_files_and_folders() {
             .await
             .unwrap();
         assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+        assert_eq!(mode_rx.try_recv().unwrap(), preference.unwrap_or(false));
         let prepared: Value = serde_json::from_slice(&body).unwrap();
         let response = router
             .clone()

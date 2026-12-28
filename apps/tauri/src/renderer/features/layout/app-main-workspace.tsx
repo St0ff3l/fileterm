@@ -391,7 +391,11 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     }),
     [navigateServerManagementPage, serverManagementFolderId, serverManagementPage]
   )
+  const addTab = isServerManagementMode ? addTabToActiveGroup : addHomeTab
   useWorkspaceTabShortcuts({
+    onAddTab: isServerManagementMode && !activeTab ? openLocalTerminal : addTab,
+    onClose: () => void desktopApi?.requestCloseCurrentWindow(),
+    onQuit: shell.requestQuitApp,
     tabs: tabBarEntries,
     activeKey: effectiveActiveLocalTabId
       ? `home:${effectiveActiveLocalTabId}`
@@ -414,7 +418,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     isAiCopilotAvailable,
     isAiCopilotOpen,
     isWorkspaceFocusMode,
-    onAddTab: isServerManagementMode ? addTabToActiveGroup : addHomeTab,
+    onAddTab: addTab,
     onActivateHome: activateHomeTab,
     onActivateSession: activateSession,
     onCloseHomeTab: closeHomeTab,

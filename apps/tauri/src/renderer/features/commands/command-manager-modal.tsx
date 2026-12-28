@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import {
   ManagerSortHeader,
   managerSortColumnLabel
@@ -655,8 +656,12 @@ export function CommandManagerModal({
               <span className="connection-manager-sidebar-icon" style={{ paddingLeft: `${item.depth * 12}px` }}>
                 <AppIcon name={item.id === 'all' ? 'brand' : 'folder'} size={14} />
               </span>
-              <span className="connection-manager-sidebar-label">{item.name}</span>
-              <span className="connection-manager-sidebar-count">{item.count}</span>
+              <AlignedLabel alignTo="button" className="connection-manager-sidebar-label">
+                {item.name}
+              </AlignedLabel>
+              <AlignedLabel alignTo="button" className="connection-manager-sidebar-count">
+                {item.count}
+              </AlignedLabel>
             </button>
           ))}
         </aside>
@@ -701,7 +706,7 @@ export function CommandManagerModal({
                 }}
               >
                 <AppIcon name="folder" size={13} />
-                <span>{t.newFolder}</span>
+                <AlignedLabel alignTo="button">{t.newFolder}</AlignedLabel>
               </button>
               <button
                 className="drawer-option-btn primary-btn"
@@ -712,7 +717,7 @@ export function CommandManagerModal({
                 }}
               >
                 <AppIcon name="plus" size={13} />
-                <span>{t.newCommand}</span>
+                <AlignedLabel alignTo="button">{t.newCommand}</AlignedLabel>
               </button>
             </div>
             <button

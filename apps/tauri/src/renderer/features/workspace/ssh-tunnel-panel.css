@@ -6,7 +6,6 @@
 :root .ssh-tunnel-field-grid input,
 :root .ssh-tunnel-field-grid select {
   font-family: var(--font-ui);
-  font-size: var(--font-size-sm);
   font-weight: 400;
   line-height: 1.2;
 }

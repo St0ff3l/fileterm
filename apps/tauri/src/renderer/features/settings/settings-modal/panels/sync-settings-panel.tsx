@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { SubtabBar } from '../../../../components/common/subtab-bar/subtab-bar'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import type { Dispatch, SetStateAction } from 'react'
@@ -97,21 +98,13 @@ export function SyncSettingsPanel() {
         options={[
           {
             value: 'webdav',
-            label: (
-              <>
-                <AppIcon name="cloud" size={15} />
-                <span>WebDAV</span>
-              </>
-            )
+            label: 'WebDAV',
+            icon: <AppIcon name="cloud" size={15} />
           },
           {
             value: 's3',
-            label: (
-              <>
-                <AppIcon name="database" size={15} />
-                <span>S3</span>
-              </>
-            )
+            label: 'S3',
+            icon: <AppIcon name="database" size={15} />
           }
         ]}
         onChange={setSyncSubTab}
@@ -256,7 +249,7 @@ export function SyncSettingsPanel() {
                   <span>{t.manualSyncDescription}</span>
                   <button className="sync-security-link" type="button" onClick={() => openSecuritySettings(true)}>
                     <AppIcon name="shield-check" size={12} />
-                    <span>{t.securityOpenSettings}</span>
+                    <AlignedLabel alignTo="button">{t.securityOpenSettings}</AlignedLabel>
                   </button>
                 </div>
               </div>
@@ -555,7 +548,7 @@ export function SyncSettingsPanel() {
                   <span>{t.manualSyncDescription}</span>
                   <button className="sync-security-link" type="button" onClick={() => openSecuritySettings(true)}>
                     <AppIcon name="shield-check" size={12} />
-                    <span>{t.securityOpenSettings}</span>
+                    <AlignedLabel alignTo="button">{t.securityOpenSettings}</AlignedLabel>
                   </button>
                 </div>
               </div>

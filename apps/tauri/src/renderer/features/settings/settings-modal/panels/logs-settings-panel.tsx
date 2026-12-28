@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type { FileTermDesktopApi, UiPreferences } from '@fileterm/core'
 import { MaterialIcon } from '../../../../components/common/material-icon/material-icon'
 import type { LocaleMessages } from '../../../../i18n'
@@ -20,7 +21,7 @@ export function LogsSettingsPanel({ uiPreferences }: { uiPreferences?: UiPrefere
           <p>{t.settingsLogsDescription}</p>
           <button className="flat-button compact" onClick={onOpenLogsDirectory} type="button">
             <MaterialIcon name="folder_open" />
-            {t.openLogsDirectory}
+            <AlignedLabel alignTo="button">{t.openLogsDirectory}</AlignedLabel>
           </button>
         </div>
       </section>

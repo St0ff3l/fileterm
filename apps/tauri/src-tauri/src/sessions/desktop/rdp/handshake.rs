@@ -1,3 +1,5 @@
+mod standard;
+
 use std::{
     net::SocketAddr,
     sync::{
@@ -25,6 +27,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::{sync::Notify, time::timeout};
 use tokio_native_tls::TlsStream;
+use tokio_util::either::Either;
 use x509_cert::{der::Decode, Certificate};
 
 use super::{
@@ -38,12 +41,12 @@ use crate::{
     runtime::AppHandle,
     services::rdp_shared_folders::RdpSharedFolder,
     sessions::{
-        desktop::{field, valid_rdp_scale, DesktopStream, SharedGpuQueue},
+        desktop::{field, is_standard_rdp, valid_rdp_scale, DesktopStream, SharedGpuQueue},
         reconnect::port_from_profile,
     },
 };
 
-pub(super) type Wire = TokioFramed<TlsStream<DesktopStream>>;
+pub(super) type Wire = TokioFramed<Either<TlsStream<DesktopStream>, DesktopStream>>;
 
 pub(super) const CODEC_UNCOMPRESSED: u8 = 1;
 pub(super) const CODEC_REMOTEFX: u8 = 2;
@@ -119,7 +122,7 @@ pub(super) struct NegotiatedRdp {
     pub key: Vec<u8>,
     pub seen_codecs: Arc<AtomicU16>,
     pub hw_accelerated: Arc<AtomicU8>,
-    pub rdpdr: RdpdrHandle,
+    pub rdpdr: Option<RdpdrHandle>,
 }
 
 struct WireOpen {
@@ -142,7 +145,7 @@ impl WireOpen {
             key: self.key,
             seen_codecs: self.seen_codecs,
             hw_accelerated: self.hw_accelerated,
-            rdpdr: self.rdpdr,
+            rdpdr: Some(self.rdpdr),
         }
     }
 }
@@ -158,17 +161,22 @@ fn prompts_for_remote_login(profile: &Value, tls_only: bool) -> bool {
     tls_only && profile["rdpPromptForLogin"].as_bool() == Some(true)
 }
 
+#[allow(deprecated)] // IronRDP still requires the legacy audio field in Config literals.
 fn config(profile: &Value, tls_only: bool) -> Config {
-    let password = if prompts_for_remote_login(profile, tls_only) {
+    let standard = is_standard_rdp(profile);
+    let password = if standard || prompts_for_remote_login(profile, tls_only) {
         ""
     } else {
         field(profile, "password")
     };
-    let username = field(profile, "username").trim();
-    let explicit_domain = field(profile, "rdpDomain").trim();
-    let (domain, username) = username
-        .split_once('\\')
-        .unwrap_or((explicit_domain, username));
+    let (domain, username) = if standard {
+        ("", "")
+    } else {
+        let username = field(profile, "username").trim();
+        username
+            .split_once('\\')
+            .unwrap_or((field(profile, "rdpDomain").trim(), username))
+    };
     let (width, height) =
         crate::sessions::desktop::parse_resolution(field(profile, "desktopResolution"))
             .unwrap_or((1280, 800));
@@ -183,9 +191,9 @@ fn config(profile: &Value, tls_only: bool) -> Config {
             .map(|value| DeviceScaleFactor::from_desktop_scale_factor(value).value()),
         monitor_extended_layout: None,
         relative_mouse_input: false,
-        enable_tls: tls_only,
-        enable_credssp: !tls_only,
-        enable_standard_rdp_security: false,
+        enable_tls: tls_only && !standard,
+        enable_credssp: !tls_only && !standard,
+        enable_standard_rdp_security: standard,
         credentials: Credentials::UsernamePassword {
             username: username.to_owned(),
             password: password.to_owned(),
@@ -216,7 +224,15 @@ fn config(profile: &Value, tls_only: bool) -> Config {
         hardware_id: None,
         request_data: None,
         autologon: tls_only && !username.is_empty() && !password.is_empty(),
-        enable_audio_playback: true,
+        enable_audio_playback: !standard,
+        audio_playback_mode: Some(if standard {
+            ironrdp_connector::AudioPlaybackMode::Disabled
+        } else {
+            ironrdp_connector::AudioPlaybackMode::Client
+        }),
+        redirect_multiple_audio_devices: false,
+        dynamic_time_zone: None,
+        rdp_version: ironrdp_pdu::gcc::RdpVersion::V5_PLUS,
         enable_audio_capture: false,
         performance_flags: Default::default(),
         license_cache: None,
@@ -225,7 +241,7 @@ fn config(profile: &Value, tls_only: bool) -> Config {
         enable_server_pointer: false,
         pointer_software_rendering: false,
         multitransport_flags: None,
-        support_dyn_vc_gfx_protocol: true,
+        support_dyn_vc_gfx_protocol: !standard,
     }
 }
 
@@ -372,7 +388,7 @@ async fn open_wire(
         .to_vec();
     let upgraded = ironrdp_tokio::mark_as_upgraded(upgrade, &mut connector);
     Ok(WireOpen {
-        framed: TokioFramed::new(stream),
+        framed: TokioFramed::new(Either::Left(stream)),
         connector,
         upgraded,
         key: public_key,
@@ -401,6 +417,19 @@ pub(super) async fn negotiate(
         .collect();
     if !pin.is_empty() && (pin.len() != 64 || !pin.bytes().all(|b| b.is_ascii_hexdigit())) {
         return Err("RDP certificate fingerprint must be a SHA-256 hex digest".into());
+    }
+
+    if is_standard_rdp(profile) {
+        if !pin.is_empty() || !profile["rdpTlsOnly"].is_null() {
+            return Err("RDP standard security conflicts with TLS or a pinned certificate".into());
+        }
+        let stream = crate::sessions::desktop::connect(app, profile, tab_id, window_label).await?;
+        return timeout(
+            Duration::from_secs(30),
+            standard::negotiate(stream, profile),
+        )
+        .await
+        .map_err(|_| "RDP handshake timed out".to_string())?;
     }
 
     let dial = |allow_unverified_tls, tls_only| {
@@ -511,7 +540,8 @@ async fn save_fingerprint(
             let right = &profile["proxy"][*key];
             left == right || (*key == "type" && left.is_null() && right == "none")
         });
-    if !same_route
+    if is_standard_rdp(stored)
+        || !same_route
         || !same_inline_proxy
         || port_from_profile(stored, 3389, "RDP")? != port_from_profile(profile, 3389, "RDP")?
     {
@@ -545,6 +575,53 @@ pub(crate) async fn probe(
     )
     .await
     .map(|_| ())
+}
+
+// Drive the TCP-only sequence directly. IronRDP 0.14's multitransport future is not Send.
+pub(super) async fn activate(
+    _upgraded: ironrdp_tokio::Upgraded,
+    mut connector: ClientConnector,
+    framed: &mut Wire,
+    host: &str,
+    public_key: Vec<u8>,
+) -> ironrdp_connector::ConnectorResult<ironrdp_connector::ConnectionOutcome> {
+    use ironrdp_connector::credssp::{CredsspAuth, CredsspSequence};
+    use ironrdp_tokio::reqwest::ReqwestNetworkClient;
+
+    let mut buf = ironrdp_core::WriteBuf::new();
+    if connector.should_perform_credssp() {
+        let (sequence, request) = CredsspSequence::init_for_connector(
+            &connector,
+            host.trim().to_owned().into(),
+            public_key,
+            CredsspAuth::Ntlm,
+        )?;
+        let authenticated = ironrdp_tokio::perform_credssp_with_context(
+            framed,
+            &mut ReqwestNetworkClient::new(),
+            &mut buf,
+            sequence,
+            request,
+        )
+        .await?;
+        connector.complete_credssp(authenticated)?;
+    }
+    loop {
+        if connector.should_perform_multitransport() {
+            let abort = ironrdp_pdu::rdp::multitransport::MultitransportResponsePdu::E_ABORT;
+            ironrdp_tokio::complete_multitransport(
+                &mut connector,
+                framed,
+                ironrdp_connector::MultitransportResult::Failure(abort),
+            )
+            .await?;
+            continue;
+        }
+        ironrdp_tokio::single_sequence_step(framed, &mut connector, &mut buf).await?;
+        if let Some(outcome) = connector.state.take_outcome() {
+            return Ok(outcome);
+        }
+    }
 }
 
 pub(super) fn connection_failure(error: &ConnectorError) -> String {

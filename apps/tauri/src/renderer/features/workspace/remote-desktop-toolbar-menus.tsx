@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useState } from 'react'
 import type {
   DesktopClipboardState,
@@ -152,7 +153,9 @@ export function SendKeysMenu({
             <span className="remote-desktop-menu-item-icon">
               <AppIcon name={combo.icon} size={14} />
             </span>
-            <span className="remote-desktop-menu-item-label">{combo.label}</span>
+            <AlignedLabel alignTo="button" className="remote-desktop-menu-item-label">
+              {combo.label}
+            </AlignedLabel>
             {combo.hint && <span className="remote-desktop-menu-item-hint">{combo.hint}</span>}
           </button>
         ))}
@@ -167,7 +170,9 @@ export function SendKeysMenu({
         <span className="remote-desktop-menu-item-icon">
           <AppIcon name="clipboard" size={14} />
         </span>
-        <span className="remote-desktop-menu-item-label">{t.desktopTypeClipboard}</span>
+        <AlignedLabel alignTo="button" className="remote-desktop-menu-item-label">
+          {t.desktopTypeClipboard}
+        </AlignedLabel>
       </button>
       <p className="remote-desktop-menu-note">{t.desktopSendKeysReservedHint}</p>
     </div>
@@ -237,9 +242,9 @@ export function DisplayMenu({
           <span className="remote-desktop-menu-item-icon">
             <AppIcon name="display-adapt" size={14} />
           </span>
-          <span className="remote-desktop-menu-item-label">
+          <AlignedLabel alignTo="button" className="remote-desktop-menu-item-label">
             {resizeOnReconnect ? t.desktopFitResolutionOnReconnect : t.desktopDynamicResize}
-          </span>
+          </AlignedLabel>
           {isFollow && <AppIcon name="check" size={13} className="remote-desktop-menu-check" />}
         </button>
         {(
@@ -264,7 +269,9 @@ export function DisplayMenu({
               <span className="remote-desktop-menu-item-icon">
                 <AppIcon name={item.icon} size={14} />
               </span>
-              <span className="remote-desktop-menu-item-label">{item.label}</span>
+              <AlignedLabel alignTo="button" className="remote-desktop-menu-item-label">
+                {item.label}
+              </AlignedLabel>
               {selected && <AppIcon name="check" size={13} className="remote-desktop-menu-check" />}
             </button>
           )
@@ -288,7 +295,7 @@ export function DisplayMenu({
               disabled={resizeDisabled || resolutionBusy}
               onClick={() => onSelectResolution(value)}
             >
-              {width}×{height}
+              <AlignedLabel alignTo="button">{`${width}×${height}`}</AlignedLabel>
             </button>
           )
         })}
@@ -368,7 +375,9 @@ export function DisplayMenu({
                   <span className="remote-desktop-menu-item-icon">
                     <AppIcon name={item.icon} size={14} />
                   </span>
-                  <span className="remote-desktop-menu-item-label">{item.label}</span>
+                  <AlignedLabel alignTo="button" className="remote-desktop-menu-item-label">
+                    {item.label}
+                  </AlignedLabel>
                   {selected && <AppIcon name="check" size={13} className="remote-desktop-menu-check" />}
                 </button>
               )
@@ -661,13 +670,17 @@ export function ScreenshotMenu({
           <span className="remote-desktop-menu-item-icon">
             <AppIcon name="copy" size={14} />
           </span>
-          <span className="remote-desktop-menu-item-label">{t.desktopCopyScreenshotPng}</span>
+          <AlignedLabel alignTo="button" className="remote-desktop-menu-item-label">
+            {t.desktopCopyScreenshotPng}
+          </AlignedLabel>
         </button>
         <button type="button" className="remote-desktop-menu-item" disabled={disabled} onClick={onSavePng}>
           <span className="remote-desktop-menu-item-icon">
             <AppIcon name="download" size={14} />
           </span>
-          <span className="remote-desktop-menu-item-label">{t.desktopSaveScreenshotPng}</span>
+          <AlignedLabel alignTo="button" className="remote-desktop-menu-item-label">
+            {t.desktopSaveScreenshotPng}
+          </AlignedLabel>
         </button>
       </div>
     </div>

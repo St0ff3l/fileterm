@@ -304,7 +304,7 @@ async function run(mode, slowdown, repetition) {
       { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }
     ).outputText
     await page.addScriptTag({
-      content: `(() => {const exports = {}; const require = name => name === 'react' ? {useCallback: callback => callback} : name === './terminal-view-utils' ? {TERMINAL_WRITE_CHUNK_SIZE:16384,splitPaneShortcutsForPlatform:()=>({})} : {}; ${actions}; window.createOutputActions=exports.useTerminalViewActions;})()`
+      content: `(() => {const exports = {}; const require = name => name === 'react' ? {useCallback: callback => callback} : name === './terminal-view-utils' ? {TERMINAL_WRITE_CHUNK_SIZE:16384} : {}; ${actions}; window.createOutputActions=exports.useTerminalViewActions;})()`
     })
     await page.addScriptTag({
       content: `window.registerComparisonGridCalibration=${registerComparisonGridCalibration};window.readComparisonGridMetrics=${readComparisonGridMetrics};`

@@ -5,13 +5,27 @@ import vm from 'node:vm'
 import ts from 'typescript'
 
 function fixture() {
+  const storage = new Map()
+  const window = {
+    fileterm: { platform: 'linux' },
+    localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }
+  }
   function load(file, dependencies = {}) {
     const exports = {}
+    const source = readFileSync(new URL('../../src/renderer/' + file + '.ts', import.meta.url), 'utf8')
     vm.runInNewContext(
-      ts.transpileModule(readFileSync(new URL('../../src/renderer/' + file + '.ts', import.meta.url), 'utf8'), {
+      ts.transpileModule(source.replaceAll('import.meta.env.DEV', 'false'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
       }).outputText,
-      { exports, performance: { now: () => 100 }, console, require: (name) => dependencies[name] }
+      {
+        exports,
+        window,
+        Element: class {},
+        document: { body: { getAttribute: () => null } },
+        performance: { now: () => 100 },
+        console,
+        require: (name) => dependencies[name]
+      }
     )
     return exports
   }
@@ -20,11 +34,14 @@ function fixture() {
   const written = []
   const inputModes = []
   let receive
+  let key
   const ref = (current) => ({ current })
   const runtime = {
     completionControllerRef: ref(null),
     terminal: {
-      attachCustomKeyEventHandler() {},
+      attachCustomKeyEventHandler(handler) {
+        key = handler
+      },
       onData(listener) {
         receive = listener
         return {
@@ -39,6 +56,16 @@ function fixture() {
     connectingRef: ref(false),
     replayingTranscriptRef: ref(false),
     serialTransferBusyRef: ref(false),
+    tabIdRef: ref('tab'),
+    findOpenRef: ref(false),
+    canClosePaneRef: ref(true),
+    openFind: () => calls.push('find'),
+    runCopy: () => calls.push('copy'),
+    runPaste: () => calls.push('paste'),
+    runSplitPane: (direction) => calls.push(direction),
+    runClosePane: () => calls.push('pane'),
+    runCloseTab: () => calls.push('tab'),
+    applyTerminalZoom: (operation) => calls.push(operation),
     clearEphemeralHighlight: () => calls.push('highlight'),
     setContextMenu: () => {
       if (runtime.failUiUpdate) throw new Error('React update failure')
@@ -51,6 +78,7 @@ function fixture() {
     requestReconnect: () => calls.push('reconnect')
   }
   const compatibility = {
+    handleKeyEvent: () => null,
     markDataEmitted: () => calls.push('mark-input'),
     filterCompositionData: (data) => {
       calls.push('filter-input')
@@ -59,17 +87,75 @@ function fixture() {
     isCommittedImeData: () => false,
     dispose() {}
   }
+  const shortcuts = load('app/keyboard-shortcuts')
   const handlers = load('components/terminal-lifecycle-input', {
+    '../app/keyboard-shortcuts': shortcuts,
     '../lib/renderer-work-log': work,
     '../xterm-adapters/terminal-responses': load('xterm-adapters/terminal-responses'),
     '../xterm-adapters/terminal-input-compat': { createTerminalInputCompatibility: () => compatibility },
-    './terminal-view-utils': {
-      isFocusTrackingSequence: (data) => data === '\x1b[I' || data === '\x1b[O',
-      logTerminalClipboard() {}
-    }
+    './terminal-view-utils': load('components/terminal-view-utils')
   }).registerTerminalInputHandlers(runtime)
-  return { runtime, compatibility, calls, written, inputModes, handlers, work, emit: (data) => receive(data) }
+  return {
+    runtime,
+    compatibility,
+    calls,
+    written,
+    inputModes,
+    handlers,
+    work,
+    shortcuts,
+    key,
+    emit: (data) => receive(data)
+  }
 }
+
+test('custom terminal keys update live, consume handled events once and preserve shell input', () => {
+  const f = fixture()
+  const press = (key, extra = {}) => {
+    const event = {
+      key,
+      code: 'Key' + key,
+      ctrlKey: true,
+      shiftKey: true,
+      type: 'keydown',
+      preventDefault() {
+        this.defaultPrevented = true
+      },
+      stopPropagation() {
+        this.stopped = true
+      },
+      ...extra
+    }
+    const pass = f.key(event)
+    assert.equal(Boolean(event.defaultPrevented), !pass)
+    assert.equal(Boolean(event.stopped), !pass)
+    return pass
+  }
+  for (const key of ['C', 'V', 'W', 'F']) assert.equal(press(key, { shiftKey: false }), true)
+  for (const [action, key] of Object.entries({
+    copy: 'G',
+    paste: 'H',
+    find: 'J',
+    splitVertical: 'K',
+    splitHorizontal: 'L',
+    zoomIn: 'M',
+    zoomOut: 'N',
+    zoomReset: 'O',
+    close: 'P'
+  })) {
+    assert.equal(f.shortcuts.saveShortcut(action, 'Ctrl+Shift+' + key), null)
+    assert.equal(press(key), false)
+  }
+  assert.equal(press('C'), true)
+  assert.equal(press('W'), true)
+  assert.equal(press('P', { repeat: true }), false)
+  f.runtime.canClosePaneRef.current = false
+  assert.equal(press('P'), false)
+  assert.equal(f.shortcuts.saveShortcut('find', ''), null)
+  assert.equal(press('J'), true)
+  assert.deepEqual(f.calls, ['copy', 'paste', 'find', 'row', 'column', 'in', 'out', 'reset', 'pane', 'tab'])
+  f.handlers.dispose()
+})
 
 test('only committed IME data is tagged for SSH input compatibility', () => {
   const f = fixture()

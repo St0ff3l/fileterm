@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::AppError;
 
+pub(crate) const TRANSFER_DATABASE: &str = "transfers.db";
 const LEGACY_MIGRATION_VERSION: u32 = 1;
 const LEGACY_MIGRATION_MARKER: &str = "legacy-fileterm-migration.json";
 #[cfg(any(test, target_os = "windows"))]
@@ -32,7 +33,9 @@ const PORTABLE_DATA_ENTRIES: &[(&str, bool)] = &[
     ("ui-state.json", false),
     ("ui-preferences.json", false),
     ("window-state.json", false),
+    (TRANSFER_DATABASE, false),
     ("transfer-journal.json", false),
+    ("transfer-journal.json.bak", false),
     ("webdav-sync.json", true),
     ("s3-backup.json", true),
     ("security.json", true),

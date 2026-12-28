@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import type { ConnectionProfile, CreateProfileInput, SshProfile } from '@fileterm/core'
 import { SegmentedControl } from '../../components/common/segmented-control/segmented-control'
 import { t } from '../../i18n'
@@ -213,7 +214,7 @@ export function ConnectionNetworkSection({
                       type="button"
                     >
                       <AppIcon name="plus" size={13} />
-                      {t.addJumpHost}
+                      <AlignedLabel alignTo="button">{t.addJumpHost}</AlignedLabel>
                     </button>
                   ) : null}
                   <div className="ssh-jump-hops__feedback">

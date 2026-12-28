@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { TableColumnResizer } from '../../components/common/table-column-resizer/table-column-resizer'
 import { useRememberedColumnWidths } from '../common/table-column-layout/table-column-layout'
 import { AppIcon } from '../common/app-icon'
@@ -110,7 +111,7 @@ export function NetworkSocketTable({
                       })
                     }}
                   >
-                    <span className="table-column-heading">{header}</span>
+                    <AlignedLabel className="table-column-heading">{header}</AlignedLabel>
                     {sort.column === index ? (
                       <AppIcon name={sort.direction === 'asc' ? 'arrow-up' : 'arrow-down'} size={11} />
                     ) : null}

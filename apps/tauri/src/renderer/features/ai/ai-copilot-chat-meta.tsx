@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { AiConversation } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -69,7 +70,7 @@ export function AiCopilotChatMeta({
                 />
                 <button disabled={isStreaming || !conversationTitleDraft.trim()} title={t.save} type="submit">
                   <MaterialIcon name="check" aria-hidden="true" className="material-symbols-outlined" />
-                  {t.save}
+                  <AlignedLabel alignTo="button">{t.save}</AlignedLabel>
                 </button>
                 <button
                   disabled={isStreaming}
@@ -81,7 +82,7 @@ export function AiCopilotChatMeta({
                   }}
                 >
                   <MaterialIcon name="close" aria-hidden="true" className="material-symbols-outlined" />
-                  {t.cancel}
+                  <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
                 </button>
               </form>
             ) : isDeleteConfirmationOpen ? (
@@ -93,10 +94,10 @@ export function AiCopilotChatMeta({
                   type="button"
                   onClick={() => void deleteCurrentConversation()}
                 >
-                  {t.delete}
+                  <AlignedLabel alignTo="button">{t.delete}</AlignedLabel>
                 </button>
                 <button disabled={isStreaming} type="button" onClick={() => setIsDeleteConfirmationOpen(false)}>
-                  {t.cancel}
+                  <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
                 </button>
               </div>
             ) : (

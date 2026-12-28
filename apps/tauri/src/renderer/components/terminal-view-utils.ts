@@ -1,4 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
+import type { TerminalZoomOperation } from '@fileterm/core'
+import type { ShortcutAction } from '../app/keyboard-shortcuts'
 import { stripClinkAutosuggestPrompt } from '../app/terminal-transcript'
 import {
   formatMessage,
@@ -96,50 +98,11 @@ export const TERMINAL_GESTURE_ZOOM_THRESHOLD = Math.log(1.08)
 
 export type SplitPaneDirection = 'row' | 'column'
 
-export function splitPaneShortcutsForPlatform(platform: string | undefined) {
-  if (platform === 'darwin') {
-    return { vertical: '⌘D', horizontal: '⇧⌘D', closePane: '⌘W' }
-  }
-  // Keep the Windows Terminal-style split keys on Windows and Linux. The
-  // former Ctrl+Shift+D binding conflicts with OpenCode's delete-line action
-  // and is also a plausible shortcut for other alternate-screen TUIs.
-  return { vertical: 'Alt+Shift++', horizontal: 'Alt+Shift+-', closePane: 'Ctrl+Shift+W' }
-}
-
-/**
- * Keep the native macOS Command-F convention. On Windows and Linux, avoid
- * taking Ctrl+F from the remote shell/TUI; Windows IMEs can also reserve
- * Ctrl+Shift+F for Simplified/Traditional switching.
- */
-export function terminalFindShortcutForPlatform(platform: string | undefined) {
-  if (platform === 'darwin') return '⌘F'
-  return platform === 'win32' ? 'Ctrl+Alt+F' : 'Ctrl+Shift+F'
-}
-
-export function isTerminalFindShortcut(event: KeyboardEvent, platform?: string) {
-  const matchesKey = event.key.toLowerCase() === 'f' || event.code === 'KeyF'
-  const hasShortcutModifiers =
-    platform === 'darwin'
-      ? event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-      : platform === 'win32'
-        ? event.ctrlKey && event.altKey && !event.shiftKey && !event.getModifierState('AltGraph')
-        : event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey
-  return hasShortcutModifiers && matchesKey
-}
-
-/**
- * Terminal copy/paste shortcuts intentionally differ from ordinary text
- * inputs on Linux and Windows: Ctrl+C/V belong to the remote shell, so the
- * desktop terminal convention is Ctrl+Shift+C/V. Use `code` as a fallback
- * because WebKitGTK can report a layout-dependent `key` for these physical
- * letter keys while still preserving the hardware code.
- */
-export function isTerminalClipboardShortcut(event: KeyboardEvent, isMac: boolean, action: 'copy' | 'paste') {
-  const expectedKey = action === 'copy' ? 'c' : 'v'
-  const expectedCode = action === 'copy' ? 'KeyC' : 'KeyV'
-  const matchesKey = event.key.toLowerCase() === expectedKey || event.code === expectedCode
-
-  return isMac ? event.metaKey && !event.shiftKey && matchesKey : event.ctrlKey && event.shiftKey && matchesKey
+export function getTerminalZoomOperation(action?: ShortcutAction): TerminalZoomOperation | null {
+  if (action === 'zoomReset') return 'reset'
+  if (action === 'zoomIn') return 'in'
+  if (action === 'zoomOut') return 'out'
+  return null
 }
 
 /**

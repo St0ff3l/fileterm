@@ -67,7 +67,7 @@ where
     Ok(Some(timestamp as u64))
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferFileIdentity {
     pub size: u64,
@@ -79,7 +79,7 @@ pub struct TransferFileIdentity {
     pub modified_at: Option<u64>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransferManifestEntry {
     pub relative_path: String,
@@ -99,6 +99,28 @@ pub struct TransferManifest {
     pub version: u8,
     pub directories: Vec<String>,
     pub files: Vec<TransferManifestEntry>,
+    #[serde(skip)]
+    storage: ManifestStorage,
+}
+
+#[derive(Clone, Debug, Default)]
+enum ManifestStorage {
+    #[default]
+    New,
+    Loaded(std::collections::BTreeSet<usize>),
+    Deferred {
+        files: usize,
+        directories: usize,
+    },
+}
+
+impl TransferManifest {
+    fn file_mut(&mut self, index: usize) -> &mut TransferManifestEntry {
+        if let ManifestStorage::Loaded(dirty) = &mut self.storage {
+            dirty.insert(index);
+        }
+        &mut self.files[index]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -189,6 +211,13 @@ impl TransferTask {
     }
 
     pub fn to_ui_task(&self) -> TransferTask {
+        let mut task = self.summary();
+        task.endpoint = None;
+        task.download_root = None;
+        task
+    }
+
+    fn summary(&self) -> TransferTask {
         // Construct the small projection directly: cloning then clearing a
         // 100,000-entry manifest still allocates every path on every event.
         TransferTask {
@@ -206,8 +235,8 @@ impl TransferTask {
             tab_id: self.tab_id.clone(),
             profile_id: self.profile_id.clone(),
             session_type: self.session_type.clone(),
-            endpoint: None,
-            download_root: None,
+            endpoint: self.endpoint.clone(),
+            download_root: self.download_root.clone(),
             file_access_mode: self.file_access_mode.clone(),
             target_type: self.target_type.clone(),
             source_path: self.source_path.clone(),
@@ -216,6 +245,7 @@ impl TransferTask {
             staging_path: self.staging_path.clone(),
             source_identity: self.source_identity.clone(),
             manifest: self.manifest.as_ref().map(|manifest| TransferManifest {
+                storage: ManifestStorage::New,
                 version: manifest.version,
                 directories: Vec::new(),
                 files: Vec::new(),
@@ -356,15 +386,6 @@ fn normalize_root_upload_staging(task: &mut TransferTask) {
     }
 }
 
-fn journal_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf), AppError> {
-    let path = crate::storage::workspace_file(app, "transfer-journal.json")?;
-    Ok((
-        path.clone(),
-        path.with_file_name("transfer-journal.json.tmp"),
-        path.with_file_name("transfer-journal.json.bak"),
-    ))
-}
-
 /// Retain every unfinished/resumable task and pending cleanup. The limit
 /// bounds disposable history only when required tasks leave room for it.
 fn retained_task_indexes(tasks: &[TransferTask], limit: usize) -> Vec<usize> {
@@ -389,6 +410,7 @@ fn retained_task_indexes(tasks: &[TransferTask], limit: usize) -> Vec<usize> {
     kept
 }
 
+#[cfg(test)]
 fn select_journal_tasks(tasks: &[TransferTask], limit: usize) -> Vec<TransferTask> {
     retained_task_indexes(tasks, limit)
         .into_iter()
@@ -412,6 +434,12 @@ fn prune_transfer_history(tasks: &mut Vec<TransferTask>) {
         if task.terminal() && !task.resumable && !task.cleanup_pending {
             // Completed history only needs the UI summary; release manifest capacity too.
             if let Some(manifest) = task.manifest.as_mut() {
+                if !manifest.files.is_empty()
+                    || !manifest.directories.is_empty()
+                    || matches!(manifest.storage, ManifestStorage::Deferred { .. })
+                {
+                    manifest.storage = ManifestStorage::New;
+                }
                 manifest.files = Vec::new();
                 manifest.directories = Vec::new();
             }
@@ -422,62 +450,27 @@ fn prune_transfer_history(tasks: &mut Vec<TransferTask>) {
     }
 }
 
-fn write_journal(app: &AppHandle, tasks: &[TransferTask]) -> Result<(), AppError> {
-    let (path, temporary, backup) = journal_paths(app)?;
-    let journal = TransferJournal {
-        // Old clients must not ignore a two-server endpoint or an explicit conflict policy.
-        version: if tasks
-            .iter()
-            .any(|task| task.endpoint.is_some() || task.download_root.is_some())
-        {
-            JOURNAL_VERSION
-        } else if tasks
-            .iter()
-            .any(|task| task.direction == "copy" || task.conflict_policy.is_some())
-        {
-            2
-        } else {
-            1
-        },
-        transfers: select_journal_tasks(tasks, JOURNAL_MAX_TASKS),
-    };
-    let json = serde_json::to_vec_pretty(&journal)
-        .map_err(|error| AppError::Serialization(error.to_string()))?;
-    // 先写临时文件并 fsync 内容：断电场景下 rename 链本身只保证目录项
-    // 持久，不保证新文件数据落盘。没有这一步，崩溃后可能加载到截断的
-    // journal（读取端有 backup fallback，但主文件损坏仍会丢断点状态）。
-    let mut file =
-        std::fs::File::create(&temporary).map_err(|error| AppError::Storage(error.to_string()))?;
-    std::io::Write::write_all(&mut file, &json)
-        .and_then(|_| std::io::Write::flush(&mut file))
-        .and_then(|_| file.sync_data())
-        .map_err(|error| AppError::Storage(error.to_string()))?;
-    let _ = std::fs::remove_file(&backup);
-
-    let moved_current = if path.exists() {
-        std::fs::rename(&path, &backup).map_err(|error| AppError::Storage(error.to_string()))?;
-        true
-    } else {
-        false
-    };
-    if let Err(error) = std::fs::rename(&temporary, &path) {
-        if moved_current {
-            let _ = std::fs::rename(&backup, &path);
-        }
-        return Err(AppError::Storage(error.to_string()));
-    }
-    let _ = std::fs::remove_file(&backup);
-    Ok(())
+struct LegacySnapshot {
+    digest: Vec<u8>,
+    tasks: Vec<TransferTask>,
 }
 
-fn read_journal(app: &AppHandle) -> Result<Vec<TransferTask>, AppError> {
-    let (path, _temporary, backup) = journal_paths(app)?;
-    read_journal_at(&path, &backup)
-}
+fn read_legacy_journal(
+    path: &Path,
+    backup: Option<&Path>,
+    previous: Option<&[u8]>,
+) -> Result<Option<LegacySnapshot>, AppError> {
+    use sha2::{Digest, Sha256};
 
-fn read_journal_at(path: &Path, backup: &Path) -> Result<Vec<TransferTask>, AppError> {
     let mut failures = Vec::new();
-    for candidate in [path, backup] {
+    for candidate in std::iter::once(path).chain(backup) {
+        // Stream the common unchanged case without rebuilding a large legacy manifest.
+        if let (Some(expected), Ok(mut file)) = (previous, std::fs::File::open(candidate)) {
+            let mut hash = Sha256::new();
+            if std::io::copy(&mut file, &mut hash).is_ok() && hash.finalize()[..] == *expected {
+                return Ok(None);
+            }
+        }
         let content = match std::fs::read_to_string(candidate) {
             Ok(content) => content,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
@@ -486,43 +479,64 @@ fn read_journal_at(path: &Path, backup: &Path) -> Result<Vec<TransferTask>, AppE
                 continue;
             }
         };
-        let mut journal = match serde_json::from_str::<TransferJournal>(&content) {
+        let digest = Sha256::digest(content.as_bytes()).to_vec();
+        let parsed = serde_json::from_str::<TransferJournal>(&content);
+        // A newer format may also change task fields. Never prefer a stale backup in that case.
+        #[derive(Deserialize)]
+        struct Version {
+            version: u64,
+        }
+        let version = match &parsed {
+            Ok(journal) => Some(u64::from(journal.version)),
+            Err(_) => serde_json::from_str::<Version>(&content)
+                .ok()
+                .map(|v| v.version),
+        };
+        if let Some(version) = version.filter(|v| !(1..=u64::from(JOURNAL_VERSION)).contains(v)) {
+            return Err(AppError::Storage(format!(
+                "不支持的传输日志版本 {version}：{}；日志已保留",
+                candidate.display()
+            )));
+        }
+        let mut journal = match parsed {
             Ok(journal) => journal,
             Err(error) => {
                 failures.push(format!("{}: {error}", candidate.display()));
                 continue;
             }
         };
-        if !matches!(journal.version, 1 | 2 | JOURNAL_VERSION) {
-            // A newer application may have written this file. Falling back
-            // and rewriting it with an older schema would lose its state.
-            return Err(AppError::Storage(format!(
-                "不支持的传输日志版本 {}：{}；日志已保留",
-                journal.version,
-                candidate.display()
-            )));
-        }
+        let mut ids = HashSet::new();
         for task in &mut journal.transfers {
-            normalize_root_upload_staging(task);
-            if task.active() {
-                task.status = interrupt_status(task.resumable).to_string();
-                task.message = Some(if task.resumable {
-                    "应用退出前传输未完成，可手动继续".to_string()
-                } else {
-                    "应用退出前传输未完成".to_string()
-                });
-                task.speed = None;
-                task.updated_at = Some(now_ms());
+            if task.id.is_empty() || !ids.insert(task.id.clone()) {
+                return Err(transfer_error("传输日志的任务 ID 为空或重复，已保留原记录"));
             }
+            normalize_root_upload_staging(task);
+            interrupt_loaded_task(task);
         }
-        return Ok(journal.transfers);
+        return Ok(Some(LegacySnapshot {
+            digest,
+            tasks: journal.transfers,
+        }));
     }
     if failures.is_empty() {
-        Ok(Vec::new())
+        Ok(None)
     } else {
         Err(AppError::Storage(format!(
             "无法恢复传输日志，原文件已保留：{}",
             failures.join("；")
         )))
+    }
+}
+
+fn interrupt_loaded_task(task: &mut TransferTask) {
+    if task.active() {
+        task.status = interrupt_status(task.resumable).to_string();
+        task.message = Some(if task.resumable {
+            "应用退出前传输未完成，可手动继续".to_string()
+        } else {
+            "应用退出前传输未完成".to_string()
+        });
+        // Loading an interrupted task must not make an older checkpoint look newer.
+        task.speed = None;
     }
 }

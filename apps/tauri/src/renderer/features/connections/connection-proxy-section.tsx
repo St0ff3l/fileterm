@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CreateProfileInput } from '@fileterm/core'
 import { t } from '../../i18n'
@@ -157,7 +158,7 @@ export function ConnectionProxySection({
               title={t.newProxy}
             >
               <AppIcon name="plus" size={13} />
-              <span>{t.newProxy}</span>
+              <AlignedLabel alignTo="button">{t.newProxy}</AlignedLabel>
             </button>
           </div>
         </div>
@@ -188,7 +189,7 @@ export function ConnectionProxySection({
                   title={t.edit}
                 >
                   <AppIcon name="edit" size={13} />
-                  <span>{t.edit}</span>
+                  <AlignedLabel alignTo="button">{t.edit}</AlignedLabel>
                 </button>
               ) : null}
             </div>

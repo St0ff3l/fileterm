@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -404,7 +405,7 @@ export function ConnectionModal({
         <aside ref={navigationRef} className="ssh-modal-nav">
           <span ref={indicatorRef} className="selection-indicator" aria-hidden="true" />
           <button className={section === 'ssh' ? 'active' : ''} type="button" onClick={() => setSection('ssh')}>
-            {connectionTabTitle}
+            <AlignedLabel alignTo="button">{connectionTabTitle}</AlignedLabel>
           </button>
           {supportsAdvanced ? (
             <button
@@ -412,12 +413,12 @@ export function ConnectionModal({
               type="button"
               onClick={() => setSection('advanced')}
             >
-              {t.advancedSettings}
+              <AlignedLabel alignTo="button">{t.advancedSettings}</AlignedLabel>
             </button>
           ) : null}
           {supportsFilePaneMode ? (
             <button className={section === 'files' ? 'active' : ''} type="button" onClick={() => setSection('files')}>
-              {t.filePaneSettings}
+              <AlignedLabel alignTo="button">{t.filePaneSettings}</AlignedLabel>
             </button>
           ) : null}
           {supportsNetwork ? (
@@ -426,7 +427,7 @@ export function ConnectionModal({
               type="button"
               onClick={() => setSection('network')}
             >
-              {t.networkAndProxy}
+              <AlignedLabel alignTo="button">{t.networkAndProxy}</AlignedLabel>
             </button>
           ) : null}
           {supportsTerminal ? (
@@ -435,7 +436,7 @@ export function ConnectionModal({
               type="button"
               onClick={() => setSection('terminal')}
             >
-              {t.terminal}
+              <AlignedLabel alignTo="button">{t.terminal}</AlignedLabel>
             </button>
           ) : null}
           {supportsReliability ? (
@@ -444,7 +445,7 @@ export function ConnectionModal({
               type="button"
               onClick={() => setSection('reliability')}
             >
-              {t.reliability}
+              <AlignedLabel alignTo="button">{t.reliability}</AlignedLabel>
             </button>
           ) : null}
           {supportsSessionLogs ? (
@@ -453,7 +454,7 @@ export function ConnectionModal({
               type="button"
               onClick={() => setSection('session-log')}
             >
-              {t.sessionLogs}
+              <AlignedLabel alignTo="button">{t.sessionLogs}</AlignedLabel>
             </button>
           ) : null}
         </aside>
@@ -562,7 +563,7 @@ export function ConnectionModal({
                 />
               ) : null}
               <button className="flat-button" inert={isFormBusy} onClick={onClose} type="button">
-                {t.cancel}
+                <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
               </button>
               <button
                 aria-busy={isTestingConnection}

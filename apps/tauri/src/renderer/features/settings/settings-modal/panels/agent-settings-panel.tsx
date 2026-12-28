@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import type { Dispatch, SetStateAction } from 'react'
 import type {
   ConnectionProfile,
@@ -340,7 +341,7 @@ export function AgentSettingsPanel() {
                         onClick={() => launchMcpAgentInLocalTerminal(client)}
                       >
                         <AppIcon name="terminal-file" size={14} strokeWidth={2} />
-                        {t.agentMcpLaunch}
+                        <AlignedLabel alignTo="button">{t.agentMcpLaunch}</AlignedLabel>
                       </button>
                     </div>
                   </article>

@@ -48,7 +48,7 @@ try {
   await page.addScriptTag({
     content: `(() => {
     const exports = {};
-    const require = (name) => name === 'react' ? {useCallback: callback => callback} : name === './terminal-view-utils' ? {TERMINAL_WRITE_CHUNK_SIZE: 16384, splitPaneShortcutsForPlatform: () => ({}), terminalFindShortcutForPlatform: () => 'Ctrl+Shift+F'} : {};
+    const require = (name) => name === 'react' ? {useCallback: callback => callback} : name === './terminal-view-utils' ? {TERMINAL_WRITE_CHUNK_SIZE: 16384} : {};
     ${actions}
     window.createOutputActions = exports.useTerminalViewActions;
   })()`

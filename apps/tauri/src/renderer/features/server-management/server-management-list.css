@@ -129,7 +129,9 @@
   background: transparent;
 }
 
-.server-management-list-name {
+.server-management-list-sort > span,
+.server-management-list-name,
+.server-management-tag-chip > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -143,7 +145,9 @@
 }
 
 .server-management-list-tags {
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, auto);
   align-items: center;
   gap: 4px;
   max-width: 100%;
@@ -164,7 +168,6 @@
   font-size: var(--ui-font-size-10px, 10px);
   line-height: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -180,7 +183,6 @@
 }
 
 .server-management-tag-more {
-  flex: none;
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: var(--ui-font-size-10px, 10px);

@@ -1,6 +1,7 @@
 import './file-tables.css'
 import { useRememberedColumnWidths } from '../common/table-column-layout/table-column-layout'
 import { TableColumnResizer } from '../../components/common/table-column-resizer/table-column-resizer'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import '../workspace/workspace-list-rows.css'
 import { useCallback, useRef, useEffect, FormEvent, MouseEvent, PointerEvent, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -129,7 +130,7 @@ export function PaneFilterBar({
           onClick={() => onFilterChange({ ...filter, mode: 'text' })}
           title={t.filterModeText}
         >
-          Aa
+          <AlignedLabel alignTo="button">Aa</AlignedLabel>
         </button>
         <button
           className={`pane-filter-mode-btn ${filter.mode === 'glob' ? 'active' : ''}`}
@@ -138,7 +139,7 @@ export function PaneFilterBar({
           onClick={() => onFilterChange({ ...filter, mode: 'glob' })}
           title={t.filterModeGlob}
         >
-          *?
+          <AlignedLabel alignTo="button">*?</AlignedLabel>
         </button>
         <button
           className={`pane-filter-mode-btn ${filter.mode === 'regex' ? 'active' : ''}`}
@@ -147,7 +148,7 @@ export function PaneFilterBar({
           onClick={() => onFilterChange({ ...filter, mode: 'regex' })}
           title={t.filterModeRegex}
         >
-          .*
+          <AlignedLabel alignTo="button">.*</AlignedLabel>
         </button>
       </div>
     </div>
@@ -279,7 +280,7 @@ export function FileTable({
               title={onToggleSort ? formatMessage(t.sortHeaderTitle, { label: header.label }) : undefined}
             >
               <span className={`file-table-heading ${isActive ? 'is-active' : ''}`}>
-                <span>{header.label}</span>
+                <AlignedLabel>{header.label}</AlignedLabel>
                 {!compact ? <span className="file-table-sort-indicator">{directionIcon}</span> : null}
               </span>
               {!compact && index > 0 && (

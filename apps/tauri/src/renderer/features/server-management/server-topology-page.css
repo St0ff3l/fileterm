@@ -113,6 +113,7 @@
 
 .server-topology__details-scroll {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 12px;
   height: 100%;
@@ -187,8 +188,10 @@
 .server-topology__tag-chip {
   display: inline-flex;
   align-items: center;
-  height: 19px;
-  padding: 0 6px;
+  min-width: 0;
+  min-height: 19px;
+  padding: 2px 6px;
+  overflow-wrap: anywhere;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   background: var(--surface-chip);
@@ -213,6 +216,7 @@
 
 .server-topology__setting-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   min-width: 0;
 }
@@ -252,7 +256,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface-input);
   color: var(--text-secondary);
-  font-size: var(--ui-font-size-11px, 11px);
+  font-size: var(--button-font-size-sm);
   line-height: 1.2;
   cursor: grab;
   user-select: none;
@@ -340,8 +344,13 @@
 .server-topology__relations li .ft-btn {
   justify-content: flex-start;
   width: 100%;
-  overflow-wrap: anywhere;
   text-align: start;
+}
+
+.server-topology__relations li .ft-btn__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .server-topology__link-actions .server-topology__select {
@@ -381,14 +390,14 @@
   max-width: 100%;
 }
 
-.server-topology .server-topology__select.dropdown-select-trigger,
-.server-topology .server-topology__select.ft-select-shell {
-  height: 32px;
-  font-size: var(--font-size-xs);
+.server-topology__add-node > .server-topology__select {
+  width: 18em;
 }
 
-.server-topology__select.ft-select-shell select {
-  font-size: var(--font-size-xs);
+.server-topology .server-topology__select.dropdown-select-trigger,
+.server-topology .server-topology__select.ft-select-shell {
+  height: var(--control-height-panel);
+  font-size: var(--control-font-size-panel);
 }
 
 .server-topology__actions .ft-btn[aria-pressed='true'] {
@@ -473,8 +482,6 @@
   border-radius: 50%;
   background: var(--surface-card);
   color: var(--text-primary);
-  font-size: var(--ui-font-size-14px, 14px);
-  font-weight: 600;
   transition-property: background-color, border-color, color, transform;
   transition-duration: 150ms;
   transition-timing-function: var(--ease-out);

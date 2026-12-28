@@ -164,6 +164,18 @@ async fn run(
     .await?
     .ok_or_else(|| transfer_error("传输任务不存在"))?;
 
+    // Snapshot once per start/resume so every file and retry in a directory uses the same mode.
+    let sftp_concurrent_reads = if task.direction == "download"
+        && matches!(task.session_type.as_deref(), Some("ssh" | "sftp"))
+        && task.file_access_mode.as_deref() != Some("root")
+    {
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || crate::commands::app_get_ui_preferences(app))
+            .await
+            .is_ok_and(|result| result.is_ok_and(|prefs| prefs.sftp_concurrent_reads))
+    } else {
+        false
+    };
     let result = if task.target_type.as_deref() == Some("folder") {
         run_directory_transfer(
             &app,
@@ -172,6 +184,7 @@ async fn run(
             &task,
             cancel.clone(),
             resume_requested,
+            sftp_concurrent_reads,
         )
         .await
     } else {
@@ -372,6 +385,7 @@ async fn run(
                 check_download_file_parent(root, &partial, true).await?;
                 worker_data_call_with_cancel(&app, &tab_id, &cancel, |respond_to, token| {
                     WorkerCmd::DownloadRemoteFile {
+                        sftp_concurrent_reads,
                         remote_path: source_path,
                         local_path: partial.clone(),
                         resume_offset: offset,

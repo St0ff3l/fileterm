@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import '../workspace/workspace-list-rows.css'
 import { useMonitoringDiagnostics } from './use-monitoring-diagnostics'
 import './system-sidebar-controls.css'
@@ -200,7 +201,7 @@ export function SystemSidebar({
               }}
               type="button"
             >
-              {t.systemInfo}
+              <AlignedLabel alignTo="button">{t.systemInfo}</AlignedLabel>
             </button>
             {showResourceMeters ? (
               <ResourceMetricCards

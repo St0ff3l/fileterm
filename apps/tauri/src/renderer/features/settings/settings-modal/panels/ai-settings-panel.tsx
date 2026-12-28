@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../../../components/common/icon-label/icon-label'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import { MaterialIcon } from '../../../../components/common/material-icon/material-icon'
 import { useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
@@ -199,7 +200,7 @@ export function AiSettingsPanel() {
             onClick={() => selectAiProvider(undefined)}
           >
             <AppIcon name="plus" size={14} />
-            {t.aiSettingsAddProvider}
+            <AlignedLabel alignTo="button">{t.aiSettingsAddProvider}</AlignedLabel>
           </button>
         </div>
 
@@ -301,7 +302,7 @@ export function AiSettingsPanel() {
                         }}
                         title={t.cancel}
                       >
-                        {t.cancel}
+                        <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
                       </button>
                     </div>
                   ) : (
@@ -350,9 +351,9 @@ export function AiSettingsPanel() {
                         title={t.aiSettingsRefreshModelsHint}
                       >
                         <AppIcon name="refresh" size={14} />
-                        <span>
+                        <AlignedLabel alignTo="button">
                           {aiOperation === 'models' ? t.aiSettingsRefreshingModels : t.aiSettingsRefreshModels}
-                        </span>
+                        </AlignedLabel>
                       </button>
                     </div>
                   )}
@@ -390,7 +391,9 @@ export function AiSettingsPanel() {
                                 title={isActive ? '当前生效模型' : `点击作为当前生效模型 (${modelName})`}
                                 type="button"
                               >
-                                <span className="ai-settings-model-tag-text">{modelName}</span>
+                                <AlignedLabel alignTo="button" className="ai-settings-model-tag-text">
+                                  {modelName}
+                                </AlignedLabel>
                               </button>
                               <button
                                 type="button"
@@ -450,7 +453,7 @@ export function AiSettingsPanel() {
                     title={t.aiSettingsClearApiKeyHint}
                   >
                     <AppIcon name="trash" size={13} />
-                    {t.aiSettingsClearApiKey}
+                    <AlignedLabel alignTo="button">{t.aiSettingsClearApiKey}</AlignedLabel>
                   </button>
                 ) : clearAiApiKey ? (
                   <span className="ai-settings-key-cleared-tag">
@@ -464,7 +467,7 @@ export function AiSettingsPanel() {
                         setClearAiApiKey(false)
                       }}
                     >
-                      撤销
+                      <AlignedLabel alignTo="button">撤销</AlignedLabel>
                     </button>
                   </span>
                 ) : null}
@@ -564,7 +567,9 @@ export function AiSettingsPanel() {
                 onClick={() => setShowDeleteAiProviderConfirm(true)}
               >
                 <AppIcon name="trash" size={14} />
-                <span>{aiOperation === 'delete' ? t.aiSettingsDeleting : t.aiSettingsDelete}</span>
+                <AlignedLabel alignTo="button">
+                  {aiOperation === 'delete' ? t.aiSettingsDeleting : t.aiSettingsDelete}
+                </AlignedLabel>
               </button>
             ) : null}
             <button
@@ -576,7 +581,9 @@ export function AiSettingsPanel() {
             >
               <AppIcon name="flash" size={14} />
               <span className="ai-settings-action-label">
-                <span>{aiOperation === 'test' ? t.aiSettingsTesting : t.aiSettingsTestConnection}</span>
+                <AlignedLabel alignTo="button">
+                  {aiOperation === 'test' ? t.aiSettingsTesting : t.aiSettingsTestConnection}
+                </AlignedLabel>
                 <span aria-hidden="true" className="ai-settings-action-label-reserve">
                   {t.aiSettingsTestConnection}
                 </span>
@@ -594,7 +601,9 @@ export function AiSettingsPanel() {
             >
               <AppIcon name="save" size={14} />
               <span className="ai-settings-action-label">
-                <span>{aiOperation === 'save' ? t.aiSettingsSaving : t.aiSettingsSave}</span>
+                <AlignedLabel alignTo="button">
+                  {aiOperation === 'save' ? t.aiSettingsSaving : t.aiSettingsSave}
+                </AlignedLabel>
                 <span aria-hidden="true" className="ai-settings-action-label-reserve">
                   {t.aiSettingsSave}
                 </span>

@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { useCallback, useEffect, useState } from 'react'
 import type { SerialLineStatus } from '@fileterm/core'
 import { AppIcon } from '../common/app-icon'
@@ -110,7 +111,7 @@ export function SerialToolbar({
           type="button"
           onClick={() => void runControl('set-dtr', status.dtr !== true)}
         >
-          {t.serialControlDtr}
+          <AlignedLabel alignTo="button">{t.serialControlDtr}</AlignedLabel>
         </button>
         <button
           disabled={!connected || serialBusy}
@@ -118,7 +119,7 @@ export function SerialToolbar({
           type="button"
           onClick={() => void runControl('pulse-dtr')}
         >
-          {t.serialControlPulseDtr}
+          <AlignedLabel alignTo="button">{t.serialControlPulseDtr}</AlignedLabel>
         </button>
         <button
           aria-pressed={status.rts === true}
@@ -128,7 +129,7 @@ export function SerialToolbar({
           type="button"
           onClick={() => void runControl('set-rts', status.rts !== true)}
         >
-          {t.serialControlRts}
+          <AlignedLabel alignTo="button">{t.serialControlRts}</AlignedLabel>
         </button>
         <button
           disabled={!connected || serialBusy || !status.rtsManual}
@@ -136,7 +137,7 @@ export function SerialToolbar({
           type="button"
           onClick={() => void runControl('pulse-rts')}
         >
-          {t.serialControlPulseRts}
+          <AlignedLabel alignTo="button">{t.serialControlPulseRts}</AlignedLabel>
         </button>
         <button
           disabled={!connected || serialBusy}
@@ -145,7 +146,7 @@ export function SerialToolbar({
           onClick={() => void runControl('send-break')}
         >
           <AppIcon name="flash" size={13} />
-          {t.serialControlBreak}
+          <AlignedLabel alignTo="button">{t.serialControlBreak}</AlignedLabel>
         </button>
         <button
           disabled={!connected || serialBusy}
@@ -153,7 +154,7 @@ export function SerialToolbar({
           type="button"
           onClick={() => setPendingAction('clear-buffers')}
         >
-          {t.serialControlClear}
+          <AlignedLabel alignTo="button">{t.serialControlClear}</AlignedLabel>
         </button>
         <button
           disabled={!connected || serialBusy}
@@ -161,7 +162,7 @@ export function SerialToolbar({
           type="button"
           onClick={() => setPendingAction('reset')}
         >
-          {t.serialControlReset}
+          <AlignedLabel alignTo="button">{t.serialControlReset}</AlignedLabel>
         </button>
         <button
           aria-label={t.serialControlStatus}

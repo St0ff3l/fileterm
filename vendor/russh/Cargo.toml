@@ -202,7 +202,7 @@ features = ["ecdh"]
 version = "0.13"
 
 [dependencies.pkcs1]
-version = "=0.8.0-rc.4"
+version = "0.8"
 optional = true
 
 [dependencies.pkcs5]
@@ -230,7 +230,7 @@ version = "0.17.14"
 optional = true
 
 [dependencies.rsa]
-version = "=0.10.0-rc.18"
+version = "0.10"
 optional = true
 
 [dependencies.russh-cryptovec]
@@ -272,7 +272,7 @@ version = "0.3"
 features = ["bytes"]
 
 [dependencies.ssh-key]
-version = "=0.7.0-rc.11"
+version = "=0.7.0-rc.12"
 features = [
     "ed25519",
     "p256",

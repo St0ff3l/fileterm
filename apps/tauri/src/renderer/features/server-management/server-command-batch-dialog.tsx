@@ -5,6 +5,7 @@ import { Button } from '../../components/common/button/button'
 import { Dialog } from '../../components/common/dialog/dialog'
 import { FormDialogBody } from '../../components/common/dialog/form-dialog-body'
 import { DropdownSelect } from '../../components/common/dropdown-select/dropdown-select'
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { Input } from '../../components/common/input/input'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { formatMessage, t } from '../../i18n'
@@ -276,7 +277,9 @@ export function ServerCommandBatchDialog({
                                 <details>
                                   <summary>
                                     <AppIcon name="chevron-right" size={12} />
-                                    {result.error ? t.serverBatchError : t.serverBatchOutput}
+                                    <AlignedLabel>
+                                      {result.error ? t.serverBatchError : t.serverBatchOutput}
+                                    </AlignedLabel>
                                   </summary>
                                   <pre className="server-command-batch-text">{output}</pre>
                                 </details>

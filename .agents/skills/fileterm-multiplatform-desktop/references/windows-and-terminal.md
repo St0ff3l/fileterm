@@ -35,12 +35,12 @@
 | 4      | FileTerm 终端功能   | 只在终端焦点内拦截，调用 `preventDefault()`、`stopPropagation()` 并让 xterm handler 返回 `false`。 |
 | 5      | 菜单展示            | 菜单快捷键文案必须与实际 handler 一致；没有实际绑定就不要展示。                                    |
 
-当前已确认的终端边界：
+默认组合和冲突检查集中在 `renderer/app/keyboard-shortcuts.ts`。修改后核对录入、停用、恢复默认、跨窗口更新、自绘菜单文案与实际终端操作。系统保留的按键可另设附加组合，菜单原生退出、macOS 关闭和编辑键保持有效。
 
 - macOS 复制/粘贴：`Cmd+C` / `Cmd+V`；Windows/Linux：`Ctrl+Shift+C` / `Ctrl+Shift+V`。
 - 关闭当前终端 pane/tab：macOS `Cmd+W`；Windows/Linux `Ctrl+Shift+W`。不要绑定裸 `Ctrl+W`。
 - 分屏和终端缩放必须检查修饰键组合，避免 Windows 的 `Alt+Shift±` 分屏与 `Ctrl+Shift±` 终端缩放混淆。
-- 终端字号属于 xterm：macOS `Cmd±`，Windows/Linux `Ctrl+Shift±`；回到默认分别使用 `Cmd+0` / `Ctrl+Shift+0`。不要调用 Tauri WebView zoom。
+- 终端字号属于 xterm。macOS 默认 `Cmd±`，Windows/Linux 默认 `Ctrl+Shift±`。回到默认分别使用 `Cmd+0` / `Ctrl+0`，兼容带 Shift 的零键。原生菜单只转发点击，避免固定缩放键与用户配置重复触发。不要调用 Tauri WebView zoom。
 - 触控板 pinch 需要双路径：Chromium/WebView2 通常发送 `ctrlKey` wheel，macOS WKWebView 使用 `gesturestart` / `gesturechange` 的 `scale`。两条路径都只缩放当前终端并阻止 WebView 页面缩放。
 
 检查点：菜单、`attachCustomKeyEventHandler`、窗口捕获阶段的 `keydown`、原生 Rust menu accelerator，以及 xterm 实际发送给远端的输入必须一起核对。

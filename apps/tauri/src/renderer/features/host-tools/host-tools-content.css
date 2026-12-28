@@ -8,7 +8,7 @@
 }
 
 .host-tools-host,
-.host-tools-module-label,
+.host-tools-modules .ft-segmented-control__label > span,
 .host-tools-row-name,
 .host-tools-row-meta {
   min-width: 0;
@@ -82,7 +82,9 @@
 .host-tools-content .host-tools-filter-control {
   box-sizing: border-box;
   flex-shrink: 0;
-  height: calc(var(--control-height-sm) + 2px);
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  font-size: var(--control-font-size-sm);
 }
 
 .host-tools-access-icon {

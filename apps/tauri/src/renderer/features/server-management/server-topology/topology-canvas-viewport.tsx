@@ -11,6 +11,7 @@ import {
 import { Button } from '../../../components/common/button/button'
 import { MaterialIcon } from '../../../components/common/material-icon/material-icon'
 import { t } from '../../../i18n'
+import { AppIcon } from '../../common/app-icon'
 import { VerticalScrollbar } from '../../common/vertical-scrollbar'
 
 const MIN_ZOOM = 0.35
@@ -300,7 +301,7 @@ export function TopologyCanvasViewport({ width, height, ariaLabel, scrollRef, ch
           size="compact"
           title={t.serverTopologyResetZoom}
         >
-          {Math.round(zoom * 100)}%
+          {`${Math.round(zoom * 100)}%`}
         </Button>
         <Button
           aria-label={t.serverTopologyZoomOut}
@@ -309,7 +310,7 @@ export function TopologyCanvasViewport({ width, height, ariaLabel, scrollRef, ch
           size="compact"
           title={t.serverTopologyZoomOut}
         >
-          −
+          <AppIcon name="window-minimize" size={10} strokeWidth={1.5} />
         </Button>
         <Button
           aria-label={t.serverTopologyZoomIn}
@@ -318,7 +319,7 @@ export function TopologyCanvasViewport({ width, height, ariaLabel, scrollRef, ch
           size="compact"
           title={t.serverTopologyZoomIn}
         >
-          +
+          <AppIcon name="plus" size={12} strokeWidth={2} />
         </Button>
         <Button
           aria-label={t.serverTopologyFitView}

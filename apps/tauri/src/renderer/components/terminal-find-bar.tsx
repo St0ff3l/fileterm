@@ -1,3 +1,4 @@
+import { AlignedLabel } from './common/icon-label/icon-label'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { AppIcon } from '../features/common/app-icon'
 import { CloseButton } from '../features/common/close-button'
@@ -70,7 +71,7 @@ export function TerminalFindBar({
           title={t.findCaseSensitive}
           onClick={() => setFindCaseSensitive((value) => !value)}
         >
-          Aa
+          <AlignedLabel alignTo="button">Aa</AlignedLabel>
         </button>
         <button
           type="button"
@@ -79,7 +80,7 @@ export function TerminalFindBar({
           title={t.findRegex}
           onClick={() => setFindRegex((value) => !value)}
         >
-          .*
+          <AlignedLabel alignTo="button">.*</AlignedLabel>
         </button>
         <button type="button" title={t.findPrevious} onClick={() => searchTerminal(findQuery, -1)}>
           <AppIcon name="arrow-up" size={13} />

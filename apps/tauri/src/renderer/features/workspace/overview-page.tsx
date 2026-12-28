@@ -1,3 +1,4 @@
+import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { ConnectionFolder, ConnectionProfile, OverviewSectionId } from '@fileterm/core'
 import { DEFAULT_OVERVIEW_SECTION_ORDER } from '@fileterm/core'
@@ -231,15 +232,15 @@ export function OverviewPage({
           <div className="hero-actions">
             <button className="hero-btn hero-btn-primary" onClick={onOpenNewConnection} type="button">
               <MaterialIcon name="add" className="material-symbols-outlined" />
-              <span>{t.newConnection}</span>
+              <AlignedLabel alignTo="button">{t.newConnection}</AlignedLabel>
             </button>
             <button className="hero-btn hero-btn-secondary" onClick={onOpenConnectionManager} type="button">
               <MaterialIcon name="settings_ethernet" className="material-symbols-outlined" />
-              <span>{t.connectionManager}</span>
+              <AlignedLabel alignTo="button">{t.connectionManager}</AlignedLabel>
             </button>
             <button className="hero-btn hero-btn-secondary" onClick={onOpenLocalTerminal} type="button">
               <MaterialIcon name="terminal" className="material-symbols-outlined" />
-              <span>{t.localTerminal}</span>
+              <AlignedLabel alignTo="button">{t.localTerminal}</AlignedLabel>
             </button>
           </div>
         </div>

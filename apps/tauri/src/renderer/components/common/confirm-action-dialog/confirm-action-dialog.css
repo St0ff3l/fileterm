@@ -79,6 +79,7 @@
 }
 
 .confirm-action-dialog__button {
+  --ft-btn-icon-size: var(--button-icon-size-sm);
   min-width: var(--dialog-action-min-width, 84px);
   min-height: var(--dialog-action-height, 36px);
   height: var(--dialog-action-height, 36px);

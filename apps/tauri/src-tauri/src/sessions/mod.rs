@@ -198,6 +198,7 @@ pub enum WorkerCmd {
         respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
     },
     DownloadRemoteFile {
+        sftp_concurrent_reads: bool,
         remote_path: String,
         local_path: String,
         resume_offset: u64,

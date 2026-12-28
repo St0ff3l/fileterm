@@ -4,14 +4,9 @@ body,
   font-family: var(--font-ui);
 }
 
-/* Linux does not ship the Apple/Windows UI fonts used by the other desktop
-   targets. Use the bundled Latin face plus common CJK fallbacks and give
-   compact controls a little leading so their glyphs sit on the same optical
-   baseline as the Windows layout. */
+/* Linux content keeps its existing leading. Buttons use the shared control metrics. */
 :root[data-platform='linux'] {
-  --font-ui: 'Noto Sans SC', 'Inter', 'Noto Sans CJK SC', 'Noto Sans', 'DejaVu Sans', sans-serif;
   --font-mono: 'JetBrains Mono', 'Noto Sans SC', monospace;
-  --button-line-height: 1.2;
   line-height: 1.2;
 }
 
@@ -34,7 +29,7 @@ body,
 :root[data-platform='linux'] .system-sidebar-layout .metric-chip-summary,
 :root[data-platform='linux'] .system-sidebar-layout .network-panel,
 :root[data-platform='linux'] .system-sidebar-layout .network-rate,
-:root[data-platform='linux'] .system-sidebar-layout .mini-tabs span,
+:root[data-platform='linux'] .system-sidebar-layout .mini-tabs > span,
 :root[data-platform='linux'] .system-sidebar-layout .disk-head span,
 :root[data-platform='linux'] .system-sidebar-layout .disk-row span {
   line-height: 1.3;
@@ -62,54 +57,20 @@ body,
   text-align: center;
 }
 
-/* Noto Sans SC has a taller ascent than the platform UI fonts. Keep the
-   prominent overview labels optically centered instead of relying on the
-   font's default baseline. */
-:root[data-platform='linux'] .overview-page .hero-btn {
-  line-height: 1;
-  padding-bottom: 2px;
-}
-
-:root[data-platform='linux'] .overview-page .hero-btn > span:last-child {
-  transform: translateY(-1px);
-}
-
-/* File path bar input, labels, and top subheader path on Linux.
-   Apply Linux font stack and compact button line height without altering display mode. */
 :root[data-platform='linux'] .pane-path-bar input {
   font-family: var(--font-mono);
-  line-height: var(--button-line-height, 1.2);
 }
 
+:root[data-platform='linux'] .pane-path-bar input,
 :root[data-platform='linux'] .pane-path-bar strong,
 :root[data-platform='linux'] .pane-path-bar span,
-:root[data-platform='linux'] .pane-path-bar-action {
-  line-height: var(--button-line-height, 1.2);
-}
-
-:root[data-platform='linux'] .file-current-path {
-  line-height: var(--button-line-height, 1.2);
-}
-
-/* Command Center empty state, title headers, tab buttons, and table headers on Linux */
+:root[data-platform='linux'] .file-current-path,
 :root[data-platform='linux'] .command-empty-state,
-:root[data-platform='linux'] .command-empty-state > span {
-  line-height: var(--button-line-height, 1.2);
-}
-
+:root[data-platform='linux'] .command-empty-state > span,
 :root[data-platform='linux'] .command-pane-head > strong,
-:root[data-platform='linux'] .command-runner-head > strong {
-  line-height: var(--button-line-height, 1.2);
-}
-
-:root[data-platform='linux'] .command-filter-group button,
-:root[data-platform='linux'] .command-tab-item,
-:root[data-platform='linux'] .command-folder-tabs button {
-  line-height: var(--button-line-height, 1.2);
-}
-
+:root[data-platform='linux'] .command-runner-head > strong,
 :root[data-platform='linux'] .command-table th {
-  line-height: var(--button-line-height, 1.2);
+  line-height: 1.2;
 }
 
 /* The Linux CJK fallback has a taller ascent than the macOS/Windows UI
@@ -120,7 +81,7 @@ body,
   bottom: 0;
   display: flex;
   align-items: center;
-  line-height: var(--button-line-height, 1.2);
+  line-height: 1.2;
 }
 
 /* SSH Tunnel panel headers, purpose box, and empty state labels on Linux */
@@ -131,7 +92,7 @@ body,
 :root[data-platform='linux'] .ssh-tunnel-purpose span,
 :root[data-platform='linux'] .ssh-tunnel-empty strong,
 :root[data-platform='linux'] .ssh-tunnel-empty span {
-  line-height: var(--button-line-height, 1.2);
+  line-height: 1.2;
 }
 
 button:focus-visible,
@@ -939,7 +900,7 @@ input:where(
   font-weight: 600;
 }
 
-.mini-tabs span {
+.mini-tabs > span {
   display: flex;
   align-items: center;
   justify-content: center;

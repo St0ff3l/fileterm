@@ -1,4 +1,5 @@
 pub async fn pause(app: &AppHandle, transfer_id: String) -> Result<(), AppError> {
+    ensure_loaded(app).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _lifecycle = state.transfer_lifecycle.lock().await;
     let task = task_for(app, &transfer_id).await?;
@@ -325,6 +326,7 @@ async fn find_refreshable_tab(
 }
 
 pub async fn discard(app: &AppHandle, transfer_id: String, force: bool) -> Result<(), AppError> {
+    ensure_loaded(app).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _lifecycle = state.transfer_lifecycle.lock().await;
     task_for(app, &transfer_id).await?;
@@ -388,6 +390,7 @@ pub async fn discard(app: &AppHandle, transfer_id: String, force: bool) -> Resul
 }
 
 pub async fn resume(app: &AppHandle, transfer_id: String) -> Result<(), AppError> {
+    ensure_loaded(app).await?;
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _lifecycle = state.transfer_lifecycle.lock().await;
     let task = task_for(app, &transfer_id).await?;
@@ -455,10 +458,10 @@ pub async fn clear(app: &AppHandle, transfer_ids: Vec<String>) -> Result<(), App
         tasks.retain(|task| !removed.contains(&task.id));
         removed
     };
-    for transfer_id in removed_ids {
-        clear_transfer_progress_runtime(app, &transfer_id).await;
+    for transfer_id in &removed_ids {
+        clear_transfer_progress_runtime(app, transfer_id).await;
     }
-    persist(app).await
+    persist_if_needed(app, !removed_ids.is_empty()).await
 }
 
 pub async fn shutdown(app: &AppHandle) -> Result<(), AppError> {
@@ -491,5 +494,5 @@ pub async fn shutdown(app: &AppHandle) -> Result<(), AppError> {
         "transfer",
         format!("shutdown active_tasks={active_count}"),
     );
-    persist(app).await
+    persist_if_needed(app, active_count > 0).await
 }

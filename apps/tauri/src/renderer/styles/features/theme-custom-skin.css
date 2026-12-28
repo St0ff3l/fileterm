@@ -164,13 +164,13 @@
   background: var(--surface-elevated) !important;
 }
 
-:root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .system-sidebar-layout .mini-tabs span {
+:root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .system-sidebar-layout .mini-tabs > span {
   background: transparent !important;
   color: var(--text-secondary) !important;
   border-color: var(--border-light) !important;
 }
 
-:root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .system-sidebar-layout .mini-tabs span.active {
+:root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .system-sidebar-layout .mini-tabs > span.active {
   background: var(--mini-tab-active-bg) !important;
   color: var(--mini-tab-active-text) !important;
 }

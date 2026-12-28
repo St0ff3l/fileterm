@@ -224,6 +224,19 @@ test('sidebar shield, history and transfer AppIcon call sites use strokeWidth 1.
   assert.match(serverSidebar, /<AppIcon name="history" size=\{18\} strokeWidth=\{1\.4\} \/>/)
 })
 
+test('the system UI font survives a theme round trip separately from the platform default', () => {
+  const { createDefaultThemeConfig, normalizeThemeConfig } = require('../../../../packages/core/dist/index.js')
+  const { SYSTEM_UI_FONT, configuredFontStack } = loadTsModule('../../src/renderer/app/font-stacks.ts')
+  const config = createDefaultThemeConfig()
+  config.theme.fonts.ui = SYSTEM_UI_FONT
+  const restored = normalizeThemeConfig(JSON.parse(JSON.stringify(config)))
+  assert.equal(restored.theme.fonts.ui, SYSTEM_UI_FONT)
+  assert.equal(restored.theme.fonts.code, null)
+  assert.match(configuredFontStack('system-ui', 'ui'), /^"system-ui",/)
+  restored.theme.fonts.ui = null
+  assert.equal(normalizeThemeConfig(restored).theme.fonts.ui, null)
+})
+
 test('following the OS preserves the chosen preset, fonts and saved custom light palette', () => {
   const core = require('../../../../packages/core/dist/index.js')
   const variants = loadTsModule('../../src/renderer/app/theme-variant.ts')

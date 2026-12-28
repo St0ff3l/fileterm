@@ -25,7 +25,7 @@
   padding: 4px 12px;
   border-radius: calc(var(--radius-sm) - 2px);
   color: var(--text-secondary);
-  font-size: var(--ui-font-size-12px, 12px);
+  font-size: var(--choice-font-size);
   font-weight: 500;
   line-height: 1.3;
   text-align: center;
@@ -74,7 +74,8 @@
   padding-inline: 4px;
 }
 
-.ft-segmented-control--neutral .ft-segmented-control__label {
+.ft-segmented-control__label {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -139,9 +140,6 @@
 .ft-segmented-control > .selection-indicator {
   border-radius: calc(var(--radius-sm) - 2px);
   box-shadow: var(--control-shadow);
-}
-.ft-segmented-control__label {
-  position: relative;
 }
 .ft-segmented-control--neutral {
   --selection-indicator-bg: var(--surface-section);

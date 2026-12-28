@@ -1,11 +1,13 @@
 .server-profile-actions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 7px;
+  display: flex;
+  gap: 6px;
 }
 
 .server-profile-actions .ft-btn {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  gap: 4px;
+  padding-inline: 4px;
   border-radius: var(--radius-sm);
   background-color: var(--surface-card);
 }
@@ -15,7 +17,7 @@
   border-color: var(--border-default);
 }
 
-.server-profile-actions__label {
+.server-profile-actions .ft-btn__text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

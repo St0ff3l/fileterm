@@ -10,6 +10,7 @@ import { Input } from '../../../../components/common/input/input'
 import type { LocaleMessages } from '../../../../i18n'
 import { SelectionControl } from '../../../common/selection-control'
 import { useSettingsModalContext } from '../context'
+import './terminal-interaction-settings-section.css'
 
 export function TerminalInteractionSettingsSection() {
   const { t, desktopApi } = useSettingsModalContext<{ t: LocaleMessages; desktopApi?: FileTermDesktopApi }>()
@@ -46,6 +47,7 @@ export function TerminalInteractionSettingsSection() {
         <span className="theme-config-label">{t.terminalScrollbackLines}</span>
         <Input
           aria-label={t.terminalScrollbackLines}
+          className="terminal-scrollback-input"
           type="number"
           min={0}
           max={0xffffffff}
