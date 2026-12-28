@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -14,9 +14,15 @@ const groups = {
   outfit: 'OFL.txt',
   'jetbrains-mono': 'OFL.txt',
   geist: 'OFL.txt',
+  'harmonyos-sans': 'LICENSE.txt',
   'hanken-grotesk': 'OFL.txt',
   inter: 'OFL.txt',
   'noto-sans-sc': 'OFL.txt'
+}
+
+const harmonyFonts = {
+  'HarmonyOS_Sans.ttf': '72d5adb60242fae60686ca94c27e10b89cb7ed2008531390d3f22ac61ad64593',
+  'HarmonyOS_Sans_SC.ttf': '8978e05044e7089ad6a9de38c505c8148305607983487435a916d2610700a7ca'
 }
 
 function files(directory) {
@@ -45,15 +51,32 @@ for (const path of cssPaths) {
 
 const notices = readFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), 'utf8')
 assert.equal(readFileSync(join(licenses, 'THIRD_PARTY_NOTICES.md'), 'utf8'), notices, 'Packaged notices must match')
+const harmonyLicense = join(licenses, 'harmonyos-sans/LICENSE.txt')
+assert.equal(
+  hash(harmonyLicense),
+  '7d7acf8e3ac928ae7f34aaa9f8e348dd0476dbb52caaa058e402894d4f6efe73',
+  'Retain the original HarmonyOS Sans copyright and license'
+)
+assert.equal(
+  normalizedText(join(fonts, 'text/harmonyos-sans/LICENSE.txt')).trimEnd(),
+  normalizedText(harmonyLicense)
+    .split('\0')[0]
+    .replace(/[ \t]+$/gm, '')
+    .trimEnd(),
+  'About must display the full HarmonyOS Sans license'
+)
 for (const path of sourceFonts) {
   const group = dirname(path).split(/[\\/]/).at(-1)
   assert.ok(groups[group], `Font group has no declared license: ${group}`)
   const license = join(group, groups[group])
-  const licenseText = readFileSync(join(licenses, license), 'utf8')
-  assert.ok(licenseText.includes('SIL OPEN FONT LICENSE'))
+  const digest = hash(path)
+  if (group === 'harmonyos-sans') {
+    assert.equal(digest, harmonyFonts[basename(path)], `HarmonyOS Sans must be unmodified: ${path}`)
+  } else {
+    assert.ok(readFileSync(join(licenses, license), 'utf8').includes('SIL OPEN FONT LICENSE'))
+  }
   assert.ok(notices.includes(`licenses/${group}/${groups[group]}`), `Missing notice for ${group}`)
   assert.ok(references.has(path), `Font is not referenced by CSS: ${path}`)
-  const digest = hash(path)
   assert.ok(outputHashes.has(digest), `Font missing or changed in production output: ${path}`)
   knownHashes.add(digest)
 }

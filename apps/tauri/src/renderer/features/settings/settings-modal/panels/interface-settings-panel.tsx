@@ -115,6 +115,8 @@ export function InterfaceSettingsPanel() {
     updateTerminalAnsiColor,
     updateTerminalSearchColors
   } = useSettingsModalContext<InterfaceSettingsPanelContext>()
+  const isMac = desktopApi?.platform === 'darwin'
+  const uiFont = themeConfig.theme.fonts.ui ?? ''
   const importedFontFamilies = Array.from(new Set(importedFonts.map((font) => font.family)))
 
   return (
@@ -379,15 +381,18 @@ export function InterfaceSettingsPanel() {
                     className="theme-config-select"
                     onChange={(value) => updateThemeFonts({ ui: value || null })}
                     options={[
-                      { value: '', label: t.themeSystemDefault },
+                      { value: '', label: isMac ? t.themeSystemDefault : t.themeHarmonyDefault },
+                      ...(isMac ? [{ value: 'HarmonyOS Sans', label: t.themeHarmonyFont }] : []),
                       { value: 'Inter', label: 'Inter' },
-                      ...(themeConfig.theme.fonts.ui === 'SF Pro Text'
+                      ...(uiFont === 'SF Pro Text'
                         ? [{ value: 'SF Pro Text', label: 'SF Pro Text', disabled: true }]
                         : []),
                       { value: 'Noto Sans SC', label: 'Noto Sans SC' },
-                      ...importedFontFamilies.map((family) => ({ value: family, label: family }))
+                      ...importedFontFamilies
+                        .filter((family) => family !== 'HarmonyOS Sans')
+                        .map((family) => ({ value: family, label: family }))
                     ]}
-                    value={themeConfig.theme.fonts.ui ?? ''}
+                    value={!isMac && uiFont === 'HarmonyOS Sans' ? '' : uiFont}
                   />
                 </div>
               </div>

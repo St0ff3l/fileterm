@@ -4,12 +4,8 @@ body,
   font-family: var(--font-ui);
 }
 
-/* Linux does not ship the Apple/Windows UI fonts used by the other desktop
-   targets. Use the bundled Latin face plus common CJK fallbacks and give
-   compact controls a little leading so their glyphs sit on the same optical
-   baseline as the Windows layout. */
+/* Keep the Linux mono stack and compact control metrics independent of the UI face. */
 :root[data-platform='linux'] {
-  --font-ui: 'Noto Sans SC', 'Inter', 'Noto Sans CJK SC', 'Noto Sans', 'DejaVu Sans', sans-serif;
   --font-mono: 'JetBrains Mono', 'Noto Sans SC', monospace;
   --button-line-height: 1.2;
   line-height: 1.2;
@@ -62,16 +58,8 @@ body,
   text-align: center;
 }
 
-/* Noto Sans SC has a taller ascent than the platform UI fonts. Keep the
-   prominent overview labels optically centered instead of relying on the
-   font's default baseline. */
 :root[data-platform='linux'] .overview-page .hero-btn {
   line-height: 1;
-  padding-bottom: 2px;
-}
-
-:root[data-platform='linux'] .overview-page .hero-btn > span:last-child {
-  transform: translateY(-1px);
 }
 
 /* File path bar input, labels, and top subheader path on Linux.

@@ -35,11 +35,14 @@ const browser = await engine.launch({ channel: process.env.PLAYWRIGHT_ENGINE ===
 try {
   const page = await browser.newPage()
   const external = []
+  const assets = readdirSync(resolve(dist, 'assets'))
+  const requestedFonts = new Set()
   page.on('request', (request) => {
     if (!request.url().startsWith(base)) external.push(request.url())
+    if (request.resourceType() === 'font') requestedFonts.add(new URL(request.url()).pathname.split('/').at(-1))
   })
   await page.goto(base)
-  for (const file of readdirSync(resolve(dist, 'assets')).filter((name) => name.endsWith('.css'))) {
+  for (const file of assets.filter((name) => name.endsWith('.css'))) {
     await page.addStyleTag({ url: `${base}/assets/${file}` })
   }
   const stacks = ts.transpileModule(
@@ -51,6 +54,42 @@ try {
   await page.addScriptTag({
     content: `window.fontStacks = (() => { const exports = {}; ${stacks}; return exports })()`
   })
+  const harmonyStack = /^["']?HarmonyOS Sans["']?,\s*["']?HarmonyOS Sans SC/
+  const harmonyRequests = () => [...requestedFonts].filter((name) => name.startsWith('HarmonyOS')).length
+  for (const platform of ['darwin', 'win32', 'linux', 'web']) {
+    const defaults = await page.evaluate(async (platform) => {
+      const root = document.documentElement
+      root.dataset.platform = platform
+      document.body.textContent = 'FileTerm 文件管理'
+      const ui = window.getComputedStyle(document.body).fontFamily
+      const mono = window.getComputedStyle(root).getPropertyValue('--font-mono')
+      await document.fonts.ready
+      return { ui, mono }
+    }, platform)
+    const mac = platform === 'darwin'
+    assert.match(defaults.ui, mac ? /^["']?SF Pro Text/ : harmonyStack, platform)
+    assert.doesNotMatch(defaults.mono, /HarmonyOS/, platform)
+    if (mac) assert.equal(harmonyRequests(), 0, 'macOS defaults to system fonts')
+    for (const family of mac ? ['HarmonyOS Sans', 'Inter'] : ['Inter']) {
+      const fonts = await page.evaluate(async (family) => {
+        const root = document.documentElement
+        const applied = new Set()
+        window.fontStacks.applyConfiguredFonts(root, { ui: family, code: null }, applied)
+        const ui = window.getComputedStyle(document.body).fontFamily
+        const mono = window.getComputedStyle(root).getPropertyValue('--font-mono')
+        await document.fonts.ready
+        // WebKit discovers the CJK fallback during layout after the Latin face loads.
+        void document.body.offsetHeight
+        await document.fonts.ready
+        for (const name of applied) root.style.removeProperty(name)
+        return { ui, mono, restored: window.getComputedStyle(document.body).fontFamily }
+      }, family)
+      assert.match(fonts.ui, family === 'Inter' ? /^["']?Inter/ : harmonyStack, platform)
+      assert.equal(fonts.mono, defaults.mono, platform)
+      assert.equal(fonts.restored, defaults.ui, platform)
+    }
+    assert.equal(harmonyRequests(), 2, platform)
+  }
   const result = await page.evaluate(async () => {
     const faces = [...document.fonts]
     await Promise.all(faces.map((face) => face.load()))
@@ -63,7 +102,7 @@ try {
     const fallbackWidth = width(window.fontStacks.configuredFontStack(absent, 'code'))
     const bundledWidth = width('"JetBrains Mono"')
     const macFonts = window.fontStacks.systemFontAvailability('darwin')
-    const otherFonts = ['win32', 'linux', 'browser', undefined].map(window.fontStacks.systemFontAvailability)
+    const otherFonts = ['win32', 'linux', 'web', 'browser', undefined].map(window.fontStacks.systemFontAvailability)
     const monoStack = window.fontStacks.configuredFontStack('SF Mono', 'code', 'darwin')
     const uiStack = window.fontStacks.configuredFontStack('SF Pro Text', 'ui', 'darwin')
     const systemMonoWidth = width(monoStack)
@@ -96,7 +135,9 @@ try {
     result.families.some((name) => name.includes('Cascadia Code')),
     'Cascadia must be in production CSS'
   )
-  assert.ok(result.count >= 65, 'All bundled font faces, including Codicons, must decode')
+  const fontFiles = assets.filter((name) => /\.(?:ttf|otf|woff2?)$/i.test(name))
+  assert.equal(result.count, fontFiles.length, 'All emitted fonts, including Codicons, must decode')
+  assert.deepEqual([...requestedFonts].sort(), fontFiles.sort())
   assert.equal(result.fallbackWidth, result.bundledWidth, 'Missing selection must use bundled mono metrics')
   assert.deepEqual(
     result.macFonts,

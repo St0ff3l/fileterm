@@ -98,6 +98,10 @@
   --transition-slow: var(--duration-md) var(--ease-out);
 }
 
+:root[data-platform]:not([data-platform='darwin']) {
+  --font-ui: 'HarmonyOS Sans', 'HarmonyOS Sans SC', 'Inter', 'Noto Sans SC', 'Segoe UI', sans-serif;
+}
+
 :root[data-button-shape='pill'] {
   --button-radius: var(--radius-full);
   --button-radius-sm: var(--radius-full);

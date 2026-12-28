@@ -24,6 +24,17 @@ fallible-streaming-iterator are bundled in `licenses/sqlite/LICENSE.txt`.
 
 ## Bundled fonts
 
+### HarmonyOS Sans and HarmonyOS Sans SC
+
+FileTerm uses HarmonyOS Sans Fonts by default on Windows, Linux and the web.
+Copyright 2021 Huawei Device Co., Ltd.
+
+The variable fonts in `apps/tauri/src/renderer/assets/fonts/text/harmonyos-sans/`
+come from [Huawei Developers](https://developer.huawei.com/consumer/en/doc/design-guides/font-0000001828772001/)
+and ship unchanged with FileTerm. The HarmonyOS Sans Fonts License Agreement
+in `licenses/harmonyos-sans/LICENSE.txt` prohibits modifying the fonts and
+redistributing or selling them separately.
+
 ### Outfit
 
 - Files: `apps/tauri/src/renderer/assets/fonts/text/outfit/*`

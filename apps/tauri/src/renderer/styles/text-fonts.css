@@ -446,11 +446,23 @@
   src: url('../assets/fonts/text/inter/Inter-italic-900.ttf') format('truetype');
 }
 
-/*
- * Noto Sans SC is bundled for Linux so CJK glyphs do not fall back to an
- * arbitrary distribution font with different ascent/descent metrics. The
- * variable face keeps the existing 100–900 UI weight range available.
- */
+/* Keep the small Latin face first so Latin-only views need no CJK download. */
+@font-face {
+  font-family: 'HarmonyOS Sans';
+  font-style: normal;
+  font-weight: 40 900;
+  font-display: swap;
+  src: url('../assets/fonts/text/harmonyos-sans/HarmonyOS_Sans.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  font-style: normal;
+  font-weight: 40 900;
+  font-display: swap;
+  src: url('../assets/fonts/text/harmonyos-sans/HarmonyOS_Sans_SC.ttf') format('truetype');
+}
+
 @font-face {
   font-family: 'Noto Sans SC';
   font-style: normal;

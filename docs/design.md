@@ -91,7 +91,7 @@ tokens -> theme vars -> component skins -> terminal colors
 
 字体体系：
 
-- UI 字体：`SF Pro Text`, `PingFang SC`, `Microsoft YaHei`, `Segoe UI`, sans-serif。
+- Windows、Linux 和 Web 的界面默认使用内置的 `HarmonyOS Sans` 与 `HarmonyOS Sans SC`，缺字时回退到 Inter、Noto Sans SC 和系统字体。macOS 桌面端默认沿用 SF Pro Text、PingFang SC 等系统字体，可在「界面字体」中选择「鸿蒙黑体」。用户选择的界面字体优先于平台默认值。
 - 数字和终端周边：`SF Mono`, `JetBrains Mono`, `Menlo`, `Consolas`, monospace。
 - 终端内容由 xterm 主题控制，必须保证等宽、行高稳定、选择态可见。
 - 组件必须使用 `--font-ui` 或 `--font-mono`，让用户导入或选择的字体覆盖首页、文件区、系统信息、命令和会话控件；固定字体只保留给品牌字标和图标字形。

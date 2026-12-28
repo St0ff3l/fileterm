@@ -17,6 +17,7 @@ export function configuredFontStack(
   // not necessarily by their public marketing names or local() font faces.
   if (platform === 'darwin' && family === 'SF Mono') return `ui-monospace, ${MONO_FONT_FALLBACK}`
   if (platform === 'darwin' && family === 'SF Pro Text') return `system-ui, ${UI_FONT_FALLBACK}`
+  if (kind === 'ui' && family === 'HarmonyOS Sans') return `"HarmonyOS Sans", "HarmonyOS Sans SC", ${UI_FONT_FALLBACK}`
   const candidates = SYSTEM_FONT_CANDIDATES[family as keyof typeof SYSTEM_FONT_CANDIDATES] ?? [family]
   return `${candidates.map((name) => JSON.stringify(name)).join(', ')}, ${kind === 'code' ? MONO_FONT_FALLBACK : UI_FONT_FALLBACK}`
 }

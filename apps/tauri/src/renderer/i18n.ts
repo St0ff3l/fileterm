@@ -67,6 +67,7 @@ const zhCN = {
 
   thirdPartySoftware: '开源致谢',
   thirdPartyLicense: '版权声明与许可证',
+  harmonyFontNotice: 'FileTerm 在 Windows、Linux 和 Web 上默认使用鸿蒙黑体（HarmonyOS Sans）。',
   openSourceInterface: '界面与终端',
   openSourceTransfers: '连接与传输',
   openSourceAssets: '补全、图标与主题',
@@ -2441,6 +2442,8 @@ const zhCN = {
   themeUiFont: '界面字体',
   themeCodeFont: '代码字体',
   themeSystemDefault: '系统默认',
+  themeHarmonyFont: '鸿蒙黑体',
+  themeHarmonyDefault: '鸿蒙黑体（默认）',
   themeImportFont: '导入字体',
   themeImportFontHint: '导入后，在上方下拉框中选择界面或代码字体。',
   themeImportingFont: '导入中…',
@@ -2945,6 +2948,7 @@ const enUS: typeof zhCN = {
 
   thirdPartySoftware: 'Open Source Credits',
   thirdPartyLicense: 'Copyright and Licenses',
+  harmonyFontNotice: 'FileTerm uses HarmonyOS Sans by default on Windows, Linux and the web.',
   openSourceInterface: 'Interface and terminal',
   openSourceTransfers: 'Connections and transfers',
   openSourceAssets: 'Completion, icons and themes',
@@ -5447,6 +5451,8 @@ const enUS: typeof zhCN = {
   themeUiFont: 'UI font',
   themeCodeFont: 'Code font',
   themeSystemDefault: 'System default',
+  themeHarmonyFont: 'HarmonyOS Sans',
+  themeHarmonyDefault: 'HarmonyOS Sans (default)',
   themeImportFont: 'Import font',
   themeImportFontHint: 'After importing, choose the font in the interface or code dropdown above.',
   themeImportingFont: 'Importing…',
