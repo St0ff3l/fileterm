@@ -154,6 +154,7 @@ impl Workspace {
                             editor.section = key;
                             if key == "network" {
                                 view.refresh_interfaces(cx);
+                                view.run_route(super::routing::Action::Read, cx);
                             }
                             cx.notify();
                         }
@@ -250,13 +251,20 @@ impl Workspace {
             )
             .child(
                 action("editor-test", tr(zh, "测试", "Test"), false)
-                    .disabled(editor.testing || editor.cooldown || editor.key_import.is_some())
+                    .disabled(
+                        editor.testing
+                            || editor.routing.busy()
+                            || editor.cooldown
+                            || editor.key_import.is_some(),
+                    )
                     .loading(editor.testing)
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(true, cx))),
             )
             .child(
                 action("editor-save", save, true)
-                    .disabled(editor.testing || editor.key_import.is_some())
+                    .disabled(
+                        editor.testing || editor.routing.busy() || editor.key_import.is_some(),
+                    )
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(false, cx))),
             );
         let header = div()

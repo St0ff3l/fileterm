@@ -156,6 +156,13 @@ impl Form<'_, '_> {
                 choices.push(Choice(id.into(), format!("{name} ({n})")));
             }
         }
+        let id = source(&self.editor.form);
+        if !id.is_empty() && id != CUSTOM && !choices.iter().any(|c| c.0 == id) {
+            choices.push(Choice(
+                id.into(),
+                tr(zh, "已关联的隧道不可用", "Linked tunnel unavailable").into(),
+            ));
+        }
         choices.push(Choice(
             CUSTOM.into(),
             tr(zh, "自定义转发", "Custom forwards").into(),

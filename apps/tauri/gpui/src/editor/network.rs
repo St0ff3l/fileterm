@@ -8,7 +8,7 @@ use fileterm_lib::{services, storage};
 use gpui_kit::{
     Context, Div, FontWeight,
     component::{
-        Disableable, Sizable,
+        Disableable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
     },
     div,
@@ -64,7 +64,7 @@ pub(super) fn jumps(form: &Value) -> Vec<Value> {
         })
 }
 
-fn candidates(rule: &Value) -> Vec<Value> {
+pub(super) fn candidates(rule: &Value) -> Vec<Value> {
     match rule["mode"].as_str() {
         Some("auto") => rule["routes"].as_array().cloned().unwrap_or_default(),
         Some("preferred") => std::iter::once(rule["primary"].clone())
@@ -75,7 +75,7 @@ fn candidates(rule: &Value) -> Vec<Value> {
     }
 }
 
-fn route_rule(mode: &str, paths: &[Value]) -> Value {
+pub(super) fn route_rule(mode: &str, paths: &[Value]) -> Value {
     let Some((first, other)) = paths.split_first() else {
         return Value::Null;
     };
@@ -87,7 +87,7 @@ fn route_rule(mode: &str, paths: &[Value]) -> Value {
     }
 }
 
-const ROUTE_SLOTS: [&str; 4] = ["route0", "route1", "route2", "route3"];
+pub(super) const ROUTE_SLOTS: [&str; 4] = ["route0", "route1", "route2", "route3"];
 
 impl Editor {
     pub(crate) fn network_revision(&self) -> Option<&str> {
@@ -103,57 +103,15 @@ impl Editor {
             "adapterId" => self
                 .interfaces
                 .select(&mut self.form, value.as_str().unwrap_or_default()),
-            "proxyMode" => {
-                let source = value.as_str().unwrap_or("none");
-                let id = source.strip_prefix("saved:");
-                self.form["proxyProfileId"] = id.into();
-                self.form["proxy"] = if source == "custom" {
-                    json!({"type":"socks5", "host":"", "port":1080, "username":""})
-                } else {
-                    json!({"type":"none"})
-                };
-                self.form["proxyPassword"] = Value::Null;
-            }
-            "appendJump" if value.as_str().is_some_and(|id| !id.is_empty()) => {
-                let mut selected = jumps(&self.form);
-                if let Some(slot) = selected.iter_mut().find(|item| item.as_str() == Some("")) {
-                    *slot = value.clone();
-                } else if selected.len() < 8 {
-                    selected.push(value.clone());
-                }
-                self.replace_hops(selected);
-            }
-            "routeMode" if self.editing_id().is_none() => {
-                let mut paths = candidates(&self.form["sshRouteRule"]);
-                if paths.is_empty() {
-                    paths.push(json!({"type":"direct"}));
-                }
-                self.form["sshRouteRule"] = route_rule(value.as_str().unwrap_or_default(), &paths);
+            "proxyMode" => self.choose_proxy(value.as_str().unwrap_or("none")),
+            "routeMode" => {
+                self.set_mode(value.as_str().unwrap_or("inherit"));
+                return true;
             }
             _ if ROUTE_SLOTS.contains(&key) => {
-                let rule = &self.form["sshRouteRule"];
-                let mut paths = candidates(rule);
                 let index = ROUTE_SLOTS.iter().position(|slot| *slot == key).unwrap();
-                let next = match value.as_str() {
-                    Some("direct") => json!({"type":"direct"}),
-                    Some(id) if id.starts_with("interface:") => {
-                        let Some(adapter) = self.interfaces.candidate(&self.form, &id[10..]) else {
-                            return true;
-                        };
-                        adapter
-                    }
-                    Some(id) if id.starts_with("proxy:") => {
-                        json!({"type":"proxy","proxyId":&id[6..]})
-                    }
-                    _ => return true,
-                };
-                if index < paths.len() {
-                    paths[index] = next;
-                } else if index == paths.len() {
-                    paths.push(next);
-                }
-                self.form["sshRouteRule"] =
-                    route_rule(rule["mode"].as_str().unwrap_or_default(), &paths);
+                self.set_candidate(index, value.as_str().unwrap_or_default());
+                return true;
             }
             _ => return false,
         }
@@ -161,7 +119,10 @@ impl Editor {
         true
     }
 
-    fn replace_hops(&mut self, hops: Vec<Value>) {
+    pub(super) fn replace_hops(&mut self, hops: Vec<Value>) {
+        if self.testing || self.routing.busy() {
+            return;
+        }
         self.change("jumpProfileId", Value::Null);
         self.change("jumpProfileIds", Value::Array(hops));
         self.revision = fileterm_lib::storage::new_id("draft");
@@ -184,6 +145,7 @@ impl Workspace {
         match (services::proxies::list(app), services::tunnels::list(app)) {
             (Ok(proxies), Ok(tunnels)) => {
                 editor.proxies = proxies;
+                editor.has_http_tunnels = tunnels.iter().any(|t| t["type"] == "http");
                 editor.tunnels = tunnels.into_iter().filter(|t| t["type"] == "ssh").collect();
                 editor.revision = storage::new_id("draft");
                 editor.refresh_forwards();
@@ -204,7 +166,7 @@ impl Workspace {
 }
 
 impl Form<'_, '_> {
-    fn network_group(&self, title: &'static str) -> Div {
+    pub(super) fn network_group(&self, title: &'static str) -> Div {
         group(self.palette, title)
             .pt(unit(22.))
             .pb(unit(23.))
@@ -224,7 +186,12 @@ impl Form<'_, '_> {
         )
     }
 
-    fn network_action(&self, key: &'static str, title: &'static str, refresh: bool) -> Button {
+    pub(super) fn network_action(
+        &self,
+        key: &'static str,
+        title: &'static str,
+        refresh: bool,
+    ) -> Button {
         let p = self.palette;
         p.action_button(key)
             .custom(
@@ -261,7 +228,7 @@ impl Form<'_, '_> {
             .disabled(self.editor.testing)
     }
 
-    fn saved_setting(&mut self, tunnel: bool, options: Vec<Choice>) -> Div {
+    pub(super) fn saved_setting(&mut self, tunnel: bool, options: Vec<Choice>) -> Div {
         let zh = self.zh;
         let (field, label, action, title) = if tunnel {
             (
@@ -293,7 +260,7 @@ impl Form<'_, '_> {
         )
     }
 
-    fn routing_modes(&self, jump: bool, blocked: bool) -> Div {
+    pub(super) fn routing_modes(&self, jump: bool, blocked: bool) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let options = [
@@ -315,7 +282,10 @@ impl Form<'_, '_> {
             titles: options.map(|(_, _, title)| title),
             font: self.choice_size(),
             palette: p,
-            disabled: [self.editor.testing, self.editor.testing || blocked],
+            disabled: [
+                self.editor.testing || self.editor.routing.busy(),
+                self.editor.testing || blocked || self.editor.routing.busy(),
+            ],
         };
         let title = tr(zh, "路由", "Route");
         self.setting(title).child(control.control(
@@ -324,7 +294,10 @@ impl Form<'_, '_> {
             if zh { 178. } else { 218. },
             self.cx,
             move |view, i, cx| {
-                if let Some(editor) = &mut view.editor {
+                if !view.store.locked
+                    && let Some(editor) = &mut view.editor
+                    && jump != options[i].0
+                {
                     editor.replace_hops(if options[i].0 {
                         vec!["".into()]
                     } else {
@@ -333,223 +306,6 @@ impl Form<'_, '_> {
                     cx.notify();
                 }
             },
-        ))
-    }
-
-    fn route_policy(&mut self) -> Div {
-        let p = self.palette;
-        let zh = self.zh;
-        let form = &self.editor.form;
-        let manual = proxy_mode(form) != "none" || !form["sshNetworkInterface"].is_null();
-        let rule = &form["sshRouteRule"];
-        let mode = rule["mode"].as_str().unwrap_or("inherit");
-        let mut options = vec![
-            Choice(
-                "inherit".into(),
-                if manual {
-                    tr(
-                        zh,
-                        "不单独设置（使用连接代理或网卡）",
-                        "No custom rule (use connection proxy or adapter)",
-                    )
-                } else {
-                    tr(
-                        zh,
-                        "不单独设置（系统直连）",
-                        "No custom rule (system direct)",
-                    )
-                }
-                .into(),
-            ),
-            Choice("auto".into(), tr(zh, "自动择优", "Automatic").into()),
-            Choice(
-                "preferred".into(),
-                tr(zh, "首选线路", "Preferred route").into(),
-            ),
-            Choice("fixed".into(), tr(zh, "固定线路", "Fixed route").into()),
-        ];
-        options.sort_by_key(|item| item.0 != mode);
-        let heading = row()
-            .gap(unit(12.))
-            .child(
-                self.hint(tr(
-                    zh,
-                    "线路随连接一起保存，可在「SSH 选路与故障切换」中统一管理。",
-                    "This route saves with the connection and appears in SSH Routing and Failover.",
-                ))
-                .text_color(p.faint)
-                .line_height(crate::ui::text(17.4))
-                .flex_1(),
-            )
-            .when(cfg!(windows), |d| {
-                d.child(
-                    self.network_action(
-                        "editor-route-refresh",
-                        tr(zh, "刷新列表", "Refresh list"),
-                        true,
-                    )
-                    .on_click(self.cx.listener(|view, _, _, cx| {
-                        view.refresh_editor_routes(None, cx);
-                        view.refresh_interfaces(cx);
-                    })),
-                )
-            });
-        let mut body = self
-            .network_group(tr(zh, "SSH 连接出口", "SSH connection route"))
-            .child(heading)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(unit(6.))
-                    .child(
-                        div()
-                            .text_size(crate::ui::text(12.))
-                            .line_height(crate::ui::text(15.6))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(p.muted)
-                            .child(tr(zh, "线路策略", "Route policy")),
-                    )
-                    .child(self.choices("routeMode", "", options)),
-            );
-        let paths = candidates(rule);
-        if paths.is_empty() {
-            return body;
-        }
-        for (i, key) in ROUTE_SLOTS.iter().enumerate() {
-            if i > paths.len() || (mode == "fixed" && i > 0) {
-                break;
-            }
-            let current = paths.get(i);
-            let mut items = vec![];
-            if current.is_none() {
-                items.push(Choice(
-                    String::new(),
-                    tr(zh, "添加候选线路", "Add candidate").into(),
-                ));
-            }
-            if !paths
-                .iter()
-                .any(|path| path["type"] == "direct" && Some(path) != current)
-            {
-                items.push(Choice(
-                    "direct".into(),
-                    tr(zh, "系统直连", "System direct").into(),
-                ));
-            }
-            for proxy in &self.editor.proxies {
-                let Some(id) = proxy["id"].as_str() else {
-                    continue;
-                };
-                if paths
-                    .iter()
-                    .any(|path| path["proxyId"] == id && Some(path) != current)
-                {
-                    continue;
-                }
-                items.push(Choice(
-                    format!("proxy:{id}"),
-                    proxy["name"].as_str().unwrap_or_default().into(),
-                ));
-            }
-            items.extend(self.editor.interfaces.choices(form, &paths, current));
-            if let Some(current) = current {
-                let selected = current["proxyId"]
-                    .as_str()
-                    .map(|id| format!("proxy:{id}"))
-                    .or_else(|| {
-                        current["adapterId"]
-                            .as_str()
-                            .map(|id| format!("interface:{id}"))
-                    })
-                    .unwrap_or_else(|| "direct".into());
-                if !items.iter().any(|item| item.0 == selected) {
-                    items.push(Choice(
-                        selected.clone(),
-                        tr(zh, "线路已不存在", "Missing route").into(),
-                    ));
-                }
-                items.sort_by_key(|item| item.0 != selected);
-            } else if items.len() == 1 {
-                break;
-            }
-            body = body.child(
-                row()
-                    .child(
-                        div()
-                            .text_size(crate::ui::text(12.))
-                            .text_color(p.muted)
-                            .child((i + 1).to_string()),
-                    )
-                    .child(self.choices(key, "", items).flex_1())
-                    .when(current.is_some() && paths.len() > 1, |d| {
-                        d.child(
-                            Button::new(format!("editor-route-remove-{i}"))
-                                .small()
-                                .ghost()
-                                .label(tr(zh, "移除", "Remove"))
-                                .disabled(self.editor.testing)
-                                .on_click(self.cx.listener(move |view, _, _, cx| {
-                                    if let Some(editor) = &mut view.editor {
-                                        let rule = &editor.form["sshRouteRule"];
-                                        let mut paths = candidates(rule);
-                                        if i < paths.len() {
-                                            paths.remove(i);
-                                            editor.form["sshRouteRule"] = route_rule(
-                                                rule["mode"].as_str().unwrap_or_default(),
-                                                &paths,
-                                            );
-                                            editor.revision = storage::new_id("draft");
-                                            cx.notify();
-                                        }
-                                    }
-                                })),
-                        )
-                    }),
-            );
-        }
-        body
-    }
-
-    fn proxy(&mut self, route: bool) -> Div {
-        let zh = self.zh;
-        let mut options = vec![Choice(
-            "none".into(),
-            if route {
-                tr(zh, "不指定代理", "No explicit proxy")
-            } else {
-                tr(zh, "不使用代理", "No proxy")
-            }
-            .into(),
-        )];
-        options.extend(self.editor.proxies.iter().filter_map(|p| {
-            Some(Choice(
-                format!("saved:{}", p["id"].as_str()?),
-                p["name"].as_str()?.into(),
-            ))
-        }));
-        options.push(Choice(
-            "custom".into(),
-            tr(zh, "自定义代理", "Custom proxy").into(),
-        ));
-        let body = self
-            .network_group(tr(zh, "代理服务器", "Proxy Server"))
-            .child(self.saved_setting(false, options));
-        if proxy_mode(&self.editor.form) != "custom" {
-            return body;
-        }
-        body.child(self.select(
-            "proxyType",
-            tr(zh, "代理类型", "Protocol"),
-            &[("socks5", "SOCKS5"), ("http", "HTTP")],
-        ))
-        .child(self.input("proxyHost", tr(zh, "代理主机", "Proxy host"), ""))
-        .child(self.input("proxyPort", tr(zh, "代理端口", "Proxy port"), ""))
-        .child(self.input("proxyUsername", tr(zh, "用户名", "Username"), ""))
-        .child(self.input(
-            "proxyPassword",
-            tr(zh, "代理密码", "Password"),
-            tr(zh, "留空保留", "Keep if blank"),
         ))
     }
 
@@ -563,8 +319,8 @@ impl Form<'_, '_> {
                 .border_1().border_color(p.border.blend(p.cyan.opacity(0.22)))
                 .child(icon("app-info", 14., p.cyan))
                 .child(self.hint(tr(zh,
-                    "代理和隧道请前往首页左侧边栏的「代理与隧道」中配置；此处仅选择已保存的配置。",
-                    "Configure proxies and tunnels from “Proxies & Tunnels” in the home sidebar. Select saved profiles here."
+                    "可在此新建配置，也可从首页的「代理与隧道」管理共享配置。",
+                    "Create a profile here or manage shared profiles in Proxies & Tunnels on the home page."
                 )).flex_1()));
         let form = &self.editor.form;
         let hosts: Vec<_> = self
@@ -595,14 +351,17 @@ impl Form<'_, '_> {
             );
         }
         let ssh = form["type"] == "ssh";
-        let custom_route = !form["sshRouteRule"].is_null();
         let route = ssh
             && selected.is_empty()
             && form["authType"] != "sshConfig"
-            && self.editor.editing_id().is_none();
+            && self.supports_editor_routes();
+        let custom_route =
+            route && (self.editor.route_mode() != "inherit" || !self.editor.base_rule().is_null());
         if ssh {
-            body = body.child(self.jump_hosts(&hosts, &selected));
-            body = body.children(self.outbound_interface());
+            body = body.child(self.jump_hosts());
+            if !custom_route {
+                body = body.children(self.outbound_interface());
+            }
         }
         if route {
             body = body.child(self.route_policy());
@@ -621,115 +380,18 @@ impl Form<'_, '_> {
                 self.network_group(tr(zh, "隧道", "Tunnel"))
                     .child(settings)
                     .child(hint)
+                    .when(self.editor.has_http_tunnels, |d| {
+                        d.child(self.hint(tr(
+                            zh,
+                            "HTTP 隧道不可用于 SSH 连接。",
+                            "HTTP tunnels are unavailable for SSH connections.",
+                        )))
+                    })
+                    .children(self.route_summary(true))
                     .children(self.forward_rules()),
             );
         }
         body
-    }
-
-    fn jump_hosts(&mut self, hosts: &[&Value], selected: &[Value]) -> Div {
-        let zh = self.zh;
-        let form = &self.editor.form;
-        let blocked = selected.is_empty()
-            && (proxy_mode(form) != "none"
-                || !form["sshNetworkInterface"].is_null()
-                || !form["sshRouteRule"].is_null());
-        let mut body = self
-            .network_group(tr(zh, "网络路由", "Network routing"))
-            .child(self.routing_modes(!selected.is_empty(), blocked));
-        if blocked {
-            return body.child(self.hint(tr(
-                zh,
-                "选择跳板机前请先取消当前代理、网络接口绑定或线路策略。",
-                "Remove the proxy, interface binding or route policy before selecting a jump host.",
-            )));
-        }
-        if selected.is_empty() {
-            return body;
-        }
-        for (i, id) in selected.iter().enumerate() {
-            if id == "" {
-                continue;
-            }
-            let name = hosts
-                .iter()
-                .find(|host| host["id"] == *id)
-                .and_then(|host| host["name"].as_str())
-                .unwrap_or_else(|| tr(zh, "连接已不存在", "Missing host"));
-            let mut line = row().child(div().flex_1().child(format!("{} · {name}", i + 1)));
-            for (action, label, disabled) in [
-                ("up", tr(zh, "上移", "Up"), i == 0),
-                ("down", tr(zh, "下移", "Down"), i + 1 == selected.len()),
-                ("remove", tr(zh, "移除", "Remove"), false),
-            ] {
-                line = line.child(
-                    Button::new(format!("jump-{action}-{i}"))
-                        .small()
-                        .ghost()
-                        .label(label)
-                        .disabled(disabled || self.editor.testing)
-                        .on_click(self.cx.listener(move |view, _, _, cx| {
-                            let Some(editor) = view.editor.as_mut() else {
-                                return;
-                            };
-                            let mut ids = jumps(&editor.form);
-                            if i >= ids.len() {
-                                return;
-                            }
-                            match action {
-                                "up" if i > 0 => ids.swap(i, i - 1),
-                                "down" if i + 1 < ids.len() => ids.swap(i, i + 1),
-                                "remove" => {
-                                    ids.remove(i);
-                                }
-                                _ => return,
-                            }
-                            editor.replace_hops(ids);
-                            cx.notify();
-                        })),
-                );
-            }
-            body = body.child(line);
-        }
-        if selected.len() < 8 && (form["jumpProfileId"].is_null() || selected.is_empty()) {
-            let mut options = vec![Choice(
-                String::new(),
-                tr(zh, "选择要添加的跳板机", "Add a jump host").into(),
-            )];
-            options.extend(
-                hosts
-                    .iter()
-                    .filter(|host| {
-                        !selected.contains(&host["id"])
-                            && jumps(host).is_empty()
-                            && host["sshNetworkInterface"].is_null()
-                            && (selected.first().is_none_or(|id| id == "")
-                                || proxy_mode(host) == "none")
-                    })
-                    .filter_map(|host| {
-                        Some(Choice(
-                            host["id"].as_str()?.into(),
-                            host["name"].as_str()?.into(),
-                        ))
-                    }),
-            );
-            if options.len() > 1 {
-                body =
-                    body.child(self.choices("appendJump", tr(zh, "跳板机", "Jump host"), options));
-            } else if selected.first().is_some_and(|id| id == "") {
-                body = body.child(self.hint(tr(zh, "没有可用的跳板机。请先创建另一个连接，然后再来这里设置。", "No jump host is available. Create another connection, then configure it here.")).text_color(self.palette.warning));
-            }
-        }
-        body.child(
-            div()
-                .text_size(crate::ui::text(12.))
-                .text_color(self.palette.muted)
-                .child(tr(
-                    zh,
-                    "按访问顺序选择已保存的 SSH 连接，最多 8 跳。",
-                    "Choose saved SSH connections in route order, up to 8 hops.",
-                )),
-        )
     }
 }
 

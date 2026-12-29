@@ -20,7 +20,7 @@ impl Global for NetworkInterfaces {}
 
 #[derive(Default)]
 pub(super) struct Interfaces {
-    items: Vec<Value>,
+    pub(super) items: Vec<Value>,
     scan: Option<String>,
     error: Option<String>,
     pub(super) version: String,

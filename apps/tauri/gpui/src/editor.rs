@@ -4,12 +4,15 @@ mod fields;
 mod forwards;
 mod indicator;
 pub(crate) mod interfaces;
+mod jump;
 mod key_import;
 mod network;
 mod options;
 mod picker;
 mod preferences;
+pub(crate) mod routing;
 mod segments;
+pub(crate) mod shared_routes;
 mod tags;
 mod terminal;
 mod view;
@@ -43,6 +46,8 @@ pub(crate) struct Editor {
     proxies: Vec<Value>,
     interfaces: interfaces::Interfaces,
     tunnels: Vec<Value>,
+    has_http_tunnels: bool,
+    routing: routing::State,
     endpoints: Vec<Value>,
     endpoint_version: String,
     certificate_version: u64,
@@ -304,10 +309,9 @@ impl Workspace {
         };
         let keys = load(commands::app_list_ssh_keys(app.clone()));
         let proxies = load(services::proxies::list(app));
-        let tunnels = load(services::tunnels::list(app))
-            .into_iter()
-            .filter(|t| t["type"] == "ssh")
-            .collect();
+        let tunnels = load(services::tunnels::list(app));
+        let has_http_tunnels = tunnels.iter().any(|t| t["type"] == "http");
+        let tunnels = tunnels.into_iter().filter(|t| t["type"] == "ssh").collect();
         self.editor = Some(Editor {
             editing: id
                 .filter(|_| !copy)
@@ -329,6 +333,8 @@ impl Workspace {
             proxies,
             interfaces: Default::default(),
             tunnels,
+            has_http_tunnels,
+            routing: Default::default(),
             endpoints: Vec::new(),
             endpoint_version: String::new(),
             certificate_version: 0,
@@ -373,13 +379,17 @@ impl Workspace {
         if self.store.locked
             || editor.testing
             || editor.key_import.is_some()
+            || editor.routing.busy()
             || (test && editor.cooldown)
         {
             return;
         }
         let zh = self.zh;
         let id = editor.editing_id().map(str::to_owned);
-        let payload = editor.payload(zh);
+        let payload = match editor.jump_error(&self.store.profiles, zh) {
+            Some(error) => Err(error),
+            None => editor.payload(zh),
+        };
         if payload.is_err()
             && (!network::jumps(&editor.form).is_empty()
                 || (editor.form["type"] == "ssh"
@@ -395,6 +405,9 @@ impl Workspace {
                 Err(error) => editor.feedback = Some(Err(error)),
                 Ok(id) => {
                     if let Some(profile) = self.store.profiles.iter().find(|p| p["id"] == id) {
+                        if editor.editing_id() != Some(id.as_str()) {
+                            editor.routing = Default::default();
+                        }
                         editor.form = saved_form(profile, &editor.defaults);
                         editor.editing =
                             Some((id, profile["type"].as_str().unwrap_or_default().into()));
@@ -412,6 +425,9 @@ impl Workspace {
                                 }
                             });
                         }).detach();
+                        if editor.section == "network" && !editor.routing_ready() {
+                            self.run_route(routing::Action::Read, cx);
+                        }
                     } else {
                         editor.feedback = Some(Err(tr(
                             zh,

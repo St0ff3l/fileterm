@@ -305,6 +305,7 @@ impl Editor {
         self.endpoints.clear();
         self.watch = None;
         self.interfaces.cancel();
+        self.routing = Default::default();
         self.endpoint_version.clear();
         self.endpoint_error = None;
         self.scan = None;

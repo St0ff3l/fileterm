@@ -446,11 +446,10 @@ impl Form<'_, '_> {
                 .as_str()
                 .unwrap_or_default()
                 .to_owned()
+        } else if let Some(i) = super::jump::slot(key) {
+            self.editor.hop_value(i, self.profiles)
         } else if key == "routeMode" {
-            self.editor.form["sshRouteRule"]["mode"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned()
+            self.editor.route_mode().to_owned()
         } else if let Some(field) = proxy_field(key) {
             self.editor.form["proxy"][field]
                 .as_str()
@@ -491,7 +490,11 @@ impl Form<'_, '_> {
                                 {
                                     return;
                                 }
-                                editor.change_field(slot, key, selected.clone().into());
+                                if let Some(i) = super::jump::slot(key) {
+                                    editor.change_hop(&view.store.profiles, i, selected);
+                                } else {
+                                    editor.change_field(slot, key, selected.clone().into());
+                                }
                                 if key == "protocol" {
                                     view.watch_endpoints(cx);
                                 }
@@ -517,6 +520,8 @@ impl Form<'_, '_> {
                     .placeholder(placeholder)
                     .disabled(
                         self.editor.testing
+                            || ((key.starts_with("route") || key.starts_with("jump"))
+                                && self.editor.routing.busy())
                             || (key == "resourceMonitoringIntervalSeconds"
                                 && self.editor.form["enableResourceMonitoring"] == false),
                     ),
