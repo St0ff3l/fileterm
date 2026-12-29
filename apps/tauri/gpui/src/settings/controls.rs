@@ -104,12 +104,45 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        self.field_control(key, title, initial, masked, false, w, cx)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn field_control(
+        &mut self,
+        key: &'static str,
+        title: &'static str,
+        initial: &str,
+        masked: bool,
+        disabled: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let generation = self.settings.generation;
         let input = self.settings.fields.entry(key).or_insert_with(|| {
-            cx.new(|cx| {
+            let input = cx.new(|cx| {
                 InputState::new(w, cx)
-                    .default_value(initial.to_string())
+                    .default_value(initial.to_owned())
                     .masked(masked)
+            });
+            cx.subscribe_in(&input, w, move |ws, field, event: &InputEvent, w, cx| {
+                if !ws.settings_current(generation) || ws.settings.fields.get(key) != Some(field) {
+                    return;
+                }
+                if matches!(event, InputEvent::Change) {
+                    ws.settings.feedback = None;
+                    cx.notify();
+                }
+                if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                    match key {
+                        "history-limit" => ws.commit_history_limit(w, cx),
+                        "agent-socket" => ws.commit_agent_socket(w, cx),
+                        _ => {}
+                    }
+                }
             })
+            .detach();
+            input
         });
         div()
             .min_w_0()
@@ -123,6 +156,7 @@ impl Workspace {
             .rounded(unit(4.))
             .child(
                 Input::new(input)
+                    .disabled(disabled)
                     .aria_label(title)
                     .appearance(false)
                     .px_0()

@@ -3,9 +3,11 @@ mod bindings;
 mod colors;
 mod controls;
 mod fonts;
+pub(crate) mod metrics;
 mod preferences;
 mod services;
 mod sync;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod workspace;
@@ -50,91 +52,91 @@ const TABS: &[Tab] = &[
         glyph: "material-palette",
         zh: "外观与布局",
         en: "Appearance & Layout",
-        terms: "interface theme color font ui window startup size menu bar tray icon layout compact tabs titlebar file panel 外观 界面 主题 颜色 字体 窗口 缩放 字号 图标 布局 标签 标签页 紧凑 标题栏 文件区域 深色 浅色",
+        terms: "appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 interface 缩放 字号",
     },
     Tab {
         key: "workspace",
         glyph: "app-workspace-mode",
         zh: "工作模式",
         en: "Workspace Mode",
-        terms: "overview recent quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作",
+        terms: "work mode workspace mode standard mode server management multi-server overview recent connections quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作",
     },
     Tab {
         key: "terminal",
         glyph: "app-terminal-file",
         zh: "终端",
         en: "Terminal",
-        terms: "display font weight zoom scrollback copy paste local shell powershell bash 终端显示 字重 行高 终端缩放 回看行数 不限行数 鼠标 选中复制 右键粘贴 本地终端",
+        terms: "terminal display renderer dom webgl font weight zoom scrollback unlimited mouse copy on select right-click paste local shell powershell pwsh bash zsh fish nushell 终端显示 渲染器 字重 终端缩放 回看行数 不限行数 鼠标 左键 选中复制 右键粘贴 本地终端 本地 shell 行高",
     },
     Tab {
         key: "shortcuts",
         glyph: "app-keyboard",
         zh: "快捷键",
         en: "Shortcuts",
-        terms: "keyboard hotkeys ctrl cmd switch tab quit copy paste zoom 键盘 切换 标签页 终端 新建 关闭 退出 缩放 复制 粘贴 查找",
+        terms: "shortcuts keyboard hotkeys tab close quit copy paste split zoom cmd ctrl 快捷键 键盘 切换 标签页 终端 新建 关闭 退出 分屏 缩放 复制 粘贴 查找",
     },
     Tab {
         key: "ai",
         glyph: "material-auto_awesome",
         zh: "AI",
         en: "AI",
-        terms: "provider model api key openai anthropic 模型 服务 密钥",
+        terms: "ai provider model api key openai anthropic 模型 服务 密钥",
     },
     Tab {
         key: "agent",
         glyph: "app-terminal-file",
         zh: "MCP / CLI",
         en: "MCP / CLI",
-        terms: "agent command tool automation 代理 命令 工具",
+        terms: "agent mcp cli command tool automation 代理 命令 工具",
     },
     Tab {
         key: "connections",
         glyph: "material-settings_ethernet",
         zh: "连接默认值",
         en: "Connection Defaults",
-        terms: "autocomplete completion ssh sftp ftp telnet reconnect resource monitor download 命令 补全 候选 资源监控 下载 重连 并发预读 地址 gpu",
+        terms: "autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor sftp download sftp read-ahead concurrent 连接 默认值 重连 监控 下载 sftp 并发预读 gpu",
     },
     Tab {
         key: "security",
         glyph: "app-shield-check",
         zh: "会话安全",
         en: "Session Security",
-        terms: "lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据",
+        terms: "security session lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据",
     },
     Tab {
         key: "sync",
         glyph: "material-cloud_sync",
         zh: "配置同步",
         en: "Config Sync",
-        terms: "webdav s3 backup cloud configuration 同步 备份 云端",
+        terms: "sync webdav s3 backup cloud configuration 同步 备份 云端",
     },
     Tab {
         key: "updates",
         glyph: "material-system_update_alt",
         zh: "应用更新",
         en: "App Updates",
-        terms: "release version beta stable route proxy mirror 更新 版本 发布 线路 代理",
+        terms: "update release version beta stable route proxy mirror 更新 版本 发布 线路 代理 测速",
     },
     Tab {
         key: "logs",
         glyph: "material-description",
         zh: "日志",
         en: "Logs",
-        terms: "diagnostics category performance ssh monitoring transfer 日志 诊断 分类 开关 性能 监控 传输",
+        terms: "log diagnostics category performance ssh monitoring transfer 日志 诊断 分类 开关 性能 监控 传输",
     },
     Tab {
         key: "language",
         glyph: "material-translate",
         zh: "语言 Language",
         en: "Language",
-        terms: "locale chinese english 中文 英文 语言",
+        terms: "language locale chinese english 中文 英文 语言",
     },
     Tab {
         key: "about",
         glyph: "material-info",
         zh: "关于",
         en: "About",
-        terms: "fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源",
+        terms: "about fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源",
     },
 ];
 
@@ -198,6 +200,27 @@ impl Settings {
         self.feedback = None;
         self.generation += 1;
     }
+    fn move_tab(&mut self, key: &str, cx: &App) -> bool {
+        let query = self.search.read(cx).value().trim().to_lowercase();
+        let tabs = TABS
+            .iter()
+            .filter(|tab| tab.matches(&query))
+            .collect::<Vec<_>>();
+        if tabs.is_empty() {
+            return false;
+        }
+        let current = tabs.iter().position(|tab| tab.key == self.tab).unwrap_or(0);
+        let n = tabs.len();
+        let index = match key {
+            "up" | "left" => (current + n - 1) % n,
+            "down" | "right" => (current + 1) % n,
+            "home" => 0,
+            "end" => n - 1,
+            _ => return false,
+        };
+        self.select(tabs[index].key);
+        true
+    }
     fn select(&mut self, key: &'static str) {
         if self.tab != key {
             self.clear_secrets();
@@ -213,9 +236,15 @@ impl Settings {
 }
 
 impl Workspace {
+    fn settings_current(&self, generation: u64) -> bool {
+        self.page == Page::Settings && !self.store.locked && self.settings.generation == generation
+    }
     pub(crate) fn set_preference(&mut self, patch: Value, w: &mut Window, cx: &mut Context<Self>) {
+        self.persist_preference(patch, w, cx);
+    }
+    fn persist_preference(&mut self, patch: Value, w: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.store.locked {
-            return;
+            return false;
         }
         let result = serde_json::from_value(patch)
             .map_err(|e| e.to_string())
@@ -245,8 +274,12 @@ impl Workspace {
                 }
                 self.refresh_palette(w, cx);
                 cx.notify();
+                true
             }
-            Err(error) => self.show_error(error, cx),
+            Err(error) => {
+                self.show_error(error, cx);
+                false
+            }
         }
     }
 
@@ -332,7 +365,22 @@ impl Workspace {
                             .child(title),
                     )
                 })
+                .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                    if e.keystroke.modifiers != Modifiers::default() || e.prefer_character_input {
+                        return;
+                    }
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        ws.settings.select(tab.key);
+                    } else if !ws.settings.move_tab(&e.keystroke.key, cx) {
+                        return;
+                    }
+                    ws.shortcuts.recording = None;
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
                 .on_click(cx.listener(move |ws, _, _, cx| {
+                    ws.shortcuts.recording = None;
                     ws.settings.select(tab.key);
                     cx.notify();
                 }));
@@ -360,7 +408,7 @@ impl Workspace {
             .child(scroll::pane("settings-sidebar".into(), links, p));
         let content = match self.settings.tab {
             "interface" => self.appearance_settings(w, cx),
-            "terminal" => self.terminal_settings(cx),
+            "terminal" => self.terminal_settings(w, cx),
             "workspace" => self.workspace_settings(cx),
             "connections" => self.connection_settings(w, cx),
             "agent" => self.agent_settings(cx),
@@ -407,6 +455,20 @@ impl Workspace {
             .pb(unit(12.))
             .text_color(p.text)
             .text_size(crate::ui::text(13.))
+            .capture_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.key == "escape"
+                    && !e.prefer_character_input
+                    && ws.settings.search.focus_handle(cx).is_focused(w)
+                    && !ws.settings.search.read(cx).value().is_empty()
+                {
+                    ws.settings
+                        .search
+                        .update(cx, |input, cx| input.set_value("", w, cx));
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
             .child(self.entrance.section(0, header))
             .child(
                 self.entrance

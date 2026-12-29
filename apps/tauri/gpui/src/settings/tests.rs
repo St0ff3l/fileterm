@@ -101,6 +101,93 @@ fn settings_tabs_filter_and_persist(cx: &mut gpui_kit::TestAppContext) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[test]
+fn desktop_tabs_keep_the_renderer_order_and_search_vocabulary() {
+    assert_eq!(
+        TABS.iter().map(|t| t.key).collect::<Vec<_>>(),
+        [
+            "interface",
+            "workspace",
+            "terminal",
+            "shortcuts",
+            "ai",
+            "agent",
+            "connections",
+            "security",
+            "sync",
+            "updates",
+            "logs",
+            "language",
+            "about"
+        ]
+    );
+    for (query, key) in [
+        ("follow system", "interface"),
+        ("multi-server", "workspace"),
+        ("nushell", "terminal"),
+        ("分屏", "shortcuts"),
+        ("anthropic", "ai"),
+        ("automation", "agent"),
+        ("read-ahead", "connections"),
+        ("credentials", "security"),
+        ("s3", "sync"),
+        ("测速", "updates"),
+        ("category", "logs"),
+        ("english", "language"),
+        ("open source", "about"),
+    ] {
+        assert!(
+            TABS.iter().any(|t| t.key == key && t.matches(query)),
+            "{query}"
+        );
+    }
+    assert!(!TABS.iter().any(|t| t.matches("never-a-settings-term")));
+}
+
+#[gpui_kit::test]
+fn shortcut_cancel_conflict_and_empty_search_do_not_mutate_preferences(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::Settings, cx);
+            ws.settings.select("shortcuts");
+            ws.settings
+                .search
+                .update(cx, |s, cx| s.set_value("zz-empty", w, cx));
+            assert!(!ws.settings.move_tab("down", cx));
+            assert_eq!(ws.settings.tab, "shortcuts");
+            ws.settings.search.update(cx, |s, cx| s.focus(w, cx));
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("settings-interface").is_none());
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("settings-interface").is_some());
+        let before = view.read(cx).shortcuts.model.binding("newTab").to_owned();
+        w.click("newTab", cx);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).shortcuts.recording, None);
+        assert_eq!(view.read(cx).shortcuts.model.binding("newTab"), before);
+        w.click("newTab", cx);
+        w.press("f8", cx);
+        w.render_frame(cx);
+        w.click("numbers", cx);
+        w.press("f8", cx);
+        w.render_frame(cx);
+        assert!(view.read(cx).settings.feedback.is_some());
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).shortcuts.model.binding("newTab"), "F8");
+        w.click("reset-newTab", cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).shortcuts.model.binding("newTab"), before);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[gpui_kit::test]
 fn record_and_disable_shortcut(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, root) = open_workspace(cx);
