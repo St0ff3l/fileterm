@@ -1,4 +1,11 @@
 mod controls;
+mod conversion;
+mod languages;
+mod model;
+#[cfg(test)]
+mod regression;
+mod syntax;
+mod view;
 use crate::ui::unit;
 use crate::{Workspace, form_window::Content, icon, tr};
 use fileterm_lib::{commands, sessions::local_files};
@@ -6,11 +13,12 @@ use gpui_kit::{
     component::{
         ActiveTheme, Disableable,
         button::ButtonVariants,
-        input::{Editor, EditorState, InputEvent},
+        input::{Editor, EditorState, InputEvent, Rope},
     },
     prelude::*,
     *,
 };
+use model::{Endings, Source, WHITESPACE, normalized};
 
 pub(crate) struct Document {
     owner: WeakEntity<Workspace>,
@@ -18,15 +26,19 @@ pub(crate) struct Document {
     path: String,
     input: Entity<EditorState>,
     original: String,
-    baseline: SharedString,
+    baseline: Rope,
+    baseline_crlf: bool,
+    source: Source,
+    endings: Endings,
     crlf: bool,
     encoding: &'static str,
     loading: bool,
     loaded: bool,
     wrap: bool,
     numbers: bool,
-    saved: bool,
-    counts: (usize, usize),
+    minimap: bool,
+    whitespace: bool,
+    saved: Option<Task<()>>,
     error: Option<String>,
     pub saving: bool,
 }
@@ -44,6 +56,9 @@ impl Workspace {
             return;
         }
         let key = serde_json::json!([tab, path]).to_string();
+        let source = Source::capture(self, tab.as_deref());
+        let app = self.store.app.clone();
+        let palette = self.palette;
         let owner = cx.weak_entity();
         self.open_form(
             "file-editor",
@@ -62,38 +77,60 @@ impl Workspace {
                     } else {
                         "utf-8"
                     };
-                    let crlf = text.contains("\r\n");
-                    let contents = text
-                        .strip_prefix('\u{feff}')
-                        .unwrap_or(&text)
-                        .replace("\r\n", "\n");
+                    let crlf = source.crlf(&path, &text);
+                    let contents = normalized(&text);
+                    let whitespace = commands::app_get_ui_state_item(app, WHITESPACE.into())
+                        .ok()
+                        .flatten()
+                        .as_deref()
+                        == Some("true");
+                    let language = languages::detect(&path, &contents);
                     let input = cx.new(|cx| {
                         EditorState::new(w, cx)
                             .line_number(true)
                             .searchable(true)
+                            .replaceable(true)
+                            .language(language)
+                            .show_whitespaces(whitespace)
                             .soft_wrap(true)
                             .default_value(contents)
                     });
-                    let baseline = input.read(cx).value();
-                    cx.subscribe(
-                        &input,
-                        |doc: &mut Document, input, event: &InputEvent, cx| {
-                            if matches!(event, InputEvent::Change) {
-                                doc.saved = false;
-                                doc.counts = counts(&input.read(cx).value());
-                                cx.notify()
-                            }
-                        },
-                    )
+                    let baseline = input.read(cx).text().clone();
+                    cx.subscribe(&input, |doc: &mut Document, _, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            doc.changed(cx);
+                        }
+                    })
                     .detach();
-                    input.update(cx, |i, cx| i.focus(w, cx));
+                    let mut last = None;
+                    cx.observe(&input, move |_: &mut Document, input, cx| {
+                        let state = input.read(cx);
+                        let next = Some((
+                            state.cursor(),
+                            state.visible_row_range(),
+                            state.scroll_offset(),
+                        ));
+                        if last != next {
+                            last = next;
+                            cx.notify();
+                        }
+                    })
+                    .detach();
+                    input.update(cx, |i, cx| {
+                        i.set_highlighter_factory(syntax::factory(palette), cx);
+                        i.focus(w, cx);
+                    });
                     Document {
                         owner,
                         tab,
                         path,
                         input,
                         original: text,
-                        counts: counts(&baseline),
+                        baseline_crlf: crlf,
+                        endings: Endings::default(),
+                        source,
+                        minimap: false,
+                        whitespace,
                         baseline,
                         crlf,
                         encoding,
@@ -101,7 +138,7 @@ impl Workspace {
                         loaded: error.is_none(),
                         wrap: true,
                         numbers: true,
-                        saved: false,
+                        saved: None,
                         error,
                         saving: false,
                     }
@@ -110,13 +147,6 @@ impl Workspace {
             }),
         );
     }
-}
-
-fn counts(text: &str) -> (usize, usize) {
-    (
-        text.bytes().filter(|b| *b == b'\n').count() + 1,
-        text.encode_utf16().count(),
-    )
 }
 
 fn read_encoding(encoding: &str) -> String {
@@ -146,7 +176,7 @@ fn save_local(
 
 impl Document {
     pub fn dirty(&self, cx: &App) -> bool {
-        self.input.read(cx).value() != self.baseline || self.crlf != self.original.contains("\r\n")
+        self.crlf != self.baseline_crlf || *self.input.read(cx).text() != self.baseline
     }
 
     fn close(&self, w: &mut Window, cx: &mut Context<Self>) {
@@ -157,7 +187,7 @@ impl Document {
     }
 
     fn save(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.loaded || self.loading || self.saving || !self.dirty(cx) {
+        if !self.editable(cx) || !self.dirty(cx) {
             return;
         }
         let Some(owner) = self.owner.upgrade() else {
@@ -169,12 +199,12 @@ impl Document {
         }
         let tab = self.tab.clone();
         let path = self.path.clone();
-        let baseline = self.input.read(cx).value();
-        let content = if self.crlf {
-            baseline.replace("\r\n", "\n").replace('\n', "\r\n")
-        } else {
-            baseline.to_string()
-        };
+        let baseline = self.input.read(cx).text().clone();
+        let crlf = self.crlf;
+        let mut content = baseline.to_string();
+        if crlf {
+            content = content.replace('\n', "\r\n");
+        }
         let original = self.original.clone();
         let app = ws.store.app.clone();
         let conflict = tr(
@@ -215,6 +245,7 @@ impl Document {
             };
             Ok((snapshot, content))
         });
+        self.saved = None;
         self.saving = true;
         self.error = None;
         cx.notify();
@@ -222,6 +253,10 @@ impl Document {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
             let _ = doc.update(cx, |doc, cx| {
                 doc.saving = false;
+                if !doc.source_available(cx) {
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Err(e) => doc.error = Some(e),
                     Ok((snapshot, mut content)) => {
@@ -230,7 +265,10 @@ impl Document {
                         }
                         doc.original = content;
                         doc.baseline = baseline;
-                        doc.saved = true;
+                        doc.baseline_crlf = crlf;
+                        if !doc.dirty(cx) {
+                            doc.show_saved(cx);
+                        }
                         if let Some(snapshot) = snapshot {
                             owner.update(cx, |ws, cx| {
                                 if !ws.store.locked {
@@ -244,152 +282,6 @@ impl Document {
             });
         })
         .detach();
-    }
-}
-
-impl Render for Document {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(owner) = self.owner.upgrade() else {
-            return div();
-        };
-        let ws = owner.read(cx);
-        if ws.store.locked {
-            return div();
-        }
-        let zh = ws.zh;
-        let p = ws.palette;
-        let dirty = self.dirty(cx);
-        let cursor = self.input.read(cx).cursor_position();
-        let name = self
-            .path
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(&self.path)
-            .to_owned();
-        let status = if self.saving {
-            tr(zh, "保存中…", "Saving…")
-        } else if dirty {
-            tr(zh, "未保存", "Unsaved")
-        } else {
-            tr(zh, "已保存", "Saved")
-        };
-        let code = cx.theme().mono_font_family.clone();
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(p.bg)
-            .capture_key_down(cx.listener(|doc, e: &KeyDownEvent, w, cx| {
-                let key = &e.keystroke;
-                if key.key == "s"
-                    && key.modifiers
-                        == if cfg!(target_os = "macos") {
-                            Modifiers::command()
-                        } else {
-                            Modifiers::control()
-                        }
-                {
-                    cx.stop_propagation();
-                    w.prevent_default();
-                    doc.save(w, cx);
-                }
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .flex_none()
-                    .h(unit(48.))
-                    .px(unit(16.))
-                    .gap(unit(10.))
-                    .bg(p.sidebar)
-                    .child(self.menu_bar(p, zh, cx))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .window_control_area(WindowControlArea::Drag)
-                            .child(name),
-                    )
-                    .when(dirty || self.saved || self.saving, |d| {
-                        d.child(
-                            p.action_button("file-save")
-                                .h(unit(28.))
-                                .label(status)
-                                .accessibility_label(tr(zh, "保存", "Save"))
-                                .disabled(!dirty || self.saving)
-                                .on_click(cx.listener(|doc, _, w, cx| doc.save(w, cx))),
-                        )
-                    })
-                    .child(
-                        p.icon_button("file-close")
-                            .ghost()
-                            .size(unit(28.))
-                            .p_0()
-                            .disabled(self.saving)
-                            .accessibility_label(tr(zh, "关闭", "Close"))
-                            .child(icon("material-close", 18., p.faint))
-                            .on_click(cx.listener(|doc, _, w, cx| doc.close(w, cx))),
-                    ),
-            )
-            .when_some(self.error.clone(), |d, error| {
-                d.child(div().text_color(p.danger).child(error))
-            })
-            .child(
-                div().flex_1().min_h_0().overflow_hidden().child(
-                    Editor::new(&self.input)
-                        .readonly(!self.loaded || self.loading)
-                        .aria_label(self.path.clone())
-                        .appearance(false)
-                        .bordered(false)
-                        .font_family(code)
-                        .text_size(crate::ui::text(13.))
-                        .h(relative(1.)),
-                ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .h(unit(30.))
-                    .px(unit(12.))
-                    .gap(unit(12.))
-                    .items_center()
-                    .justify_end()
-                    .bg(p.sidebar)
-                    .text_color(p.muted)
-                    .child(if self.loading {
-                        tr(zh, "读取中…", "Loading…")
-                    } else {
-                        tr(zh, "就绪", "Ready")
-                    })
-                    .child(format!("{} {}", tr(zh, "行数", "Lines"), self.counts.0))
-                    .child(format!(
-                        "{} {}",
-                        tr(zh, "字符", "Characters"),
-                        self.counts.1 + if self.crlf { self.counts.0 - 1 } else { 0 }
-                    ))
-                    .child(format!(
-                        "{} {}:{}",
-                        tr(zh, "光标", "Cursor"),
-                        cursor.line + 1,
-                        cursor.character + 1
-                    ))
-                    .child(div().flex_1())
-                    .child(self.encoding_menu(p, dirty, cx))
-                    .child(
-                        p.action_button("file-ending")
-                            .ghost()
-                            .label(if self.crlf { "CRLF" } else { "LF" })
-                            .disabled(self.saving || self.loading || !self.loaded)
-                            .on_click(cx.listener(|doc, _, _, cx| {
-                                doc.saved = false;
-                                doc.crlf = !doc.crlf;
-                                cx.notify();
-                            })),
-                    ),
-            )
     }
 }
 
@@ -447,6 +339,8 @@ mod tests {
                     let doc = workspace.read(cx).forms[0].document().unwrap();
                     assert!(!doc.read(cx).dirty(cx));
                     w.click("file-ending", cx);
+                    w.press("down", cx);
+                    w.press("enter", cx);
                     assert!(doc.read(cx).dirty(cx));
                     workspace.update(cx, |ws, cx| ws.close_form(w, cx));
                     assert!(w.has_active_dialog(cx));
