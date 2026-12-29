@@ -168,6 +168,7 @@ struct ColorField {
     label: &'static str,
     value: String,
     owner: WeakEntity<Workspace>,
+    epoch: u64,
 }
 impl RenderOnce for ColorField {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -177,43 +178,54 @@ impl RenderOnce for ColorField {
             label,
             value,
             owner,
+            epoch,
         } = self;
         let color = Hsla::from(Rgba::try_from(value.as_str()).unwrap_or_else(|_| rgb(0)));
-        let state = w.use_keyed_state(path, cx, |w, cx: &mut Context<FieldState>| {
-            let input = cx.new(|cx| InputState::new(w, cx).default_value(value.clone()));
-            let picker = cx.new(|cx| ColorPickerState::new(w, cx).default_value(color));
-            let apply = move |next: &str, w: &mut Window, cx: &mut App| {
-                let _ = owner.update(cx, |ws, cx| {
-                    let mode = if ws.palette.dark { "dark" } else { "light" };
-                    if let Some(update) = patch_color(&ws.store.preferences, mode, path, next) {
-                        ws.set_preference(update, w, cx);
+        let state = w.use_keyed_state(
+            SharedString::from(format!("color:{epoch}:{path}")),
+            cx,
+            |w, cx: &mut Context<FieldState>| {
+                let input = cx.new(|cx| InputState::new(w, cx).default_value(value.clone()));
+                let picker = cx.new(|cx| ColorPickerState::new(w, cx).default_value(color));
+                let apply = move |next: &str, w: &mut Window, cx: &mut App| {
+                    let _ = owner.update(cx, |ws, cx| {
+                        if ws.store.locked
+                            || ws.settings.theme_epoch != epoch
+                            || ws.settings.tab != "interface"
+                        {
+                            return;
+                        }
+                        let mode = if ws.palette.dark { "dark" } else { "light" };
+                        if let Some(update) = patch_color(&ws.store.preferences, mode, path, next) {
+                            ws.set_preference(update, w, cx);
+                        }
+                    });
+                };
+                let pick = apply.clone();
+                cx.subscribe_in(&picker, w, move |_, _, event, w, cx| {
+                    if let ColorPickerEvent::Change(Some(c)) = event {
+                        pick(&c.to_hex(), w, cx)
                     }
-                });
-            };
-            let pick = apply.clone();
-            cx.subscribe_in(&picker, w, move |_, _, event, w, cx| {
-                if let ColorPickerEvent::Change(Some(c)) = event {
-                    pick(&c.to_hex(), w, cx)
-                }
-            })
-            .detach();
-            cx.subscribe_in(&input, w, move |state, field, event, w, cx| {
-                let draft = field.read(cx).value().to_string();
-                match event {
-                    InputEvent::Change if draft != state.saved => apply(&draft, w, cx),
-                    InputEvent::Blur if draft != state.saved => {
-                        field.update(cx, |s, cx| s.set_value(state.saved.clone(), w, cx))
+                })
+                .detach();
+                cx.subscribe_in(&input, w, move |state, field, event, w, cx| {
+                    let draft = field.read(cx).value().to_string();
+                    match event {
+                        InputEvent::Change if draft != state.saved => apply(&draft, w, cx),
+                        InputEvent::Blur if draft != state.saved => {
+                            field.update(cx, |s, cx| s.set_value(state.saved.clone(), w, cx))
+                        }
+                        _ => {}
                     }
-                    _ => {}
+                })
+                .detach();
+                FieldState {
+                    picker,
+                    input,
+                    saved: value.clone(),
                 }
-            })
-            .detach();
-            FieldState {
-                picker,
-                input,
-                saved: value.clone(),
-            }
-        });
+            },
+        );
         let (input, picker) = state.update(cx, |s, cx| {
             if s.saved != value {
                 s.saved = value.clone();
@@ -349,6 +361,7 @@ impl Workspace {
                     label: tr(zh, cn, en),
                     value,
                     owner: cx.weak_entity(),
+                    epoch: self.settings.theme_epoch,
                 });
             }
             body = body.child(grid);
@@ -359,6 +372,9 @@ impl Workspace {
 
 impl Workspace {
     pub(super) fn save_theme(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.store.locked || self.settings.tab != "interface" {
+            return;
+        }
         let name = self.settings.text("theme-name", cx);
         let name = name.trim();
         let prefs = &self.store.preferences;
@@ -370,15 +386,24 @@ impl Workspace {
         let id = existing
             .map(str::to_owned)
             .unwrap_or_else(|| fileterm_lib::storage::new_id("theme"));
-        if name.is_empty()
-            || name.len() > 128
-            || themes.iter().any(|t| t["id"] != id && t["name"] == name)
-        {
+        if name.is_empty() || name.len() > 128 {
             self.show_error(
                 tr(
                     self.zh,
-                    "请填写未使用的主题名称（最多 128 字节）。",
-                    "Enter a unique theme name (up to 128 bytes).",
+                    "请填写主题名称（最多 128 字节）。",
+                    "Enter a theme name (up to 128 bytes).",
+                )
+                .into(),
+                cx,
+            );
+            return;
+        }
+        if existing.is_some() && !themes.iter().any(|item| item["id"] == id) {
+            self.show_error(
+                tr(
+                    self.zh,
+                    "主题已删除，请重新选择。",
+                    "This theme was removed. Select a preset again.",
                 )
                 .into(),
                 cx,
@@ -405,7 +430,9 @@ impl Workspace {
             let mut value = if mode == variant {
                 config.clone()
             } else if let Some(id) = existing {
-                presets::resolve(prefs, id, variant)
+                theme::saved_config(prefs, id, variant).unwrap_or_else(|| {
+                    presets::resolve(&json!({"themeConfig":config}), "custom", variant)
+                })
             } else {
                 presets::resolve(&json!({"themeConfig":config}), "custom", variant)
             };
@@ -419,16 +446,18 @@ impl Workspace {
             themes.push(saved)
         }
         let base = config["baseThemeId"].as_str().unwrap_or("fileterm");
-        self.set_preference(
+        let success = self.persist_preference(
             json!({"theme":format!("{base}-{mode}"),"themeConfig":config,"customThemes":themes}),
             w,
             cx,
         );
-        if self.store.preferences["customThemes"]
-            .as_array()
-            .is_some_and(|list| list.iter().any(|v| v["id"] == id))
+        if success
+            && self.store.preferences["customThemes"]
+                .as_array()
+                .is_some_and(|list| list.iter().any(|v| v["id"] == id))
         {
             self.settings.editing_theme = Some(id);
+            self.settings.feedback = Some(tr(self.zh, "主题已保存。", "Theme saved.").into());
         }
     }
     pub(super) fn confirm_delete_theme(&self, w: &mut Window, cx: &mut Context<Self>) {
@@ -444,6 +473,7 @@ impl Workspace {
             return;
         };
         let zh = self.zh;
+        let epoch = self.settings.theme_epoch;
         let view = cx.weak_entity();
         w.open_alert_dialog(cx, move |dialog, _, cx| {
             let id = id.clone();
@@ -460,7 +490,10 @@ impl Workspace {
             .ok_variant(ButtonVariant::Danger)
             .on_ok(move |_, w, cx| {
                 let _ = view.update(cx, |ws, cx| {
-                    if ws.store.locked || ws.settings.editing_theme.as_ref() != Some(&id) {
+                    if ws.store.locked
+                        || ws.settings.theme_epoch != epoch
+                        || ws.settings.editing_theme.as_ref() != Some(&id)
+                    {
                         return;
                     }
                     let Some(mut list) = ws.store.preferences["customThemes"].as_array().cloned()
@@ -483,6 +516,7 @@ impl Workspace {
                         .is_some_and(|v| v.contains(&saved))
                     {
                         ws.settings.editing_theme = None;
+                        ws.settings.theme_epoch += 1;
                         ws.settings.fields.remove("theme-name");
                     }
                 });

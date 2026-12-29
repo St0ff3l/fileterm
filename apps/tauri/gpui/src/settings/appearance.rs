@@ -163,20 +163,14 @@ impl Workspace {
                             .child(label),
                     )
                     .on_click(cx.listener(move |ws, _, w, cx| {
-                        let patch = if mode == "system" {
-                            json!({"followSystemTheme":true})
-                        } else {
-                            let prefs = &ws.store.preferences;
-                            presets::patch(
-                                prefs,
-                                ws.settings
-                                    .editing_theme
-                                    .as_deref()
-                                    .unwrap_or_else(|| presets::selected(prefs)),
-                                mode,
-                            )
-                        };
-                        ws.set_preference(patch, w, cx);
+                        let patch = theme::variant(
+                            &ws.store.preferences,
+                            ws.settings.editing_theme.as_deref(),
+                            mode,
+                        );
+                        if ws.persist_preference(patch, w, cx) {
+                            ws.settings.theme_epoch += 1;
+                        }
                     }));
                 HoverButton::new(button, move |d, t| {
                     d.bg(p.hover.opacity(if selected { 1. } else { t }))
@@ -305,7 +299,10 @@ impl Workspace {
         let family = presets::selected(&self.store.preferences);
         let saved = self.store.preferences["customThemes"]
             .as_array()
-            .and_then(|list| list.iter().find(|v| v["id"] == family));
+            .and_then(|list| {
+                list.iter()
+                    .find(|v| v["id"] == self.settings.editing_theme.as_deref().unwrap_or(family))
+            });
         if let Some(saved) = saved {
             self.settings.editing_theme = saved["id"].as_str().map(str::to_owned);
         }
@@ -315,7 +312,12 @@ impl Workspace {
             .to_owned();
         let editing = self.settings.editing_theme.is_some();
         let field = self.settings_input("theme-name", name, &initial, false, w, cx);
-        let family = presets::selected(&self.store.preferences);
+        let family = self
+            .settings
+            .editing_theme
+            .as_ref()
+            .map(|id| format!("saved:{id}"))
+            .unwrap_or_else(|| presets::selected(&self.store.preferences).to_owned());
         let variants = &self.store.preferences["customThemes"];
         let mut choices = vec![
             (json!("fileterm"), "FileTerm".into()),
@@ -329,14 +331,15 @@ impl Workspace {
         if let Some(saved) = variants.as_array() {
             choices.extend(saved.iter().map(|t| {
                 (
-                    t["id"].clone(),
+                    json!(format!("saved:{}", t["id"].as_str().unwrap_or_default())),
                     t["name"].as_str().unwrap_or_default().to_string(),
                 )
             }));
         }
+        choices.push((json!("custom"), tr(zh, "自定义", "Custom").into()));
         let display = choices
             .iter()
-            .find(|(id, _)| id == family)
+            .find(|(id, _)| id.as_str() == Some(family.as_str()))
             .map(|(_, label)| label.clone())
             .unwrap_or_else(|| family.to_string());
         let preset = select(
@@ -346,15 +349,9 @@ impl Workspace {
             p,
             cx,
             |ws, value, w, cx| {
-                let mode = if ws.palette.dark { "dark" } else { "light" };
-                let update = presets::patch(
-                    &ws.store.preferences,
-                    value.as_str().unwrap_or("fileterm"),
-                    mode,
-                );
-                ws.settings.editing_theme = None;
-                ws.settings.fields.remove("theme-name");
-                ws.set_preference(update, w, cx);
+                if let Some(id) = value.as_str() {
+                    ws.choose_preset(id, w, cx)
+                }
             },
         );
         let mut custom=section(p,tr(zh,"主题自定义","Theme customization"))
@@ -383,11 +380,14 @@ impl Workspace {
             .child(section(p,tr(zh,"界面与文件区域","Interface and file area"))
             .child(hint(p,tr(zh,"界面缩放会同时放大布局与文字，界面字号会额外放大文字；综合字号上限为 200%。","Interface zoom scales the layout and text. Combined text size is capped at 200%.")))
             .child(self.pref_select("uiZoomPercent",tr(zh,"界面缩放","Interface zoom"),"",(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
-            .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface font size"),"",(80..=150).step_by(5).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
+            .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface font size"),"",(80..=150).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
+            .child(hint(p,theme::effective_scale(&self.store.preferences,zh)))
             .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),"",cx))
             .child(self.pref_check("compactTabBar",tr(zh,"紧凑标签栏","Compact tab bar"),tr(zh,"开启后顶部标签栏高度为 36px；关闭后恢复原来的 48px。","Use a 36px tab bar instead of 48px."),cx))
             .child(self.pref_check("pillButtons",tr(zh,"圆形胶囊按钮","Rounded pill buttons"),tr(zh,"开启后全局按钮使用胶囊大圆角（方形图标按钮使用 12px 圆角）；关闭后恢复经典小圆角。","Use pill corners for action buttons and 12px rounded squares for icon buttons. Turn off for classic corners."),cx))
             .child(self.pref_check("filePanelRememberRatio",tr(zh,"记住面板比例与表格列宽","Remember panel ratios and column widths"),"",cx))
+            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Mask connection addresses"),"",cx))
+            .when(cfg!(target_os="macos"),|d|d.child(self.pref_check("showMacosMenuBarIcon",tr(zh,"显示菜单栏图标","Show menu bar icon"),"",cx)))
             .child(self.pref_check("rememberWindowSize",tr(zh,"记住窗口大小","Remember window size"),"",cx)))
     }
 }

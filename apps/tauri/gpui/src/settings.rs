@@ -10,6 +10,7 @@ mod sync;
 mod terminal;
 #[cfg(test)]
 mod tests;
+mod theme;
 mod workspace;
 
 use crate::ui::unit;
@@ -151,6 +152,7 @@ pub(crate) struct Settings {
     advanced: bool,
     color_sections: [bool; 2],
     editing_theme: Option<String>,
+    theme_epoch: u64,
     fonts: fonts::Fonts,
     s3: bool,
     providers: Option<Vec<fileterm_lib::services::ai::AiProviderSummary>>,
@@ -186,6 +188,7 @@ impl Settings {
             advanced: false,
             color_sections: [false; 2],
             editing_theme: None,
+            theme_epoch: 0,
             fonts: Default::default(),
             s3: false,
             providers: None,
@@ -193,6 +196,7 @@ impl Settings {
     }
 
     pub(crate) fn clear_secrets(&mut self) {
+        self.theme_epoch += 1;
         self.providers = None;
         self.fields.clear();
         self.editing_theme = None;

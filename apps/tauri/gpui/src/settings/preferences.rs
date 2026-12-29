@@ -147,7 +147,7 @@ impl Workspace {
             .child(self.pref_check("transferSidebarCollapsedByDefault",tr(zh,"FTP/SFTP 默认收起侧边栏","Collapse FTP/SFTP sidebar by default"),"",cx))
             .child(self.pref_check("sftpConcurrentReads",tr(zh,"SFTP 下载并发预读","SFTP concurrent reads"),"",cx))
             .child(self.pref_select("connectionDefaults.reconnectMode",tr(zh,"断线重连","Reconnect"),"",vec![(json!("none"),tr(zh,"不重连","Never").into()),(json!("enter"),tr(zh,"按回车重连","Press Enter").into()),(json!("auto"),tr(zh,"自动重连","Automatic").into())],cx))
-            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Mask connection addresses"),"",cx))
+
             .child(line().items_end().child(field_label(p,"SSH Agent").child(agent)).child(p.action_button("save-agent-path").label(tr(zh,"保存","Save")).on_click(cx.listener(|ws,_,w,cx|{
                 ws.commit_agent_socket(w,cx);
             })))))
