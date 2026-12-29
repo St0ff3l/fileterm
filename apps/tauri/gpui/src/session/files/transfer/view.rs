@@ -445,8 +445,8 @@ impl Board {
             .children(
                 [
                     e.size.clone(),
-                    e.kind(zh).into(),
-                    e.modified.replace('T', " "),
+                    e.kind(zh),
+                    e.modified.clone(),
                     e.permission.clone(),
                     e.owner.clone(),
                 ]

@@ -164,6 +164,7 @@ impl Panel {
                 .when(!disabled, |d| {
                     d.on_click(cx.listener(|panel, _, w, cx| {
                         panel.column_widths = None;
+                        panel.clipboard = None;
                         if !panel.tree_mode {
                             panel.open_path(Local, panel.local.path.clone(), w, cx);
                         }
@@ -226,10 +227,14 @@ impl Panel {
                                 .checked(tree == (i == 1))
                                 .on_click(move |_, w, cx| {
                                     let _ = view.update(cx, |panel, cx| {
-                                        panel.tree_mode = i == 1;
+                                        if panel.busy || panel.tree_mode == (i == 1) {
+                                            return;
+                                        }
                                         panel.active = Remote;
                                         if !panel.profile.is_empty() {
-                                            panel.run(Operation::TreeMode(panel.tree_mode), w, cx);
+                                            panel.run(Operation::TreeMode(i == 1), w, cx);
+                                        } else {
+                                            panel.tree_mode = i == 1;
                                         }
                                         cx.notify()
                                     });
@@ -271,19 +276,7 @@ impl Panel {
                                 if root {
                                     panel.run(Operation::Access(false), w, cx);
                                 } else {
-                                    panel.confirm(
-                                        tr(zh, "切换文件访问模式", "Change file access"),
-                                        tr(
-                                            zh,
-                                            "以 root 身份浏览此会话的远程文件？",
-                                            "Browse remote files as root for this session?",
-                                        )
-                                        .into(),
-                                        Operation::Access(true),
-                                        false,
-                                        w,
-                                        cx,
-                                    );
+                                    panel.request_root(w, cx);
                                 }
                             }))
                     })

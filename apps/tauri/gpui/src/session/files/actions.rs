@@ -2,6 +2,7 @@ use super::{Entry, Panel, Side, Side::*, Workspace, remote_path, tr, unavailable
 use fileterm_lib::{AppError, commands, runtime::AppHandle, sessions::local_files as local};
 use gpui_kit::{Context, PathPromptOptions, Window};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::path::Path;
 
 #[derive(Clone)]
@@ -25,25 +26,28 @@ pub(super) fn paste_changes(pane: &super::Pane, items: Vec<Entry>, cut: bool) ->
             if same && cut {
                 return None;
             }
-            if same || reserved.contains(&e.name) {
-                let dot = e
-                    .name
-                    .rfind('.')
-                    .filter(|&i| !e.folder && i > 0 && i + 1 < e.name.len())
-                    .unwrap_or(e.name.len());
-                let (stem, ext) = e.name.split_at(dot);
-                let mut name = format!("{stem} copy{ext}");
-                let mut attempt = 2;
-                while reserved.contains(&name) {
-                    name = format!("{stem} copy {attempt}{ext}");
-                    attempt += 1;
-                }
-                e.name = name;
-            }
-            reserved.insert(e.name.clone());
+            e.name = allocate_name(&e, same, &mut reserved);
             Some(Change::Paste(e, cut))
         })
         .collect()
+}
+pub(super) fn allocate_name(e: &Entry, same: bool, reserved: &mut HashSet<String>) -> String {
+    if !same && reserved.insert(e.name.clone()) {
+        return e.name.clone();
+    }
+    let dot = e
+        .name
+        .rfind('.')
+        .filter(|&i| !e.folder && i > 0 && i + 1 < e.name.len())
+        .unwrap_or(e.name.len());
+    let (stem, ext) = e.name.split_at(dot);
+    let mut name = format!("{stem} copy{ext}");
+    let mut attempt = 2;
+    while !reserved.insert(name.clone()) {
+        name = format!("{stem} copy {attempt}{ext}");
+        attempt += 1;
+    }
+    name
 }
 #[derive(Clone)]
 pub(super) enum Operation {
@@ -52,7 +56,7 @@ pub(super) enum Operation {
     Access(bool),
     TreeMode(bool),
     Default(Side),
-    Transfer(Side, Vec<String>, String),
+    Transfer(super::batch::Batch),
     Read(Side, Entry),
     Change(Side, Vec<Change>),
 }
@@ -72,6 +76,10 @@ pub(in crate::session) async fn set_access(
 
 pub(super) enum ResultData {
     Snapshot(Value),
+    Queued {
+        snapshot: Option<Value>,
+        errors: Vec<String>,
+    },
     Listing(String, Vec<Value>),
     Preview(Side, Entry, Result<String, String>),
 }
@@ -160,6 +168,12 @@ async fn remote_change(
     }
 }
 impl Operation {
+    pub(super) fn editor_block(&self, zh: bool) -> Option<String> {
+        match self {
+            Self::Read(Remote, entry) => entry.editor_block(zh),
+            _ => None,
+        }
+    }
     pub(super) async fn execute(
         self,
         app: AppHandle,
@@ -167,7 +181,6 @@ impl Operation {
         profile: String,
         dir: String,
         local_dir: String,
-        remote_files: Vec<Entry>,
     ) -> Result<ResultData, AppError> {
         let snapshot = match self {
             Self::Open(path) => commands::app_open_remote_path(app, id, path).await?,
@@ -225,37 +238,7 @@ impl Operation {
                 }
                 snapshot.ok_or_else(|| AppError::Storage("No file selected".into()))?
             }
-            Self::Transfer(from, paths, target) => {
-                let mut snapshot = None;
-                for path in paths {
-                    let options = Some(json!({"conflictPolicy":"skip"}));
-                    snapshot = Some(if from == Local {
-                        commands::app_upload_file(
-                            app.clone(),
-                            id.clone(),
-                            path,
-                            target.clone(),
-                            options,
-                        )
-                        .await?
-                    } else {
-                        let row = remote_files
-                            .iter()
-                            .find(|row| row.path == path && row.regular())
-                            .ok_or_else(|| AppError::Storage("Remote directory changed".into()))?;
-                        commands::app_download_remote_path(
-                            app.clone(),
-                            id.clone(),
-                            path,
-                            row.target_type(),
-                            target.clone(),
-                            options,
-                        )
-                        .await?
-                    });
-                }
-                snapshot.ok_or_else(|| AppError::Storage("No file selected".into()))?
-            }
+            Self::Transfer(batch) => return Ok(batch.enqueue(app, id).await),
         };
         Ok(ResultData::Snapshot(snapshot))
     }
@@ -263,7 +246,12 @@ impl Operation {
 
 impl Panel {
     pub(super) fn current(&self, ws: &Workspace) -> bool {
-        !ws.store.locked && ws.sessions.active.as_ref() == Some(&self.id)
+        let session = &ws.sessions.snapshot["sessions"][&self.id];
+        !ws.store.locked
+            && ws.sessions.active.as_ref() == Some(&self.id)
+            && session["aiSessionRevision"] == self.session_revision
+            && session["profileId"].as_str().unwrap_or_default() == self.profile
+            && (session["fileAccessMode"] == "root") == self.root
     }
     pub(super) fn load_local(
         &mut self,
@@ -272,10 +260,22 @@ impl Panel {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.load_local_directory(path, runtime, true, w, cx);
+    }
+    pub(super) fn load_local_directory(
+        &mut self,
+        path: String,
+        runtime: tokio::runtime::Handle,
+        allow_prompt: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if cfg!(test) || self.local.loading {
             return;
         }
+        let listing_at_start = self.local.listing;
         self.local.loading = true;
+        let requested = path.clone();
         let job = runtime.spawn_blocking(move || listing(path));
         cx.spawn_in(w, async move |panel, cx| {
             let outcome = job
@@ -284,9 +284,21 @@ impl Panel {
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = panel.update_in(cx, |panel, w, cx| {
                 panel.local.loading = false;
+                if panel.local.listing != listing_at_start
+                    || panel
+                        .owner
+                        .upgrade()
+                        .is_none_or(|ws| ws.read(cx).store.locked)
+                {
+                    cx.notify();
+                    return;
+                }
                 match outcome {
                     Ok(ResultData::Listing(path, items)) => {
                         panel.local.replace(path, &items, panel.zh, w, cx)
+                    }
+                    Err(e) if allow_prompt && e.contains("SMB_CREDENTIALS_REQUIRED") => {
+                        panel.request_share(requested, w, cx);
                     }
                     Err(e) => {
                         panel.feedback = Some(Err(e));
@@ -321,6 +333,7 @@ impl Panel {
             return;
         }
         let target = if target != local::WINDOWS_DRIVES_PATH
+            && !target.to_ascii_lowercase().starts_with("smb://")
             && Path::new(&target).is_relative()
             && self.local.path != local::WINDOWS_DRIVES_PATH
         {
@@ -358,29 +371,35 @@ impl Panel {
         {
             return;
         }
-        if cfg!(test) && matches!(action, Operation::Change(Local, _)) {
+        if let Some(reason) = action.editor_block(ws.zh) {
+            self.feedback = Some(Err(reason));
+            cx.notify();
             return;
         }
-        let transfer = matches!(action, Operation::Transfer(..));
+        if cfg!(test)
+            && matches!(
+                action,
+                Operation::Change(..) | Operation::Transfer(..) | Operation::Read(..)
+            )
+        {
+            return;
+        }
+        let connection = self.connection;
+        let preview = matches!(action, Operation::Read(..));
+        let scope = self.file_scope();
         let refresh = matches!(action, Operation::TreeMode(_) | Operation::Default(_));
-        let pasted = matches!(&action,Operation::Change(_,ops) if matches!(ops.first(),Some(Change::Paste(_,true))));
-        let sources = if let Operation::Transfer(Remote, paths, _) = &action {
-            self.remote
-                .items
-                .iter()
-                .filter(|e| paths.contains(&e.path))
-                .cloned()
-                .collect()
+        let mode = if let Operation::TreeMode(next) = &action {
+            Some(*next)
         } else {
-            vec![]
+            None
         };
+        let pasted = matches!(&action,Operation::Change(_,ops) if matches!(ops.first(),Some(Change::Paste(_,true))));
         let job = ws.store.runtime.spawn(action.execute(
             ws.store.app.clone(),
             self.id.clone(),
             self.profile.clone(),
             self.remote.path.clone(),
             self.local.path.clone(),
-            sources,
         ));
         self.busy = true;
         self.feedback = None;
@@ -391,23 +410,39 @@ impl Panel {
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = panel.update_in(cx, |panel, w, cx| {
                 panel.busy = false;
+                if owner.read(cx).store.locked
+                    || connection != panel.connection
+                    || (preview && scope != panel.file_scope())
+                {
+                    cx.notify();
+                    return;
+                }
                 if pasted && result.is_ok() {
                     panel.clipboard = None;
                 }
                 match result {
                     Ok(ResultData::Snapshot(snapshot)) => {
+                        if let Some(next) = mode {
+                            panel.tree_mode = next;
+                        }
                         let _ = panel.owner.update(cx, |ws, cx| {
                             ws.sessions.apply(snapshot, cx);
                             if refresh && let Err(e) = ws.store.reload() {
                                 ws.show_error(e, cx);
                             }
                         });
-                        if transfer {
-                            panel.feedback =
-                                Some(Ok(
-                                    tr(panel.zh, "已加入传输队列", "Added to transfers").into()
-                                ));
+                    }
+                    Ok(ResultData::Queued { snapshot, errors }) => {
+                        if let Some(snapshot) = snapshot {
+                            let _ = panel
+                                .owner
+                                .update(cx, |ws, cx| ws.sessions.apply(snapshot, cx));
                         }
+                        panel.feedback = Some(if errors.is_empty() {
+                            Ok(tr(panel.zh, "已加入传输队列", "Added to transfers").into())
+                        } else {
+                            Err(errors.join("\n"))
+                        });
                     }
                     Ok(ResultData::Listing(path, items)) => {
                         panel.local.replace(path, &items, panel.zh, w, cx)
@@ -430,41 +465,6 @@ impl Panel {
         .detach();
         cx.notify();
     }
-    pub(super) fn confirm_transfer(
-        &self,
-        source: Side,
-        paths: Vec<String>,
-        target: String,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if paths.is_empty() || target.is_empty() || target == local::WINDOWS_DRIVES_PATH {
-            return;
-        }
-        let zh = self.zh;
-        let title = if source == Local {
-            tr(zh, "上传", "Upload")
-        } else {
-            tr(zh, "下载", "Download")
-        };
-        let details = format!(
-            "{}\n→  {target}\n\n{}",
-            paths.join("\n"),
-            tr(
-                zh,
-                "已存在的文件将跳过。",
-                "Existing files will be skipped."
-            )
-        );
-        self.confirm(
-            title,
-            details,
-            Operation::Transfer(source, paths, target),
-            false,
-            w,
-            cx,
-        );
-    }
     pub(super) fn pick(&mut self, from: Side, w: &mut Window, cx: &mut Context<Self>) {
         if !self.available(Remote) {
             return;
@@ -474,6 +474,7 @@ impl Panel {
         if !uploading && selected.is_empty() {
             return;
         }
+        let scope = self.file_scope();
         let current = self.remote.path.clone();
         let picker = cx.prompt_for_paths(PathPromptOptions {
             files: uploading,
@@ -484,7 +485,14 @@ impl Panel {
         cx.spawn_in(w, async move |panel, cx| {
             let choice = picker.await;
             let _ = panel.update_in(cx, |panel, w, cx| {
-                if panel.remote.path != current {
+                if panel.file_scope() != scope
+                    || panel.remote.path != current
+                    || !panel.available(Remote)
+                    || panel
+                        .owner
+                        .upgrade()
+                        .is_none_or(|ws| !panel.current(ws.read(cx)))
+                {
                     return;
                 }
                 match choice {

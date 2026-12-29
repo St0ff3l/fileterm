@@ -9,7 +9,11 @@ fn open(ws: &Entity<Workspace>, w: &mut Window, cx: &mut App) -> Entity<Board> {
             cx,
         );
         ws.sessions.active = None;
-        ws.navigate(crate::Page::Transfers, cx);
+        // Keep the synthetic snapshot. navigate() would also fetch the unrelated
+        // library queue on Tokio and race the GPUI test scheduler.
+        ws.sessions.select_local(crate::Page::Transfers);
+        ws.page = crate::Page::Transfers;
+        cx.notify();
     });
     w.render_frame(cx);
     ws.read(cx).sessions.transfer.clone().unwrap()

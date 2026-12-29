@@ -2,6 +2,29 @@ use super::{is_folder, item_path, parent_path, unavailable};
 use gpui_kit::test::TestWindowExt;
 use serde_json::json;
 
+pub(super) fn fixture_panel(
+    ws: &gpui_kit::Entity<super::Workspace>,
+    w: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+) -> gpui_kit::Entity<super::Panel> {
+    use gpui_kit::prelude::*;
+    ws.update(cx, |ws, cx| {
+        let snapshot: serde_json::Value =
+            serde_json::from_str(include_str!("../fixture.json")).unwrap();
+        ws.store.profiles = snapshot["profiles"].as_array().unwrap().clone();
+        ws.sessions.apply(snapshot, cx);
+        let id = "terminal-demo";
+        ws.sessions.active = Some(id.into());
+        let owner = cx.weak_entity();
+        let session = &ws.sessions.snapshot["sessions"][id];
+        cx.new(|cx| {
+            let mut panel = super::Panel::new(owner, ws, id, session, w, cx);
+            panel.sync(ws, session, w, cx);
+            panel
+        })
+    })
+}
+
 #[test]
 fn basename_filters_distinguish_globs_regex_and_literals() {
     use super::model::Filter;
@@ -52,6 +75,144 @@ fn split_panes_navigation_sort_and_selection(cx: &mut gpui_kit::TestAppContext) 
         assert_eq!(w.find("file-tab-tunnels").selected(), Some(true));
         w.click("file-tab-files", cx);
         assert_eq!(w.find("file-tab-files").selected(), Some(true));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn keyboard_cut_is_not_a_cross_pane_move_and_escape_clears_the_clipboard(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{KeyDownEvent, Keystroke, component::WindowExt};
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let panel = fixture_panel(&ws, w, cx);
+        panel.update(cx, |panel, cx| {
+            let press = |key: &'static str| KeyDownEvent {
+                keystroke: Keystroke::parse(key).unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            };
+            panel.local.replace("fixture".into(), &[], false, w, cx);
+            panel.focus.focus(w, cx);
+            panel.keys(&press("ctrl-a"), w, cx);
+            let count = panel.remote.picked().len();
+            assert!(count > 1);
+            panel.keys(&press("ctrl-alt-x"), w, cx);
+            assert!(panel.clipboard.is_none());
+            panel.keys(&press("ctrl-x"), w, cx);
+            assert!(matches!(panel.clipboard, Some((super::Remote, true, _))));
+            panel.active = super::Local;
+            panel.keys(&press("ctrl-v"), w, cx);
+            assert!(matches!(panel.feedback, Some(Err(_))));
+            assert!(panel.clipboard.is_some() && !panel.busy && !w.has_active_dialog(cx));
+            panel.keys(&press("escape"), w, cx);
+            assert!(panel.clipboard.is_none() && panel.feedback.is_none());
+            panel.active = super::Remote;
+            panel.busy = true;
+            panel.keys(&press("delete"), w, cx);
+            assert!(!w.has_active_dialog(cx));
+            panel.busy = false;
+            panel
+                .remote
+                .path_input
+                .update(cx, |input, cx| input.focus(w, cx));
+            panel.keys(&press("ctrl-c"), w, cx);
+            assert!(panel.clipboard.is_none());
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn file_scope_changes_on_disconnect_reconnect_and_reused_path(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let panel = fixture_panel(&ws, w, cx);
+        let before = panel.update(cx, |p, _| {
+            p.remote.select(0, Default::default());
+            p.clipboard = Some((super::Remote, true, p.remote.picked()));
+            p.file_scope()
+        });
+        for (connected, revision, mode) in
+            [(false, 1, "user"), (true, 2, "user"), (true, 2, "root")]
+        {
+            ws.update(cx, |ws, cx| {
+                let session = &mut ws.sessions.snapshot["sessions"]["terminal-demo"];
+                session["connected"] = connected.into();
+                session["aiSessionRevision"] = revision.into();
+                session["fileAccessMode"] = mode.into();
+                let session = session.clone();
+                panel.update(cx, |p, cx| {
+                    let old = p.file_scope();
+                    p.sync(ws, &session, w, cx);
+                    assert!(p.file_scope() != before && p.file_scope() != old);
+                    assert!(p.clipboard.is_none() && p.remote.selected.is_empty());
+                    if !connected {
+                        assert!(p.remote.items.is_empty());
+                    }
+                });
+            });
+        }
+        panel.update(cx, |p, cx| {
+            let scope = p.file_scope();
+            let path = p.remote.path.clone();
+            p.remote.replace(
+                path,
+                &[json!({"name":"different.txt","type":"file"})],
+                false,
+                w,
+                cx,
+            );
+            assert!(p.file_scope() != scope);
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn sorting_preserves_parent_numeric_order_and_removes_hidden_cursor(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let panel = fixture_panel(&ws, w, cx);
+        panel.update(cx, |p, cx| {
+            let f = &mut p.remote;
+            f.replace(
+                "/srv".into(),
+                &[
+                    json!({"name":"log10.txt","type":"file","size":"1 MB"}),
+                    json!({"name":"log2.txt","type":"file","size":"1 MB"}),
+                    json!({"name":"images","type":"folder"}),
+                    json!({"name":"..","type":"folder"}),
+                ],
+                false,
+                w,
+                cx,
+            );
+            assert_eq!(f.visible, vec![3, 2, 1, 0]);
+            f.sort = Some((1, true));
+            f.rebuild();
+            assert_eq!(f.visible, vec![3, 2, 1, 0]);
+            f.sort = Some((2, true));
+            f.rebuild();
+            assert_eq!(f.visible, vec![3, 1, 0, 2]);
+            f.select(1, Default::default());
+            f.select(
+                3,
+                gpui_kit::Modifiers {
+                    shift: true,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(f.picked().len(), 3);
+            f.query = "log10".into();
+            f.rebuild();
+            assert_eq!(f.visible, vec![3, 0]);
+            assert!(f.cursor.is_none() && f.anchor.is_none());
+            assert_eq!(f.picked().len(), 1);
+        });
     });
     std::fs::remove_dir_all(root).unwrap();
 }

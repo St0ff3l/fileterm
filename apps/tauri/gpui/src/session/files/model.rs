@@ -1,3 +1,4 @@
+use super::classification::{compare_text, modified};
 use super::{
     Context, Entity, InputEvent, InputState, Panel, UniformListScrollHandle, Value, Window,
     is_folder, item_path, parent_path, tr,
@@ -54,6 +55,7 @@ pub(super) struct Entry {
     pub symlink: bool,
     pub size: String,
     pub modified: String,
+    timestamp: i64,
     pub permission: String,
     pub owner: String,
 }
@@ -69,6 +71,7 @@ impl Entry {
             return None;
         }
         let text = |key: &str| file[key].as_str().unwrap_or_default().to_string();
+        let (modified, timestamp) = modified(&text("modified"));
         Some(Self {
             path,
             name: name.into(),
@@ -77,7 +80,8 @@ impl Entry {
             size: file["size"]
                 .as_u64()
                 .map_or_else(|| text("size"), |s| s.to_string()),
-            modified: text("modified").replacen(' ', "T", 1),
+            modified,
+            timestamp,
             permission: text("permission"),
             owner: text("ownerGroup"),
         })
@@ -87,42 +91,6 @@ impl Entry {
     }
     pub fn regular(&self) -> bool {
         self.name != ".." && self.name != "."
-    }
-    pub fn kind(&self, zh: bool) -> &'static str {
-        if self.folder {
-            tr(zh, "文件夹", "Folder")
-        } else if self.symlink {
-            tr(zh, "符号链接", "Symlink")
-        } else {
-            tr(zh, "文件", "File")
-        }
-    }
-    pub fn icon(&self) -> &'static str {
-        if self.folder {
-            return "app-folder";
-        }
-        let ext = self
-            .name
-            .rsplit_once('.')
-            .map(|(_, s)| s.to_lowercase())
-            .unwrap_or_default();
-        match ext.as_str() {
-            "tar" | "gz" | "tgz" | "xz" | "rar" | "7z" | "zip" | "bz2" => "app-archive",
-            "txt" | "md" | "rtf" | "doc" | "docx" | "log" => "app-document",
-            "pdf" => "app-pdf",
-            "csv" | "xls" | "xlsx" => "app-spreadsheet",
-            "ppt" | "pptx" => "app-presentation",
-            "mp3" | "wav" | "flac" => "app-audio",
-            "mp4" | "mkv" | "mov" | "avi" => "app-video",
-            "jpg" | "jpeg" | "png" | "svg" | "gif" | "ico" | "webp" => "app-image",
-            "json" | "toml" | "ini" | "conf" | "env" | "yaml" | "yml" => "app-config-file",
-            "js" | "ts" | "rs" | "py" | "cpp" | "c" | "sh" | "java" | "html" | "css" | "go" => {
-                "app-code"
-            }
-            "db" | "sql" | "sqlite" => "app-database",
-            "ttf" | "otf" | "woff2" => "app-font-file",
-            _ => "app-file",
-        }
     }
 }
 
@@ -174,7 +142,7 @@ impl Filter {
     }
 }
 
-fn bytes(s: &str) -> u64 {
+pub(super) fn bytes(s: &str) -> u64 {
     let s = s.trim();
     let pos = s
         .find(|c: char| !c.is_ascii_digit() && c != '.')
@@ -186,7 +154,7 @@ fn bytes(s: &str) -> u64 {
         "T" | "TB" | "TIB" => 4,
         _ => 0,
     };
-    (s[..pos].parse::<f64>().unwrap_or(0.) * 1024_f64.powi(unit)) as u64
+    (s[..pos].parse::<f64>().unwrap_or(0.) * 1024_f64.powi(unit)).round() as u64
 }
 
 pub(super) struct Pane {
@@ -204,6 +172,7 @@ pub(super) struct Pane {
     pub cursor: Option<String>,
     pub scroll: UniformListScrollHandle,
     pub loading: bool,
+    pub listing: u64,
     pub bookmarks: Vec<Value>,
 }
 
@@ -278,6 +247,7 @@ impl Pane {
             cursor: None,
             scroll: UniformListScrollHandle::default(),
             loading: false,
+            listing: 0,
             bookmarks: vec![],
         }
     }
@@ -297,6 +267,7 @@ impl Pane {
         cx: &mut gpui_kit::App,
     ) {
         if self.path != path {
+            self.listing += 1;
             self.query.clear();
             self.clear();
             self.scroll = UniformListScrollHandle::default();
@@ -309,6 +280,7 @@ impl Pane {
         self.update_rows(rows);
     }
     pub(super) fn update_rows(&mut self, rows: &[Value]) {
+        let old = std::mem::take(&mut self.items);
         self.items = rows
             .iter()
             .filter_map(|file| Entry::parse(self.side, &self.path, file))
@@ -325,11 +297,15 @@ impl Pane {
                         symlink: false,
                         size: String::new(),
                         modified: String::new(),
+                        timestamp: 0,
                         permission: String::new(),
                         owner: String::new(),
                     },
                 );
             }
+        }
+        if old != self.items {
+            self.listing += 1;
         }
         self.rebuild();
     }
@@ -345,23 +321,25 @@ impl Pane {
             self.visible.sort_by(|&i, &j| {
                 let a = &items[i];
                 let b = &items[j];
-                let groups = a
-                    .regular()
-                    .cmp(&b.regular())
-                    .then_with(|| b.folder.cmp(&a.folder));
-                if groups != Ordering::Equal {
-                    return groups;
+                let parent = a.regular().cmp(&b.regular());
+                if parent != Ordering::Equal {
+                    return parent;
+                }
+                let folders = b.folder.cmp(&a.folder);
+                if col != 2 && folders != Ordering::Equal {
+                    return folders;
                 }
                 let cmp = match col {
                     1 => bytes(&a.size).cmp(&bytes(&b.size)),
-                    2 => a.folder.cmp(&b.folder),
-                    3 => a.modified.cmp(&b.modified),
-                    4 => a.permission.cmp(&b.permission),
-                    5 => a.owner.cmp(&b.owner),
-                    _ => Ordering::Equal,
-                }
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-                if desc { cmp.reverse() } else { cmp }
+                    2 => a.kind_key().cmp(&b.kind_key()),
+                    3 => a.timestamp.cmp(&b.timestamp),
+                    4 => compare_text(&a.permission, &b.permission),
+                    5 => compare_text(&a.owner, &b.owner),
+                    _ => compare_text(&a.name, &b.name),
+                };
+                (if desc { cmp.reverse() } else { cmp })
+                    .then(folders)
+                    .then_with(|| compare_text(&a.name, &b.name))
             });
         }
         if !self.selected.is_empty() || self.cursor.is_some() || self.anchor.is_some() {

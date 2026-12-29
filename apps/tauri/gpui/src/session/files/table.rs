@@ -33,6 +33,8 @@ fn columns(width: f32, side: Side, custom: Option<[f32; 6]>) -> [f32; 6] {
 }
 
 struct Drag {
+    scope: super::FileScope,
+    session: String,
     side: Side,
     paths: Vec<String>,
 }
@@ -108,6 +110,15 @@ impl Panel {
                     cx.notify();
                 }),
             )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |panel, _, w, cx| {
+                    panel.active = side;
+                    panel.focus.focus(w, cx);
+                    panel[side].clear();
+                    cx.notify();
+                }),
+            )
             .on_drop(cx.listener(move |panel, drag: &Drag, w, cx| {
                 panel.drop_items(side, None, drag, w, cx);
             }))
@@ -118,7 +129,7 @@ impl Panel {
                         .iter()
                         .filter_map(|p| p.to_str().map(str::to_owned))
                         .collect();
-                    panel.confirm_transfer(Local, paths, panel.remote.path.clone(), w, cx);
+                    panel.confirm_drop(Local, paths, panel.remote.path.clone(), w, cx);
                 }))
             });
         if let Some(state) = state {
@@ -342,6 +353,7 @@ impl Panel {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |panel, _, w, cx| {
+                    cx.stop_propagation();
                     panel.active = side;
                     panel.focus.focus(w, cx);
                     if !panel[side].selected.contains(&path) {
@@ -358,7 +370,7 @@ impl Panel {
             }));
         for (index, value) in [
             file.size.as_str(),
-            file.kind(self.zh),
+            &file.kind(self.zh),
             &file.modified,
             &file.permission,
             &file.owner,
@@ -386,13 +398,19 @@ impl Panel {
         if file.regular() {
             let name = file.name.clone();
             let paths = if selected {
-                self[side].selected.iter().cloned().collect()
+                self[side].picked().into_iter().map(|e| e.path).collect()
             } else {
                 vec![file.path.clone()]
             };
-            row = row.on_drag(Drag { side, paths }, move |_, _, _, cx| {
-                cx.new(|_| Label(name.clone(), p))
-            });
+            row = row.on_drag(
+                Drag {
+                    side,
+                    paths,
+                    session: self.id.clone(),
+                    scope: self.file_scope(),
+                },
+                move |_, _, _, cx| cx.new(|_| Label(name.clone(), p)),
+            );
             if folder {
                 let path = file.path.clone();
                 row = row
@@ -415,9 +433,9 @@ impl Panel {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if drag.side != side {
+        if drag.side != side && drag.session == self.id && drag.scope == self.file_scope() {
             let dest = target.unwrap_or_else(|| self[side].path.clone());
-            self.confirm_transfer(drag.side, drag.paths.clone(), dest, w, cx)
+            self.confirm_drop(drag.side, drag.paths.clone(), dest, w, cx)
         }
     }
     pub(super) fn open_item(

@@ -88,7 +88,7 @@ impl Panel {
         }
         self.tree.loading.insert(path.into());
         let path = path.to_string();
-        let root = self.root;
+        let connection = self.connection;
         let job = ws.store.runtime.spawn(commands::app_list_remote_directory(
             ws.store.app.clone(),
             self.id.clone(),
@@ -100,7 +100,12 @@ impl Panel {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = panel.update(cx, |panel, cx| {
-                if root != panel.root {
+                if connection != panel.connection
+                    || panel
+                        .owner
+                        .upgrade()
+                        .is_none_or(|ws| !panel.current(ws.read(cx)))
+                {
                     return;
                 }
                 panel.tree.loading.remove(&path);

@@ -1,16 +1,12 @@
-use super::{Entry, Operation, Panel, Side, Side::*, Workspace, actions::Change, icon, tr};
-use crate::ui::unit;
-use fileterm_lib::{
-    commands::{self, BookmarkAction},
-    sessions::local_files::WINDOWS_DRIVES_PATH,
-};
+use super::{Entry, Operation, Panel, Side, Side::*, actions::Change, tr};
+use fileterm_lib::{commands::BookmarkAction, sessions::local_files::WINDOWS_DRIVES_PATH};
 use gpui_kit::{
     ClipboardItem, Context, KeyDownEvent, ScrollStrategy, Window,
     component::{
         WindowExt,
-        button::{Button, ButtonCustomVariant, ButtonVariant, ButtonVariants},
+        button::ButtonVariant,
         input::{Input, InputState},
-        menu::{DropdownMenu, PopupMenu, PopupMenuItem},
+        menu::{PopupMenu, PopupMenuItem},
     },
     prelude::*,
 };
@@ -19,6 +15,9 @@ use serde_json::json;
 #[derive(Clone, Copy)]
 enum Action {
     Open,
+    Bookmark,
+    QuickDelete,
+    Upload,
     Up,
     Refresh,
     New(bool),
@@ -53,7 +52,14 @@ impl Panel {
         let is_item = entry.as_ref().is_some_and(Entry::regular);
         let writable =
             self.available(side) && !(side == Local && self.local.path == WINDOWS_DRIVES_PATH);
-        let paste = self.clipboard.is_some();
+        let scope = self.file_scope();
+        let fast = side == Remote && self.can_quick_delete;
+        let can_upload = self.available(Remote);
+        let allowed = self.available(side);
+        let paste = self
+            .clipboard
+            .as_ref()
+            .is_some_and(|(from, _, _)| *from == Local || self.available(Remote));
         let transfer = self.available(Remote)
             && self.local.path != WINDOWS_DRIVES_PATH
             && !self.local.path.is_empty();
@@ -62,21 +68,37 @@ impl Panel {
             let item = |action: Action, label: &'static str| {
                 let actor = actor.clone();
                 let entry = entry.clone();
-                PopupMenuItem::new(label).on_click(move |_, w, cx| {
-                    let _ = actor.update(cx, |panel, cx| {
-                        if let Some(entry) = &entry {
-                            if !panel[side].selected.contains(&entry.path) {
-                                panel[side].clear();
-                                panel[side].selected.insert(entry.path.clone());
+                PopupMenuItem::new(label)
+                    .disabled(!allowed)
+                    .on_click(move |_, w, cx| {
+                        let _ = actor.update(cx, |panel, cx| {
+                            if panel.file_scope() != scope || !panel.available(side) {
+                                return;
                             }
-                            panel[side].cursor = Some(entry.path.clone());
-                        }
-                        panel.action(side, action, w, cx);
-                    });
-                })
+                            if let Some(entry) = &entry {
+                                if !panel[side].items.contains(entry) {
+                                    return;
+                                }
+                                if !panel[side].selected.contains(&entry.path) {
+                                    panel[side].clear();
+                                    panel[side].selected.insert(entry.path.clone());
+                                }
+                                panel[side].cursor = Some(entry.path.clone());
+                            }
+                            panel.active = side;
+                            panel.action(side, action, w, cx);
+                        });
+                    })
             };
             let menu = if entry.is_some() {
-                menu.item(item(Action::Open, tr(zh, "打开", "Open")))
+                menu.item(item(
+                    Action::Open,
+                    if side == Remote && entry.as_ref().is_some_and(|e| !e.folder) {
+                        tr(zh, "预览 / 编辑远程文件", "Preview / Edit Remote File")
+                    } else {
+                        tr(zh, "打开", "Open")
+                    },
+                ))
             } else {
                 menu
             };
@@ -84,17 +106,23 @@ impl Panel {
                 .item(item(Action::Up, tr(zh, "上级目录", "Parent directory")))
                 .item(item(Action::Refresh, tr(zh, "刷新", "Refresh")));
             let menu = if is_item {
-                let menu = menu.separator().item(
-                    item(
-                        Action::Transfer,
-                        if side == Local {
-                            tr(zh, "上传到远程目录", "Upload to remote directory")
-                        } else {
-                            tr(zh, "下载到本地目录", "Download to local directory")
-                        },
+                let menu = menu
+                    .separator()
+                    .item(
+                        item(Action::Bookmark, tr(zh, "收藏路径", "Bookmark path"))
+                            .disabled(!allowed || (side == Remote && !default)),
                     )
-                    .disabled(!transfer),
-                );
+                    .item(
+                        item(
+                            Action::Transfer,
+                            if side == Local {
+                                tr(zh, "上传到远程目录", "Upload to remote directory")
+                            } else {
+                                tr(zh, "下载到本地目录", "Download to local directory")
+                            },
+                        )
+                        .disabled(!transfer),
+                    );
                 if side == Remote {
                     menu.item(item(Action::Pick, tr(zh, "下载到…", "Download to…")))
                 } else {
@@ -105,6 +133,7 @@ impl Panel {
             };
             let menu = menu
                 .separator()
+                .item(item(Action::Upload, tr(zh, "上传…", "Upload…")).disabled(!can_upload))
                 .item(
                     item(Action::New(true), tr(zh, "新建文件夹", "New folder")).disabled(!writable),
                 )
@@ -143,17 +172,30 @@ impl Panel {
                             .disabled(!writable),
                     );
             }
+            if fast && is_item {
+                menu = menu.item(
+                    item(
+                        Action::QuickDelete,
+                        tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"),
+                    )
+                    .danger()
+                    .disabled(!writable),
+                );
+            }
             menu
         }
     }
 
     pub(super) fn keys(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.focus.is_focused(w) {
+        if !self.focus.is_focused(w) || w.has_active_dialog(cx) || self.view != super::View::Files {
             return;
         }
         let side = self.active;
         let mods = event.keystroke.modifiers;
         let ctrl = mods.control || mods.platform;
+        if event.prefer_character_input || (mods.alt && (ctrl || event.keystroke.key != "up")) {
+            return;
+        }
         let action = match event.keystroke.key.as_str() {
             "a" if ctrl => Action::All,
             "c" if ctrl && mods.shift => Action::Path,
@@ -169,12 +211,16 @@ impl Panel {
             "n" if ctrl && mods.shift => Action::New(true),
             "escape" => {
                 self[side].clear();
+                self.clipboard = None;
                 self.feedback = None;
                 cx.notify();
                 cx.stop_propagation();
                 return;
             }
             "up" | "down" | "home" | "end" => {
+                if !self.available(side) || self[side].visible.is_empty() {
+                    return;
+                }
                 let pane = &mut self[side];
                 let pos = pane
                     .visible_entries()
@@ -210,6 +256,25 @@ impl Panel {
         }
         let writable = !(side == Local && (path == WINDOWS_DRIVES_PATH || path.is_empty()));
         match action {
+            Action::Upload => self.pick(Local, w, cx),
+            Action::Bookmark => {
+                if let Some(e) = picked
+                    .iter()
+                    .find(|e| Some(&e.path) == pane.cursor.as_ref())
+                {
+                    let item = json!({"id":"","name":e.name,"path":e.path,"type":e.target_type(),"scope":self.scope(side)});
+                    self.update_bookmark(side, item, BookmarkAction::Add, cx);
+                }
+            }
+            Action::QuickDelete
+                if side == Remote && self.can_quick_delete && writable && !picked.is_empty() =>
+            {
+                self.run(
+                    Operation::Change(side, picked.into_iter().map(Change::Delete).collect()),
+                    w,
+                    cx,
+                );
+            }
             Action::Permissions if writable => {
                 if let Some(item) = picked
                     .iter()
@@ -239,7 +304,20 @@ impl Panel {
                     paths().join("\n")
                 }))
             }
-            Action::Copy(cut) if !picked.is_empty() => self.clipboard = Some((side, cut, picked)),
+            Action::Copy(cut) if writable && !picked.is_empty() => {
+                let count = picked.len();
+                self.feedback = Some(Ok(match (zh, cut) {
+                    (true, true) => format!("已剪切 {count} 个文件，按 Esc 取消"),
+                    (true, false) => {
+                        format!("已复制 {count} 个文件，可在其他目录粘贴，按 Esc 取消")
+                    }
+                    (false, true) => format!("{count} file(s) cut. Press Esc to cancel"),
+                    (false, false) => format!(
+                        "{count} file(s) copied. Paste them in another directory or press Esc to cancel"
+                    ),
+                }));
+                self.clipboard = Some((side, cut, picked))
+            }
             Action::Default if writable => self.run(Operation::Default(side), w, cx),
             Action::New(folder) if writable => self.edit_name(side, None, folder, w, cx),
             Action::Rename if writable && picked.len() == 1 => {
@@ -266,14 +344,10 @@ impl Panel {
             }
             Action::Paste if writable => {
                 if let Some((source, cut, entries)) = self.clipboard.clone() {
-                    if side != source {
-                        self.confirm_transfer(
-                            source,
-                            entries.into_iter().map(|e| e.path).collect(),
-                            path,
-                            w,
-                            cx,
-                        );
+                    if side != source && cut {
+                        self.feedback=Some(Err(tr(zh,"暂不支持本地与远端之间剪切，请使用复制，确认传输完成后再删除源文件","Cut between local and remote panes is unavailable. Copy instead, then delete the source after the transfer finishes.").into()));
+                    } else if side != source {
+                        self.confirm_clipboard(source, entries, w, cx);
                     } else {
                         let rows = super::actions::paste_changes(pane, entries, cut);
                         if rows.is_empty() {
@@ -319,33 +393,52 @@ impl Panel {
     ) {
         let actor = cx.weak_entity();
         let zh = self.zh;
-        let remote = self.remote.path.clone();
-        let local = self.local.path.clone();
+        let scope = self.file_scope();
+        let selected = if let Operation::Change(side, ops) = &op
+            && matches!(ops.first(), Some(Change::Delete(_)))
+        {
+            Some((*side, self[*side].picked()))
+        } else {
+            None
+        };
         w.open_alert_dialog(cx, move |dlg, _, cx| {
             let actor = actor.clone();
             let op = op.clone();
-            let remote = remote.clone();
-            let local = local.clone();
-            crate::ui::confirm::action(dlg, cx, title, Some(details.clone()))
-                .ok_text(title)
-                .when(danger, |d| d.ok_variant(ButtonVariant::Danger))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_ok(move |_, w, cx| {
-                    let _ = actor.update(cx, |panel, cx| {
-                        if panel.remote.path == remote && panel.local.path == local {
-                            panel.run(op.clone(), w, cx);
-                        } else {
-                            panel.feedback = Some(Err(tr(
-                                zh,
-                                "目录已改变，请重新选择",
-                                "The directory changed. Select the files again.",
-                            )
-                            .into()));
-                            cx.notify();
-                        }
-                    });
-                    true
-                })
+            let selected = selected.clone();
+            crate::ui::confirm::action(
+                dlg,
+                cx,
+                title,
+                Some(crate::scroll::bounded(
+                    "file-operation-list",
+                    260.,
+                    gpui_kit::div().child(details.clone()),
+                    *cx.global::<crate::Palette>(),
+                )),
+            )
+            .ok_text(title)
+            .when(danger, |d| d.ok_variant(ButtonVariant::Danger))
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .on_ok(move |_, w, cx| {
+                let _ = actor.update(cx, |panel, cx| {
+                    if panel.file_scope() == scope
+                        && selected
+                            .as_ref()
+                            .is_none_or(|(side, entries)| panel[*side].picked() == *entries)
+                    {
+                        panel.run(op.clone(), w, cx);
+                    } else {
+                        panel.feedback = Some(Err(tr(
+                            zh,
+                            "目录已改变，请重新选择",
+                            "The directory changed. Select the files again.",
+                        )
+                        .into()));
+                        cx.notify();
+                    }
+                });
+                true
+            })
         });
     }
     fn edit_name(
@@ -370,12 +463,11 @@ impl Panel {
                 .placeholder(title)
         });
         let actor = cx.weak_entity();
-        let path = self[side].path.clone();
+        let scope = self.file_scope();
         w.open_alert_dialog(cx, move |dlg, _, _| {
             let input = input.clone();
             let actor = actor.clone();
             let row = row.clone();
-            let path = path.clone();
             dlg.confirm()
                 .title(title)
                 .child(Input::new(&input).aria_label(title))
@@ -388,7 +480,9 @@ impl Panel {
                     }
                     actor
                         .update(cx, |panel, cx| {
-                            if panel[side].path != path {
+                            if panel.file_scope() != scope
+                                || row.as_ref().is_some_and(|r| !panel[side].items.contains(r))
+                            {
                                 return true;
                             }
                             if row.as_ref().is_some_and(|e| e.name == name) {
@@ -414,82 +508,5 @@ impl Panel {
                         .unwrap_or(true)
                 })
         });
-    }
-
-    fn scope(&self, side: Side) -> String {
-        if side == Local {
-            "local".into()
-        } else {
-            format!("remote:{}", self.profile)
-        }
-    }
-    pub(super) fn load_bookmarks(&mut self, ws: &Workspace, cx: &mut Context<Self>) {
-        if cfg!(test) || ws.store.locked {
-            return;
-        }
-        let app = ws.store.app.clone();
-        let remote = self.scope(Remote);
-        let job = ws.store.runtime.spawn_blocking(move || {
-            ["local".to_string(), remote].map(|scope| {
-                commands::app_get_path_bookmarks(app.clone(), scope)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|e| json!(e))
-                    .collect::<Vec<_>>()
-            })
-        });
-        cx.spawn(async move |panel, cx| {
-            if let Ok([local, remote]) = job.await {
-                let _ = panel.update(cx, |panel, cx| {
-                    panel.local.bookmarks = local;
-                    panel.remote.bookmarks = remote;
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
-    }
-    pub(super) fn bookmark_button(
-        &self,
-        side: Side,
-        cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let p = self.palette;
-        let zh = self.zh;
-        let actor = cx.weak_entity();
-        let path = self[side].path.clone();
-        let entries = self[side].bookmarks.clone();
-        let scope = self.scope(side);
-        let current = entries.iter().find(|e| e["path"] == path).cloned();
-        let added = current.is_some();
-        Button::new(format!("{}-bookmark",side.name()))
-            .custom(ButtonCustomVariant::new(cx).foreground(p.faint).hover(p.hover))
-            .w(unit(20.)).h(unit(20.)).p_0().rounded(unit(4.))
-            .child(icon("app-star",13.,if added{p.warning}else{p.faint}))
-            .accessibility_label(tr(zh,"路径收藏","Bookmarks"))
-            .dropdown_menu(move|menu,_,_|{
-                let actor2=actor.clone();let path=path.clone();let scope=scope.clone();let current=current.clone();
-                let title=if added{tr(zh,"移除当前路径收藏","Remove bookmark")}else{tr(zh,"收藏当前路径","Bookmark this path")};
-                let mut menu=menu.item(PopupMenuItem::new(title).disabled(path.is_empty()).on_click(move|_,_,cx|{
-                    let _=actor2.update(cx,|panel,cx|{
-                        let Some(owner)=panel.owner.upgrade()else{return};
-                        if !panel.current(owner.read(cx)){return}
-                        let app=owner.read(cx).store.app.clone();
-                        let item=current.clone().unwrap_or_else(||json!({"id":"","name":path,"path":path,"type":"folder","scope":scope}));
-                        let Ok(bookmark)=serde_json::from_value(item) else{return};
-                        let action=if added{BookmarkAction::Remove}else{BookmarkAction::Add};
-                        match commands::app_update_path_bookmark(app,scope.clone(),action,bookmark){
-                            Ok(rows)=>panel[side].bookmarks=rows.into_iter().map(|e|json!(e)).collect(),
-                            Err(e)=>panel.feedback=Some(Err(e.to_string()))
-                        }cx.notify()
-                    });
-                }));
-                for b in &entries{
-                    let actor=actor.clone();let path=b["path"].as_str().unwrap_or_default().to_string();
-                    menu=menu.item(PopupMenuItem::new(path.clone()).on_click(move|_,w,cx|{
-                        let _=actor.update(cx,|panel,cx|panel.open_path(side,path.clone(),w,cx));
-                    }));
-                }menu
-            })
     }
 }

@@ -231,11 +231,12 @@ impl Board {
         };
         let id = end.id.clone();
         let zh = ws.zh;
+        #[cfg(not(test))]
         let runtime = ws.store.runtime.handle().clone();
         #[cfg(not(test))]
         let app = ws.store.app.clone();
         let request = end.begin(path.clone(), revision(ws, &id), zh, w, cx);
-        let job = runtime.spawn(async move {
+        let listing = async move {
             if id == LOCAL {
                 #[cfg(test)]
                 {
@@ -274,7 +275,13 @@ impl Board {
                 }
                 Ok::<_, String>((path, rows))
             }
-        });
+        };
+        #[cfg(not(test))]
+        let job = runtime.spawn(listing);
+        // Poll fixtures on the GPUI scheduler. Waking it from a Tokio worker
+        // makes concurrent test windows depend on thread scheduling.
+        #[cfg(test)]
+        let job = async move { Ok::<_, String>(listing.await) };
         cx.spawn_in(w, async move |board, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|v| v);
             let _ = board.update_in(cx, |board, w, cx| {
@@ -361,7 +368,9 @@ mod tests {
                 let snapshot = serde_json::from_str(include_str!("../fixture.json")).unwrap();
                 ws.sessions.apply(snapshot, cx);
                 ws.sessions.active = None;
-                ws.navigate(crate::Page::Transfers, cx);
+                ws.sessions.select_local(crate::Page::Transfers);
+                ws.page = crate::Page::Transfers;
+                cx.notify();
             });
             w.render_frame(cx);
             assert!(w.try_find("transfer-queue").is_some());

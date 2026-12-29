@@ -512,12 +512,18 @@ impl Board {
         if !self.available(i, ws) {
             return false;
         }
+        if let Some(reason) = op.editor_block(ws.zh) {
+            self.error = Some(reason);
+            self.message = None;
+            cx.notify();
+            return false;
+        }
         let end = &self.ends[i];
         let id = end.id.clone();
         let request = end.request;
         let path = end.files.path.clone();
         let moving = matches!(&op,Operation::Change(_,ops) if matches!(ops.first(),Some(Change::Paste(_,true))));
-        if cfg!(test) && matches!(op, Operation::Change(..)) {
+        if cfg!(test) {
             return false;
         }
         let job = ws.store.runtime.spawn(op.execute(
@@ -526,7 +532,6 @@ impl Board {
             String::new(),
             path.clone(),
             path,
-            vec![],
         ));
         self.busy = true;
         self.error = None;

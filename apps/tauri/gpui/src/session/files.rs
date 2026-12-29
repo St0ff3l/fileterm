@@ -1,5 +1,9 @@
+mod access;
 mod actions;
+mod batch;
+mod bookmarks;
 mod capabilities;
+mod classification;
 mod menu;
 mod model;
 mod permissions;
@@ -101,10 +105,23 @@ enum View {
     Tunnels,
 }
 
+// A modal or a drag may outlive the directory or the connection that created it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FileScope {
+    connection: u64,
+    local: u64,
+    remote: u64,
+}
+
 struct Panel {
     owner: WeakEntity<Workspace>,
     id: String,
     profile: String,
+    connection: u64,
+    session_revision: Value,
+    can_quick_delete: bool,
+    bookmark_request: u64,
+    bookmark_busy: bool,
     palette: Palette,
     zh: bool,
     ssh: bool,
@@ -189,6 +206,11 @@ impl Panel {
             owner,
             id: id.to_owned(),
             profile,
+            connection: 0,
+            session_revision: session["aiSessionRevision"].clone(),
+            can_quick_delete: false,
+            bookmark_request: 0,
+            bookmark_busy: false,
             palette: ws.palette,
             zh,
             local: Pane::new(Local, String::new(), zh, w, cx),
@@ -259,13 +281,31 @@ impl Panel {
             .iter()
             .any(|tab| tab["id"] == self.id && tab["sessionType"] == "ssh");
         self.can_tunnel = self.ssh && session["capabilities"]["tunnels"] != false;
+        self.can_quick_delete = ws.sessions.tabs.iter().any(|t| {
+            t["id"] == self.id && matches!(t["sessionType"].as_str(), Some("ssh" | "sftp"))
+        });
+        let offline = self.remote_state.is_some();
         self.remote_state = unavailable(session, self.zh).map(str::to_owned);
         self.remote.loading = session["remoteFilesLoading"] == true;
         self.follow = session["followShellCwd"] != false;
         let root = session["fileAccessMode"] == "root";
-        if self.root != root {
+        let profile = session["profileId"].as_str().unwrap_or_default();
+        if self.root != root
+            || offline != self.remote_state.is_some()
+            || self.session_revision != session["aiSessionRevision"]
+            || self.profile != profile
+        {
+            self.connection += 1;
+            self.session_revision = session["aiSessionRevision"].clone();
+            if self.profile != profile {
+                self.profile = profile.to_owned();
+                self.remote.bookmarks.clear();
+                self.load_bookmarks(ws, cx);
+            }
+            self.feedback = None;
             self.root = root;
             self.remote.clear();
+            self.remote.update_rows(&[]);
             self.remote_rev = None;
             self.tree = tree::Tree::default();
             self.clipboard = None;
@@ -276,6 +316,9 @@ impl Panel {
             .unwrap_or("root")
             .to_owned();
         self.capabilities = session["remoteCapabilities"].clone();
+        if self.remote_state.is_some() {
+            return;
+        }
         let revision = ws.sessions.snapshot["workspaceRevision"].as_u64();
         let path = remote_path(session);
         if self.remote_rev.is_none() || self.remote_rev != revision || self.remote.path != path {
@@ -283,6 +326,14 @@ impl Panel {
             self.remote
                 .replace(path.to_string(), files(session), self.zh, w, cx);
             self.tree.update(path, &self.remote.items);
+        }
+    }
+
+    fn file_scope(&self) -> FileScope {
+        FileScope {
+            connection: self.connection,
+            local: self.local.listing,
+            remote: self.remote.listing,
         }
     }
 
