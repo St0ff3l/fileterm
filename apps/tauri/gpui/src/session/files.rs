@@ -145,7 +145,6 @@ struct Panel {
     active: Side,
     busy: bool,
     feedback: Option<Result<String, String>>,
-    commands: Vec<Value>,
     tunnels: Vec<Value>,
     clipboard: Option<(Side, bool, Vec<Entry>)>,
 }
@@ -169,6 +168,10 @@ impl IndexMut<Side> for Panel {
 }
 
 impl Workspace {
+    pub(crate) fn command_pane_id(&self) -> Option<&str> {
+        self.sessions.pane_id()
+    }
+
     pub(super) fn file_panel(
         &self,
         id: &str,
@@ -183,10 +186,14 @@ impl Workspace {
             cx,
             |w, cx| Panel::new(owner, self, id, session, w, cx),
         );
-        panel.update(cx, |panel, cx| {
+        let frame = panel.update(cx, |panel, cx| {
             panel.sync(self, session, w, cx);
             panel.content(area, cx)
-        })
+        });
+        if panel.read(cx).view == View::Commands {
+            return frame.child(self.command_center(crate::ui::design(area.width), w, cx));
+        }
+        frame
     }
 }
 
@@ -234,7 +241,6 @@ impl Panel {
             active: Remote,
             busy: false,
             feedback: None,
-            commands: vec![],
             tunnels: vec![],
             clipboard: None,
         };
@@ -376,7 +382,7 @@ impl Panel {
             .text_size(crate::ui::text(12.))
             .child(self.toolbar(width, left, cx));
         if self.view == View::Commands {
-            return frame.child(self.command_view(cx));
+            return frame;
         }
         if self.view == View::Tunnels {
             return frame.child(self.tunnel_view(cx));

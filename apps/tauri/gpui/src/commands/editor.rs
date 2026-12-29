@@ -1,12 +1,12 @@
-use crate::ui::unit;
+use super::parameters::{compare, indices};
+use crate::ui::{select::select, text, unit};
 use gpui_kit::{
-    App, Context, Entity, Window,
+    App, Context, Entity, TestSupportExt, Window,
     component::{
         ActiveTheme, Sizable,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
-        input::{Input, InputState, Textarea, TextareaState},
-        menu::{DropdownMenu, PopupMenuItem},
+        input::{Input, InputEvent, InputState, Textarea, TextareaState},
         scroll::ScrollableElement,
     },
     div,
@@ -70,22 +70,35 @@ impl CommandForm {
         };
         let mut options = vec![(String::new(), tr(zh, "未分类", "Uncategorized").to_owned())];
         let mut sorted: Vec<_> = folders.iter().collect();
-        sorted.sort_by(|a, b| {
-            a["order"]
-                .as_f64()
-                .unwrap_or_default()
-                .total_cmp(&b["order"].as_f64().unwrap_or_default())
-        });
+        sorted.sort_by(|a, b| compare(a, b));
         options.extend(sorted.into_iter().filter_map(|folder| {
             Some((
                 folder["id"].as_str()?.to_owned(),
                 folder["name"].as_str()?.to_owned(),
             ))
         }));
+        let text = cx.new(|cx| TextareaState::new(window, cx).default_value(field("command")));
+        let note = cx.new(|cx| InputState::new(window, cx).default_value(field("description")));
+        let name = cx.new(|cx| InputState::new(window, cx).default_value(field("name")));
+        cx.subscribe(&text, |form: &mut Self, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                form.error = None;
+                cx.notify();
+            }
+        })
+        .detach();
+        for field in [&name, &note] {
+            cx.subscribe(field, |form: &mut Self, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) && form.error.take().is_some() {
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
         Self {
-            name: cx.new(|cx| InputState::new(window, cx).default_value(field("name"))),
-            note: cx.new(|cx| InputState::new(window, cx).default_value(field("description"))),
-            text: cx.new(|cx| TextareaState::new(window, cx).default_value(field("command"))),
+            name,
+            note,
+            text,
             folders: options,
             parent: field("parentId"),
             append_cr: source.is_none_or(|item| item["appendCarriageReturn"] != false),
@@ -113,37 +126,27 @@ impl Render for CommandForm {
         let category = tr(zh, "命令分类", "Category");
         let note = tr(zh, "备注", "Note");
         let command = tr(zh, "命令内容", "Command");
-        let view = cx.weak_entity();
-        let values = self.folders.clone();
-        let current = self.parent.clone();
-        let selected = values
-            .iter()
-            .find(|(id, _)| id == &current)
-            .unwrap_or(&values[0])
-            .1
-            .clone();
-        let muted = cx.theme().muted_foreground;
-        let picker = Button::new("command-category")
-            .w_full()
-            .h(unit(36.))
-            .justify_between()
-            .accessibility_label(category)
-            .child(div().flex_1().truncate().child(selected))
-            .child(icon("app-chevron-down", 14., muted))
-            .dropdown_menu(move |mut menu, _, _| {
-                for (id, label) in values.iter().cloned() {
-                    let view = view.clone();
-                    menu = menu.item(PopupMenuItem::new(label).checked(id == current).on_click(
-                        move |_, _, cx| {
-                            let _ = view.update(cx, |form, cx| {
-                                form.parent = id.clone();
-                                cx.notify();
-                            });
-                        },
-                    ));
+        let p = *cx.global::<crate::Palette>();
+        let muted = p.muted;
+        let picker = select(
+            "command-category",
+            json!(self.parent),
+            self.folders
+                .iter()
+                .map(|(id, name)| (json!(id), name.clone()))
+                .collect(),
+            p,
+            cx,
+            |form, value, _, cx| {
+                if let Some(parent) = value.as_str() {
+                    form.parent = parent.to_owned();
+                    form.error = None;
+                    cx.notify();
                 }
-                menu
-            });
+            },
+        );
+        let detected = indices(&self.text.read(cx).value());
+        let invalid = self.error.is_some();
         let field = |label: &'static str| {
             div()
                 .flex()
@@ -156,7 +159,10 @@ impl Render for CommandForm {
         let toolbar = div()
             .flex()
             .items_center()
-            .gap_1()
+            .gap(unit(6.))
+            .min_h(unit(34.))
+            .px(unit(10.))
+            .py(unit(5.))
             .child(icon("app-terminal", 14., muted))
             .child(div().flex_1().child(command))
             .child(div().text_color(muted).child(tr(
@@ -174,6 +180,8 @@ impl Render for CommandForm {
                             input.replace(format!("[p#{n}]"), window, cx);
                             input.focus(window, cx);
                         });
+                        form.error = None;
+                        cx.notify();
                     }))
             }));
         div()
@@ -191,6 +199,7 @@ impl Render for CommandForm {
                         field(name).child(
                             Input::new(&self.name)
                                 .aria_label(name)
+                                .when(invalid && self.name.read(cx).value().trim().is_empty(),|field|field.border_color(p.danger))
                                 .min_h(unit(36.))
                                 .max_h(unit(36.)),
                         ),
@@ -209,9 +218,18 @@ impl Render for CommandForm {
             .child(
                 Textarea::new(&self.text)
                     .aria_label(command)
-                    .h(unit(156.))
+                    .h((window.viewport_size().height-unit(376.)).clamp(unit(150.),unit(460.)))
+                    .when(invalid && self.text.read(cx).value().trim().is_empty(),|field|field.border_color(p.danger))
                     .flex_shrink_0()
-                    .font_family("JetBrains Mono"),
+                    .font_family(cx.theme().mono_font_family.clone()),
+            )
+            .child(div().flex().items_center().gap(unit(6.)).px(unit(10.)).py(unit(5.)).text_size(text(11.)).text_color(muted)
+                .child(div().flex_1().min_w_0().flex().flex_wrap().items_center().gap(unit(4.))
+                    .when(detected.is_empty(),|d|d.child(tr(zh,"插入参数会写入 [p#1] 这类占位符，发送时替换成你填写的值。","Inserts placeholders like [p#1], replaced with your values when sending.")))
+                    .when(!detected.is_empty(),|d|d.child(tr(zh,"检测到的参数位","Detected Params"))
+                        .children(detected.iter().map(|n|
+                            div().id(("command-detected",*n)).px(unit(5.)).rounded(unit(4.)).bg(p.chip).text_color(p.accent).child(n.to_string()).test_support()))))
+                .child(div().px(unit(6.)).rounded(unit(4.)).bg(p.chip).when(self.append_cr,|d|d.text_color(p.success)).child("↵ CR")),
             )
             .child(
                 Checkbox::new("command-cr")

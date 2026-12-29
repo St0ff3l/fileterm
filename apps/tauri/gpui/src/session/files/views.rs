@@ -21,14 +21,14 @@ impl Panel {
         self.feedback = None;
         match tab {
             View::Commands => {
-                let _ = self.owner.update(cx, |ws, cx| {
+                let _ = self.owner.update(cx, |ws, _| {
                     if ws.store.locked {
                         return;
                     }
                     if let Err(e) = ws.commands.load(&ws.store) {
-                        ws.show_error(e, cx);
+                        self.feedback = Some(Err(e));
+                        self.view = View::Files;
                     }
-                    self.commands = ws.commands.templates.clone();
                 });
             }
             View::Tunnels => self.tunnels(None, cx),
@@ -75,72 +75,6 @@ impl Panel {
         .detach();
     }
 
-    pub(super) fn command_view(&self, cx: &Context<Self>) -> Div {
-        let p = self.palette;
-        let zh = self.zh;
-        let mut list = div().flex_1().min_h_0();
-        if self.commands.is_empty() {
-            list = list.child(div().p(unit(14.)).text_color(p.muted).child(tr(
-                zh,
-                "暂无命令",
-                "No commands yet",
-            )));
-        }
-        for (index, row) in self.commands.iter().enumerate() {
-            let command = row["command"].as_str().unwrap_or_default().to_string();
-            let name = row["name"].as_str().unwrap_or_default().to_string();
-            let single = !command.chars().any(char::is_control) && !command.contains("{{");
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .px(unit(10.))
-                    .gap(unit(10.))
-                    .h(unit(30.))
-                    .hover(|s| s.bg(p.hover))
-                    .child(div().w(unit(170.)).truncate().child(name))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_family("JetBrains Mono")
-                            .text_color(p.muted)
-                            .child(command.clone()),
-                    )
-                    .child(
-                        Button::new(("file-command", index))
-                            .ghost()
-                            .xsmall()
-                            .label(if single {
-                                tr(zh, "填入终端", "Insert in terminal")
-                            } else {
-                                tr(zh, "复制命令", "Copy command")
-                            })
-                            .on_click(cx.listener(move |panel, _, w, cx| {
-                                if !single {
-                                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                        command.clone(),
-                                    ));
-                                    return;
-                                }
-                                let _ = panel.owner.update(cx, |ws, cx| {
-                                    if panel.current(ws) {
-                                        ws.sessions.focus.focus(w, cx);
-                                        ws.terminal_input(command.clone(), true, cx);
-                                    }
-                                });
-                            })),
-                    ),
-            );
-        }
-        div()
-            .flex()
-            .flex_col()
-            .min_h_0()
-            .flex_1()
-            .child(list.overflow_y_scrollbar())
-    }
     pub(super) fn tunnel_view(&self, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;

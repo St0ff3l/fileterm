@@ -1,4 +1,6 @@
+mod center;
 mod editor;
+mod parameters;
 
 use fileterm_lib::{AppError, commands};
 use gpui_kit::{Context, Window, prelude::*};
@@ -133,6 +135,38 @@ impl Commands {
         )
     }
 
+    fn save_checked(
+        &mut self,
+        store: &Store,
+        expected: Option<&Value>,
+        input: Value,
+        zh: bool,
+    ) -> Result<(), String> {
+        self.load(store)?;
+        if let Some(parent) = input["parentId"].as_str().filter(|id| !id.is_empty())
+            && !self.folders.iter().any(|f| f["id"] == parent)
+        {
+            return Err(tr(
+                zh,
+                "命令分类已删除，请重新选择。",
+                "This folder was removed. Choose a new category.",
+            )
+            .into());
+        }
+        let id = expected.and_then(|row| row["id"].as_str());
+        if let Some(id) = id
+            && self.templates.iter().find(|row| row["id"] == id) != expected
+        {
+            return Err(tr(
+                zh,
+                "命令已更改或删除。请先核对原文。",
+                "This command changed or was removed. Review it before saving.",
+            )
+            .into());
+        }
+        self.save(store, id, input)
+    }
+
     fn save(&mut self, store: &Store, id: Option<&str>, input: Value) -> Result<(), String> {
         match id {
             Some(id) => self.apply(
@@ -166,9 +200,28 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let source = id
+            .and_then(|id| self.commands.templates.iter().find(|row| row["id"] == id))
+            .cloned();
+        if id.is_some() && source.is_none() {
+            self.show_error(tr(self.zh, "命令已删除", "Command was removed").into(), cx);
+            return;
+        }
+        self.open_command_form(source, window, cx);
+    }
+
+    fn open_command_form(
+        &mut self,
+        source: Option<Value>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let zh = self.zh;
-        let source = id.and_then(|id| self.commands.templates.iter().find(|row| row["id"] == id));
-        let title = match source {
+        let id = source
+            .as_ref()
+            .and_then(|v| v["id"].as_str())
+            .map(str::to_owned);
+        let title = match source.as_ref().filter(|_| id.is_some()) {
             Some(command) => format!(
                 "{} - {}",
                 tr(zh, "编辑命令", "Edit Command"),
@@ -176,8 +229,7 @@ impl Workspace {
             ),
             None => tr(zh, "新建命令", "New Command").to_owned(),
         };
-        let id = id.map(str::to_owned);
-        let source = source.cloned();
+
         self.open_form(
             "command-form",
             id.clone(),
@@ -192,10 +244,14 @@ impl Workspace {
                     body: form.clone().into(),
                     busy: Box::new(|_| false),
                     save: std::rc::Rc::new(move |ws, w, cx| {
-                        let result = form
-                            .read(cx)
-                            .input(cx)
-                            .and_then(|input| ws.commands.save(&ws.store, id.as_deref(), input));
+                        let result = form.read(cx).input(cx).and_then(|input| {
+                            ws.commands.save_checked(
+                                &ws.store,
+                                source.as_ref().filter(|_| id.is_some()),
+                                input,
+                                ws.zh,
+                            )
+                        });
                         match result {
                             Ok(()) => ws.close_form(w, cx),
                             Err(error) => form.update(cx, |form, cx| {
@@ -239,9 +295,15 @@ mod tests {
                 commands.load(store).unwrap();
                 assert_eq!(commands.templates[0]["parentId"], folder);
                 assert_eq!(commands.templates[0]["appendCarriageReturn"], false);
+                let before = commands.templates[0].clone();
                 template["parentId"] = folder.clone().into();
                 template["command"] = "echo [p#2]".into();
                 commands.save(store, Some(&id), template).unwrap();
+                assert!(
+                    commands
+                        .save_checked(store, Some(&before), before.clone(), true)
+                        .is_err()
+                );
                 commands.delete(store, &folder, true).unwrap();
                 assert!(commands.templates[0]["parentId"].is_null());
                 assert_eq!(commands.templates[0]["command"], "echo [p#2]");
@@ -265,6 +327,12 @@ mod tests {
                     w.render_frame(cx);
                     w.click("form-save", cx);
                     assert_eq!(workspace.read(cx).forms.len(), 1);
+                    for i in [5usize, 2, 5] {
+                        w.click(("insert-param", i), cx);
+                    }
+                    w.render_frame(cx);
+                    assert_eq!(w.find_all(("command-detected", 5usize)).len(), 1);
+                    assert!(w.try_find(("command-detected", 2usize)).is_some());
                     w.click("form-cancel", cx);
                 })
                 .unwrap();
