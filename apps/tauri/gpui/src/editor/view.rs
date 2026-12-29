@@ -440,16 +440,20 @@ impl Form<'_, '_> {
         if kind == "serial" {
             let none = tr(zh, "无", "None");
             connection = connection
-                .child(self.endpoint_picker())
                 .child(self.input(
                     "devicePath",
                     tr(zh, "设备路径", "Device path"),
                     if cfg!(windows) {
                         "COM3 / COM4"
+                    } else if cfg!(target_os = "macos") {
+                        "/dev/cu.usbserial / /dev/tty.usbserial"
+                    } else if cfg!(target_os = "linux") {
+                        "/dev/ttyUSB0 / /dev/ttyACM0"
                     } else {
-                        "/dev/ttyUSB0"
+                        "COM3 / /dev/ttyUSB0 / /dev/cu.usbserial"
                     },
                 ))
+                .child(self.endpoint_picker())
                 .child(
                     row()
                         .child(self.input("baudRate", tr(zh, "波特率", "Baud rate"), "115200"))

@@ -542,14 +542,14 @@ fn serial_refresh_reentry_selection_limits_and_rts(cx: &mut gpui_kit::TestAppCon
             ws.edit_profile(None, false, w, cx);
             let e = ws.editor.as_mut().unwrap();
             e.change("protocol", "serial".into());
-            e.scan = Some("old".into());
+            let old = e.begin_scan().unwrap();
             e.change("protocol", "vnc".into());
             e.change("protocol", "serial".into());
-            e.scan = Some("new".into());
-            assert!(!e.finish_scan("old", Err("obsolete".into())));
-            assert_eq!(e.scan.as_deref(), Some("new"));
+            let new = e.begin_scan().unwrap();
+            assert!(!e.finish_scan(&old, Err("obsolete".into())));
+            assert!(e.begin_scan().is_none());
             assert!(e.finish_scan(
-                "new",
+                &new,
                 Ok(vec![
                     json!({"portName":"COM10"}),
                     json!({"portName":"COM2","serialNumber":"fixture","vendorId":4}),
@@ -562,8 +562,8 @@ fn serial_refresh_reentry_selection_limits_and_rts(cx: &mut gpui_kit::TestAppCon
             assert_eq!(e.form["deviceSerialNumber"], "fixture");
             e.change("devicePath", "fixture-serial".into());
             assert!(e.form["deviceVendorId"].is_null());
-            e.scan = Some("retry".into());
-            assert!(e.finish_scan("retry", Err("busy".into())));
+            let retry = e.begin_scan().unwrap();
+            assert!(e.finish_scan(&retry, Err("busy".into())));
             assert_eq!(e.endpoints.len(), 2);
             assert_eq!(e.endpoint_error.as_deref(), Some("busy"));
             e.change("rs485DelayRtsAfterSendMs", "60001".into());

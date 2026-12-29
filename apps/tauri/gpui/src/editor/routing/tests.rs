@@ -88,6 +88,57 @@ fn service(_: AppHandle, action: Request) -> Reply {
 }
 
 #[gpui_kit::test]
+fn lock_drops_pending_policy_result_but_preserves_the_unsaved_route(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.store.profiles.push(json!({
+                "id": "sample", "name": "fixture", "type": "ssh",
+                "host": "example.invalid", "port": 22, "authType": "password"
+            }));
+            ws.edit_profile(Some("sample".into()), false, w, cx);
+            let e = ws.editor.as_mut().unwrap();
+            e.section = "network";
+            e.routing.policy = policy();
+            e.routing.draft = Some(direct());
+            e.routing.pending = Some("ticket".into());
+            e.routing.push(&event(9));
+            ws.store.locked = true;
+            cx.notify();
+        });
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |ws, cx| {
+            let e = ws.editor.as_ref().unwrap();
+            assert!(e.routing.activity.is_empty() && !e.routing.busy());
+            assert!(e.routing.changed && e.route_pending());
+            ws.store.locked = false;
+            cx.notify();
+        });
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |ws, _| {
+            let e = ws.editor.as_mut().unwrap();
+            assert!(!e.finish_policy(
+                "ticket",
+                Some("sample"),
+                Action::Save,
+                Ok(json!({"policy":policy()})),
+                false
+            ));
+            assert_eq!(e.routing.draft, Some(direct()));
+            assert!(matches!(
+                e.route_request(Action::Save),
+                Some(Request::Save{expected,..}) if expected == policy()
+            ));
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn saved_route_edit_reorders_and_rejects_stale_callbacks(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, root) = crate::visual::open_workspace(cx);
     cx.update(|w,cx|{

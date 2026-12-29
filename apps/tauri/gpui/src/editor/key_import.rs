@@ -403,6 +403,38 @@ mod tests {
     use serde_json::json;
 
     #[gpui_kit::test]
+    fn lock_retires_the_temporary_key_import_without_applying_a_late_selection(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, dir) = crate::visual::open_workspace(cx);
+        let id = cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.edit_profile(None, false, w, cx);
+                let e = ws.editor.as_mut().unwrap();
+                e.change("authType", "privateKey".into());
+                ws.begin_key_import(w, cx);
+                let d = ws.editor.as_mut().unwrap().key_import.as_mut().unwrap();
+                d.busy = true;
+                let id = d.id.clone();
+                ws.store.locked = true;
+                cx.notify();
+                id
+            })
+        });
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                let e = ws.editor.as_mut().unwrap();
+                assert!(e.key_import.is_none());
+                e.finish_key_import(&id, Ok(Some(json!({"key":{"id":"late"}}))), false);
+                assert_ne!(e.form["privateKeyId"], "late");
+                ws.store.locked = false;
+                cx.notify();
+            });
+        });
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn scoped_import_validates_note_deduplicates_and_ignores_stale_results(
         cx: &mut gpui_kit::TestAppContext,
     ) {

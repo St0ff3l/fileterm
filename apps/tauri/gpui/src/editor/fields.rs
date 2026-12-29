@@ -143,8 +143,8 @@ impl Form<'_, '_> {
         }
         if key == "endpoint" {
             return format!(
-                "{}-endpoint-{}",
-                self.editor.revision, self.editor.endpoint_version
+                "{}-endpoint-{}-{}",
+                self.editor.revision, self.editor.endpoint_version, self.mask_addresses
             )
             .into();
         }
@@ -433,7 +433,10 @@ impl Form<'_, '_> {
     }
 
     pub fn choices(&mut self, key: &'static str, label: &'static str, items: Vec<Choice>) -> Div {
-        let value = if key == "protocol" {
+        let serial = key == "endpoint" && self.editor.form["type"] == "serial";
+        let value = if serial {
+            self.editor.serial_selection().unwrap_or_default()
+        } else if key == "protocol" {
             protocol(&self.editor.form).to_string()
         } else if key == "rdpMode" {
             rdp_mode(&self.editor.form).to_string()
@@ -467,7 +470,7 @@ impl Form<'_, '_> {
         let index = items
             .iter()
             .position(|item| item.0 == value)
-            .or_else(|| (value.is_empty() && !items.is_empty()).then_some(0));
+            .or_else(|| (!serial && value.is_empty() && !items.is_empty()).then_some(0));
         let view = self.cx.weak_entity();
         let state = self.window.use_keyed_state(
             self.key(key),
@@ -507,19 +510,41 @@ impl Form<'_, '_> {
                 SelectState::new(items, index.map(IndexPath::new), window, cx)
             },
         );
-        let placeholder = if value.is_empty() {
-            tr(self.zh, "请选择", "Select").to_owned()
+        let aria_label = if serial {
+            tr(
+                self.zh,
+                "选择已检测到的串口设备",
+                "Select a detected serial port",
+            )
+        } else if label.is_empty() {
+            key
         } else {
-            value
+            label
         };
+        let placeholder =
+            if serial && self.editor.endpoints.is_empty() && self.editor.scan.is_none() {
+                tr(
+                    self.zh,
+                    "未检测到串口设备，可手动输入路径",
+                    "No serial ports detected. Enter a path manually.",
+                )
+                .to_owned()
+            } else if serial {
+                aria_label.to_owned()
+            } else if value.is_empty() {
+                tr(self.zh, "请选择", "Select").to_owned()
+            } else {
+                value
+            };
         super::terminal::select_field(key, label).child(
             div().flex_1().min_w_0().child(
                 crate::ui::select::field(&state, self.palette)
-                    .accessibility_label(if label.is_empty() { key } else { label })
+                    .accessibility_label(aria_label)
                     .accessibility_id(key)
                     .placeholder(placeholder)
                     .disabled(
                         self.editor.testing
+                            || (serial && self.editor.serial_picker_disabled())
                             || ((key.starts_with("route") || key.starts_with("jump"))
                                 && self.editor.routing.busy())
                             || (key == "resourceMonitoringIntervalSeconds"

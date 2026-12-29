@@ -52,8 +52,9 @@ pub(crate) struct Editor {
     endpoint_version: String,
     certificate_version: u64,
     watch: Option<String>,
+    _picker_lifetime: gpui_kit::Subscription,
     endpoint_error: Option<String>,
-    scan: Option<String>,
+    scan: Option<picker::Scan>,
     picker: Option<String>,
 }
 
@@ -223,6 +224,10 @@ impl Editor {
             self.revision = storage::new_id("draft");
         }
         if key == "devicePath" {
+            // Rebuild just the picker. A manual edit clears any previous USB identity.
+            if self.form[key] != value {
+                self.endpoint_version = storage::new_id("endpoints");
+            }
             for field in [
                 "deviceSerialNumber",
                 "deviceVendorId",
@@ -339,6 +344,7 @@ impl Workspace {
             endpoint_version: String::new(),
             certificate_version: 0,
             watch: None,
+            _picker_lifetime: Self::observe_picker_lock(cx),
             endpoint_error: None,
             scan: None,
             picker: None,

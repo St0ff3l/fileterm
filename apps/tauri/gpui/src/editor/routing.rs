@@ -46,6 +46,17 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn suspend(&mut self) {
+        if self.pending.take().is_some() {
+            // A pending save can still reach storage. Keep the local draft and
+            // require a fresh comparison before using a delayed response.
+            self.changed = true;
+        }
+        self.reload = false;
+        self.activity.clear();
+        self.feedback = None;
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
     }
@@ -305,7 +316,7 @@ impl Workspace {
                     return;
                 }
                 if ws.store.locked {
-                    e.routing = State::default();
+                    e.routing.suspend();
                     return;
                 }
                 if e.finish_policy(&key, profile.as_deref(), action, result, ws.zh) {
