@@ -241,6 +241,9 @@ gdk = { version = "0.19", optional = true }
 dirs = { version = "7", optional = true }
 webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gio-unix = "0.22"
+
 [dev-dependencies]
 rand = "0.10"
 tokio-tungstenite = "0.29"
