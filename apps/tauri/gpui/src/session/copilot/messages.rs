@@ -183,14 +183,61 @@ impl Chat {
             .as_ref()
             .map_or(&[][..], |c| c.messages.as_slice());
         if items.is_empty() && self.pending.is_none() {
-            return list.items_center().text_center().text_color(p.muted)
-                .child(icon("material-forum",24.,p.faint))
-                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(tr(zh,"开始一段安全对话","Start a safe conversation")))
-                .child(div().text_size(crate::ui::text(12.)).whitespace_normal().child(tr(zh,
+            let hint = if self.attach {
+                tr(
+                    zh,
+                    "发送前先检查终端预览，只在确认后附加本次上下文。",
+                    "Review the terminal preview before sending. Only your confirmation attaches it to this turn.",
+                )
+            } else {
+                tr(
+                    zh,
                     "这一轮只会发送你输入的文字和本地对话历史，不会读取终端、主机、路径或文件。",
-                    "This turn sends only the text you enter and local chat history. It does not read terminal, host, path, or file data.")));
+                    "This turn sends only the text you enter and local chat history. It does not read terminal, host, path, or file data.",
+                )
+            };
+            return list
+                .items_center()
+                .text_center()
+                .text_color(p.muted)
+                .child(icon("material-forum", 24., p.faint))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.text)
+                        .child(tr(zh, "开始一段安全对话", "Start a safe conversation")),
+                )
+                .child(
+                    div()
+                        .text_size(crate::ui::text(12.))
+                        .whitespace_normal()
+                        .child(hint),
+                );
         }
         for item in items {
+            if let Some(context) = &item.context {
+                let redactions = context
+                    .redactions
+                    .iter()
+                    .fold(0usize, |total, r| total.saturating_add(r.count));
+                list = list.child(
+                    div()
+                        .text_size(crate::ui::text(11.))
+                        .text_color(p.muted)
+                        .child(format!(
+                            "{} · {} · {} {}{}",
+                            tr(zh, "已附加终端上下文", "Terminal context attached"),
+                            context.target.display_host,
+                            redactions,
+                            tr(zh, "处已脱敏", "redactions"),
+                            if context.truncated {
+                                tr(zh, " · 已截断", " · truncated")
+                            } else {
+                                ""
+                            }
+                        )),
+                );
+            }
             list = list.children(super::activity::cards(
                 &item.id,
                 &item.tool_activities,
@@ -220,21 +267,60 @@ impl Chat {
                 }),
             ));
         }
-        if let Some(pending) = &self.pending {
-            if !pending.is_empty() {
-                list = list.child(message("pending", true, pending, p, zh, None));
+        if let Some(turn) = &self.pending {
+            if !turn.message.is_empty() && !turn.in_preview() {
+                list = list.child(message("pending", true, &turn.message, p, zh, None));
             }
-            list = list.children(super::activity::cards("stream", &self.activities, p, zh));
-            if self.output.is_empty() && self.activities.is_empty() {
-                list = list.child(div().text_color(p.muted).child(tr(
-                    zh,
-                    "正在组织建议…",
-                    "Preparing a suggestion…",
-                )));
+            let mut empty = true;
+            for part in &turn.transcript.segments {
+                if !part.text.is_empty() {
+                    list = list.child(message(&part.id, false, &part.text, p, zh, None));
+                    empty = false;
+                }
+                list = list.children(super::activity::cards(&part.id, &part.activities, p, zh));
+                empty &= part.activities.is_empty();
+            }
+            if empty {
+                let hint = match turn.phase {
+                    super::request::Phase::Reading => {
+                        tr(zh, "正在读取终端预览…", "Preparing terminal preview…")
+                    }
+                    super::request::Phase::Review(_) => {
+                        tr(zh, "等待核对上下文", "Waiting for context review")
+                    }
+                    _ => tr(zh, "正在组织建议…", "Preparing a suggestion…"),
+                };
+                list = list.child(div().text_color(p.muted).child(hint));
             }
         }
-        if !self.output.is_empty() {
-            list = list.child(message("stream", false, &self.output, p, zh, None));
+        if self.report.stopped {
+            list = list.child(div().text_color(p.muted).child(tr(
+                zh,
+                "已停止生成",
+                "Generation stopped",
+            )));
+        }
+        if self.report.input.is_some() || self.report.output.is_some() {
+            let tokens = |v: Option<u64>| v.map_or_else(|| "–".into(), |x| x.to_string());
+            list = list.child(
+                div()
+                    .text_size(crate::ui::text(11.))
+                    .text_color(p.muted)
+                    .child(format!(
+                        "{} {} · {} {} tokens",
+                        tr(zh, "输入", "Input"),
+                        tokens(self.report.input),
+                        tr(zh, "输出", "Output"),
+                        tokens(self.report.output)
+                    )),
+            );
+        }
+        if self.report.finish.as_deref() == Some("length") {
+            list = list.child(div().text_color(p.warning).child(tr(
+                zh,
+                "已达回答长度上限。",
+                "Response length limit reached.",
+            )));
         }
         list
     }

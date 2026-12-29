@@ -1,4 +1,4 @@
-use super::{Chat, api, reasoning, tr};
+use super::{Chat, api, reasoning};
 use crate::ui::unit;
 use crate::{Palette, ui::select::select};
 use fileterm_lib::services::ai::AiReasoningEffort;
@@ -44,7 +44,7 @@ impl Chat {
             && reasoning::options(provider, model).contains(&self.effort))
         .then_some(self.effort)
     }
-    pub(super) fn model_controls(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn model_controls(&self, p: Palette, cx: &Context<Self>) -> Div {
         let Some(provider) = &self.provider else {
             return div();
         };
@@ -160,11 +160,6 @@ impl Chat {
                 .compact(busy || options.len() == 1),
             );
         }
-        row.child(divider()).child(
-            div()
-                .text_color(p.muted)
-                .text_size(crate::ui::text(12.))
-                .child(tr(zh, "对话", "Chat")),
-        )
+        row
     }
 }

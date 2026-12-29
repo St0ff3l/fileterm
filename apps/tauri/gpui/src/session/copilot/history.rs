@@ -22,11 +22,13 @@ impl Chat {
             return;
         }
         self.generation += 1;
+        self.cancel_title();
         self.conversation = None;
         self.history = None;
         self.rename = None;
         self.error = None;
-        self.output.clear();
+        self.report = Default::default();
+        self.scroll.scroll_to_bottom();
         self.draft.update(cx, |s, cx| s.set_value("", w, cx));
         self.refresh_providers(None);
         cx.notify();
@@ -75,9 +77,11 @@ impl Chat {
                 self.generation += 1;
                 self.rename = None;
                 self.refresh_providers(Some(&conversation.provider_id));
+                self.cancel_title();
                 self.conversation = Some(conversation);
                 self.history = None;
-                self.output.clear();
+                self.report = Default::default();
+                self.scroll.scroll_to_bottom();
                 self.draft.update(cx, |s, cx| s.set_value("", w, cx));
             }
             Err(e) => self.error = Some(e.to_string()),
@@ -130,7 +134,9 @@ impl Chat {
                             if chat.conversation.as_ref().is_some_and(|c| c.id == id) {
                                 chat.generation += 1;
                                 chat.rename = None;
+                                chat.cancel_title();
                                 chat.conversation = None;
+                                chat.report = Default::default();
                                 chat.refresh_providers(None);
                             }
                         }

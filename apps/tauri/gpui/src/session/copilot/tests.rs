@@ -97,9 +97,12 @@ fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::Tes
             chat.conversation.as_mut().unwrap().messages[0].role =
                 fileterm_lib::services::ai::AiMessageRole::User;
             assert!(chat.can_retry());
-            chat.pending = Some(String::new());
+            chat.submit(true, w, cx);
+            assert!(chat.pending.is_some());
             assert!(!chat.can_retry());
-            chat.pending = None;
+            chat.stop(cx);
+            assert!(!chat.can_retry());
+            chat.error = Some("fixture failure".into());
             cx.notify();
         });
         w.render_frame(cx);
@@ -241,6 +244,44 @@ fn title_search_provider_change_and_deletion_are_scoped_to_the_local_chat(
         assert!(w.try_find("load-providers").is_some());
     });
     cx.run_until_parked();
+    fileterm_lib::services::logging::flush();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+mod turn;
+
+fn ready(
+    ws: &gpui_kit::Entity<crate::Workspace>,
+    w: &mut gpui_kit::Window,
+    cx: &mut gpui_kit::App,
+) -> gpui_kit::Entity<super::Chat> {
+    use gpui_kit::test::TestWindowExt;
+    ws.update(cx, |ws, cx| {
+        local_chat(ws, cx);
+        ws.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] = "4".into();
+    });
+    w.render_frame(cx);
+    ws.read(cx).sessions.chat.clone().unwrap()
+}
+
+fn preview(id: &str) -> fileterm_lib::services::ai::AiContextPreview {
+    serde_json::from_value(serde_json::json!({
+        "snapshotId":id,"expiresAt":"4102444800000","mode":"L2",
+        "target":{"tabId":"terminal-demo","rootTabId":"terminal-demo","sessionType":"ssh","sessionRevision":"4","displayHost":"demo","connected":true},
+        "redactions":[{"kind":"authorization","count":2}],"truncated":true,"preview":"Synthetic preview"
+    })).unwrap()
+}
+
+fn request(chat: &super::Chat, id: &str) -> fileterm_lib::services::ai::AiChatRequest {
+    fileterm_lib::services::ai::AiChatRequest {
+        request_id: id.to_owned(),
+        conversation_id: chat.conversation.as_ref().unwrap().id.clone(),
+        user_message_id: "user-1".into(),
+        assistant_message_id: "assistant-1".into(),
+    }
+}
+
+fn cleanup(root: std::path::PathBuf) {
     fileterm_lib::services::logging::flush();
     std::fs::remove_dir_all(root).unwrap();
 }

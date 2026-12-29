@@ -3,7 +3,10 @@ mod composer;
 mod context;
 mod history;
 mod messages;
+mod mode;
 mod reasoning;
+mod request;
+mod stream;
 use super::{Workspace, icon, tr};
 use crate::ui::unit;
 use fileterm_lib::{
@@ -30,8 +33,14 @@ pub(super) struct Chat {
     attach: bool,
     zh: bool,
     query: Entity<InputState>,
-    request: Option<String>,
-    stopping: bool,
+    window_label: String,
+    title_task: Option<tokio::task::AbortHandle>,
+    mode: fileterm_lib::services::ai::AiCopilotMode,
+    mode_ready: bool,
+    restricted: bool,
+    closed: bool,
+    scroll: ScrollHandle,
+    used_snapshots: std::collections::HashMap<String, u128>,
     app: AppHandle,
     runtime: tokio::runtime::Handle,
     providers: Vec<AiProviderSummary>,
@@ -44,10 +53,13 @@ pub(super) struct Chat {
     rename: Option<Entity<InputState>>,
     catalog_changed: bool,
     generation: u64,
-    pending: Option<String>,
-    output: String,
-    activities: Vec<fileterm_lib::services::ai::AiToolActivity>,
+    pending: Option<request::Turn>,
+    report: stream::Report,
     error: Option<String>,
+    #[cfg(test)]
+    submitted: Vec<StartAiChatInput>,
+    #[cfg(test)]
+    cancelled: Vec<String>,
 }
 
 impl Chat {
@@ -60,10 +72,18 @@ impl Chat {
         cx: &mut Context<Self>,
     ) -> Self {
         if let Some(workspace) = owner.upgrade() {
+            cx.observe_in(&workspace, w, |chat, _, w, cx| chat.observe_owner(w, cx))
+                .detach();
             cx.subscribe(
                 &workspace,
                 |chat, _, _: &crate::settings::providers::ProvidersChanged, cx| {
+                    if !chat.live(cx) {
+                        return;
+                    }
                     chat.catalog_changed = true;
+                    if chat.pending.as_ref().is_some_and(|turn| turn.in_preview()) {
+                        chat.stop(cx);
+                    }
                     if chat.pending.is_none() {
                         chat.reconcile_catalog();
                     }
@@ -80,22 +100,30 @@ impl Chat {
             .and_then(|v| serde_json::from_value(json!(v)).ok())
             .unwrap_or(fileterm_lib::services::ai::AiReasoningEffort::Auto);
         let draft = cx.new(|cx| {
-            TextareaState::new(w, cx).rows(3).placeholder(tr(
-                zh,
-                "问问当前终端，或描述想要完成的操作…",
-                "Ask about the current terminal or describe what you want to do…",
-            ))
+            TextareaState::new(w, cx)
+                .rows(3)
+                .submit_on_enter(true)
+                .placeholder(tr(
+                    zh,
+                    "问问当前终端，或描述想要完成的操作…",
+                    "Ask about the current terminal or describe what you want to do…",
+                ))
         });
         cx.observe(&draft, |_, _, cx| cx.notify()).detach();
         let mut chat = Self {
             app,
             owner,
             zh,
-            attach: api::app_get_ai_copilot_mode_state("main".into())
-                .is_ok_and(|s| s.attach_terminal_context),
+            attach: false,
             query,
-            request: None,
-            stopping: false,
+            window_label: mode::window_label(),
+            title_task: None,
+            mode: Default::default(),
+            mode_ready: false,
+            restricted: true,
+            closed: false,
+            scroll: ScrollHandle::default(),
+            used_snapshots: Default::default(),
             runtime,
             providers: Vec::new(),
             provider: None,
@@ -108,21 +136,26 @@ impl Chat {
             catalog_changed: false,
             generation: 0,
             pending: None,
-            output: String::new(),
-            activities: Vec::new(),
+            report: Default::default(),
+            #[cfg(test)]
+            submitted: vec![],
+            #[cfg(test)]
+            cancelled: vec![],
             error: None,
         };
         chat.refresh_providers(None);
+        chat.restore_mode();
         chat
     }
 
     fn live(&self, cx: &Context<Self>) -> bool {
-        self.owner.upgrade().is_some_and(|owner| {
-            let ws = owner.read(cx);
-            !ws.store.locked
-                && ws.sessions.copilot_open
-                && ws.sessions.chat.as_ref() == Some(&cx.entity())
-        })
+        !self.closed
+            && self.owner.upgrade().is_some_and(|owner| {
+                let ws = owner.read(cx);
+                !ws.store.locked
+                    && ws.sessions.copilot_open
+                    && ws.sessions.chat.as_ref() == Some(&cx.entity())
+            })
     }
 
     fn configure(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -132,227 +165,6 @@ impl Chat {
         let _ = self
             .owner
             .update(cx, |ws, cx| ws.open_provider_settings(w, cx));
-    }
-
-    fn stop(&mut self, cx: &mut Context<Self>) {
-        self.stopping = true;
-        if let Some(id) = self.request.as_ref() {
-            match api::app_cancel_ai_chat(id.clone()) {
-                Ok(()) => self.request = None,
-                Err(e) => {
-                    self.stopping = false;
-                    self.error = Some(e.to_string());
-                }
-            }
-        }
-        cx.notify();
-    }
-
-    fn reload_conversation(&mut self) {
-        if let Some(c) = &self.conversation
-            && let Ok(saved) = api::app_get_ai_conversation(self.app.clone(), c.id.clone())
-        {
-            self.conversation = Some(saved);
-        }
-    }
-
-    fn can_retry(&self) -> bool {
-        self.error.is_some()
-            && self.pending.is_none()
-            && self.provider.is_some()
-            && self.history.is_none()
-            && self.rename.is_none()
-            && self
-                .conversation
-                .as_ref()
-                .and_then(|c| c.messages.last())
-                .is_some_and(|m| m.role == fileterm_lib::services::ai::AiMessageRole::User)
-    }
-
-    fn send(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.submit(false, w, cx)
-    }
-    fn submit(&mut self, retry: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if self.provider.is_none()
-            || self.pending.is_some()
-            || self.rename.is_some()
-            || self.history.is_some()
-            || retry && !self.can_retry()
-        {
-            return;
-        }
-        let message = if retry {
-            String::new()
-        } else {
-            self.draft.read(cx).value().to_string()
-        };
-        if !retry && message.trim().is_empty() {
-            return;
-        }
-        if self.attach {
-            self.prepare_context(retry, message, w, cx);
-        } else {
-            self.start_request(retry, message, None, w, cx);
-        }
-    }
-
-    fn start_request(
-        &mut self,
-        retry: bool,
-        message: String,
-        snapshot: Option<String>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(provider) = &self.provider else {
-            return;
-        };
-        if self.conversation.is_none() {
-            match api::app_create_ai_conversation(
-                self.app.clone(),
-                CreateAiConversationInput {
-                    provider_id: provider.id.clone(),
-                },
-            ) {
-                Ok(c) => self.conversation = Some(c),
-                Err(e) => {
-                    self.error = Some(e.to_string());
-                    cx.notify();
-                    return;
-                }
-            }
-        }
-        let conversation = self.conversation.as_ref().unwrap();
-        // Terminal context requires a separate, explicitly approved snapshot.
-        let input = StartAiChatInput {
-            conversation_id: conversation.id.clone(),
-            provider_id: provider.id.clone(),
-            user_message: message.clone(),
-            model_override: self.model.clone(),
-            context_snapshot_id: snapshot,
-            mode: Default::default(),
-            reasoning_effort: self.selected_effort(),
-        };
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let channel = StreamChannel::from_new_callback(move |event| {
-            tx.send(event).map_err(|_| "closed".to_owned())
-        });
-        let app = self.app.clone();
-        let task = if retry {
-            let input = fileterm_lib::services::ai::RetryAiChatInput {
-                conversation_id: input.conversation_id,
-                provider_id: input.provider_id,
-                context_snapshot_id: input.context_snapshot_id,
-                mode: input.mode,
-                model_override: input.model_override,
-                reasoning_effort: input.reasoning_effort,
-            };
-            self.runtime
-                .spawn(api::app_retry_ai_chat(app, "main".into(), input, channel))
-        } else {
-            self.runtime
-                .spawn(api::app_start_ai_chat(app, "main".into(), input, channel))
-        };
-        self.stopping = false;
-        self.pending = Some(message);
-        self.output.clear();
-        self.history = None;
-        self.error = None;
-        cx.notify();
-        cx.spawn_in(w, async move |view, cx| {
-            let started = task
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
-            let request = match started {
-                Ok(request) => request,
-                Err(error) => {
-                    let _ = view.update(cx, |chat, cx| {
-                        chat.pending = None;
-                        chat.error = Some(error);
-                        cx.notify();
-                    });
-                    return;
-                }
-            };
-            if view
-                .update_in(cx, |chat, w, cx| {
-                    if !retry
-                        && chat.pending.as_deref() == Some(chat.draft.read(cx).value().as_ref())
-                    {
-                        chat.draft.update(cx, |s, cx| s.set_value("", w, cx));
-                    }
-                    chat.request = Some(request.request_id.clone());
-                    if chat.stopping {
-                        chat.stop(cx);
-                    }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                let _ = api::app_cancel_ai_chat(request.request_id);
-                return;
-            }
-            while let Some(event) = rx.recv().await {
-                let done = matches!(
-                    event,
-                    AiStreamEvent::Completed { .. } | AiStreamEvent::Error { .. }
-                );
-                if view
-                    .update(cx, |chat, cx| {
-                        match event {
-                            AiStreamEvent::TextDelta { text } => chat.output.push_str(&text),
-                            AiStreamEvent::ToolCall { proposal } => {
-                                chat.activities
-                                    .push(fileterm_lib::services::ai::AiToolActivity {
-                                        proposal,
-                                        result: None,
-                                    })
-                            }
-                            AiStreamEvent::ToolResult { result } => {
-                                activity::record(&mut chat.activities, result)
-                            }
-                            AiStreamEvent::Completed { conversation, .. } => {
-                                chat.conversation = Some(conversation)
-                            }
-                            AiStreamEvent::Error { message, .. } => {
-                                chat.reload_conversation();
-                                chat.error = Some(message);
-                            }
-                            _ => return,
-                        }
-                        if done {
-                            chat.pending = None;
-                            chat.request = None;
-                            chat.activities.clear();
-                            chat.output.clear();
-                        }
-                        cx.notify();
-                    })
-                    .is_err()
-                    || done
-                {
-                    return;
-                }
-            }
-            let _ = view.update(cx, |chat, cx| {
-                chat.reload_conversation();
-                chat.activities.clear();
-                chat.output.clear();
-                chat.pending = None;
-                chat.request = None;
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-}
-
-impl Drop for Chat {
-    fn drop(&mut self) {
-        if let Some(id) = self.request.take() {
-            let _ = api::app_cancel_ai_chat(id);
-        }
     }
 }
 
@@ -554,7 +366,15 @@ impl Workspace {
                     div()
                         .flex_1()
                         .min_h_0()
-                        .child(crate::scroll::pane("copilot-body".into(), body, p))
+                        .child(crate::scroll::vertical(
+                            div()
+                                .id("copilot-body")
+                                .size_full()
+                                .overflow_y_scroll()
+                                .child(body),
+                            &chat.scroll,
+                            p,
+                        ))
                         .into_any_element()
                 })
                 .children(chat.error.clone().map(|e| {
@@ -574,6 +394,7 @@ impl Workspace {
                             )
                         })
                 }))
+                .when_some(chat.preview_controls(p, cx), |d, preview| d.child(preview))
                 .when(chat.history.is_none() && chat.provider.is_some(), |d| {
                     d.child(
                         div()
@@ -590,6 +411,7 @@ impl Workspace {
                             .border_1()
                             .border_color(p.border_default)
                             .rounded(unit(12.))
+                            .child(chat.mode_controls(p, cx))
                             .child(chat.context_switch(p, available, cx))
                             .child(
                                 div()
@@ -612,6 +434,7 @@ impl Workspace {
                                     ))
                                     .child(
                                         Textarea::new(&chat.draft)
+                                            .accessibility_id("chat-draft")
                                             .appearance(false)
                                             .h(unit(56.))
                                             .aria_label(tr(zh, "消息", "Message"))
@@ -626,18 +449,26 @@ impl Workspace {
                                     .items_center()
                                     .justify_between()
                                     .gap(unit(8.))
-                                    .child(chat.model_controls(p, zh, cx))
+                                    .child(chat.model_controls(p, cx))
                                     .child(if busy {
                                         tool(
                                             "stop-message",
                                             tr(zh, "停止生成", "Stop generating"),
                                             "app-stop",
                                         )
-                                        .disabled(chat.stopping)
                                         .on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)))
                                     } else {
                                         tool("send-message", tr(zh, "发送", "Send"), "app-arrow-up")
-                                            .disabled(chat.draft.read(cx).value().trim().is_empty())
+                                            .disabled(
+                                                !chat.mode_ready
+                                                    || chat.rename.is_some()
+                                                    || chat
+                                                        .draft
+                                                        .read(cx)
+                                                        .value()
+                                                        .trim()
+                                                        .is_empty(),
+                                            )
                                             .on_click(
                                                 cx.listener(|chat, _, w, cx| chat.send(w, cx)),
                                             )

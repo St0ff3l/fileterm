@@ -5,10 +5,12 @@ use fileterm_lib::services::ai::{AiCommandRisk, AiToolActivity, AiToolCallResult
 use gpui_kit::{prelude::*, *};
 
 pub(super) fn record(items: &mut [AiToolActivity], result: AiToolCallResult) {
-    if let Some(item) = items
-        .iter_mut()
-        .find(|i| i.proposal.id == result.proposal_id)
-    {
+    if let Some(item) = items.iter_mut().find(|i| {
+        i.proposal.id == result.proposal_id
+            && i.result
+                .as_ref()
+                .is_none_or(|r| r.status == "input-required")
+    }) {
         item.result = Some(result);
     }
 }

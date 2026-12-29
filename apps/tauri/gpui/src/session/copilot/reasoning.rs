@@ -1,5 +1,5 @@
 use fileterm_lib::services::ai::{
-    AiModelReasoningMode, AiProviderKind, AiProviderSummary,
+    AiModelReasoningMode, AiProviderSummary,
     AiReasoningEffort::{self as Effort, *},
 };
 
@@ -39,7 +39,7 @@ pub(super) fn options(provider: &AiProviderSummary, model: &str) -> Vec<Effort> 
 
 #[test]
 fn model_families_respect_provider_and_suffix() {
-    use AiProviderKind::*;
+    use fileterm_lib::services::ai::AiProviderKind::*;
     assert_eq!(
         template(&OpenaiResponses, "", "vendor/gpt-5.6-pro"),
         [Medium, High, Xhigh]
