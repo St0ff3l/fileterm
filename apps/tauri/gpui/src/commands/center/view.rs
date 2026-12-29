@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     scroll,
-    ui::{design, select::select, text, unit},
+    ui::{design, text, unit},
 };
 use gpui_kit::{
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Role, TestSupportExt,
@@ -9,8 +9,7 @@ use gpui_kit::{
         ActiveTheme, Disableable, Sizable,
         button::ButtonVariants,
         checkbox::Checkbox,
-        input::{Input, Textarea},
-        menu::{DropdownMenu, PopupMenuItem},
+        input::{Editor, Input},
         scroll::ScrollableElement,
     },
 };
@@ -206,112 +205,6 @@ impl Center {
             )))
     }
 
-    fn target_controls(&self, cx: &Context<Self>) -> Div {
-        let (zh, p) = (self.zh, self.p);
-        let busy = self.busy.is_some();
-        let options = vec![
-            (
-                json!("current"),
-                tr(zh, "当前会话", "Current Session").into(),
-            ),
-            (
-                json!("all-ssh"),
-                format!(
-                    "{} ({})",
-                    tr(zh, "所有 SSH 会话", "All SSH Sessions"),
-                    self.targets.len()
-                ),
-            ),
-            (
-                json!("selected-ssh"),
-                tr(zh, "选择会话", "Choose Sessions").into(),
-            ),
-        ];
-        let owner = cx.weak_entity();
-        let targets = self.targets.clone();
-        let checked = self.preferences.selected_tab_ids.clone();
-        let selected = self.preferences.send_scope == "selected-ssh";
-        let remember = self.preferences.remember_selection;
-        let count = self.recipients().len();
-        div()
-            .flex()
-            .items_center()
-            .gap(unit(4.))
-            .child(
-                div().w(unit(150.)).child(
-                    select(
-                        "cmd-send-scope",
-                        json!(self.preferences.send_scope),
-                        options,
-                        p,
-                        cx,
-                        |s, v, _, cx| {
-                            if s.busy.is_some() {
-                                return;
-                            }
-                            if let Some(scope) = v.as_str() {
-                                s.preferences.send_scope = scope.into();
-                                s.persist_targets(cx);
-                            }
-                        },
-                    )
-                    .compact(busy),
-                ),
-            )
-            .child(
-                p.action_button("cmd-targets")
-                    .xsmall()
-                    .ghost()
-                    .disabled(busy)
-                    .label(format!("{} {count} ▾", tr(zh, "目标", "Targets")))
-                    .dropdown_menu(move |mut menu, _, _| {
-                        let remember_owner = owner.clone();
-                        menu = menu
-                            .item(
-                                PopupMenuItem::new(tr(zh, "记住选择", "Remember selection"))
-                                    .checked(remember)
-                                    .on_click(move |_, _, cx| {
-                                        let _ = remember_owner.update(cx, |s, cx| {
-                                            if s.busy.is_some() {
-                                                return;
-                                            }
-                                            s.preferences.remember_selection = !remember;
-                                            s.persist_targets(cx);
-                                        });
-                                    }),
-                            )
-                            .separator();
-                        for (i, target) in targets.iter().enumerate() {
-                            let target = target.clone();
-                            let on = checked.contains(&target.id);
-                            let owner = owner.clone();
-                            menu = menu.item(
-                                PopupMenuItem::new(format!("#{} {}", i + 1, target.title))
-                                    .checked(selected && on)
-                                    .on_click(move |_, _, cx| {
-                                        let _ = owner.update(cx, |s, cx| {
-                                            if s.busy.is_some() || !s.targets.contains(&target) {
-                                                return;
-                                            }
-                                            s.preferences.send_scope = "selected-ssh".into();
-                                            s.preferences
-                                                .selected_tab_ids
-                                                .retain(|v| v != &target.id);
-                                            if !on || !selected {
-                                                s.preferences
-                                                    .selected_tab_ids
-                                                    .push(target.id.clone());
-                                            }
-                                            s.persist_targets(cx);
-                                        });
-                                    }),
-                            );
-                        }
-                        menu.max_h(unit(300.)).scrollable(true)
-                    }),
-            )
-    }
-
     fn preview(&self, cx: &Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
         let temporary = self.temporary_mode();
@@ -463,7 +356,7 @@ impl Center {
                     }))
                 })
                 .child(
-                    Textarea::new(code)
+                    Editor::new(code)
                         .aria_label(title)
                         .h_full()
                         .font_family(cx.theme().mono_font_family.clone())

@@ -2,6 +2,7 @@
 //! active terminal pane, independently of the command manager's form.
 mod delivery;
 mod history;
+mod targets;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -15,7 +16,7 @@ use delivery::{Request, Target};
 use fileterm_lib::commands::{self, CommandSendPreferences as Preferences};
 use gpui_kit::{
     App, Context, Div, Entity, SharedString, WeakEntity, Window,
-    component::input::{InputEvent, InputState, TextareaState},
+    component::input::{EditorState, InputEvent, InputState},
     div,
     prelude::*,
 };
@@ -36,8 +37,8 @@ struct Center {
     templates: Vec<Value>,
     selected: Option<String>,
     params: BTreeMap<usize, Entity<InputState>>,
-    template: Entity<TextareaState>,
-    temporary: Entity<TextareaState>,
+    template: Entity<EditorState>,
+    temporary: Entity<EditorState>,
     editing: bool,
     edit_source: Option<Value>,
     append: bool,
@@ -66,7 +67,9 @@ impl Workspace {
         });
         center.update(cx, |center, cx| {
             if !center.source.same_binding(&source) {
+                let previous = std::mem::take(&mut center.targets);
                 *center = Center::new(center.owner.clone(), source, self, w, cx);
+                center.targets = previous;
             } else {
                 center.source.title = source.title;
             }
@@ -98,13 +101,16 @@ impl Center {
             Preferences::default()
         };
         let history = History::load(ws, &source.profile);
-        let template = cx.new(|cx| TextareaState::new(w, cx).rows(5));
+        let template = cx.new(|cx| EditorState::new(w, cx).line_number(true).soft_wrap(true));
         let temporary = cx.new(|cx| {
-            TextareaState::new(w, cx).rows(5).placeholder(tr(
-                ws.zh,
-                "输入临时命令，可使用多行编辑",
-                "Enter a temporary command, including multiple lines",
-            ))
+            EditorState::new(w, cx)
+                .line_number(true)
+                .soft_wrap(true)
+                .placeholder(tr(
+                    ws.zh,
+                    "输入临时命令，可使用多行编辑",
+                    "Enter a temporary command, including multiple lines",
+                ))
         });
         for input in [&template, &temporary] {
             cx.subscribe(input, |_, _, event: &InputEvent, cx| {
@@ -156,7 +162,7 @@ impl Center {
         self.width = width;
         self.zh = ws.zh;
         self.p = ws.palette;
-        self.targets = targets;
+        self.sync_targets(targets, cx);
         let mut folders = ws.commands.folders.clone();
         let mut templates = ws.commands.templates.clone();
         folders.sort_by(compare);

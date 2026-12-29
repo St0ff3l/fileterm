@@ -78,6 +78,74 @@ fn preview_delivery_and_stale_completion_are_bound_to_the_original_pane(
 }
 
 #[gpui_kit::test]
+fn checked_targets_follow_tab_order_and_reject_reconnected_sessions(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = open_workspace(cx);
+    let _center = cx.update(|w, cx| {
+        ws.update(cx, |ws, _| {
+            seed(ws);
+            ws.sessions.snapshot["tabs"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({
+                    "id":"peer","sessionType":"ssh","profileId":"foreign","title":"Second"
+                }));
+            ws.sessions.snapshot["sessions"]["peer"] =
+                json!({"connected":true,"aiSessionRevision":"1"});
+            ws.sessions
+                .order
+                .push(crate::tabs::Tab::Session("peer".into()));
+            ws.sessions
+                .order
+                .push(crate::tabs::Tab::Session("mock".into()));
+        });
+        let source = Target::current(ws.read(cx)).unwrap();
+        let center = ws.update(cx, |workspace, cx| {
+            cx.new(|cx| Center::new(ws.downgrade(), source, workspace, w, cx))
+        });
+        center.update(cx, |s, cx| {
+            assert_eq!(s.targets[0].index, 2);
+            assert_eq!(s.targets[0].id, "peer");
+            let old = s.targets[0].clone();
+            s.check_target(None, true, cx);
+            assert_eq!(s.recipients().len(), 2);
+            s.check_target(Some(&old), false, cx);
+            assert_eq!(s.recipients().len(), 1);
+            s.check_target(None, false, cx);
+            assert!(s.recipients().is_empty());
+            s.check_target(Some(&old), true, cx);
+            s.preferences.remember_selection = true;
+            s.persist_targets(cx);
+            ws.update(cx, |ws, _| {
+                ws.sessions.snapshot["sessions"]["peer"]["aiSessionRevision"] = json!("2")
+            });
+            s.sync_targets(Target::available(ws.read(cx), &s.source), cx);
+            assert!(s.recipients().is_empty());
+            s.check_target(Some(&old), true, cx);
+            assert!(s.recipients().is_empty());
+            let current = s.targets[0].clone();
+            s.check_target(Some(&current), true, cx);
+            assert_eq!(s.recipients(), [current]);
+            ws.update(cx, |ws, _| {
+                ws.sessions.snapshot["sessions"]["peer"]["connected"] = json!(false)
+            });
+            s.sync_targets(Target::available(ws.read(cx), &s.source), cx);
+            assert!(s.recipients().is_empty());
+        });
+        center
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let prefs =
+            commands::app_get_command_send_preferences(ws.read(cx).store.app.clone()).unwrap();
+        assert!(prefs.remember_selection && prefs.selected_tab_ids.is_empty());
+    });
+    fileterm_lib::services::logging::flush();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn files_command_tab_switches_to_temporary_history_without_sending(
     cx: &mut gpui_kit::TestAppContext,
 ) {
@@ -97,6 +165,20 @@ fn files_command_tab_switches_to_temporary_history_without_sending(
         assert!(w.try_find("command-center").is_some());
         w.click(("cmd-folder", 0usize), cx);
         assert!(w.try_find("cmd-new").is_some());
+        w.click("cmd-targets", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("cmd-select-all-targets").is_some());
+        w.click("cmd-select-all-targets", cx);
+        w.render_frame(cx);
+        w.click("cmd-remember-targets", cx);
+        let stored =
+            commands::app_get_command_send_preferences(ws.read(cx).store.app.clone()).unwrap();
+        assert!(stored.remember_selection && stored.send_scope == "selected-ssh");
+        assert!(stored.selected_tab_ids.iter().any(|v| v == "terminal-demo"));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("cmd-select-all-targets").is_none());
+        w.click("cmd-new", cx);
         w.input("example", cx);
         w.press("shift-enter", cx);
         w.render_frame(cx);

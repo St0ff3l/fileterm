@@ -123,6 +123,12 @@
 
 反查 `connections/connection-ssh-advanced-section.tsx` 时发现，原有连接草稿已经读写指标字段，高级面板只给出了间隔。`editor/options.rs::monitoring_controls` 现复用 S4 的 `settings/metrics.rs::Cards`。未显式设置时回退到工作区指标偏好。更改只写当前 SSH 草稿，校验版本、设备模式、测试忙碌和监控开关。`monitoring_editor_only_changes_the_live_ssh_draft` 已覆盖失效草稿、关闭采集和默认值隔离。`cargo test --locked -- settings:: editor::tests::` 联合 26 项连续三轮通过。按提交顺序先接入 S4 的组件，再接入 C15。
 
+### C16 命令显示和指定范围反查
+
+- `commands/command-code-editor.tsx`、`command-preview-pane.tsx` 和 `command-editor-modal.css` 对应 `commands/editor.rs`、`center.rs`、`center/view.rs`。表单、模板和临时命令复用 GPUI Editor，字号 13px、行高 20px，行号跟随文本滚动。原版短文本补到至少 14 个占位行号，GPUI 只标记正文行。超长文本折行与输入法待实测。
+- `common/session-send-target-picker.tsx` 和 `hooks/use-workspace-tabs.ts::sessionSendTargets` 对应 `center/targets.rs`、`center/delivery.rs`。按标签顺序显示序号和当前标记，250px 弹层可连续勾选，列表上限 160px，有全选、部分选择及清空。固定勾选随断线、移除和版本更换失效。“全部 SSH”按实时可用列表发送。显示序号和标题不参与连接身份判断，执行前仍核对来源与所有接收方。
+- `checked_targets_follow_tab_order_and_reject_reconnected_sessions`、`files_command_tab_switches_to_temporary_history_without_sending` 覆盖重连、旧选项、临时目录偏好回读、Esc、Ctrl+Enter。首次加入序号时当前会话因整行比较被排除，改为按连接身份比较后 `cargo test --locked -- commands::` 连跑三次，每次 9 项通过。依赖保留原有告警，GPUI Clippy 通过。后端偏好仅保存标签 ID，最多 200 个，真实多窗口切换与分屏标签编号仍需联调。
+
 ## 第三组 · 拓扑数据与服务状态
 
 | 项            | 原版入口与规则                                                                                                         | GPUI 对应行为和变化                                                                                                                                                                                                                                                                                                                              | 隔离证据与待验                                                                                                                                                                                                                                                                    |

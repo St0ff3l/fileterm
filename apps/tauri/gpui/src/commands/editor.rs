@@ -6,7 +6,7 @@ use gpui_kit::{
         ActiveTheme, Sizable,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{Editor, EditorState, Input, InputEvent, InputState},
         scroll::ScrollableElement,
     },
     div,
@@ -19,7 +19,7 @@ use crate::{icon, tr};
 pub(super) struct CommandForm {
     name: Entity<InputState>,
     note: Entity<InputState>,
-    text: Entity<TextareaState>,
+    text: Entity<EditorState>,
     folders: Vec<(String, String)>,
     parent: String,
     append_cr: bool,
@@ -77,7 +77,12 @@ impl CommandForm {
                 folder["name"].as_str()?.to_owned(),
             ))
         }));
-        let text = cx.new(|cx| TextareaState::new(window, cx).default_value(field("command")));
+        let text = cx.new(|cx| {
+            EditorState::new(window, cx)
+                .line_number(true)
+                .soft_wrap(true)
+                .default_value(field("command"))
+        });
         let note = cx.new(|cx| InputState::new(window, cx).default_value(field("description")));
         let name = cx.new(|cx| InputState::new(window, cx).default_value(field("name")));
         cx.subscribe(&text, |form: &mut Self, _, event: &InputEvent, cx| {
@@ -216,8 +221,9 @@ impl Render for CommandForm {
             )
             .child(toolbar.flex_shrink_0())
             .child(
-                Textarea::new(&self.text)
+                Editor::new(&self.text)
                     .aria_label(command)
+                    .text_size(text(13.)).line_height(text(20.))
                     .h((window.viewport_size().height-unit(376.)).clamp(unit(150.),unit(460.)))
                     .when(invalid && self.text.read(cx).value().trim().is_empty(),|field|field.border_color(p.danger))
                     .flex_shrink_0()

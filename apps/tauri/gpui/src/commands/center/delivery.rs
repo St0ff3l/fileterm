@@ -8,6 +8,7 @@ pub(super) struct Target {
     pub profile: String,
     pub revision: Option<String>,
     pub title: String,
+    pub index: usize,
 }
 
 impl Target {
@@ -41,6 +42,7 @@ impl Target {
                 .or_else(|| session["profileId"].as_str())
                 .unwrap_or_default()
                 .to_owned(),
+            index: 0,
             title: tab["title"].as_str().unwrap_or(id).to_owned(),
         })
     }
@@ -58,7 +60,8 @@ impl Target {
     }
     pub(super) fn available(ws: &Workspace, source: &Self) -> Vec<Self> {
         let snapshot = &ws.sessions.snapshot;
-        snapshot["tabs"]
+        let mut seen = std::collections::HashSet::new();
+        let mut targets: Vec<_> = snapshot["tabs"]
             .as_array()
             .into_iter()
             .flatten()
@@ -69,7 +72,21 @@ impl Target {
                     && v.local == source.local
                     && (!source.local || source.id == v.id)
             })
-            .collect()
+            .filter(|v| seen.insert(v.id.clone()))
+            .enumerate()
+            .map(|(fallback, mut target)| {
+                target.index = ws
+                    .sessions
+                    .order
+                    .iter()
+                    .position(|t| matches!(t,crate::tabs::Tab::Session(id) if id==&target.id))
+                    .unwrap_or(ws.sessions.order.len() + fallback)
+                    + 1;
+                target
+            })
+            .collect();
+        targets.sort_by_key(|t| t.index);
+        targets
     }
 }
 
@@ -90,10 +107,10 @@ fn selected(source: &Target, available: &[Target], prefs: &Preferences) -> Vec<T
                 return false;
             }
             if source.local {
-                return *v == source;
+                return v.same_binding(source);
             }
             match prefs.send_scope.as_str() {
-                "current" => *v == source,
+                "current" => v.same_binding(source),
                 "all-ssh" => true,
                 "selected-ssh" => prefs.selected_tab_ids.contains(&v.id),
                 _ => false,
@@ -304,6 +321,17 @@ mod tests {
         let a = target("a", "ssh", false).unwrap();
         let b = target("b", "ssh", false).unwrap();
         let local = target("a", "local", false).unwrap();
+        let mut visible = local.clone();
+        visible.index = 3;
+        visible.title = "renamed".into();
+        assert_eq!(
+            selected(
+                &local,
+                std::slice::from_ref(&visible),
+                &Preferences::default()
+            ),
+            [visible]
+        );
         let offline = target("c", "ssh", false).unwrap();
         assert!(target("a", "ssh", true).is_none() && target("a", "rdp", false).is_none());
         let all = vec![a.clone(), b.clone(), local.clone(), offline];
