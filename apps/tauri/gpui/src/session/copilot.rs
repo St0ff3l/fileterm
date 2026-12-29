@@ -18,7 +18,7 @@ use gpui_kit::{
     component::{
         Disableable, Sizable,
         button::{Button, ButtonVariants},
-        input::{Input, InputState, Textarea, TextareaState},
+        input::{InputState, Textarea, TextareaState},
     },
     prelude::*,
     *,
@@ -41,7 +41,9 @@ pub(super) struct Chat {
     conversation: Option<AiConversation>,
     history: Option<Vec<AiConversationSummary>>,
     draft: Entity<TextareaState>,
-    setup: Option<[Entity<InputState>; 4]>,
+    rename: Option<Entity<InputState>>,
+    catalog_changed: bool,
+    generation: u64,
     pending: Option<String>,
     output: String,
     activities: Vec<fileterm_lib::services::ai::AiToolActivity>,
@@ -57,6 +59,19 @@ impl Chat {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        if let Some(workspace) = owner.upgrade() {
+            cx.subscribe(
+                &workspace,
+                |chat, _, _: &crate::settings::providers::ProvidersChanged, cx| {
+                    chat.catalog_changed = true;
+                    if chat.pending.is_none() {
+                        chat.reconcile_catalog();
+                    }
+                    cx.notify();
+                },
+            )
+            .detach();
+        }
         let query = cx.new(|cx| InputState::new(w, cx));
         cx.observe(&query, |_, _, cx| cx.notify()).detach();
         let effort = api::app_get_ui_state_item(app.clone(), composer::EFFORT.into())
@@ -89,7 +104,9 @@ impl Chat {
             conversation: None,
             history: None,
             draft,
-            setup: None,
+            rename: None,
+            catalog_changed: false,
+            generation: 0,
             pending: None,
             output: String::new(),
             activities: Vec::new(),
@@ -99,39 +116,22 @@ impl Chat {
         chat
     }
 
-    fn configure(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.setup = Some(["Name", "https://…/v1", "Model", "API Key"].map(|label| {
-            cx.new(|cx| {
-                InputState::new(w, cx)
-                    .placeholder(label)
-                    .masked(label == "API Key")
-            })
-        }));
-        cx.notify();
+    fn live(&self, cx: &Context<Self>) -> bool {
+        self.owner.upgrade().is_some_and(|owner| {
+            let ws = owner.read(cx);
+            !ws.store.locked
+                && ws.sessions.copilot_open
+                && ws.sessions.chat.as_ref() == Some(&cx.entity())
+        })
     }
 
-    fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(fields) = &self.setup else {
+    fn configure(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.pending.is_some() || !self.live(cx) {
             return;
-        };
-        let [name, url, model, key] = fields.each_ref().map(|f| f.read(cx).value().to_string());
-        let input = serde_json::from_value(json!({
-            "provider":{"name":name,"kind":"openai-compatible-chat","baseUrl":url,"model":model,
-                "enabled":true,"isDefault":self.provider.is_none(),"allowNoAuth":false,"allowInsecureHttp":false},
-            "secrets":{"apiKey":key}
-        }));
-        match input.map_err(|e| e.to_string()).and_then(|input| {
-            api::app_save_ai_provider(self.app.clone(), input).map_err(|e| e.to_string())
-        }) {
-            Ok(provider) => {
-                self.error = None;
-                self.refresh_providers(Some(&provider.id));
-                self.setup = None;
-                self.conversation = None;
-            }
-            Err(e) => self.error = Some(e),
         }
-        cx.notify();
+        let _ = self
+            .owner
+            .update(cx, |ws, cx| ws.open_provider_settings(w, cx));
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
@@ -161,7 +161,7 @@ impl Chat {
             && self.pending.is_none()
             && self.provider.is_some()
             && self.history.is_none()
-            && self.setup.is_none()
+            && self.rename.is_none()
             && self
                 .conversation
                 .as_ref()
@@ -175,7 +175,7 @@ impl Chat {
     fn submit(&mut self, retry: bool, w: &mut Window, cx: &mut Context<Self>) {
         if self.provider.is_none()
             || self.pending.is_some()
-            || self.setup.is_some()
+            || self.rename.is_some()
             || self.history.is_some()
             || retry && !self.can_retry()
         {
@@ -381,6 +381,10 @@ impl Workspace {
             .clone();
         let available = context::Target::current(self).is_some();
         state.update(cx, |chat, cx| {
+            chat.zh = zh;
+            if chat.pending.is_none() && chat.catalog_changed {
+                chat.reconcile_catalog();
+            }
             let busy = chat.pending.is_some();
             let mut body = div()
                 .flex()
@@ -390,31 +394,7 @@ impl Workspace {
                 .min_h_0()
                 .flex_1()
                 .text_size(crate::ui::text(13.));
-            if let Some(fields) = &chat.setup {
-                body = body.child("OpenAI Compatible Chat");
-                for (i, field) in fields.iter().enumerate() {
-                    body = body.child(
-                        Input::new(field).aria_label(["Name", "URL", "Model", "API Key"][i]),
-                    );
-                }
-                body = body
-                    .child(
-                        Button::new("save-provider")
-                            .primary()
-                            .label(tr(zh, "保存", "Save"))
-                            .on_click(cx.listener(|chat, _, _, cx| chat.save(cx))),
-                    )
-                    .child(
-                        Button::new("cancel-provider")
-                            .ghost()
-                            .label(tr(zh, "取消", "Cancel"))
-                            .on_click(cx.listener(|chat, _, _, cx| {
-                                chat.setup = None;
-                                chat.error = None;
-                                cx.notify();
-                            })),
-                    );
-            } else if chat.history.is_some() {
+            if chat.history.is_some() {
                 body = chat.history_page(p, zh, cx);
             } else if chat.provider.is_some() || chat.conversation.is_some() {
                 body = chat.messages(p, zh, cx);
@@ -438,7 +418,7 @@ impl Workspace {
                             .text_size(crate::ui::text(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.highlight)
-                            .child(tr(zh, "界面预览", "Preview")),
+                            .child(tr(zh, "开始使用", "Get started")),
                     )
                     .child(
                         div()
@@ -545,6 +525,15 @@ impl Workspace {
                             ),
                         )
                         .child(
+                            tool(
+                                "chat-settings",
+                                tr(zh, "配置 AI 服务", "Provider settings"),
+                                "material-settings",
+                            )
+                            .disabled(busy)
+                            .on_click(cx.listener(|chat, _, w, cx| chat.configure(w, cx))),
+                        )
+                        .child(
                             tool("close-copilot", tr(zh, "关闭", "Close"), "app-close").on_click(
                                 move |_, _, cx| {
                                     let _ = owner.update(cx, |ws, cx| {
@@ -554,6 +543,10 @@ impl Workspace {
                                 },
                             ),
                         ),
+                )
+                .when(
+                    chat.history.is_none() && chat.conversation.is_some(),
+                    |body| body.child(chat.chat_meta(p, zh, cx)),
                 )
                 .child(if chat.history.is_some() {
                     body.into_any_element()
@@ -581,84 +574,77 @@ impl Workspace {
                             )
                         })
                 }))
-                .when(
-                    chat.history.is_none() && chat.setup.is_none() && chat.provider.is_some(),
-                    |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .flex()
-                                .flex_col()
-                                .gap(unit(8.))
-                                .mx(unit(12.))
-                                .my(unit(10.))
-                                .pt(unit(9.))
-                                .pb(unit(10.))
-                                .px(unit(10.))
-                                .bg(p.panel)
-                                .border_1()
-                                .border_color(p.border_default)
-                                .rounded(unit(12.))
-                                .child(chat.context_switch(p, available, cx))
-                                .child(
-                                    div()
-                                        .capture_key_down(cx.listener(
-                                            |chat, event: &KeyDownEvent, w, cx| {
-                                                if matches!(
-                                                    event.keystroke.key.as_str(),
-                                                    "enter" | "return"
-                                                ) && !event.keystroke.modifiers.shift
-                                                    && !event.prefer_character_input
-                                                    && !chat.draft.read(cx).is_composing()
-                                                {
-                                                    cx.stop_propagation();
-                                                    w.prevent_default();
-                                                    if !event.is_held {
-                                                        chat.send(w, cx);
-                                                    }
+                .when(chat.history.is_none() && chat.provider.is_some(), |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .gap(unit(8.))
+                            .mx(unit(12.))
+                            .my(unit(10.))
+                            .pt(unit(9.))
+                            .pb(unit(10.))
+                            .px(unit(10.))
+                            .bg(p.panel)
+                            .border_1()
+                            .border_color(p.border_default)
+                            .rounded(unit(12.))
+                            .child(chat.context_switch(p, available, cx))
+                            .child(
+                                div()
+                                    .capture_key_down(cx.listener(
+                                        |chat, event: &KeyDownEvent, w, cx| {
+                                            if matches!(
+                                                event.keystroke.key.as_str(),
+                                                "enter" | "return"
+                                            ) && !event.keystroke.modifiers.shift
+                                                && !event.prefer_character_input
+                                                && !chat.draft.read(cx).is_composing()
+                                            {
+                                                cx.stop_propagation();
+                                                w.prevent_default();
+                                                if !event.is_held {
+                                                    chat.send(w, cx);
                                                 }
-                                            },
-                                        ))
-                                        .child(
-                                            Textarea::new(&chat.draft)
-                                                .appearance(false)
-                                                .h(unit(56.))
-                                                .aria_label(tr(zh, "消息", "Message"))
-                                                .disabled(
-                                                    chat.provider.is_none() || chat.setup.is_some(),
-                                                ),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .gap(unit(8.))
-                                        .child(chat.model_controls(p, zh, cx))
-                                        .child(if busy {
-                                            tool(
-                                                "stop-message",
-                                                tr(zh, "停止生成", "Stop generating"),
-                                                "app-stop",
-                                            )
-                                            .disabled(chat.stopping)
-                                            .on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)))
-                                        } else {
-                                            tool(
-                                                "send-message",
-                                                tr(zh, "发送", "Send"),
-                                                "app-arrow-up",
-                                            )
+                                            }
+                                        },
+                                    ))
+                                    .child(
+                                        Textarea::new(&chat.draft)
+                                            .appearance(false)
+                                            .h(unit(56.))
+                                            .aria_label(tr(zh, "消息", "Message"))
+                                            .disabled(
+                                                chat.provider.is_none() || chat.rename.is_some(),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(unit(8.))
+                                    .child(chat.model_controls(p, zh, cx))
+                                    .child(if busy {
+                                        tool(
+                                            "stop-message",
+                                            tr(zh, "停止生成", "Stop generating"),
+                                            "app-stop",
+                                        )
+                                        .disabled(chat.stopping)
+                                        .on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)))
+                                    } else {
+                                        tool("send-message", tr(zh, "发送", "Send"), "app-arrow-up")
                                             .disabled(chat.draft.read(cx).value().trim().is_empty())
                                             .on_click(
                                                 cx.listener(|chat, _, w, cx| chat.send(w, cx)),
                                             )
-                                        }),
-                                ),
-                        )
-                    },
-                )
+                                    }),
+                            ),
+                    )
+                })
         })
     }
 }

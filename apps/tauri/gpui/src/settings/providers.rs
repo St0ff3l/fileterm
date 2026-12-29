@@ -310,3 +310,19 @@ impl Workspace {
         self.settings.feedback = Some(feedback);
     }
 }
+
+impl Workspace {
+    /// Setup and the sidebar header open the same provider form. Navigation
+    /// keeps the chat entity alive so a settled draft can be resumed.
+    pub(crate) fn open_provider_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_navigate() {
+            return;
+        }
+        self.navigate(Page::Settings, cx);
+        self.settings
+            .search
+            .update(cx, |s, cx| s.set_value("", w, cx));
+        self.settings.select("ai");
+        cx.notify();
+    }
+}

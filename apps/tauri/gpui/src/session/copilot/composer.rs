@@ -7,6 +7,18 @@ use serde_json::json;
 pub(super) const EFFORT: &str = "ai-copilot.reasoning-effort.v1";
 
 impl Chat {
+    pub(super) fn reconcile_catalog(&mut self) {
+        self.catalog_changed = false;
+        let id = self.provider.as_ref().map(|v| v.id.clone());
+        let selected = self.model.clone();
+        self.refresh_providers(id.as_deref());
+        if let Some(current) = &self.provider
+            && Some(&current.id) == id.as_ref()
+        {
+            self.model = selected.filter(|m| current.models.contains(m) && m != &current.model);
+        }
+    }
+
     pub(super) fn refresh_providers(&mut self, requested: Option<&str>) {
         self.model = None;
         self.providers = match api::app_list_ai_providers(self.app.clone()) {
@@ -19,15 +31,11 @@ impl Chat {
                 Vec::new()
             }
         };
-        self.provider = match requested {
-            Some(id) => self.providers.iter().find(|p| p.id == id),
-            None => self
-                .providers
-                .iter()
-                .find(|p| p.is_default)
-                .or_else(|| self.providers.first()),
-        }
-        .cloned();
+        self.provider = requested
+            .and_then(|id| self.providers.iter().find(|p| p.id == id))
+            .or_else(|| self.providers.iter().find(|p| p.is_default))
+            .or_else(|| self.providers.first())
+            .cloned();
     }
     pub(super) fn selected_effort(&self) -> Option<AiReasoningEffort> {
         let provider = self.provider.as_ref()?;
@@ -73,6 +81,7 @@ impl Chat {
                     cx,
                     |chat, value, _, cx| {
                         if chat.pending.is_none()
+                            && chat.live(cx)
                             && let Some(provider) = chat.providers.iter().find(|p| value == p.id)
                         {
                             chat.provider = Some(provider.clone());
@@ -93,6 +102,7 @@ impl Chat {
                     cx,
                     |chat, value, _, cx| {
                         if chat.pending.is_none()
+                            && chat.live(cx)
                             && let Some(provider) = &chat.provider
                             && let Some(name) = value.as_str()
                             && (name == provider.model || provider.models.iter().any(|m| m == name))
@@ -126,10 +136,15 @@ impl Chat {
                     p,
                     cx,
                     |chat, value, _, cx| {
-                        if chat.pending.is_some() {
+                        if chat.pending.is_some() || !chat.live(cx) {
                             return;
                         }
-                        if let Ok(effort) = serde_json::from_value(value.clone()) {
+                        if let Ok(effort) = serde_json::from_value(value.clone())
+                            && chat.provider.as_ref().is_some_and(|p| {
+                                reasoning::options(p, chat.model.as_deref().unwrap_or(&p.model))
+                                    .contains(&effort)
+                            })
+                        {
                             match api::app_set_ui_state_item(
                                 chat.app.clone(),
                                 EFFORT.into(),

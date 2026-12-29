@@ -123,6 +123,7 @@ impl Chat {
             return;
         };
         let view = cx.weak_entity();
+        let generation = self.generation;
         w.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
             let conversation = conversation.clone();
@@ -143,6 +144,8 @@ impl Chat {
             .on_ok(move |_, _, cx| {
                 let _ = view.update(cx, |chat, cx| {
                     if chat.pending.is_some()
+                        || !chat.live(cx)
+                        || chat.generation != generation
                         || !chat.conversation.as_ref().is_some_and(|c| {
                             c.id == conversation && c.messages.iter().any(|m| m.id == id)
                         })
@@ -155,6 +158,7 @@ impl Chat {
                     };
                     match super::api::app_delete_ai_message(chat.app.clone(), input) {
                         Ok(c) => {
+                            chat.generation += 1;
                             chat.conversation = Some(c);
                             chat.error = None;
                         }

@@ -3,7 +3,7 @@ use crate::Palette;
 use crate::ui::unit;
 use gpui_kit::{
     component::{
-        Sizable, WindowExt,
+        Disableable, Sizable, WindowExt,
         button::{ButtonVariant, ButtonVariants},
         input::Input,
     },
@@ -18,12 +18,13 @@ impl Chat {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pending.is_some() {
+        if self.pending.is_some() || !self.live(cx) {
             return;
         }
+        self.generation += 1;
         self.conversation = None;
         self.history = None;
-        self.setup = None;
+        self.rename = None;
         self.error = None;
         self.output.clear();
         self.draft.update(cx, |s, cx| s.set_value("", w, cx));
@@ -31,10 +32,11 @@ impl Chat {
         cx.notify();
     }
     pub(super) fn toggle_history(&mut self, zh: bool, w: &mut Window, cx: &mut Context<Self>) {
-        if self.pending.is_some() {
+        if self.pending.is_some() || !self.live(cx) {
             return;
         }
         self.error = None;
+        self.generation += 1;
         if self.history.take().is_none() {
             self.query = cx.new(|cx| {
                 gpui_kit::component::input::InputState::new(w, cx).placeholder(tr(
@@ -44,21 +46,34 @@ impl Chat {
                 ))
             });
             cx.observe(&self.query, |_, _, cx| cx.notify()).detach();
-            self.setup = None;
+            self.rename = None;
             match api::app_list_ai_conversations(self.app.clone()) {
-                Ok(items) => self.history = Some(items),
+                Ok(mut items) => {
+                    sort(&mut items);
+                    self.history = Some(items);
+                    self.query.update(cx, |s, cx| s.focus(w, cx));
+                }
                 Err(e) => self.error = Some(e.to_string()),
             }
         }
         cx.notify();
     }
     fn load_history(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        if self.pending.is_some() {
+        if self.pending.is_some() || !self.live(cx) {
+            return;
+        }
+        if !self
+            .history
+            .as_ref()
+            .is_some_and(|items| items.iter().any(|c| c.id == id))
+        {
             return;
         }
         match api::app_get_ai_conversation(self.app.clone(), id) {
             Ok(conversation) => {
                 self.error = None;
+                self.generation += 1;
+                self.rename = None;
                 self.refresh_providers(Some(&conversation.provider_id));
                 self.conversation = Some(conversation);
                 self.history = None;
@@ -71,6 +86,8 @@ impl Chat {
     }
     fn confirm_delete(&self, id: String, zh: bool, w: &mut Window, cx: &mut Context<Self>) {
         let view = cx.weak_entity();
+        let generation = self.generation;
+        let list = self.history.is_some();
         w.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
             let id = id.clone();
@@ -89,11 +106,18 @@ impl Chat {
             .ok_variant(ButtonVariant::Danger)
             .on_ok(move |_, _, cx| {
                 let _ = view.update(cx, |chat, cx| {
-                    if chat.pending.is_some()
-                        || !chat
-                            .history
+                    let still_present = if list {
+                        chat.history
                             .as_ref()
                             .is_some_and(|items| items.iter().any(|c| c.id == id))
+                    } else {
+                        chat.history.is_none()
+                            && chat.conversation.as_ref().is_some_and(|c| c.id == id)
+                    };
+                    if chat.pending.is_some()
+                        || !chat.live(cx)
+                        || chat.generation != generation
+                        || !still_present
                     {
                         return;
                     }
@@ -104,6 +128,8 @@ impl Chat {
                                 items.retain(|c| c.id != id);
                             }
                             if chat.conversation.as_ref().is_some_and(|c| c.id == id) {
+                                chat.generation += 1;
+                                chat.rename = None;
                                 chat.conversation = None;
                                 chat.refresh_providers(None);
                             }
@@ -265,6 +291,7 @@ impl Chat {
                     .appearance(false)
                     .with_size(unit(28.))
                     .aria_label(tr(zh, "搜索本地对话", "Search local chats"))
+                    .id("chat-search")
                     .accessibility_id("chat-search"),
             );
         div()
@@ -276,10 +303,222 @@ impl Chat {
             .gap(unit(12.))
             .child(heading)
             .child(search)
+            .capture_key_down(cx.listener(move |chat, e: &KeyDownEvent, w, cx| {
+                if e.prefer_character_input || e.is_held || chat.query.read(cx).is_composing() {
+                    return;
+                }
+                if e.keystroke.key == "escape" {
+                    if chat.query.read(cx).value().is_empty() {
+                        chat.toggle_history(zh, w, cx)
+                    } else {
+                        chat.query.update(cx, |s, cx| s.set_value("", w, cx));
+                        cx.notify()
+                    }
+                    cx.stop_propagation();
+                } else if e.keystroke.key == "enter" && chat.query.focus_handle(cx).is_focused(w) {
+                    let q = chat.query.read(cx).value().trim().to_lowercase();
+                    if let Some(id) = chat
+                        .history
+                        .iter()
+                        .flatten()
+                        .find(|c| c.title.to_lowercase().contains(&q))
+                        .map(|c| c.id.clone())
+                    {
+                        chat.load_history(id, w, cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }))
             .child(div().flex_1().min_h_0().child(crate::scroll::pane(
                 "chat-history-list".into(),
                 list,
                 p,
             )))
+    }
+}
+
+fn sort(items: &mut [super::AiConversationSummary]) {
+    items.sort_by(|a, b| {
+        let key = |v: &str| v.parse::<u128>().unwrap_or_default();
+        key(&b.updated_at)
+            .cmp(&key(&a.updated_at))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+}
+
+impl Chat {
+    fn edit_title(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.live(cx) || self.pending.is_some() || self.history.is_some() {
+            return;
+        }
+        let Some(item) = self.conversation.as_ref().filter(|c| c.id == id) else {
+            return;
+        };
+        let field = cx.new(|cx| super::InputState::new(w, cx).default_value(item.title.clone()));
+        cx.observe(&field, |_, _, cx| cx.notify()).detach();
+        field.update(cx, |s, cx| s.focus(w, cx));
+        self.rename = Some(field);
+        self.error = None;
+        cx.notify();
+    }
+    fn save_title(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.live(cx)
+            || self.pending.is_some()
+            || self.history.is_some()
+            || !self.conversation.as_ref().is_some_and(|c| c.id == id)
+        {
+            return;
+        }
+        let Some(field) = &self.rename else { return };
+        let title = field
+            .read(cx)
+            .value()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if title.is_empty() || title.chars().count() > 120 {
+            self.error = Some(
+                tr(
+                    self.zh,
+                    "标题需要 1 到 120 个字符。",
+                    "Use 1 to 120 characters for the title.",
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        }
+        let input = fileterm_lib::services::ai::RenameAiConversationInput {
+            conversation_id: id.into(),
+            title,
+        };
+        match api::app_rename_ai_conversation(self.app.clone(), input) {
+            Ok(next) => {
+                self.generation += 1;
+                self.error = None;
+                self.rename = None;
+                self.conversation = Some(next);
+            }
+            Err(_) => {
+                self.error = Some(
+                    tr(
+                        self.zh,
+                        "重命名失败，可重试。",
+                        "Could not rename the chat. Retry.",
+                    )
+                    .into(),
+                )
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn chat_meta(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {
+        let mut row = div()
+            .flex()
+            .items_center()
+            .flex_none()
+            .min_w_0()
+            .gap(unit(5.))
+            .px(unit(12.))
+            .py(unit(6.))
+            .text_size(crate::ui::text(12.))
+            .border_b_1()
+            .border_color(p.border);
+        let Some(item) = &self.conversation else {
+            return row;
+        };
+        let id = item.id.clone();
+        let busy = self.pending.is_some();
+        if let Some(field) = &self.rename {
+            let current = id.clone();
+            let invalid = field.read(cx).value().trim().is_empty();
+            row = row
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Input::new(field).id("chat-title").aria_label(tr(
+                            zh,
+                            "对话标题",
+                            "Chat title",
+                        )))
+                        .capture_key_down(cx.listener(move |chat, e: &KeyDownEvent, _, cx| {
+                            if e.prefer_character_input
+                                || e.is_held
+                                || chat
+                                    .rename
+                                    .as_ref()
+                                    .is_none_or(|f| f.read(cx).is_composing())
+                            {
+                                return;
+                            }
+                            match e.keystroke.key.as_str() {
+                                "enter" => chat.save_title(&current, cx),
+                                "escape" => {
+                                    chat.rename = None;
+                                    chat.error = None;
+                                    cx.notify()
+                                }
+                                _ => return,
+                            }
+                            cx.stop_propagation();
+                        })),
+                )
+                .child(
+                    p.action_button("save-chat-title")
+                        .small()
+                        .label(tr(zh, "保存", "Save"))
+                        .disabled(invalid || busy)
+                        .on_click(cx.listener(move |chat, _, _, cx| chat.save_title(&id, cx))),
+                )
+                .child(
+                    p.action_button("cancel-chat-title")
+                        .small()
+                        .label(tr(zh, "取消", "Cancel"))
+                        .on_click(cx.listener(|chat, _, _, cx| {
+                            chat.rename = None;
+                            chat.error = None;
+                            cx.notify()
+                        })),
+                );
+        } else {
+            let key = id.clone();
+            let button = |id: &'static str, glyph: &'static str, name: &'static str| {
+                p.icon_button(id)
+                    .ghost()
+                    .size(unit(25.))
+                    .p_0()
+                    .disabled(busy)
+                    .tooltip(name)
+                    .accessibility_label(name)
+                    .child(icon(glyph, 14., p.muted))
+            };
+            row = row
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .child(item.title.clone()),
+                )
+                .child(
+                    button("rename-chat", "app-edit", tr(zh, "重命名", "Rename"))
+                        .on_click(cx.listener(move |chat, _, w, cx| chat.edit_title(&key, w, cx))),
+                )
+                .child(
+                    button(
+                        "delete-current-chat",
+                        "material-delete",
+                        tr(zh, "删除本地对话", "Delete local chat"),
+                    )
+                    .on_click(
+                        cx.listener(move |chat, _, w, cx| {
+                            chat.confirm_delete(id.clone(), zh, w, cx)
+                        }),
+                    ),
+                );
+        }
+        row
     }
 }

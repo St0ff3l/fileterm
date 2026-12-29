@@ -123,3 +123,124 @@ fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::Tes
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+fn local_chat(ws: &mut crate::Workspace, cx: &mut gpui_kit::Context<crate::Workspace>) -> String {
+    use fileterm_lib::{commands as api, services::ai::CreateAiConversationInput};
+    use serde_json::json;
+    let app = ws.store.app.clone();
+    let provider=api::app_save_ai_provider(app.clone(),serde_json::from_value(json!({
+        "provider":{"name":"Synthetic","kind":"openai-compatible-chat","baseUrl":"http://127.0.0.1:1/v1",
+        "model":"first","models":["first","second"],"enabled":true,"isDefault":true,"allowNoAuth":true,
+        "allowInsecureHttp":true,"modelCapabilities":{"second":{"reasoning":{"mode":"budget","efforts":["low","high"]}}}}
+    })).unwrap()).unwrap();
+    let c = api::app_create_ai_conversation(
+        app,
+        CreateAiConversationInput {
+            provider_id: provider.id,
+        },
+    )
+    .unwrap();
+    ws.sessions.apply(
+        serde_json::from_str(include_str!("../fixture.json")).unwrap(),
+        cx,
+    );
+    ws.sessions.active = Some("terminal-demo".into());
+    ws.sessions.copilot_open = true;
+    cx.notify();
+    c.id
+}
+
+#[gpui_kit::test]
+fn title_search_provider_change_and_deletion_are_scoped_to_the_local_chat(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use fileterm_lib::{commands as api, services::ai::AiReasoningEffort};
+    use gpui_kit::{component::WindowExt, test::TestWindowExt};
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    let (chat, id) = cx.update(|w, cx| {
+        let id = view.update(cx, local_chat);
+        w.render_frame(cx);
+        let chat = view.read(cx).sessions.chat.clone().unwrap();
+        assert!(chat.read(cx).conversation.is_none());
+        w.click("chat-history", cx);
+        w.render_frame(cx);
+        w.click(format!("open-chat-{id}"), cx);
+        w.render_frame(cx);
+        w.click("rename-chat", cx);
+        w.render_frame(cx);
+        let field = chat.read(cx).rename.clone().unwrap();
+        field.update(cx, |s, cx| s.set_value("  Saved  title ", w, cx));
+        w.press("enter", cx);
+        assert_eq!(
+            chat.read(cx).conversation.as_ref().unwrap().title,
+            "Saved title"
+        );
+        let app = view.read(cx).store.app.clone();
+        assert_eq!(
+            api::app_get_ai_conversation(app.clone(), id.clone())
+                .unwrap()
+                .title,
+            "Saved title"
+        );
+        w.render_frame(cx);
+        w.click("delete-current-chat", cx);
+        w.render_frame(cx);
+        w.click("cancel", cx);
+        assert!(!w.has_active_dialog(cx));
+        w.render_frame(cx);
+        w.click("chat-history", cx);
+        w.render_frame(cx);
+        w.click("chat-search", cx);
+        w.input("No match", cx);
+        w.press("escape", cx);
+        assert!(chat.read(cx).query.read(cx).value().is_empty());
+        w.input("saved", cx);
+        w.press("enter", cx);
+        assert!(chat.read(cx).history.is_none());
+        chat.update(cx, |s, _| {
+            s.model = Some("second".into());
+            s.effort = AiReasoningEffort::High;
+            assert_eq!(s.selected_effort(), Some(AiReasoningEffort::High));
+            s.effort = AiReasoningEffort::Max;
+            assert_eq!(s.selected_effort(), None);
+        });
+        let provider = chat.read(cx).provider.as_ref().unwrap().id.clone();
+        api::app_delete_ai_provider(app.clone(), provider).unwrap();
+        view.update(cx, |_, cx| {
+            cx.emit(crate::settings::providers::ProvidersChanged)
+        });
+        (chat, id)
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(chat.read(cx).provider.is_none());
+        assert_eq!(chat.read(cx).conversation.as_ref().unwrap().id, id);
+        w.click("delete-current-chat", cx);
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.click("ok", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        assert!(!w.has_active_dialog(cx));
+        assert!(chat.read(cx).conversation.is_none());
+        assert!(
+            api::app_list_ai_conversations(view.read(cx).store.app.clone())
+                .unwrap()
+                .is_empty()
+        );
+        w.render_frame(cx);
+        w.click("configure-provider", cx);
+        assert!(view.read(cx).page == crate::Page::Settings);
+        w.render_frame(cx);
+        assert!(w.try_find("load-providers").is_some());
+    });
+    cx.run_until_parked();
+    fileterm_lib::services::logging::flush();
+    std::fs::remove_dir_all(root).unwrap();
+}
