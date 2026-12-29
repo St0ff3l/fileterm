@@ -213,8 +213,8 @@ pub async fn app_test_connection(
             )
             .await
         }
-        #[cfg(feature = "desktop")]
-        "rdp" | "vnc" if app.tauri().is_some() => {
+        #[cfg(feature = "remote-desktop")]
+        "rdp" | "vnc" if app.supports_remote_desktop() => {
             crate::sessions::desktop::test(
                 &app,
                 &resolved_profile,

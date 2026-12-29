@@ -1,0 +1,336 @@
+use super::Palette;
+use gpui_kit::{Hsla, Rgba, rgb};
+use serde_json::Value;
+
+pub(super) fn color(v: &Value) -> Option<Hsla> {
+    parse(v.as_str()?)
+}
+
+fn parse(value: &str) -> Option<Hsla> {
+    let value = value.trim();
+    if value == "transparent" {
+        return Some(Rgba::default().into());
+    }
+    if value.starts_with('#') {
+        return Rgba::try_from(value).ok().map(Into::into);
+    }
+    let rgb = value
+        .strip_prefix("rgba(")
+        .or_else(|| value.strip_prefix("rgb("))?
+        .strip_suffix(')')?;
+    let mut parts = rgb.split(',');
+    let component = |s: &str, scale: f32| -> Option<f32> {
+        let s = s.trim();
+        let v = if let Some(percent) = s.strip_suffix('%') {
+            percent.parse::<f32>().ok()? / 100.
+        } else {
+            s.parse::<f32>().ok()? / scale
+        };
+        v.is_finite().then(|| v.clamp(0., 1.))
+    };
+    let rgba = Rgba {
+        r: component(parts.next()?, 255.)?,
+        g: component(parts.next()?, 255.)?,
+        b: component(parts.next()?, 255.)?,
+        a: component(parts.next().unwrap_or("1"), 1.)?,
+    };
+    parts.next().is_none().then(|| rgba.into())
+}
+
+pub(super) fn token(css: &str, key: &str) -> Hsla {
+    let value = css
+        .split_once(&format!("--ref-{key}: "))
+        .and_then(|(_, v)| v.split_once(';'))
+        .map(|(v, _)| v.trim())
+        .unwrap_or_else(|| panic!("Missing token {key}"));
+    if value == "color-mix(in srgb, var(--ref-surface-canvas) 65%, var(--ref-surface-section))" {
+        return mix(
+            token(css, "surface-canvas"),
+            token(css, "surface-section"),
+            0.35,
+        );
+    }
+    parse(value).unwrap_or_else(|| panic!("Unsupported token {key}: {value}"))
+}
+
+// CSS color-mix(in srgb) interpolates premultiplied channels.
+pub(super) fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
+    let (a, b) = (Rgba::from(a), Rgba::from(b));
+    let x = a.a * (1. - t);
+    let y = b.a * t;
+    let alpha = x + y;
+    if alpha == 0. {
+        return a.into();
+    }
+    let channel = |l: f32, r: f32| (l * x + r * y) / alpha;
+    Rgba {
+        r: channel(a.r, b.r),
+        g: channel(a.g, b.g),
+        b: channel(a.b, b.b),
+        a: alpha,
+    }
+    .into()
+}
+
+fn action_text(bg: Hsla, card: Hsla) -> Hsla {
+    let ink = rgb(0x1a1c1f);
+    let luminance = |c: Rgba| {
+        let linear = |v: f32| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        linear(c.r) * 0.2126 + linear(c.g) * 0.7152 + linear(c.b) * 0.0722
+    };
+    let l = luminance(Rgba::from(card).blend(bg.into())) + 0.05;
+    let white = 1.05 / l;
+    if white < 4.5 && l / (luminance(ink) + 0.05) > white {
+        ink.into()
+    } else {
+        rgb(0xffffff).into()
+    }
+}
+
+impl Palette {
+    pub(super) fn apply_config(&mut self, config: &Value) {
+        if config["variant"] != if self.dark { "dark" } else { "light" } {
+            return;
+        }
+        let theme = &config["theme"];
+        if !theme["overrides"].is_object()
+            && let Some((_, _, styles)) = super::presets::PRESETS
+                .iter()
+                .find(|(id, _, _)| config["codeThemeId"] == *id)
+        {
+            *self = Self::from_tokens(styles[usize::from(!self.dark)], self.dark, false);
+            return;
+        }
+        let original = *self;
+        let mut comparison = None;
+        if config["codeThemeId"] != "fileterm" || theme["overrides"].is_object() {
+            self.apply_compact(config);
+            // FileTerm's historical CSS differs from the compact skin. Only
+            // variables changed relative to the compact base replace that CSS.
+            if config["codeThemeId"] == "custom" && config["baseThemeId"] == "fileterm" {
+                let mut base = original;
+                base.apply_compact(super::presets::base(
+                    "fileterm",
+                    if self.dark { "dark" } else { "light" },
+                ));
+                comparison = Some(base);
+            }
+        }
+        let overrides = &theme["overrides"];
+        macro_rules! apply {
+            ($($key:literal => $field:ident),+ $(,)?)=>{$(
+                if let Some(c)=color(&overrides[$key]){
+                    self.$field=c;
+                }else if comparison.is_some_and(|base|base.$field==self.$field){
+                    self.$field=original.$field;
+                }
+            )+};
+        }
+        apply! {
+            "--ref-border-strong"=>border_strong,
+            "--ref-surface-canvas" => bg,
+            "--ref-surface-sidebar" => sidebar,
+            "--ref-surface-modal" => modal,
+            "--ref-surface-panel" => panel,
+            "--ref-surface-card" => card,
+            "--ref-surface-section" => section,
+            "--ref-surface-chip" => chip,
+            "--ref-surface-overlay" => overlay,
+            "--ref-surface-context-menu" => context_menu,
+            "--ref-surface-titlebar" => titlebar,
+            "--ref-surface-input" => input,
+            "--ref-surface-input-focus" => input_focus,
+            "--ref-surface-hover" => hover,
+            "--ref-surface-active" => active,
+            "--ref-text-primary" => text,
+            "--ref-text-secondary" => muted,
+            "--ref-text-muted" => faint,
+            "--ref-text-context-menu" => menu_text,
+            "--ref-border-context-menu" => menu_border,
+            "--ref-border-subtle" => border,
+            "--ref-border-default" => border_default,
+            "--ref-accent-secondary" => highlight,
+            "--ref-accent-focus" => focus_ring,
+            "--ref-focus-outline" => outline,
+            "--ref-action-primary-bg" => accent,
+            "--ref-action-primary-text" => on_accent,
+            "--ref-action-primary-active" => accent_active,
+            "--ref-action-primary-hover" => accent_hover,
+            "--ref-hero-primary-bg" => hero,
+            "--ref-sidebar-navigation-highlight" => selected,
+            "--ref-color-network-rx" => network_rx,
+            "--ref-color-network-tx" => network_tx,
+            "--ref-color-folder" => folder,
+            "--ref-color-total" => total,
+            "--ref-color-skill" => skill,
+            "--ref-color-ftp" => purple,
+            "--ref-color-telnet" => cyan,
+            "--ref-action-danger-bg" => danger_action,
+            "--ref-action-danger-hover" => danger_hover,
+            "--ref-action-danger-active" => danger_active,
+            "--ref-action-danger-text" => on_danger,
+            "--ref-surface-elevated" => elevated,
+            "--ref-text-disabled" => disabled_text,
+            "--ref-status-danger" => danger,
+            "--ref-status-warning" => warning,
+            "--ref-status-info" => info,
+            "--ref-status-success" => success,
+        }
+    }
+
+    fn apply_compact(&mut self, config: &Value) {
+        let theme = &config["theme"];
+        let codex = config["baseThemeId"] == "codex";
+        if let Some(surface) = color(&theme["surface"]) {
+            let s = &theme["semanticColors"];
+            let black = rgb(0).into();
+            let white = rgb(0xffffff).into();
+            self.bg = surface;
+            self.card = color(&theme["surfaceSecondary"]).unwrap_or(self.card);
+            self.panel = self.card;
+            self.modal = self.card;
+            let elevated = color(&theme["surfaceElevated"]).unwrap_or(self.card);
+            self.elevated = elevated;
+            self.sidebar = color(&theme["surfaceSidebar"]).unwrap_or(if codex || self.dark {
+                self.card
+            } else {
+                elevated
+            });
+            self.input = color(&theme["surfaceInput"]).unwrap_or(if codex || !self.dark {
+                elevated
+            } else {
+                mix(surface, black, 0.1)
+            });
+            self.context_menu =
+                color(&theme["surfaceContextMenu"]).unwrap_or(if codex && self.dark {
+                    rgb(0x242424).into()
+                } else {
+                    elevated
+                });
+            self.titlebar = if codex {
+                elevated
+            } else if self.dark {
+                self.card
+            } else {
+                surface
+            };
+            self.text = color(&theme["ink"]).unwrap_or(self.text);
+            self.menu_text = self.text;
+            self.muted = color(&s["textSecondary"]).unwrap_or(self.muted);
+            self.faint = mix(surface, self.muted, if self.dark { 0.68 } else { 0.72 });
+            self.disabled_text = mix(surface, self.muted, if self.dark { 0.42 } else { 0.46 });
+            self.border = self.text.opacity(if self.dark { 0.06 } else { 0.08 });
+            self.border_default = self.text.opacity(if self.dark { 0.10 } else { 0.12 });
+            self.menu_border = self.border_default;
+            self.chip = self.text.opacity(if self.dark { 0.14 } else { 0.08 });
+            self.overlay = black.opacity(if self.dark { 0.62 } else { 0.32 });
+            let accent = color(&theme["accent"]).unwrap_or(self.accent);
+            self.input_focus = mix(self.input, accent, if self.dark { 0.12 } else { 0.08 });
+            self.hover = match (codex, self.dark) {
+                (true, true) => rgb(0x2a2a2a).into(),
+                (_, true) => mix(elevated, white, 0.08),
+                _ => mix(elevated, black, 0.055),
+            };
+            self.active = if codex {
+                rgb(if self.dark { 0x333338 } else { 0xe4e4e7 }).into()
+            } else {
+                mix(elevated, accent, if self.dark { 0.18 } else { 0.12 })
+            };
+            self.section = match (codex, self.dark) {
+                (true, true) => rgb(0x1d1d20).into(),
+                (true, false) => rgb(0xf6f6f8).into(),
+                (false, true) => mix(self.card, elevated, 0.2),
+                (false, false) => rgb(0xf5f5f7).into(),
+            };
+            self.highlight = color(&s["secondary"]).unwrap_or(self.highlight);
+            self.outline = self.highlight;
+            self.focus_ring = self.highlight.opacity(if self.dark { 0.28 } else { 0.24 });
+            if !codex {
+                self.folder = self.highlight
+            }
+            self.accent = color(&s["primaryAction"]).unwrap_or(accent);
+            self.accent_active = mix(self.accent, black, if self.dark { 0.28 } else { 0.22 });
+            self.danger_action = color(&s["dangerAction"])
+                .unwrap_or_else(|| rgb(if self.dark { 0xc93b3b } else { 0xd32f2f }).into());
+            self.on_danger = action_text(self.danger_action, self.card);
+            self.danger_hover = mix(self.danger_action, black, 0.12);
+            self.danger_active = mix(self.danger_action, black, 0.20);
+            self.on_accent = action_text(self.accent, self.card);
+            self.accent_hover = if !self.dark {
+                mix(self.accent, black, 0.12)
+            } else if self.accent == rgb(0x276bcc).into() {
+                rgb(0x195cb9).into()
+            } else {
+                mix(self.accent, white, 0.15)
+            };
+            for (dst, key) in [
+                (&mut self.danger, "error"),
+                (&mut self.success, "success"),
+                (&mut self.info, "info"),
+                (&mut self.warning, "warning"),
+                (&mut self.skill, "skill"),
+                (&mut self.network_rx, "networkRx"),
+                (&mut self.network_tx, "networkTx"),
+                (&mut self.purple, "ftp"),
+                (&mut self.cyan, "telnet"),
+                (&mut self.total, "total"),
+            ] {
+                if let Some(c) = color(&s[key]) {
+                    *dst = c;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn button_and_status_colors_are_independent() {
+    let mut p = Palette::new("fileterm-dark");
+    assert_eq!(p.danger, Hsla::from(rgb(0xff5f57)));
+    assert_eq!(p.danger_action, Hsla::from(rgb(0xc93b3b)));
+    let prefs = serde_json::json!({"themeConfig":{"variant":"dark","codeThemeId":"fileterm","theme":{"overrides":{"--ref-action-danger-bg":"rgb(12, 34, 56)","--ref-surface-overlay":"rgba(0,0,0,35%)","--ref-status-danger":"rgba(1,2,3,NaN)"}}}});
+    p.apply_config(&super::presets::resolve(&prefs, "fileterm", "dark"));
+    assert_eq!(p.danger_action, Hsla::from(rgb(0x0c2238)));
+    assert_eq!(p.overlay.a, 0.35);
+    assert_eq!(p.danger, Hsla::from(rgb(0xff5f57)));
+    assert_eq!(parse("transparent").unwrap().a, 0.);
+}
+
+#[test]
+fn custom_surface_and_action_contrast() {
+    let mut p = Palette::new("fileterm-dark");
+    let config = serde_json::json!({"variant":"dark","codeThemeId":"custom","theme":{"surface":"#123456","accent":"#fff","ink":"#abcdef","semanticColors":{"networkRx":"#fedcba"}}});
+    p.apply_config(&config);
+    assert_eq!(p.bg, Hsla::from(rgb(0x123456)));
+    assert_eq!(p.on_accent, Hsla::from(rgb(0x1a1c1f)));
+    assert_eq!(p.network_rx, Hsla::from(rgb(0xfedcba)));
+    assert_eq!(p.border.a, 0.06);
+    p.apply_config(&serde_json::json!({"variant":"dark","theme":{"overrides":{"--ref-surface-canvas":"#1234","--ref-status-info":"oops"}}}));
+    assert_eq!(p.bg, Hsla::from(gpui_kit::rgba(0x11223344)));
+    assert_eq!(
+        action_text(rgb(0x276bcc).into(), p.card),
+        Hsla::from(rgb(0xffffff))
+    );
+}
+
+#[test]
+fn terminal_only_edit_preserves_historical_fileterm_surfaces() {
+    for variant in ["light", "dark"] {
+        let base = Palette::new(&format!("fileterm-{variant}"));
+        let mut cfg = super::presets::base("fileterm", variant).clone();
+        cfg["codeThemeId"] = "custom".into();
+        cfg["theme"]["terminal"]["cursor"] = "#ABCDEF".into();
+        let mut custom = base;
+        custom.apply_config(&cfg);
+        assert_eq!(base.hover, custom.hover);
+        assert_eq!(base.border, custom.border);
+        assert_eq!(base.section, custom.section);
+        assert_eq!(base.danger_action, custom.danger_action);
+    }
+}

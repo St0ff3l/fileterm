@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use std::cell::Cell;
 
 use gpui_kit::{
@@ -6,7 +7,6 @@ use gpui_kit::{
     component::{input::Input, menu::ContextMenuExt, tooltip::Tooltip},
     div,
     prelude::*,
-    px,
 };
 
 use super::{
@@ -21,34 +21,41 @@ struct Drag {
     placement: Cell<Placement>,
 }
 
-struct Preview(String, Palette);
+pub(crate) struct Preview(pub(crate) String, pub(crate) Palette);
 
 impl Render for Preview {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px(px(10.))
-            .py(px(5.))
-            .rounded(px(6.))
+            .px(unit(10.))
+            .py(unit(5.))
+            .rounded(unit(6.))
             .shadow_sm()
             .bg(self.1.card)
             .text_color(self.1.text)
-            .text_size(px(13.))
+            .text_size(crate::ui::text(13.))
             .child(self.0.clone())
     }
 }
 
 impl Workspace {
-    fn move_row(&mut self, id: &str, target: &str, position: Placement, cx: &mut Context<Self>) {
-        if !self.manager_state().sort.manual() {
+    fn move_row(
+        &mut self,
+        page: Page,
+        id: &str,
+        target: &str,
+        position: Placement,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.manager_state(page).sort.manual() {
             return;
         }
-        let (items, groups) = self.library(self.page);
+        let (items, groups) = self.library(page);
         let tree = Tree::new(items, groups);
         let Some((parent, order)) = tree.target(id, target, position) else {
             return;
         };
         let parent = (!parent.is_empty()).then(|| parent.to_owned());
-        let moved = if self.page == Page::Commands {
+        let moved = if page == Page::Commands {
             self.commands
                 .move_item(&self.store, id, parent.as_deref(), order)
         } else {
@@ -57,13 +64,14 @@ impl Workspace {
         if let Err(err) = moved {
             self.show_error(err, cx);
         } else if let Some(parent) = parent {
-            self.manager_mut(self.page).expanded.insert(parent);
+            self.manager_mut(page).expanded.insert(parent);
         }
         cx.notify();
     }
 
     pub(super) fn folder_link(
         &self,
+        page: Page,
         node: Option<Node>,
         depth: usize,
         count: usize,
@@ -72,7 +80,7 @@ impl Workspace {
         let p = self.palette;
         let (id, label, glyph) = match node {
             Some(node) => (node.id, node.text("name"), "manager-app-folder"),
-            None if self.page == Page::Commands => (
+            None if page == Page::Commands => (
                 "",
                 tr(self.zh, "全部命令", "All Commands"),
                 "manager-app-terminal",
@@ -85,20 +93,20 @@ impl Workspace {
         };
         let click_id = id.to_owned();
         let target = click_id.clone();
-        let active = self.manager_state().active == id;
+        let active = self.manager_state(page).active == id;
         let row = div()
             .id(SharedString::from(format!("nav-{id}")))
             .role(Role::Button)
             .aria_label(format!("{label} ({count})"))
             .aria_selected(active)
             .tab_index(0)
-            .h(px(40.))
-            .mb(px(4.))
-            .when(cfg!(target_os = "windows"), |row| row.pt(px(2.)))
-            .px(px(12.))
-            .rounded(px(8.))
-            .text_size(px(13.))
-            .line_height(px(18.2))
+            .h(unit(40.))
+            .mb(unit(4.))
+            .when(cfg!(target_os = "windows"), |row| row.pt(unit(2.)))
+            .px(unit(12.))
+            .rounded(unit(8.))
+            .text_size(crate::ui::text(13.))
+            .line_height(crate::ui::text(18.2))
             .font_weight(FontWeight::NORMAL)
             .flex()
             .items_center()
@@ -106,7 +114,7 @@ impl Workspace {
             .hover(|s| s.bg(p.hover))
             .focus_visible(|s| {
                 s.shadow(vec![
-                    BoxShadow::new(px(0.), px(0.), p.focus_ring).spread_radius(px(2.)),
+                    BoxShadow::new(unit(0.), unit(0.), p.focus_ring).spread_radius(unit(2.)),
                 ])
             })
             .when(active, |row| {
@@ -116,77 +124,78 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_shrink_0()
-                    .w(px(22.))
+                    .w(unit(22.))
                     .justify_center()
-                    .pl(px(depth as f32 * 12.))
+                    .pl(unit(depth as f32 * 12.))
                     .child(icon(glyph, 14., p.text)),
             )
             .child(div().flex_1().truncate().child(label.to_owned()))
             .child(
                 div()
-                    .ml(px(7.))
-                    .text_size(px(11.))
+                    .ml(unit(7.))
+                    .text_size(crate::ui::text(11.))
                     .text_color(p.faint)
                     .child(count.to_string()),
             )
             .on_click(cx.listener(move |view, _, _, cx| {
-                view.manager_mut(view.page).enter_folder(click_id.clone());
+                view.manager_mut(page).enter_folder(click_id.clone());
                 cx.notify();
             }))
             .drag_over::<Drag>(move |s, _, _, _| {
-                s.bg(p.active)
-                    .shadow(vec![BoxShadow::new(px(3.), px(0.), p.highlight).inset()])
+                s.bg(p.active).shadow(vec![
+                    BoxShadow::new(unit(3.), unit(0.), p.highlight).inset(),
+                ])
             })
             .on_drop(cx.listener(move |view, drag: &Drag, _, cx| {
-                view.move_row(&drag.id, &target, Placement::Inside, cx)
+                view.move_row(page, &drag.id, &target, Placement::Inside, cx)
             }))
             .test_support();
         if let Some(node) = node {
-            row.context_menu(self.node_menu(node, cx))
+            row.context_menu(self.node_menu(page, node, cx))
                 .into_any_element()
         } else {
             row.into_any_element()
         }
     }
 
-    pub(super) fn folder_editor(&self, depth: usize, cx: &Context<Self>) -> Div {
-        let commands = self.page == Page::Commands;
+    pub(super) fn folder_editor(&self, page: Page, depth: usize, cx: &Context<Self>) -> Div {
+        let commands = page == Page::Commands;
         columns()
-            .h(px(36.))
-            .text_size(px(13.))
+            .h(unit(crate::ui::layout(36., 32.)))
+            .text_size(crate::ui::text(13.))
             .border_color(self.palette.border)
             .child(
                 column(if commands { 1.2 } else { 1.25 })
                     .flex()
                     .items_center()
-                    .gap(px(7.))
-                    .pl(px(depth as f32 * 18.))
+                    .gap(unit(7.))
+                    .pl(unit(depth as f32 * 18.))
                     .capture_key_down(cx.listener(
-                        |view, event: &gpui_kit::KeyDownEvent, window, cx| {
+                        move |view, event: &gpui_kit::KeyDownEvent, window, cx| {
                             if event.keystroke.key == "escape" {
                                 window.prevent_default();
                                 cx.stop_propagation();
-                                view.manager_mut(view.page).editing = None;
+                                view.manager_mut(page).editing = None;
                                 cx.notify();
                             }
                         },
                     ))
-                    .child(div().w(px(14.)).flex().justify_center().child(icon(
+                    .child(div().w(unit(14.)).flex().justify_center().child(icon(
                         "manager-app-chevron-right",
                         12.,
                         self.palette.faint,
                     )))
                     .child(
                         div().min_w_0().flex_1().child(
-                            Input::new(&self.manager_state().folder_input)
+                            Input::new(&self.manager_state(page).folder_input)
                                 .aria_label(tr(self.zh, "文件夹名称", "Folder Name"))
-                                .min_h(px(24.))
-                                .max_h(px(24.))
-                                .px(px(6.))
-                                .rounded(px(4.))
+                                .min_h(unit(24.))
+                                .max_h(unit(24.))
+                                .px(unit(6.))
+                                .rounded(unit(4.))
                                 .border_color(self.palette.border)
                                 .bg(self.palette.card)
-                                .text_size(px(13.)),
+                                .text_size(crate::ui::text(13.)),
                         ),
                     ),
             )
@@ -207,20 +216,21 @@ impl Workspace {
     fn type_label(&self, kind: String) -> Div {
         fixed(64.)
             .text_color(self.palette.faint)
-            .text_size(px(9.))
+            .text_size(crate::ui::text(9.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(kind)
     }
 
     pub(super) fn connection_row(
         &self,
+        page: Page,
         node: Node,
         depth: usize,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let p = self.palette;
         let folder = node.folder();
-        let commands = self.page == Page::Commands;
+        let commands = page == Page::Commands;
         let serial = node.text("type") == "serial";
         let masked = self.store.preferences["maskConnectionAddresses"] == true;
         let name = node.text("name").to_owned();
@@ -256,14 +266,14 @@ impl Workspace {
         } else {
             node.text(note_key)
         };
-        let glyph = match (folder, self.manager_state().expanded.contains(node.id)) {
+        let glyph = match (folder, self.manager_state(page).expanded.contains(node.id)) {
             (true, true) => "manager-app-chevron-down",
             (true, false) => "manager-app-chevron-right",
             _ if commands => "manager-app-terminal",
             _ => "manager-app-server",
         };
 
-        let mut actions = fixed(74.).flex().items_center().gap(px(4.));
+        let mut actions = fixed(74.).flex().items_center().gap(unit(4.));
         for action in RowAction::buttons(folder, commands) {
             let label = action.label(self.zh);
             let id = node.id.to_owned();
@@ -277,9 +287,9 @@ impl Workspace {
                     .tab_index(0)
                     .role(Role::Button)
                     .aria_label(format!("{label} {name}"))
-                    .w(px(if folder { 28. } else { 22. }))
-                    .h(px(28.))
-                    .rounded(px(6.))
+                    .w(unit(if folder { 28. } else { 22. }))
+                    .h(unit(28.))
+                    .rounded(unit(6.))
                     .border_1()
                     .border_color(p.border)
                     .flex()
@@ -290,7 +300,7 @@ impl Workspace {
                     .group_hover("manager-row", |s| s.opacity(0.62))
                     .focus_visible(|s| {
                         s.opacity(1.).shadow(vec![
-                            BoxShadow::new(px(0.), px(0.), ring).spread_radius(px(2.)),
+                            BoxShadow::new(unit(0.), unit(0.), ring).spread_radius(unit(2.)),
                         ])
                     })
                     .hover(|s| {
@@ -309,7 +319,7 @@ impl Workspace {
                     .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();
                         if e.click_count() == 1 {
-                            view.row_action(*action, &id, window, cx);
+                            view.row_action(page, *action, &id, window, cx);
                         }
                     })),
             );
@@ -323,15 +333,15 @@ impl Workspace {
             .tab_index(0)
             .role(Role::Button)
             .aria_label(format!("{name} {host}"))
-            .h(px(36.))
+            .h(unit(crate::ui::layout(36., 32.)))
             .border_color(p.border)
-            .text_size(px(13.))
+            .text_size(crate::ui::text(13.))
             .font_weight(FontWeight::NORMAL)
             .when(!folder, |row| row.hover(|s| s.bg(p.hover)))
             .focus_visible(|s| {
                 s.shadow(vec![
-                    BoxShadow::new(px(0.), px(0.), p.text)
-                        .spread_radius(px(1.))
+                    BoxShadow::new(unit(0.), unit(0.), p.text)
+                        .spread_radius(unit(1.))
                         .inset(),
                 ])
             })
@@ -341,21 +351,21 @@ impl Workspace {
                 div()
                     .absolute()
                     .left_0()
-                    .top(px(5.4))
-                    .bottom(px(5.4))
-                    .w(px(3.))
-                    .rounded_r(px(2.))
+                    .top(unit(5.4))
+                    .bottom(unit(5.4))
+                    .w(unit(3.))
+                    .rounded_r(unit(2.))
                     .group_hover("manager-row", |s| s.bg(p.text)),
             )
             .child(
                 column(if commands { 1.2 } else { 1.25 })
                     .flex()
-                    .gap(px(7.))
+                    .gap(unit(7.))
                     .items_center()
-                    .pl(px(depth as f32 * 18.))
+                    .pl(unit(depth as f32 * 18.))
                     .child(
                         div()
-                            .w(px(14.))
+                            .w(unit(14.))
                             .flex_shrink_0()
                             .flex()
                             .justify_center()
@@ -366,7 +376,7 @@ impl Workspace {
             .when(commands, |row| {
                 row.child(
                     column(2.5)
-                        .text_size(px(11.))
+                        .text_size(crate::ui::text(11.))
                         .font_family("JetBrains Mono")
                         .text_color(p.muted)
                         .child(if folder {
@@ -391,7 +401,7 @@ impl Workspace {
                     return;
                 }
                 if folder && e.click_count() == 1 {
-                    let expanded = &mut view.manager_mut(view.page).expanded;
+                    let expanded = &mut view.manager_mut(page).expanded;
                     if !expanded.remove(&id) {
                         expanded.insert(id.clone());
                     }
@@ -404,7 +414,7 @@ impl Workspace {
                     }
                 }
             }))
-            .when(self.manager_state().sort.manual(), |row| {
+            .when(self.manager_state(page).sort.manual(), |row| {
                 row.on_drag(
                     Drag {
                         id: node.id.to_owned(),
@@ -430,15 +440,15 @@ impl Workspace {
                 .drag_over::<Drag>(move |style, drag, _, _| match drag.placement.get() {
                     Placement::Before => style.border_t_2().border_color(p.highlight),
                     Placement::After => style.border_b_2().border_color(p.highlight),
-                    Placement::Inside => style
-                        .bg(p.active)
-                        .shadow(vec![BoxShadow::new(px(3.), px(0.), p.highlight).inset()]),
+                    Placement::Inside => style.bg(p.active).shadow(vec![
+                        BoxShadow::new(unit(3.), unit(0.), p.highlight).inset(),
+                    ]),
                 })
                 .on_drop(cx.listener(move |view, drag: &Drag, _, cx| {
-                    view.move_row(&drag.id, &target, drag.placement.get(), cx)
+                    view.move_row(page, &drag.id, &target, drag.placement.get(), cx)
                 }))
             })
             .test_support()
-            .context_menu(self.node_menu(node, cx))
+            .context_menu(self.node_menu(page, node, cx))
     }
 }

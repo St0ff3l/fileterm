@@ -130,3 +130,33 @@ fn create_folder_and_switch_between_managers(cx: &mut gpui_kit::TestAppContext) 
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn standalone_managers_do_not_navigate_the_main_window(cx: &mut gpui_kit::TestAppContext) {
+    let (workspace, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        workspace.update(cx, |ws, cx| {
+            ws.open_manager_window(Page::Connections, w, cx);
+            ws.open_manager_window(Page::Commands, w, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        workspace.update(cx, |ws, cx| ws.open_manager_window(Page::Commands, w, cx));
+        assert_eq!(workspace.read(cx).forms.len(), 2);
+        for action in ["新建连接", "新建命令"] {
+            let child = workspace.read(cx).forms[0].handle.unwrap();
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click("manager-actions", cx);
+                    assert!(w.try_find(action).is_some());
+                    w.click("manager-close", cx);
+                })
+                .unwrap();
+        }
+        assert!(workspace.read(cx).forms.is_empty());
+        assert!(workspace.read(cx).page == Page::Overview);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

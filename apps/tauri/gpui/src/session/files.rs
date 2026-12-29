@@ -1,23 +1,27 @@
 mod actions;
+mod capabilities;
 mod menu;
 mod model;
+mod permissions;
 mod table;
 #[cfg(test)]
 mod tests;
 mod toolbar;
+pub(super) mod transfer;
 mod tree;
 mod views;
 
 use super::{Workspace, icon, tr};
 use crate::Palette;
+use crate::ui::unit;
 use actions::Operation;
+pub(super) use actions::set_access;
 use gpui_kit::{
     Context, Div, Entity, FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
     SharedString, Size, UniformListScrollHandle, WeakEntity, Window,
     component::input::{InputEvent, InputState},
     div,
     prelude::*,
-    px,
 };
 use model::{Entry, Pane, Side, Side::*};
 use serde_json::Value;
@@ -300,7 +304,7 @@ impl Panel {
     }
 
     fn content(&self, area: Size<Pixels>, cx: &Context<Self>) -> Div {
-        let width = f32::from(area.width);
+        let width = crate::ui::design(area.width);
         let left = if width < 490. {
             (width * 0.38).max(100.)
         } else {
@@ -318,7 +322,7 @@ impl Panel {
             .h(area.height)
             .bg(p.card)
             .text_color(p.text)
-            .text_size(px(12.))
+            .text_size(crate::ui::text(12.))
             .child(self.toolbar(width, left, cx));
         if self.view == View::Commands {
             return frame.child(self.command_view(cx));
@@ -337,17 +341,16 @@ impl Panel {
         let split = div()
             .id("file-split-resizer")
             .flex_shrink_0()
-            .w(px(6.))
+            .w(unit(6.))
             .h_full()
             .flex()
             .justify_center()
             .cursor_col_resize()
-            .hover(|s| s.bg(p.hover))
-            .child(div().w(px(1.)).h_full().bg(p.border_default))
+            .child(div().w(unit(1.)).h_full().bg(p.border_default))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |panel, event: &MouseDownEvent, _, cx| {
-                    panel.resizing = Some((f32::from(event.position.x), left));
+                    panel.resizing = Some((crate::ui::design(event.position.x), left));
                     cx.stop_propagation()
                 }),
             );
@@ -360,7 +363,7 @@ impl Panel {
                 .min_w_0()
                 .track_focus(&self.focus)
                 .on_key_down(cx.listener(Self::keys))
-                .child(local.w(px(left)).flex_shrink_0())
+                .child(local.w(unit(left)).flex_shrink_0())
                 .child(split)
                 .child(self.pane(Remote, (width - left - 6.).max(0.), cx).flex_1())
                 .on_mouse_move(cx.listener(move |panel, event: &MouseMoveEvent, _, cx| {
@@ -370,12 +373,12 @@ impl Panel {
                         return;
                     }
                     if let Some((x, old)) = panel.resizing {
-                        panel.local_width = (old + f32::from(event.position.x) - x)
+                        panel.local_width = (old + crate::ui::design(event.position.x) - x)
                             .clamp(200., (width - 276.).max(200.));
                         cx.notify()
                     }
                     if let Some((i, x, mut widths)) = panel.resizing_column {
-                        let delta = (f32::from(event.position.x) - x)
+                        let delta = (crate::ui::design(event.position.x) - x)
                             .clamp((40. - widths[i]).min(0.), (widths[i + 1] - 40.).max(0.));
                         widths[i] += delta;
                         widths[i + 1] -= delta;

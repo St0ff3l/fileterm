@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::summary;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) struct Sort {
+pub(crate) struct Sort {
     pub column: &'static str,
     pub descending: bool,
 }
@@ -31,8 +31,45 @@ impl Sort {
         }
     }
 
+    pub(crate) fn heading(self, (key, label): (&str, &str)) -> String {
+        if self.column == key {
+            format!("{label} {}", if self.descending { "↓" } else { "↑" })
+        } else {
+            label.to_owned()
+        }
+    }
+    pub(crate) fn library(value: &str, page: crate::Page) -> Self {
+        use crate::Page;
+        if value == "custom" && page == Page::Proxies {
+            return Self {
+                column: "custom",
+                descending: false,
+            };
+        }
+        let Some((key, direction @ ("asc" | "desc"))) = value.split_once('-') else {
+            return Self::default();
+        };
+        let column = match key {
+            "name" => "name",
+            "references" if matches!(page, Page::Keys | Page::Proxies) => "references",
+            "updated" if page == Page::Proxies => "updated",
+            "host" if page == Page::Background => "host",
+            "status" if page == Page::Background => "status",
+            "source" if page == Page::Background => "source",
+            "type" => "type",
+            "imported" if page == Page::Keys => "imported",
+            _ => return Self::default(),
+        };
+        Self {
+            column,
+            descending: direction == "desc",
+        }
+    }
+
     pub fn preference(self) -> String {
-        if self.manual() {
+        if self.column == "custom" {
+            "custom".into()
+        } else if self.manual() {
             "manual".into()
         } else {
             format!(
@@ -68,7 +105,7 @@ impl Sort {
 }
 
 // Compare digit runs as integers, including the components of an IP address.
-fn natural_order(mut a: &str, mut b: &str) -> Ordering {
+pub(crate) fn natural_order(mut a: &str, mut b: &str) -> Ordering {
     while let (Some(l), Some(r)) = (a.chars().next(), b.chars().next()) {
         if l.is_ascii_digit() && r.is_ascii_digit() {
             let tail = |c: char| c.is_ascii_digit();
@@ -151,9 +188,15 @@ pub(super) struct Tree<'a> {
 
 impl<'a> Tree<'a> {
     pub fn new(profiles: &'a [Value], folders: &'a [Value]) -> Self {
+        Self::from_profiles(profiles.iter(), folders)
+    }
+    pub(super) fn from_profiles(
+        profiles: impl Iterator<Item = &'a Value>,
+        folders: &'a [Value],
+    ) -> Self {
         let folder_ids: HashSet<_> = folders.iter().filter_map(|f| f["id"].as_str()).collect();
         let mut children: HashMap<_, Vec<_>> = HashMap::new();
-        for (index, data) in profiles.iter().chain(folders).enumerate() {
+        for (index, data) in profiles.chain(folders).enumerate() {
             let Some(id) = data["id"].as_str().filter(|id| !id.is_empty()) else {
                 continue;
             };
@@ -182,7 +225,7 @@ impl<'a> Tree<'a> {
             .unwrap_or_default()
     }
 
-    fn walk(
+    pub(super) fn walk(
         &self,
         root: &str,
         expanded: Option<&HashSet<String>>,

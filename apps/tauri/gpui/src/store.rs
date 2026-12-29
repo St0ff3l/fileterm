@@ -40,7 +40,7 @@ impl Store {
             )
         };
         // The in-process runtime owns paths, workspace state and events. No web server is started.
-        let app = AppHandle::from_web(WebRuntime::new(data, config, home));
+        let app = AppHandle::from_gpui(WebRuntime::new(data, config, home));
         Self::from_app(app)
     }
 

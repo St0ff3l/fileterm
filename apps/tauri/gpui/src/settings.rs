@@ -1,16 +1,216 @@
-use crate::{Page, Workspace, palette_for, tr};
+mod appearance;
+mod bindings;
+mod colors;
+mod controls;
+mod fonts;
+mod preferences;
+mod services;
+mod sync;
+#[cfg(test)]
+mod tests;
+mod workspace;
+
+use crate::ui::unit;
+use crate::{Page, Palette, Workspace, chrome::HoverButton, icon, scroll, tr};
 use fileterm_lib::commands;
 use gpui_kit::{
     component::{
         Sizable,
         button::{Button, ButtonVariants},
-        checkbox::Checkbox,
-        scroll::ScrollableElement,
+        input::{Input, InputEvent, InputState},
     },
     prelude::*,
     *,
 };
 use serde_json::{Value, json};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy)]
+struct Tab {
+    key: &'static str,
+    glyph: &'static str,
+    zh: &'static str,
+    en: &'static str,
+    terms: &'static str,
+}
+
+impl Tab {
+    fn matches(&self, query: &str) -> bool {
+        query.is_empty()
+            || self.zh.contains(query)
+            || self.en.to_lowercase().contains(query)
+            || self.terms.contains(query)
+    }
+}
+
+// Preserve the order and search vocabulary of settings-modal/constants.tsx.
+const TABS: &[Tab] = &[
+    Tab {
+        key: "interface",
+        glyph: "material-palette",
+        zh: "外观与布局",
+        en: "Appearance & Layout",
+        terms: "interface theme color font ui window startup size menu bar tray icon layout compact tabs titlebar file panel 外观 界面 主题 颜色 字体 窗口 缩放 字号 图标 布局 标签 标签页 紧凑 标题栏 文件区域 深色 浅色",
+    },
+    Tab {
+        key: "workspace",
+        glyph: "app-workspace-mode",
+        zh: "工作模式",
+        en: "Workspace Mode",
+        terms: "overview recent quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作",
+    },
+    Tab {
+        key: "terminal",
+        glyph: "app-terminal-file",
+        zh: "终端",
+        en: "Terminal",
+        terms: "display font weight zoom scrollback copy paste local shell powershell bash 终端显示 字重 行高 终端缩放 回看行数 不限行数 鼠标 选中复制 右键粘贴 本地终端",
+    },
+    Tab {
+        key: "shortcuts",
+        glyph: "app-keyboard",
+        zh: "快捷键",
+        en: "Shortcuts",
+        terms: "keyboard hotkeys ctrl cmd switch tab quit copy paste zoom 键盘 切换 标签页 终端 新建 关闭 退出 缩放 复制 粘贴 查找",
+    },
+    Tab {
+        key: "ai",
+        glyph: "material-auto_awesome",
+        zh: "AI",
+        en: "AI",
+        terms: "provider model api key openai anthropic 模型 服务 密钥",
+    },
+    Tab {
+        key: "agent",
+        glyph: "app-terminal-file",
+        zh: "MCP / CLI",
+        en: "MCP / CLI",
+        terms: "agent command tool automation 代理 命令 工具",
+    },
+    Tab {
+        key: "connections",
+        glyph: "material-settings_ethernet",
+        zh: "连接默认值",
+        en: "Connection Defaults",
+        terms: "autocomplete completion ssh sftp ftp telnet reconnect resource monitor download 命令 补全 候选 资源监控 下载 重连 并发预读 地址 gpu",
+    },
+    Tab {
+        key: "security",
+        glyph: "app-shield-check",
+        zh: "会话安全",
+        en: "Session Security",
+        terms: "lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据",
+    },
+    Tab {
+        key: "sync",
+        glyph: "material-cloud_sync",
+        zh: "配置同步",
+        en: "Config Sync",
+        terms: "webdav s3 backup cloud configuration 同步 备份 云端",
+    },
+    Tab {
+        key: "updates",
+        glyph: "material-system_update_alt",
+        zh: "应用更新",
+        en: "App Updates",
+        terms: "release version beta stable route proxy mirror 更新 版本 发布 线路 代理",
+    },
+    Tab {
+        key: "logs",
+        glyph: "material-description",
+        zh: "日志",
+        en: "Logs",
+        terms: "diagnostics category performance ssh monitoring transfer 日志 诊断 分类 开关 性能 监控 传输",
+    },
+    Tab {
+        key: "language",
+        glyph: "material-translate",
+        zh: "语言 Language",
+        en: "Language",
+        terms: "locale chinese english 中文 英文 语言",
+    },
+    Tab {
+        key: "about",
+        glyph: "material-info",
+        zh: "关于",
+        en: "About",
+        terms: "fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源",
+    },
+];
+
+pub(crate) struct Settings {
+    tab: &'static str,
+    search: Entity<InputState>,
+    fields: HashMap<&'static str, Entity<InputState>>,
+    draft: Value,
+    feedback: Option<String>,
+    busy: bool,
+    generation: u64,
+    advanced: bool,
+    color_sections: [bool; 2],
+    editing_theme: Option<String>,
+    fonts: fonts::Fonts,
+    s3: bool,
+    providers: Option<Vec<fileterm_lib::services::ai::AiProviderSummary>>,
+}
+
+impl Settings {
+    pub(crate) fn new(window: &mut Window, cx: &mut Context<Workspace>, zh: bool) -> Self {
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr(zh, "筛选设置...", "Filter settings..."))
+        });
+        cx.subscribe(&search, |ws, field, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Change) {
+                let q = field.read(cx).value().trim().to_lowercase();
+                if !TABS
+                    .iter()
+                    .any(|t| t.key == ws.settings.tab && t.matches(&q))
+                    && let Some(tab) = TABS.iter().find(|t| t.matches(&q))
+                {
+                    ws.settings.select(tab.key);
+                }
+                cx.notify();
+            }
+        })
+        .detach();
+        Self {
+            tab: "interface",
+            search,
+            fields: HashMap::new(),
+            draft: Value::Null,
+            feedback: None,
+            busy: false,
+            generation: 0,
+            advanced: false,
+            color_sections: [false; 2],
+            editing_theme: None,
+            fonts: Default::default(),
+            s3: false,
+            providers: None,
+        }
+    }
+
+    pub(crate) fn clear_secrets(&mut self) {
+        self.providers = None;
+        self.fields.clear();
+        self.editing_theme = None;
+        self.draft = Value::Null;
+        self.feedback = None;
+        self.generation += 1;
+    }
+    fn select(&mut self, key: &'static str) {
+        if self.tab != key {
+            self.clear_secrets();
+            self.tab = key;
+        }
+    }
+    fn text(&self, key: &str, cx: &App) -> String {
+        self.fields
+            .get(key)
+            .map(|v| v.read(cx).value().to_string())
+            .unwrap_or_default()
+    }
+}
 
 impl Workspace {
     pub(crate) fn set_preference(&mut self, patch: Value, w: &mut Window, cx: &mut Context<Self>) {
@@ -27,120 +227,193 @@ impl Workspace {
         match result {
             Ok(value) => {
                 self.store.preferences = value;
+                self.sessions.refresh_history_limit(&self.store.preferences);
                 let zh = self.store.preferences["locale"] != "enUS";
                 if self.zh != zh {
                     self.zh = zh;
                     self.manager.set_locale(Page::Connections, w, cx, zh);
+                    self.dashboard.set_locale(zh, w, cx);
+                    self.topology.set_locale(zh, w, cx);
                     self.commands.controls.set_locale(Page::Commands, w, cx, zh);
                     self.library.set_locale(w, cx, zh);
+                    self.settings.search.update(cx, |input, cx| {
+                        input.set_placeholder(tr(zh, "筛选设置...", "Filter settings..."), w, cx)
+                    });
                     self.password.update(cx, |input, cx| {
                         input.set_placeholder(tr(zh, "锁屏密码", "Lock password"), w, cx)
                     });
                 }
-                self.palette = palette_for(&self.store.preferences, w);
-                self.palette.install(cx);
+                self.refresh_palette(w, cx);
                 cx.notify();
             }
             Err(error) => self.show_error(error, cx),
         }
     }
 
-    pub fn settings(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let p = self.palette;
+    pub fn settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let zh = self.zh;
-        let heading = |label: &'static str| {
-            div()
-                .text_size(px(18.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .pt_3()
-                .pb_2()
-                .border_b_1()
-                .border_color(p.border)
-                .child(label)
-        };
-        let option = |key: &'static str, label: &'static str| {
-            Checkbox::new(key)
-                .checked(self.store.preferences[key] == true)
-                .label(label)
-                .on_click(cx.listener(move |this, value: &bool, w, cx| {
-                    this.set_preference(json!({(key):value}), w, cx)
-                }))
-        };
-        let choices = |key: &'static str, options: Vec<(&'static str, &'static str)>| {
-            div()
-                .flex()
-                .gap_2()
-                .flex_wrap()
-                .children(options.into_iter().map(|(name, label)| {
-                    let selected = self.store.preferences[key] == name;
-                    Button::new(name)
-                        .small()
-                        .label(label)
-                        .when(selected, |d| d.primary())
-                        .on_click(cx.listener(move |this, _, w, cx| {
-                            let mut patch = json!({(key):name});
-                            if key == "theme" {
-                                patch["followSystemTheme"] = false.into();
-                            }
-                            this.set_preference(patch, w, cx);
-                        }))
-                }))
-        };
-        div()
-            .size_full()
+        let p = self.palette;
+        let width = crate::ui::design(w.viewport_size().width)
+            - if self.focus_mode || self.collapsed {
+                0.
+            } else {
+                self.sidebar_width
+            };
+        let narrow = width < 715.;
+        let compact = width < 565.;
+        let filter = tr(zh, "筛选设置...", "Filter settings...");
+        let input = self.settings.search.clone();
+        let query = input.read(cx).value().trim().to_lowercase();
+        let search = self.manager_search(&input, width, filter, w, cx);
+        let header = div()
+            .flex()
+            .items_center()
+            .pt(unit(8.))
+            .pb(unit(16.))
+            .pr(unit(if narrow { 0. } else { 12. }))
+            .gap(unit(12.))
+            .flex_shrink_0()
+            .child(icon("material-settings", 26., p.highlight))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .px_8()
-                    .py_6()
-                    .gap_4()
-                    .child(heading(tr(zh, "外观与主题", "Appearance and theme")))
-                    .child(choices(
-                        "theme",
-                        vec![
-                            ("fileterm-dark", "FileTerm Dark"),
-                            ("fileterm-light", "FileTerm Light"),
-                            ("codex-dark", "Codex Dark"),
-                            ("codex-light", "Codex Light"),
-                        ],
-                    ))
-                    .child(option(
-                        "followSystemTheme",
-                        tr(zh, "跟随系统主题", "Follow system theme"),
-                    ))
-                    .child(option(
-                        "compactTabBar",
-                        tr(zh, "紧凑标签栏", "Compact tab bar"),
-                    ))
-                    .child(heading(tr(zh, "语言", "Language")))
-                    .child(choices(
-                        "locale",
-                        vec![("zhCN", "简体中文"), ("enUS", "English")],
-                    ))
-                    .child(heading(tr(zh, "概览内容", "Overview content")))
-                    .child(option(
-                        "overviewShowStats",
-                        tr(zh, "连接统计", "Connection statistics"),
-                    ))
-                    .child(option(
-                        "overviewShowRecent",
-                        tr(zh, "最近使用", "Recent Connections"),
-                    ))
-                    .child(option(
-                        "overviewShowAllConnections",
-                        tr(zh, "所有连接", "All Connections"),
-                    ))
-                    .child(option(
-                        "overviewShowQuickActions",
-                        tr(zh, "快速操作", "Quick Actions"),
-                    ))
-                    .child(heading(tr(zh, "连接", "Connections")))
-                    .child(option(
-                        "maskConnectionAddresses",
-                        tr(zh, "隐藏连接地址", "Mask connection addresses"),
-                    )),
+                    .flex_1()
+                    .truncate()
+                    .text_size(crate::ui::text(if narrow { 20. } else { 24. }))
+                    .line_height(crate::ui::text(30.))
+                    .child(tr(zh, "设置", "Settings")),
             )
-            .overflow_y_scrollbar()
+            .child(search);
+        let mut links = div()
+            .flex()
+            .flex_col()
+            .gap(unit(4.))
+            .py(unit(18.))
+            .px(unit(if compact { 6. } else { 12. }));
+        let mut count = 0;
+        for tab in TABS.iter().filter(|tab| tab.matches(&query)) {
+            count += 1;
+            let title = tr(zh, tab.zh, tab.en);
+            let active = self.settings.tab == tab.key;
+            let button = div()
+                .id(format!("settings-{}", tab.key))
+                .role(Role::Tab)
+                .aria_label(title)
+                .aria_selected(active)
+                .tab_index(0)
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .gap(unit(12.))
+                .h(unit(40.))
+                .flex_shrink_0()
+                .w_full()
+                .rounded(unit(8.))
+                .pl(unit(if compact || active { 10. } else { 14. }))
+                .when(active, |d| {
+                    d.border_l(unit(2.)).border_color(p.text).rounded_l_none()
+                })
+                .focus_visible(|d| d.bg(p.active))
+                .child(icon(
+                    tab.glyph,
+                    if tab.glyph.starts_with("app-") {
+                        17.
+                    } else {
+                        18.
+                    },
+                    p.text,
+                ))
+                .when(!compact, |d| {
+                    d.child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_size(crate::ui::text(13.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(title),
+                    )
+                })
+                .on_click(cx.listener(move |ws, _, _, cx| {
+                    ws.settings.select(tab.key);
+                    cx.notify();
+                }));
+            links = links.child(
+                HoverButton::new(button, move |d, t| d.bg(p.selected.opacity(t))).sidebar(active),
+            );
+        }
+        if count == 0 {
+            links = links.child(
+                div()
+                    .text_color(p.muted)
+                    .text_size(crate::ui::text(12.))
+                    .child(tr(zh, "没有匹配的设置", "No matching settings")),
+            );
+        }
+        let sidebar = self
+            .manager_side(if compact {
+                54.
+            } else if narrow {
+                162.
+            } else {
+                224.
+            })
+            .p_0()
+            .child(scroll::pane("settings-sidebar".into(), links, p));
+        let content = match self.settings.tab {
+            "interface" => self.appearance_settings(w, cx),
+            "terminal" => self.terminal_settings(cx),
+            "workspace" => self.workspace_settings(cx),
+            "connections" => self.connection_settings(w, cx),
+            "agent" => self.agent_settings(cx),
+            "security" => self.security_settings(w, cx),
+            "sync" => self.sync_settings(w, cx),
+            "ai" => self.ai_settings(w, cx),
+            "updates" => self.update_settings(cx),
+            "logs" => self.log_settings(cx),
+            "language" => self.language_settings(cx),
+            "shortcuts" => self.shortcut_settings(cx),
+            _ => self.about_settings(),
+        };
+        let body = div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .h_full()
+            .flex_1()
+            .child(div().flex_1().min_h_0().child(scroll::pane(
+                format!("settings-body-{}", self.settings.tab),
+                content.p(unit(if narrow { 14. } else { 24. })),
+                p,
+            )))
+            .when_some(self.settings.feedback.clone(), |d, msg| {
+                d.child(
+                    div()
+                        .px_4()
+                        .py_2()
+                        .text_size(crate::ui::text(12.))
+                        .text_color(p.muted)
+                        .border_t_1()
+                        .border_color(p.border)
+                        .child(msg),
+                )
+            });
+        div()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .px(unit(if narrow { 12. } else { 24. }))
+            .pt(unit(18.))
+            .pb(unit(12.))
+            .text_color(p.text)
+            .text_size(crate::ui::text(13.))
+            .child(self.entrance.section(0, header))
+            .child(
+                self.entrance
+                    .section(1, self.manager_card())
+                    .child(sidebar)
+                    .child(body)
+                    .test_support(),
+            )
     }
 }

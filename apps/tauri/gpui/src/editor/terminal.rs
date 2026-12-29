@@ -1,7 +1,8 @@
 use super::fields::{Form, field, group};
 use super::options::toggle_group;
 use crate::tr;
-use gpui_kit::{Div, FontWeight, TestSupportExt, div, prelude::*, px};
+use crate::ui::unit;
+use gpui_kit::{Div, FontWeight, TestSupportExt, div, prelude::*};
 
 const KEY_LABEL_WIDTH: f32 = 132.;
 const KEY_GAP: f32 = 6.;
@@ -20,15 +21,15 @@ pub(super) fn select_field(key: &str, label: &'static str) -> Div {
         .flex()
         .min_w_0()
         .items_center()
-        .gap(px(KEY_GAP))
+        .gap(unit(KEY_GAP))
         .child(
             div()
                 .flex_none()
-                .w(px(KEY_LABEL_WIDTH))
+                .w(unit(KEY_LABEL_WIDTH))
                 .font_weight(FontWeight::NORMAL)
-                .text_size(px(13.))
-                .line_height(px(15.6))
-                .pt(px(1.))
+                .text_size(crate::ui::text(13.))
+                .line_height(crate::ui::text(15.6))
+                .pt(unit(1.))
                 .child(title),
         )
 }
@@ -77,13 +78,13 @@ impl Form<'_, '_> {
                 p.border
             })
             .bg(if p.dark { p.panel } else { p.hover })
-            .gap(px(10.))
-            .p(px(10.))
+            .gap(unit(10.))
+            .p(unit(10.))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(13.))
-                    .line_height(px(15.))
+                    .text_size(crate::ui::text(13.))
+                    .line_height(crate::ui::text(15.))
                     .child(tr(
                         zh,
                         "按键序列(解决退格/删除键失效,乱码问题):",
@@ -105,7 +106,7 @@ impl Form<'_, '_> {
     }
 
     fn terminal_hint(&self, label: &'static str) -> Div {
-        self.hint(label).line_height(px(19.2))
+        self.hint(label).line_height(crate::ui::text(19.2))
     }
 
     fn ssh_keys(&mut self, keys: Div) -> Div {
@@ -129,8 +130,8 @@ impl Form<'_, '_> {
                 "请求 SSH PTY 时发送给远端的 terminal type；网络设备默认使用 vt100。",
                 "Sent to the remote side when requesting the SSH PTY; network devices default to vt100.",
             ))
-            .mt(px(2.))
-            .ml(px(KEY_LABEL_WIDTH + KEY_GAP))
+            .mt(unit(2.))
+            .ml(unit(KEY_LABEL_WIDTH + KEY_GAP))
             .id("editor-terminal-type-hint")
             .test_support(),
         )
@@ -145,7 +146,7 @@ impl Form<'_, '_> {
                 "中文输入或短文本粘贴丢字时尝试开启。重连后生效。",
                 "Try this if IME input or short pastes lose characters. Takes effect after reconnecting.",
             ))
-            .ml(px(22.)),
+            .ml(unit(22.)),
         )
     }
 
@@ -192,7 +193,7 @@ impl Form<'_, '_> {
             zh,
             "NVT 文本模式下将 CR 编码为 CR NUL，适用于要求严格 Telnet 换行的旧设备。",
             "In NVT text mode, encode CR as CR NUL for older devices that require strict Telnet newline handling.",
-        )).ml(px(22.)))
+        )).ml(unit(22.)))
         .child(self.multiline("loginScript", tr(zh, "连接后发送脚本", "Post-connect script"), ""))
         .child(self.terminal_hint(tr(
             zh,
@@ -229,9 +230,9 @@ impl Form<'_, '_> {
                 "Show transmitted bytes immediately; device echo can make the content appear twice.",
             )))
             .child(
-                div().flex().flex_col().gap(px(6.))
+                div().flex().flex_col().gap(unit(6.))
                     .child(tr(zh, "刷新线路状态", "Refresh line status"))
-                    .child(toggle_group(self.palette).mx_0().mb(px(6.))
+                    .child(toggle_group(self.palette).mx_0().mb(unit(6.))
                         .child(self.checkbox("dtrOnOpen", tr(zh, "打开时 DTR", "DTR on open"), true, true))
                         .child(self.checkbox("rtsOnOpen", tr(zh, "打开时 RTS", "RTS on open"), false, true))
                         .child(self.checkbox("dtrOnClose", tr(zh, "关闭时 DTR", "DTR on close"), false, true))

@@ -255,6 +255,14 @@ impl Pane {
             },
         )
         .detach();
+        Self::from_inputs(side, path, path_input, filter_input)
+    }
+    pub(super) fn from_inputs(
+        side: Side,
+        path: String,
+        path_input: Entity<InputState>,
+        filter_input: Entity<InputState>,
+    ) -> Self {
         Self {
             side,
             path,
@@ -286,7 +294,7 @@ impl Pane {
         rows: &[Value],
         zh: bool,
         w: &mut Window,
-        cx: &mut Context<Panel>,
+        cx: &mut gpui_kit::App,
     ) {
         if self.path != path {
             self.query.clear();

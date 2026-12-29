@@ -3,6 +3,7 @@ use super::{
     indicator::Indicator,
     protocol,
 };
+use crate::ui::unit;
 use crate::{icon, tr};
 use gpui_kit::{
     Div, FontWeight,
@@ -12,11 +13,10 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 
 impl Form<'_, '_> {
-    fn choice_size(&self) -> f32 {
+    pub(super) fn choice_size(&self) -> f32 {
         if self.zh && !cfg!(target_os = "macos") {
             match self.window.scale_factor() {
                 1.0 => 13.,
@@ -40,58 +40,32 @@ impl Form<'_, '_> {
             .iter()
             .position(|(name, _)| *name == current)
             .unwrap_or(0);
-        let mut choices = row()
-            .relative()
-            .child(Indicator::Target(index, p.accent, p.accent_hover))
-            .w(px(if self.zh { 264. } else { 295. }))
-            .max_w_full()
-            .bg(p.bg)
-            .border_1()
-            .border_color(p.border)
-            .rounded(px(4.))
-            .p(px(3.))
-            .gap(px(2.));
-        for (value, title) in options {
-            let selected = current == value;
-            let hover = if selected {
-                gpui_kit::transparent_black()
-            } else {
-                p.section
-            };
-            let fg = if selected { p.on_accent } else { p.muted };
-            let button = Button::new(format!("editor-target-{value}"))
-                .custom(
-                    ButtonCustomVariant::new(self.cx)
-                        .foreground(fg)
-                        .hover(hover)
-                        .active(hover)
-                        .hover_foreground(if selected { fg } else { p.text }),
-                )
-                .flex_1()
-                .min_w_0()
-                .h(px(28.))
-                .px(px(2.))
-                .rounded(px(2.))
-                .child(
-                    div()
-                        .text_size(px(self.choice_size()))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(title),
-                )
-                .accessibility_label(title)
-                .aria_selected(selected)
-                .disabled(self.editor.testing)
-                .on_click(self.cx.listener(move |view, _, _, cx| {
-                    if let Some(editor) = &mut view.editor
-                        && !selected
-                    {
-                        editor.change("deviceMode", value.into());
-                        cx.notify();
-                    }
-                }));
-            choices = choices.child(button);
-        }
-        field(tr(self.zh, "连接对象", "Connection target")).child(choices)
+        let control = crate::ui::segmented::Segments {
+            neutral: false,
+            key: "target-indicator",
+            selected: index,
+            titles: options.map(|(_, title)| title),
+            font: self.choice_size(),
+            palette: p,
+            disabled: [self.editor.testing; 3],
+        };
+        let title = tr(self.zh, "连接对象", "Connection target");
+        field(title).child(control.control(
+            title,
+            [
+                "editor-target-server",
+                "editor-target-network-device",
+                "editor-target-auto",
+            ],
+            if self.zh { 264. } else { 295. },
+            self.cx,
+            move |view, i, cx| {
+                if let Some(editor) = &mut view.editor {
+                    editor.change("deviceMode", options[i].0.into());
+                    cx.notify();
+                }
+            },
+        ))
     }
 
     pub(super) fn protocol_buttons(&self) -> Div {
@@ -116,21 +90,21 @@ impl Form<'_, '_> {
             .relative()
             .child(Indicator::Protocol(index, p.section))
             .w_auto()
-            .mx(px(-2.))
+            .mx(unit(-2.))
             .bg(p.bg)
-            .rounded(px(4.))
+            .rounded(unit(4.))
             .border_1()
             .border_color(p.border)
-            .p(px(3.))
-            .gap(px(4.));
+            .p(unit(3.))
+            .gap(unit(4.));
         for (i, (value, title, symbol)) in protocols.into_iter().enumerate() {
             let selected = i == index;
             let color = if selected { p.text } else { p.muted };
             let label = div()
                 .flex()
                 .items_center()
-                .gap(px(6.))
-                .text_size(px(self.choice_size()))
+                .gap(unit(6.))
+                .text_size(crate::ui::text(self.choice_size()))
                 .font_weight(FontWeight::MEDIUM)
                 .child(icon(symbol, 14., color))
                 .child(title);
@@ -143,9 +117,9 @@ impl Form<'_, '_> {
                     )
                     .flex_1()
                     .min_w_0()
-                    .h(px(28.))
-                    .px(px(4.))
-                    .rounded(px(2.))
+                    .h(unit(28.))
+                    .px(unit(4.))
+                    .rounded(unit(2.))
                     .child(label)
                     .accessibility_label(title)
                     .aria_selected(selected)

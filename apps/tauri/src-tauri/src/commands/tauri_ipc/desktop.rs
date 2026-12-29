@@ -29,21 +29,21 @@ pub async fn app_set_desktop_display(
     graphics_mode: Option<String>,
 ) -> Result<(), AppError> {
     check_window(&window)?;
-    let app = crate::runtime_app(&app);
-    let _guard = super::super::lock_library_after_transfer_hydration(&app).await?;
-    crate::services::profile_ops::set_desktop_display(
-        &app,
-        &profile_id,
-        view_mode,
-        resolution,
-        rdp_scale,
-        frame_rate,
-        retina_scale,
-        map_cmd_to_ctrl,
-        monitor_layout,
-        graphics_mode,
-    )?;
-    super::super::get_workspace_snapshot_and_emit(&app).await?;
+    super::super::native_desktop::set_display(
+        crate::runtime_app(&app),
+        profile_id,
+        super::super::native_desktop::DisplaySettings {
+            view_mode,
+            resolution,
+            rdp_scale,
+            frame_rate,
+            retina_scale,
+            map_cmd_to_ctrl,
+            monitor_layout,
+            graphics_mode,
+        },
+    )
+    .await?;
     Ok(())
 }
 

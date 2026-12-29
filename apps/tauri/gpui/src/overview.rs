@@ -1,14 +1,11 @@
+use crate::ui::unit;
 use crate::{
     Page, Palette, Workspace, chrome::HoverButton, icon, manager::ordered_profiles, summary, tr,
 };
 use gpui_kit::{
     App, BoxShadow, ClickEvent, Div, FontWeight, Hsla, Pixels, RenderOnce, Role, SharedString,
-    Size, Stateful, TestSupportExt, Window,
-    base::animation::Lerp,
-    component::{scroll::ScrollableElement, tooltip::Tooltip},
-    container_query, div,
-    prelude::*,
-    px,
+    Size, Stateful, TestSupportExt, Window, base::animation::Lerp, component::tooltip::Tooltip,
+    container_query, div, prelude::*,
 };
 use serde_json::Value;
 use std::cmp::Reverse;
@@ -54,12 +51,12 @@ impl RenderOnce for TrackedLabel {
             .relative()
             .flex_none()
             .text_left()
-            .w(line.width() + px(spacing * text.chars().count() as f32))
+            .w(line.width() + unit(spacing * text.chars().count() as f32))
             .h(style.line_height_in_pixels(window.rem_size()))
             .children(text.char_indices().enumerate().map(|(index, (byte, c))| {
                 div()
                     .absolute()
-                    .left(line.x_for_index(byte) + px(spacing * index as f32))
+                    .left(line.x_for_index(byte) + unit(spacing * index as f32))
                     .child(c.to_string())
             }))
     }
@@ -81,10 +78,10 @@ fn section(
                 .role(Role::Heading)
                 .aria_level(2)
                 .aria_label(title)
-                .text_size(px(20.))
-                .line_height(px(24.))
+                .text_size(crate::ui::text(20.))
+                .line_height(crate::ui::text(24.))
                 // Keep the title, 10px gap and 1px divider on one pixel grid.
-                .min_h(px(35.))
+                .min_h(unit(35.))
                 .border_b_1()
                 .border_color(border)
                 .font_weight(FontWeight::NORMAL)
@@ -94,7 +91,7 @@ fn section(
             div()
                 .grid()
                 .grid_cols(columns)
-                .gap_x(px(COLUMN_GAP))
+                .gap_x(unit(COLUMN_GAP))
                 .children(cards),
         )
 }
@@ -113,7 +110,7 @@ fn button(
         .cursor_pointer()
         .focus_visible(|d| {
             d.opacity(1.).shadow(vec![
-                BoxShadow::new(px(0.), px(0.), p.focus_ring).spread_radius(px(3.)),
+                BoxShadow::new(unit(0.), unit(0.), p.focus_ring).spread_radius(unit(3.)),
             ])
         })
         .flex()
@@ -128,7 +125,7 @@ fn tile_icon(name: &'static str, color: Hsla) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(28.))
+        .size(unit(28.))
         .child(icon(name, 22., color))
 }
 
@@ -143,7 +140,7 @@ impl Workspace {
             let zh = this.zh;
             let prefs = &this.store.preferences;
             let profiles = &this.store.profiles;
-            let width = f32::from(size.width);
+            let width = crate::ui::design(size.width);
             // The home workspace contributes 24px on each side of the overview's 38px inset.
             let inset = 62.;
             let inner = width - 2. * inset;
@@ -151,12 +148,13 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .w_full()
-                .px(px(inset))
-                .pt(px(32.))
-                .pb(px(44.))
-                .gap(px(20.))
+                .px(unit(inset))
+                .pt(unit(32.))
+                .pb(unit(44.))
+                .gap(unit(20.))
                 .text_color(p.text)
-                .child(this.hero(inner, cx));
+                .child(this.entrance.section(0, this.hero(inner, cx)));
+            let mut position = 1;
 
             // app_get_ui_preferences has already filled missing sections and removed duplicates.
             for id in prefs["overviewSectionOrder"]
@@ -167,7 +165,7 @@ impl Workspace {
             {
                 let block = match id {
                     "stats" if prefs["overviewShowStats"] == true => {
-                        this.stats(f32::from(window.viewport_size().width))
+                        this.stats(crate::ui::design(window.viewport_size().width))
                     }
                     "quickActions" if prefs["overviewShowQuickActions"] == true => {
                         this.quick_actions(grid_columns(inner, 240.), cx)
@@ -198,12 +196,14 @@ impl Workspace {
                     }
                     _ => continue,
                 };
-                content = content.child(block);
+                content = content.child(this.entrance.section(position, block));
+                position += 1;
             }
-            div()
-                .size_full()
-                .pb(px(12.))
-                .child(div().size_full().child(content).overflow_y_scrollbar())
+            div().size_full().pb(unit(12.)).child(crate::scroll::pane(
+                "overview-body".to_owned(),
+                content,
+                p,
+            ))
         }))
     }
 
@@ -228,28 +228,28 @@ impl Workspace {
                 .items_center()
                 .justify_center()
                 .flex_none()
-                .gap(px(8.))
-                .h(px(44.))
+                .gap(unit(8.))
+                .h(unit(44.))
                 .when(zh, |d| {
-                    d.min_w(px(76. + 14. * label.chars().count() as f32))
+                    d.min_w(unit(76. + 14. * label.chars().count() as f32))
                 })
-                .px(px(24.))
+                .px(unit(24.))
                 .border_1()
                 .rounded_none()
-                .text_size(px(14.))
+                .text_size(crate::ui::text(14.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .line_height(px(14.))
+                .line_height(crate::ui::text(14.))
                 .text_color(color)
                 .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
                 .child(icon(name, 18., color))
                 .child(
                     div()
                         .relative()
-                        .when(zh && !cfg!(target_os = "macos"), |d| d.top(px(0.8)))
+                        .when(zh && !cfg!(target_os = "macos"), |d| d.top(unit(0.8)))
                         .child(label),
                 );
             HoverButton::new(base, move |d, amount| {
-                let d = d.top(px(-2. * amount));
+                let d = d.top(unit(-2. * amount));
                 if primary {
                     d.bg(p.hero)
                         .border_color(p.hero)
@@ -267,8 +267,8 @@ impl Workspace {
             .flex_col()
             .flex_none()
             .items_center()
-            .pt(px(32.))
-            .pb(px(16.))
+            .pt(unit(32.))
+            .pb(unit(16.))
             .child(
                 div()
                     .id("overview-welcome")
@@ -279,12 +279,12 @@ impl Workspace {
                     // Keep the SC face for the Chinese title. DirectWrite's fallback
                     // face is wider and joins adjacent glyphs at negative tracking.
                     .when(!zh && !cfg!(target_os = "macos"), |d| d.font_family("HarmonyOS Sans"))
-                    .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(px(0.8)))
-                    .text_size(px(32.))
+                    .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
+                    .text_size(crate::ui::text(32.))
                     .font_weight(FontWeight::NORMAL)
-                    .line_height(px(38.))
+                    .line_height(crate::ui::text(38.))
                     .text_center()
-                    .mb(px(12.))
+                    .mb(unit(12.))
                     .when_else(width < 320.,
                         |d| d.child(title),
                         |d| d.flex().justify_center().child(TrackedLabel(title.into(), tracking)),
@@ -294,13 +294,13 @@ impl Workspace {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(600.))
-                    .text_size(px(15.))
-                    .line_height(px(24.))
+                    .max_w(unit(600.))
+                    .text_size(crate::ui::text(15.))
+                    .line_height(crate::ui::text(24.))
                     .text_color(p.faint)
-                    .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(px(0.8)))
+                    .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
                     .text_center()
-                    .mb(px(28.))
+                    .mb(unit(28.))
                     .child(tr(zh, "强大的终端管理工具，让远程连接更简单高效", "A powerful terminal workspace that makes remote connections simpler and more efficient.")),
             )
             .child(
@@ -309,8 +309,8 @@ impl Workspace {
                     .flex_wrap()
                     .justify_center()
                     .w_full()
-                    .max_w(px(600.))
-                    .gap(px(12.))
+                    .max_w(unit(600.))
+                    .gap(unit(12.))
                     .child(
                         action("overview-new", "material-add", tr(zh, "新建连接", "New Connection"), true,
                             |this, window, cx| this.edit_profile(None, false, window, cx)),
@@ -372,8 +372,8 @@ impl Workspace {
             .grid()
             .grid_cols(columns as u16)
             .flex_none()
-            .min_h(px(18. + height * (4 / columns) as f32))
-            .py(px(8.))
+            .min_h(unit(18. + height * (4 / columns) as f32))
+            .py(unit(8.))
             .border_y_1()
             .border_color(p.border)
             .children(
@@ -385,10 +385,10 @@ impl Workspace {
                             .relative()
                             .flex()
                             .items_center()
-                            .min_h(px(height))
-                            .gap(px(16.))
-                            .px(px(padding))
-                            .py(px(if columns == 1 { 10. } else { 12. }))
+                            .min_h(unit(height))
+                            .gap(unit(16.))
+                            .px(unit(padding))
+                            .py(unit(if columns == 1 { 10. } else { 12. }))
                             .child(tile_icon(name, color))
                             .child(
                                 div()
@@ -396,18 +396,18 @@ impl Workspace {
                                     .flex_col()
                                     .flex_1()
                                     .min_w_0()
-                                    .gap(px(6.))
+                                    .gap(unit(6.))
                                     .child(
                                         div()
-                                            .text_size(px(28.))
-                                            .line_height(px(28.))
+                                            .text_size(crate::ui::text(28.))
+                                            .line_height(crate::ui::text(28.))
                                             .font_weight(FontWeight::LIGHT)
                                             .child(value.to_string()),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(13.))
-                                            .line_height(px(15.))
+                                            .text_size(crate::ui::text(13.))
+                                            .line_height(crate::ui::text(15.))
                                             .text_color(p.faint)
                                             .child(label),
                                     ),
@@ -417,9 +417,9 @@ impl Workspace {
                                     div()
                                         .absolute()
                                         .right_0()
-                                        .top(px(if columns == 2 { 12. } else { 14. }))
-                                        .bottom(px(if columns == 2 { 12. } else { 14. }))
-                                        .w(px(1.))
+                                        .top(unit(if columns == 2 { 12. } else { 14. }))
+                                        .bottom(unit(if columns == 2 { 12. } else { 14. }))
+                                        .w(unit(1.))
                                         .bg(p.border),
                                 )
                             })
@@ -428,9 +428,9 @@ impl Workspace {
                                     div()
                                         .absolute()
                                         .bottom_0()
-                                        .left(px(padding))
-                                        .right(px(padding))
-                                        .h(px(1.))
+                                        .left(unit(padding))
+                                        .right(unit(padding))
+                                        .h(unit(1.))
                                         .bg(p.border),
                                 )
                             })
@@ -444,8 +444,8 @@ impl Workspace {
         let tile = |id: &'static str, name, label: &'static str, description: &'static str| {
             button(id, label, p)
                 .items_center()
-                .py(px(16.))
-                .gap(px(16.))
+                .py(unit(16.))
+                .gap(unit(16.))
                 .child(tile_icon(name, p.text))
                 .child(
                     div()
@@ -453,18 +453,18 @@ impl Workspace {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(4.))
+                        .gap(unit(4.))
                         .child(
                             div()
-                                .text_size(px(14.))
-                                .line_height(px(14.))
+                                .text_size(crate::ui::text(14.))
+                                .line_height(crate::ui::text(14.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(label),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
-                                .line_height(px(16.8))
+                                .text_size(crate::ui::text(12.))
+                                .line_height(crate::ui::text(16.8))
                                 .text_color(p.faint)
                                 .child(description),
                         ),
@@ -568,9 +568,9 @@ impl Workspace {
             .relative()
             .flex_col()
             // Round the whole row once rather than accumulating half-pixel losses.
-            .min_h(px(105.))
-            .pt(px(16.))
-            .pb(px(18.))
+            .min_h(unit(105.))
+            .pt(unit(16.))
+            .pb(unit(18.))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() <= 1 {
                     this.open_profile(id.clone(), window, cx);
@@ -581,18 +581,18 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .text_size(px(10.))
-                    .line_height(px(12.))
+                    .text_size(crate::ui::text(10.))
+                    .line_height(crate::ui::text(12.))
                     .font_family(MONO_FONT)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
-                    .mb(px(8.))
+                    .mb(unit(8.))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .justify_center()
-                            .size(px(24.))
+                            .size(unit(24.))
                             .child(icon(
                                 device,
                                 if kind == "serial" { 20. } else { 18. },
@@ -604,34 +604,34 @@ impl Workspace {
             .child(
                 div()
                     .truncate()
-                    .text_size(px(15.))
-                    .line_height(px(18.))
+                    .text_size(crate::ui::text(15.))
+                    .line_height(crate::ui::text(18.))
                     .font_weight(FontWeight::MEDIUM)
-                    .mb(px(6.))
-                    .when(cfg!(target_os = "windows"), |d| d.relative().top(px(0.8)))
+                    .mb(unit(6.))
+                    .when(cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
                     .child(name),
             )
             .child(
                 div()
                     .id("connection-address")
-                    .pr(px(30.))
+                    .pr(unit(30.))
                     .truncate()
                     .font_family(MONO_FONT)
-                    .text_size(px(12.))
-                    .line_height(px(14.))
+                    .text_size(crate::ui::text(12.))
+                    .line_height(crate::ui::text(14.))
                     .text_color(p.faint)
-                    .when(cfg!(target_os = "windows"), |d| d.relative().top(px(0.8)))
+                    .when(cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
                     .tooltip(move |w, cx| Tooltip::new(tooltip.clone()).build(w, cx))
                     .child(detail),
             );
         let connect = button(format!("{section}-connect-{action_id}"), action_label, p)
             .absolute()
-            .bottom(px(16.))
+            .bottom(unit(16.))
             .right_0()
             .border_0()
             .items_center()
             .justify_center()
-            .size(px(28.))
+            .size(unit(28.))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 if event.click_count() <= 1 {
@@ -662,6 +662,8 @@ mod tests {
     ) {
         let (_workspace, cx, root) = crate::visual::open_workspace(cx);
         let top = cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
+            w.render_frame(cx);
             cx.set_reduce_motion(false);
             w.render_frame(cx);
             let top = w.find("overview-new").bounds().top();
@@ -691,10 +693,57 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn zoom_scales_home_geometry_independently_of_font_and_device_scale(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (workspace, cx, root) = crate::visual::open_workspace(cx);
+        cx.simulate_resize(size(px(2400.), px(1300.)));
+        cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
+            w.set_scale_factor(1.25);
+            for (zoom, font, rem, height) in [
+                (150, 150, 32., 66.),
+                (100, 150, 24., 44.),
+                (100, 100, 16., 44.),
+            ] {
+                workspace.update(cx, |ws, cx| {
+                    ws.set_preference(
+                        serde_json::json!({"uiZoomPercent":zoom,"uiFontScalePercent":font}),
+                        w,
+                        cx,
+                    )
+                });
+                w.render_frame(cx);
+                assert_eq!(w.rem_size(), px(rem));
+                assert_eq!(
+                    crate::ui::layout(36., 32.),
+                    if zoom == 150 {
+                        46.67
+                    } else if font == 150 {
+                        52.
+                    } else {
+                        36.
+                    }
+                );
+                assert!((crate::ui::design(crate::ui::unit(127.)) - 127.).abs() < 0.001);
+                let new = w.find("overview-new").bounds();
+                let tolerance = px(1. / w.scale_factor());
+                assert!((new.size.height - px(height)).abs() <= tolerance);
+                let next = w.find("overview-connections").bounds();
+                assert!(
+                    (next.left() - new.right() - px(12. * zoom as f32 / 100.)).abs() <= tolerance
+                );
+            }
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn overview_buttons_and_cards_match_reference_spacing(cx: &mut gpui_kit::TestAppContext) {
         let (workspace, cx, root) = crate::visual::open_workspace(cx);
         cx.simulate_resize(size(px(1522.), px(797.)));
         cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
             w.render_frame(cx);
             let id = workspace.read(cx).store.profiles[0]["id"]
                 .as_str()

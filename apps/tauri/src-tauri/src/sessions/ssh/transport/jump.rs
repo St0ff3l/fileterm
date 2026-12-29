@@ -57,13 +57,13 @@ async fn open_jump_channel<H: Handler>(
     .await
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "remote-desktop")]
 pub(crate) struct DesktopForward {
     pub(crate) stream: russh::ChannelStream<russh::client::Msg>,
     _cleanup: SshSessionCleanup<ClientHandler>,
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "remote-desktop")]
 pub(crate) async fn forward_desktop_stream(
     app: &AppHandle,
     profile_id: &str,

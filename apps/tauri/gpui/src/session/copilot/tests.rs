@@ -1,0 +1,125 @@
+use super::AiConversationSummary;
+#[gpui_kit::test]
+fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::component::WindowExt;
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            let snapshot = serde_json::from_str(include_str!("../fixture.json")).unwrap();
+            ws.sessions.apply(snapshot, cx);
+            ws.sessions.active = Some("terminal-demo".into());
+            ws.sessions.copilot_open = true;
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click("app-server", cx);
+        w.render_frame(cx);
+        assert!(view.read(cx).sessions.copilot_open);
+        assert!(view.read(cx).sessions.host_tools_open);
+        w.click("host-tools-handle", cx);
+        w.render_frame(cx);
+        assert!(view.read(cx).sessions.copilot_open);
+        w.click("chat-history", cx);
+        w.render_frame(cx);
+        let chat = view.read(cx).sessions.chat.clone().unwrap();
+        chat.update(cx, |chat, cx| {
+            let items = ["First", "Second"].map(|title| AiConversationSummary {
+                id: title.into(),
+                title: title.into(),
+                provider_id: "test".into(),
+                message_count: 2,
+                created_at: String::new(),
+                updated_at: String::new(),
+            });
+            chat.history = Some(items.to_vec());
+            chat.query.update(cx, |s, cx| s.set_value(" sec ", w, cx));
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("open-chat-First").is_none());
+        assert!(w.try_find("open-chat-Second").is_some());
+        w.click("delete-chat-Second", cx);
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        assert_eq!(chat.read(cx).history.as_ref().unwrap().len(), 2);
+        w.close_all_dialogs(cx);
+        w.render_frame(cx);
+        w.click("history-new-chat", cx);
+        assert!(chat.read(cx).history.is_none());
+        chat.update(cx,|chat,cx|{
+            chat.conversation=Some(serde_json::from_value(serde_json::json!({
+                "id":"test","title":"Test","providerId":"test","createdAt":"","updatedAt":"","messageCount":1,
+                "messages":[{"id":"answer","role":"assistant","content":"**hello**\n\n```text\nexample\n```","createdAt":"","toolActivities":[{"proposal":{"id":"a","toolName":"example","command":"example","risk":"read-only","target":{"tabId":"1","rootTabId":"1","sessionType":"local","sessionRevision":"1","displayHost":"fixture","connected":false}},"result":{"proposalId":"a","status":"executed","stdout":"example"}}]}]
+            })).unwrap());
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("copy-message").is_some());
+        assert!(w.try_find("copy-tool").is_some());
+        let mut items=chat.read(cx).conversation.as_ref().unwrap().messages[0].tool_activities.clone();
+        let mut result=items[0].result.take().unwrap();
+        super::activity::record(&mut items,result.clone());
+        result.proposal_id="other".into();
+        result.status="rejected".into();
+        super::activity::record(&mut items,result);
+        assert_eq!(items[0].result.as_ref().unwrap().status,"executed");
+        assert!(w.try_find("send-message").is_none());
+        w.click("delete-message",cx);
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        w.close_all_dialogs(cx);
+        assert_eq!(chat.read(cx).conversation.as_ref().unwrap().messages.len(),1);
+        chat.update(cx,|chat,cx|{
+            use fileterm_lib::services::ai::{AiProviderKind,AiProviderSummary};
+            let provider=AiProviderSummary{
+                id:"test".into(),name:"Local".into(),kind:AiProviderKind::OpenaiCompatibleChat,
+                base_url:"https://example.invalid".into(),model:"first".into(),models:vec!["first".into(),"second".into()],
+                model_capabilities:Default::default(),enabled:true,has_api_key:false,usable:true,is_default:true,
+                allow_no_auth:false,allow_insecure_http:false
+            };
+            chat.providers=vec![provider.clone()];
+            chat.provider=Some(provider);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert_eq!(w.find("chat-model").bounds().size.height,gpui_kit::px(27.));
+        w.click("chat-model",cx);
+        w.render_frame(cx);
+    });
+    cx.simulate_keystrokes("down enter");
+    cx.update(|w, cx| {
+        let chat = view.read(cx).sessions.chat.clone().unwrap();
+        assert_eq!(chat.read(cx).model.as_deref(), Some("second"));
+        chat.update(cx, |chat, cx| {
+            chat.error = Some("fixture failure".into());
+            assert!(!chat.can_retry());
+            chat.conversation.as_mut().unwrap().messages[0].role =
+                fileterm_lib::services::ai::AiMessageRole::User;
+            assert!(chat.can_retry());
+            chat.pending = Some(String::new());
+            assert!(!chat.can_retry());
+            chat.pending = None;
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("retry-chat").is_some());
+        assert_eq!(w.find("chat-reference").selected(), Some(false));
+        view.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["connected"] = false.into();
+            cx.notify();
+        });
+        chat.update(cx, |chat, cx| {
+            chat.attach = true;
+            chat.draft
+                .update(cx, |s, cx| s.set_value("offline draft", w, cx));
+            chat.send(w, cx);
+            assert!(chat.pending.is_none());
+            assert!(chat.error.is_some());
+            assert_eq!(chat.draft.read(cx).value().to_string(), "offline draft");
+        });
+        w.click("close-copilot", cx);
+        assert!(view.read(cx).sessions.chat.is_none());
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

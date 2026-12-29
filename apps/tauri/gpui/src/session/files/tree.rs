@@ -1,7 +1,8 @@
 use super::{Entry, Panel, Side::Remote, icon, tr};
+use crate::ui::unit;
 use fileterm_lib::commands;
 use gpui_kit::{
-    Context, Div, Role, TestSupportExt, component::scroll::ScrollableElement, div, prelude::*, px,
+    Context, Div, Role, TestSupportExt, component::scroll::ScrollableElement, div, prelude::*,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -154,15 +155,15 @@ impl Panel {
                             .cursor_pointer()
                             .flex()
                             .items_center()
-                            .gap(px(5.))
-                            .h(px(24.))
-                            .pl(px(6. + 14. * depth as f32))
+                            .gap(unit(5.))
+                            .h(unit(24.))
+                            .pl(unit(6. + 14. * depth as f32))
                             .when(selected, |d| d.bg(p.active))
                             .when(!selected, |d| d.hover(|s| s.bg(p.hover)))
                             .child(
                                 div()
                                     .id(("tree-toggle", i))
-                                    .size(px(16.))
+                                    .size(unit(16.))
                                     .flex_shrink_0()
                                     .flex()
                                     .items_center()
@@ -200,12 +201,12 @@ impl Panel {
             .min_h_0()
             .overflow_hidden()
             .h_full()
-            .text_size(px(11.))
+            .text_size(crate::ui::text(11.))
             .child(
                 div()
-                    .h(px(24.))
+                    .h(unit(24.))
                     .flex_shrink_0()
-                    .px(px(10.))
+                    .px(unit(10.))
                     .bg(p.bg)
                     .flex()
                     .items_center()

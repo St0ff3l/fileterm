@@ -85,7 +85,7 @@ pub async fn app_reconnect_tab(
         {
             let resolved_profile = resolve_profile_for_session(&app, profile, true)?;
             let profile = &resolved_profile;
-            if matches!(profile["type"].as_str(), Some("rdp" | "vnc")) && app.is_web() {
+            if matches!(profile["type"].as_str(), Some("rdp" | "vnc")) && !app.supports_remote_desktop() {
                 return Err(AppError::Command("Remote desktop requires FileTerm desktop".into()));
             }
             // Claim the reconnect before awaiting worker shutdown. Tauri can
@@ -318,7 +318,7 @@ pub async fn app_close_tab(app: AppHandle, tab_id: String) -> Result<serde_json:
     close_tab(app, tab_id, None).await
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "remote-desktop")]
 pub(crate) async fn close_ended_rdp_tab(
     app: AppHandle,
     tab_id: String,

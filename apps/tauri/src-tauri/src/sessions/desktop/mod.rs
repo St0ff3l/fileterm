@@ -31,11 +31,12 @@ mod rdp;
 mod vnc;
 
 pub(crate) use frame::Frame;
-pub(crate) use gpu_queue::{
-    compress_gpu_packet_with_result, lock_gpu_queue, GpuQueue, SharedGpuQueue,
-    MIN_COMPRESS_BODY_BYTES,
-};
-pub(crate) use rdp::{lock_audio_queue, LocalMonitorSpec, RdpShareStatus};
+pub(crate) use gpu_queue::{lock_gpu_queue, GpuQueue, SharedGpuQueue};
+#[cfg(feature = "desktop")]
+pub(crate) use gpu_queue::{compress_gpu_packet_with_result, MIN_COMPRESS_BODY_BYTES};
+pub(crate) use rdp::{lock_audio_queue, RdpShareStatus};
+#[cfg(feature = "desktop")]
+pub(crate) use rdp::LocalMonitorSpec;
 
 type SharedRdpShares = Arc<Mutex<Option<rdp::RdpdrHandle>>>;
 

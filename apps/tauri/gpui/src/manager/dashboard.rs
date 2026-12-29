@@ -1,0 +1,369 @@
+mod model;
+mod view;
+use super::{Tree, column};
+use crate::ui::unit;
+use crate::{
+    Page, Workspace, icon, scroll, summary, tr,
+    ui::{segmented::Segments, select::select},
+};
+use gpui_kit::{
+    component::{
+        button::ButtonVariants,
+        input::{InputEvent, InputState},
+        menu::ContextMenuExt,
+    },
+    prelude::*,
+    *,
+};
+use model::{Order, Row};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+pub(crate) struct Dashboard {
+    search: Entity<InputState>,
+    status: usize,
+    tag: String,
+    list: bool,
+    selected: Option<String>,
+    collapsed: bool,
+    order: Option<Order>,
+    source: (super::Sort, Vec<String>),
+    scroll: ScrollHandle,
+}
+pub(crate) fn placeholder(zh: bool) -> &'static str {
+    tr(
+        zh,
+        "搜索名称、地址、备注或标签",
+        "Search by name, address, note, or tag",
+    )
+}
+impl Dashboard {
+    pub(crate) fn new(w: &mut Window, cx: &mut Context<Workspace>, zh: bool) -> Self {
+        let search = cx.new(|cx| InputState::new(w, cx).placeholder(placeholder(zh)));
+        cx.subscribe(&search, |ws, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                ws.dashboard.scroll.set_offset(Default::default());
+            }
+            cx.notify();
+        })
+        .detach();
+        Self {
+            search,
+            status: 0,
+            tag: String::new(),
+            list: false,
+            selected: None,
+            collapsed: false,
+            order: None,
+            source: Default::default(),
+            scroll: ScrollHandle::new(),
+        }
+    }
+    pub(crate) fn set_locale(&self, zh: bool, w: &mut Window, cx: &mut App) {
+        self.search
+            .update(cx, |s, cx| s.set_placeholder(placeholder(zh), w, cx));
+    }
+}
+
+impl Workspace {
+    pub(crate) fn dashboard(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        let p = self.palette;
+        let zh = self.zh;
+        let tree = Tree::new(&self.store.profiles, &self.store.folders);
+        let mut folders = vec![(json!(""), tr(zh, "全部分组", "All folders").into())];
+        folders.extend(
+            tree.folders()
+                .into_iter()
+                .map(|(n, d, _)| (json!(n.id), format!("{}{}", "  ".repeat(d), n.text("name")))),
+        );
+        let root = self
+            .hosts
+            .folder
+            .as_deref()
+            .filter(|id| folders.iter().any(|(v, _)| v == id))
+            .unwrap_or_default();
+        let nodes = tree
+            .walk(root, None, self.manager.sort)
+            .into_iter()
+            .filter(|(n, _)| !n.folder())
+            .map(|(n, _)| n)
+            .collect::<Vec<_>>();
+        let state = &mut self.dashboard;
+        if state.source.0 != self.manager.sort
+            || !state
+                .source
+                .1
+                .iter()
+                .map(String::as_str)
+                .eq(nodes.iter().map(|n| n.id))
+        {
+            state.source = (
+                self.manager.sort,
+                nodes.iter().map(|n| n.id.to_string()).collect(),
+            );
+            state.order = None;
+        }
+        let query = state.search.read(cx).value().trim().to_lowercase();
+        let mut tags = self
+            .store
+            .profiles
+            .iter()
+            .filter_map(|v| v["tags"].as_array())
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<BTreeSet<_>>();
+        if !state.tag.is_empty() {
+            tags.insert(&state.tag);
+        }
+        let statuses = [
+            tr(zh, "全部", "All"),
+            tr(zh, "已连接", "Connected"),
+            tr(zh, "连接中", "Connecting"),
+            tr(zh, "未连接", "Not connected"),
+        ];
+        let mut counts = [0; 4];
+        let live = model::live_tabs(&self.sessions.tabs, &self.sessions.snapshot["sessions"]);
+        let masked = self.store.preferences["maskConnectionAddresses"] == true;
+        let mut rows = vec![];
+        for node in nodes {
+            if !model::matches(node.data, &state.tag, &query) {
+                continue;
+            }
+            let (status, tab) = live
+                .get(node.id)
+                .map(|&(s, t)| (s, Some(t)))
+                .unwrap_or((3, None));
+            counts[0] += 1;
+            counts[status] += 1;
+            if state.status != 0 && state.status != status {
+                continue;
+            }
+            let tags = node.data["tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            rows.push(Row {
+                id: node.id,
+                node,
+                status,
+                tab,
+                columns: [
+                    node.text("name").into(),
+                    summary(node.data, masked),
+                    node.text("type").to_uppercase(),
+                    statuses[status].into(),
+                    tags,
+                ],
+            });
+        }
+        if state.list {
+            model::sort(&mut rows, state.order);
+        }
+        let selected = match state.selected.as_deref() {
+            Some("") => None,
+            key => rows
+                .iter()
+                .find(|r| Some(r.id) == key)
+                .or_else(|| rows.first()),
+        };
+        let mut filters = div().flex().flex_wrap().gap(unit(6.));
+        if folders.len() > 1 {
+            filters = filters.child(select(
+                "dashboard-folder",
+                json!(root),
+                folders,
+                p,
+                cx,
+                |ws, v, _, cx| {
+                    ws.hosts.folder = v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+                    ws.dashboard.scroll.set_offset(Default::default());
+                    cx.notify();
+                },
+            ));
+        }
+        filters = filters.child(select(
+            "dashboard-status",
+            json!(state.status),
+            statuses
+                .iter()
+                .enumerate()
+                .map(|(i, label)| (json!(i), format!("{label}  {}", counts[i])))
+                .collect(),
+            p,
+            cx,
+            |ws, v, _, cx| {
+                ws.dashboard.status = v.as_u64().unwrap_or(0) as usize;
+                cx.notify();
+            },
+        ));
+        if !tags.is_empty() {
+            let mut options = vec![(json!(""), tr(zh, "全部标签", "All tags").into())];
+            options.extend(tags.into_iter().map(|t| (json!(t), t.into())));
+            filters = filters.child(select(
+                "dashboard-tag",
+                json!(state.tag),
+                options,
+                p,
+                cx,
+                |ws, v, _, cx| {
+                    ws.dashboard.tag = v.as_str().unwrap_or_default().into();
+                    cx.notify();
+                },
+            ));
+        }
+        let state = &self.dashboard;
+        let collapsed = state.collapsed || self.focus_mode;
+        let side = crate::ui::segmented::position(
+            "dashboard-inspector",
+            if collapsed { 44. } else { 320. },
+            w,
+            cx,
+        );
+        let width =
+            (crate::ui::design(w.viewport_size().width) - self.host_width() - side - 48.).max(1.);
+        let control = Segments {
+            neutral: true,
+            key: "dashboard-view",
+            selected: state.list as usize,
+            titles: [tr(zh, "卡片", "Cards"), tr(zh, "列表", "List")],
+            font: 12.,
+            palette: p,
+            disabled: [false; 2],
+        };
+        let buttons = control
+            .control(
+                tr(zh, "总览视图", "Overview view"),
+                ["dashboard-cards", "dashboard-list"],
+                132.,
+                cx,
+                |ws, i, cx| {
+                    ws.dashboard.list = i == 1;
+                    cx.notify();
+                },
+            )
+            .flex_none();
+        let title = folders_title(&self.store.folders, root, zh);
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(unit(8.))
+            .flex_none()
+            .child(icon("material-dashboard", 20., p.text))
+            .child(
+                column(1.)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(crate::ui::text(18.))
+                    .child(title),
+            )
+            .child(
+                p.icon_button("dashboard-create")
+                    .size(unit(32.))
+                    .accessibility_label(tr(zh, "新建连接", "New connection"))
+                    .child(icon("app-plus", 16., p.text))
+                    .on_click(cx.listener(|ws, _, w, cx| ws.edit_profile(None, false, w, cx))),
+            );
+        let mut body = div()
+            .id("dashboard-main")
+            .size_full()
+            .flex()
+            .flex_col()
+            .px(unit(24.))
+            .pt(unit(22.))
+            .pb(unit(30.))
+            .gap(unit(16.))
+            .overflow_y_scroll()
+            .track_scroll(&state.scroll)
+            .child(head)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .gap(unit(10.))
+                    .child(filters)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(unit(10.))
+                            .child(self.workspace_search(
+                                &state.search,
+                                (width - 142.).max(138.),
+                                placeholder(zh),
+                                w,
+                                cx,
+                            ))
+                            .child(buttons),
+                    ),
+            );
+        if rows.is_empty() {
+            body = body.child(div().text_color(p.muted).child(tr(
+                zh,
+                "没有匹配的服务器",
+                "No matching servers",
+            )));
+        } else {
+            let mut grid = if state.list {
+                div().flex().flex_col().child(self.dashboard_columns(cx))
+            } else {
+                div()
+                    .grid()
+                    .grid_cols(((width + 12.) / 257.).max(1.) as u16)
+                    .gap(unit(12.))
+            };
+            for row in &rows {
+                let id = row.id.to_owned();
+                let active = selected.is_some_and(|r| r.id == row.id);
+                let item = if state.list {
+                    self.dashboard_line(row)
+                } else {
+                    self.dashboard_card(row)
+                };
+                grid = grid.child(
+                    item.id(SharedString::from(format!("dashboard-{}", row.id)))
+                        .role(Role::Button)
+                        .aria_label(row.columns[0].clone())
+                        .aria_selected(active)
+                        .focusable()
+                        .tab_stop(true)
+                        .cursor_pointer()
+                        .when(active, |d| d.border_color(p.highlight).bg(p.selected))
+                        .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                        .on_click(cx.listener(move |ws, e: &ClickEvent, w, cx| {
+                            ws.dashboard.selected = Some(id.clone());
+                            if e.click_count() == 2 {
+                                ws.open_profile(id.clone(), w, cx);
+                            }
+                            cx.notify();
+                        }))
+                        .test_support()
+                        .context_menu(self.node_menu(Page::Connections, row.node, cx)),
+                );
+            }
+            body = body.child(grid.flex_none());
+        }
+        div()
+            .flex()
+            .size_full()
+            .bg(p.bg)
+            .child(div().flex_1().min_w_0().h_full().child(scroll::vertical(
+                body,
+                &state.scroll,
+                p,
+            )))
+            .child(self.dashboard_inspector(selected, collapsed, side, cx))
+    }
+}
+
+fn folders_title(folders: &[Value], root: &str, zh: bool) -> String {
+    folders
+        .iter()
+        .find(|f| f["id"] == root)
+        .and_then(|f| f["name"].as_str())
+        .unwrap_or(tr(zh, "服务器总览", "Server overview"))
+        .into()
+}

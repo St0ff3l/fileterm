@@ -4,7 +4,8 @@ use super::{
     view::choices,
 };
 use crate::tr;
-use gpui_kit::{Div, FontWeight, div, prelude::*, px};
+use crate::ui::unit;
+use gpui_kit::{Div, FontWeight, div, prelude::*};
 
 impl Form<'_, '_> {
     pub(super) fn credential_label(&self, key: &str, label: &'static str, saved: bool) -> Div {
@@ -29,18 +30,18 @@ impl Form<'_, '_> {
         div()
             .flex()
             .items_center()
-            .h(px(22.))
-            .text_size(px(13.))
-            .line_height(px(15.6))
+            .h(unit(22.))
+            .text_size(crate::ui::text(13.))
+            .line_height(crate::ui::text(15.6))
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.muted)
             .child(label)
             .when(!annotation.is_empty(), |d| {
                 d.child(
                     div()
-                        .ml(px(4.))
-                        .text_size(px(11.))
-                        .line_height(px(13.))
+                        .ml(unit(4.))
+                        .text_size(crate::ui::text(11.))
+                        .line_height(crate::ui::text(13.))
                         .font_weight(FontWeight::NORMAL)
                         .text_color(p.faint)
                         .child(annotation),
@@ -56,12 +57,12 @@ impl Form<'_, '_> {
                 zh,
                 "仅供可信网络中的旧服务器使用。传统 RDP 无法验证服务器身份。请在远端登录，已保存的账号和密码不会发送。剪贴板同步、共享文件夹和音频已停用。",
                 "Only for legacy servers on trusted networks. Standard RDP cannot verify the server identity. Sign in on the remote desktop. Saved credentials, clipboard sync, shared folders and audio are disabled.",
-            )).line_height(px(19.2)));
+            )).line_height(crate::ui::text(19.2)));
         }
         if rdp {
             body = body.child(
                 row()
-                    .mt(px(4.))
+                    .mt(unit(4.))
                     .child(
                         self.input("username", tr(zh, "用户名", "Username"), "")
                             .flex_1(),
@@ -87,7 +88,7 @@ impl Form<'_, '_> {
         };
         body.child(
             self.input("password", tr(zh, "密码", "Password"), "")
-                .when(!rdp, |d| d.mt(px(4.))),
+                .when(!rdp, |d| d.mt(unit(4.))),
         )
         .child(self.check(
             "desktopClipboard",
@@ -96,10 +97,10 @@ impl Form<'_, '_> {
         ))
         .child(
             self.hint(trust)
-                .ml(px(82.))
-                .mt(px(6.))
-                .mb(px(12.))
-                .line_height(px(19.2)),
+                .ml(unit(82.))
+                .mt(unit(6.))
+                .mb(unit(12.))
+                .line_height(crate::ui::text(19.2)),
         )
     }
 
@@ -132,7 +133,7 @@ impl Form<'_, '_> {
                         ),
                     ],
                 )
-                .mt(px(4.)),
+                .mt(unit(4.)),
             );
         }
         let mut accounts = row();
@@ -216,7 +217,7 @@ impl Form<'_, '_> {
                 }
                 body.child(
                     group(self.palette, tr(zh,"二次验证（可选）","Second-factor authentication (optional)"))
-                        .mt(px(12.))
+                        .mt(unit(12.))
                         .child(self.input("otpSecret", tr(zh, "OTP 密钥", "OTP secret"), ""))
                         .child(self.input(
                             "otpPrompt",
@@ -227,7 +228,7 @@ impl Form<'_, '_> {
                             zh,
                             "可配合密码或私钥登录，在服务器要求二次验证时自动提交动态验证码。填写验证器的 Base32 密钥（不是当前 6 位验证码）；无需二次验证时留空。",
                             "Works with password or private-key login when the server requires a second factor. Enter the authenticator Base32 key, not the current 6-digit code. Leave blank if no second factor is required.",
-                        )).mt(px(2.)).line_height(px(19.2)))
+                        )).mt(unit(2.)).line_height(crate::ui::text(19.2)))
                 )
             }
             _ => body,

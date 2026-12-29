@@ -1,9 +1,9 @@
 use super::{
     Choice, Editor,
     fields::{Form, group, row},
-    indicator::Indicator,
     view::choices,
 };
+use crate::ui::unit;
 use crate::{Workspace, icon, store::normalize_host, tr};
 use fileterm_lib::{services, storage};
 use gpui_kit::{
@@ -14,7 +14,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::{Value, json};
 
@@ -198,19 +197,19 @@ impl Workspace {
 impl Form<'_, '_> {
     fn network_group(&self, title: &'static str) -> Div {
         group(self.palette, title)
-            .pt(px(22.))
-            .pb(px(23.))
-            .gap(px(12.))
+            .pt(unit(22.))
+            .pb(unit(23.))
+            .gap(unit(12.))
     }
 
     fn setting(&self, label: &'static str) -> Div {
-        row().gap(px(14.)).child(
+        row().gap(unit(14.)).child(
             div()
-                .w(px(88.))
+                .w(unit(88.))
                 .flex_shrink_0()
                 .text_color(self.palette.muted)
-                .text_size(px(12.))
-                .line_height(px(14.))
+                .text_size(crate::ui::text(12.))
+                .line_height(crate::ui::text(14.))
                 .font_weight(FontWeight::MEDIUM)
                 .child(label),
         )
@@ -218,22 +217,21 @@ impl Form<'_, '_> {
 
     fn network_action(&self, key: &'static str, title: &'static str, refresh: bool) -> Button {
         let p = self.palette;
-        Button::new(key)
+        p.action_button(key)
             .custom(
                 ButtonCustomVariant::new(self.cx)
                     .foreground(p.text)
                     .hover(p.hover)
                     .active(p.active),
             )
-            .h(px(if refresh { 32. } else { 36. }))
-            .when(refresh, |d| d.min_w(px(96.)))
-            .when(!refresh, |d| d.w(px(180.)))
+            .h(unit(if refresh { 32. } else { 36. }))
+            .when(refresh, |d| d.min_w(unit(96.)))
+            .when(!refresh, |d| d.w(unit(180.)))
             .flex_shrink_0()
             .border_1()
             .border_color(p.border)
-            .rounded(px(4.))
-            .px(px(if refresh { 12. } else { 8. }))
-            .gap(px(if refresh { 6. } else { 8. }))
+            .px(unit(if refresh { 12. } else { 8. }))
+            .gap(unit(if refresh { 6. } else { 8. }))
             .child(icon(
                 if refresh { "app-refresh" } else { "app-plus" },
                 14.,
@@ -242,7 +240,7 @@ impl Form<'_, '_> {
             .child(
                 div()
                     .truncate()
-                    .text_size(px(if refresh { 12.5 } else { 13. }))
+                    .text_size(crate::ui::text(if refresh { 12.5 } else { 13. }))
                     .font_weight(if refresh {
                         FontWeight::MEDIUM
                     } else {
@@ -280,7 +278,7 @@ impl Form<'_, '_> {
                 .flex()
                 .min_w_0()
                 .flex_1()
-                .gap(px(8.))
+                .gap(unit(8.))
                 .child(self.choices(field, "", options).flex_1())
                 .child(create),
         )
@@ -289,21 +287,7 @@ impl Form<'_, '_> {
     fn routing_modes(&self, jump: bool, blocked: bool) -> Div {
         let p = self.palette;
         let zh = self.zh;
-        let mut buttons = row()
-            .relative()
-            .child(Indicator::Route(
-                usize::from(jump),
-                p.accent,
-                p.accent_hover,
-            ))
-            .w(px(if zh { 178. } else { 218. }))
-            .rounded(px(4.))
-            .bg(p.bg)
-            .border_1()
-            .border_color(p.border)
-            .p(px(3.))
-            .gap(px(2.));
-        for (via_jump, id, title) in [
+        let options = [
             (
                 false,
                 "editor-route-direct",
@@ -314,44 +298,33 @@ impl Form<'_, '_> {
                 "editor-route-jump",
                 tr(zh, "经跳板机", "Via jump host"),
             ),
-        ] {
-            let selected = via_jump == jump;
-            let fg = if selected { p.on_accent } else { p.muted };
-            buttons = buttons.child(
-                Button::new(id)
-                    .custom(
-                        ButtonCustomVariant::new(self.cx)
-                            .foreground(fg)
-                            .hover(if selected {
-                                gpui_kit::transparent_black()
-                            } else {
-                                p.section
-                            })
-                            .hover_foreground(if selected { fg } else { p.text }),
-                    )
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(28.))
-                    .px(px(2.))
-                    .rounded(px(2.))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(title),
-                    )
-                    .aria_selected(selected)
-                    .accessibility_label(title)
-                    .disabled(self.editor.testing || (via_jump && blocked))
-                    .on_click(self.cx.listener(move |view, _, _, cx| {
-                        if !selected && let Some(editor) = &mut view.editor {
-                            editor.replace_hops(if via_jump { vec!["".into()] } else { vec![] });
-                            cx.notify();
-                        }
-                    })),
-            );
-        }
-        self.setting(tr(zh, "路由", "Route")).child(buttons)
+        ];
+        let control = crate::ui::segmented::Segments {
+            neutral: false,
+            key: "route-indicator",
+            selected: usize::from(jump),
+            titles: options.map(|(_, _, title)| title),
+            font: self.choice_size(),
+            palette: p,
+            disabled: [self.editor.testing, self.editor.testing || blocked],
+        };
+        let title = tr(zh, "路由", "Route");
+        self.setting(title).child(control.control(
+            title,
+            options.map(|(_, id, _)| id),
+            if zh { 178. } else { 218. },
+            self.cx,
+            move |view, i, cx| {
+                if let Some(editor) = &mut view.editor {
+                    editor.replace_hops(if options[i].0 {
+                        vec!["".into()]
+                    } else {
+                        vec![]
+                    });
+                    cx.notify();
+                }
+            },
+        ))
     }
 
     fn route_policy(&mut self) -> Div {
@@ -388,7 +361,7 @@ impl Form<'_, '_> {
         ];
         options.sort_by_key(|item| item.0 != mode);
         let heading = row()
-            .gap(px(12.))
+            .gap(unit(12.))
             .child(
                 self.hint(tr(
                     zh,
@@ -396,7 +369,7 @@ impl Form<'_, '_> {
                     "This route saves with the connection and appears in SSH Routing and Failover.",
                 ))
                 .text_color(p.faint)
-                .line_height(px(17.4))
+                .line_height(crate::ui::text(17.4))
                 .flex_1(),
             )
             .when(cfg!(windows), |d| {
@@ -419,11 +392,11 @@ impl Form<'_, '_> {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(6.))
+                    .gap(unit(6.))
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(15.6))
+                            .text_size(crate::ui::text(12.))
+                            .line_height(crate::ui::text(15.6))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.muted)
                             .child(tr(zh, "线路策略", "Route policy")),
@@ -489,7 +462,7 @@ impl Form<'_, '_> {
                 row()
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(crate::ui::text(12.))
                             .text_color(p.muted)
                             .child((i + 1).to_string()),
                     )
@@ -568,9 +541,9 @@ impl Form<'_, '_> {
     pub(super) fn network(&mut self) -> Div {
         let zh = self.zh;
         let p = self.palette;
-        let mut body = div().flex().flex_col().gap(px(14.))
-            .child(row().w_auto().ml(px(-2.)).mr(px(2.)).gap(px(10.))
-                .px(px(13.)).py(px(9.)).rounded(px(6.))
+        let mut body = div().flex().flex_col().gap(unit(14.))
+            .child(row().w_auto().ml(unit(-2.)).mr(unit(2.)).gap(unit(10.))
+                .px(unit(13.)).py(unit(9.)).rounded(unit(6.))
                 .bg(p.panel.blend(p.cyan.opacity(0.07)))
                 .border_1().border_color(p.border.blend(p.cyan.opacity(0.22)))
                 .child(icon("app-info", 14., p.cyan))
@@ -633,7 +606,7 @@ impl Form<'_, '_> {
                 zh,
                 "隧道在 SSH 连接成功后启动；断线或关闭标签时会自动回收。",
                 "The tunnel starts after the SSH connection succeeds and is cleaned up on disconnect or tab close.",
-            )).ml(px(102.)).text_size(px(11.)).text_color(p.faint).line_height(px(16.5));
+            )).ml(unit(102.)).text_size(crate::ui::text(11.)).text_color(p.faint).line_height(crate::ui::text(16.5));
             body = body.child(
                 self.network_group(tr(zh, "隧道", "Tunnel"))
                     .child(settings)
@@ -738,7 +711,7 @@ impl Form<'_, '_> {
         }
         body.child(
             div()
-                .text_size(px(12.))
+                .text_size(crate::ui::text(12.))
                 .text_color(self.palette.muted)
                 .child(tr(
                     zh,
@@ -752,7 +725,7 @@ impl Form<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::{component::WindowExt, test::TestWindowExt};
+    use gpui_kit::test::TestWindowExt;
 
     #[test]
     fn route_choices_keep_order_and_limit_fixed_to_one() {
@@ -779,8 +752,22 @@ mod tests {
             w.click("editor-route-direct", cx);
             w.click("editor-new-proxy", cx);
             w.render_frame(cx);
-            assert!(w.active_dialog(cx).is_some());
-            w.close_all_dialogs(cx);
+            assert_eq!(view.read(cx).forms[0].kind, "proxy-form");
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let child = view.read(cx).forms[0].handle.unwrap();
+            w.click("editor-new-proxy", cx);
+            assert_eq!(view.read(cx).forms.len(), 1);
+            assert_eq!(view.read(cx).forms[0].handle, Some(child));
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click("form-close", cx);
+                })
+                .unwrap();
+            assert!(view.read(cx).forms.is_empty());
+            assert!(view.read(cx).editor.is_some());
         });
         std::fs::remove_dir_all(root).unwrap();
     }

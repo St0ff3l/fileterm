@@ -9,8 +9,41 @@ pub(super) enum Change {
     New(bool, String),
     Rename(String, String),
     Delete(Entry),
-    Write(String, String),
+    Permissions(String, Value),
     Paste(Entry, bool),
+}
+pub(super) fn paste_changes(pane: &super::Pane, items: Vec<Entry>, cut: bool) -> Vec<Change> {
+    let mut reserved = pane
+        .items
+        .iter()
+        .map(|e| e.name.clone())
+        .collect::<std::collections::HashSet<_>>();
+    items
+        .into_iter()
+        .filter_map(|mut e| {
+            let same = pane.side.parent(&e.path) == pane.path;
+            if same && cut {
+                return None;
+            }
+            if same || reserved.contains(&e.name) {
+                let dot = e
+                    .name
+                    .rfind('.')
+                    .filter(|&i| !e.folder && i > 0 && i + 1 < e.name.len())
+                    .unwrap_or(e.name.len());
+                let (stem, ext) = e.name.split_at(dot);
+                let mut name = format!("{stem} copy{ext}");
+                let mut attempt = 2;
+                while reserved.contains(&name) {
+                    name = format!("{stem} copy {attempt}{ext}");
+                    attempt += 1;
+                }
+                e.name = name;
+            }
+            reserved.insert(e.name.clone());
+            Some(Change::Paste(e, cut))
+        })
+        .collect()
 }
 #[derive(Clone)]
 pub(super) enum Operation {
@@ -23,10 +56,24 @@ pub(super) enum Operation {
     Read(Side, Entry),
     Change(Side, Vec<Change>),
 }
-enum ResultData {
+pub(in crate::session) async fn set_access(
+    app: AppHandle,
+    id: String,
+    root: bool,
+) -> Result<Value, AppError> {
+    commands::app_set_remote_file_access_mode(
+        app,
+        id,
+        if root { "root" } else { "user" }.into(),
+        None,
+    )
+    .await
+}
+
+pub(super) enum ResultData {
     Snapshot(Value),
     Listing(String, Vec<Value>),
-    Preview(Side, Entry, String),
+    Preview(Side, Entry, Result<String, String>),
 }
 
 fn listing(directory: String) -> Result<ResultData, AppError> {
@@ -57,8 +104,11 @@ fn local_change(dir: &str, op: Change) -> Result<(), AppError> {
             check_new(&Local.join(dir, &name))?;
             local::app_rename_local_path(path, name)
         }
+        Change::Permissions(path, options) => local::app_change_local_permissions(
+            path,
+            serde_json::from_value(options).map_err(|e| AppError::Command(e.to_string()))?,
+        ),
         Change::Delete(e) => local::app_delete_local_path(e.path),
-        Change::Write(path, content) => local::app_write_local_file(path, content, None),
         Change::Paste(e, cut) => {
             let target = Local.join(dir, &e.name);
             check_new(&target)?;
@@ -85,12 +135,18 @@ async fn remote_change(
             commands::app_create_remote_file(app, id, dir.into(), name).await
         }
         Change::Rename(path, name) => commands::app_rename_remote_path(app, id, path, name).await,
+        Change::Permissions(path, options) => {
+            commands::app_change_remote_permissions(
+                app,
+                id,
+                path,
+                serde_json::from_value(options).map_err(|e| AppError::Command(e.to_string()))?,
+            )
+            .await
+        }
         Change::Delete(e) => {
             commands::app_delete_remote_path(app, id, e.path.clone(), e.target_type(), e.symlink)
                 .await
-        }
-        Change::Write(path, content) => {
-            commands::app_write_remote_file(app, id, path, content, None).await
         }
         Change::Paste(e, cut) => {
             let target = Remote.join(dir, &e.name);
@@ -104,7 +160,7 @@ async fn remote_change(
     }
 }
 impl Operation {
-    async fn execute(
+    pub(super) async fn execute(
         self,
         app: AppHandle,
         id: String,
@@ -116,15 +172,7 @@ impl Operation {
         let snapshot = match self {
             Self::Open(path) => commands::app_open_remote_path(app, id, path).await?,
             Self::Follow(enabled) => commands::app_set_follow_shell_cwd(app, id, enabled).await?,
-            Self::Access(root) => {
-                commands::app_set_remote_file_access_mode(
-                    app,
-                    id,
-                    if root { "root" } else { "user" }.into(),
-                    None,
-                )
-                .await?
-            }
+            Self::Access(root) => set_access(app, id, root).await?,
             Self::TreeMode(enabled) => {
                 commands::app_set_profile_file_pane_mode(
                     app,
@@ -145,13 +193,20 @@ impl Operation {
             Self::Read(side, e) => {
                 let path = e.path.clone();
                 let text = if side == Local {
-                    tokio::task::spawn_blocking(move || local::app_read_local_file(path, None))
-                        .await
-                        .map_err(|err| AppError::Storage(err.to_string()))??
+                    tokio::task::spawn_blocking(move || {
+                        local::app_read_local_file(path, Some("utf-8-preserve-bom".into()))
+                    })
+                    .await
+                    .map_err(|err| AppError::Storage(err.to_string()))?
                 } else {
-                    commands::app_read_remote_file(app, id, path, None).await?
+                    commands::app_read_remote_file(app, id, path, Some("utf-8-preserve-bom".into()))
+                        .await
                 };
-                return Ok(ResultData::Preview(side, e, text));
+                return Ok(ResultData::Preview(
+                    side,
+                    e,
+                    text.map_err(|e| e.to_string()),
+                ));
             }
             Self::Change(Local, ops) => {
                 return tokio::task::spawn_blocking(move || {
@@ -303,12 +358,7 @@ impl Panel {
         {
             return;
         }
-        if cfg!(test)
-            && matches!(
-                action,
-                Operation::Change(Local, _) | Operation::Read(Local, _)
-            )
-        {
+        if cfg!(test) && matches!(action, Operation::Change(Local, _)) {
             return;
         }
         let transfer = matches!(action, Operation::Transfer(..));
@@ -366,7 +416,8 @@ impl Panel {
                         if owner.read(cx).store.locked || !panel.current(owner.read(cx)) {
                             return;
                         }
-                        panel.preview(side, row, text, w, cx)
+                        let tab = (side == Remote).then(|| panel.id.clone());
+                        owner.update(cx, |ws, cx| ws.open_file_editor(tab, row.path, text, w, cx));
                     }
                     Err(e) => {
                         panel.feedback = Some(Err(e));

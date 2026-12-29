@@ -1,5 +1,6 @@
 use super::{Dock, Scope, Workspace, commands, icon, tr};
 use crate::Palette;
+use crate::ui::unit;
 use gpui_kit::{
     component::{
         button::{Button, ButtonCustomVariant, ButtonVariants},
@@ -18,7 +19,7 @@ impl Workspace {
         let filter = dock.filter.read(cx).value().to_string().to_lowercase();
         let mut rows = div()
             .id("dock-history-list")
-            .max_h(px(170.))
+            .max_h(unit(170.))
             .overflow_y_scroll();
         if dock.history.is_empty() {
             rows = rows.child(div().p_3().text_color(p.muted).child(tr(
@@ -39,7 +40,7 @@ impl Workspace {
                     .id(("history-row", i))
                     .cursor_pointer()
                     .p_1()
-                    .rounded(px(4.))
+                    .rounded(unit(4.))
                     .hover(move |s| s.bg(p.hover))
                     .font_family("JetBrains Mono")
                     .truncate()
@@ -57,7 +58,7 @@ impl Workspace {
             );
         }
         panel_shell(p)
-            .w(px(480.))
+            .w(unit(480.))
             .child(rows)
             .child(
                 div()
@@ -68,7 +69,7 @@ impl Workspace {
                     .child(
                         Button::new("clear-history")
                             .ghost()
-                            .h(px(26.))
+                            .h(unit(26.))
                             .label(tr(zh, "清空列表", "Clear history"))
                             .on_click(cx.listener(|ws, _, _, cx| {
                                 let app = ws.store.app.clone();
@@ -96,7 +97,7 @@ impl Workspace {
     pub(super) fn options_panel(&self, dock: &Dock, cx: &Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
-        let mut panel = panel_shell(p).w(px(320.)).gap(px(8.)).px(px(12.));
+        let mut panel = panel_shell(p).w(unit(320.)).gap(unit(8.)).px(unit(12.));
         let targets = self
             .sessions
             .tabs
@@ -135,14 +136,20 @@ impl Workspace {
                     .foreground(p.text)
                     .hover(p.hover),
             )
-            .rounded(px(6.))
+            .rounded(unit(6.))
             .border_1()
             .border_color(p.border)
             .bg(p.bg)
-            .w(px(140.))
-            .h(px(26.))
-            .px(px(8.))
-            .child(div().flex_1().text_size(px(11.)).truncate().child(title))
+            .w(unit(140.))
+            .h(unit(26.))
+            .px(unit(8.))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(crate::ui::text(11.))
+                    .truncate()
+                    .child(title),
+            )
             .child(icon("app-chevron-down", 10., p.text))
             .dropdown_menu(move |mut menu, _, _| {
                 for (scope, name) in &names {
@@ -199,14 +206,17 @@ impl Workspace {
             .child(
                 div()
                     .flex()
-                    .gap(px(8.))
+                    .gap(unit(8.))
                     .items_center()
                     .text_color(p.faint)
                     .child(tr(zh, "发送目标", "Send to"))
                     .child(picker),
             );
         if dock.scope == Scope::Selected {
-            let mut list = div().id("dock-targets").max_h(px(100.)).overflow_y_scroll();
+            let mut list = div()
+                .id("dock-targets")
+                .max_h(unit(100.))
+                .overflow_y_scroll();
             for tab in targets {
                 let Some(id) = tab["id"].as_str().map(str::to_owned) else {
                     continue;
@@ -242,7 +252,7 @@ impl Workspace {
                 p,
                 cx,
             )
-            .h(px(14.))
+            .h(unit(14.))
             .on_click(toggle(false)),
         )
     }
@@ -251,14 +261,14 @@ fn panel_shell(p: Palette) -> Div {
     div()
         .absolute()
         .right_0()
-        .bottom(px(37.))
+        .bottom(unit(37.))
         .max_w_full()
         .flex()
         .flex_col()
-        .gap(px(6.))
-        .p(px(10.))
+        .gap(unit(6.))
+        .p(unit(10.))
         .bg(p.panel)
-        .rounded(px(12.))
+        .rounded(unit(12.))
         .border_1()
         .border_color(p.border_default)
         .shadow_lg()
@@ -277,7 +287,7 @@ fn option(
                 .foreground(p.text)
                 .hover(p.hover),
         )
-        .h(px(24.))
+        .h(unit(24.))
         .w_full()
         .px_0()
         .aria_selected(selected)
@@ -286,10 +296,10 @@ fn option(
                 .flex()
                 .items_center()
                 .w_full()
-                .gap(px(8.))
+                .gap(unit(8.))
                 .child(
                     div()
-                        .size(px(13.))
+                        .size(unit(13.))
                         .flex_none()
                         .rounded_full()
                         .border_1()
@@ -302,9 +312,14 @@ fn option(
                         .justify_center()
                         .items_center()
                         .when(selected, |d| {
-                            d.child(div().size(px(7.)).bg(p.highlight).rounded_full())
+                            d.child(div().size(unit(7.)).bg(p.highlight).rounded_full())
                         }),
                 )
-                .child(div().text_size(px(11.)).truncate().child(label.to_owned())),
+                .child(
+                    div()
+                        .text_size(crate::ui::text(11.))
+                        .truncate()
+                        .child(label.to_owned()),
+                ),
         )
 }

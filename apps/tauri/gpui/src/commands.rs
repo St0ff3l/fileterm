@@ -1,7 +1,7 @@
 mod editor;
 
 use fileterm_lib::{AppError, commands};
-use gpui_kit::{Context, Window, component::WindowExt, prelude::*};
+use gpui_kit::{Context, Window, prelude::*};
 use serde_json::{Value, json};
 
 use crate::{Workspace, manager::Manager, store::Store, tr};
@@ -157,11 +157,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        self.manager(window, cx)
+        self.manager(crate::Page::Commands, window, cx)
     }
 
     pub(crate) fn edit_command(
-        &self,
+        &mut self,
         id: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -176,49 +176,44 @@ impl Workspace {
             ),
             None => tr(zh, "新建命令", "New Command").to_owned(),
         };
-        let form =
-            cx.new(|cx| editor::CommandForm::new(source, &self.commands.folders, zh, window, cx));
-        let view = cx.weak_entity();
         let id = id.map(str::to_owned);
-        window.open_alert_dialog(cx, move |dialog, _, _| {
-            let form = form.clone();
-            let view = view.clone();
-            let id = id.clone();
-            dialog
-                .confirm()
-                .width(gpui_kit::px(640.))
-                .title(title.clone())
-                .child(form.clone())
-                .ok_text(tr(zh, "保存", "Save"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_ok(move |_, _, cx| {
-                    let result = form.read(cx).input(cx).and_then(|input| {
-                        view.update(cx, |ws, cx| {
-                            ws.commands.save(&ws.store, id.as_deref(), input)?;
-                            cx.notify();
-                            Ok(())
-                        })
-                        .map_err(|e| e.to_string())?
-                    });
-                    match result {
-                        Ok(()) => true,
-                        Err(error) => {
-                            form.update(cx, |form, cx| {
+        let source = source.cloned();
+        self.open_form(
+            "command-form",
+            id.clone(),
+            title.into(),
+            window,
+            cx,
+            Box::new(move |ws, w, cx| {
+                let form = cx.new(|cx| {
+                    editor::CommandForm::new(source.as_ref(), &ws.commands.folders, ws.zh, w, cx)
+                });
+                crate::form_window::Content::Form {
+                    body: form.clone().into(),
+                    busy: Box::new(|_| false),
+                    save: std::rc::Rc::new(move |ws, w, cx| {
+                        let result = form
+                            .read(cx)
+                            .input(cx)
+                            .and_then(|input| ws.commands.save(&ws.store, id.as_deref(), input));
+                        match result {
+                            Ok(()) => ws.close_form(w, cx),
+                            Err(error) => form.update(cx, |form, cx| {
                                 form.error = Some(error);
                                 cx.notify();
-                            });
-                            false
+                            }),
                         }
-                    }
-                })
-        });
+                    }),
+                }
+            }),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{Page, visual::open_workspace};
-    use gpui_kit::{component::WindowExt, px, test::TestWindowExt};
+    use gpui_kit::{px, test::TestWindowExt};
     use serde_json::json;
 
     #[gpui_kit::test]
@@ -260,7 +255,20 @@ mod tests {
             w.click("manager-actions", cx);
             assert!(w.try_find("导出连接").is_none());
             w.click("新建命令", cx);
-            assert!(w.has_active_dialog(cx));
+            assert_eq!(workspace.read(cx).forms[0].kind, "command-form");
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let child = workspace.read(cx).forms[0].handle.unwrap();
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click("form-save", cx);
+                    assert_eq!(workspace.read(cx).forms.len(), 1);
+                    w.click("form-cancel", cx);
+                })
+                .unwrap();
+            assert!(workspace.read(cx).forms.is_empty());
         });
         std::fs::remove_dir_all(root).unwrap();
     }

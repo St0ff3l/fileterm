@@ -83,7 +83,7 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    pub(super) fn dimensions(&self) -> (u16, u16) {
+    pub(crate) fn dimensions(&self) -> (u16, u16) {
         (self.width, self.height)
     }
 
@@ -188,6 +188,48 @@ impl Frame {
             }
         }
         Ok(())
+    }
+
+    // Return disjoint tiles so an unchanged part of a native window keeps its GPU image.
+    pub(crate) fn take_tiles(&mut self, full: bool) -> Vec<crate::commands::native_desktop::Tile> {
+        use crate::commands::native_desktop::{Tile, TILE_SIZE};
+        if !self.has_pending_packet(full) {
+            return Vec::new();
+        }
+        let columns = self.width.div_ceil(TILE_SIZE);
+        let rows = self.height.div_ceil(TILE_SIZE);
+        let mut dirty = vec![full; usize::from(rows * columns)];
+        for rect in self.dirty.take() {
+            for row in rect.y / TILE_SIZE..(rect.y + rect.h).div_ceil(TILE_SIZE) {
+                for col in rect.x / TILE_SIZE..(rect.x + rect.w).div_ceil(TILE_SIZE) {
+                    dirty[usize::from(row * columns + col)] = true;
+                }
+            }
+        }
+        dirty
+            .into_iter()
+            .enumerate()
+            .filter(|(_, changed)| *changed)
+            .map(|(index, _)| {
+                let x = index as u16 % columns * TILE_SIZE;
+                let y = index as u16 / columns * TILE_SIZE;
+                let width = TILE_SIZE.min(self.width - x);
+                let height = TILE_SIZE.min(self.height - y);
+                let len = usize::from(width) * 4;
+                let mut rgba = Vec::with_capacity(len * usize::from(height));
+                for line in y..y + height {
+                    let offset = self.offset(x, line);
+                    rgba.extend_from_slice(&self.rgba[offset..offset + len]);
+                }
+                Tile {
+                    x,
+                    y,
+                    width,
+                    height,
+                    rgba,
+                }
+            })
+            .collect()
     }
 
     pub(crate) fn packet(&mut self, generation: u32, full: bool) -> Vec<u8> {
@@ -341,4 +383,25 @@ mod tests {
         assert!(region_count <= 64);
         assert!(packet.len() < 4096);
     }
+}
+
+#[test]
+fn native_tiles_clip_edges_and_retain_untouched_regions() {
+    let mut frame = Frame::default();
+    frame.resize(514, 257).unwrap();
+    let patch = Rect {
+        x: 511,
+        y: 256,
+        w: 3,
+        h: 1,
+    };
+    frame.patch(patch, &[7; 12], 12).unwrap();
+    let tiles = frame.take_tiles(true);
+    assert_eq!(tiles.len(), 6);
+    assert_eq!(tiles[5].rgba, [7; 8]);
+    assert!(frame.take_tiles(false).is_empty());
+    frame.patch(patch, &[8; 12], 12).unwrap();
+    let changed = frame.take_tiles(false);
+    assert_eq!(changed.len(), 2);
+    assert_eq!(changed[1].rgba, [8; 8]);
 }

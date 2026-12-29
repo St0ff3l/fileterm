@@ -7,11 +7,11 @@ impl Default for WorkspaceState {
             tabs: Arc::new(RwLock::new(Vec::new())),
             active_tab_id: Arc::new(RwLock::new(None)),
             sessions: Arc::new(RwLock::new(HashMap::new())),
-            #[cfg(feature = "desktop")]
+            #[cfg(feature = "remote-desktop")]
             desktop_frames: RwLock::new(HashMap::new()),
-            #[cfg(feature = "desktop")]
+            #[cfg(feature = "remote-desktop")]
             webcodecs_h264: AtomicBool::new(false),
-            #[cfg(feature = "desktop")]
+            #[cfg(feature = "remote-desktop")]
             desktop_deflate_raw: AtomicBool::new(false),
             workers: Arc::new(RwLock::new(HashMap::new())),
             session_log_writers: Arc::new(RwLock::new(HashMap::new())),

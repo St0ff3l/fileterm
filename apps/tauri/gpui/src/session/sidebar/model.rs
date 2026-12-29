@@ -100,7 +100,7 @@ fn same_target(a: &Value, b: &Value) -> bool {
         && capable(b)
 }
 
-pub(super) fn monitor_source<'a>(sessions: &'a Value, id: &'a str) -> (&'a str, &'a Value) {
+pub(crate) fn monitor_source<'a>(sessions: &'a Value, id: &'a str) -> (&'a str, &'a Value) {
     let session = &sessions[id];
     if !capable(session) || session["monitoring"]["phase"] == "healthy" {
         return (id, session);
@@ -170,7 +170,7 @@ pub(super) fn visible<'a>(profile: &'a Value, prefs: &'a Value) -> Vec<&'a str> 
     result
 }
 
-pub(super) fn uptime(metrics: &Value, zh: bool) -> String {
+pub(crate) fn uptime(metrics: &Value, zh: bool) -> String {
     let Some(seconds) = metrics["uptimeSeconds"].as_u64().filter(|n| *n > 0) else {
         return text(&metrics["uptime"]).into();
     };

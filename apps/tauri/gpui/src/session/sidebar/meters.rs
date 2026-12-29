@@ -1,7 +1,9 @@
-use super::{Selection, model::*, row};
-use crate::{Palette, Workspace, icon, tr};
+use super::{METER_HEIGHT, Selection, model::*, row};
+use crate::ui::unit;
+use crate::{Palette, Workspace, tr};
 use gpui_kit::{
-    Context, Div, Entity, FontWeight, Hsla, Role,
+    Context, Div, Entity, FontWeight, Hsla, Role, TestSupportExt, Window,
+    base::transition,
     component::{
         button::{Button, ButtonVariants},
         menu::{DropdownMenu, PopupMenuItem},
@@ -9,7 +11,7 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px, relative,
+    relative,
 };
 use serde_json::Value;
 
@@ -18,8 +20,15 @@ struct Metric {
     value: String,
     detail: String,
     percent: Option<f64>,
-    disk: bool,
-    memory: bool,
+    style: MetricStyle,
+}
+
+enum MetricStyle {
+    Standard,
+    Disk(String),
+    Memory,
+    GpuModel,
+    GpuLine,
 }
 
 impl Metric {
@@ -29,12 +38,10 @@ impl Metric {
             value,
             detail: String::new(),
             percent: None,
-            disk: false,
-            memory: false,
+            style: MetricStyle::Standard,
         }
     }
-    fn usage(label: &str, percent: &Value, detail: String) -> Self {
-        let number = numeric(percent);
+    fn usage(label: &str, number: Option<f64>, detail: String) -> Self {
         Self {
             label: label.into(),
             value: number
@@ -42,9 +49,15 @@ impl Metric {
                 .unwrap_or_else(|| "-".into()),
             detail,
             percent: Some(number.unwrap_or(0.).clamp(0., 100.)),
-            disk: false,
-            memory: false,
+            style: MetricStyle::Standard,
         }
+    }
+    fn rounded_usage(label: &str, percent: &Value, detail: String) -> Self {
+        Self::usage(
+            label,
+            numeric(percent).map(|n| n.round().clamp(0., 100.)),
+            detail,
+        )
     }
     fn color(&self, p: Palette) -> Hsla {
         match self.percent.unwrap_or_default() {
@@ -52,6 +65,22 @@ impl Metric {
             n if n >= 60. => p.warning,
             _ => p.success,
         }
+    }
+    fn fill(
+        &self,
+        state: &Entity<Selection>,
+        w: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Option<f32> {
+        self.percent.map(|n| {
+            transition(
+                (("meter", state.entity_id()), self.label.clone()),
+                (n / 100.) as f32,
+                crate::motion::movement(),
+                w,
+                cx,
+            )
+        })
     }
 }
 
@@ -75,20 +104,36 @@ fn mounts(metrics: &Value) -> Vec<&Value> {
         .collect()
 }
 
+pub(super) fn gpu_temperature(gpu: &Value) -> String {
+    numeric(&gpu["temperatureCelsius"])
+        .map(|n| format!("{}°C", n.round()))
+        .unwrap_or_else(|| "-".into())
+}
+
+pub(super) fn gpu_power(gpu: &Value) -> String {
+    let value = text(&gpu["powerUsage"]);
+    let limit = text(&gpu["powerLimit"]);
+    if value != "-" && limit != "-" {
+        format!("{value} / {limit}")
+    } else {
+        value.to_owned()
+    }
+}
+
 fn rows(zh: bool, metrics: &Value, visible: &[&str], mount: &str) -> Vec<Metric> {
     let mut rows = vec![Metric::plain(tr(zh, "运行", "Uptime"), uptime(metrics, zh))];
     for &name in visible {
         let mut metric = match name {
             "load" => Metric::plain(tr(zh, "负载", "Load"), load(metrics, zh)),
-            "cpu" => Metric::usage("CPU", &metrics["cpuPercent"], String::new()),
+            "cpu" => Metric::usage("CPU", numeric(&metrics["cpuPercent"]), String::new()),
             "memory" => Metric::usage(
                 tr(zh, "内存", "Memory"),
-                &metrics["memoryPercent"],
+                numeric(&metrics["memoryPercent"]),
                 text(&metrics["memoryUsage"]).to_owned(),
             ),
             "swap" => Metric::usage(
                 tr(zh, "交换", "Swap"),
-                &metrics["swapPercent"],
+                numeric(&metrics["swapPercent"]),
                 text(&metrics["swapUsage"]).to_owned(),
             ),
             "disk" => {
@@ -104,7 +149,7 @@ fn rows(zh: bool, metrics: &Value, visible: &[&str], mount: &str) -> Vec<Metric>
                     .or_else(|| disks.first())
                     .copied()
                     .unwrap_or(&Value::Null);
-                let mut metric = Metric::usage(
+                let mut metric = Metric::rounded_usage(
                     tr(zh, "磁盘", "Disk"),
                     &disk["usagePercent"],
                     if disk.is_null() {
@@ -113,42 +158,34 @@ fn rows(zh: bool, metrics: &Value, visible: &[&str], mount: &str) -> Vec<Metric>
                         format!("{} / {}", text(&disk["available"]), text(&disk["size"]))
                     },
                 );
-                metric.disk = true;
+                metric.style = MetricStyle::Disk(text(&disk["mountPoint"]).to_owned());
                 metric
             }
             "gpu" | "gpuMemory" | "gpuTemperature" | "gpuPower" => {
                 let gpus = list(metrics, "gpuInfoRows");
                 for (i, gpu) in gpus.iter().enumerate() {
                     let mut metric = match name {
-                        "gpu" => Metric::usage(
+                        "gpu" => Metric::rounded_usage(
                             "GPU",
                             &gpu["usagePercent"],
                             text(&gpu["model"]).to_owned(),
                         ),
-                        "gpuMemory" => Metric::usage(
+                        "gpuMemory" => Metric::rounded_usage(
                             tr(zh, "显存", "VRAM"),
                             &gpu["memoryPercent"],
                             format!("{} / {}", text(&gpu["memoryUsed"]), text(&gpu["memory"])),
                         ),
                         "gpuTemperature" => Metric::plain(
                             tr(zh, "GPU 温度", "GPU temperature"),
-                            numeric(&gpu["temperatureCelsius"])
-                                .map(|n| format!("{n:.0}°C"))
-                                .unwrap_or_else(|| "-".into()),
+                            gpu_temperature(gpu),
                         ),
-                        _ => {
-                            let value = text(&gpu["powerUsage"]);
-                            let limit = text(&gpu["powerLimit"]);
-                            Metric::plain(
-                                tr(zh, "GPU 功耗", "GPU power"),
-                                if value != "-" && limit != "-" {
-                                    format!("{value} / {limit}")
-                                } else {
-                                    value.to_owned()
-                                },
-                            )
-                        }
+                        _ => Metric::plain(tr(zh, "GPU 功耗", "GPU power"), gpu_power(gpu)),
                     };
+                    if name == "gpu" {
+                        metric.style = MetricStyle::GpuModel;
+                    } else if metric.percent.is_none() {
+                        metric.style = MetricStyle::GpuLine;
+                    }
                     if gpus.len() > 1 {
                         metric.label.push_str(&format!(" {}", i + 1));
                     }
@@ -158,7 +195,9 @@ fn rows(zh: bool, metrics: &Value, visible: &[&str], mount: &str) -> Vec<Metric>
             }
             _ => continue,
         };
-        metric.memory = name == "memory";
+        if name == "memory" {
+            metric.style = MetricStyle::Memory;
+        }
         rows.push(metric);
     }
     rows
@@ -166,7 +205,7 @@ fn rows(zh: bool, metrics: &Value, visible: &[&str], mount: &str) -> Vec<Metric>
 
 fn disk_selector(
     p: Palette,
-    label: String,
+    current: String,
     disks: Vec<String>,
     state: Entity<Selection>,
     cx: &Context<Workspace>,
@@ -174,25 +213,30 @@ fn disk_selector(
     let view = cx.weak_entity();
     Button::new("select-monitor-disk")
         .ghost()
+        .accessibility_label(current.clone())
+        .tooltip(current.clone())
         .p_0()
-        .h(px(20.))
+        .h(unit(18.))
         .w_full()
         .justify_start()
         .child(
-            row(20.)
-                .text_color(p.muted)
-                .text_size(px(10.))
-                .gap(px(2.))
-                .child(label)
-                .child(icon("app-chevron-down", 10., p.muted)),
+            div()
+                .min_w_0()
+                .w_full()
+                .truncate()
+                .text_left()
+                .text_color(p.faint)
+                .font_family(super::MONO)
+                .text_size(crate::ui::text(9.))
+                .child(current.clone()),
         )
-        .dropdown_menu(move |mut menu, _, cx| {
+        .dropdown_menu(move |mut menu, _, _| {
             for disk in disks.iter().cloned() {
                 let view = view.clone();
                 let state = state.clone();
                 menu = menu.item(
                     PopupMenuItem::new(disk.clone())
-                        .checked(state.read(cx).mount == disk)
+                        .checked(current == disk)
                         .on_click(move |_, _, cx| {
                             let _ = view.update(cx, |ws, cx| {
                                 if ws.store.locked {
@@ -213,40 +257,69 @@ pub(super) fn expanded(
     metrics: &Value,
     visible: &[&str],
     state: &Entity<Selection>,
+    w: &mut Window,
     cx: &mut Context<Workspace>,
-) -> Div {
+) -> (Div, Vec<f32>) {
     let p = ws.palette;
     let disks: Vec<_> = mounts(metrics)
         .iter()
         .filter_map(|r| r["mountPoint"].as_str().map(str::to_owned))
         .collect();
     let values = rows(ws.zh, metrics, visible, &state.read(cx).mount);
-    let mut container = div().flex().flex_col().w_full();
+    let mut offsets = Vec::with_capacity(values.len());
+    let mut offset = 0.;
+    let mut container = div().flex().flex_col().flex_shrink_0().w_full();
     for (i, metric) in values.into_iter().enumerate() {
+        offsets.push(offset);
         let color = metric.color(p);
+        let fill = metric.fill(state, w, cx);
         let label = div()
             .w(relative(0.30))
             .flex_shrink_0()
-            .min_w_0()
-            .text_size(px(10.))
+            .min_w(unit(48.))
+            .max_w(unit(84.))
+            .text_size(crate::ui::text(10.))
             .text_color(if metric.percent.is_some() {
                 p.text
             } else {
                 p.muted
             });
-        let label = if metric.disk && disks.len() > 1 {
-            label.child(disk_selector(
-                p,
-                metric.label,
-                disks.clone(),
-                state.clone(),
-                cx,
-            ))
+        let label = if let MetricStyle::Disk(current) = &metric.style
+            && disks.len() > 1
+        {
+            label
+                .flex()
+                .items_center()
+                .gap(unit(4.))
+                .child(div().flex_shrink_0().child(metric.label))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .child(disk_selector(
+                            p,
+                            current.clone(),
+                            disks.clone(),
+                            state.clone(),
+                            cx,
+                        )),
+                )
         } else {
             label.truncate().child(metric.label)
         };
         let tip = format!("{}  {}", metric.detail, metric.value);
-        let info = row(20.)
+        let height = if matches!(metric.style, MetricStyle::GpuLine) {
+            METER_HEIGHT
+        } else {
+            20.
+        };
+        offset += if metric.percent.is_some() {
+            METER_HEIGHT
+        } else {
+            height
+        };
+        let info = row(height)
             .id(("metric", i))
             .role(Role::Button)
             .tab_index(0)
@@ -254,71 +327,79 @@ pub(super) fn expanded(
             .flex_1()
             .min_w_0()
             .justify_end()
-            .hover(move |s| s.text_color(p.highlight))
+            .hover(move |s| s.bg(p.hover))
             .tooltip(move |w, cx| Tooltip::new(tip.trim().to_owned()).build(w, cx))
             .on_click(cx.listener(|ws, _, w, cx| ws.system_details(w, cx)))
             .when(!metric.detail.is_empty(), |d| {
                 d.child(
                     div()
-                        .ml(px(1.))
-                        .mr(px(7.))
-                        .size(px(8.))
+                        .ml(unit(1.))
+                        .mr(unit(7.))
+                        .size(unit(8.))
                         .rounded_full()
                         .flex_shrink_0()
-                        .bg(color),
+                        .when(!matches!(metric.style, MetricStyle::GpuModel), |d| {
+                            d.bg(color)
+                        }),
                 )
                 .child(div().flex_1().min_w_0().truncate().child(metric.detail))
             })
             .child(
                 div()
-                    .min_w(px(if metric.percent.is_some() { 44. } else { 0. }))
+                    .min_w(unit(if metric.percent.is_some() { 44. } else { 0. }))
                     .text_right()
                     .truncate()
                     .child(metric.value),
-            );
-        container = container.child(row(20.).w_full().gap(px(8.)).child(label).child(info));
-        if let Some(percent) = metric.percent {
+            )
+            .test_support();
+        container = container.child(row(height).w_full().gap(unit(8.)).child(label).child(info));
+        if let Some(fill) = fill {
             let mut bar = div()
                 .flex()
                 .w_full()
-                .h(px(5.))
-                .mt(px(3.))
+                .h(unit(5.))
+                .mt(unit(3.))
                 .flex_shrink_0()
-                .rounded(px(4.))
+                .rounded(unit(4.))
                 .overflow_hidden()
-                .bg(p.hover);
+                .bg(if p.dark {
+                    p.hover
+                } else {
+                    p.text.opacity(0.12)
+                });
             let total = text(&metrics["memoryUsage"])
                 .split_once('/')
                 .map(|(_, n)| bytes(n))
                 .unwrap_or_default();
             let parts = [
-                ("memoryAppUsage", color),
-                ("memoryCacheUsage", p.network_rx),
-                ("memoryKernelUsage", p.purple),
+                ("memoryAppUsage", p.warning),
+                ("memoryCacheUsage", p.success),
+                ("memoryKernelUsage", p.info),
             ];
             let mut stacked = false;
-            if metric.memory && total > 0. {
+            if matches!(metric.style, MetricStyle::Memory) && total > 0. {
                 for (key, segment) in parts {
                     let ratio = (bytes(text(&metrics[key])) / total).clamp(0., 1.) as f32;
+                    let ratio = transition(
+                        (("meter", state.entity_id()), key),
+                        ratio,
+                        crate::motion::movement(),
+                        w,
+                        cx,
+                    );
                     if ratio > 0. {
                         stacked = true;
                         bar = bar.child(div().h_full().w(relative(ratio)).bg(segment));
                     }
                 }
             }
-            if !stacked && percent > 0. {
-                bar = bar.child(
-                    div()
-                        .h_full()
-                        .w(relative((percent / 100.) as f32))
-                        .rounded(px(4.))
-                        .bg(color),
-                );
+            if !stacked && fill > 0. {
+                bar = bar.child(div().h_full().w(relative(fill)).rounded(unit(4.)).bg(color));
             }
             container = container.child(bar);
         }
     }
-    container
+    (container, offsets)
 }
 
 pub(super) fn collapsed(
@@ -326,10 +407,11 @@ pub(super) fn collapsed(
     metrics: &Value,
     visible: &[&str],
     state: &Entity<Selection>,
-    viewport: f32,
+    w: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Div {
     let p = ws.palette;
+    let viewport = crate::ui::design(w.viewport_size().height);
     let visible: Vec<_> = visible
         .iter()
         .copied()
@@ -343,11 +425,11 @@ pub(super) fn collapsed(
         .flex_col()
         .items_center()
         .justify_evenly()
-        .pt(px(20.))
-        .pb(px(18.))
-        .gap(px(12.));
+        .pt(unit(20.))
+        .pb(unit(18.))
+        .gap(unit(12.));
     for (i, metric) in values.into_iter().enumerate() {
-        let Some(percent) = metric.percent else {
+        let Some(fill) = metric.fill(state, w, cx) else {
             continue;
         };
         let color = metric.color(p);
@@ -360,15 +442,15 @@ pub(super) fn collapsed(
                 .min_h_0()
                 .w_full()
                 .id(("compact-meter", i))
-                .gap(px(8.))
+                .gap(unit(8.))
                 .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .justify_end()
-                        .h(px((0.12 * viewport).clamp(78., 120.)))
-                        .w(px(8.))
+                        .h(unit((0.12 * viewport).clamp(78., 120.)))
+                        .w(unit(8.))
                         .rounded_full()
                         .overflow_hidden()
                         .border_1()
@@ -377,36 +459,32 @@ pub(super) fn collapsed(
                         .child(
                             div()
                                 .w_full()
-                                .h(relative(percent as f32 / 100.))
-                                .min_h(px(4.))
+                                .h(relative(fill))
+                                .min_h(unit(4.))
                                 .rounded_full()
                                 .bg(color),
                         ),
                 )
                 .child(
                     div()
-                        .max_w(px(40.))
+                        .max_w(unit(40.))
                         .flex_shrink_0()
                         .items_center()
-                        .gap(px(3.))
-                        .text_size(px(9.))
-                        .line_height(px(9.))
+                        .gap(unit(3.))
+                        .text_size(crate::ui::text(9.))
+                        .line_height(crate::ui::text(9.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .flex()
                         .flex_col()
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(10.))
-                                .line_height(px(10.))
+                                .text_size(crate::ui::text(10.))
+                                .line_height(crate::ui::text(10.))
                                 .text_color(p.muted)
                                 .child(metric.label),
                         )
-                        .child(
-                            div()
-                                .font_family(super::MONO)
-                                .child(format!("{percent:.0}%")),
-                        ),
+                        .child(div().font_family(super::MONO).child(metric.value)),
                 ),
         );
     }

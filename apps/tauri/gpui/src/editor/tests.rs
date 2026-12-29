@@ -42,6 +42,12 @@ fn selection_controls_match_connection_window(cx: &mut gpui_kit::TestAppContext)
             view.read(cx).editor.as_ref().unwrap().form["deviceMode"],
             "network-device"
         );
+        window.render_frame(cx);
+        window.press("right", cx);
+        assert_eq!(
+            view.read(cx).editor.as_ref().unwrap().form["deviceMode"],
+            "auto"
+        );
         window.click("editor-target-server", cx);
         window.click("lowResource", cx);
         assert_eq!(

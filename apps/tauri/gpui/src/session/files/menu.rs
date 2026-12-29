@@ -1,4 +1,5 @@
 use super::{Entry, Operation, Panel, Side, Side::*, Workspace, actions::Change, icon, tr};
+use crate::ui::unit;
 use fileterm_lib::{
     commands::{self, BookmarkAction},
     sessions::local_files::WINDOWS_DRIVES_PATH,
@@ -8,11 +9,10 @@ use gpui_kit::{
     component::{
         WindowExt,
         button::{Button, ButtonCustomVariant, ButtonVariant, ButtonVariants},
-        input::{Input, InputState, Textarea, TextareaState},
+        input::{Input, InputState},
         menu::{DropdownMenu, PopupMenu, PopupMenuItem},
     },
     prelude::*,
-    px,
 };
 use serde_json::json;
 
@@ -23,6 +23,7 @@ enum Action {
     Refresh,
     New(bool),
     Rename,
+    Permissions,
     Delete,
     Copy(bool),
     Paste,
@@ -33,7 +34,7 @@ enum Action {
     All,
 }
 
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     !name.trim().is_empty()
         && !matches!(name, "." | "..")
         && !name.contains(['/', '\\'])
@@ -131,6 +132,10 @@ impl Panel {
             if is_item {
                 menu = menu
                     .separator()
+                    .item(
+                        item(Action::Permissions, tr(zh, "文件权限...", "Permissions..."))
+                            .disabled(!writable),
+                    )
                     .item(item(Action::Rename, tr(zh, "重命名", "Rename")).disabled(!writable))
                     .item(
                         item(Action::Delete, tr(zh, "删除", "Delete"))
@@ -205,6 +210,14 @@ impl Panel {
         }
         let writable = !(side == Local && (path == WINDOWS_DRIVES_PATH || path.is_empty()));
         match action {
+            Action::Permissions if writable => {
+                if let Some(item) = picked
+                    .iter()
+                    .find(|e| e.regular() && Some(&e.path) == pane.cursor.as_ref())
+                {
+                    self.permissions(side, item.clone(), w, cx);
+                }
+            }
             Action::All => {
                 self[side].selected = pane
                     .visible_entries()
@@ -261,18 +274,11 @@ impl Panel {
                             w,
                             cx,
                         );
-                    } else if entries
-                        .iter()
-                        .any(|e| pane.items.iter().any(|item| item.name == e.name))
-                    {
-                        self.feedback = Some(Err(tr(
-                            zh,
-                            "目标已存在，请先重命名",
-                            "The destination already exists",
-                        )
-                        .into()));
                     } else {
-                        let rows = entries.into_iter().map(|e| Change::Paste(e, cut)).collect();
+                        let rows = super::actions::paste_changes(pane, entries, cut);
+                        if rows.is_empty() {
+                            return;
+                        }
                         self.confirm(
                             if cut {
                                 tr(zh, "移动", "Move")
@@ -315,14 +321,12 @@ impl Panel {
         let zh = self.zh;
         let remote = self.remote.path.clone();
         let local = self.local.path.clone();
-        w.open_alert_dialog(cx, move |dlg, _, _| {
+        w.open_alert_dialog(cx, move |dlg, _, cx| {
             let actor = actor.clone();
             let op = op.clone();
             let remote = remote.clone();
             let local = local.clone();
-            dlg.confirm()
-                .title(title)
-                .description(details.clone())
+            crate::ui::confirm::action(dlg, cx, title, Some(details.clone()))
                 .ok_text(title)
                 .when(danger, |d| d.ok_variant(ButtonVariant::Danger))
                 .cancel_text(tr(zh, "取消", "Cancel"))
@@ -412,62 +416,6 @@ impl Panel {
         });
     }
 
-    pub(super) fn preview(
-        &self,
-        side: Side,
-        row: Entry,
-        text: String,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let zh = self.zh;
-        let state = cx.new(|cx| {
-            TextareaState::new(w, cx)
-                .rows(14)
-                .default_value(text.clone())
-        });
-        let actor = cx.weak_entity();
-        let dir = self[side].path.clone();
-        w.open_alert_dialog(cx, move |dlg, _, _| {
-            let actor = actor.clone();
-            let path = row.path.clone();
-            let text = text.clone();
-            let input = state.clone();
-            let dir = dir.clone();
-            dlg.confirm()
-                .title(row.name.clone())
-                .width(px(720.))
-                .child(
-                    Textarea::new(&state)
-                        .aria_label(row.name.clone())
-                        .font_family("JetBrains Mono")
-                        .text_size(px(13.))
-                        .h(px(320.)),
-                )
-                .ok_text(tr(zh, "保存", "Save"))
-                .cancel_text(tr(zh, "关闭", "Close"))
-                .on_ok(move |_, w, cx| {
-                    let changed = input.read(cx).value().to_string();
-                    if changed != text {
-                        let _ = actor.update(cx, |panel, cx| {
-                            if panel[side].path == dir
-                                && panel[side].items.iter().any(|e| e.path == path)
-                            {
-                                panel.run(
-                                    Operation::Change(
-                                        side,
-                                        vec![Change::Write(path.clone(), changed)],
-                                    ),
-                                    w,
-                                    cx,
-                                );
-                            }
-                        });
-                    }
-                    true
-                })
-        });
-    }
     fn scope(&self, side: Side) -> String {
         if side == Local {
             "local".into()
@@ -516,7 +464,7 @@ impl Panel {
         let added = current.is_some();
         Button::new(format!("{}-bookmark",side.name()))
             .custom(ButtonCustomVariant::new(cx).foreground(p.faint).hover(p.hover))
-            .w(px(20.)).h(px(20.)).p_0().rounded(px(4.))
+            .w(unit(20.)).h(unit(20.)).p_0().rounded(unit(4.))
             .child(icon("app-star",13.,if added{p.warning}else{p.faint}))
             .accessibility_label(tr(zh,"路径收藏","Bookmarks"))
             .dropdown_menu(move|menu,_,_|{

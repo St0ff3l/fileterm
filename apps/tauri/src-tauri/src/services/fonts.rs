@@ -392,7 +392,17 @@ pub fn import_from_path(app: &AppHandle, source_path: PathBuf) -> Result<Importe
     Ok(font)
 }
 
+pub struct FontData {
+    pub bytes: Vec<u8>,
+    mime: &'static str,
+}
+
 pub fn data_url(app: &AppHandle, font_id: &str) -> Result<Option<String>, AppError> {
+    Ok(read_font(app, font_id)?
+        .map(|font| format!("data:{};base64,{}", font.mime, STANDARD.encode(font.bytes))))
+}
+
+pub fn read_font(app: &AppHandle, font_id: &str) -> Result<Option<FontData>, AppError> {
     if !is_safe_font_id(font_id) {
         crate::services::logging::warn(app, "fonts", format!("data request rejected id={font_id}"));
         return Err(AppError::Command("无效的字体 ID。".to_string()));
@@ -477,10 +487,7 @@ pub fn data_url(app: &AppHandle, font_id: &str) -> Result<Option<String>, AppErr
             path.display()
         ),
     );
-    Ok(Some(format!(
-        "data:{mime};base64,{}",
-        STANDARD.encode(bytes)
-    )))
+    Ok(Some(FontData { bytes, mime }))
 }
 
 pub fn delete(app: &AppHandle, font_id: &str) -> Result<bool, AppError> {

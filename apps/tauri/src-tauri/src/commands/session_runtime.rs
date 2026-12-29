@@ -443,9 +443,9 @@ fn start_session_worker(
     cancellation: CancellationToken,
 ) {
     match profile.get("type").and_then(Value::as_str).unwrap_or("ssh") {
-        #[cfg(feature = "desktop")]
+        #[cfg(feature = "remote-desktop")]
         "rdp" | "vnc" => crate::sessions::desktop::start(tab_id, profile, app, cancellation),
-        #[cfg(not(feature = "desktop"))]
+        #[cfg(not(feature = "remote-desktop"))]
         "rdp" | "vnc" => {}
         "ftp" => {
             crate::sessions::ftp::start_ftp_worker(tab_id, profile, receiver, app, cancellation)

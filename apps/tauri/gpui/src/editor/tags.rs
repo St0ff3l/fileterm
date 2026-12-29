@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use crate::{icon, tr};
 use gpui_kit::{
     Context, Div, Focusable, FontWeight, Styled,
@@ -8,7 +9,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::Value;
 
@@ -88,11 +88,11 @@ impl Form<'_, '_> {
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap(px(5.))
-            .min_h(px(36.))
-            .py(px(4.))
-            .px(px(8.))
-            .rounded(px(4.))
+            .gap(unit(5.))
+            .min_h(unit(36.))
+            .py(unit(4.))
+            .px(unit(8.))
+            .rounded(unit(4.))
             .border_1()
             .border_color(if focused {
                 p.text.opacity(0.38)
@@ -107,16 +107,16 @@ impl Form<'_, '_> {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(unit(4.))
                     .max_w_full()
-                    .h(px(24.))
-                    .pl(px(8.))
-                    .pr(px(6.))
-                    .rounded(px(4.))
+                    .h(unit(24.))
+                    .pl(unit(8.))
+                    .pr(unit(6.))
+                    .rounded(unit(4.))
                     .border_1()
                     .border_color(p.border)
                     .bg(p.chip)
-                    .text_size(px(12.))
+                    .text_size(crate::ui::text(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(div().min_w_0().truncate().child(text.to_owned()))
                     .child(
@@ -126,8 +126,8 @@ impl Form<'_, '_> {
                                     .foreground(p.faint)
                                     .hover(p.hover),
                             )
-                            .w(px(16.))
-                            .h(px(16.))
+                            .w(unit(16.))
+                            .h(unit(16.))
                             .p_0()
                             .flex_shrink_0()
                             .accessibility_label(format!("{remove} {text}"))
@@ -147,16 +147,16 @@ impl Form<'_, '_> {
         }
         field(label).child(
             shell.child(
-                div().min_w(px(64.)).flex_1().child(
-                    Styled::h(Input::new(&state), px(26.))
+                div().min_w(unit(64.)).flex_1().child(
+                    Styled::h(Input::new(&state), unit(26.))
                         .id("editor-input-tags")
                         .aria_label(label)
                         .appearance(false)
                         .bordered(false)
                         .focus_bordered(false)
-                        .px(px(2.))
+                        .px(unit(2.))
                         .py_0()
-                        .text_size(px(13.))
+                        .text_size(crate::ui::text(13.))
                         .disabled(self.editor.testing),
                 ),
             ),

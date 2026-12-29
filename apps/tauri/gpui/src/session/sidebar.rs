@@ -1,24 +1,30 @@
 mod details;
+mod inspector;
+pub(crate) use inspector::{Inspector, MonitorPage};
 mod meters;
 mod model;
+pub(crate) use model::{monitor_source, uptime};
 mod network;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::monitor_fixture;
 
-use crate::{Palette, Workspace, icon, tr};
+use crate::ui::unit;
+use crate::{Palette, Workspace, icon, scroll, tr};
 use fileterm_lib::commands;
 use gpui_kit::{
     ClipboardItem, Context, Div, Entity, FontWeight, Role, SharedString, TestSupportExt, Window,
-    component::{WindowExt, scroll::ScrollableElement, tooltip::Tooltip},
+    component::{WindowExt, tooltip::Tooltip},
     div,
     prelude::*,
-    px,
 };
 use model::*;
 use serde_json::Value;
 
 const TITLE: f32 = 91.;
-const METERS: f32 = 6. * 28.;
+const METER_HEIGHT: f32 = 28.;
+const METERS: f32 = 6. * METER_HEIGHT;
 const PROCESS: f32 = TITLE + 24. + 7. + METERS + 3.;
 const NETWORK: f32 = PROCESS + 26. + 3. + 4. * 24.;
 const CHART: f32 = 55.5;
@@ -68,8 +74,21 @@ fn row(height: f32) -> Div {
         .flex()
         .items_center()
         .flex_shrink_0()
-        .h(px(height))
+        .h(unit(height))
         .min_w_0()
+}
+
+fn table_row(p: Palette, i: usize) -> Div {
+    row(24.)
+        .w_full()
+        .font_family(MONO)
+        .bg(if i.is_multiple_of(2) {
+            p.card
+        } else if p.dark {
+            p.sidebar
+        } else {
+            p.hover
+        })
 }
 
 fn summary_address(
@@ -93,11 +112,16 @@ fn summary_address(
     let address = address.to_owned();
     let state = state.clone();
     row(22.)
-        .text_size(px(12.))
-        .line_height(px(14.))
+        .text_size(crate::ui::text(12.))
+        .line_height(crate::ui::text(14.))
         .text_color(p.muted)
         .font_weight(FontWeight::MEDIUM)
-        .child(div().w(px(44.)).flex_shrink_0().child(label(ws.zh, field)))
+        .child(
+            div()
+                .w(unit(44.))
+                .flex_shrink_0()
+                .child(label(ws.zh, field)),
+        )
         .child(
             div()
                 .id(("system-address", usize::from(field == "host")))
@@ -145,11 +169,14 @@ fn summary_address(
 
 impl Workspace {
     pub(super) fn apply_session_metrics(&mut self, data: Value, cx: &mut Context<Self>) {
-        if merge_event(&mut self.sessions.snapshot, data)
-            && !self.store.locked
-            && self.sessions.active.is_some()
-        {
-            cx.notify();
+        let id = data["tabId"].as_str().unwrap_or_default().to_owned();
+        if merge_event(&mut self.sessions.snapshot, data) {
+            self.sessions
+                .insights
+                .sample(&self.sessions.snapshot, &id, cx);
+            if !self.store.locked && (self.sessions.active.is_some() || self.server_mode()) {
+                cx.notify();
+            }
         }
     }
 
@@ -216,11 +243,11 @@ impl Workspace {
         let control = |key: &'static str, title: &'static str| {
             row(20.)
                 .id(key)
-                .w(px(20.))
+                .w(unit(20.))
                 .justify_center()
                 .border_1()
                 .border_color(p.border)
-                .rounded(px(5.))
+                .rounded(unit(5.))
                 .bg(p.sidebar)
                 .role(Role::Button)
                 .aria_label(title)
@@ -230,11 +257,11 @@ impl Workspace {
         };
         let controls = div()
             .absolute()
-            .top(px(15.))
-            .right(px(if collapsed { 11.5 } else { 16. }))
+            .top(unit(15.))
+            .right(unit(if collapsed { 11.5 } else { 16. }))
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(unit(10.))
             .child(
                 control("toggle-system-sidebar", title)
                     .tab_index(0)
@@ -299,15 +326,13 @@ impl Workspace {
             "Stop collecting metrics and retrying for all tabs sharing this connection? SSH terminals will stay connected.",
         );
         let view = cx.weak_entity();
-        w.open_alert_dialog(cx, move |dialog, _, _| {
+        w.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
             let id = id.clone();
-            dialog
-                .confirm()
-                .title(title)
+            crate::ui::confirm::action(dialog, cx, title, Some(message))
+                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
                 .ok_text(title)
                 .cancel_text(tr(zh, "取消", "Cancel"))
-                .child(message)
                 .on_ok(move |_, w, cx| {
                     let _ = view.update(cx, |ws, cx| {
                         ws.monitor_action(&id, generation, Some(false), w, cx)
@@ -345,10 +370,10 @@ impl Workspace {
             .flex_col()
             .items_center()
             .justify_center()
-            .text_size(px(12.))
-            .line_height(px(18.))
+            .text_size(crate::ui::text(12.))
+            .line_height(crate::ui::text(18.))
             .text_center()
-            .gap(px(8.));
+            .gap(unit(8.));
         if self.sessions.sidebar_collapsed || self.focus_mode {
             return body.child(
                 div()
@@ -357,7 +382,7 @@ impl Workspace {
                     .child("•••"),
             );
         }
-        body = body.px(px(16.)).child(
+        body = body.px(unit(16.)).child(
             div()
                 .id("monitor-status")
                 .font_weight(FontWeight::SEMIBOLD)
@@ -400,8 +425,8 @@ impl Workspace {
                         .cursor_pointer()
                         .bg(p.accent)
                         .text_color(p.on_accent)
-                        .px(px(12.))
-                        .rounded(px(5.))
+                        .px(unit(12.))
+                        .rounded(unit(5.))
                         .child(tr(zh, "立即重试监控", "Retry monitoring now"))
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             ws.monitor_action(&id, generation, None, w, cx)
@@ -447,22 +472,19 @@ impl Workspace {
             .h_full()
             .flex_shrink_0()
             .overflow_hidden()
-            .w(px(if collapsed {
-                44.
-            } else {
-                self.sessions.sidebar_width
-            }))
-            .border_r_1()
+            .w(unit(self.session_sidebar_width()))
+            .when(self.server_mode(), |d| d.border_l_1())
+            .when(!self.server_mode(), |d| d.border_r_1())
             .border_color(p.border_default)
             .text_color(p.text)
-            .text_size(px(11.))
-            .line_height(px(13.))
+            .text_size(crate::ui::text(11.))
+            .line_height(crate::ui::text(13.))
             .bg(p.sidebar);
         if self.store.locked {
             return sidebar;
         }
         if collapsed {
-            sidebar = sidebar.pt(px(65.));
+            sidebar = sidebar.pt(unit(65.));
         } else {
             let host = profile["host"]
                 .as_str()
@@ -471,13 +493,13 @@ impl Workspace {
             sidebar = sidebar.child(
                 div()
                     .flex_shrink_0()
-                    .h(px(81.))
-                    .pl(px(16.))
-                    .pr(px(44.))
-                    .py(px(14.))
+                    .h(unit(81.))
+                    .pl(unit(16.))
+                    .pr(unit(44.))
+                    .py(unit(14.))
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(unit(8.))
                     .border_b_1()
                     .border_color(p.border_default)
                     .child(summary_address(
@@ -494,14 +516,7 @@ impl Workspace {
             sidebar = sidebar.child(self.monitor_message(id, source, cx));
         } else if collapsed {
             if show {
-                sidebar = sidebar.child(meters::collapsed(
-                    self,
-                    metrics,
-                    &visible,
-                    &state,
-                    f32::from(w.viewport_size().height),
-                    cx,
-                ));
+                sidebar = sidebar.child(meters::collapsed(self, metrics, &visible, &state, w, cx));
             }
         } else {
             let system_title = label(zh, "system");
@@ -512,64 +527,64 @@ impl Workspace {
                     .tab_index(0)
                     .cursor_pointer()
                     .justify_center()
-                    .mx(px(12.))
-                    .mt(px(10.))
-                    .mb(px(7.))
-                    .rounded(px(5.))
+                    .mx(unit(12.))
+                    .mt(unit(10.))
+                    .mb(unit(7.))
+                    .rounded(unit(5.))
                     .bg(p.text.opacity(0.04))
                     .hover(move |s| s.bg(p.hover))
-                    .text_size(px(10.))
+                    .text_size(crate::ui::text(10.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(system_title)
                     .on_click(cx.listener(|ws, _, w, cx| ws.system_details(w, cx)))
                     .test_support(),
             );
             if show {
-                let meters = meters::expanded(self, metrics, &visible, &state, cx);
+                let (meters, offsets) = meters::expanded(self, metrics, &visible, &state, w, cx);
                 sidebar = sidebar.child(
                     div()
-                        .mx(px(12.))
-                        .h(px(METERS))
-                        .mb(px(3.))
+                        .mx(unit(12.))
+                        .h(unit(METERS))
+                        .mb(unit(3.))
                         .flex_shrink_0()
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("resource-meters:{id}")))
-                                .size_full()
-                                .overflow_y_scrollbar()
-                                .child(meters),
-                        ),
+                        .child(scroll::metrics(id, meters, p, offsets)),
                 );
                 if visible.contains(&"processes") {
-                    sidebar = sidebar.child(self.process_panel(metrics, &state, cx));
+                    sidebar = sidebar.child(self.process_panel(id, metrics, &state, cx));
                 }
                 if visible.contains(&"network") {
                     sidebar = sidebar.child(self.network_panel(metrics, &state, cx));
                 }
-                sidebar = sidebar.child(disk_panel(p, zh, metrics));
+                sidebar = sidebar.child(disk_panel(id, p, zh, metrics));
             }
         }
         sidebar.child(self.monitor_controls(id, source, cx))
     }
 }
 
-fn disk_panel(p: Palette, zh: bool, metrics: &Value) -> Div {
+fn disk_panel(id: &str, p: Palette, zh: bool, metrics: &Value) -> Div {
     let mut rows = disks(metrics);
     if rows.is_empty() {
         rows.resize(8, ("", String::new()));
     }
-    let line = |left: String, right: String| {
-        row(24.)
-            .font_family(MONO)
+    let line = |container: Div, left: String, right: String| {
+        container
             .child(
                 div()
                     .w(gpui_kit::relative(0.41))
-                    .px(px(12.))
+                    .px(unit(12.))
                     .flex_shrink_0()
                     .truncate()
                     .child(left),
             )
-            .child(div().flex_1().min_w_0().px(px(12.)).truncate().child(right))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .px(unit(12.))
+                    .truncate()
+                    .child(right),
+            )
     };
     div()
         .flex_1()
@@ -579,11 +594,12 @@ fn disk_panel(p: Palette, zh: bool, metrics: &Value) -> Div {
         .flex_col()
         .child(
             line(
+                row(24.).font_family(MONO),
                 tr(zh, "路径", "Path").into(),
                 tr(zh, "可用/大小", "Avail/Size").into(),
             )
             .id("disk-header")
-            .h(px(25.))
+            .h(unit(25.))
             .border_t_1()
             .border_color(p.border_default)
             .text_color(p.muted)
@@ -591,18 +607,22 @@ fn disk_panel(p: Palette, zh: bool, metrics: &Value) -> Div {
             .test_support(),
         )
         .child(
-            div().flex_1().min_h_0().overflow_hidden().child(
-                div()
-                    .id("disk-table")
-                    .size_full()
-                    .overflow_y_scrollbar()
-                    .children(rows.into_iter().enumerate().map(|(i, (path, usage))| {
-                        let tip = format!("{path}  {usage}");
-                        line(path.to_string(), usage)
-                            .id(("disk-row", i))
-                            .when(i % 2 == 0, |d| d.bg(p.panel))
-                            .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
-                    })),
-            ),
+            div()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .child(scroll::pane(
+                    format!("disk-table:{id}"),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .children(rows.into_iter().enumerate().map(|(i, (path, usage))| {
+                            let tip = format!("{path}  {usage}");
+                            line(table_row(p, i), path.to_string(), usage)
+                                .id(("disk-row", i))
+                                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+                        })),
+                    p,
+                )),
         )
 }

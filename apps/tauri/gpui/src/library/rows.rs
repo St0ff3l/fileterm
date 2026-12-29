@@ -1,5 +1,6 @@
+use crate::ui::unit;
 use gpui_kit::{
-    Context, Div, Hsla, TestSupportExt,
+    AnyElement, Context, Div, Hsla, TestSupportExt,
     component::{
         Sizable,
         button::{Button, ButtonVariants},
@@ -7,19 +8,19 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::Value;
 
 use super::{actions::Action, field};
 use crate::{Page, Workspace, icon, tr};
 
-pub(super) struct Row {
-    id: String,
-    cells: [String; 4],
-    symbol: &'static str,
-    color: Hsla,
-    actions: Vec<Action>,
+pub(super) struct Row<'a> {
+    pub(super) data: &'a Value,
+    pub(super) id: String,
+    pub(super) cells: [String; 4],
+    pub(super) symbol: &'static str,
+    pub(super) color: Hsla,
+    pub(super) actions: Vec<Action>,
 }
 
 fn transfer_actions(task: &Value) -> Vec<Action> {
@@ -50,7 +51,7 @@ fn transfer_status(status: &str, zh: bool) -> &'static str {
     }
 }
 
-fn endpoint(target: &Value, masked: bool) -> String {
+pub(super) fn endpoint(target: &Value, masked: bool) -> String {
     if masked {
         return "••••".into();
     }
@@ -68,9 +69,9 @@ fn cell(index: usize) -> Div {
     let cell = div().min_w_0().truncate();
     match index {
         0 | 2 => cell.flex_1(),
-        1 => cell.w(px(122.)),
-        3 => cell.w(px(98.)),
-        _ => cell.w(px(102.)).flex_shrink_0(),
+        1 => cell.w(unit(122.)),
+        3 => cell.w(unit(98.)),
+        _ => cell.w(unit(102.)).flex_shrink_0(),
     }
 }
 
@@ -80,13 +81,19 @@ fn line() -> Div {
         .items_center()
         .flex_shrink_0()
         .w_full()
-        .px(px(16.))
-        .gap(px(12.))
+        .px(unit(16.))
+        .gap(unit(12.))
         .border_b_1()
 }
 
 impl Workspace {
-    pub(super) fn library_header(&self, compact: bool) -> Div {
+    pub(super) fn library_header(&self, compact: bool, short: bool, cx: &Context<Self>) -> Div {
+        if self.page == Page::Records {
+            return self.records_header(short);
+        }
+        if !compact && matches!(self.page, Page::Keys | Page::Proxies) {
+            return self.managed_header(cx);
+        }
         let zh = self.zh;
         let p = self.palette;
         let headers = match self.page {
@@ -102,18 +109,7 @@ impl Workspace {
                 tr(zh, "指纹", "Fingerprint"),
                 tr(zh, "绑定连接", "Connections"),
             ],
-            Page::Background => [
-                tr(zh, "会话", "Session"),
-                tr(zh, "来源", "Source"),
-                tr(zh, "地址", "Address"),
-                tr(zh, "状态", "Status"),
-            ],
-            Page::Records => [
-                tr(zh, "调用时间 (UTC)", "Time (UTC)"),
-                tr(zh, "审批", "Approval"),
-                tr(zh, "操作", "Action"),
-                tr(zh, "结果", "Result"),
-            ],
+            Page::Background => return self.background_header(cx),
             _ => [
                 tr(zh, "文件", "File"),
                 tr(zh, "状态", "Status"),
@@ -122,10 +118,10 @@ impl Workspace {
             ],
         };
         line()
-            .h(px(36.))
+            .h(unit(36.))
             .bg(p.sidebar)
             .text_color(p.muted)
-            .text_size(px(12.))
+            .text_size(crate::ui::text(12.))
             .border_color(p.border)
             .children(
                 headers
@@ -137,35 +133,68 @@ impl Workspace {
             .child(cell(4).text_right().child(tr(zh, "操作", "Actions")))
     }
 
-    pub(super) fn library_rows(&self, filter: &str) -> Vec<Row> {
+    pub(super) fn library_rows(&self, filter: &str) -> Vec<Row<'_>> {
         let snapshot = &self.sessions.snapshot;
         let entries = match self.page {
             Page::Transfers => snapshot["transfers"].as_array(),
             Page::Background => snapshot["tabs"].as_array(),
             _ => Some(&self.library.items),
         };
-        entries
+        let mut rows = entries
             .into_iter()
             .flatten()
+            .filter(|entry| {
+                self.library.active.is_empty()
+                    || super::managed::group(entry, self.page) == self.library.active
+            })
             .filter_map(|entry| self.library_entry(entry))
             .filter(|row| {
                 filter.is_empty()
+                    || (self.page == Page::Background && self.background_matches(row, filter))
                     || row
                         .cells
                         .iter()
                         .any(|text| text.to_lowercase().contains(filter))
             })
-            .collect()
+            .collect::<Vec<_>>();
+        let sort = self.library.sort;
+        if sort.column == "custom" {
+            super::proxy_order::arrange(&mut rows, &self.library.proxy_order, |r| r.data);
+        } else if !sort.manual() {
+            rows.sort_by(|a, b| {
+                if self.page == Page::Background {
+                    return super::background::compare(a, b, sort, &snapshot["sessions"]);
+                }
+                use super::proxy_order::{protocol, references, timestamp};
+                let ord = match sort.column {
+                    "updated" => match (timestamp(a.data), timestamp(b.data)) {
+                        (Some(a), Some(b)) => a.cmp(&b),
+                        (a, b) => return a.is_none().cmp(&b.is_none()),
+                    },
+                    "references" => references(a.data).cmp(&references(b.data)),
+                    "type" if self.page == Page::Proxies => protocol(a.data).cmp(&protocol(b.data)),
+                    "imported" => a.data["importedAt"]
+                        .as_i64()
+                        .cmp(&b.data["importedAt"].as_i64()),
+                    "type" => a.cells[1].cmp(&b.cells[1]),
+                    _ => field(a.data, "name")
+                        .to_lowercase()
+                        .cmp(&field(b.data, "name").to_lowercase()),
+                };
+                if sort.descending { ord.reverse() } else { ord }
+            });
+        }
+        rows
     }
 
-    fn library_entry(&self, data: &Value) -> Option<Row> {
+    fn library_entry<'a>(&self, data: &'a Value) -> Option<Row<'a>> {
         use Action::*;
         let p = self.palette;
         let zh = self.zh;
         let masked = self.store.preferences["maskConnectionAddresses"] == true;
         let id = field(data, "id").to_owned();
         let name = field(data, "name");
-        let usage = data["usageCount"].as_u64().unwrap_or_default();
+        let usage = super::proxy_order::references(data);
         let mut actions = vec![];
         let (cells, symbol, color) = match self.page {
             Page::Keys => {
@@ -268,70 +297,8 @@ impl Workspace {
                     color,
                 )
             }
-            Page::Background => {
-                if data["isBackground"] != true || !data["paneRootTabId"].is_null() {
-                    return None;
-                }
-                let session = &self.sessions.snapshot["sessions"][&id];
-                let (status, color) = match field(data, "status") {
-                    "connecting" => (tr(zh, "连接中", "Connecting"), p.warning),
-                    "error" => (tr(zh, "连接失败", "Failed"), p.danger),
-                    _ if session["connected"] == true => (tr(zh, "已连接", "Connected"), p.success),
-                    _ => (tr(zh, "未连接", "Offline"), p.muted),
-                };
-                let addr = if masked {
-                    "••••".into()
-                } else if let Some(host) = session["accessHost"].as_str() {
-                    host.into()
-                } else {
-                    self.store
-                        .profiles
-                        .iter()
-                        .find(|profile| profile["id"] == data["profileId"])
-                        .map(|profile| endpoint(profile, false))
-                        .unwrap_or_default()
-                };
-                actions.push(Attach);
-                if data["status"] != "connecting" && session["connected"] != true {
-                    actions.push(Reconnect);
-                }
-                actions.push(Close);
-                (
-                    [
-                        field(data, "title").into(),
-                        field(data, "source").to_ascii_uppercase(),
-                        addr,
-                        status.into(),
-                    ],
-                    "app-terminal",
-                    color,
-                )
-            }
-            Page::Records => {
-                let (status, color) = if data["status"] == "started" {
-                    (tr(zh, "执行中", "Running"), p.warning)
-                } else if data["ok"] == true {
-                    (tr(zh, "成功", "Succeeded"), p.success)
-                } else {
-                    (tr(zh, "失败", "Failed"), p.danger)
-                };
-                let time = field(data, "ts")
-                    .split('.')
-                    .next()
-                    .unwrap_or_default()
-                    .replace('T', " ");
-                let action = format!(
-                    "{} · {}",
-                    field(data, "source").to_ascii_uppercase(),
-                    field(data, "action")
-                );
-                actions.push(Details);
-                (
-                    [time, field(data, "approval").into(), action, status.into()],
-                    "material-description",
-                    color,
-                )
-            }
+            Page::Background => return self.background_entry(data, masked),
+            Page::Records => (Default::default(), "material-description", p.text),
             Page::Transfers => {
                 let status = field(data, "status");
                 let color = match status {
@@ -370,6 +337,7 @@ impl Workspace {
             _ => return None,
         };
         Some(Row {
+            data,
             id,
             cells,
             symbol,
@@ -381,12 +349,22 @@ impl Workspace {
     pub(super) fn library_row(
         &self,
         index: usize,
-        row: Row,
+        row: Row<'_>,
         compact: bool,
+        short: bool,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> AnyElement {
+        if self.page == Page::Background {
+            return self.background_row(row, cx);
+        }
+        if self.page == Page::Records {
+            return self.record_row(index, row.data, short, cx);
+        }
+        if !compact && matches!(self.page, Page::Keys | Page::Proxies) {
+            return self.managed_row(index, row, cx);
+        }
         let p = self.palette;
-        let mut actions = cell(4).flex().justify_end().items_center().gap(px(3.));
+        let mut actions = cell(4).flex().justify_end().items_center().gap(unit(3.));
         for action in row.actions {
             let id = row.id.clone();
             let (label, symbol) = action.info(self.zh);
@@ -410,7 +388,7 @@ impl Workspace {
         }
         let detail = compact.then(|| row.cells[1..=2].join(" · "));
         line()
-            .h(px(if compact { 62. } else { 46. }))
+            .h(unit(if compact { 62. } else { 46. }))
             .text_color(p.muted)
             .border_color(p.border)
             .hover(|s| s.bg(p.hover))
@@ -436,7 +414,7 @@ impl Workspace {
                             cell(0)
                                 .flex()
                                 .items_center()
-                                .gap(px(8.))
+                                .gap(unit(8.))
                                 .text_color(p.text)
                                 .child(icon(row.symbol, 17., row.color))
                                 .child(
@@ -450,7 +428,7 @@ impl Workspace {
                                             d.child(
                                                 div()
                                                     .truncate()
-                                                    .text_size(px(12.))
+                                                    .text_size(crate::ui::text(12.))
                                                     .text_color(p.muted)
                                                     .child(text),
                                             )
@@ -466,6 +444,7 @@ impl Workspace {
                     }),
             )
             .child(actions)
+            .into_any_element()
     }
 }
 

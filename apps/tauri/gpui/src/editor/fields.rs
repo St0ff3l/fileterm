@@ -1,14 +1,14 @@
+use crate::ui::unit;
 use gpui_kit::{
     Context, Div, Focusable, FontWeight, Role, SharedString, Window,
     component::{
         Disableable, IndexPath, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         input::{Input, InputEvent, InputState, Textarea, TextareaState},
-        select::{Select, SelectEvent, SelectItem, SelectState},
+        select::{SelectEvent, SelectState},
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::Value;
 
@@ -20,18 +20,7 @@ use super::{
 };
 use crate::{Palette, Workspace, tr};
 
-#[derive(Clone)]
-pub(crate) struct Choice(pub String, pub String);
-
-impl SelectItem for Choice {
-    type Value = String;
-    fn title(&self) -> SharedString {
-        self.1.clone().into()
-    }
-    fn value(&self) -> &String {
-        &self.0
-    }
-}
+use crate::ui::select::Choice;
 
 pub(super) struct Form<'a, 'b> {
     pub editor: &'a Editor,
@@ -48,7 +37,7 @@ pub(super) fn row() -> Div {
     div()
         .flex()
         .items_center()
-        .gap(px(16.))
+        .gap(unit(16.))
         .w_full()
         .min_w_0()
         .flex_shrink_0()
@@ -56,17 +45,17 @@ pub(super) fn row() -> Div {
 
 pub(super) fn group(p: Palette, label: &'static str) -> Div {
     let surface = if p.dark { p.panel } else { p.section };
-    let radius = px(if p.dark { 0. } else { 6. });
+    let radius = unit(if p.dark { 0. } else { 6. });
     div()
         .flex()
         .flex_col()
         .flex_shrink_0()
         .min_w_0()
-        .mt(px(8.))
-        .gap(px(10.))
-        .pt(px(18.))
-        .pb(px(21.))
-        .px(px(13.))
+        .mt(unit(8.))
+        .gap(unit(10.))
+        .pt(unit(18.))
+        .pb(unit(21.))
+        .px(unit(13.))
         .rounded(radius)
         .bg(surface)
         // GPUI paints a parent border over its children. Place the outline
@@ -86,14 +75,14 @@ pub(super) fn group(p: Palette, label: &'static str) -> Div {
         .child(
             div()
                 .absolute()
-                .top(px(-8.))
-                .left(px(11.))
-                .px(px(8.))
+                .top(unit(-8.))
+                .left(unit(11.))
+                .px(unit(8.))
                 .bg(surface)
                 .text_color(p.text)
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_size(px(14.))
-                .line_height(px(16.))
+                .text_size(crate::ui::text(14.))
+                .line_height(crate::ui::text(16.))
                 .child(label),
         )
 }
@@ -108,16 +97,16 @@ fn field_with_label(label: &'static str, toggle: bool, colon: bool) -> Div {
         .flex_grow(1.)
         .min_w_0()
         .items_center()
-        .gap(px(6.))
+        .gap(unit(6.))
         .when(!label.is_empty(), |d| {
             d.child(
                 div()
                     .flex_shrink_0()
-                    .w(px(72.))
+                    .w(unit(72.))
                     .font_weight(FontWeight::NORMAL)
-                    .text_size(px(13.))
-                    .line_height(px(if toggle { 20.8 } else { 15.6 }))
-                    .pt(px(if toggle { 2. } else { 1. }))
+                    .text_size(crate::ui::text(13.))
+                    .line_height(crate::ui::text(if toggle { 20.8 } else { 15.6 }))
+                    .pt(unit(if toggle { 2. } else { 1. }))
                     .child(if colon {
                         format!("{label}:")
                     } else {
@@ -134,8 +123,8 @@ impl Form<'_, '_> {
 
     pub fn hint(&self, text: &'static str) -> Div {
         div()
-            .text_size(px(12.))
-            .line_height(px(18.))
+            .text_size(crate::ui::text(12.))
+            .line_height(crate::ui::text(18.))
             .text_color(self.palette.muted)
             .child(text)
     }
@@ -233,7 +222,7 @@ impl Form<'_, '_> {
             input.update(self.cx, |state, cx| state.set_masked(true, self.window, cx));
         }
         let p = self.palette;
-        let input = Styled::h(Input::new(&input), px(36.))
+        let input = Styled::h(Input::new(&input), unit(36.))
             .id(format!("editor-input-{key}"))
             .aria_label(if label.is_empty() { key } else { label })
             .accessibility_id(key)
@@ -246,12 +235,12 @@ impl Form<'_, '_> {
             } else {
                 p.border
             })
-            .px(px(10.))
+            .px(unit(10.))
             .disabled(disabled)
             .font_weight(FontWeight::NORMAL)
-            .text_size(px(13.))
-            .line_height(px(15.6))
-            .rounded(px(4.));
+            .text_size(crate::ui::text(13.))
+            .line_height(crate::ui::text(15.6))
+            .rounded(unit(4.));
         let input = div().flex_1().min_w_0().child(input);
         let stacked = matches!(
             key,
@@ -272,7 +261,7 @@ impl Form<'_, '_> {
             Button::new(format!("clear-{key}"))
                 .ghost()
                 .small()
-                .h(px(22.))
+                .h(unit(22.))
                 .label(title)
                 .disabled(self.editor.testing)
                 .on_click(self.cx.listener(move |view, _, _, cx| {
@@ -291,8 +280,8 @@ impl Form<'_, '_> {
                 .flex()
                 .flex_col()
                 .min_w_0()
-                .gap(px(6.))
-                .h(px(64.))
+                .gap(unit(6.))
+                .h(unit(64.))
                 .child(line)
                 .child(input)
         } else {
@@ -347,7 +336,7 @@ impl Form<'_, '_> {
         field(label).items_start().child(
             div().flex_1().min_w_0().child(
                 Textarea::new(&state)
-                    .h(px(72.))
+                    .h(unit(72.))
                     .bordered(false)
                     .border_1()
                     .bg(p.input)
@@ -356,10 +345,10 @@ impl Form<'_, '_> {
                     } else {
                         p.border
                     })
-                    .rounded(px(4.))
+                    .rounded(unit(4.))
                     .aria_label(label)
                     .disabled(self.editor.testing)
-                    .text_size(px(13.)),
+                    .text_size(crate::ui::text(13.)),
             ),
         )
     }
@@ -432,15 +421,7 @@ impl Form<'_, '_> {
         };
         super::terminal::select_field(key, label).child(
             div().flex_1().min_w_0().child(
-                Select::new(&state)
-                    .appearance(false)
-                    .bg(self.palette.input)
-                    .text_color(self.palette.text)
-                    .font_weight(FontWeight::NORMAL)
-                    .line_height(px(15.6))
-                    .border_color(self.palette.border)
-                    .rounded(px(4.))
-                    .px(px(10.))
+                crate::ui::select::field(&state, self.palette)
                     .accessibility_label(if label.is_empty() { key } else { label })
                     .accessibility_id(key)
                     .placeholder(placeholder)
@@ -448,9 +429,7 @@ impl Form<'_, '_> {
                         self.editor.testing
                             || (key == "resourceMonitoringIntervalSeconds"
                                 && self.editor.form["enableResourceMonitoring"] == false),
-                    )
-                    .h(px(36.))
-                    .text_size(px(13.)),
+                    ),
             ),
         )
     }
@@ -477,7 +456,7 @@ impl Form<'_, '_> {
         let button = Button::new(key)
             .custom(ButtonCustomVariant::new(self.cx).foreground(p.text))
             .role(Role::CheckBox)
-            .h(px(if compact {
+            .h(unit(if compact {
                 18.2
             } else if clipboard || serial {
                 15.
@@ -485,7 +464,7 @@ impl Form<'_, '_> {
                 24.
             }))
             .p_0()
-            .gap(px(if clipboard {
+            .gap(unit(if clipboard {
                 64.
             } else if serial {
                 6.
@@ -501,8 +480,8 @@ impl Form<'_, '_> {
                         } else {
                             FontWeight::NORMAL
                         })
-                        .text_size(px(13.))
-                        .line_height(px(15.))
+                        .text_size(crate::ui::text(13.))
+                        .line_height(crate::ui::text(15.))
                         .child(label),
                 )
             })
@@ -528,13 +507,13 @@ impl Form<'_, '_> {
     pub(super) fn selection_mark(&self, checked: bool) -> Div {
         let p = self.palette;
         let scale = self.window.scale_factor();
-        let diameter = |size: f32| px((size * scale).round() / scale);
+        let diameter = |size: f32| unit((size * scale).round() / scale);
         div()
             .flex()
             .items_center()
             .justify_center()
             .size(diameter(14.))
-            .mt(px(1.))
+            .mt(unit(1.))
             .flex_shrink_0()
             .rounded_full()
             .bg(p.bg)

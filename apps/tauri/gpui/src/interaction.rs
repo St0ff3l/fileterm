@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fileterm_lib::commands;
@@ -10,15 +11,14 @@ use gpui_kit::{
         checkbox::Checkbox,
         input::{Input, InputEvent, InputState},
         scroll::ScrollableElement,
-        select::{Select, SelectEvent, SelectState},
+        select::{SelectEvent, SelectState},
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::{Value, json};
 
-use crate::{Workspace, editor::Choice, icon, tr};
+use crate::{Workspace, icon, tr, ui::select::Choice};
 
 pub(crate) struct Interaction {
     request: Value,
@@ -491,25 +491,30 @@ impl Workspace {
                 .flex_col()
                 .flex_none()
                 .min_w_0()
-                .gap(px(4.))
+                .gap(unit(4.))
                 .border_1()
                 .border_color(p.border)
-                .rounded(px(4.))
-                .px(px(10.))
-                .py(px(8.))
-                .child(div().text_color(p.faint).text_size(px(12.)).child(label))
+                .rounded(unit(4.))
+                .px(unit(10.))
+                .py(unit(8.))
+                .child(
+                    div()
+                        .text_color(p.faint)
+                        .text_size(crate::ui::text(12.))
+                        .child(label),
+                )
                 .child(div().font_family("JetBrains Mono").child(value))
         };
         let mut body = div()
             .flex()
             .flex_col()
             .w_full()
-            .gap(px(10.))
-            .p(px(16.))
+            .gap(unit(10.))
+            .p(unit(16.))
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(19.))
+                    .text_size(crate::ui::text(12.))
+                    .line_height(crate::ui::text(19.))
                     .text_color(p.muted)
                     .child(description),
             )
@@ -552,10 +557,10 @@ impl Workspace {
         if let Some(method) = &item.method {
             let label = tr(zh, "认证方式", "Method");
             body = body.child(label).child(
-                Select::new(method)
+                crate::ui::select::field(method, p)
                     .accessibility_label(label)
                     .disabled(item.busy)
-                    .with_size(px(36.)),
+                    .with_size(unit(36.)),
             );
         }
         for (index, (label, input)) in item.fields.iter().enumerate() {
@@ -563,10 +568,10 @@ impl Workspace {
                 if let Some(keys) = &item.keys {
                     let label = tr(zh, "私钥", "Private Key");
                     body = body.child(label).child(
-                        Select::new(keys)
+                        crate::ui::select::field(keys, p)
                             .accessibility_label(label)
                             .placeholder(tr(zh, "请选择已导入的密钥", "Choose an imported key"))
-                            .with_size(px(36.))
+                            .with_size(unit(36.))
                             .disabled(item.busy),
                     );
                 }
@@ -574,7 +579,7 @@ impl Workspace {
                 body = body.child(label.clone()).child(
                     Input::new(input)
                         .aria_label(label.clone())
-                        .with_size(px(36.))
+                        .with_size(unit(36.))
                         .disabled(item.busy),
                 );
             }
@@ -611,10 +616,10 @@ impl Workspace {
         };
         let cancel = tr(zh, "取消", "Cancel");
         let action = |label: &'static str, choice| {
-            Button::new(label)
+            p.action_button(label)
                 .label(label)
-                .min_w(px(84.))
-                .with_size(px(32.))
+                .min_w(unit(84.))
+                .with_size(unit(32.))
                 .disabled(item.busy)
                 .on_click(respond(choice))
         };
@@ -623,9 +628,9 @@ impl Workspace {
             .flex_wrap()
             .flex_none()
             .justify_end()
-            .gap(px(10.))
-            .px(px(16.))
-            .py(px(10.))
+            .gap(unit(10.))
+            .px(unit(16.))
+            .py(unit(10.))
             .border_t_1()
             .border_color(p.border)
             .child(action(cancel, Decision::Cancel));
@@ -669,17 +674,17 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_col()
-                    .w(px(500.))
-                    .max_w(window.viewport_size().width - px(32.))
-                    .max_h(window.viewport_size().height - px(48.))
-                    .rounded(px(10.))
+                    .w(unit(500.))
+                    .max_w(window.viewport_size().width - unit(32.))
+                    .max_h(window.viewport_size().height - unit(48.))
+                    .rounded(unit(10.))
                     .border_1()
                     .border_color(p.border)
                     .bg(p.card)
                     .shadow_lg()
-                    .text_size(px(13.))
+                    .text_size(crate::ui::text(13.))
                     .text_color(p.text)
-                    .line_height(px(18.))
+                    .line_height(crate::ui::text(18.))
                     .overflow_hidden()
                     .child(
                         div()
@@ -687,20 +692,20 @@ impl Workspace {
                             .items_center()
                             .justify_between()
                             .flex_none()
-                            .h(px(44.))
-                            .pl(px(16.))
-                            .pr(px(8.))
+                            .h(unit(44.))
+                            .pl(unit(16.))
+                            .pr(unit(8.))
                             .bg(p.sidebar)
                             .border_b_1()
                             .border_color(p.border)
                             .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(14.))
+                            .text_size(crate::ui::text(14.))
                             .child(title)
                             .child(
                                 Button::new("close-interaction")
                                     .accessibility_label(cancel)
                                     .ghost()
-                                    .with_size(px(28.))
+                                    .with_size(unit(28.))
                                     .child(icon("app-close", 14., p.muted))
                                     .disabled(item.busy)
                                     .on_click(respond(Decision::Cancel)),

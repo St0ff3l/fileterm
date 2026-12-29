@@ -348,20 +348,7 @@ pub async fn app_list_rdp_shared_folders(
     rdp_shared_folders::list_for_profile(&app, &profile_id)
 }
 
-async fn notify_session_shared_folders(app: &crate::runtime::AppHandle, profile_id: &str) {
-    let state = app.state::<WorkspaceState>();
-    let sessions: Vec<_> = state
-        .desktop_frames
-        .read()
-        .await
-        .values()
-        .filter(|entry| entry.rdp_profile_id.as_deref() == Some(profile_id))
-        .map(|entry| entry.input.clone())
-        .collect();
-    for input in sessions {
-        let _ = input.send(DesktopInput::ReloadSharedFolders).await;
-    }
-}
+use super::super::native_desktop::notify_session_shared_folders;
 
 #[tauri::command]
 pub(crate) async fn app_get_rdp_share_status(

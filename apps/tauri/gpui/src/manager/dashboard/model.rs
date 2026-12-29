@@ -1,0 +1,138 @@
+use super::super::tree::natural_order;
+use serde_json::Value;
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Order(pub usize, pub bool);
+pub(super) fn cycle(current: Option<Order>, column: usize) -> Option<Order> {
+    match current {
+        Some(Order(i, true)) if i == column => None,
+        Some(Order(i, false)) if i == column => Some(Order(column, true)),
+        _ => Some(Order(column, false)),
+    }
+}
+
+pub(super) struct Row<'a> {
+    pub id: &'a str,
+    pub node: super::super::tree::Node<'a>,
+    pub columns: [String; 5],
+    pub status: usize,
+    pub tab: Option<&'a str>,
+}
+
+pub(super) fn live_tabs<'a>(
+    tabs: &'a [Value],
+    sessions: &Value,
+) -> HashMap<&'a str, (usize, &'a str)> {
+    let mut result = HashMap::new();
+    for tab in tabs {
+        let (Some(key), Some(id)) = (tab["profileId"].as_str(), tab["id"].as_str()) else {
+            continue;
+        };
+        let status = if sessions[id]["connected"] == true || tab["status"] == "connected" {
+            1
+        } else if tab["status"] == "connecting" {
+            2
+        } else {
+            continue;
+        };
+        let entry = result.entry(key).or_insert((status, id));
+        if status < entry.0 {
+            *entry = (status, id);
+        }
+    }
+    result
+}
+
+pub(super) fn matches(profile: &Value, tag: &str, query: &str) -> bool {
+    let tags = profile["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    (tag.is_empty() || tags.clone().any(|v| v == tag))
+        && (query.is_empty()
+            || ["name", "host", "note", "username"]
+                .into_iter()
+                .filter_map(|key| profile[key].as_str())
+                .chain(tags)
+                .any(|v| v.to_lowercase().contains(query)))
+}
+
+pub(super) fn sort(rows: &mut [Row], order: Option<Order>) {
+    if let Some(Order(column, desc)) = order {
+        rows.sort_by(|a, b| {
+            let cmp = if column == 3 {
+                a.status.cmp(&b.status)
+            } else {
+                natural_order(
+                    &a.columns[column].to_lowercase(),
+                    &b.columns[column].to_lowercase(),
+                )
+            };
+            if desc { cmp.reverse() } else { cmp }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn filter_and_sort_follow_dashboard_rules() {
+        let p = json!({"username":"Admin","tags":["Prod","asia"]});
+        assert!(matches(&p, "Prod", "admin"));
+        assert!(matches(&p, "", "asia"));
+        assert!(!matches(&p, "prod", "admin"));
+        let first = cycle(None, 1);
+        assert_eq!(cycle(first, 1), Some(Order(1, true)));
+        assert_eq!(cycle(cycle(first, 1), 1), None);
+        assert_eq!(cycle(first, 2), Some(Order(2, false)));
+        let tabs = [
+            json!({"id":"pending","profileId":"a","status":"connecting"}),
+            json!({"id":"up","profileId":"a"}),
+        ];
+        assert_eq!(
+            live_tabs(&tabs, &json!({"up":{"connected":true}}))["a"],
+            (1, "up")
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn dashboard_switches_views_and_filters_folders(cx: &mut gpui_kit::TestAppContext) {
+    use crate::{Page, visual::open_workspace};
+    use gpui_kit::test::TestWindowExt;
+    use serde_json::json;
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.set_preference(json!({"workspaceMode":"server-management"}), w, cx);
+            ws.store.profiles = vec![
+                json!({"id":"a","name":"Server 10","parentId":"f","type":"ssh"}),
+                json!({"id":"b","name":"Server 2","type":"ftp"}),
+            ];
+            ws.store.folders = vec![json!({"id":"f","name":"F","type":"folder"})];
+            ws.navigate(Page::Overview, cx);
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("app-plus").is_none());
+        w.click("dashboard-list", cx);
+        w.render_frame(cx);
+        w.click(("dashboard-sort", 0usize), cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("dashboard-b").selected(), Some(true));
+        view.update(cx, |ws, cx| {
+            ws.hosts.folder = Some("f".into());
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("dashboard-b").is_none());
+        assert_eq!(w.find("dashboard-a").selected(), Some(true));
+        w.click("host-toggle", cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).host_width(), 44.);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

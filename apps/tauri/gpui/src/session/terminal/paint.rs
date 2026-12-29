@@ -1,17 +1,12 @@
 use super::{Terminal, nonzero};
+use crate::ui::TerminalColors;
+use crate::ui::unit;
 use crate::{Palette, Workspace};
 use gpui_kit::{prelude::*, *};
 use serde_json::Value;
 use std::num::NonZeroU16;
 use vt100::{Color, CursorStyle};
 
-const MONO: &str = if cfg!(target_os = "windows") {
-    "Consolas"
-} else if cfg!(target_os = "macos") {
-    "Menlo"
-} else {
-    "JetBrains Mono"
-};
 pub(super) const LEFT: f32 = 14.;
 pub(super) const TOP: f32 = 10.;
 const SCROLLBAR: f32 = 14.;
@@ -24,7 +19,6 @@ pub(super) struct Grid {
     pub height: f32,
     font_size: f32,
     weight: FontWeight,
-    codex: bool,
 }
 
 impl Default for Grid {
@@ -36,7 +30,6 @@ impl Default for Grid {
             height: 14.4,
             font_size: 12.,
             weight: FontWeight::NORMAL,
-            codex: false,
         }
     }
 }
@@ -48,7 +41,8 @@ impl Grid {
             Some(600) => FontWeight::SEMIBOLD,
             _ => FontWeight::NORMAL,
         };
-        let mut face = font(MONO);
+        let font_size = f32::from(unit(font_size));
+        let mut face = crate::ui::code_font(crate::ui::code_family(preferences));
         face.weight = weight;
         let fonts = w.text_system();
         let width = fonts
@@ -61,9 +55,10 @@ impl Grid {
         // occupies 18 device pixels on a 125% display.
         let scale = w.scale_factor();
         let height = (font_size * 1.2 * factor / 1.05 * scale).round().max(1.) / scale;
-        let cols = ((f32::from(area.width) - LEFT * 2. - SCROLLBAR) / width).floor() as u16;
+        let cols = ((f32::from(area.width) - f32::from(unit(LEFT * 2. + SCROLLBAR))) / width)
+            .floor() as u16;
         // The shell has already reserved the 40px dock within the 44px inset.
-        let rows = ((f32::from(area.height) - TOP - 4.) / height).floor() as u16;
+        let rows = ((f32::from(area.height) - f32::from(unit(TOP + 4.))) / height).floor() as u16;
         Self {
             rows: nonzero(rows),
             cols: nonzero(cols),
@@ -71,9 +66,6 @@ impl Grid {
             height,
             font_size,
             weight,
-            codex: preferences["theme"]
-                .as_str()
-                .is_some_and(|name| name.starts_with("codex")),
         }
     }
 
@@ -86,53 +78,19 @@ impl Grid {
         Bounds::new(
             bounds.origin
                 + point(
-                    px(LEFT + self.width * f32::from(column)),
-                    px(TOP + self.height * f32::from(row)),
+                    unit(LEFT) + px(self.width * f32::from(column)),
+                    unit(TOP) + px(self.height * f32::from(row)),
                 ),
             size(px(self.width), px(self.height)),
         )
     }
 }
 
-// Keep the terminal's independent foreground and cursor colors, even when
-// the surrounding toolbars use the theme accent for their selected states.
-fn terminal_palette(mut p: Palette, codex: bool) -> (Palette, Hsla) {
-    let (text, cursor, selection) = match (codex, p.dark) {
-        (false, true) => (0xe0e0e0, 0xffffff, 0x388bfd85),
-        (false, false) => (0x2e2e32, 0x3b82f6, 0x0969da42),
-        (true, true) => (0xfcfcfc, 0x38bdf8, 0x38bdf844),
-        (true, false) => (0x1a1c1f, 0x339cff, 0x339cff42),
-    };
-    p.text = rgb(text).into();
-    p.focus_ring = rgba(selection).into();
-    (p, rgb(cursor).into())
-}
-
-// xterm's bright ANSI slots come from the theme defaults in packages/core.
-fn bright(index: u8, dark: bool) -> Hsla {
-    let table = if dark {
-        [
-            0x64748b, 0xf87171, 0x34d399, 0xfde047, 0x60a5fa, 0xe879f9, 0x67e8f9, 0xffffff,
-        ]
-    } else {
-        [
-            0x64748b, 0xef4444, 0x22c55e, 0xeab308, 0x3b82f6, 0xa855f7, 0x06b6d4, 0x2e2e32,
-        ]
-    };
-    rgb(table[(index - 8) as usize]).into()
-}
-
-fn color(color: Color, p: Palette, default: Hsla) -> Hsla {
+fn color(color: Color, p: &TerminalColors, default: Hsla) -> Hsla {
     match color {
         Color::Default => default,
         Color::Rgb(r, g, b) => rgb(u32::from_be_bytes([0, r, g, b])).into(),
-        Color::Idx(i @ 8..=15) => bright(i, p.dark),
-        Color::Idx(i @ 0..=7) => match i {
-            0 => p.context_menu,
-            _ => [
-                p.bg, p.danger, p.success, p.warning, p.accent, p.skill, p.info, p.text,
-            ][i as usize],
-        },
+        Color::Idx(i @ 0..=15) => p.ansi[i as usize],
         Color::Idx(i @ 16..=231) => {
             let i = i - 16;
             let v = |n: u8| if n == 0 { 0 } else { 55 + n * 40 };
@@ -160,13 +118,19 @@ struct Run {
     wide: bool,
 }
 
-fn runs(term: &Terminal, p: Palette, cursor: Option<(u16, u16)>) -> Vec<Run> {
-    let (p, cursor_color) = terminal_palette(p, term.grid.codex);
+fn runs(term: &Terminal, p: &TerminalColors, cursor: Option<(u16, u16)>) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     let screen = term.screen();
     let (rows, cols) = screen.size();
     let selected = term.selection.and_then(|s| s.range());
     let top = term.viewport();
+    let results = term
+        .search
+        .as_ref()
+        .map(|s| s.results.as_slice())
+        .unwrap_or_default();
+    let mut hit = results.partition_point(|s| s.anchor.0 < top);
+    let current = term.search.as_ref().map(|s| s.current);
     let mut lines = screen.rows(0, cols.get());
     for row in 0..rows.get() {
         let highlights = if screen.alternate_screen() {
@@ -189,11 +153,11 @@ fn runs(term: &Terminal, p: Palette, cursor: Option<(u16, u16)>) -> Vec<Run> {
             let highlighted = spans.peek().filter(|(range, _)| range.contains(&offset));
             offset += cell.contents().len().max(1);
             let mut fg = if let Some((_, index)) = highlighted {
-                bright(*index, p.dark)
+                p.ansi[*index as usize]
             } else if let Color::Idx(i @ 0..=7) = cell.fgcolor()
                 && cell.bold()
             {
-                bright(i + 8, p.dark)
+                p.ansi[i as usize + 8]
             } else {
                 color(cell.fgcolor(), p, p.text)
             };
@@ -204,16 +168,24 @@ fn runs(term: &Terminal, p: Palette, cursor: Option<(u16, u16)>) -> Vec<Run> {
             if cell.dim() {
                 fg = bg.blend(fg.opacity(0.5));
             }
-            if selected
-                .as_ref()
-                .is_some_and(|s| s.contains(&(top + usize::from(row), col)))
-            {
-                bg = bg.blend(p.focus_ring);
-                fg = p.text;
+            let pos = (top + usize::from(row), col);
+            while results.get(hit).is_some_and(|s| s.head <= pos) {
+                hit += 1
+            }
+            if results.get(hit).is_some_and(|s| s.anchor <= pos) {
+                if Some(hit) == current {
+                    bg = bg.blend(p.active_bg);
+                    fg = p.active_text;
+                } else {
+                    bg = bg.blend(p.match_bg);
+                }
+            } else if selected.as_ref().is_some_and(|s| s.contains(&pos)) {
+                bg = bg.blend(p.selection);
+                fg = p.selected_text;
             }
             if cursor == Some((row, col)) {
-                bg = cursor_color;
-                fg = p.bg;
+                bg = p.cursor;
+                fg = p.cursor_accent;
             }
             if !cell.has_contents() && bg == p.bg && !cell.underline() {
                 continue;
@@ -258,8 +230,8 @@ fn runs(term: &Terminal, p: Palette, cursor: Option<(u16, u16)>) -> Vec<Run> {
     runs
 }
 
-fn text_line(text: String, style: Style, grid: Grid, w: &Window) -> ShapedLine {
-    let mut face = font(MONO);
+fn text_line(text: String, style: Style, grid: Grid, family: &Font, w: &Window) -> ShapedLine {
+    let mut face = family.clone();
     face.weight = if style.bold {
         FontWeight::BOLD
     } else {
@@ -278,7 +250,7 @@ fn text_line(text: String, style: Style, grid: Grid, w: &Window) -> ShapedLine {
     };
     // DirectWrite's Consolas has a shorter ink box than Chromium's xterm
     // atlas. Keep the unscaled cell advance for input, selection and wrapping.
-    let font_size = if cfg!(target_os = "windows") {
+    let font_size = if cfg!(target_os = "windows") && family.family.as_ref() == "Consolas" {
         grid.font_size * 1.125
     } else {
         grid.font_size
@@ -290,34 +262,56 @@ fn text_line(text: String, style: Style, grid: Grid, w: &Window) -> ShapedLine {
 pub(super) fn surface(
     term: &Terminal,
     p: Palette,
+    colors: TerminalColors,
     focused: bool,
     blinking: bool,
     focus: FocusHandle,
     cx: &Context<Workspace>,
 ) -> impl IntoElement + use<> {
     let grid = term.grid;
+    let family = crate::ui::code_font(
+        gpui_kit::component::Theme::global(cx)
+            .mono_font_family
+            .clone(),
+    );
     let screen = term.screen();
     let cursor =
         (!screen.hide_cursor() && screen.scrollback() == 0 && (!blinking || term.cursor_visible))
             .then(|| screen.cursor_position());
     let style = screen.cursor_style();
     let block = focused && matches!(style, CursorStyle::BlinkBlock | CursorStyle::SteadyBlock);
-    let spans = runs(term, p, cursor.filter(|_| block));
-    let (p, cursor_color) = terminal_palette(p, grid.codex);
+    let spans = runs(term, &colors, cursor.filter(|_| block));
+    let cursor_color = colors.cursor;
     let bounds_cell = term.bounds.clone();
     let view = cx.entity();
     let scroll = screen.scrollback();
     let history = screen.scrollback_len();
+    let active = term
+        .search
+        .as_ref()
+        .and_then(|s| s.results.get(s.current))
+        .copied();
+    let top = term.viewport();
+    let mut markers = Vec::new();
+    if let Some(search) = &term.search {
+        for hit in &search.results {
+            if markers.last() != Some(&hit.anchor.0) {
+                markers.push(hit.anchor.0)
+            }
+        }
+    }
     let composition = term.composition.clone();
     let (row, col) = screen.cursor_position();
     canvas(
         move |bounds, _, _| bounds_cell.set(bounds),
         move |bounds, _, w, cx| {
-            w.handle_input(&focus, ElementInputHandler::new(bounds, view), cx);
+            if focused {
+                w.handle_input(&focus, ElementInputHandler::new(bounds, view), cx);
+            }
             for span in spans {
                 let mut cell = grid.cell_bounds(bounds, span.row, span.col);
                 cell.size.width = px(grid.width * f32::from(span.end - span.col));
-                if span.style.bg != p.bg {
+                if span.style.bg != colors.bg {
                     w.paint_quad(fill(cell, span.style.bg));
                 }
                 if span.style.underline {
@@ -328,12 +322,40 @@ pub(super) fn surface(
                     w.paint_quad(fill(line, span.style.fg));
                 }
                 if !span.text.trim().is_empty() {
-                    let line = text_line(span.text, span.style, grid, w);
+                    let line = text_line(span.text, span.style, grid, &family, w);
                     let mut origin = cell.origin;
                     if cfg!(target_os = "windows") {
                         origin.y += px(grid.height / 12.);
                     }
                     let _ = line.paint(origin, cell.size.height, TextAlign::Left, None, w, cx);
+                }
+            }
+            let row_count = history + usize::from(grid.rows.get());
+            let marker = |row: usize| {
+                Bounds::new(
+                    point(
+                        bounds.right() - unit(5.),
+                        bounds.top()
+                            + (bounds.size.height - unit(2.))
+                                * (row as f32 / row_count as f32).min(1.),
+                    ),
+                    size(unit(5.), unit(2.)),
+                )
+            };
+            for row in markers {
+                w.paint_quad(fill(marker(row), colors.match_ruler));
+            }
+            if let Some(hit) = active {
+                w.paint_quad(fill(marker(hit.anchor.0), colors.active_ruler));
+                if let Some(row) = hit
+                    .anchor
+                    .0
+                    .checked_sub(top)
+                    .filter(|r| *r < usize::from(grid.rows.get()))
+                {
+                    let mut rect = grid.cell_bounds(bounds, row as u16, hit.anchor.1);
+                    rect.size.width = px(grid.width * f32::from(hit.head.1 - hit.anchor.1));
+                    w.paint_quad(outline(rect, colors.active_border, BorderStyle::Solid));
                 }
             }
             let caret = grid.cell_bounds(bounds, row, col.min(grid.cols.get() - 1));
@@ -346,14 +368,14 @@ pub(super) fn surface(
                 ) {
                     w.paint_quad(fill(
                         Bounds::new(
-                            point(caret.left(), caret.bottom() - px(2.)),
-                            size(caret.size.width, px(2.)),
+                            point(caret.left(), caret.bottom() - unit(2.)),
+                            size(caret.size.width, unit(2.)),
                         ),
                         cursor_color,
                     ));
                 } else {
                     w.paint_quad(fill(
-                        Bounds::new(caret.origin, size(px(2.), caret.size.height)),
+                        Bounds::new(caret.origin, size(unit(2.), caret.size.height)),
                         cursor_color,
                     ));
                 }
@@ -366,7 +388,7 @@ pub(super) fn surface(
                     italic: false,
                     underline: false,
                 };
-                let line = text_line(composition, composing, grid, w);
+                let line = text_line(composition, composing, grid, &family, w);
                 let rect = Bounds::new(caret.origin, size(line.width(), caret.size.height));
                 w.paint_quad(fill(rect, p.panel));
                 let _ = line.paint(rect.origin, rect.size.height, TextAlign::Left, None, w, cx);
@@ -380,7 +402,7 @@ pub(super) fn surface(
             }
             if history > 0 && (scroll > 0 || bounds.contains(&w.mouse_position())) {
                 let thumb = super::mouse::thumb(bounds, grid.rows.get(), history, scroll);
-                w.paint_quad(fill(thumb, p.faint.opacity(0.6)).corner_radii(px(4.)));
+                w.paint_quad(fill(thumb, p.faint.opacity(0.6)).corner_radii(unit(4.)));
             }
         },
     )
@@ -407,7 +429,7 @@ impl Workspace {
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(11.))
+                    .h(unit(11.))
                     .bg(edge(180.)),
             )
             .child(
@@ -416,7 +438,7 @@ impl Workspace {
                     .bottom_0()
                     .left_0()
                     .right_0()
-                    .h(px(11.))
+                    .h(unit(11.))
                     .bg(edge(0.)),
             )
             .child(
@@ -425,7 +447,7 @@ impl Workspace {
                     .top_0()
                     .bottom_0()
                     .left_0()
-                    .w(px(11.))
+                    .w(unit(11.))
                     .bg(edge(90.)),
             )
             .child(
@@ -434,7 +456,7 @@ impl Workspace {
                     .top_0()
                     .bottom_0()
                     .right_0()
-                    .w(px(11.))
+                    .w(unit(11.))
                     .bg(edge(270.)),
             )
         })
@@ -443,13 +465,13 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Color, Palette, color, rgb, runs};
+    use super::{Color, TerminalColors, color, rgb, runs};
 
     #[test]
     fn semantic_highlights_follow_wide_characters_and_skip_tui() {
         let mut term = super::super::parser(60);
         term.flush_output();
-        let p = Palette::new("fileterm-dark");
+        let p = &TerminalColors::new(crate::ui::presets::base("fileterm", "dark"));
         term.process("版本 24.04".as_bytes());
         let output = runs(&term, p, None);
         let version = output.last().unwrap();
@@ -461,19 +483,38 @@ mod tests {
         assert_eq!(term.screen().contents(), "版本 24.04");
     }
 
+    #[gpui_kit::test]
+    fn find_paints_all_matches_and_distinguishes_current(cx: &mut gpui_kit::TestAppContext) {
+        let (_, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            let mut term = super::super::parser(100);
+            term.flush_output();
+            term.process("中 demo DEMO".as_bytes());
+            term.set_test_search(w, cx, "demo");
+            let p = TerminalColors::new(crate::ui::presets::base("fileterm", "dark"));
+            let spans = runs(&term, &p, None);
+            let first = spans.iter().find(|r| r.col == 3).unwrap();
+            let second = spans.iter().find(|r| r.col == 8).unwrap();
+            assert_eq!(first.style.bg, p.match_bg);
+            assert_eq!(second.style.bg, p.active_bg);
+            assert_eq!(second.style.fg, p.active_text);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn cjk_and_controls_preserve_absolute_columns() {
         let mut term = super::super::parser(6000);
         term.flush_output();
         term.process("login\r\x1b[2K\x1b[32m中a\x1b[0m!".as_bytes());
-        let p = Palette::new("fileterm-dark");
+        let p = &TerminalColors::new(crate::ui::presets::base("fileterm", "dark"));
         let rows = runs(&term, p, None);
         assert_eq!(rows.len(), 3);
         assert_eq!(
             (rows[0].col, rows[0].end, rows[1].col, rows[2].col),
             (0, 2, 2, 3)
         );
-        assert_eq!(rows[1].style.fg, p.success);
+        assert_eq!(rows[1].style.fg, rgb(0x10b981).into());
         assert_eq!(rows[2].style.fg, rgb(0xe0e0e0).into());
         assert_eq!(color(Color::Idx(196), p, p.bg), rgb(0xff0000).into());
     }

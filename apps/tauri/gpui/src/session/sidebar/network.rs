@@ -1,4 +1,5 @@
 use super::{CHART, DISK, NETWORK, Selection, label, model::*, row};
+use crate::ui::unit;
 use crate::{Palette, Workspace, icon, tr};
 use gpui_kit::{
     Context, Div, Entity, FontWeight, PathBuilder, Role, TestSupportExt, canvas,
@@ -9,7 +10,6 @@ use gpui_kit::{
     },
     div, point,
     prelude::*,
-    px,
 };
 use serde_json::Value;
 
@@ -34,23 +34,23 @@ fn chart(samples: &[Value], p: Palette) -> Div {
         *slot = (rates, v["breakBefore"] == true);
     }
     let scale = div()
-        .w(px(32.))
+        .w(unit(32.))
         .flex_shrink_0()
         .h_full()
         .flex()
         .flex_col()
         .justify_between()
-        .pt(px(2.))
-        .pb(px(6.))
+        .pt(unit(2.))
+        .pb(unit(6.))
         .text_color(p.faint)
-        .text_size(px(9.))
-        .line_height(px(9.))
+        .text_size(crate::ui::text(9.))
+        .line_height(crate::ui::text(9.))
         .children([1., 0.66, 0.33].map(|f| traffic(peak * f)));
     let graph = canvas(
         |_, _, _| (),
         move |bounds, _, w, _| {
             for (f, stroke, opacity) in [(0.12, 0.65, 0.16), (0.44, 0.5, 0.07), (0.76, 0.5, 0.07)] {
-                let mut path = PathBuilder::stroke(px(stroke));
+                let mut path = PathBuilder::stroke(unit(stroke));
                 let y = bounds.origin.y + bounds.size.height * f;
                 path.move_to(point(bounds.origin.x, y));
                 path.line_to(point(bounds.right(), y));
@@ -59,7 +59,7 @@ fn chart(samples: &[Value], p: Palette) -> Div {
                 }
             }
             for (index, color) in [p.network_tx, p.network_rx].into_iter().enumerate() {
-                let mut path = PathBuilder::stroke(px(if index == 0 { 1.2 } else { 1.8 }));
+                let mut path = PathBuilder::stroke(unit(if index == 0 { 1.2 } else { 1.8 }));
                 let mut previous = bounds.bottom_left();
                 for (i, (rates, gap)) in series.iter().enumerate() {
                     let x = bounds.origin.x + bounds.size.width * (i as f32 / 64.);
@@ -81,13 +81,13 @@ fn chart(samples: &[Value], p: Palette) -> Div {
     )
     .flex_1()
     .h_full();
-    row(CHART).w_full().gap(px(4.)).child(scale).child(
+    row(CHART).w_full().gap(unit(4.)).child(scale).child(
         div()
             .flex_1()
             .h_full()
             .flex()
-            .px(px(2.))
-            .pt(px(4.))
+            .px(unit(2.))
+            .pt(unit(4.))
             .child(graph),
     )
 }
@@ -128,7 +128,7 @@ impl Workspace {
         let rate = |key: &str, arrow, color| {
             row(14.)
                 .flex_1()
-                .gap(px(2.))
+                .gap(unit(2.))
                 .text_color(color)
                 .child(icon(arrow, 12., color))
                 .child(
@@ -137,8 +137,8 @@ impl Workspace {
                         .min_w_0()
                         .font_family(super::MONO)
                         .font_weight(FontWeight::BOLD)
-                        .text_size(px(10.))
-                        .pt(px(3.))
+                        .text_size(crate::ui::text(10.))
+                        .pt(unit(3.))
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .child(rates[key].as_str().unwrap_or("0B").to_string()),
@@ -155,15 +155,15 @@ impl Workspace {
         let state = state.clone();
         let picker = Button::new("network-select")
             .ghost()
-            .w(px(select_width))
+            .w(unit(select_width))
             .flex_shrink_0()
             .min_w_0()
-            .h(px(22.))
+            .h(unit(22.))
             .py_0()
-            .px(px(6.))
+            .px(unit(6.))
             .border_1()
             .border_color(p.border)
-            .rounded(px(4.))
+            .rounded(unit(4.))
             .justify_between()
             .child(
                 div()
@@ -171,7 +171,7 @@ impl Workspace {
                     .min_w_0()
                     .truncate()
                     .font_family(super::MONO)
-                    .text_size(px(9.))
+                    .text_size(crate::ui::text(9.))
                     .font_weight(FontWeight::NORMAL)
                     .child(name(&current)),
             )
@@ -200,15 +200,15 @@ impl Workspace {
             .id("network-panel")
             .border_t_1()
             .border_color(p.border)
-            .px(px(12.))
-            .pt(px(6.))
-            .gap(px(8.))
+            .px(unit(12.))
+            .pt(unit(6.))
+            .gap(unit(8.))
             .child(
                 row(14.)
                     .id("network-rates")
                     .flex_1()
-                    .gap(px(8.))
-                    .text_size(px(11.))
+                    .gap(unit(8.))
+                    .text_size(crate::ui::text(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .tab_index(0)
                     .role(Role::Button)
@@ -217,12 +217,13 @@ impl Workspace {
                     .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
                     .child(rate("tx", "app-arrow-up", p.network_tx))
                     .child(rate("rx", "app-arrow-down", p.network_rx))
-                    .on_click(cx.listener(|ws, _, w, cx| ws.network_details(w, cx))),
+                    .on_click(cx.listener(|ws, _, w, cx| ws.network_details(w, cx)))
+                    .test_support(),
             )
             .child(picker);
         div()
             .flex_shrink_0()
-            .h(px(DISK - NETWORK))
+            .h(unit(DISK - NETWORK))
             .flex()
             .flex_col()
             .bg(p.panel)
@@ -234,11 +235,11 @@ impl Workspace {
                     .role(Role::Button)
                     .aria_label(title)
                     .cursor_pointer()
-                    .mt(px(4.))
-                    .mx(px(8.))
-                    .p(px(4.))
-                    .h(px(CHART + 8.))
-                    .rounded(px(4.))
+                    .mt(unit(4.))
+                    .mx(unit(8.))
+                    .p(unit(4.))
+                    .h(unit(CHART + 8.))
+                    .rounded(unit(4.))
                     .hover(move |s| s.bg(p.hover))
                     .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
                     .child(chart(history, p))

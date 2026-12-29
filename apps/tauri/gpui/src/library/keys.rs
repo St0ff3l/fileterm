@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use fileterm_lib::{AppError, commands, runtime::AppHandle};
 use gpui_kit::{
     App, Context, Entity, PathPromptOptions, WeakEntity, Window,
@@ -5,16 +6,15 @@ use gpui_kit::{
         Disableable, IndexPath, Sizable, WindowExt,
         button::{Button, ButtonVariants},
         input::{Input, InputEvent, InputState, Textarea, TextareaState},
-        select::{Select, SelectState},
+        select::SelectState,
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::{Value, json};
 
 use super::field;
-use crate::{Page, Palette, Workspace, editor::Choice, tr};
+use crate::{Page, Palette, Workspace, tr, ui::select::Choice};
 
 const UI_KEY: &str = "ssh-key-manager-ui";
 const MAX_KEY_BYTES: usize = 1024 * 1024;
@@ -65,16 +65,39 @@ fn assign(app: AppHandle, key: &str, folder: &str) -> Result<(), AppError> {
     commands::app_set_ui_state_item(app, UI_KEY.into(), state.to_string())
 }
 
-pub(super) fn list(app: AppHandle) -> Result<Vec<Value>, AppError> {
+pub(super) fn list(app: AppHandle) -> Result<super::Loaded, AppError> {
     let mut keys = commands::app_list_ssh_keys(app.clone())?;
     let state = read_state(app)?;
     for key in &mut keys {
         let group = field(&state["assignments"], field(key, "id"));
         if let Some((_, name)) = folders(&state).find(|(id, _)| *id == group) {
             key["folderName"] = name.into();
+            key["folderId"] = group.into();
         }
     }
-    Ok(keys)
+    let groups = folders(&state)
+        .map(|(id, name)| (id.to_owned(), name.to_owned()))
+        .collect();
+    Ok(super::Loaded::Keys(keys, groups))
+}
+
+fn add_folder(app: AppHandle, name: &str, zh: bool) -> Result<String, AppError> {
+    let mut state = read_state(app.clone())?;
+    if name.is_empty() || folders(&state).any(|(_, existing)| existing == name) {
+        return Err(AppError::Command(
+            tr(zh, "请填写未使用的文件夹名称", "Enter a unique folder name").into(),
+        ));
+    }
+    if state["folders"].is_null() {
+        state["folders"] = json!([])
+    }
+    let id = fileterm_lib::storage::new_id("ssh-folder");
+    let groups = state["folders"]
+        .as_array_mut()
+        .ok_or_else(|| AppError::Serialization("Invalid folder list".into()))?;
+    groups.push(json!({"id":id,"name":name}));
+    commands::app_set_ui_state_item(app, UI_KEY.into(), state.to_string())?;
+    Ok(id)
 }
 
 pub(super) fn delete(app: AppHandle, id: String) -> Result<(), AppError> {
@@ -125,7 +148,7 @@ impl KeyDialog {
         choices.extend(folders(state).map(|(id, name)| Choice(id.into(), name.into())));
         let group = key
             .map(|k| field(&state["assignments"], field(k, "id")))
-            .unwrap_or_default();
+            .unwrap_or(&ws.library.active);
         let index = choices
             .iter()
             .position(|choice| choice.0 == group)
@@ -328,8 +351,8 @@ impl Render for KeyDialog {
         let mut body = div()
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .text_size(px(13.))
+            .gap(unit(8.))
+            .text_size(crate::ui::text(13.))
             .w_full()
             .child(note)
             .child(
@@ -340,7 +363,7 @@ impl Render for KeyDialog {
             )
             .when_some(self.folder.as_ref(), |body, choice| {
                 body.child(folder).child(
-                    Select::new(choice)
+                    crate::ui::select::field(choice, self.palette)
                         .accessibility_label(folder)
                         .disabled(busy),
                 )
@@ -350,8 +373,8 @@ impl Render for KeyDialog {
             body = body.child(
                 div()
                     .flex()
-                    .gap(px(6.))
-                    .mt(px(4.))
+                    .gap(unit(6.))
+                    .mt(unit(4.))
                     .child(
                         Button::new("key-file-mode")
                             .small()
@@ -382,7 +405,7 @@ impl Render for KeyDialog {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.))
+                        .gap(unit(8.))
                         .child(div().min_w_0().flex_1().truncate().child(file))
                         .child(
                             Button::new("key-choose-file")
@@ -401,11 +424,11 @@ impl Render for KeyDialog {
                     div()
                         .relative()
                         .w_full()
-                        .h(px(134.))
+                        .h(unit(134.))
                         .child(
                             div().size_full().when(hidden, |d| d.opacity(0.)).child(
                                 Textarea::new(state)
-                                    .h(px(134.))
+                                    .h(unit(134.))
                                     .disabled(busy)
                                     .aria_label(tr(zh, "私钥文本", "Private key text")),
                             ),
@@ -417,8 +440,8 @@ impl Render for KeyDialog {
                                     .inset_0()
                                     .border_1()
                                     .border_color(self.palette.border)
-                                    .rounded(px(6.))
-                                    .p(px(10.))
+                                    .rounded(unit(6.))
+                                    .p(unit(10.))
                                     .text_color(self.palette.muted)
                                     .child(if filled {
                                         "••••••••••••"
@@ -452,7 +475,7 @@ impl Render for KeyDialog {
                 .child(
                     div()
                         .text_color(self.palette.muted)
-                        .text_size(px(12.))
+                        .text_size(crate::ui::text(12.))
                         .child(tr(
                             zh,
                             "不超过 1 MB，切换到文件会清空文本。",
@@ -468,6 +491,43 @@ impl Render for KeyDialog {
 }
 
 impl Workspace {
+    pub(super) fn key_folder_dialog(&self, w: &mut Window, cx: &mut Context<Self>) {
+        let zh = self.zh;
+        let name = tr(zh, "文件夹名称", "Folder name");
+        let field = cx.new(|cx| InputState::new(w, cx).placeholder(name));
+        let view = cx.weak_entity();
+        w.open_alert_dialog(cx, move |dialog, _, _| {
+            let field = field.clone();
+            let view = view.clone();
+            dialog
+                .confirm()
+                .title(tr(zh, "新建文件夹", "New folder"))
+                .child(Input::new(&field).aria_label(name))
+                .ok_text(tr(zh, "创建", "Create"))
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .on_ok(move |_, _, cx| {
+                    let name = field.read(cx).value();
+                    view.update(cx, |ws, cx| {
+                        if ws.store.locked || ws.page != Page::Keys {
+                            return false;
+                        }
+                        match add_folder(ws.store.app.clone(), name.trim(), zh) {
+                            Ok(id) => {
+                                ws.library.active = id;
+                                ws.load_library(cx);
+                                true
+                            }
+                            Err(e) => {
+                                ws.show_error(e.to_string(), cx);
+                                false
+                            }
+                        }
+                    })
+                    .unwrap_or(false)
+                })
+        });
+    }
+
     pub(super) fn key_dialog(
         &mut self,
         key_id: Option<&str>,
@@ -502,7 +562,7 @@ impl Workspace {
             dialog
                 .confirm()
                 .title(title)
-                .width(px(490.))
+                .width(unit(490.))
                 .child(form.clone())
                 .ok_text(tr(zh, "保存", "Save"))
                 .cancel_text(tr(zh, "取消", "Cancel"))
@@ -555,7 +615,8 @@ mod tests {
                 assert!(form.change(cx).is_err());
             });
             w.render_frame(cx);
-            w.click("import-key", cx);
+            w.click("manager-actions", cx);
+            w.click("新建密钥", cx);
             w.click("key-text-mode", cx);
             w.render_frame(cx);
             assert!(w.try_find("key-choose-file").is_none());

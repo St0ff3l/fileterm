@@ -1,11 +1,12 @@
 use super::{Entry, Operation, Panel, Side, Side::*, icon, tr};
+use crate::ui::unit;
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Div, ExternalPaths, FontWeight, MouseButton, MouseDownEvent,
     Role, TestSupportExt, Window,
     component::{menu::ContextMenuExt, scroll::ScrollableElement},
     div,
     prelude::*,
-    px, uniform_list,
+    uniform_list,
 };
 
 const DEFAULT: [f32; 6] = [260., 100., 100., 150., 100., 100.];
@@ -35,17 +36,17 @@ struct Drag {
     side: Side,
     paths: Vec<String>,
 }
-struct Label(String, crate::Palette);
+pub(super) struct Label(pub(super) String, pub(super) crate::Palette);
 impl Render for Label {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px(px(10.))
-            .py(px(6.))
+            .px(unit(10.))
+            .py(unit(6.))
             .bg(self.1.sidebar)
             .border_1()
             .border_color(self.1.border_default)
-            .rounded(px(5.))
-            .text_size(px(12.))
+            .rounded(unit(5.))
+            .text_size(crate::ui::text(12.))
             .text_color(self.1.text)
             .child(self.0.clone())
     }
@@ -124,7 +125,7 @@ impl Panel {
                     .items_center()
                     .justify_center()
                     .text_color(p.muted)
-                    .text_size(px(11.))
+                    .text_size(crate::ui::text(11.))
                     .child(div().truncate().child(state))
                     .test_support(),
             );
@@ -143,7 +144,7 @@ impl Panel {
                             if let Some(e) = pane.visible.get(i).and_then(|&x| pane.items.get(x)) {
                                 panel.item(side, i, e, widths, cx)
                             } else {
-                                div().h(px(ROW)).into_any_element()
+                                div().h(unit(ROW)).into_any_element()
                             }
                         })
                         .collect::<Vec<_>>()
@@ -181,13 +182,13 @@ impl Panel {
         let mut head = div()
             .flex()
             .items_center()
-            .h(px(ROW))
+            .h(unit(ROW))
             .flex_shrink_0()
             .bg(p.bg)
             .text_color(p.muted)
             .font_weight(FontWeight::MEDIUM)
-            .text_size(px(10.))
-            .line_height(px(13.));
+            .text_size(crate::ui::text(10.))
+            .line_height(crate::ui::text(13.));
         for (i, width) in widths.iter().enumerate() {
             if *width <= 0. {
                 continue;
@@ -205,15 +206,15 @@ impl Panel {
                 .relative()
                 .flex()
                 .items_center()
-                .gap(px(6.))
-                .px(px(10.))
+                .gap(unit(6.))
+                .px(unit(10.))
                 .when(i > 0, |cell| {
                     cell.border_l_1()
                         .border_color(p.border.opacity(0.22))
-                        .pl(px(9.))
+                        .pl(unit(9.))
                 })
                 .h_full()
-                .w(px(*width))
+                .w(unit(*width))
                 .flex_shrink_0()
                 .child(div().truncate().child(labels[i]))
                 .when_some(sorted, |cell, (_, desc)| {
@@ -246,7 +247,7 @@ impl Panel {
                             .absolute()
                             .top_0()
                             .right_0()
-                            .w(px(6.))
+                            .w(unit(6.))
                             .h_full()
                             .cursor_col_resize()
                             .hover(|s| s.bg(p.highlight.opacity(0.4)))
@@ -254,7 +255,7 @@ impl Panel {
                                 MouseButton::Left,
                                 cx.listener(move |panel, e: &MouseDownEvent, _, cx| {
                                     panel.resizing_column =
-                                        Some((i, f32::from(e.position.x), widths));
+                                        Some((i, crate::ui::design(e.position.x), widths));
                                     cx.stop_propagation();
                                 }),
                             ),
@@ -301,25 +302,25 @@ impl Panel {
             .role(Role::ListBoxOption)
             .aria_selected(selected)
             .aria_label(file.name.clone())
-            .h(px(ROW))
+            .h(unit(ROW))
             .w_full()
             .flex()
             .items_center()
             .bg(bg)
             .font_family(mono())
             .font_weight(FontWeight::NORMAL)
-            .text_size(px(11.))
-            .line_height(px(13.))
+            .text_size(crate::ui::text(11.))
+            .line_height(crate::ui::text(13.))
             .text_color(p.text)
             .when(!selected, |d| d.hover(|s| s.bg(p.hover)))
             .when(cut, |d| d.opacity(if selected { 0.78 } else { 0.52 }))
             .child(
                 div()
-                    .w(px(widths[0]))
+                    .w(unit(widths[0]))
                     .flex_shrink_0()
                     .min_w_0()
-                    .px(px(10.))
-                    .gap(px(7.))
+                    .px(unit(10.))
+                    .gap(unit(7.))
                     .flex()
                     .items_center()
                     .child(glyph.flex_shrink_0())
@@ -369,11 +370,11 @@ impl Panel {
                 div()
                     .border_l_1()
                     .border_color(p.card.opacity(0.24))
-                    .pl(px(9.))
-                    .pr(px(10.))
+                    .pl(unit(9.))
+                    .pr(unit(10.))
                     .h_full()
-                    .line_height(px(ROW))
-                    .w(px(widths[index + 1]))
+                    .line_height(crate::ui::text(ROW))
+                    .w(unit(widths[index + 1]))
                     .flex_shrink_0()
                     .truncate()
                     .child(value.to_owned()),

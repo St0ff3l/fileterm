@@ -20,6 +20,7 @@ const WEB_APP_IDENTIFIER: &str = "com.fileterm.desktop";
 #[derive(Clone)]
 pub struct AppHandle {
     inner: AppHandleInner,
+    native_desktop: bool,
 }
 
 #[derive(Clone)]
@@ -132,12 +133,14 @@ impl AppHandle {
     pub fn from_tauri(handle: tauri::AppHandle) -> Self {
         Self {
             inner: AppHandleInner::Desktop(handle),
+            native_desktop: true,
         }
     }
 
     pub fn from_web(runtime: Arc<WebRuntime>) -> Self {
         Self {
             inner: AppHandleInner::Web(runtime),
+            native_desktop: false,
         }
     }
 
@@ -147,6 +150,18 @@ impl AppHandle {
             AppHandleInner::Desktop(handle) => Some(handle),
             AppHandleInner::Web(_) => None,
         }
+    }
+
+    #[cfg(feature = "remote-desktop")]
+    pub fn from_gpui(runtime: Arc<WebRuntime>) -> Self {
+        Self {
+            inner: AppHandleInner::Web(runtime),
+            native_desktop: true,
+        }
+    }
+
+    pub(crate) fn supports_remote_desktop(&self) -> bool {
+        self.native_desktop
     }
 
     pub fn is_web(&self) -> bool {

@@ -1,9 +1,91 @@
 use super::{masked, model::*, snap_heights};
-use gpui_kit::{component::WindowExt, test::TestWindowExt};
+use gpui_kit::{ScrollDelta, component::WindowExt, point, px, size, test::TestWindowExt};
 use serde_json::{Value, json};
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../fixture.json")).unwrap()
+}
+
+pub(crate) fn monitor_fixture() -> Value {
+    let mut snapshot = fixture();
+    snapshot["profiles"][0]["resourceMonitoringMetrics"] = json!([
+        "load",
+        "cpu",
+        "memory",
+        "swap",
+        "disk",
+        "gpu",
+        "gpuMemory",
+        "gpuTemperature",
+        "gpuPower",
+        "processes",
+        "network"
+    ]);
+    let metrics = &mut snapshot["sessions"]["terminal-demo"]["systemMetrics"];
+    metrics["gpuInfoRows"] = json!([
+        {"model":"Intel Corporation UHD Graphics","usagePercent":27,"memory":"4 GB",
+         "memoryUsed":"2 GB","memoryPercent":50,"temperatureCelsius":51,"powerUsage":"12 W","powerLimit":"35 W"},
+        {"model":"NVIDIA RTX","usagePercent":76,"memory":"8 GB","memoryUsed":"6 GB",
+         "memoryPercent":75,"temperatureCelsius":72,"powerUsage":"85 W","powerLimit":"140 W"}
+    ]);
+    metrics["fileSystemRows"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "name":"/dev/sdb1","size":"100 GB","used":"33 GB",
+            "usagePercent":"33%","available":"67 GB","mountPoint":"/mnt/data"
+        }));
+    metrics["topProcesses"] = [
+        "postgres",
+        "nginx",
+        "main server",
+        "worker job",
+        "updater",
+        "demo",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, command)| {
+        json!({"pid":104+i,"command":command,"cpu":format!("{}.2",6-i),
+            "memory":format!("{} MB",128-i*12),"commandOrder":i})
+    })
+    .collect();
+    snapshot
+}
+
+#[gpui_kit::test]
+fn scrolling_gpu_metrics_keeps_percentages_clear_and_process_tabs_fixed(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (workspace, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(920.), px(540.)));
+    cx.update(|w, cx| {
+        workspace.update(cx, |ws, cx| {
+            let snapshot = crate::session::monitor_fixture();
+            ws.store.profiles = list(&snapshot, "profiles").to_vec();
+            ws.sessions.apply(snapshot, cx);
+            ws.sessions.active = Some("terminal-demo".into());
+        });
+        w.render_frame(cx);
+        let first = w.find(("metric", 0usize)).bounds();
+        let cpu = w.find(("metric", 2usize)).bounds();
+        let tabs = w.find("process-tabs").bounds();
+        assert_eq!(cpu.top() - first.top(), px(40.));
+        assert_eq!(tabs.top() - first.top(), px(171.));
+        assert_eq!(cpu.right(), px(207.));
+        w.scroll(
+            ("metric", 2usize),
+            ScrollDelta::Pixels(point(px(0.), px(-152.))),
+            cx,
+        );
+        w.render_frame(cx);
+        let gpu = w.find(("metric", 6usize)).bounds();
+        assert_eq!(gpu.top(), first.top());
+        assert_eq!(gpu.right(), cpu.right());
+        assert_eq!(w.find(("metric", 10usize)).bounds().size.height, px(28.));
+        assert_eq!(w.find("process-tabs").bounds(), tabs);
+    });
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -81,13 +163,11 @@ fn sidebar_collapses_and_stale_controls_are_removed(cx: &mut gpui_kit::TestAppCo
         w.render_frame(cx);
         assert!(w.try_find("network-panel").is_some());
         assert!(w.try_find("disk-header").is_some());
-        for button in ["system-info", "toggle-monitoring"] {
-            w.click(button, cx);
-            w.render_frame(cx);
-            assert!(w.active_dialog(cx).is_some());
-            w.close_all_dialogs(cx);
-            w.render_frame(cx);
-        }
+        w.click("toggle-monitoring", cx);
+        w.render_frame(cx);
+        assert!(w.active_dialog(cx).is_some());
+        w.close_all_dialogs(cx);
+        w.render_frame(cx);
         assert_eq!(w.find(("process-sort", 1usize)).selected(), Some(true));
         w.click(("process-sort", 0usize), cx);
         assert_eq!(w.find(("process-sort", 0usize)).selected(), Some(true));
@@ -107,6 +187,55 @@ fn sidebar_collapses_and_stale_controls_are_removed(cx: &mut gpui_kit::TestAppCo
         w.render_frame(cx);
         assert!(w.try_find("retry-monitoring").is_some());
         assert!(w.try_find("network-panel").is_none());
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn monitor_tabs_follow_their_session_and_do_not_disconnect_it(cx: &mut gpui_kit::TestAppContext) {
+    let (workspace, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    cx.update(|w, cx| {
+        workspace.update(cx, |ws, cx| {
+            let snapshot = monitor_fixture();
+            ws.store.profiles = list(&snapshot, "profiles").to_vec();
+            ws.sessions.apply(snapshot, cx);
+            ws.sessions.active = Some("terminal-demo".into());
+        });
+        w.render_frame(cx);
+        w.click("system-info", cx);
+        w.render_frame(cx);
+        assert!(w.active_dialog(cx).is_none());
+        assert_eq!(workspace.read(cx).sessions.selected(), 2);
+        assert!(w.try_find(("system-cpu", 0usize)).is_some());
+        w.click(("process-row", 0usize), cx);
+        w.render_frame(cx);
+        assert_eq!(workspace.read(cx).sessions.selected(), 3);
+        assert_eq!(w.find(("processes-row", 0usize)).selected(), Some(true));
+        assert!(w.try_find(("processes-row", 1usize)).is_some());
+        w.click(("processes", 3usize), cx);
+        w.render_frame(cx);
+        assert_eq!(w.find(("processes-row", 5usize)).selected(), Some(true));
+        w.click("network-rates", cx);
+        w.render_frame(cx);
+        assert_eq!(workspace.read(cx).sessions.selected(), 4);
+        assert!(w.try_find(("network-sockets", 0usize)).is_some());
+        w.click("system-info", cx);
+        w.render_frame(cx);
+        assert_eq!(workspace.read(cx).sessions.order.len(), 5);
+        assert_eq!(workspace.read(cx).sessions.selected(), 2);
+        workspace.update(cx, |ws, cx| ws.close_tab(2, w, cx));
+        w.render_frame(cx);
+        assert!(w.try_find("terminal-area").is_some());
+        assert_eq!(workspace.read(cx).sessions.selected(), 1);
+        workspace.update(cx, |ws, cx| {
+            ws.sessions.apply(
+                json!({"workspaceRevision": 9999,"sessions":{},"tabs":[]}),
+                cx,
+            );
+            assert_eq!(ws.sessions.order.len(), 1);
+            assert!(ws.sessions.active.is_none());
+        });
     });
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use gpui_kit::{
     Div, FontWeight, Role,
     component::{
@@ -6,7 +7,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 
 use super::{
@@ -21,27 +21,27 @@ fn stack(gap: f32) -> Div {
         .flex_col()
         .min_w_0()
         .flex_shrink_0()
-        .gap(px(gap))
+        .gap(unit(gap))
 }
 
 impl Form<'_, '_> {
     fn preference_hint(&self, text: &'static str) -> Div {
-        self.hint(text).line_height(px(19.2)).min_w_0()
+        self.hint(text).line_height(crate::ui::text(19.2)).min_w_0()
     }
 
     pub(super) fn files(&mut self) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let pane = group(p, tr(zh, "文件区域默认显示", "Default file panel view"))
-            .pb(px(33.))
-            .gap(px(6.))
+            .pb(unit(33.))
+            .gap(unit(6.))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .h(px(22.))
-                    .text_size(px(13.))
-                    .line_height(px(15.6))
+                    .h(unit(22.))
+                    .text_size(crate::ui::text(13.))
+                    .line_height(crate::ui::text(15.6))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.muted)
                     .child(tr(zh, "文件区域左侧显示", "File panel left side")),
@@ -58,12 +58,12 @@ impl Form<'_, '_> {
                 zh,
                 "为此连接设置文件区域左侧默认显示本地文件还是远程目录树；也可在文件工具栏切换。",
                 "Choose whether this connection opens with local files or the remote directory tree on the left. You can also switch modes from the file toolbar.",
-            )).mt(px(2.)));
+            )).mt(unit(2.)));
         let encoding = group(p, tr(zh, "字符编码", "Character Encoding"))
-            .gap(px(8.))
+            .gap(unit(8.))
             .child(self.select("encoding", "", &[("UTF-8", "UTF-8"), ("GBK", "GBK")]))
             .when(matches!(self.editor.form["type"].as_str(), Some("ssh" | "sftp")), |d| {
-                d.pb(px(33.)).child(self.preference_hint(tr(
+                d.pb(unit(33.)).child(self.preference_hint(tr(
                     zh,
                     "SFTP 优先使用 UTF-8，无法无损解码时自动回退 GBK；手动选择 GBK 时固定使用。自动识别仅影响当前会话，不改写此设置。",
                     "SFTP prefers UTF-8 and falls back to GBK when names cannot be decoded losslessly. Selecting GBK uses it exclusively. Detection only affects the current session and does not change this setting.",
@@ -76,8 +76,8 @@ impl Form<'_, '_> {
         stack(6.).child(
             div()
                 .font_weight(FontWeight::MEDIUM)
-                .text_size(px(12.))
-                .line_height(px(14.))
+                .text_size(crate::ui::text(12.))
+                .line_height(crate::ui::text(14.))
                 .text_color(self.palette.faint)
                 .child(title.to_uppercase()),
         )
@@ -87,7 +87,7 @@ impl Form<'_, '_> {
         let zh = self.zh;
         let p = self.palette;
         let current = self.editor.form["reconnectMode"].as_str().unwrap_or("none");
-        let mut choices = toggle_group(p).mb(px(12.));
+        let mut choices = toggle_group(p).mb(unit(12.));
         for (mode, label, hint) in [
             (
                 "none",
@@ -124,15 +124,15 @@ impl Form<'_, '_> {
                 .accessibility_label(label)
                 .toggled(selected)
                 .disabled(self.editor.testing)
-                .h(px(18.2))
+                .h(unit(18.2))
                 .p_0()
-                .gap(px(8.))
+                .gap(unit(8.))
                 .child(self.selection_mark(selected))
                 .child(
                     div()
                         .font_weight(FontWeight::MEDIUM)
-                        .text_size(px(13.))
-                        .line_height(px(18.2))
+                        .text_size(crate::ui::text(13.))
+                        .line_height(crate::ui::text(18.2))
                         .child(label),
                 )
                 .on_click(self.cx.listener(move |view, _, _, cx| {
@@ -142,13 +142,13 @@ impl Form<'_, '_> {
                     }
                 }));
             let mut choice = stack(4.)
-                .py(px(10.))
-                .px(px(12.))
+                .py(unit(10.))
+                .px(unit(12.))
                 .when(mode != "none", |d| {
                     d.border_t_1().border_color(p.border_default)
                 })
                 .child(div().flex().child(button))
-                .child(self.preference_hint(hint).ml(px(22.)));
+                .child(self.preference_hint(hint).ml(unit(22.)));
             if selected && mode == "auto" {
                 choice = choice.child(self.reconnect_limit());
             }
@@ -165,16 +165,16 @@ impl Form<'_, '_> {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_x(px(12.))
-            .gap_y(px(8.))
-            .ml(px(22.))
-            .mt(px(8.))
-            .text_size(px(12.))
+            .gap_x(unit(12.))
+            .gap_y(unit(8.))
+            .ml(unit(22.))
+            .mt(unit(8.))
+            .text_size(crate::ui::text(12.))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(unit(8.))
                     .child(div().text_color(p.muted).child(tr(
                         zh,
                         "最大重连次数:",
@@ -182,27 +182,32 @@ impl Form<'_, '_> {
                     )))
                     .child(
                         div()
-                            .w(px(90.))
+                            .w(unit(90.))
                             .child(self.input("reconnectMaxAttempts", "", "0")),
                     ),
             )
-            .child(div().text_color(p.faint).line_height(px(16.8)).child(tr(
-                zh,
-                "填 0 表示不限次数；每次等待时间按指数退避增长。",
-                "Use 0 for unlimited attempts. The wait grows with exponential backoff.",
-            )))
+            .child(
+                div()
+                    .text_color(p.faint)
+                    .line_height(crate::ui::text(16.8))
+                    .child(tr(
+                        zh,
+                        "填 0 表示不限次数；每次等待时间按指数退避增长。",
+                        "Use 0 for unlimited attempts. The wait grows with exponential backoff.",
+                    )),
+            )
     }
 
     fn reliability_fields(
         &mut self,
         fields: [(&'static str, &'static str, &'static str); 2],
     ) -> Div {
-        let narrow = self.window.viewport_size().width <= px(560.);
+        let narrow = self.window.viewport_size().width <= unit(560.);
         let mut row = div()
             .flex()
             .min_w_0()
-            .gap(px(12.))
-            .ml(px(22.))
+            .gap(unit(12.))
+            .ml(unit(22.))
             .when(narrow, |d| d.flex_col());
         for (key, label, hint) in fields {
             row = row.child(
@@ -212,8 +217,8 @@ impl Form<'_, '_> {
                         div()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(self.palette.muted)
-                            .text_size(px(12.))
-                            .line_height(px(14.))
+                            .text_size(crate::ui::text(12.))
+                            .line_height(crate::ui::text(14.))
                             .child(label),
                     )
                     .child(self.input(key, "", hint)),
@@ -226,8 +231,8 @@ impl Form<'_, '_> {
         let p = self.palette;
         let zh = self.zh;
         let timeouts = stack(4.)
-            .py(px(10.))
-            .px(px(12.))
+            .py(unit(10.))
+            .px(unit(12.))
             .child(self.reliability_fields([
                 (
                     "connectTimeoutSeconds",
@@ -262,7 +267,12 @@ impl Form<'_, '_> {
         }
         let settings = self
             .preference_group(tr(zh, "超时与保活", "Timeouts & Keepalive"))
-            .child(toggle_group(p).mb(px(12.)).child(timeouts).child(keepalive));
+            .child(
+                toggle_group(p)
+                    .mb(unit(12.))
+                    .child(timeouts)
+                    .child(keepalive),
+            );
         group(p, tr(zh, "断线与保活", "Reconnect & Keepalive"))
             .child(self.reconnect_choices())
             .child(settings)
@@ -282,7 +292,7 @@ impl Form<'_, '_> {
                 zh,
                 "保存本连接的终端输出，供回看操作内容；“设置 → 日志”记录软件运行情况，用于排查故障，两者独立。不会单独采集键盘输入，但远端回显的内容可能被保存。",
                 "Saves this connection’s terminal output for later review. This is separate from Settings → Logs, which records app diagnostics for troubleshooting. Keyboard input is not collected separately, but remote-echoed text may be saved.",
-            )).ml(px(22.)).mt(px(2.)).mb(px(6.)))
+            )).ml(unit(22.)).mt(unit(2.)).mb(unit(6.)))
             .when(enabled, |d| d.child(self.log_directory()))
     }
 
@@ -303,25 +313,24 @@ impl Form<'_, '_> {
             ),
         );
         let action = |id: &'static str, label: &'static str| {
-            Button::new(id)
+            p.action_button(id)
                 .custom(
                     ButtonCustomVariant::new(self.cx)
                         .foreground(p.text)
                         .hover(p.hover),
                 )
                 .disabled(self.editor.testing)
-                .min_w(px(88.))
+                .min_w(unit(88.))
                 .flex_shrink_0()
-                .h(px(36.))
-                .px(px(12.))
-                .rounded(px(4.))
+                .h(unit(36.))
+                .px(unit(12.))
                 .border_1()
                 .border_color(p.border)
                 .accessibility_label(label)
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(13.))
+                        .text_size(crate::ui::text(13.))
                         .child(label),
                 )
         };
@@ -329,7 +338,7 @@ impl Form<'_, '_> {
             .flex()
             .items_center()
             .min_w_0()
-            .gap(px(8.))
+            .gap(unit(8.))
             .child(input.flex_1())
             .child(
                 action(
@@ -355,11 +364,11 @@ impl Form<'_, '_> {
                 )
             });
         stack(10.)
-            .mt(px(6.))
-            .p(px(10.))
+            .mt(unit(6.))
+            .p(unit(10.))
             .border_1()
             .border_color(if p.dark { p.text.opacity(0.1) } else { p.border_default })
-            .child(div().text_size(px(13.)).line_height(px(15.)).font_weight(FontWeight::SEMIBOLD)
+            .child(div().text_size(crate::ui::text(13.)).line_height(crate::ui::text(15.)).font_weight(FontWeight::SEMIBOLD)
                 .child(tr(zh, "保存目录:", "Save directory:")))
             .child(controls)
             .child(self.preference_hint(tr(
@@ -368,7 +377,7 @@ impl Form<'_, '_> {
                 "Each connection creates a new .log file. Terminal output may contain sensitive information. Enable logging as needed.",
             )))
             .when(self.editor.form["type"] == "serial", |d| {
-                let mut serial = stack(8.).mt(px(6.)).pt(px(10.)).border_t_1().border_color(p.border_default);
+                let mut serial = stack(8.).mt(unit(6.)).pt(unit(10.)).border_t_1().border_color(p.border_default);
                 for (key, label) in [
                     ("sessionLogIncludeInput", tr(zh, "记录发送内容（TX）", "Include transmitted data (TX)")),
                     ("sessionLogTimestamps", tr(zh, "记录时间戳", "Include timestamps")),

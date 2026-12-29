@@ -23,7 +23,7 @@ where
         .map_err(|error| error.to_string())
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "remote-desktop")]
 pub(crate) async fn connect_network_stream(profile: &Value, host: &str, port: u16) -> Result<TcpStream, String> {
     let stream = connect_transport(profile, host, port).await?;
     let _ = stream.set_nodelay(true);

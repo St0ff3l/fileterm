@@ -1,4 +1,5 @@
 use super::fields::{Form, group};
+use crate::ui::unit;
 use crate::{Palette, tr};
 use gpui_kit::{
     Div,
@@ -8,7 +9,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::Value;
 
@@ -92,7 +92,7 @@ impl Form<'_, '_> {
             };
             body = body
                 .child(self.hint(tr(zh, "已信任的指纹", "Trusted fingerprint")))
-                .child(div().text_size(px(12.)).child(pin.to_owned()))
+                .child(div().text_size(crate::ui::text(12.)).child(pin.to_owned()))
                 .child(
                     Button::new("forget-fingerprint")
                         .ghost()
@@ -132,14 +132,18 @@ impl Form<'_, '_> {
         div()
             .flex()
             .flex_col()
-            .gap(px(4.))
-            .px(px(12.))
-            .py(px(10.))
+            .gap(unit(4.))
+            .px(unit(12.))
+            .py(unit(10.))
             .flex_shrink_0()
             .border_b_1()
             .border_color(self.palette.border_default)
             .child(self.checkbox(key, label, default, true))
-            .child(self.hint(hint).ml(px(22.)).line_height(px(19.2)))
+            .child(
+                self.hint(hint)
+                    .ml(unit(22.))
+                    .line_height(crate::ui::text(19.2)),
+            )
     }
 
     fn monitoring_controls(&mut self) -> Div {
@@ -147,12 +151,12 @@ impl Form<'_, '_> {
         div()
             .flex()
             .items_center()
-            .ml(px(22.))
-            .gap(px(8.))
+            .ml(unit(22.))
+            .gap(unit(8.))
             .text_color(self.palette.muted)
-            .text_size(px(12.))
+            .text_size(crate::ui::text(12.))
             .child(tr(zh, "采集间隔", "Collection interval"))
-            .child(div().w(px(180.)).child(self.select(
+            .child(div().w(unit(180.)).child(self.select(
                 "resourceMonitoringIntervalSeconds",
                 "",
                 &[
@@ -187,7 +191,7 @@ impl Form<'_, '_> {
             }
             if network_device {
                 list = list.child(self.hint(tr(zh, "网络设备模式仅保留 SSH 终端和隧道，不执行服务器探测、后台命令、目录跟随或文件操作。", "Network-device mode keeps only the SSH terminal and tunnels. It skips server probes, background commands, directory following, and file operations."))
-                    .pl(px(34.)).pr(px(12.)).py(px(10.)).line_height(px(19.2))
+                    .pl(unit(34.)).pr(unit(12.)).py(unit(10.)).line_height(crate::ui::text(19.2))
                     .border_b_1().border_color(p.border_default));
             } else {
                 list = list.child(self.advanced_row("enableExecChannel", tr(zh, "启用后台命令通道（Exec）", "Enable background command channel (Exec)"), true, tr(zh, "用于读取系统信息、root 文件视图、终端目录跟随和用户状态同步。它会额外建立一条 SSH 命令连接；仅在连接后立即断开时才建议关闭。", "Used for system info, root file access, terminal directory following, and user-state sync. It opens one additional SSH command connection; turn it off only if the login disconnects immediately.")))
@@ -208,7 +212,7 @@ impl Form<'_, '_> {
         if kind == "ssh" {
             list = list.child(self.advanced_row("legacyAlgorithms", tr(zh, "兼容旧服务器算法（SHA-1 / 1024 位 DH）", "Legacy server algorithms (SHA-1 / 1024-bit DH)"), false, tr(zh, "开启后追加 SHA-1 算法，并允许旧 SSH/SFTP 服务器在 GEX 中使用较弱的 1024 位 DH 组（包括 SHA-256 GEX）。现代算法仍优先，GEX 请求为 1024/8192/8192；Comware 的 SHA-1 GEX 保留 1024/1024/8192。会降低连接安全性，仅在信任的旧服务器因算法或 DH 组不兼容而连接失败时启用。", "Adds SHA-1 algorithms and permits weaker 1024-bit DH groups from legacy SSH/SFTP servers, including SHA-256 GEX. Modern algorithms stay preferred; GEX requests 1024/8192/8192, while Comware SHA-1 GEX keeps 1024/1024/8192. This reduces connection security. Enable only for trusted legacy servers that fail due to incompatible algorithms or DH groups.")).border_b_0());
         }
-        body.pb(px(33.)).child(list)
+        body.pb(unit(33.)).child(list)
     }
 }
 
@@ -217,8 +221,8 @@ pub(super) fn toggle_group(p: Palette) -> Div {
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .mx(px(-2.))
-        .rounded(px(8.))
+        .mx(unit(-2.))
+        .rounded(unit(8.))
         .border_1()
         .border_color(p.border_default)
 }

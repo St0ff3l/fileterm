@@ -1,5 +1,6 @@
 mod panels;
 use super::{Workspace, icon, tr};
+use crate::ui::unit;
 use fileterm_lib::commands::{self, TerminalCommandHistoryEntry as Entry};
 use gpui_kit::{
     component::{
@@ -70,11 +71,12 @@ fn preferences_key(profile: &str) -> String {
 
 impl Workspace {
     fn dock_mut(&mut self) -> Option<&mut Dock> {
-        self.sessions.docks.get_mut(self.sessions.active.as_ref()?)
+        let id = self.sessions.pane_id()?.to_owned();
+        self.sessions.docks.get_mut(&id)
     }
 
     fn connection_button(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.sessions.active.clone() else {
+        let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;
         };
         if !self.can_navigate() {
@@ -89,7 +91,7 @@ impl Workspace {
     }
 
     fn submit_command(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.sessions.active.clone() else {
+        let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;
         };
         if !self.can_navigate() {
@@ -98,7 +100,7 @@ impl Workspace {
         let Some(dock) = self.sessions.docks.get(&id) else {
             return;
         };
-        let Some(tab) = self.sessions.tabs.iter().find(|t| t["id"] == id) else {
+        let Some(tab) = self.sessions.session_tabs().find(|t| t["id"] == id) else {
             return;
         };
         if dock.busy || tab["sessionType"] != "ssh" || tab["status"] == "connecting" {
@@ -115,8 +117,10 @@ impl Workspace {
         }
         let targets = self
             .sessions
-            .tabs
-            .iter()
+            .session_tabs()
+            .filter(|t| {
+                t["paneRootTabId"].is_null() || (dock.scope == Scope::Current && t["id"] == id)
+            })
             .filter(|t| t["sessionType"] == "ssh")
             .filter_map(|tab| {
                 let target = tab["id"].as_str()?;
@@ -236,7 +240,7 @@ impl Workspace {
     ) -> Div {
         let p = self.palette;
         let zh = self.zh;
-        let tab = self.sessions.tabs.iter().find(|t| t["id"] == id);
+        let tab = self.sessions.session_tabs().find(|t| t["id"] == id);
         let disabled = tab.is_none_or(|t| t["sessionType"] != "ssh");
         let connecting = tab.is_some_and(|t| t["status"] == "connecting");
         let session = &self.sessions.snapshot["sessions"][id];
@@ -324,9 +328,9 @@ impl Workspace {
                         .foreground(color)
                         .hover(p.hover),
                 )
-                .size(px(24.))
+                .size(unit(24.))
                 .p_0()
-                .rounded(px(6.))
+                .rounded(unit(6.))
                 .accessibility_label(title)
                 .tooltip(title)
                 .child(icon(name, size, color))
@@ -341,16 +345,16 @@ impl Workspace {
                         .active(p.active)
                         .hover_foreground(p.text),
                 )
-                .h(px(24.))
-                .min_w(px(48.))
-                .max_w(px(150.))
-                .px(px(8.))
-                .rounded(px(6.))
+                .h(unit(24.))
+                .min_w(unit(48.))
+                .max_w(unit(150.))
+                .px(unit(8.))
+                .rounded(unit(6.))
                 .aria_selected(active)
                 .when(active, |b| {
                     b.bg(p.active).border_1().border_color(p.border_default)
                 })
-                .child(div().text_size(px(11.)).child(title))
+                .child(div().text_size(crate::ui::text(11.)).child(title))
                 .on_click(cx.listener(move |ws, _, w, cx| ws.toggle_dock(which, w, cx)))
         };
         let dock = &self.sessions.docks[id];
@@ -361,15 +365,15 @@ impl Workspace {
         };
         let mut row = div()
             .absolute()
-            .left(px(44.))
-            .right(px(20.))
-            .bottom(px(10.))
-            .h(px(30.))
+            .left(unit(44.))
+            .right(unit(20.))
+            .bottom(unit(10.))
+            .h(unit(30.))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .text_size(px(11.))
-            .line_height(px(14.))
+            .gap(unit(8.))
+            .text_size(crate::ui::text(11.))
+            .line_height(crate::ui::text(14.))
             .on_modifiers_changed(cx.listener(|ws, event: &ModifiersChangedEvent, w, cx| {
                 let pressed = if cfg!(target_os = "macos") {
                     event.modifiers.platform
@@ -424,18 +428,18 @@ impl Workspace {
                     .min_w_0()
                     .items_center()
                     .h_full()
-                    .rounded(px(10.))
+                    .rounded(unit(10.))
                     .bg(p.panel)
                     .border_1()
                     .border_color(p.border)
-                    .pl(px(10.))
-                    .pr(px(2.))
-                    .gap(px(4.))
+                    .pl(unit(10.))
+                    .pr(unit(2.))
+                    .gap(unit(4.))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .h(px(16.))
+                            .h(unit(16.))
                             .overflow_hidden()
                             .when(input.read(cx).value().is_empty(), |d| d.opacity(0.65))
                             .child(
@@ -444,10 +448,10 @@ impl Workspace {
                                     .appearance(false)
                                     .bordered(false)
                                     .disabled(disabled || connecting)
-                                    .h(px(16.))
+                                    .h(unit(16.))
                                     .p_0()
-                                    .text_size(px(11.))
-                                    .line_height(px(14.))
+                                    .text_size(crate::ui::text(11.))
+                                    .line_height(crate::ui::text(14.))
                                     .font_family(if cfg!(target_os = "windows") {
                                         "Consolas"
                                     } else {
@@ -525,8 +529,8 @@ impl Workspace {
                     .bg(p.panel)
                     .border_1()
                     .border_color(p.border)
-                    .rounded(px(10.))
-                    .size(px(30.))
+                    .rounded(unit(10.))
+                    .size(unit(30.))
                     .p_0()
                     .aria_selected(collapsed)
                     .accessibility_label(label)

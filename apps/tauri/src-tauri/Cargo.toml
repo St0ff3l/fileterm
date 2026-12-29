@@ -30,6 +30,9 @@ desktop = [
   "dep:window-vibrancy",
   "dep:webview2-com",
   "dep:image",
+  "remote-desktop",
+]
+remote-desktop = [
   "dep:native-tls",
   "dep:tokio-native-tls",
   "dep:x509-cert",

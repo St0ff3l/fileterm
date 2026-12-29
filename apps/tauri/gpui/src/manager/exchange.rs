@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use std::{collections::HashSet, fs::OpenOptions, io::Write, path::Path};
 
 use fileterm_lib::{
@@ -12,7 +13,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::{Value, json};
 
@@ -44,8 +44,8 @@ impl Render for Preview {
         div()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .text_size(px(13.))
+            .gap(unit(10.))
+            .text_size(crate::ui::text(13.))
             .w_full()
             .child(tr(
                 zh,
@@ -56,7 +56,7 @@ impl Render for Preview {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(12.))
+                    .gap(unit(12.))
                     .children(choices.into_iter().map(|(key, label)| {
                         Radio::new(key)
                             .label(label)
@@ -71,9 +71,9 @@ impl Render for Preview {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
-                    .max_h(px(248.))
-                    .py(px(8.))
+                    .gap(unit(8.))
+                    .max_h(unit(248.))
+                    .py(unit(8.))
                     .children(self.items.iter().map(|item| {
                         let id = item["id"].as_str().unwrap_or_default().to_owned();
                         let ready = item["status"] == "ready" && !id.is_empty();
@@ -214,7 +214,7 @@ impl Workspace {
             let view = view.clone();
             dialog
                 .confirm()
-                .width(px(630.))
+                .width(unit(630.))
                 .title(tr(zh, "导入预览", "Import Preview"))
                 .ok_text(tr(zh, "确认导入", "Confirm Import"))
                 .cancel_text(tr(zh, "取消", "Cancel"))
@@ -304,19 +304,21 @@ impl Workspace {
             "FileTerm JSON 文件包含所有连接和明文凭据。请将它保存到安全位置。",
             "The FileTerm JSON file includes all connections and plaintext credentials. Save it in a secure location.",
         );
-        window.open_alert_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
-            dialog
-                .confirm()
-                .title(tr(zh, "导出连接", "Export Connections"))
-                .description(description)
-                .ok_text(tr(zh, "选择保存位置", "Choose location"))
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_ok(move |_, window, cx| {
-                    let _ = view.update(cx, |ws, cx| ws.choose_export_path(window, cx));
-                    true
-                })
+            crate::ui::confirm::action(
+                dialog,
+                cx,
+                tr(zh, "导出连接", "Export Connections"),
+                Some(description),
+            )
+            .ok_text(tr(zh, "选择保存位置", "Choose location"))
+            .ok_variant(ButtonVariant::Danger)
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .on_ok(move |_, window, cx| {
+                let _ = view.update(cx, |ws, cx| ws.choose_export_path(window, cx));
+                true
+            })
         });
     }
 
@@ -365,7 +367,7 @@ impl Workspace {
     }
 }
 
-fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

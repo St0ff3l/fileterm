@@ -1,10 +1,15 @@
 mod actions;
+pub(crate) mod dashboard;
 mod exchange;
+pub(crate) use exchange::write_export;
+pub(crate) mod hosts;
 mod rows;
+pub(crate) use rows::Preview;
 #[cfg(test)]
 mod tests;
 mod tree;
 
+use crate::ui::unit;
 use std::collections::HashSet;
 
 use fileterm_lib::commands::{app_get_ui_state_item, app_set_ui_state_item};
@@ -12,22 +17,21 @@ use gpui_kit::{
     BoxShadow, Context, Div, Entity, Focusable, FontWeight, MouseButton, Pixels, ScrollHandle,
     Size, TestSupportExt, Window,
     component::{
-        Sizable,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::{Input, InputEvent, InputState},
-        menu::{DropdownMenu, PopupMenuItem},
         scroll::ScrollableElement,
     },
     container_query, div,
     prelude::*,
-    px, rgba,
+    rgba,
 };
 use serde_json::Value;
 
 use crate::{Page, Workspace, icon, tr};
 
+use tree::Tree;
 pub(crate) use tree::ordered_profiles;
-use tree::{Sort, Tree};
+pub(crate) use tree::{Sort, natural_order};
 
 pub(crate) struct Manager {
     active: String,
@@ -42,11 +46,13 @@ pub(crate) struct Manager {
 }
 
 impl Manager {
-    fn sort_key(page: Page) -> String {
-        if page == Page::Commands {
-            "fileterm.command-manager.sort"
-        } else {
-            "fileterm.connection-manager.sort"
+    pub(crate) fn sort_key(page: Page) -> String {
+        match page {
+            Page::Background => "fileterm.background-sessions.sort",
+            Page::Commands => "fileterm.command-manager.sort",
+            Page::Proxies => "fileterm.proxy-manager.sort",
+            Page::Keys => "fileterm.ssh-key-manager.sort",
+            _ => "fileterm.connection-manager.sort",
         }
         .into()
     }
@@ -175,45 +181,45 @@ fn columns() -> Div {
         .flex_shrink_0()
         // DirectWrite lays out the entire line box higher than the web grid on Windows.
         // Keep the icons, actions and labels together in the same alignment context.
-        .when(cfg!(target_os = "windows"), |row| row.pt(px(3.)))
-        .gap(px(10.))
-        .pl(px(14.))
+        .when(cfg!(target_os = "windows"), |row| row.pt(unit(3.)))
+        .gap(unit(10.))
+        .pl(unit(14.))
         // Both header and body reserve the renderer's 8px scrollbar gutter.
-        .pr(px(22.))
+        .pr(unit(22.))
 }
 
 fn column(weight: f32) -> Div {
     div()
         .flex_grow(weight)
-        .flex_basis(px(0.))
+        .flex_basis(unit(0.))
         .min_w_0()
         .truncate()
 }
 
 fn fixed(width: f32) -> Div {
-    div().w(px(width)).flex_shrink_0().truncate()
+    div().w(unit(width)).flex_shrink_0().truncate()
 }
 
 impl Workspace {
-    pub(crate) fn load_manager(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_manager(&mut self, page: Page, cx: &mut Context<Self>) {
         if self.store.locked {
             return;
         }
-        let commands = self.page == Page::Commands;
+        let commands = page == Page::Commands;
         if commands && let Err(err) = self.commands.load(&self.store) {
             self.show_error(err, cx);
         }
-        match app_get_ui_state_item(self.store.app.clone(), Manager::sort_key(self.page)) {
+        match app_get_ui_state_item(self.store.app.clone(), Manager::sort_key(page)) {
             Ok(value) => {
-                self.manager_mut(self.page).sort =
+                self.manager_mut(page).sort =
                     Sort::parse(value.as_deref().unwrap_or_default(), commands)
             }
             Err(error) => self.show_error(error.to_string(), cx),
         }
     }
 
-    fn manager_state(&self) -> &Manager {
-        if self.page == Page::Commands {
+    fn manager_state(&self, page: Page) -> &Manager {
+        if page == Page::Commands {
             &self.commands.controls
         } else {
             &self.manager
@@ -238,38 +244,40 @@ impl Workspace {
 
     pub(crate) fn manager(
         &mut self,
+        page: Page,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         if self
-            .manager_state()
-            .active_folder(self.library(self.page).1)
+            .manager_state(page)
+            .active_folder(self.library(page).1)
             .is_none()
         {
-            self.manager_mut(self.page).active.clear();
+            self.manager_mut(page).active.clear();
         }
-        container_query(cx.processor(|view, size: Size<Pixels>, window, cx| {
-            view.manager_content(f32::from(size.width), window, cx)
+        container_query(cx.processor(move |view, size: Size<Pixels>, window, cx| {
+            view.manager_content(page, crate::ui::design(size.width), window, cx)
         }))
     }
 
-    fn manager_content(&self, width: f32, window: &Window, cx: &Context<Self>) -> Div {
-        let viewport_width = f32::from(window.viewport_size().width);
+    fn manager_content(&self, page: Page, width: f32, window: &Window, cx: &Context<Self>) -> Div {
+        let standalone = window.window_handle() != self.main_window;
+        let viewport_width = crate::ui::design(window.viewport_size().width);
         let zh = self.zh;
         let p = self.palette;
-        let commands = self.page == Page::Commands;
+        let commands = page == Page::Commands;
         let narrow = width < 740.;
         let inset = if narrow { 12. } else { 24. };
         let sidebar_width = if narrow {
             (width * 0.25).max(148.)
         } else {
-            224.
+            crate::ui::layout(224., 112.)
         };
         let table_width = width - 2. * inset - sidebar_width - 2.;
-        let (items, groups) = self.library(self.page);
+        let (items, groups) = self.library(page);
         let tree = Tree::new(items, groups);
         let folders = tree.folders();
-        let controls = self.manager_state();
+        let controls = self.manager_state(page);
         let query = controls.search.read(cx).value();
         let searching = !query.trim().is_empty();
         let entries = tree.visible(
@@ -284,10 +292,10 @@ impl Workspace {
             .id("connection-rows")
             .flex_1()
             .min_h_0()
-            .pb(px(144.))
+            .pb(unit(144.))
             .overflow_y_scroll()
             .track_scroll(&controls.scroll)
-            .when(creating, |body| body.child(self.folder_editor(0, cx)));
+            .when(creating, |body| body.child(self.folder_editor(page, 0, cx)));
         if entries.is_empty() && !creating {
             let label = match (commands, searching) {
                 (true, true) => tr(zh, "没有匹配的命令", "No matching commands"),
@@ -304,17 +312,17 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .h(px(96.))
-                    .text_size(px(12.))
+                    .h(unit(96.))
+                    .text_size(crate::ui::text(12.))
                     .text_color(p.faint)
                     .child(label),
             );
         }
         for (node, depth) in entries {
             if controls.editing.as_deref() == Some(node.id) {
-                rows = rows.child(self.folder_editor(depth, cx));
+                rows = rows.child(self.folder_editor(page, depth, cx));
             } else {
-                rows = rows.child(self.connection_row(node, depth, cx));
+                rows = rows.child(self.connection_row(page, node, depth, cx));
             }
             if node.folder()
                 && !searching
@@ -323,41 +331,34 @@ impl Workspace {
             {
                 rows = rows.child(
                     columns()
-                        .h(px(36.))
-                        .pl(px((depth + 2) as f32 * 18.))
+                        .h(unit(crate::ui::layout(36., 32.)))
+                        .pl(unit((depth + 2) as f32 * 18.))
                         .border_color(p.border)
-                        .text_size(px(13.))
+                        .text_size(crate::ui::text(13.))
                         .text_color(p.faint)
                         .child(tr(zh, "空文件夹", "Empty Folder")),
                 );
             }
         }
 
-        let side = div()
-            .flex_shrink_0()
-            .w(px(sidebar_width))
-            .h_full()
-            .py(px(12.))
-            .px(px(8.))
-            .bg(p.sidebar)
-            .rounded_tl(px(9.))
-            .rounded_bl(px(9.))
-            .border_r_1()
-            .border_color(p.border)
-            .child(self.folder_link(None, 0, items.len(), cx))
-            .children(
-                folders
-                    .into_iter()
-                    .map(|(node, depth, count)| self.folder_link(Some(node), depth, count, cx)),
-            )
-            .overflow_y_scrollbar();
+        let side =
+            self.manager_side(sidebar_width)
+                .child(self.folder_link(page, None, 0, items.len(), cx))
+                .children(folders.into_iter().map(|(node, depth, count)| {
+                    self.folder_link(page, Some(node), depth, count, cx)
+                }))
+                .overflow_y_scrollbar();
         let data = div()
             .flex()
             .flex_col()
             .size_full()
-            .min_w(px(if commands { 410. } else { 610. }))
-            .child(self.connection_header(cx).id("manager-head").test_support())
-            .child(rows.vertical_scrollbar(&controls.scroll));
+            .min_w(unit(if commands { 410. } else { 610. }))
+            .child(
+                self.connection_header(page, cx)
+                    .id("manager-head")
+                    .test_support(),
+            )
+            .child(crate::scroll::vertical(rows, &controls.scroll, p));
         let table = div()
             .relative()
             .flex()
@@ -366,61 +367,25 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .child(div().size_full().child(data).overflow_x_scrollbar())
-            .child(self.manager_drawer(table_width, viewport_width, cx));
-        let field = &controls.search;
-        let focused = field.focus_handle(cx).is_focused(window);
-        let search = div()
-            .id("manager-search")
-            .w(px((width * 0.4).min(280.)))
-            .h(px(36.))
-            .flex()
-            .items_center()
-            .min_w_0()
-            .px(px(10.))
-            .gap(px(8.))
-            .rounded(px(6.))
-            .bg(p.card)
-            .border_1()
-            .border_color(p.border)
-            .when(focused, |d| {
-                d.border_color(p.border_default).shadow(vec![
-                    BoxShadow::new(px(0.), px(2.), p.focus_ring)
-                        .blur_radius(px(6.))
-                        .spread_radius(px(1.)),
-                ])
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|ws, _, w, cx| {
-                    ws.manager_state()
-                        .search
-                        .update(cx, |input, cx| input.focus(w, cx));
-                }),
-            )
-            .child(icon("manager-app-search", 14., p.faint))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .when(!focused && query.is_empty(), |d| d.opacity(0.76))
-                    .child(
-                        Input::new(field)
-                            .aria_label(Manager::search_placeholder(self.page, zh))
-                            .appearance(false)
-                            .cleanable(true)
-                            .px_0()
-                            .text_size(px(13.)),
-                    ),
-            )
-            .test_support();
+            .child(self.manager_drawer(page, table_width, viewport_width, cx));
+        let search = self.manager_search(
+            &controls.search,
+            width,
+            Manager::search_placeholder(page, zh),
+            window,
+            cx,
+        );
         let title = div()
+            .when(standalone, |d| {
+                d.window_control_area(gpui_kit::WindowControlArea::Drag)
+            })
             .flex()
             .flex_shrink_0()
             .items_center()
-            .pt(px(8.))
-            .pb(px(16.))
-            .pr(px(if narrow { 0. } else { 12. }))
-            .gap(px(12.))
+            .pt(unit(8.))
+            .pb(unit(16.))
+            .pr(unit(if narrow { 0. } else { 12. }))
+            .gap(unit(12.))
             .child(icon(
                 if commands {
                     "material-terminal"
@@ -434,52 +399,222 @@ impl Workspace {
                 div()
                     .flex_1()
                     .truncate()
-                    .text_size(px(if narrow { 20. } else { 24. }))
+                    .text_size(crate::ui::text(if narrow { 20. } else { 24. }))
                     .font_weight(FontWeight::NORMAL)
-                    .line_height(px(30.))
+                    .line_height(crate::ui::text(30.))
                     .child(if commands {
                         tr(zh, "命令管理器", "Command Manager")
                     } else {
                         tr(zh, "连接管理器", "Connection Manager")
                     }),
             )
-            .child(search);
+            .child(search)
+            .when(standalone, |d| {
+                d.child(
+                    p.icon_button("manager-close")
+                        .ghost()
+                        .size(unit(28.))
+                        .p_0()
+                        .accessibility_label(tr(zh, "关闭", "Close"))
+                        .child(icon("material-close", 18., p.faint))
+                        .on_click(cx.listener(|ws, _, w, cx| ws.close_form(w, cx))),
+                )
+            });
+        let entrance = crate::motion::Entrance::default();
+        let motion = if standalone {
+            &entrance
+        } else {
+            &self.entrance
+        };
         div()
             .flex()
             .flex_col()
             .size_full()
             .min_h_0()
             .min_w_0()
-            .px(px(inset))
-            .pt(px(18.))
-            .pb(px(12.))
+            .px(unit(inset))
+            .pt(unit(18.))
+            .pb(unit(12.))
             .text_color(p.text)
-            .child(title)
+            .child(motion.section(0, title))
             .child(
-                div()
-                    .id("manager-card")
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(p.border)
-                    .bg(p.card)
-                    .shadow(vec![
-                        BoxShadow::new(px(0.), px(1.), rgba(0x0f172a0f).into()).blur_radius(px(2.)),
-                    ])
-                    .overflow_hidden()
+                motion
+                    .section(1, self.manager_card())
                     .child(side)
                     .child(table)
                     .test_support(),
             )
     }
 
-    fn connection_header(&self, cx: &Context<Self>) -> Div {
+    pub(crate) fn manager_search(
+        &self,
+        field: &Entity<InputState>,
+        width: f32,
+        label: &'static str,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        self.workspace_search(field, (width * 0.4).min(280.), label, window, cx)
+    }
+
+    pub(crate) fn workspace_search(
+        &self,
+        field: &Entity<InputState>,
+        width: f32,
+        label: &'static str,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let p = self.palette;
+        let input = field.clone();
+        let focused = field.focus_handle(cx).is_focused(window);
+        div()
+            .id("manager-search")
+            .w(unit(width))
+            .h(unit(36.))
+            .flex()
+            .items_center()
+            .min_w_0()
+            .px(unit(10.))
+            .gap(unit(8.))
+            .rounded(unit(6.))
+            .bg(p.card)
+            .border_1()
+            .border_color(p.border)
+            .when(focused, |d| {
+                d.border_color(p.border_default).shadow(vec![
+                    BoxShadow::new(unit(0.), unit(2.), p.focus_ring)
+                        .blur_radius(unit(6.))
+                        .spread_radius(unit(1.)),
+                ])
+            })
+            .on_mouse_down(MouseButton::Left, move |_, w, cx| {
+                input.update(cx, |input, cx| input.focus(w, cx));
+            })
+            .child(icon("manager-app-search", 14., p.faint))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .when(!focused && field.read(cx).value().is_empty(), |d| {
+                        d.opacity(0.76)
+                    })
+                    .child(
+                        Input::new(field)
+                            .aria_label(label)
+                            .appearance(false)
+                            .cleanable(true)
+                            .px_0()
+                            .text_size(crate::ui::text(13.)),
+                    ),
+            )
+            .test_support()
+    }
+
+    pub(crate) fn manager_side(&self, sidebar_width: f32) -> Div {
+        let p = self.palette;
+        div()
+            .flex_shrink_0()
+            .w(unit(sidebar_width))
+            .h_full()
+            .py(unit(12.))
+            .px(unit(8.))
+            .bg(p.sidebar)
+            .rounded_tl(unit(9.))
+            .rounded_bl(unit(9.))
+            .border_r_1()
+            .border_color(p.border)
+    }
+
+    pub(crate) fn manager_card(&self) -> gpui_kit::Stateful<Div> {
+        let p = self.palette;
+        div()
+            .id("manager-card")
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .rounded(unit(10.))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.card)
+            .shadow(vec![
+                BoxShadow::new(unit(0.), unit(1.), rgba(0x0f172a0f).into()).blur_radius(unit(2.)),
+            ])
+            .overflow_hidden()
+    }
+
+    pub(crate) fn sort_menu<const N: usize>(
+        &self,
+        page: Page,
+        sort: Sort,
+        labels: [(&'static str, &'static str); N],
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<N> {
         let zh = self.zh;
-        let sort = self.manager_state().sort;
-        let commands = self.page == Page::Commands;
+        let default = match page {
+            Page::Background => tr(zh, "默认顺序", "Default order"),
+            Page::Proxies => tr(zh, "按协议分组", "Group by protocol"),
+            _ => tr(zh, "手动排序", "Manual order"),
+        };
+        let mut options = vec![(Value::from("manual"), default.to_owned())];
+        if page == Page::Proxies {
+            options.push((
+                Value::from("custom"),
+                tr(zh, "手动排序", "Manual order").into(),
+            ));
+        }
+        for (column, label) in labels {
+            for descending in [false, true] {
+                let choice = Sort { column, descending };
+                options.push((choice.preference().into(), choice.heading((column, label))));
+            }
+        }
+        crate::ui::select::select(
+            "connection-sort",
+            sort.preference().into(),
+            options,
+            self.palette,
+            cx,
+            move |ws, value, _, cx| {
+                let library = matches!(page, Page::Keys | Page::Proxies | Page::Background);
+                if ws.store.locked || (library && ws.page != page) {
+                    return;
+                }
+                let Some(key) = value.as_str() else { return };
+                let choice = if library {
+                    Sort::library(key, page)
+                } else {
+                    Sort::parse(key, page == Page::Commands)
+                };
+                if choice.preference() != key {
+                    return;
+                }
+                if let Err(e) = app_set_ui_state_item(
+                    ws.store.app.clone(),
+                    Manager::sort_key(page),
+                    choice.preference(),
+                ) {
+                    ws.show_error(e.to_string(), cx);
+                    return;
+                }
+                if library {
+                    ws.library.set_sort(choice);
+                } else {
+                    let manager = ws.manager_mut(page);
+                    manager.sort = choice;
+                    manager.scroll.set_offset(Default::default());
+                }
+                cx.notify();
+            },
+        )
+        .sort_header(labels[0].1, tr(zh, "排序", "Sort"))
+    }
+
+    fn connection_header(&self, page: Page, cx: &Context<Self>) -> Div {
+        let zh = self.zh;
+        let sort = self.manager_state(page).sort;
+        let commands = page == Page::Commands;
         let labels = [
             ("name", tr(zh, "名称", "Name")),
             if commands {
@@ -489,84 +624,26 @@ impl Workspace {
             },
             ("type", tr(zh, "类型", "Type")),
         ];
-        let arrow = |desc: bool| if desc { "↓" } else { "↑" };
-        let heading = |(key, label): (&str, &str)| {
-            if sort.column == key {
-                format!("{label} {}", arrow(sort.descending))
-            } else {
-                label.to_owned()
-            }
-        };
-        let view = cx.weak_entity();
-        let menu = Button::new("connection-sort")
-            .ghost()
-            .xsmall()
-            .compact()
-            .accessibility_label(tr(zh, "排序", "Sort"))
-            .px(px(1.))
-            .gap(px(6.))
-            .text_size(px(11.))
-            .font_weight(FontWeight::NORMAL)
-            .text_color(self.palette.faint)
-            .label(heading(labels[0]))
-            .child(icon("manager-app-chevron-down", 10., self.palette.muted))
-            .dropdown_menu(move |menu, _, _| {
-                let item = |label: String, choice: Sort| {
-                    let view = view.clone();
-                    PopupMenuItem::new(label)
-                        .checked(choice == sort)
-                        .on_click(move |_, _, cx| {
-                            let _ = view.update(cx, |ws, cx| {
-                                if ws.store.locked {
-                                    return;
-                                }
-                                if let Err(e) = app_set_ui_state_item(
-                                    ws.store.app.clone(),
-                                    Manager::sort_key(ws.page),
-                                    choice.preference(),
-                                ) {
-                                    ws.show_error(e.to_string(), cx);
-                                }
-                                let manager = ws.manager_mut(ws.page);
-                                manager.sort = choice;
-                                manager.scroll.set_offset(Default::default());
-                                cx.notify();
-                            });
-                        })
-                };
-                let mut menu = menu.item(item(
-                    tr(zh, "手动排序", "Manual order").to_owned(),
-                    Sort::default(),
-                ));
-                for (column, label) in labels {
-                    for descending in [false, true] {
-                        menu = menu.item(item(
-                            format!("{label} {}", arrow(descending)),
-                            Sort { column, descending },
-                        ));
-                    }
-                }
-                menu
-            });
+        let menu = self.sort_menu(page, sort, labels, cx);
         columns()
-            .h(px(34.))
-            .rounded_tr(px(9.))
+            .h(unit(crate::ui::layout(34., 16.)))
+            .rounded_tr(unit(9.))
             .border_b_1()
             .bg(self.palette.sidebar)
             .border_color(self.palette.border)
-            .text_size(px(11.))
+            .text_size(crate::ui::text(11.))
             .text_color(self.palette.faint)
             .font_weight(FontWeight::NORMAL)
             .child(column(if commands { 1.2 } else { 1.25 }).flex().child(menu))
             .when(commands, |row| {
-                row.child(column(2.5).child(heading(labels[1])))
+                row.child(column(2.5).child(sort.heading(labels[1])))
                     .child(column(1.2).child(tr(zh, "说明", "Description")))
             })
             .when(!commands, |row| {
-                row.child(column(1.1).child(heading(labels[1])))
+                row.child(column(1.1).child(sort.heading(labels[1])))
                     .child(fixed(52.).child(tr(zh, "端口", "Port")))
                     .child(column(0.75).child(tr(zh, "用户", "User")))
-                    .child(fixed(64.).child(heading(labels[2])))
+                    .child(fixed(64.).child(sort.heading(labels[2])))
                     .child(column(0.75).child(tr(zh, "备注", "Note")))
             })
             .child(fixed(74.).child(tr(zh, "操作", "Actions")))

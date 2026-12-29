@@ -1,15 +1,117 @@
+pub mod confirm;
+pub mod presets;
+pub mod segmented;
+pub mod select;
+mod terminal;
+mod theme;
+pub mod toggle;
 use gpui_kit::{
     component::{Theme, ThemeMode},
     prelude::*,
     *,
 };
 use serde_json::Value;
+pub use terminal::TerminalColors;
+
+pub fn menu_item(label: &'static str, shortcut: String) -> component::menu::PopupMenuItem {
+    use component::menu::PopupMenuItem;
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .flex_1()
+            .flex()
+            .justify_between()
+            .items_center()
+            .min_w_0()
+            .h(unit(26.))
+            .px(unit(2.))
+            .text_size(crate::ui::text(12.))
+            .line_height(crate::ui::text(15.))
+            .child(div().truncate().child(label))
+            .when(!shortcut.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex_shrink_0()
+                        .opacity(0.7)
+                        .text_size(crate::ui::text(11.))
+                        .child(shortcut.clone()),
+                )
+            })
+    })
+    .accessibility_label(label)
+}
+
+pub fn ui_font(prefs: &Value) -> Font {
+    let name = prefs["themeConfig"]["theme"]["fonts"]["ui"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(if cfg!(target_os = "macos") {
+            "SF Pro Text"
+        } else {
+            "HarmonyOS Sans"
+        });
+    let mut fallback = Vec::new();
+    let family = match name {
+        "FileTerm.SystemUI." => {
+            if cfg!(windows) {
+                fallback.extend(["Microsoft YaHei UI".into(), "Microsoft YaHei".into()]);
+            } else {
+                fallback.push("Noto Sans CJK SC".into());
+            }
+            ".SystemUIFont"
+        }
+        "SF Pro Text" if cfg!(target_os = "macos") => ".SystemUIFont",
+        "HarmonyOS Sans" => {
+            fallback.push("HarmonyOS Sans SC".into());
+            name
+        }
+        _ => name,
+    };
+    fallback.extend(["Inter".into(), "Noto Sans SC".into(), "Segoe UI".into()]);
+    Font {
+        fallbacks: Some(FontFallbacks::from_fonts(fallback)),
+        ..font(family.to_owned())
+    }
+}
+
+pub fn code_font(family: SharedString) -> Font {
+    Font {
+        fallbacks: Some(FontFallbacks::from_fonts(
+            [
+                "JetBrains Mono",
+                "Noto Sans SC",
+                "Menlo",
+                "Consolas",
+                "Liberation Mono",
+            ]
+            .into_iter()
+            .filter(|name| *name != family.as_ref())
+            .map(Into::into)
+            .collect(),
+        )),
+        ..font(family)
+    }
+}
+
+pub fn code_family(prefs: &Value) -> SharedString {
+    match prefs["themeConfig"]["theme"]["fonts"]["code"].as_str() {
+        Some(name) if !name.is_empty() => name.to_owned().into(),
+        _ if cfg!(windows) => "Consolas".into(),
+        _ if cfg!(target_os = "macos") => "Menlo".into(),
+        _ => "JetBrains Mono".into(),
+    }
+}
+
+mod scale;
+pub use scale::{design, layout, unit};
+pub fn text(size: f32) -> Rems {
+    rems(size / 16.)
+}
 
 pub fn icon(name: &'static str, size: f32, color: Hsla) -> Svg {
     let data: &str = include!(concat!(env!("OUT_DIR"), "/icons.rs"));
     svg()
         .data(data.as_bytes())
-        .size(px(size))
+        .size(unit(size))
         .flex_shrink_0()
         .text_color(color)
 }
@@ -44,13 +146,21 @@ pub fn summary(profile: &Value, masked: bool) -> String {
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub dark: bool,
+    pill_buttons: bool,
+    pub tab_active: Hsla,
+    pub border_strong: Hsla,
     pub bg: Hsla,
     pub sidebar: Hsla,
     pub card: Hsla,
     pub section: Hsla,
     pub chip: Hsla,
+    pub modal: Hsla,
     pub panel: Hsla,
     pub context_menu: Hsla,
+    pub menu_text: Hsla,
+    pub menu_border: Hsla,
+    pub titlebar: Hsla,
+    pub outline: Hsla,
     pub info: Hsla,
     pub skill: Hsla,
     pub network_rx: Hsla,
@@ -60,6 +170,7 @@ pub struct Palette {
     pub overlay: Hsla,
     pub border_default: Hsla,
     pub accent_hover: Hsla,
+    pub accent_active: Hsla,
     pub active: Hsla,
     pub focus_ring: Hsla,
     pub highlight: Hsla,
@@ -74,6 +185,12 @@ pub struct Palette {
     pub on_accent: Hsla,
     pub hero: Hsla,
     pub total: Hsla,
+    pub danger_action: Hsla,
+    pub danger_hover: Hsla,
+    pub danger_active: Hsla,
+    pub on_danger: Hsla,
+    pub elevated: Hsla,
+    pub disabled_text: Hsla,
     pub danger: Hsla,
     pub success: Hsla,
     pub warning: Hsla,
@@ -81,7 +198,93 @@ pub struct Palette {
     pub cyan: Hsla,
 }
 
+impl Global for Palette {}
 impl Palette {
+    pub fn with_preferences(mut self, prefs: &Value, config: &Value) -> Self {
+        self.apply_config(config);
+        self.pill_buttons = prefs["pillButtons"] == true;
+        self.tab_active = if config["baseThemeId"] == "codex"
+            || config["codeThemeId"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("iterm2-"))
+        {
+            theme::mix(self.titlebar, self.active, 0.25)
+        } else if self.dark {
+            self.panel
+        } else if config["codeThemeId"] == "custom" {
+            theme::mix(self.active, self.border_strong, 0.16)
+        } else {
+            self.bg
+        };
+        self
+    }
+
+    fn button_radius(self, square: bool) -> Pixels {
+        match (self.pill_buttons, square) {
+            (false, _) => unit(4.),
+            (true, true) => unit(12.),
+            (true, false) => unit(9999.),
+        }
+    }
+
+    pub fn action_button(self, id: impl Into<ElementId>) -> component::button::Button {
+        component::button::Button::new(id).rounded(self.button_radius(false))
+    }
+
+    pub fn panel_button(
+        self,
+        id: impl Into<ElementId>,
+        zh: bool,
+        w: &Window,
+    ) -> component::button::Button {
+        use component::button::ButtonVariants;
+        let size = match (zh && !cfg!(target_os = "macos"), w.scale_factor()) {
+            (true, 1.) => 13.,
+            (true, 1.25 | 1.5) => 12.5,
+            _ => 12.,
+        };
+        self.action_button(id)
+            .ghost()
+            .h(unit(32.))
+            .min_w(unit(72.))
+            .px(unit(12.))
+            .gap(unit(6.))
+            .text_size(text(size))
+            .line_height(text(size))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(self.muted)
+    }
+
+    pub fn status_indicator(self, status: &str, scale: f32) -> Div {
+        let color = match status {
+            "connected" => self.success,
+            "connecting" => self.warning,
+            "error" | "closed" | "disconnected" => self.danger,
+            _ => self.faint,
+        };
+        let glow = |radius, opacity| {
+            BoxShadow::new(unit(0.), unit(0.), color.opacity(opacity))
+                .blur_radius(unit(radius * scale))
+        };
+        let dot = div()
+            .size(unit(5. * scale))
+            .rounded_full()
+            .flex_none()
+            .bg(color);
+        match status {
+            "connected" => dot.shadow(vec![glow(4., 0.9), glow(10., 0.68)]),
+            "connecting" | "error" | "closed" | "disconnected" => dot.shadow(vec![glow(6., 0.35)]),
+            _ => dot,
+        }
+    }
+
+    pub fn message_border(self) -> Hsla {
+        theme::mix(self.border, self.outline, 0.36)
+    }
+    pub fn icon_button(self, id: impl Into<ElementId>) -> component::button::Button {
+        component::button::Button::new(id).rounded(self.button_radius(true))
+    }
+
     pub fn new(name: &str) -> Self {
         let css = match name {
             "fileterm-light" | "default-light" => {
@@ -92,40 +295,36 @@ impl Palette {
             _ => include_str!("../../src/renderer/styles/tokens/fileterm-dark.css"),
         };
         let dark = !name.ends_with("light");
-        let color = |token: &str| -> Hsla {
-            let value = css
-                .split_once(&format!("--ref-{token}: "))
-                .unwrap_or_else(|| panic!("Missing token {token}"))
-                .1
-                .split(';')
-                .next()
-                .unwrap();
-            if let Some(hex) = value.strip_prefix('#') {
-                return rgb(u32::from_str_radix(hex, 16).unwrap()).into();
-            }
-            let mut rgba = value
-                .trim_start_matches("rgba(")
-                .trim_end_matches(')')
-                .split(',')
-                .map(|v| v.trim().parse::<f32>().unwrap());
-            let mut channel = || rgba.next().unwrap() / 255.;
-            Rgba {
-                r: channel(),
-                g: channel(),
-                b: channel(),
-                a: rgba.next().unwrap(),
-            }
-            .into()
-        };
+        Self::from_tokens(css, dark, name == "fileterm-dark" || name == "default")
+    }
+
+    fn from_tokens(css: &str, dark: bool, sidebar_title: bool) -> Self {
+        let color = |key| theme::token(css, key);
         Self {
             dark,
+            pill_buttons: false,
+            tab_active: color(if dark {
+                "surface-panel"
+            } else {
+                "surface-canvas"
+            }),
+            border_strong: color("border-strong"),
             bg: color("surface-canvas"),
             sidebar: color("surface-sidebar"),
             card: color("surface-card"),
             section: color("surface-section"),
             chip: color("surface-chip"),
+            modal: color("surface-modal"),
             panel: color("surface-panel"),
             context_menu: color("surface-context-menu"),
+            menu_text: color("text-context-menu"),
+            menu_border: color("border-context-menu"),
+            titlebar: color(if sidebar_title {
+                "surface-sidebar"
+            } else {
+                "surface-titlebar"
+            }),
+            outline: color("focus-outline"),
             info: color("status-info"),
             skill: color("color-skill"),
             network_rx: color("color-network-rx"),
@@ -135,6 +334,7 @@ impl Palette {
             overlay: color("surface-overlay"),
             border_default: color("border-default"),
             accent_hover: color("action-primary-hover"),
+            accent_active: color("action-primary-active"),
             active: color("surface-active"),
             focus_ring: color("accent-focus"),
             highlight: color("accent-secondary"),
@@ -157,6 +357,12 @@ impl Palette {
                 "text-primary"
             }),
             total: color("color-total"),
+            danger_action: color("action-danger-bg"),
+            danger_hover: color("action-danger-hover"),
+            danger_active: color("action-danger-active"),
+            on_danger: color("action-danger-text"),
+            elevated: color("surface-elevated"),
+            disabled_text: color("text-disabled"),
             danger: color("status-danger"),
             success: color("status-success"),
             warning: color("status-warning"),
@@ -165,7 +371,9 @@ impl Palette {
         }
     }
 
-    pub fn install(self, cx: &mut App) {
+    pub fn install(self, prefs: &Value, cx: &mut App) {
+        let ratio = scale::install(prefs);
+        cx.set_global(self);
         Theme::change(
             if self.dark {
                 ThemeMode::Dark
@@ -176,20 +384,44 @@ impl Palette {
             cx,
         );
         Theme::update(cx, |t| {
-            if !cfg!(target_os = "macos") {
-                t.font_family = "HarmonyOS Sans SC".into();
-            }
-            t.mono_font_family = "JetBrains Mono".into();
+            t.font_size = px(16. * ratio);
+            t.font_family = ui_font(prefs).family;
+            t.mono_font_family = code_family(prefs);
             t.colors.background = self.bg;
             t.colors.foreground = self.text;
             t.colors.muted_foreground = self.faint;
             t.colors.primary = self.accent;
+            t.colors.primary_hover = self.accent_hover;
+            t.colors.primary_active = self.accent_active;
+            t.colors.secondary_hover = self.hover;
+            t.colors.secondary_active = self.active;
+            t.colors.danger = self.danger_action;
+            t.colors.danger_foreground = self.on_danger;
+            t.colors.danger_hover = self.danger_hover;
+            t.colors.danger_active = self.danger_active;
+            t.colors.overlay = self.overlay;
+            t.colors.caret = self.text;
+            t.colors.selection = self.active;
+            t.colors.title_bar = self.titlebar;
+            t.colors.title_bar_border = self.border;
+            t.colors.success = self.success;
+            t.colors.warning = self.warning;
+            t.colors.info = self.info;
+            t.colors.sidebar = self.sidebar;
             t.colors.primary_foreground = self.on_accent;
             t.colors.border = self.border;
             t.colors.input = self.border;
-            t.colors.ring = self.faint;
-            t.colors.popover = self.card;
-            t.colors.popover_foreground = self.text;
+            t.colors.ring = self.focus_ring;
+            t.colors.list_hover = self.hover;
+            t.colors.list_active = self.active;
+            t.colors.list_active_border = self.outline;
+            t.colors.popover = self.context_menu;
+            t.colors.popover_foreground = self.menu_text;
+            t.colors.accent = self.hover;
+            t.colors.accent_foreground = self.text;
+            t.colors.muted = self.section;
+            t.colors.secondary = self.chip;
+            t.colors.secondary_foreground = self.text;
         });
     }
 }
@@ -198,6 +430,24 @@ impl Palette {
 mod tests {
     use super::{Palette, summary};
     use serde_json::json;
+    #[test]
+    fn button_shape_follows_preferences() {
+        let p = Palette::new("codex-dark");
+        for value in [json!(null), json!(false), json!("true"), json!(true)] {
+            let theme =
+                p.with_preferences(&json!({"pillButtons": value}), &serde_json::Value::Null);
+            let pill = value == true;
+            assert_eq!(
+                theme.button_radius(false),
+                super::px(if pill { 9999. } else { 4. })
+            );
+            assert_eq!(
+                theme.button_radius(true),
+                super::px(if pill { 12. } else { 4. })
+            );
+        }
+    }
+
     #[test]
     fn built_in_themes_resolve_native_tokens() {
         for name in [

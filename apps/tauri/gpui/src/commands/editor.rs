@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use gpui_kit::{
     App, Context, Entity, Window,
     component::{
@@ -10,7 +11,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::{Value, json};
 
@@ -125,7 +125,7 @@ impl Render for CommandForm {
         let muted = cx.theme().muted_foreground;
         let picker = Button::new("command-category")
             .w_full()
-            .h(px(36.))
+            .h(unit(36.))
             .justify_between()
             .accessibility_label(category)
             .child(div().flex_1().truncate().child(selected))
@@ -180,8 +180,8 @@ impl Render for CommandForm {
             .flex()
             .flex_col()
             .gap_3()
-            .text_size(px(13.))
-            .max_h((window.viewport_size().height - px(220.)).max(px(200.)))
+            .text_size(crate::ui::text(13.))
+            .max_h((window.viewport_size().height - unit(220.)).max(unit(200.)))
             .child(
                 div()
                     .flex()
@@ -191,8 +191,8 @@ impl Render for CommandForm {
                         field(name).child(
                             Input::new(&self.name)
                                 .aria_label(name)
-                                .min_h(px(36.))
-                                .max_h(px(36.)),
+                                .min_h(unit(36.))
+                                .max_h(unit(36.)),
                         ),
                     )
                     .child(field(category).child(picker)),
@@ -201,15 +201,15 @@ impl Render for CommandForm {
                 field(note).flex_none().child(
                     Input::new(&self.note)
                         .aria_label(note)
-                        .min_h(px(36.))
-                        .max_h(px(36.)),
+                        .min_h(unit(36.))
+                        .max_h(unit(36.)),
                 ),
             )
             .child(toolbar.flex_shrink_0())
             .child(
                 Textarea::new(&self.text)
                     .aria_label(command)
-                    .h(px(156.))
+                    .h(unit(156.))
                     .flex_shrink_0()
                     .font_family("JetBrains Mono"),
             )

@@ -291,6 +291,16 @@ fn native_frames() {
                     }
                 };
                 let settle = std::time::Duration::from_millis(220);
+                let entrance = std::time::Duration::from_millis(720);
+                window.update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    let fonts = cx.text_system();
+                    for family in ["HarmonyOS Sans","HarmonyOS Sans SC"] {
+                        let id = fonts.resolve_font(&gpui_kit::font(family));
+                        assert_eq!(fonts.get_font_for_id(id).unwrap().family.as_ref(),family);
+                    }
+                }).unwrap();
+                cx.background_executor().timer(entrance).await;
                 window
                     .update(cx, |_, w, cx| {
                         assert_home(w, cx);
@@ -301,7 +311,7 @@ fn native_frames() {
                         w.hover("manager-head", cx);
                     })
                     .unwrap();
-                cx.background_executor().timer(settle).await;
+                cx.background_executor().timer(entrance).await;
                 window
                     .update(cx, |_, w, cx| {
                         capture("connections", w, cx);
@@ -424,7 +434,7 @@ fn native_frames() {
                         w.render_frame(cx);
                     })
                     .unwrap();
-                cx.background_executor().timer(settle).await;
+                cx.background_executor().timer(entrance).await;
                 window
                     .update(cx, |_, w, cx| {
                         capture("overview-light", w, cx);
@@ -463,7 +473,54 @@ fn native_frames() {
                         w.click(("remote-item",0usize),cx);
                         w.hover("file-tab-files",cx);
                         assert_eq!(w.find(("remote-item",0usize)).selected(),Some(true));
+                    }).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx, |_,w,cx|{
                         capture("session-selected",w,cx);
+                        w.click("remote-capabilities",cx);
+                        w.render_frame(cx);
+                        assert_eq!(w.find("capability-body").bounds().size.width,px(300.));
+                        capture("capabilities",w,cx);
+                        w.click("remote-capabilities",cx);
+                        view.update(cx,|ws,cx|{
+                            let snapshot = crate::session::monitor_fixture();
+                            ws.store.profiles = snapshot["profiles"].as_array().unwrap().clone();
+                            ws.sessions.apply(snapshot,cx);
+                            ws.sessions.active=Some("terminal-demo".into());
+                        });
+                        w.render_frame(cx);
+                        capture("monitor",w,cx);
+                        w.scroll(("metric",2usize),gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(-152.))),cx);
+                        w.render_frame(cx);
+                    }).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx, |_,w,cx|{
+                        capture("monitor-scrolled",w,cx);
+                        w.click("system-info",cx);
+                        capture("details-system",w,cx);
+                        w.click(("process-row",0usize),cx);
+                        capture("details-process",w,cx);
+                        w.click("network-rates",cx);
+                        capture("details-network",w,cx);
+                    }).unwrap();
+                for (page,name) in [(Page::Keys,"keys-data"),(Page::Proxies,"proxies"),(Page::Records,"records-data"),(Page::Settings,"settings-interface")] {
+                    window.update(cx,|_,w,cx|{
+                        view.update(cx,|s,cx|{
+                            if page == Page::Settings {s.navigate(page,cx);} else {s.set_library_fixture(page);}
+                            cx.notify();
+                        });
+                        w.render_frame(cx);
+                    }).unwrap();
+                    cx.background_executor().timer(entrance).await;
+                    window.update(cx,|_,w,cx|capture(name,w,cx)).unwrap();
+                }
+                window.update(cx,|_,w,cx|{
+                        w.click("view",cx);
+                        w.render_frame(cx);
+                    }).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx,|_,w,cx|{
+                        capture("menu-view",w,cx);
                         w.remove_window();
                         cx.quit();
                     })

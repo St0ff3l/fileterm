@@ -4,18 +4,26 @@ edition = "2024"
 publish = false
 
 [dependencies]
+chrono = "0.4.46"
 gpui-kit = "1.2.0"
-fileterm_lib = { package = "fileterm", path = "../src-tauri", default-features = false }
+fileterm_lib = { package = "fileterm", path = "../src-tauri", default-features = false, features = ["remote-desktop"] }
+image = {version = "0.25.10", default-features = false}
 dirs = "7.0.0"
 regex = "1.13.2"
+rodio = { version = "0.21.1", default-features = false, features = ["playback"] }
 serde_json = "1.0.157"
 tokio = { version = "1.55.1", features = ["rt-multi-thread"] }
 vt100 = "0.18.1"
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6.2"
+windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 gpui-kit = { version = "1.2.0", features = ["test-support"] }
 
 [patch.crates-io]
+vnc-rs = { path = "../../../vendor/vnc-rs" }
 russh = { path = "../../../vendor/russh" }
 russh-sftp = { path = "../../../vendor/russh-sftp" }
 suppaftp = { path = "../../../vendor/suppaftp" }

@@ -1,5 +1,6 @@
 mod query;
 
+use crate::ui::unit;
 use crate::{Palette, Workspace, icon, tr};
 use fileterm_lib::runtime::AppHandle;
 use gpui_kit::{
@@ -125,10 +126,10 @@ impl Tools {
         div()
             .flex()
             .flex_none()
-            .p(px(3.))
-            .gap(px(2.))
-            .h(px(32.))
-            .rounded(px(6.))
+            .p(unit(3.))
+            .gap(unit(2.))
+            .h(unit(32.))
+            .rounded(unit(6.))
             .bg(p.input)
             .children(
                 [
@@ -149,20 +150,20 @@ impl Tools {
                         .focusable()
                         .tab_stop(true)
                         .cursor_pointer()
-                        .rounded(px(4.))
+                        .rounded(unit(4.))
                         .min_w_0()
                         .flex()
                         .items_center()
                         .justify_center()
                         .flex_1()
-                        .gap(px(4.))
-                        .px(px(2.))
+                        .gap(unit(4.))
+                        .px(unit(2.))
                         .when_else(
                             selected,
                             |d| d.bg(p.section),
                             |d| d.hover(|s| s.bg(p.hover)),
                         )
-                        .text_size(px(12.))
+                        .text_size(crate::ui::text(12.))
                         .child(icon(name, 14., p.text))
                         .child(div().truncate().child(label))
                         .on_click(move |_, w, cx| {
@@ -205,10 +206,10 @@ impl Tools {
         div()
             .flex()
             .flex_col()
-            .gap(px(4.))
-            .px(px(10.))
-            .py(px(6.))
-            .text_size(px(12.))
+            .gap(unit(4.))
+            .px(unit(10.))
+            .py(unit(6.))
+            .text_size(crate::ui::text(12.))
             .border_b_1()
             .border_color(p.border)
             .child(row.name.clone())
@@ -220,10 +221,10 @@ impl Tools {
                     .map(|(key, value)| {
                         div()
                             .flex()
-                            .gap(px(8.))
+                            .gap(unit(8.))
                             .child(
                                 div()
-                                    .w(px(86.))
+                                    .w(unit(86.))
                                     .flex_none()
                                     .text_color(p.muted)
                                     .child(label(*key)),
@@ -256,9 +257,9 @@ impl Tools {
                 .flex()
                 .flex_none()
                 .items_center()
-                .px(px(10.))
-                .h(px(24.))
-                .gap(px(8.))
+                .px(unit(10.))
+                .h(unit(24.))
+                .gap(unit(8.))
                 .border_b_1()
                 .border_color(p.border)
         };
@@ -269,7 +270,7 @@ impl Tools {
             .when(rows.is_empty() && error.is_none(), |d| {
                 d.child(
                     div()
-                        .p(px(12.))
+                        .p(unit(12.))
                         .text_color(p.muted)
                         .child(if self.loading[index] {
                             tr(zh, "正在读取…", "Loading…")
@@ -298,7 +299,7 @@ impl Tools {
                                     .focusable()
                                     .tab_stop(true)
                                     .cursor_pointer()
-                                    .text_size(px(11.))
+                                    .text_size(crate::ui::text(11.))
                                     .when_else(
                                         selected,
                                         |d| d.bg(p.selected),
@@ -363,8 +364,8 @@ impl Tools {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .gap(px(8.))
-            .text_size(px(12.))
+            .gap(unit(8.))
+            .text_size(crate::ui::text(12.))
             .when_some(error, |d, e| {
                 d.child(div().text_color(p.muted).child(e.message(zh)))
             })
@@ -381,7 +382,7 @@ impl Tools {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .rounded(px(4.))
+                    .rounded(unit(4.))
                     .border_1()
                     .border_color(p.border)
                     .overflow_hidden()
@@ -391,10 +392,10 @@ impl Tools {
                             line()
                                 .bg(p.bg)
                                 .text_color(p.muted)
-                                .text_size(px(10.))
+                                .text_size(crate::ui::text(10.))
                                 .child(div().flex_1().child(tr(zh, "服务名称", "Service")))
                                 .child(div().w(relative(0.39)).child(tr(zh, "状态", "Status")))
-                                .child(div().w(px(12.))),
+                                .child(div().w(unit(12.))),
                         )
                     })
                     .child(
@@ -434,12 +435,12 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_none()
-                    .gap(px(8.))
-                    .px(px(16.))
+                    .gap(unit(8.))
+                    .px(unit(16.))
                     .items_center()
-                    .h(px(height))
-                    .text_size(px(13.))
-                    .line_height(px(18.2))
+                    .h(unit(height))
+                    .text_size(crate::ui::text(13.))
+                    .line_height(crate::ui::text(18.2))
                     .text_color(p.muted)
                     .font_weight(FontWeight::MEDIUM)
                     .border_b_1()
@@ -456,16 +457,16 @@ impl Workspace {
                     .tab_stop(true)
                     .aria_label(tr(zh, "收起主机工具", "Close host tools"))
                     .absolute()
-                    .left(px(-13.))
+                    .left(unit(-13.))
                     .top(relative(0.5))
-                    .mt(px(if cfg!(target_os = "macos") {
+                    .mt(unit(if cfg!(target_os = "macos") {
                         -21.
                     } else {
                         -34.
                     }))
-                    .w(px(17.))
-                    .h(px(42.))
-                    .rounded(px(10.))
+                    .w(unit(17.))
+                    .h(unit(42.))
+                    .rounded(unit(10.))
                     .border_1()
                     .border_color(p.border_default)
                     .flex()
@@ -510,11 +511,14 @@ impl Workspace {
                 })
         else {
             return root.items_center().justify_center().child(
-                div().text_size(px(16.)).text_color(p.faint).child(tr(
-                    zh,
-                    "请选择已连接的 SSH 终端",
-                    "Select a connected SSH terminal",
-                )),
+                div()
+                    .text_size(crate::ui::text(16.))
+                    .text_color(p.faint)
+                    .child(tr(
+                        zh,
+                        "请选择已连接的 SSH 终端",
+                        "Select a connected SSH terminal",
+                    )),
             );
         };
         // The result lifetime is tied to this exact session revision. A closed
@@ -552,14 +556,14 @@ impl Workspace {
         let tools = entity.read(cx);
         let refresh = entity.clone();
         let sort = entity.clone();
-        root.pt(px(10.))
-            .pb(px(12.))
-            .px(px(12.))
-            .gap(px(8.))
+        root.pt(unit(10.))
+            .pb(unit(12.))
+            .px(unit(12.))
+            .gap(unit(8.))
             .child(
                 div()
                     .text_color(p.muted)
-                    .text_size(px(12.))
+                    .text_size(crate::ui::text(12.))
                     .truncate()
                     .child(tab["title"].as_str().unwrap_or("SSH").to_owned()),
             )
@@ -569,20 +573,21 @@ impl Workspace {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(unit(8.))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Input::new(&tools.filter).small().text_size(px(12.))),
+                        div().flex_1().min_w_0().child(
+                            Input::new(&tools.filter)
+                                .small()
+                                .text_size(crate::ui::text(12.)),
+                        ),
                     )
                     .when(tools.module == Module::Containers, |d| {
                         d.child(
                             div()
                                 .bg(p.input)
-                                .px(px(6.))
-                                .rounded(px(4.))
-                                .text_size(px(12.))
+                                .px(unit(6.))
+                                .rounded(unit(4.))
+                                .text_size(crate::ui::text(12.))
                                 .child("user"),
                         )
                     })

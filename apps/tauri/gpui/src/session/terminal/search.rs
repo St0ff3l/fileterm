@@ -1,9 +1,10 @@
 use super::{Selection, Terminal};
+use crate::ui::unit;
 use crate::{Palette, Workspace, icon, tr};
 use gpui_kit::{
     component::{
         Sizable,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::{Input, InputEvent, InputState},
     },
     prelude::*,
@@ -12,8 +13,8 @@ use gpui_kit::{
 
 pub(super) struct Search {
     input: Entity<InputState>,
-    results: Vec<Selection>,
-    current: usize,
+    pub(super) results: Vec<Selection>,
+    pub(super) current: usize,
 }
 
 impl Search {
@@ -24,40 +25,41 @@ impl Search {
             format!("{}/{}", self.current + 1, self.results.len())
         };
         let button = |name: &'static str, label: &'static str| {
-            Button::new(name)
+            p.icon_button(name)
                 .ghost()
                 .small()
                 .p_0()
-                .size(px(24.))
+                .size(unit(24.))
                 .accessibility_label(label)
                 .child(icon(name, 15., p.text))
         };
         div()
             .absolute()
-            .top(px(14.))
-            .right(px(14.))
-            .w(px(340.))
+            .top(unit(14.))
+            .right(unit(14.))
+            .w(unit(340.))
             .max_w_full()
             .occlude()
-            .rounded(px(7.))
+            .rounded(unit(7.))
             .flex()
-            .gap(px(2.))
+            .gap(unit(2.))
             .items_center()
-            .p(px(4.))
+            .p(unit(4.))
             .bg(p.sidebar)
             .border_1()
             .border_color(p.border_default)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(Input::new(&self.input).small().text_size(px(13.))),
+                div().flex_1().min_w_0().child(
+                    Input::new(&self.input)
+                        .small()
+                        .text_size(crate::ui::text(13.)),
+                ),
             )
             .child(
                 div()
                     .text_color(p.muted)
-                    .text_size(px(11.))
-                    .px(px(4.))
+                    .text_size(crate::ui::text(11.))
+                    .px(unit(4.))
                     .child(count),
             )
             .child(
@@ -127,6 +129,17 @@ impl Terminal {
         hits
     }
 
+    #[cfg(test)]
+    pub(super) fn set_test_search(&mut self, w: &mut Window, cx: &mut App, query: &str) {
+        let results = self.find(query);
+        self.search = Some(Search {
+            input: cx.new(|cx| InputState::new(w, cx)),
+            current: results.len() - 1,
+            results,
+        });
+        self.highlight_match();
+    }
+
     fn highlight_match(&mut self) {
         let Some(search) = self.search.as_ref() else {
             return;
@@ -151,7 +164,7 @@ impl Workspace {
         if !self.terminal_allowed() {
             return;
         }
-        let Some(id) = self.sessions.active.clone() else {
+        let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;
         };
         let zh = self.zh;
@@ -165,7 +178,7 @@ impl Workspace {
         let input = cx.new(|cx| InputState::new(w, cx).placeholder(tr(zh, "查找", "Find")));
         cx.subscribe(&input, move |ws, query, event: &InputEvent, cx| {
             if !matches!(event, InputEvent::Change)
-                || ws.sessions.active.as_ref() != Some(&id)
+                || ws.sessions.pane_id() != Some(id.as_str())
                 || !ws.terminal_allowed()
             {
                 return;

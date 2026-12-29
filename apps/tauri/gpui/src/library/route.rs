@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use fileterm_lib::{
     commands,
     services::{
@@ -9,21 +10,20 @@ use fileterm_lib::{
 use gpui_kit::{
     App, Context, Div, Entity, Window,
     component::{
-        Disableable, IndexPath, Sizable, WindowExt,
+        ActiveTheme, Disableable, IndexPath, Sizable,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
         input::{Input, InputState},
         scroll::ScrollableElement,
-        select::{Select, SelectEvent, SelectState},
+        select::{SelectEvent, SelectState},
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::{Value, json};
 
 use super::field;
-use crate::{Page, Palette, Workspace, editor::Choice, icon, tr};
+use crate::{Page, Workspace, icon, tr, ui::select::Choice};
 
 type Text = Entity<InputState>;
 type Picker = Entity<SelectState<Vec<Choice>>>;
@@ -40,8 +40,8 @@ struct Rule {
 }
 
 struct Route {
+    palette: crate::Palette,
     zh: bool,
-    palette: Palette,
     id: Option<String>,
     tunnel: bool,
     name: Text,
@@ -120,7 +120,7 @@ fn lined() -> Div {
     div()
         .w_full()
         .flex()
-        .gap(px(10.))
+        .gap(unit(10.))
         .items_center()
         .flex_shrink_0()
 }
@@ -131,7 +131,7 @@ fn control(label: &'static str, input: impl IntoElement) -> Div {
         .flex_1()
         .min_w_0()
         .flex_col()
-        .gap(px(4.))
+        .gap(unit(4.))
         .child(label)
         .child(input)
 }
@@ -231,8 +231,8 @@ impl Route {
             ""
         };
         Self {
-            zh,
             palette: ws.palette,
+            zh,
             tunnel,
             id: source["id"].as_str().map(str::to_owned),
             name: text(source, "name", "", w, cx),
@@ -343,7 +343,7 @@ impl Route {
 impl Render for Route {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zh = self.zh;
-        let p = self.palette;
+        let p = cx.theme();
         let busy = self.saving;
         let input = |label: &'static str, state: &Text| {
             control(
@@ -351,25 +351,24 @@ impl Render for Route {
                 Input::new(state)
                     .aria_label(label)
                     .disabled(busy)
-                    .with_size(px(34.)),
+                    .with_size(unit(36.)),
             )
         };
         let select = |label: &'static str, state: &Picker, disabled: bool| {
             control(
                 label,
-                Select::new(state)
+                crate::ui::select::field(state, self.palette)
                     .accessibility_label(label)
-                    .disabled(busy || disabled)
-                    .h(px(34.)),
+                    .disabled(busy || disabled),
             )
         };
         let mut body = div()
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .py(px(6.))
-            .pr(px(6.))
+            .gap(unit(10.))
+            .py(unit(6.))
+            .pr(unit(6.))
             .child(
                 lined()
                     .child(input(tr(zh, "名称", "Name"), &self.name))
@@ -404,9 +403,9 @@ impl Render for Route {
                 let item = div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
-                    .p(px(10.))
-                    .rounded(px(8.))
+                    .gap(unit(8.))
+                    .p(unit(10.))
+                    .rounded(unit(8.))
                     .border_1()
                     .border_color(p.border)
                     .bg(p.sidebar)
@@ -493,7 +492,7 @@ impl Render for Route {
                     Input::new(&self.secret)
                         .aria_label(secret_label)
                         .disabled(busy || self.clear_secret)
-                        .with_size(px(34.)),
+                        .with_size(unit(34.)),
                 )),
             );
             if self.saved {
@@ -510,7 +509,7 @@ impl Render for Route {
             }
         }
         if !self.bound.is_empty() {
-            body = body.child(div().text_color(p.muted).child(format!(
+            body = body.child(div().text_color(p.muted_foreground).child(format!(
                 "{}   {}",
                 tr(zh, "绑定连接", "Connections"),
                 self.bound.join(", ")
@@ -519,9 +518,9 @@ impl Render for Route {
         div()
             .flex()
             .flex_col()
-            .text_size(px(13.))
-            .gap(px(8.))
-            .child(body.max_h(px(410.)).overflow_y_scrollbar())
+            .text_size(crate::ui::text(13.))
+            .gap(unit(8.))
+            .child(body.max_h(unit(410.)).overflow_y_scrollbar())
             .when_some(self.error.clone(), |d, e| {
                 d.child(div().text_color(p.danger).child(e))
             })
@@ -531,7 +530,7 @@ impl Render for Route {
 
 impl Workspace {
     pub(super) fn edit_route(
-        &self,
+        &mut self,
         tunnel: bool,
         source: &Value,
         w: &mut Window,
@@ -540,7 +539,12 @@ impl Workspace {
         self.open_route(tunnel, source, None, w, cx);
     }
 
-    pub(crate) fn create_editor_route(&self, tunnel: bool, w: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn create_editor_route(
+        &mut self,
+        tunnel: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(revision) = self
             .editor
             .as_ref()
@@ -563,7 +567,7 @@ impl Workspace {
     }
 
     fn open_route(
-        &self,
+        &mut self,
         tunnel: bool,
         source: &Value,
         editor_revision: Option<String>,
@@ -574,39 +578,32 @@ impl Workspace {
             return;
         }
         let zh = self.zh;
-        let view = cx.weak_entity();
-        let form = cx.new(|cx| Route::new(self, tunnel, source, w, cx));
         let title = match (tunnel, source["id"].is_string()) {
             (true, true) => tr(zh, "编辑隧道", "Edit tunnel"),
             (true, false) => tr(zh, "新建隧道", "New tunnel"),
             (false, true) => tr(zh, "编辑代理", "Edit proxy"),
             (false, false) => tr(zh, "新建代理", "New proxy"),
         };
-        w.open_alert_dialog(cx, move |dialog, _, _| {
-            let view = view.clone();
-            let form = form.clone();
-            let cancel = form.clone();
-            let editor_revision = editor_revision.clone();
-            dialog
-                .confirm()
-                .width(px(560.))
-                .title(title)
-                .ok_text(tr(zh, "保存", "Save"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .child(form.clone())
-                .on_cancel(move |_, _, cx| !cancel.read(cx).saving)
-                .on_ok(move |_, w, cx| {
-                    let _ = view.update(cx, |ws, cx| {
-                        let active = match editor_revision.as_deref() {
-                            Some(revision) => {
-                                ws.editor
-                                    .as_ref()
-                                    .and_then(|editor| editor.network_revision())
-                                    == Some(revision)
-                            }
-                            None => ws.page == Page::Proxies,
-                        };
-                        if ws.store.locked || !active || form.read(cx).saving {
+        let kind = if tunnel { "tunnel-form" } else { "proxy-form" };
+        let target = source["id"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| editor_revision.clone());
+        let source = source.clone();
+        self.open_form(
+            kind,
+            target,
+            title.into(),
+            w,
+            cx,
+            Box::new(move |ws, w, cx| {
+                let form = cx.new(|cx| Route::new(ws, tunnel, &source, w, cx));
+                let busy = form.clone();
+                crate::form_window::Content::Form {
+                    body: form.clone().into(),
+                    busy: Box::new(move |cx| busy.read(cx).saving),
+                    save: std::rc::Rc::new(move |ws, w, cx| {
+                        if ws.store.locked || form.read(cx).saving {
                             return;
                         }
                         let draft = match form.read(cx).draft(cx) {
@@ -625,7 +622,7 @@ impl Workspace {
                             cx.notify();
                         });
                         let form = form.downgrade();
-                        let dialog = w.active_dialog(cx);
+
                         let app = ws.store.app.clone();
                         let job = ws.store.runtime.spawn(async move {
                             match draft {
@@ -644,13 +641,15 @@ impl Workspace {
                                 .map_err(|e| e.to_string())
                                 .and_then(|r| r.map_err(|e| e.to_string()));
                             let _ = view.update_in(cx, |ws, w, cx| {
-                                if ws.store.locked {
-                                    return;
-                                }
+                                let _ = form.update(cx, |form, cx| {
+                                    form.saving = false;
+                                    cx.notify();
+                                });
                                 match result {
                                     Ok(saved) => {
-                                        if let Some(id) = dialog {
-                                            w.close_dialog_by_id(id, cx);
+                                        ws.close_form(w, cx);
+                                        if ws.store.locked {
+                                            return;
                                         }
                                         if ws.page == Page::Proxies {
                                             ws.load_library(cx);
@@ -668,7 +667,6 @@ impl Workspace {
                                     Err(e) => {
                                         let _ = form.update(cx, |form, cx| {
                                             form.error = Some(e);
-                                            form.saving = false;
                                             cx.notify();
                                         });
                                     }
@@ -676,10 +674,10 @@ impl Workspace {
                             });
                         })
                         .detach();
-                    });
-                    false
-                })
-        });
+                    }),
+                }
+            }),
+        );
     }
 }
 
@@ -748,10 +746,21 @@ mod tests {
                 cx.notify();
             });
             w.render_frame(cx);
-            w.click("new-tunnel", cx);
+            w.click("manager-actions", cx);
+            w.click("新建隧道", cx);
             w.render_frame(cx);
-            assert!(w.active_dialog(cx).is_some());
-            w.close_all_dialogs(cx);
+            assert_eq!(workspace.read(cx).forms[0].kind, "tunnel-form");
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let child = workspace.read(cx).forms[0].handle.unwrap();
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click("form-cancel", cx);
+                })
+                .unwrap();
+            assert!(workspace.read(cx).forms.is_empty());
         });
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -791,7 +791,7 @@ impl Handler for ClientHandler {
     }
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(feature = "remote-desktop")]
 pub(crate) async fn request_rdp_certificate_trust(
     app: &AppHandle,
     profile: &Value,

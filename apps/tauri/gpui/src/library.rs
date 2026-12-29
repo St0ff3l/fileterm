@@ -1,24 +1,31 @@
 mod actions;
+mod background;
+#[cfg(test)]
+mod fixtures;
 mod keys;
+mod managed;
+mod proxy_order;
+mod records;
 mod route;
 mod rows;
+mod table;
 
+use crate::ui::unit;
 use fileterm_lib::{AppError, commands};
 use gpui_kit::{
-    Context, Entity, ScrollHandle, Window,
+    Context, Entity, ScrollHandle, TestSupportExt, Window,
     component::{
-        Disableable, Sizable,
+        Disableable,
         button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement,
     },
     div,
     prelude::*,
-    px,
 };
 use serde_json::Value;
 
-use crate::{Page, Workspace, icon, tr};
+use crate::{Page, Workspace, tr};
 
 pub(crate) struct Library {
     searches: Vec<(Page, Entity<InputState>)>,
@@ -28,13 +35,44 @@ pub(crate) struct Library {
     revision: u64,
     loading: bool,
     cursor: Option<String>,
+    total: usize,
+    groups: Vec<(String, String)>,
+    active: String,
+    sort: crate::manager::Sort,
+    proxy_order: Vec<String>,
+    pub(crate) drawer: bool,
+    routes: bool,
+}
+
+fn placeholder(page: Page, zh: bool) -> &'static str {
+    match page {
+        Page::Keys => tr(zh, "筛选密钥...", "Filter keys..."),
+        Page::Proxies => tr(zh, "筛选代理与隧道...", "Filter proxies and tunnels..."),
+        _ => tr(zh, "搜索…", "Search…"),
+    }
 }
 
 impl Library {
+    pub(crate) fn set_sort(&mut self, choice: crate::manager::Sort) {
+        self.sort = choice;
+        self.scroll.set_offset(Default::default());
+    }
+    fn reset(&mut self, page: Page) {
+        self.items.clear();
+        self.scroll.set_offset(Default::default());
+        self.total = 0;
+        self.groups.clear();
+        self.active.clear();
+        self.sort = Default::default();
+        self.routes = false;
+        self.drawer = false;
+        self.cursor = None;
+        self.page = Some(page);
+    }
     pub(crate) fn set_locale(&self, w: &mut Window, cx: &mut Context<Workspace>, zh: bool) {
-        for (_, search) in &self.searches {
+        for (page, search) in &self.searches {
             search.update(cx, |input, cx| {
-                input.set_placeholder(tr(zh, "搜索…", "Search…"), w, cx)
+                input.set_placeholder(placeholder(*page, zh), w, cx)
             });
         }
     }
@@ -50,10 +88,15 @@ impl Library {
         .into_iter()
         .map(|page| {
             let search =
-                cx.new(|cx| InputState::new(window, cx).placeholder(tr(zh, "搜索…", "Search…")));
+                cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(page, zh)));
             cx.subscribe(&search, |ws, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     ws.library.scroll.set_offset(Default::default());
+                }
+                if matches!(
+                    event,
+                    InputEvent::Focus | InputEvent::Blur | InputEvent::Change
+                ) {
                     cx.notify();
                 }
             })
@@ -69,12 +112,21 @@ impl Library {
             revision: 0,
             loading: false,
             cursor: None,
+            total: 0,
+            groups: vec![],
+            active: String::new(),
+            sort: Default::default(),
+            proxy_order: vec![],
+            drawer: false,
+            routes: false,
         }
     }
 }
 
 enum Loaded {
-    Items(Vec<Value>, Option<String>),
+    Proxies(Vec<Value>),
+    Keys(Vec<Value>, Vec<(String, String)>),
+    Records(Vec<Value>, Option<String>, usize),
     Snapshot(Value),
 }
 
@@ -121,10 +173,33 @@ impl Workspace {
             return;
         }
         if self.library.page != Some(page) {
-            self.library.items.clear();
-            self.library.scroll.set_offset(Default::default());
-            self.library.cursor = None;
-            self.library.page = Some(page);
+            self.library.reset(page);
+            if page == Page::Proxies {
+                self.library.proxy_order.clear();
+                match commands::app_get_ui_state_item(
+                    self.store.app.clone(),
+                    proxy_order::KEY.into(),
+                ) {
+                    Ok(Some(value)) => match serde_json::from_str(&value) {
+                        Ok(order) => self.library.proxy_order = order,
+                        Err(e) => self.show_error(e.to_string(), cx),
+                    },
+                    Err(e) => self.show_error(e.to_string(), cx),
+                    Ok(None) => {}
+                }
+            }
+            if matches!(page, Page::Proxies | Page::Keys | Page::Background) {
+                match commands::app_get_ui_state_item(
+                    self.store.app.clone(),
+                    crate::manager::Manager::sort_key(page),
+                ) {
+                    Ok(sort) => {
+                        self.library.sort =
+                            crate::manager::Sort::library(sort.as_deref().unwrap_or_default(), page)
+                    }
+                    Err(e) => self.show_error(e.to_string(), cx),
+                }
+            }
         }
         let append = cursor.is_some();
         self.library.revision += 1;
@@ -139,12 +214,22 @@ impl Workspace {
                 Page::Proxies => {
                     let mut items = commands::app_list_proxy_profiles(app.clone()).await?;
                     items.extend(commands::app_list_tunnel_profiles(app).await?);
-                    Loaded::Items(items, None)
+                    items.sort_by_key(|data| {
+                        (
+                            proxy_order::protocol(data),
+                            std::cmp::Reverse(proxy_order::timestamp(data).unwrap_or(0)),
+                        )
+                    });
+                    Loaded::Proxies(items)
                 }
-                Page::Keys => Loaded::Items(keys::list(app)?, None),
+                Page::Keys => keys::list(app)?,
                 Page::Records => {
-                    let data = commands::app_read_mcp_call_log(app, Some(50), None, cursor).await?;
-                    Loaded::Items(data.items, data.next_cursor.filter(|_| data.has_more))
+                    let data = commands::app_read_mcp_call_log(app, Some(60), None, cursor).await?;
+                    Loaded::Records(
+                        data.items,
+                        data.next_cursor.filter(|_| data.has_more),
+                        data.total,
+                    )
                 }
                 _ => unreachable!(),
             })
@@ -165,7 +250,16 @@ impl Workspace {
                 }
                 match result {
                     Ok(Loaded::Snapshot(snapshot)) => ws.sessions.apply(snapshot, cx),
-                    Ok(Loaded::Items(items, next)) => {
+                    Ok(Loaded::Proxies(items)) => ws.library.items = items,
+                    Ok(Loaded::Keys(items, groups)) => {
+                        if !groups.iter().any(|(id, _)| id == &ws.library.active) {
+                            ws.library.active.clear();
+                        }
+                        ws.library.groups = groups;
+                        ws.library.items = items;
+                    }
+                    Ok(Loaded::Records(items, next, total)) => {
+                        ws.library.total = total;
                         if append {
                             ws.library.items.extend(items);
                         } else {
@@ -197,134 +291,54 @@ impl Workspace {
         } else {
             self.sidebar_width
         };
-        let compact = f32::from(window.viewport_size().width) - sidebar < 820.;
-        let (symbol, empty) = match page {
-            Page::Proxies => (
-                "app-shield",
-                tr(zh, "暂无代理或隧道", "No proxies or tunnels"),
-            ),
-            Page::Keys => ("material-key", tr(zh, "暂无密钥", "No keys yet")),
-            Page::Background => (
-                "app-history",
-                tr(zh, "暂无后台会话", "No background sessions"),
-            ),
-            Page::Records => (
-                "material-description",
-                tr(zh, "还没有调用记录", "No call records yet"),
-            ),
-            Page::Transfers => ("app-transfer", tr(zh, "暂无传输任务", "No transfers")),
-            _ => return div(),
+        let viewport_width = crate::ui::design(window.viewport_size().width);
+        let width = viewport_width - sidebar;
+        let narrow = width < 740.;
+        let inset = if narrow { 12. } else { 24. };
+        let managed = matches!(page, Page::Keys | Page::Proxies);
+        let records = page == Page::Records;
+        let compact = if managed { width < 600. } else { width < 820. };
+        let side_width = if !managed || compact {
+            0.
+        } else if narrow {
+            (width * 0.25).max(148.)
+        } else {
+            224.
         };
+        let table_width = width - 2. * inset - side_width - 2.;
         let Some((_, search)) = lib.searches.iter().find(|(p, _)| *p == page) else {
             return div();
         };
-        let filter = search.read(cx).value().trim().to_lowercase();
-        let rows = self.library_rows(&filter);
-        let empty_label = if lib.loading {
-            tr(zh, "加载中…", "Loading…")
-        } else if !filter.is_empty() {
-            tr(zh, "没有匹配的结果", "No matching results")
+        let filter = if records {
+            String::new()
         } else {
-            empty
+            search.read(cx).value().trim().to_lowercase()
         };
-        let title = div()
-            .flex()
-            .when(compact, |d| d.flex_wrap())
-            .items_center()
-            .flex_shrink_0()
-            .pt(px(8.))
-            .pb(px(16.))
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .min_w_0()
-                    .when(!compact, |d| d.flex_1())
-                    .when(compact, |d| d.w_full())
-                    .truncate()
-                    .text_size(px(24.))
-                    .child(icon(symbol, 26., p.accent))
-                    .child(page.title(zh)),
-            )
-            .child(
-                div()
-                    .when(!compact, |d| d.w(px(240.)))
-                    .when(compact, |d| d.flex_1())
-                    .min_w_0()
-                    .child(
-                        Input::new(search)
-                            .aria_label(tr(zh, "搜索", "Search"))
-                            .prefix(icon("app-search", 14., p.muted))
-                            .cleanable(true)
-                            .h(px(36.))
-                            .text_size(px(13.))
-                            .bg(p.card)
-                            .border_color(p.border)
-                            .rounded(px(8.)),
-                    ),
-            )
-            .child(
-                Button::new("library-refresh")
-                    .ghost()
-                    .small()
-                    .accessibility_label(tr(zh, "刷新", "Refresh"))
-                    .tooltip(tr(zh, "刷新", "Refresh"))
-                    .child(icon("app-refresh", 16., p.muted))
-                    .disabled(lib.loading)
-                    .on_click(cx.listener(|ws, _, _, cx| ws.load_library(cx))),
-            )
-            .when(page == Page::Proxies, |bar| {
-                bar.child(
-                    Button::new("new-tunnel")
-                        .label(tr(zh, "新建隧道", "New tunnel"))
-                        .on_click(
-                            cx.listener(|ws, _, w, cx| ws.edit_route(true, &Value::Null, w, cx)),
-                        ),
-                )
-                .child(
-                    Button::new("new-proxy")
-                        .primary()
-                        .label(tr(zh, "新建代理", "New proxy"))
-                        .on_click(
-                            cx.listener(|ws, _, w, cx| ws.edit_route(false, &Value::Null, w, cx)),
-                        ),
-                )
-            })
-            .when(page == Page::Keys, |bar| {
-                bar.child(
-                    Button::new("import-key")
-                        .primary()
-                        .label(tr(zh, "导入私钥", "Import key"))
-                        .on_click(cx.listener(|ws, _, w, cx| ws.key_dialog(None, w, cx))),
-                )
-            });
+        let rows = self.library_rows(&filter);
+        let title = self.library_title(width, search, window, cx);
+        let mut card = self.manager_card();
+        if side_width > 0. && !lib.routes {
+            card = card.child(self.library_groups(side_width, cx));
+        }
+        let short = records && (viewport_width <= 980. || table_width < 640.);
         let list = div()
             .id(format!("library-{page:?}"))
             .min_h_0()
             .flex_1()
             .overflow_y_scroll()
             .track_scroll(&lib.scroll)
+            .when(managed || records, |d| d.pb(unit(144.)))
             .when(rows.is_empty(), |list| {
-                list.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .h(px(156.))
-                        .text_color(p.muted)
-                        .child(empty_label),
-                )
+                list.child(self.library_empty(!filter.is_empty()))
             })
             .children(
                 rows.into_iter()
                     .enumerate()
-                    .map(|(idx, row)| self.library_row(idx, row, compact, cx)),
+                    .map(|(idx, row)| self.library_row(idx, row, compact, short, cx)),
             )
             .when_some(lib.cursor.clone(), |list, cursor| {
                 list.child(
-                    div().flex().justify_center().py(px(12.)).child(
+                    div().flex().justify_center().py(unit(12.)).child(
                         Button::new("records-more")
                             .ghost()
                             .disabled(lib.loading)
@@ -335,34 +349,51 @@ impl Workspace {
                     ),
                 )
             });
+        let min = match page {
+            Page::Keys if !compact => 740.,
+            Page::Proxies if !compact => 620.,
+            Page::Records => 446.,
+            Page::Background => 858.,
+            _ => 0.,
+        };
+        let data = div()
+            .size_full()
+            .min_w(unit(min))
+            .flex()
+            .flex_col()
+            .child(
+                self.library_header(compact, short, cx)
+                    .id("library-head")
+                    .test_support(),
+            )
+            .child(crate::scroll::vertical(list, &lib.scroll, p));
+        let table = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(div().size_full().child(data).overflow_x_scrollbar())
+            .when(managed, |d| {
+                d.child(self.manager_drawer(self.page, table_width, viewport_width, cx))
+            });
+        let card = if lib.routes {
+            card.child(self.library_routes(cx))
+        } else {
+            card.child(table)
+        };
         div()
             .flex()
             .flex_col()
             .size_full()
             .min_h_0()
             .min_w_0()
-            .px(px(24.))
-            .pt(px(18.))
-            .pb(px(12.))
+            .px(unit(inset))
+            .pt(unit(18.))
+            .pb(unit(12.))
             .text_color(p.text)
-            .text_size(px(13.))
-            .child(title)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(p.border)
-                    .bg(p.card)
-                    .shadow_sm()
-                    .overflow_hidden()
-                    .child(self.library_header(compact))
-                    .child(list.vertical_scrollbar(&lib.scroll)),
-            )
+            .text_size(crate::ui::text(13.))
+            .child(self.entrance.section(0, title))
+            .child(self.entrance.section(1, card).test_support())
     }
 }
 
@@ -412,7 +443,8 @@ mod tests {
             w.render_frame(cx);
             assert!(w.find("library-0-cell-0").bounds().size.width > px(100.));
             assert!(w.try_find("library-0-cell-1").is_none());
-            assert!(w.find("new-proxy").bounds().right() < px(800.));
+            w.click("manager-actions", cx);
+            assert!(w.find("New proxy").bounds().right() < px(800.));
         });
         std::fs::remove_dir_all(root).unwrap();
     }

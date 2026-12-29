@@ -1,3 +1,4 @@
+mod actions;
 mod highlight;
 mod input;
 mod mouse;
@@ -10,10 +11,7 @@ mod selection;
 use crate::{Workspace, tr};
 use fileterm_lib::commands;
 use gpui_kit::{
-    component::{
-        WindowExt,
-        menu::{ContextMenuExt, PopupMenuItem},
-    },
+    component::{WindowExt, menu::ContextMenuExt},
     prelude::*,
     *,
 };
@@ -182,13 +180,12 @@ impl Workspace {
     }
 
     fn active_terminal(&self) -> Option<&Terminal> {
-        self.sessions.screens.get(self.sessions.active.as_ref()?)
+        self.sessions.screens.get(self.sessions.pane_id()?)
     }
 
     fn active_terminal_mut(&mut self) -> Option<&mut Terminal> {
-        self.sessions
-            .screens
-            .get_mut(self.sessions.active.as_ref()?)
+        let id = self.sessions.pane_id()?.to_owned();
+        self.sessions.screens.get_mut(&id)
     }
 
     pub(in crate::session) fn terminal_input(
@@ -204,13 +201,27 @@ impl Workspace {
         if !self.terminal_allowed() || data.is_empty() {
             return;
         }
-        let Some(id) = self.sessions.active.clone() else {
+        let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;
         };
-        let Some(tab) = self.sessions.tabs.iter().find(|tab| tab["id"] == id) else {
+        self.write_to_pane(&id, data, reset, ime, cx);
+    }
+
+    fn write_to_pane(
+        &mut self,
+        id: &str,
+        data: String,
+        reset: bool,
+        ime: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.terminal_allowed() || !self.sessions.visible_pane(id) {
+            return;
+        }
+        let Some(tab) = self.sessions.session_tabs().find(|tab| tab["id"] == id) else {
             return;
         };
-        let Some(input) = Write::new(tab, &self.sessions.snapshot["sessions"][&id], data, ime)
+        let Some(input) = Write::new(tab, &self.sessions.snapshot["sessions"][id], data, ime)
         else {
             return;
         };
@@ -219,7 +230,7 @@ impl Workspace {
                 tr(self.zh, "终端输入繁忙", "Terminal input busy").to_string(),
                 cx,
             );
-        } else if reset && let Some(term) = self.active_terminal_mut() {
+        } else if reset && let Some(term) = self.sessions.screens.get_mut(id) {
             term.parser.screen_mut().set_scrollback(0);
             term.cursor_visible = true;
             term.selection = None;
@@ -227,11 +238,17 @@ impl Workspace {
         }
     }
 
-    fn terminal_zoom(&mut self, step: i32, cx: &mut Context<Self>) {
+    pub(crate) fn terminal_zoom(&mut self, step: i32, cx: &mut Context<Self>) {
+        if let Some(id) = self.sessions.pane_id().map(str::to_owned) {
+            self.zoom_pane(&id, step, cx);
+        }
+    }
+
+    fn zoom_pane(&mut self, id: &str, step: i32, cx: &mut Context<Self>) {
         if !self.terminal_allowed() || self.store.preferences["terminalZoomLocked"] == true {
             return;
         }
-        let Some(term) = self.active_terminal_mut() else {
+        let Some(term) = self.sessions.screens.get_mut(id) else {
             return;
         };
         let current = term.font_size.unwrap_or(DEFAULT_FONT_SIZE);
@@ -280,6 +297,9 @@ impl Workspace {
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        let active = self.sessions.pane_id() == Some(id);
+        let closeable = self.has_split();
+        let splittable = self.sessions.splittable(id);
         let limit = self.sessions.history_limit;
         let session = &self.sessions.snapshot["sessions"][id];
         let profile = session["profileId"].as_str().unwrap_or_default();
@@ -322,7 +342,7 @@ impl Workspace {
             ));
         }
 
-        let focused = self.sessions.focus.is_focused(w);
+        let focused = active && self.sessions.focus.is_focused(w);
         let blinking = focused && term.blink() && !cx.reduce_motion();
         if blinking && !term.pending_blink {
             term.pending_blink = true;
@@ -330,9 +350,10 @@ impl Workspace {
             cx.spawn_in(w, async move |view, cx| {
                 cx.background_executor().timer(BLINK).await;
                 let _ = view.update(cx, |ws, cx| {
+                    let visible = ws.sessions.pane_id() == Some(id.as_str());
                     if let Some(term) = ws.sessions.screens.get_mut(&id) {
                         term.pending_blink = false;
-                        if !ws.store.locked && ws.sessions.active.as_ref() == Some(&id) {
+                        if !ws.store.locked && visible {
                             term.cursor_visible = !term.cursor_visible;
                             cx.notify();
                         }
@@ -344,10 +365,12 @@ impl Workspace {
         let search = term
             .search
             .as_ref()
+            .filter(|_| active)
             .map(|search| search.bar(self.palette, self.zh, cx));
         let surface = paint::surface(
             term,
             self.palette,
+            self.terminal_colors,
             focused,
             blinking,
             self.sessions.focus.clone(),
@@ -357,59 +380,118 @@ impl Workspace {
         let zh = self.zh;
         let can_copy = term.selection.is_some_and(|s| s.range().is_some());
         let id = id.to_string();
+        let down = |button: MouseButton, d: Stateful<Div>| {
+            let id = id.clone();
+            d.on_mouse_down(
+                button,
+                cx.listener(move |ws, e, w, cx| {
+                    if ws.activate_pane(&id, cx) {
+                        ws.terminal_down(e, w, cx);
+                    }
+                }),
+            )
+        };
+        let wheel = id.clone();
         let viewport = div()
             .id("terminal-viewport")
             .size_full()
             .relative()
-            .track_focus(&self.sessions.focus)
+            .when(active, |d| d.track_focus(&self.sessions.focus))
             .cursor_text()
             .on_key_down(cx.listener(Self::terminal_key))
             .child(surface)
-            .on_scroll(cx.listener(Self::terminal_wheel))
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::terminal_down))
-            .on_mouse_down(MouseButton::Middle, cx.listener(Self::terminal_down))
-            .on_mouse_down(MouseButton::Right, cx.listener(Self::terminal_down))
-            .on_mouse_move(cx.listener(Self::terminal_move))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::terminal_up))
-            .on_mouse_up(MouseButton::Middle, cx.listener(Self::terminal_up))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::terminal_up))
-            .test_support();
+            .on_scroll(cx.listener(move |ws, e, _, cx| ws.terminal_wheel(&wheel, e, cx)));
+        let viewport = down(
+            MouseButton::Right,
+            down(MouseButton::Middle, down(MouseButton::Left, viewport)),
+        )
+        .when(active, |d| {
+            d.on_mouse_move(cx.listener(Self::terminal_move))
+                .on_mouse_up(MouseButton::Left, cx.listener(Self::terminal_up))
+                .on_mouse_up(MouseButton::Middle, cx.listener(Self::terminal_up))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(Self::terminal_up))
+        })
+        .test_support();
+        let keys = [
+            "copy",
+            "paste",
+            "splitVertical",
+            "splitHorizontal",
+            "close",
+            "find",
+        ]
+        .map(|name| self.shortcuts.model.label(name));
         let interactive = div()
             .size_full()
             .child(viewport)
             .context_menu(move |menu, _, _| {
-                let action = |label, callback: fn(&mut Self, &mut Window, &mut Context<Self>)| {
-                    let view = view.clone();
-                    let id = id.clone();
-                    PopupMenuItem::new(label).on_click(move |_, w, cx| {
-                        let _ = view.update(cx, |ws, cx| {
-                            if ws.sessions.active.as_ref() == Some(&id) && ws.terminal_allowed() {
-                                ws.sessions.focus.focus(w, cx);
-                                callback(ws, w, cx);
-                            }
-                        });
-                    })
-                };
+                let action =
+                    |key: usize,
+                     label,
+                     callback: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                        let view = view.clone();
+                        let id = id.clone();
+                        crate::ui::menu_item(label, keys.get(key).cloned().unwrap_or_default())
+                            .on_click(move |_, w, cx| {
+                                let _ = view.update(cx, |ws, cx| {
+                                    if ws.sessions.pane_id() == Some(id.as_str())
+                                        && ws.terminal_allowed()
+                                    {
+                                        ws.sessions.focus.focus(w, cx);
+                                        callback(ws, w, cx);
+                                    }
+                                });
+                            })
+                    };
                 menu.item(
-                    action(tr(zh, "复制", "Copy"), |ws, _, cx| ws.terminal_copy(cx))
-                        .disabled(!can_copy),
+                    action(0, tr(zh, "复制", "Copy"), |ws, _, cx| {
+                        ws.terminal_copy(cx)
+                    })
+                    .disabled(!can_copy),
                 )
-                .item(action(tr(zh, "粘贴", "Paste"), Self::terminal_paste))
-                .item(action(tr(zh, "全选", "Select All"), |ws, _, cx| {
-                    ws.terminal_select_all(cx)
-                }))
+                .item(action(1, tr(zh, "粘贴", "Paste"), Self::terminal_paste))
+                .item(
+                    action(
+                        6,
+                        tr(zh, "粘贴选定的文本", "Paste Selected Text"),
+                        Self::paste_selection,
+                    )
+                    .disabled(!can_copy),
+                )
+                .when(splittable, |menu| {
+                    menu.separator()
+                        .item(action(
+                            2,
+                            tr(zh, "垂直分屏", "Split Vertically"),
+                            |ws, w, cx| ws.split_terminal("row", w, cx),
+                        ))
+                        .item(action(
+                            3,
+                            tr(zh, "水平分屏", "Split Horizontally"),
+                            |ws, w, cx| ws.split_terminal("column", w, cx),
+                        ))
+                        .when(closeable, |menu| {
+                            menu.item(action(
+                                4,
+                                tr(zh, "关闭窗格", "Close Pane"),
+                                Self::close_current_pane,
+                            ))
+                        })
+                })
                 .separator()
-                .item(action(tr(zh, "查找", "Find"), Self::terminal_find))
+                .item(action(5, tr(zh, "查找", "Find"), Self::terminal_find))
+                .separator()
                 .item(action(
-                    tr(zh, "清空回滚缓冲区", "Clear Scrollback"),
-                    |ws, _, cx| {
-                        if let Some(term) = ws.active_terminal_mut() {
-                            term.parser.screen_mut().clear_scrollback();
-                            term.selection = None;
-                            cx.notify();
-                        }
-                    },
+                    6,
+                    tr(zh, "保存终端内容日志", "Save terminal content log"),
+                    Self::save_session_log,
                 ))
+                .item(action(6, tr(zh, "清屏", "Clear Screen"), |ws, _, cx| {
+                    if let Some(term) = ws.active_terminal_mut() {
+                        term.clear_display();
+                        cx.notify();
+                    }
+                }))
             });
         div()
             .relative()
@@ -419,7 +501,7 @@ impl Workspace {
             .min_h_0()
             .min_w_0()
             .overflow_hidden()
-            .bg(self.palette.bg)
+            .bg(self.terminal_colors.bg)
             .child(interactive)
             .children(search)
     }
@@ -483,6 +565,74 @@ mod tests {
                 ws.store.locked = false;
                 ws.sessions.input = original;
             });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn split_terminals_keep_one_tab_and_route_input_to_the_active_leaf(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+        cx.update(|w, cx| {
+            let original = view.update(cx, |ws, cx| {
+                let mut data: serde_json::Value =
+                    serde_json::from_str(include_str!("fixture.json")).unwrap();
+                let mut child = data["tabs"][0].clone();
+                child["id"] = "child".into();
+                child["paneRootTabId"] = "terminal-demo".into();
+                data["tabs"].as_array_mut().unwrap().push(child);
+                data["tabs"][0]["paneRoot"] = serde_json::json!({
+                    "kind":"split","direction":"row","weights":[0.6,0.4],
+                    "children":[
+                        {"kind":"leaf","tabId":"terminal-demo"},
+                        {"kind":"leaf","tabId":"child"}
+                    ]
+                });
+                data["activePaneTabIdByRoot"]["terminal-demo"] = "child".into();
+                data["sessions"]["child"] = data["sessions"]["terminal-demo"].clone();
+                data["sessions"]["child"]["aiSessionRevision"] = "child-revision".into();
+                data["sessions"]["child"]["terminalTranscript"] = "second".into();
+                data["sessions"]["terminal-demo"]["aiSessionRevision"] = "root-revision".into();
+                ws.sessions.apply(data, cx);
+                ws.sessions.active = Some("terminal-demo".into());
+                std::mem::replace(&mut ws.sessions.input, tx)
+            });
+            w.render_frame(cx);
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.sessions.tabs.len(), 1);
+                assert_eq!(ws.active_terminal().unwrap().screen().contents(), "second");
+                ws.terminal_input("x".into(), false, cx);
+                let write = rx.try_recv().unwrap();
+                assert_eq!(write.id, "child");
+                assert_eq!(write.revision.as_deref(), Some("child-revision"));
+                assert!(!ws.activate_pane("foreign", cx));
+                assert!(ws.activate_pane("terminal-demo", cx));
+                let mut stale = ws.sessions.snapshot.clone();
+                stale["workspaceRevision"] = 201.into();
+                ws.sessions.apply(stale, cx);
+                assert_eq!(ws.sessions.pane_id(), Some("terminal-demo"));
+                ws.terminal_input("y".into(), false, cx);
+                assert_eq!(rx.try_recv().unwrap().id, "terminal-demo");
+                ws.sessions
+                    .screens
+                    .get_mut("child")
+                    .unwrap()
+                    .process(b"\x1b[?1049h");
+                ws.terminal_wheel(
+                    "child",
+                    &gpui_kit::ScrollEvent {
+                        delta: gpui_kit::ScrollDelta::Lines(gpui_kit::point(0., 1.)),
+                        ..Default::default()
+                    },
+                    cx,
+                );
+                assert_eq!(rx.try_recv().unwrap().id, "child");
+                assert_eq!(ws.sessions.pane_id(), Some("terminal-demo"));
+                ws.sessions.input = original;
+            });
+            w.render_frame(cx);
         });
         std::fs::remove_dir_all(root).unwrap();
     }

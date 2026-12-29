@@ -1,15 +1,16 @@
+mod menubar;
+use crate::motion;
+use crate::ui::unit;
 use crate::{Page, Workspace, icon, tabs::Tab, tr};
 use gpui_kit::{
-    base::{Transition, animation::cubic_bezier, transition},
+    base::transition,
     component::{
         Sizable, TitleBar,
         button::{Button, ButtonVariants},
-        menu::{DropdownMenu, PopupMenuItem},
     },
     prelude::*,
     *,
 };
-use std::time::Duration;
 
 /// A selected navigation item retains its highlight when the pointer leaves.
 /// Other buttons use the shorter hover transition from foundations.css.
@@ -17,6 +18,7 @@ use std::time::Duration;
 pub(crate) struct HoverButton {
     button: Stateful<Div>,
     selected: Option<bool>,
+    selected_only: bool,
     style: Box<dyn FnOnce(Stateful<Div>, f32) -> Stateful<Div>>,
 }
 
@@ -28,11 +30,18 @@ impl HoverButton {
         Self {
             button,
             selected: None,
+            selected_only: false,
             style: Box::new(style),
         }
     }
 
-    fn sidebar(mut self, selected: bool) -> Self {
+    pub(crate) fn selected_only(mut self, active: bool) -> Self {
+        self.selected_only = true;
+        self.selected = Some(active);
+        self
+    }
+
+    pub(crate) fn sidebar(mut self, selected: bool) -> Self {
         self.selected = Some(selected);
         self
     }
@@ -43,24 +52,27 @@ impl RenderOnce for HoverButton {
         let id = Element::id(&self.button).expect("interactive button id");
         let (hovered, amount) = window.with_element_namespace(id, |window| {
             let hovered = window.use_keyed_state("pointer-in", cx, |_, _| false);
-            let target = if self.selected == Some(true) || *hovered.read(cx) {
-                1.
+            let target =
+                if self.selected == Some(true) || (!self.selected_only && *hovered.read(cx)) {
+                    1.
+                } else {
+                    0.
+                };
+            let policy = if self.selected.is_some() && !self.selected_only {
+                motion::movement()
             } else {
-                0.
-            };
-            let policy = if self.selected.is_some() {
-                Transition::new(Duration::from_millis(180)).ease(cubic_bezier(0.42, 0., 0.58, 1.))
-            } else {
-                Transition::new(Duration::from_millis(120)).ease(cubic_bezier(0., 0., 0.58, 1.))
+                motion::hover()
             };
             (hovered, transition("highlight", target, policy, window, cx))
         });
         (self.style)(self.button, amount)
-            .on_hover(move |inside, _, cx| {
-                hovered.update(cx, |state, cx| {
-                    *state = *inside;
-                    cx.notify();
-                });
+            .when(!self.selected_only, |d| {
+                d.on_hover(move |inside, _, cx| {
+                    hovered.update(cx, |state, cx| {
+                        *state = *inside;
+                        cx.notify();
+                    });
+                })
             })
             .test_support()
     }
@@ -69,6 +81,7 @@ impl RenderOnce for HoverButton {
 impl Page {
     fn item(self, zh: bool) -> (&'static str, &'static str) {
         match self {
+            Self::Topology => ("material-edit_note", tr(zh, "拓扑画板", "Topology board")),
             Self::Overview => ("material-dashboard", tr(zh, "概览", "Overview")),
             Self::Connections => (
                 "material-settings_ethernet",
@@ -90,184 +103,19 @@ impl Page {
 }
 
 impl Workspace {
-    pub fn menubar(&self, w: &Window, cx: &Context<Self>) -> TitleBar {
-        let p = self.palette;
-        let zh = self.zh;
-        let view = cx.weak_entity();
-        let menu = |label: &'static str| {
-            Button::new(label)
-                .ghost()
-                .small()
-                .h(px(28.))
-                .rounded_none()
-                .font_weight(FontWeight::NORMAL)
-                .px(px(7.))
-                .child(div().text_size(px(12.)).line_height(px(14.)).child(label))
-        };
-        let file = menu(tr(zh, "文件", "File")).dropdown_menu(move |menu, _, _| {
-            let edit = view.clone();
-            let mut menu = menu.item(
-                PopupMenuItem::new(tr(zh, "新建连接", "New Connection")).on_click(
-                    move |_, window, cx| {
-                        let _ =
-                            edit.update(cx, |this, cx| this.edit_profile(None, false, window, cx));
-                    },
-                ),
-            );
-            for page in [Page::Connections, Page::Commands] {
-                let view = view.clone();
-                menu = menu.item(
-                    PopupMenuItem::new(page.title(zh)).on_click(move |_, _, cx| {
-                        let _ = view.update(cx, |this, cx| this.navigate(page, cx));
-                    }),
-                );
-            }
-            menu.separator().item(
-                PopupMenuItem::new(tr(zh, "退出", "Quit"))
-                    .on_click(|_, window, _| window.remove_window()),
-            )
-        });
-        let view = cx.weak_entity();
-        let options = menu(tr(zh, "视图", "View")).dropdown_menu(move |menu, _, _| {
-            let reload = view.clone();
-            let sidebar = view.clone();
-            let focus = view.clone();
-            menu.item(
-                PopupMenuItem::new(tr(zh, "重新加载", "Reload")).on_click(move |_, _, cx| {
-                    let _ = reload.update(cx, |this, cx| {
-                        if let Err(error) = this.store.reload() {
-                            this.show_error(error, cx);
-                        }
-                        cx.notify();
-                    });
-                }),
-            )
-            .separator()
-            .item(
-                PopupMenuItem::new(tr(zh, "切换侧边栏", "Toggle Sidebar")).on_click(
-                    move |_, _, cx| {
-                        let _ = sidebar.update(cx, |this, cx| {
-                            this.collapsed = !this.collapsed;
-                            cx.notify();
-                        });
-                    },
-                ),
-            )
-            .item(
-                PopupMenuItem::new(tr(zh, "专注模式", "Focus Mode")).on_click(move |_, _, cx| {
-                    let _ = focus.update(cx, |this, cx| {
-                        this.focus_mode = !this.focus_mode;
-                        cx.notify();
-                    });
-                }),
-            )
-        });
-        let window = menu(tr(zh, "窗口", "Window")).dropdown_menu(move |menu, w, _| {
-            let maximize = if w.is_maximized() {
-                tr(zh, "还原", "Restore")
-            } else {
-                tr(zh, "最大化", "Maximize")
-            };
-            menu.item(
-                PopupMenuItem::new(tr(zh, "最小化", "Minimize"))
-                    .on_click(|_, w, _| w.minimize_window()),
-            )
-            .item(PopupMenuItem::new(maximize).on_click(|_, w, _| w.zoom_window()))
-            .separator()
-            .item(
-                PopupMenuItem::new(tr(zh, "关闭窗口", "Close Window"))
-                    .on_click(|_, w, _| w.remove_window()),
-            )
-        });
-        let control = |id: &'static str, name: &'static str, label: &'static str, area| {
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(label)
-                .window_control_area(area)
-                .flex()
-                .items_center()
-                .justify_center()
-                .w(px(40.))
-                .h(px(28.))
-                .cursor_pointer()
-                .hover(move |s| {
-                    s.bg(if id == "win-close" {
-                        p.danger
-                    } else {
-                        p.active
-                    })
-                })
-                .child(icon(name, 10., p.text))
-        };
-        let maximized = w.is_maximized();
-        TitleBar::new()
-            .window_controls(false)
-            .h(px(28.))
-            .bg(p.sidebar)
-            .pl(px(7.))
-            .text_size(px(12.))
-            .border_b_1()
-            .border_color(p.border_default)
-            .child(div().flex().items_center().when(!self.store.locked, |d| {
-                d.child(file).child(options).child(window)
-            }))
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .window_control_area(WindowControlArea::Drag),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .child(
-                        control(
-                            "win-min",
-                            "app-window-minimize",
-                            tr(zh, "最小化", "Minimize"),
-                            WindowControlArea::Min,
-                        )
-                        .on_click(|_, w, _| w.minimize_window()),
-                    )
-                    .child(
-                        control(
-                            "win-max",
-                            if maximized {
-                                "app-window-restore"
-                            } else {
-                                "app-window-maximize"
-                            },
-                            if maximized {
-                                tr(zh, "还原", "Restore")
-                            } else {
-                                tr(zh, "最大化", "Maximize")
-                            },
-                            WindowControlArea::Max,
-                        )
-                        .on_click(|_, w, _| w.zoom_window()),
-                    )
-                    .child(
-                        control(
-                            "win-close",
-                            "app-close",
-                            tr(zh, "关闭", "Close"),
-                            WindowControlArea::Close,
-                        )
-                        .on_click(|_, w, _| w.remove_window()),
-                    ),
-            )
-    }
-
     pub fn sidebar(&self, cx: &Context<Self>) -> Div {
         let p = self.palette;
-        let collapsed = self.collapsed;
+        let server = self.server_mode();
+        let collapsed = if server {
+            self.host_width() == 44.
+        } else {
+            self.collapsed
+        };
         let soften = !p.dark
             && self.store.preferences["theme"] != "codex-light"
             && self.store.preferences["theme"] != "codex-dark";
         let item = |name: &'static str, label: &'static str, page: Option<Page>| {
-            let active = page == Some(self.page);
+            let active = self.sessions.active.is_none() && page == Some(self.page);
             let button = div()
                 .id(SharedString::from(format!("sidebar-{name}")))
                 .role(Role::Button)
@@ -279,27 +127,40 @@ impl Workspace {
                 .items_center()
                 .flex_shrink_0()
                 .w_full()
-                .h(px(if collapsed { 44. } else { 40. }))
-                .gap(px(12.))
-                .text_size(px(13.5))
-                .line_height(px(18.9))
+                .h(unit(if server {
+                    36.
+                } else if collapsed {
+                    44.
+                } else {
+                    40.
+                }))
+                .gap(unit(12.))
+                .text_size(crate::ui::text(13.5))
+                .line_height(crate::ui::text(18.9))
                 .font_weight(FontWeight::MEDIUM)
                 .cursor_pointer()
                 .when(collapsed, |d| d.justify_center())
-                .when(!collapsed, |d| d.rounded(px(8.)).px(px(14.)))
+                .when(!collapsed, |d| {
+                    d.rounded(unit(8.)).px(unit(if server { 9. } else { 14. }))
+                })
                 .when(active && collapsed, |d| {
-                    d.border_l_2().border_color(p.text).rounded_r(px(7.))
+                    d.border_l_2().border_color(p.text).rounded_r(unit(7.))
                 })
                 .focus_visible(move |s| {
                     s.text_color(p.text).shadow(vec![
-                        BoxShadow::new(px(0.), px(0.), p.focus_ring).spread_radius(px(2.)),
+                        BoxShadow::new(unit(0.), unit(0.), p.focus_ring).spread_radius(unit(2.)),
                     ])
                 })
                 .tooltip(move |w, cx| {
                     gpui_kit::component::tooltip::Tooltip::new(label).build(w, cx)
                 })
                 .on_click(cx.listener(move |this, _, _, cx| match page {
-                    Some(page) => this.navigate(page, cx),
+                    Some(page) => {
+                        if server && page == Page::Overview {
+                            this.hosts.folder = None;
+                        }
+                        this.navigate(page, cx)
+                    }
                     None => cx.open_url("https://github.com/St0ff3l/fileterm"),
                 }));
             HoverButton::new(button, move |d, amount| {
@@ -317,6 +178,7 @@ impl Workspace {
         };
         let pages = [
             Page::Overview,
+            Page::Topology,
             Page::Connections,
             Page::Proxies,
             Page::Commands,
@@ -332,50 +194,110 @@ impl Workspace {
             .flex_col()
             .h_full()
             .flex_none()
-            .w(px(if collapsed { 44. } else { self.sidebar_width }))
-            .pt(px(24.))
-            .pb(px(16.))
+            .w(unit(if server {
+                self.host_width()
+            } else if collapsed {
+                44.
+            } else {
+                self.sidebar_width
+            }))
+            .pt(unit(if server { 2. } else { 24. }))
+            .pb(unit(16.))
             .bg(p.sidebar)
             .border_r_1()
             .border_color(p.border)
-            .when(!collapsed, |d| d.px(px(16.)))
+            .when(!collapsed, |d| d.px(unit(if server { 10. } else { 16. })))
+            .when(server, |d| {
+                d.gap(unit(12.)).child(self.host_header(collapsed, cx))
+            })
             .child(
                 div()
                     .id("nav")
                     .role(Role::Navigation)
                     .flex()
                     .flex_col()
-                    .gap(px(if collapsed { 8. } else { 5. }))
-                    .flex_1()
+                    .gap(unit(if server {
+                        3.
+                    } else if collapsed {
+                        8.
+                    } else {
+                        5.
+                    }))
+                    .when(!server, |d| d.flex_1())
+                    .when(server, |d| d.flex_shrink_1())
                     .min_h_0()
                     .overflow_y_scroll()
-                    .children(pages.map(|page| {
-                        let (name, label) = page.item(self.zh);
-                        item(name, label, Some(page))
-                    })),
-            )
-            .child(
-                div()
-                    .border_t_1()
-                    .border_color(p.border)
-                    .pt(px(if collapsed { 8. } else { 16. }))
-                    // Include the original gap before the update hint.
-                    .pb(px(if collapsed { 14. } else { 12. }))
-                    .child(item("material-star", "GitHub", None)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right(px(-3.))
-                    .w(px(6.))
-                    .cursor_col_resize()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, _| this.resizing = true),
+                    .children(
+                        pages
+                            .into_iter()
+                            .filter(|page| {
+                                *page
+                                    != if server {
+                                        Page::Transfers
+                                    } else {
+                                        Page::Topology
+                                    }
+                            })
+                            .map(|page| {
+                                let (name, label) = if server && page == Page::Overview {
+                                    (
+                                        "material-dashboard",
+                                        tr(self.zh, "服务器总览", "Server overview"),
+                                    )
+                                } else {
+                                    page.item(self.zh)
+                                };
+                                item(name, label, Some(page))
+                            }),
                     ),
             )
+            .when(server, |d| d.child(self.host_tree(collapsed, cx)))
+            .when(!server, |d| {
+                d.child(
+                    div()
+                        .border_t_1()
+                        .border_color(p.border)
+                        .pt(unit(if collapsed { 8. } else { 16. }))
+                        // Include the original gap before the update hint.
+                        .pb(unit(if collapsed { 14. } else { 12. }))
+                        .child(item("material-star", "GitHub", None)),
+                )
+            })
+            .when(!server || !collapsed, |d| {
+                d.child(
+                    div()
+                        .id("navigation-resizer")
+                        .focusable()
+                        .tab_stop(true)
+                        .on_key_down(cx.listener(|ws, e: &KeyDownEvent, _, cx| {
+                            ws.sidebar_width = match e.keystroke.key.as_str() {
+                                "left" => (ws.sidebar_width - 10.).max(190.),
+                                "right" => (ws.sidebar_width + 10.).min(360.),
+                                "home" => 220.,
+                                _ => return,
+                            };
+                            cx.stop_propagation();
+                            cx.notify();
+                        }))
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right(unit(-3.))
+                        .w(unit(6.))
+                        .cursor_col_resize()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                                if e.click_count == 2 {
+                                    this.sidebar_width = 220.;
+                                    cx.notify()
+                                } else {
+                                    this.resizing = true
+                                }
+                            }),
+                        ),
+                )
+            })
     }
 
     pub fn tabs(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -387,11 +309,11 @@ impl Workspace {
             Button::new(name)
                 .ghost()
                 .small()
-                .size(px(if name == "app-plus" { 28. } else { 30. }))
+                .size(unit(if name == "app-plus" { 28. } else { 30. }))
                 .p_0()
                 .flex_shrink_0()
-                .rounded(px(if name == "app-plus" { 6. } else { 4. }))
-                .when(name == "app-plus", |d| d.ml(px(6.)))
+                .rounded(unit(if name == "app-plus" { 6. } else { 4. }))
+                .when(name == "app-plus", |d| d.ml(unit(6.)))
                 .when(name == "close_fullscreen", |d| d.bg(p.hover))
                 .accessibility_label(label)
                 .tooltip(label)
@@ -403,20 +325,39 @@ impl Workspace {
         };
         let selected_index = self.sessions.selected();
         let in_session = self.sessions.active.is_some();
-        let tab = |index: usize, entry: &Tab| {
+        let order = std::rc::Rc::new(self.sessions.order.clone());
+        let tab = |position: usize, index: usize, entry: &Tab| {
             let selected = selected_index == index;
             let label = match entry {
-                Tab::Home(_) => tr(zh, "新建标签", "New Tab"),
-                Tab::Session(id) => self
-                    .sessions
-                    .tabs
-                    .iter()
-                    .find(|tab| tab["id"] == *id)
-                    .and_then(|tab| tab["title"].as_str())
-                    .unwrap_or_default(),
-            }
-            .to_owned();
-            div()
+                Tab::Home(Page::Transfers) => Page::Transfers.title(zh).to_owned(),
+                Tab::Home(_) => tr(zh, "新建标签", "New Tab").to_owned(),
+                Tab::Monitor(id, page) => {
+                    let source = self
+                        .sessions
+                        .tabs
+                        .iter()
+                        .find(|tab| tab["id"] == *id)
+                        .and_then(|tab| tab["title"].as_str())
+                        .unwrap_or_default();
+                    format!("{} · {source}", page.title(zh))
+                }
+                Tab::Session(id) => {
+                    let tab = self.sessions.tabs.iter().find(|tab| tab["id"] == *id);
+                    let title = tab.and_then(|t| t["title"].as_str()).unwrap_or_default();
+                    if tab.is_some_and(|t| t["sessionType"] == "local")
+                        && matches!(title, "" | "Local Terminal")
+                    {
+                        tr(zh, "本地终端", "Local Terminal")
+                    } else if title.is_empty() {
+                        tr(zh, "新建标签", "New Tab")
+                    } else {
+                        title
+                    }
+                    .to_owned()
+                }
+            };
+            let label_copy = label.clone();
+            let button = div()
                 .id(("tab", index))
                 .role(Role::Tab)
                 .aria_selected(selected)
@@ -426,18 +367,29 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
-                .min_w(px(132.))
-                .max_w(px(190.))
+                .min_w(unit(132.))
+                .max_w(unit(190.))
                 .h_full()
                 .flex_shrink_0()
-                .gap_2()
-                .px(px(13.))
+                .gap(unit(8.))
+                .px(unit(13.))
                 .cursor_pointer()
-                .when(selected, |d| d.bg(p.panel))
+                .when(!p.dark, |d| d.mb(unit(1.)).h(unit(height - 1.)))
+                .when(selected, |d| d.bg(p.tab_active).text_color(p.text))
                 .when(!selected, |d| {
-                    d.bg(p.text.opacity(0.025))
-                        .text_color(p.muted)
-                        .hover(move |s| s.bg(p.hover))
+                    d.bg(if p.dark {
+                        p.text.opacity(0.025)
+                    } else {
+                        p.hover
+                    })
+                    .text_color(if p.dark { p.muted } else { p.faint })
+                    .hover(move |s| {
+                        if p.dark {
+                            s.bg(p.hover)
+                        } else {
+                            s.bg(p.active).text_color(p.text)
+                        }
+                    })
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.switch_tab(index, window, cx);
@@ -446,14 +398,14 @@ impl Workspace {
                     div()
                         .text_color(p.text)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(12.))
-                        .child((index + 1).to_string()),
+                        .text_size(crate::ui::text(12.))
+                        .child((position + 1).to_string()),
                 )
                 .child(
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(12.))
+                        .text_size(crate::ui::text(12.))
                         .font_weight(FontWeight::BOLD)
                         .child(label),
                 )
@@ -463,41 +415,25 @@ impl Workspace {
                         _ => None,
                     },
                     |d, tab| {
-                        let color = match tab["status"].as_str() {
-                            Some("connected") => p.success,
-                            Some("connecting") => p.warning,
-                            Some("error") => p.danger,
-                            _ => p.faint,
-                        };
-                        d.child(
-                            div()
-                                .size(px(5.))
-                                .flex_none()
-                                .rounded_full()
-                                .bg(color)
-                                .shadow(vec![
-                                    BoxShadow::new(px(0.), px(0.), color.opacity(0.6))
-                                        .blur_radius(px(6.)),
-                                ]),
-                        )
+                        d.child(p.status_indicator(tab["status"].as_str().unwrap_or_default(), 1.))
                     },
                 )
                 .child(
                     Button::new(("close", index))
                         .ghost()
                         .small()
-                        .size(px(18.))
+                        .size(unit(18.))
                         .p_0()
                         .flex_shrink_0()
-                        .rounded(px(4.))
-                        .accessibility_label(tr(zh, "关闭标签页", "Close Tab"))
+                        .rounded(unit(4.))
+                        .accessibility_label(format!("{} {}", tr(zh, "关闭", "Close"), label_copy))
                         .child(icon("app-close", 10., p.faint))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.close_tab(index, window, cx);
                         })),
-                )
-                .test_support()
+                );
+            self.tab_events(button, index, order.clone(), label_copy, cx)
         };
         let row = div()
             .flex()
@@ -507,7 +443,13 @@ impl Workspace {
             .child(
                 div()
                     .h_full()
-                    .w(px(if in_session {
+                    .w(unit(if self.server_mode() {
+                        if self.host_width() == 44. {
+                            220.
+                        } else {
+                            self.host_width()
+                        }
+                    } else if in_session {
                         self.session_sidebar_width().max(44.)
                     } else if self.collapsed {
                         220.
@@ -517,38 +459,43 @@ impl Workspace {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(unit(8.))
                     .justify_center()
                     .bg(p.sidebar)
                     .border_r_1()
                     .border_color(p.border)
                     .when(
                         !cfg!(target_os = "macos")
-                            && (!in_session || self.session_sidebar_width() >= 120.),
+                            && (self.server_mode()
+                                || !in_session
+                                || self.session_sidebar_width() >= 120.),
                         |d| {
                             d.child(
                                 div()
                                     .font_family("Outfit")
-                                    .ml(px(2.))
-                                    .text_size(px(14.))
-                                    .line_height(px(14.))
+                                    .ml(unit(2.))
+                                    .text_size(crate::ui::text(14.))
+                                    .line_height(crate::ui::text(14.))
                                     .font_weight(FontWeight::BOLD)
                                     .child("FileTerm"),
                             )
-                            .when(!in_session, |d| {
-                                d.child(
-                                    div()
-                                        .text_color(p.text.opacity(0.68))
-                                        .text_size(px(11.))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .font_family(if cfg!(target_os = "windows") {
-                                            "Consolas"
-                                        } else {
-                                            "JetBrains Mono"
-                                        })
-                                        .child(format!("v{}", self.store.version())),
-                                )
-                            })
+                            .when(
+                                !in_session || self.server_mode(),
+                                |d| {
+                                    d.child(
+                                        div()
+                                            .text_color(p.text.opacity(0.68))
+                                            .text_size(crate::ui::text(11.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .font_family(if cfg!(target_os = "windows") {
+                                                "Consolas"
+                                            } else {
+                                                "JetBrains Mono"
+                                            })
+                                            .child(format!("v{}", self.store.version())),
+                                    )
+                                },
+                            )
                         },
                     ),
             )
@@ -563,17 +510,34 @@ impl Workspace {
                     .min_w_0()
                     .overflow_x_scroll()
                     .track_scroll(&self.sessions.tab_scroll)
+                    .on_scroll(cx.listener(|ws, e: &ScrollEvent, _, cx| {
+                        let h = &ws.sessions.tab_scroll;
+                        let delta = e.delta.pixel_delta(unit(16.));
+                        let dx = if delta.x.abs() > delta.y.abs() {
+                            delta.x
+                        } else {
+                            delta.y
+                        };
+                        let x = (h.offset().x + dx).clamp(-h.max_offset().x, px(0.));
+                        if x != h.offset().x {
+                            h.set_offset(point(x, h.offset().y));
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    }))
                     .children(
                         self.sessions
-                            .order
-                            .iter()
+                            .visible_tabs(self.server_mode())
+                            .into_iter()
                             .enumerate()
-                            .map(|(i, t)| tab(i, t)),
+                            .map(|(pos, i)| tab(pos, i, &self.sessions.order[i])),
                     )
-                    .child(
-                        tool("app-plus", tr(zh, "新建标签", "New Tab"))
-                            .on_click(cx.listener(|this, _, _, cx| this.new_home(cx))),
-                    )
+                    .when(!self.server_mode() || in_session, |d| {
+                        d.child(
+                            tool("app-plus", tr(zh, "新建标签", "New Tab"))
+                                .on_click(cx.listener(|this, _, w, cx| this.add_tab(w, cx))),
+                        )
+                    })
                     .child(
                         div()
                             .h_full()
@@ -586,9 +550,9 @@ impl Workspace {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(2.))
-                    .pl(px(4.))
-                    .pr(px(12.))
+                    .gap(unit(2.))
+                    .pl(unit(4.))
+                    .pr(unit(12.))
                     .when(in_session && self.session_sidebar_width() > 0., |d| {
                         d.child(
                             tool("app-server", tr(zh, "主机工具", "Host tools"))
@@ -596,7 +560,6 @@ impl Workspace {
                                 .when(self.sessions.host_tools_open, |b| b.bg(p.hover))
                                 .on_click(cx.listener(|ws, _, _, cx| {
                                     ws.sessions.host_tools_open = !ws.sessions.host_tools_open;
-                                    ws.sessions.copilot_open = false;
                                     cx.notify();
                                 })),
                         )
@@ -621,8 +584,11 @@ impl Workspace {
                                 .aria_selected(self.sessions.copilot_open)
                                 .when(self.sessions.copilot_open, |b| b.bg(p.hover))
                                 .on_click(cx.listener(|ws, _, _, cx| {
-                                    ws.sessions.copilot_open = !ws.sessions.copilot_open;
-                                    ws.sessions.host_tools_open = false;
+                                    if ws.sessions.copilot_open {
+                                        ws.sessions.clear_copilot();
+                                    } else {
+                                        ws.sessions.copilot_open = true;
+                                    }
                                     cx.notify();
                                 })),
                         )
@@ -640,10 +606,13 @@ impl Workspace {
                     ),
             );
         if cfg!(target_os = "macos") {
-            TitleBar::new().h(px(height)).child(row).into_any_element()
+            TitleBar::new()
+                .h(unit(height))
+                .child(row)
+                .into_any_element()
         } else {
             div()
-                .h(px(height))
+                .h(unit(height))
                 .flex_none()
                 .child(row)
                 .into_any_element()
@@ -653,6 +622,9 @@ impl Workspace {
     pub fn footer(&self) -> Div {
         let p = self.palette;
         let mut label = String::from("© 2026 FileTerm Team. MIT Licensed.");
+        if let Some(suffix) = self.library_footer() {
+            label.push_str(&format!("  |  {suffix}"));
+        }
         if self.page == Page::Commands {
             label.push_str(&format!("  |  {}", self.commands.footer(self.zh)));
         }
@@ -686,7 +658,7 @@ impl Workspace {
             .flex()
             .flex_shrink_0()
             .items_center()
-            .h(px(24.))
+            .h(unit(24.))
             .border_t_1()
             .border_color(p.border)
             .px_3()
@@ -695,7 +667,7 @@ impl Workspace {
             } else {
                 "JetBrains Mono"
             })
-            .text_size(px(11.))
+            .text_size(crate::ui::text(11.))
             .text_color(p.faint)
             .child(div().truncate().child(label))
     }

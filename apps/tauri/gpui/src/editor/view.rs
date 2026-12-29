@@ -1,3 +1,4 @@
+use crate::ui::unit;
 use gpui_kit::{
     Context, Div, FontWeight, KeyDownEvent, Role, Window, WindowControlArea,
     base::FocusTrapElement,
@@ -36,9 +37,9 @@ impl Workspace {
             .child(
                 div()
                     .size_full()
-                    .max_w(px(860.))
-                    .max_h(px(680.))
-                    .rounded(px(6.))
+                    .max_w(unit(860.))
+                    .max_h(unit(680.))
+                    .rounded(unit(6.))
                     .shadow_lg()
                     .overflow_hidden()
                     .child(self.editor_panel(window, cx)),
@@ -74,12 +75,12 @@ impl Workspace {
         let mut nav = div()
             .flex()
             .flex_col()
-            .w(px(190.))
+            .w(unit(190.))
             .flex_shrink_0()
             .h_full()
-            .py(px(12.))
-            .px(px(8.))
-            .gap(px(4.))
+            .py(unit(12.))
+            .px(unit(8.))
+            .gap(unit(4.))
             .bg(if p.dark { p.sidebar } else { p.section })
             .border_r_1()
             .border_color(p.border);
@@ -130,14 +131,14 @@ impl Workspace {
                             }),
                     )
                     .w_full()
-                    .h(px(32.))
-                    .px(px(12.))
-                    .rounded(px(6.))
+                    .h(unit(32.))
+                    .px(unit(12.))
+                    .rounded(unit(6.))
                     .child(
                         div()
                             .w_full()
-                            .text_size(px(13.))
-                            .line_height(px(13.))
+                            .text_size(crate::ui::text(13.))
+                            .line_height(crate::ui::text(13.))
                             .font_weight(if active {
                                 FontWeight::MEDIUM
                             } else {
@@ -169,15 +170,7 @@ impl Workspace {
         let body = match editor.section {
             "general" => form.general(&self.store.folders),
             _ => form.options(),
-        }
-        .when(!cfg!(target_os = "macos"), |d| {
-            d.font(gpui_kit::Font {
-                fallbacks: Some(gpui_kit::FontFallbacks::from_fonts(vec![
-                    "HarmonyOS Sans SC".into(),
-                ])),
-                ..gpui_kit::font("HarmonyOS Sans")
-            })
-        });
+        };
         let save = if editor.editing.is_some() && editor.editing_id().is_none() {
             tr(zh, "另存为新连接", "Save as new connection")
         } else {
@@ -186,8 +179,8 @@ impl Workspace {
         let feedback = div()
             .flex_1()
             .min_w_0()
-            .max_h(px(72.))
-            .text_size(px(12.))
+            .max_h(unit(72.))
+            .text_size(crate::ui::text(12.))
             .when_some(editor.feedback.as_ref(), |d, feedback| match feedback {
                 Err(error) => d.text_color(p.danger).child(error.clone()),
                 Ok(message) => d.text_color(p.success).child(message.clone()),
@@ -204,17 +197,16 @@ impl Workspace {
         };
         let action = |id: &'static str, title: &'static str, primary: bool| {
             let hover = if primary { p.accent_hover } else { p.hover };
-            Button::new(id)
+            p.action_button(id)
                 .custom(
                     ButtonCustomVariant::new(cx)
                         .foreground(if primary { p.on_accent } else { p.text })
                         .hover(hover)
                         .active(hover),
                 )
-                .h(px(32.))
-                .min_w(px(68.))
-                .px(px(14.))
-                .rounded(px(4.))
+                .h(unit(32.))
+                .min_w(unit(68.))
+                .px(unit(14.))
                 .bg(if primary {
                     p.accent
                 } else {
@@ -229,7 +221,7 @@ impl Workspace {
                 .accessibility_label(title)
                 .child(
                     div()
-                        .text_size(px(font_size))
+                        .text_size(crate::ui::text(font_size))
                         .font_weight(FontWeight::MEDIUM)
                         .child(title),
                 )
@@ -237,11 +229,11 @@ impl Workspace {
         let footer = div()
             .flex()
             .items_center()
-            .gap(px(10.))
+            .gap(unit(10.))
             .flex_shrink_0()
-            .px(px(20.))
-            .pt(px(10.))
-            .pb(px(if p.dark { 10. } else { 16. }))
+            .px(unit(20.))
+            .pt(unit(10.))
+            .pb(unit(if p.dark { 10. } else { 16. }))
             .bg(p.panel)
             .border_t_1()
             .border_color(p.border)
@@ -265,10 +257,10 @@ impl Workspace {
         let header = div()
             .flex()
             .items_center()
-            .gap(px(8.))
-            .h(px(48.))
-            .pl(px(18.))
-            .pr(px(16.))
+            .gap(unit(8.))
+            .h(unit(48.))
+            .pl(unit(18.))
+            .pr(unit(16.))
             .bg(p.sidebar)
             .flex_shrink_0()
             .border_b_1()
@@ -284,7 +276,7 @@ impl Workspace {
                         d.window_control_area(WindowControlArea::Drag)
                     })
                     .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(13.))
+                    .text_size(crate::ui::text(13.))
                     .child(title),
             )
             .child(
@@ -295,9 +287,9 @@ impl Workspace {
                             .foreground(p.faint)
                             .hover(p.hover),
                     )
-                    .w(px(28.))
-                    .h(px(28.))
-                    .rounded(px(6.))
+                    .w(unit(28.))
+                    .h(unit(28.))
+                    .rounded(unit(6.))
                     .p_0()
                     .accessibility_label(tr(zh, "关闭", "Close"))
                     .child(icon("material-close", 18., p.faint))
@@ -311,15 +303,15 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .bg(p.panel)
-            .pt(px(16.))
-            .gap(px(12.))
+            .pt(unit(16.))
+            .gap(unit(12.))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
-                    .mx(px(20.))
-                    .pl(px(7.))
-                    .pr(px(6.))
+                    .mx(unit(20.))
+                    .pl(unit(7.))
+                    .pr(unit(6.))
                     .child(body)
                     .overflow_y_scrollbar()
                     .id(format!("editor-scroll-{}", editor.section)),
@@ -373,7 +365,7 @@ impl Form<'_, '_> {
         // At fractional DPI a 10px gap can fall between device pixels. Carry
         // the remainder into alternate rows instead of losing it on each row.
         let scale = self.window.scale_factor();
-        let gap_remainder = px((2. * (10. * scale).fract()).round() / scale);
+        let gap_remainder = px((2. * (f32::from(unit(10.)) * scale).fract()).round() / scale);
         let mut groups = vec![Choice("默认".into(), tr(zh, "默认", "Default").into())];
         for name in folders.iter().filter_map(|folder| folder["name"].as_str()) {
             if !groups.iter().any(|option| option.0 == name) {
@@ -381,7 +373,7 @@ impl Form<'_, '_> {
             }
         }
         let mut identity = group(p, tr(zh, "常规", "General"))
-            .pb(px(23.) - gap_remainder)
+            .pb(unit(23.) - gap_remainder)
             .child(self.input("name", tr(zh, "名称", "Name"), ""))
             .child(
                 row()
@@ -427,10 +419,10 @@ impl Form<'_, '_> {
                     zh,
                     "支持域名、IPv4、IPv6。不要填写协议、端口或路径；填写 `[2001:db8::10]` 时会自动保存为 `2001:db8::10`。",
                     "Supports hostnames, IPv4 and IPv6. Omit the protocol, port and path. `[2001:db8::10]` is saved as `2001:db8::10`.",
-                )).ml(px(82.)).mt(px(6.)).line_height(px(19.2)));
+                )).ml(unit(82.)).mt(unit(6.)).line_height(crate::ui::text(19.2)));
         }
         let mut connection = group(p, tr(zh, "端口与凭据", "Ports and credentials"))
-            .child(self.protocol_buttons().mb(px(4.) + gap_remainder));
+            .child(self.protocol_buttons().mb(unit(4.) + gap_remainder));
         if !matches!(kind, "ssh" | "rdp" | "vnc" | "telnet") {
             connection = connection.child(self.select(
                 "protocol",
@@ -494,7 +486,7 @@ impl Form<'_, '_> {
                     ],
                 ));
         } else if kind != "ssh-config" {
-            connection = connection.child(div().pr(px(176.)).child(self.input(
+            connection = connection.child(div().pr(unit(176.)).child(self.input(
                 "port",
                 tr(zh, "端口", "Port"),
                 "",
@@ -540,7 +532,7 @@ impl Form<'_, '_> {
                 connection = connection
                     .child(
                         row()
-                            .gap(px(8.))
+                            .gap(unit(8.))
                             .child(self.check(
                                 "lowResource",
                                 tr(zh, "低占用模式", "Low usage"),
@@ -554,11 +546,11 @@ impl Form<'_, '_> {
                             zh,
                             "适合低内存或响应慢的主机。开启后关闭资源监控、后台命令通道和 SFTP，连接超时至少为 60 秒。手动开启任一功能或将超时调低后，模式自动熄灭。关闭模式恢复连接默认功能和 30 秒超时；保存并重新连接后生效。",
                             "For hosts with limited memory or slow responses. Disables resource monitoring, background commands and SFTP, with a connection timeout of at least 60 seconds. Enabling any of these features or lowering the timeout turns the mode off. Turning it off restores default features and a 30-second timeout. Save and reconnect to apply.",
-                        )).ml(px(78.)))
+                        )).ml(unit(78.)))
                     })
                     .child(
                         row()
-                            .gap(px(8.))
+                            .gap(unit(8.))
                             .mt(gap_remainder)
                             .child(self.check(
                                 "followShellCwd",
@@ -589,8 +581,8 @@ impl Form<'_, '_> {
         div()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .pb(px(8.))
+            .gap(unit(10.))
+            .pb(unit(8.))
             .child(identity)
             .child(connection)
             .child(self.multiline("note", tr(zh, "备注", "Note"), ""))
@@ -605,14 +597,14 @@ impl Form<'_, '_> {
                     .foreground(p.text)
                     .hover(p.hover),
             )
-            .h(px(24.))
-            .px(px(5.))
-            .gap(px(6.))
+            .h(unit(24.))
+            .px(unit(5.))
+            .gap(unit(6.))
             .flex_shrink_0()
             .child(icon("app-info", 14., p.text))
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(crate::ui::text(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(text),
             )

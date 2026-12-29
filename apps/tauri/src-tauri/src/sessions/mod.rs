@@ -1,4 +1,4 @@
-#[cfg(feature = "desktop")]
+#[cfg(feature = "remote-desktop")]
 pub(crate) mod desktop;
 pub(crate) mod desktop_settings;
 mod file_encoding;

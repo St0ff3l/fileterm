@@ -1,0 +1,237 @@
+use super::{Chat, icon, tr};
+use crate::Palette;
+use crate::ui::unit;
+use fileterm_lib::services::{ai::AiMessageRole, external_links::validate_url};
+use gpui_kit::{
+    component::{
+        Sizable, WindowExt,
+        button::{Button, ButtonVariant, ButtonVariants},
+        text::TextView,
+    },
+    prelude::*,
+    *,
+};
+
+pub(super) fn copy_button(
+    id: &'static str,
+    value: SharedString,
+    title: &'static str,
+    p: Palette,
+) -> Button {
+    p.icon_button(id)
+        .ghost()
+        .small()
+        .size(unit(22.))
+        .p_0()
+        .tooltip(title)
+        .accessibility_label(title)
+        .child(icon("app-copy", 14., p.muted))
+        .on_click(move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()))
+        })
+}
+
+fn message(
+    id: &str,
+    user: bool,
+    content: &str,
+    p: Palette,
+    zh: bool,
+    delete: Option<Button>,
+) -> impl IntoElement + use<> {
+    let role = if user { tr(zh, "你", "You") } else { "AI" };
+    let text: SharedString = content.to_owned().into();
+    let mut bubble = div()
+        .min_w_0()
+        .w_full()
+        .px(unit(10.))
+        .py(unit(9.))
+        .border_1()
+        .rounded(unit(10.))
+        .whitespace_normal()
+        .text_size(crate::ui::text(12.))
+        .line_height(crate::ui::text(18.6));
+    bubble = if user {
+        bubble
+            .rounded_br(unit(3.))
+            .bg(p.active)
+            .border_color(p.message_border())
+            .text_color(p.text)
+            .child(text.clone())
+    } else {
+        let markdown = TextView::markdown("answer", text.clone())
+            .selectable(true)
+            .scrollable(false)
+            .stream_fade(false)
+            // Document content must never cause an implicit network or file read.
+            .image_source(|_| ImageSource::Custom(std::sync::Arc::new(|_, _| None)))
+            .link(|link, _| validate_url(&link.url).ok().map(|_| link.clone()))
+            .on_link_click(|href, _, _, cx| {
+                if let Ok(url) = validate_url(href) {
+                    cx.open_url(url.as_str());
+                }
+            })
+            .code_block_actions(move |block, _, _| {
+                copy_button(
+                    "copy-code",
+                    block.code(),
+                    tr(zh, "复制代码", "Copy code"),
+                    p,
+                )
+            });
+        bubble
+            .rounded_bl(unit(3.))
+            .bg(p.section)
+            .border_color(p.border)
+            .text_color(p.muted)
+            .child(markdown)
+    };
+    div()
+        .id(SharedString::from(format!("message-{id}")))
+        .flex()
+        .flex_col()
+        .gap(unit(4.))
+        .min_w_0()
+        .max_w(relative(0.92))
+        .when(user, |d| d.self_end().items_end())
+        .when(!user, |d| d.self_start().items_start())
+        .child(
+            div()
+                .text_color(p.faint)
+                .text_size(crate::ui::text(9.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(role),
+        )
+        .child(bubble)
+        .child(
+            div()
+                .flex()
+                .gap(unit(3.))
+                .child(copy_button(
+                    "copy-message",
+                    text,
+                    tr(zh, "复制消息", "Copy message"),
+                    p,
+                ))
+                .children(delete),
+        )
+}
+
+impl Chat {
+    fn confirm_message(&self, id: String, zh: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(conversation) = self.conversation.as_ref().map(|c| c.id.clone()) else {
+            return;
+        };
+        let view = cx.weak_entity();
+        w.open_alert_dialog(cx, move |dialog, _, cx| {
+            let view = view.clone();
+            let conversation = conversation.clone();
+            let id = id.clone();
+            crate::ui::confirm::action(
+                dialog,
+                cx,
+                tr(zh, "删除消息", "Delete message"),
+                Some(tr(
+                    zh,
+                    "删除这条消息？此操作无法撤销。",
+                    "Delete this message? This cannot be undone.",
+                )),
+            )
+            .ok_text(tr(zh, "删除", "Delete"))
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .ok_variant(ButtonVariant::Danger)
+            .on_ok(move |_, _, cx| {
+                let _ = view.update(cx, |chat, cx| {
+                    if chat.pending.is_some()
+                        || !chat.conversation.as_ref().is_some_and(|c| {
+                            c.id == conversation && c.messages.iter().any(|m| m.id == id)
+                        })
+                    {
+                        return;
+                    }
+                    let input = fileterm_lib::services::ai::DeleteAiMessageInput {
+                        conversation_id: conversation.clone(),
+                        message_id: id.clone(),
+                    };
+                    match super::api::app_delete_ai_message(chat.app.clone(), input) {
+                        Ok(c) => {
+                            chat.conversation = Some(c);
+                            chat.error = None;
+                        }
+                        Err(e) => chat.error = Some(e.to_string()),
+                    }
+                    cx.notify();
+                });
+                true
+            })
+        });
+    }
+    pub(super) fn messages(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .gap(unit(10.))
+            .py(unit(16.))
+            .px(unit(14.));
+        let items = self
+            .conversation
+            .as_ref()
+            .map_or(&[][..], |c| c.messages.as_slice());
+        if items.is_empty() && self.pending.is_none() {
+            return list.items_center().text_center().text_color(p.muted)
+                .child(icon("material-forum",24.,p.faint))
+                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(tr(zh,"开始一段安全对话","Start a safe conversation")))
+                .child(div().text_size(crate::ui::text(12.)).whitespace_normal().child(tr(zh,
+                    "这一轮只会发送你输入的文字和本地对话历史，不会读取终端、主机、路径或文件。",
+                    "This turn sends only the text you enter and local chat history. It does not read terminal, host, path, or file data.")));
+        }
+        for item in items {
+            list = list.children(super::activity::cards(
+                &item.id,
+                &item.tool_activities,
+                p,
+                zh,
+            ));
+            list = list.child(message(
+                &item.id,
+                item.role == AiMessageRole::User,
+                &item.content,
+                p,
+                zh,
+                self.pending.is_none().then(|| {
+                    let id = item.id.clone();
+                    let label = tr(zh, "删除消息", "Delete message");
+                    p.icon_button("delete-message")
+                        .ghost()
+                        .small()
+                        .size(unit(22.))
+                        .p_0()
+                        .accessibility_label(label)
+                        .tooltip(label)
+                        .child(icon("material-delete", 14., p.muted))
+                        .on_click(cx.listener(move |chat, _, w, cx| {
+                            chat.confirm_message(id.clone(), zh, w, cx)
+                        }))
+                }),
+            ));
+        }
+        if let Some(pending) = &self.pending {
+            if !pending.is_empty() {
+                list = list.child(message("pending", true, pending, p, zh, None));
+            }
+            list = list.children(super::activity::cards("stream", &self.activities, p, zh));
+            if self.output.is_empty() && self.activities.is_empty() {
+                list = list.child(div().text_color(p.muted).child(tr(
+                    zh,
+                    "正在组织建议…",
+                    "Preparing a suggestion…",
+                )));
+            }
+        }
+        if !self.output.is_empty() {
+            list = list.child(message("stream", false, &self.output, p, zh, None));
+        }
+        list
+    }
+}

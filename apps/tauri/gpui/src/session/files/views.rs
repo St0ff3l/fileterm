@@ -1,5 +1,6 @@
 use super::{Panel, View, tr};
 use crate::Page;
+use crate::ui::unit;
 use fileterm_lib::commands;
 use gpui_kit::{
     Context, Div,
@@ -10,7 +11,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 impl Panel {
     pub(super) fn navigate(&self, page: Page, cx: &mut Context<Self>) {
@@ -80,7 +80,7 @@ impl Panel {
         let zh = self.zh;
         let mut list = div().flex_1().min_h_0();
         if self.commands.is_empty() {
-            list = list.child(div().p(px(14.)).text_color(p.muted).child(tr(
+            list = list.child(div().p(unit(14.)).text_color(p.muted).child(tr(
                 zh,
                 "暂无命令",
                 "No commands yet",
@@ -94,11 +94,11 @@ impl Panel {
                 div()
                     .flex()
                     .items_center()
-                    .px(px(10.))
-                    .gap(px(10.))
-                    .h(px(30.))
+                    .px(unit(10.))
+                    .gap(unit(10.))
+                    .h(unit(30.))
                     .hover(|s| s.bg(p.hover))
-                    .child(div().w(px(170.)).truncate().child(name))
+                    .child(div().w(unit(170.)).truncate().child(name))
                     .child(
                         div()
                             .flex_1()
@@ -146,7 +146,7 @@ impl Panel {
         let zh = self.zh;
         let mut list = div().flex_1().min_h_0();
         if self.tunnels.is_empty() {
-            list = list.child(div().p(px(14.)).text_color(p.muted).child(tr(
+            list = list.child(div().p(unit(14.)).text_color(p.muted).child(tr(
                 zh,
                 "暂无会话隧道",
                 "No session tunnels",
@@ -160,10 +160,10 @@ impl Panel {
                 div()
                     .flex()
                     .items_center()
-                    .h(px(30.))
-                    .px(px(10.))
-                    .gap(px(8.))
-                    .child(div().size(px(6.)).rounded_full().bg(if running {
+                    .h(unit(30.))
+                    .px(unit(10.))
+                    .gap(unit(8.))
+                    .child(div().size(unit(6.)).rounded_full().bg(if running {
                         p.success
                     } else {
                         p.faint
@@ -192,10 +192,10 @@ impl Panel {
             .child(
                 div()
                     .flex()
-                    .gap(px(8.))
-                    .px(px(8.))
+                    .gap(unit(8.))
+                    .px(unit(8.))
                     .items_center()
-                    .h(px(28.))
+                    .h(unit(28.))
                     .child(
                         Button::new("reload-tunnels")
                             .xsmall()

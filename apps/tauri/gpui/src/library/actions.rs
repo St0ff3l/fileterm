@@ -1,8 +1,8 @@
+use crate::ui::unit;
 use fileterm_lib::{AppError, commands};
 use gpui_kit::{
     ClipboardItem, Context, Window,
     component::{WindowExt, button::ButtonVariant},
-    px,
 };
 
 use super::field;
@@ -109,13 +109,10 @@ impl Workspace {
         };
         let view = cx.weak_entity();
         let id = id.to_string();
-        w.open_alert_dialog(cx, move |dialog, _, _| {
+        w.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
             let id = id.clone();
-            dialog
-                .confirm()
-                .title(label)
-                .description(description.clone())
+            crate::ui::confirm::action(dialog, cx, label, Some(description.clone()))
                 .ok_text(label)
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .ok_variant(ButtonVariant::Danger)
@@ -164,8 +161,8 @@ impl Workspace {
             DeleteTunnel => self.change_library(commands::app_delete_tunnel_profile(app, id), cx),
             DeleteKey => self.change_library(async move { super::keys::delete(app, id) }, cx),
             EditRoute => {
-                if let Some(item) = entry() {
-                    self.edit_route(!item["host"].is_string(), item, w, cx);
+                if let Some(item) = entry().cloned() {
+                    self.edit_route(!item["host"].is_string(), &item, w, cx);
                 }
             }
             CopyFingerprint => {
@@ -203,7 +200,7 @@ impl Workspace {
                 w.open_alert_dialog(cx, move |dialog, _, _| {
                     dialog
                         .title(tr(zh, "调用详情", "Call details"))
-                        .width(px(540.))
+                        .width(unit(540.))
                         .description(lines.join("\n"))
                 });
             }

@@ -18,5 +18,5 @@ pub use session::{
     format_unix_ts, list_dir, start_sftp_worker, start_ssh_worker, test_connection,
     test_sftp_connection,
 };
-#[cfg(feature = "desktop")]
+#[cfg(feature = "remote-desktop")]
 pub(crate) use session::{forward_desktop_stream, request_rdp_certificate_trust, DesktopForward};

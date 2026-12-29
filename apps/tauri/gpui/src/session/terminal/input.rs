@@ -121,53 +121,58 @@ impl Workspace {
         } else {
             Modifiers::control_shift()
         };
-        let find = if cfg!(target_os = "windows") {
-            Modifiers::control() | Modifiers::alt()
-        } else {
-            action
-        };
-        let reset = if cfg!(target_os = "macos") {
-            action
-        } else {
-            Modifiers::control()
-        };
         let Some(term) = self.active_terminal() else {
             return;
         };
         if !term.composition.is_empty() {
             return;
         }
-        match key.key.as_str() {
-            "c" if mods == action => self.terminal_copy(cx),
-            "v" if mods == action => self.terminal_paste(w, cx),
-            "insert" if mods == Modifiers::shift() => self.terminal_paste(w, cx),
-            "insert" if mods == Modifiers::control() => self.terminal_copy(cx),
-            "a" if mods == action => self.terminal_select_all(cx),
-            "f" if mods == find => self.terminal_find(w, cx),
-            "=" | "+" if mods == action => self.terminal_zoom(1, cx),
-            "-" | "_" if mods == action => self.terminal_zoom(-1, cx),
-            "0" if mods == reset => self.terminal_zoom(0, cx),
-            "pageup" | "pagedown" | "home" | "end"
-                if mods == Modifiers::shift() && !term.screen().alternate_screen() =>
-            {
-                let page = isize::try_from(term.grid.rows.get()).unwrap_or(1);
-                let delta = match key.key.as_str() {
-                    "pageup" => page,
-                    "pagedown" => -page,
-                    "home" => isize::MAX,
-                    _ => isize::MIN,
-                };
-                if let Some(term) = self.active_terminal_mut() {
-                    term.scroll(delta);
+        match self.shortcuts.model.action(event) {
+            Some("copy") => self.terminal_copy(cx),
+            Some("paste") => self.terminal_paste(w, cx),
+            Some("find") => self.terminal_find(w, cx),
+            Some("zoomIn") => self.terminal_zoom(1, cx),
+            Some("zoomReset") => self.terminal_zoom(0, cx),
+            Some("zoomOut") => self.terminal_zoom(-1, cx),
+            Some(split @ ("splitVertical" | "splitHorizontal")) => {
+                if !event.is_held {
+                    self.split_terminal(
+                        if split == "splitVertical" {
+                            "row"
+                        } else {
+                            "column"
+                        },
+                        w,
+                        cx,
+                    );
                 }
-                cx.notify();
             }
-            _ => {
-                let Some(bytes) = key_bytes(key, term.screen().application_cursor()) else {
-                    return;
-                };
-                self.terminal_input(bytes, true, cx);
-            }
+            _ => match key.key.as_str() {
+                "insert" if mods == Modifiers::shift() => self.terminal_paste(w, cx),
+                "insert" if mods == Modifiers::control() => self.terminal_copy(cx),
+                "a" if mods == action => self.terminal_select_all(cx),
+                "pageup" | "pagedown" | "home" | "end"
+                    if mods == Modifiers::shift() && !term.screen().alternate_screen() =>
+                {
+                    let page = isize::try_from(term.grid.rows.get()).unwrap_or(1);
+                    let delta = match key.key.as_str() {
+                        "pageup" => page,
+                        "pagedown" => -page,
+                        "home" => isize::MAX,
+                        _ => isize::MIN,
+                    };
+                    if let Some(term) = self.active_terminal_mut() {
+                        term.scroll(delta);
+                    }
+                    cx.notify();
+                }
+                _ => {
+                    let Some(bytes) = key_bytes(key, term.screen().application_cursor()) else {
+                        return;
+                    };
+                    self.terminal_input(bytes, true, cx);
+                }
+            },
         }
         cx.stop_propagation();
     }

@@ -1,17 +1,20 @@
+use crate::ui::unit;
 use gpui_kit::{
-    BoxShadow, ClipboardItem, Context, Div, FontWeight, Role, TestSupportExt, Window,
+    App, BoxShadow, ClipboardItem, Context, Div, FontWeight, RenderOnce, Role, Stateful,
+    TestSupportExt, Transformation, Window,
+    base::transition,
     component::{
         WindowExt,
         button::ButtonVariant,
         menu::{PopupMenu, PopupMenuItem},
     },
-    div,
+    div, percentage,
     prelude::*,
-    px, rgba,
+    rgba,
 };
 
 use super::tree::Node;
-use crate::{Page, Workspace, icon, tr};
+use crate::{Page, Palette, Workspace, icon, motion, tr};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DrawerAction {
@@ -69,6 +72,7 @@ impl RowAction {
 impl Workspace {
     pub(super) fn node_menu(
         &self,
+        page: Page,
         node: Node,
         cx: &Context<Self>,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + use<> {
@@ -76,13 +80,13 @@ impl Workspace {
         let id = node.id.to_owned();
         let zh = self.zh;
         let folder = node.folder();
-        let commands = self.page == Page::Commands;
+        let commands = page == Page::Commands;
         move |menu, _, _| {
             let item = |action: RowAction| {
                 let view = view.clone();
                 let id = id.clone();
                 PopupMenuItem::new(action.label(zh)).on_click(move |_, window, cx| {
-                    let _ = view.update(cx, |ws, cx| ws.row_action(action, &id, window, cx));
+                    let _ = view.update(cx, |ws, cx| ws.row_action(page, action, &id, window, cx));
                 })
             };
             let menu = if folder {
@@ -103,12 +107,13 @@ impl Workspace {
 
     pub(super) fn row_action(
         &mut self,
+        page: Page,
         action: RowAction,
         id: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let commands = self.page == Page::Commands;
+        let commands = page == Page::Commands;
         if self.store.locked {
             return;
         }
@@ -129,9 +134,9 @@ impl Workspace {
             RowAction::Edit | RowAction::Copy => {
                 self.edit_profile(Some(id.to_owned()), action == RowAction::Copy, window, cx)
             }
-            RowAction::Rename => self.edit_folder(id, window, cx),
+            RowAction::Rename => self.edit_folder(page, id, window, cx),
             RowAction::Delete => {
-                let (items, folders) = self.library(self.page);
+                let (items, folders) = self.library(page);
                 let Some(node) = folders.iter().chain(items).find(|n| n["id"] == id) else {
                     return;
                 };
@@ -158,41 +163,43 @@ impl Workspace {
                 };
                 let id = id.to_owned();
                 let view = cx.weak_entity();
-                window.open_alert_dialog(cx, move |dialog, _, _| {
+                window.open_alert_dialog(cx, move |dialog, _, cx| {
                     let view = view.clone();
                     let id = id.clone();
-                    dialog
-                        .confirm()
-                        .title(action.label(zh))
-                        .description(description.clone())
-                        .ok_text(action.label(zh))
-                        .ok_variant(ButtonVariant::Danger)
-                        .cancel_text(tr(zh, "取消", "Cancel"))
-                        .on_ok(move |_, _, cx| {
-                            let _ = view.update(cx, |ws, cx| {
-                                let result = if commands {
-                                    ws.commands.delete(&ws.store, &id, folder)
-                                } else if folder {
-                                    ws.store.delete_folder(&id)
-                                } else {
-                                    ws.store.delete_profile(&id)
-                                };
-                                if let Err(error) = result {
-                                    ws.show_error(error, cx);
-                                } else {
-                                    ws.manager_mut(ws.page).expanded.remove(&id);
-                                }
-                                cx.notify();
-                            });
-                            true
-                        })
+                    crate::ui::confirm::action(
+                        dialog,
+                        cx,
+                        action.label(zh),
+                        Some(description.clone()),
+                    )
+                    .ok_text(action.label(zh))
+                    .ok_variant(ButtonVariant::Danger)
+                    .cancel_text(tr(zh, "取消", "Cancel"))
+                    .on_ok(move |_, _, cx| {
+                        let _ = view.update(cx, |ws, cx| {
+                            let result = if commands {
+                                ws.commands.delete(&ws.store, &id, folder)
+                            } else if folder {
+                                ws.store.delete_folder(&id)
+                            } else {
+                                ws.store.delete_profile(&id)
+                            };
+                            if let Err(error) = result {
+                                ws.show_error(error, cx);
+                            } else {
+                                ws.manager_mut(page).expanded.remove(&id);
+                            }
+                            cx.notify();
+                        });
+                        true
+                    })
                 });
             }
         }
     }
 
-    fn edit_folder(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let node = self.library(self.page).1.iter().find(|n| n["id"] == id);
+    fn edit_folder(&mut self, page: Page, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let node = self.library(page).1.iter().find(|n| n["id"] == id);
         let name = node
             .and_then(|n| n["name"].as_str())
             .unwrap_or_default()
@@ -201,7 +208,7 @@ impl Workspace {
             .and_then(|n| n["parentId"].as_str())
             .unwrap_or_default()
             .to_owned();
-        let manager = self.manager_mut(self.page);
+        let manager = self.manager_mut(page);
         manager.enter_folder(parent);
         manager
             .search
@@ -215,18 +222,24 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn manager_drawer(
+    pub(crate) fn manager_drawer(
         &self,
+        page: Page,
         table_width: f32,
         viewport_width: f32,
         cx: &Context<Self>,
-    ) -> Div {
+    ) -> impl IntoElement + use<> {
         use DrawerAction::*;
         let zh = self.zh;
         let p = self.palette;
-        let open = self.manager_state().drawer;
+        let library = matches!(page, Page::Keys | Page::Proxies);
+        let open = if library {
+            self.library.drawer
+        } else {
+            self.manager_state(page).drawer
+        };
         let max_width = (table_width - 40.).max(120.);
-        let commands = self.page == Page::Commands;
+        let commands = page == Page::Commands;
         let buttons = [
             (
                 ImportFiles,
@@ -245,13 +258,25 @@ impl Workspace {
             ),
             (
                 CreateFolder,
-                "manager-app-folder",
-                tr(zh, "新建文件夹", "New Folder"),
+                if page == Page::Proxies {
+                    "manager-app-connections"
+                } else {
+                    "manager-app-folder"
+                },
+                if page == Page::Proxies {
+                    tr(zh, "新建隧道", "New tunnel")
+                } else {
+                    tr(zh, "新建文件夹", "New Folder")
+                },
             ),
             (
                 Create,
                 "manager-app-plus",
-                if commands {
+                if page == Page::Keys {
+                    tr(zh, "新建密钥", "New key")
+                } else if page == Page::Proxies {
+                    tr(zh, "新建代理", "New proxy")
+                } else if commands {
                     tr(zh, "新建命令", "New Command")
                 } else {
                     tr(zh, "新建连接", "New Connection")
@@ -260,7 +285,7 @@ impl Workspace {
         ];
         let options = buttons.into_iter().filter_map(|(action, glyph, label)| {
             let exchanging = matches!(action, ImportFiles | ImportFolder | Export);
-            if commands && exchanging {
+            if (commands || library) && exchanging {
                 return None;
             }
             let (bg, fg) = if action == Create {
@@ -275,16 +300,16 @@ impl Workspace {
                     .tab_index(0)
                     .role(Role::Button)
                     .aria_label(label)
-                    .h(px(26.))
+                    .h(unit(26.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .gap(px(4.))
-                    .px(px((viewport_width * 0.05 - 32.).clamp(6., 10.)))
-                    .text_size(px(11.5))
+                    .gap(unit(4.))
+                    .px(unit((viewport_width * 0.05 - 32.).clamp(6., 10.)))
+                    .text_size(crate::ui::text(11.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .rounded(px(13.))
+                    .rounded(unit(13.))
                     .border_1()
                     .border_color(if action == Create { p.accent } else { p.border })
                     .bg(bg)
@@ -303,17 +328,23 @@ impl Workspace {
                             })
                             .focus_visible(|s| {
                                 s.shadow(vec![
-                                    BoxShadow::new(px(0.), px(0.), p.focus_ring)
-                                        .spread_radius(px(2.)),
+                                    BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
+                                        .spread_radius(unit(2.)),
                                 ])
                             })
                             .on_click(cx.listener(move |ws, _, window, cx| {
-                                ws.manager_mut(ws.page).drawer = false;
+                                if library {
+                                    ws.library.drawer = false;
+                                    ws.add_library_item(action == CreateFolder, window, cx);
+                                    cx.notify();
+                                    return;
+                                }
+                                ws.manager_mut(page).drawer = false;
                                 match action {
                                     ImportFiles => ws.import_connections(false, window, cx),
                                     ImportFolder => ws.import_connections(true, window, cx),
                                     Export => ws.export_connections(window, cx),
-                                    CreateFolder => ws.edit_folder("", window, cx),
+                                    CreateFolder => ws.edit_folder(page, "", window, cx),
                                     Create if commands => ws.edit_command(None, window, cx),
                                     Create => ws.edit_profile(None, false, window, cx),
                                 }
@@ -323,76 +354,112 @@ impl Workspace {
                     .test_support(),
             )
         });
+        let trigger = div()
+            .id("manager-actions")
+            .role(Role::Button)
+            .aria_expanded(open)
+            .tab_index(0)
+            .aria_label(if open {
+                tr(zh, "收起操作", "Collapse actions")
+            } else {
+                tr(zh, "展开操作", "Expand actions")
+            })
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .cursor_pointer()
+            .hover(|s| s.bg(if open { p.hover } else { p.accent_hover }))
+            .focus_visible(|s| {
+                s.shadow(vec![
+                    BoxShadow::new(unit(0.), unit(0.), p.focus_ring).spread_radius(unit(3.)),
+                ])
+            })
+            .on_click(cx.listener(move |ws, _, _, cx| {
+                if library {
+                    ws.library.drawer = !open;
+                } else {
+                    ws.manager_mut(page).drawer = !open;
+                }
+                cx.notify();
+            }));
+        let options = open.then(|| {
+            div()
+                .flex()
+                .min_w_0()
+                .max_w(unit(710.))
+                .py(unit(7.))
+                .flex_wrap()
+                .justify_end()
+                .gap(unit(8.))
+                .children(options)
+        });
+        Drawer {
+            p,
+            trigger,
+            options,
+            max_width,
+        }
+    }
+}
+
+#[derive(IntoElement)]
+struct Drawer {
+    p: Palette,
+    trigger: Stateful<Div>,
+    options: Option<Div>,
+    max_width: f32,
+}
+
+impl RenderOnce for Drawer {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = self.p;
+        let open = self.options.is_some();
+        let amount = transition(
+            "manager-drawer",
+            if open { 1f32 } else { 0. },
+            motion::movement(),
+            w,
+            cx,
+        );
+        let glyph = icon(
+            "manager-app-plus",
+            16.,
+            p.on_accent.blend(p.faint.opacity(amount)),
+        )
+        .with_transformation(Transformation::rotate(percentage(amount / 8.)));
         div()
             .absolute()
-            .right(px(20.))
-            .bottom(px(20.))
+            .right(unit(20.))
+            .bottom(unit(20.))
             .flex()
             .items_center()
-            .rounded(px(21.))
+            .rounded(unit(21.))
             .shadow(vec![
-                BoxShadow::new(px(0.), px(18.), rgba(0x0f172a24).into()).blur_radius(px(42.)),
+                BoxShadow::new(unit(0.), unit(18.), rgba(0x0f172a24).into()).blur_radius(unit(42.)),
             ])
-            .when(open, |wrapper| {
+            .when_some(self.options, |wrapper, options| {
                 wrapper
-                    .bg(p.card)
-                    .max_w(px(max_width))
+                    .bg(p.card.opacity(amount))
+                    .max_w(unit(self.max_width))
                     .border_1()
-                    .border_color(p.border)
-                    .pr(px(5.))
-                    .pl(px(12.))
-                    .gap(px(8.))
+                    .border_color(p.border.opacity(amount))
+                    .pr(unit(5.))
+                    .pl(unit(12.))
+                    .gap(unit(8.))
                     .child(
-                        div()
-                            .flex()
-                            .min_w_0()
-                            .max_w(px(710.))
-                            .py(px(7.))
-                            .flex_wrap()
-                            .justify_end()
-                            .gap(px(8.))
-                            .children(options),
+                        options
+                            .relative()
+                            .left(unit((1. - amount) * 12.))
+                            .opacity(amount),
                     )
             })
             .child(
-                div()
-                    .id("manager-actions")
-                    .role(Role::Button)
-                    .aria_expanded(open)
-                    .tab_index(0)
-                    .aria_label(if open {
-                        tr(zh, "收起操作", "Collapse actions")
-                    } else {
-                        tr(zh, "展开操作", "Expand actions")
-                    })
-                    .flex()
-                    .flex_shrink_0()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .cursor_pointer()
-                    .hover(|s| s.bg(if open { p.hover } else { p.accent_hover }))
-                    .focus_visible(|s| {
-                        s.shadow(vec![
-                            BoxShadow::new(px(0.), px(0.), p.focus_ring).spread_radius(px(3.)),
-                        ])
-                    })
-                    .when(open, |b| {
-                        b.size(px(32.)).child(
-                            icon("manager-app-close", 16., p.faint).hover(|s| s.text_color(p.text)),
-                        )
-                    })
-                    .when(!open, |b| {
-                        b.size(px(42.)).bg(p.accent).child(icon(
-                            "manager-app-plus",
-                            16.,
-                            p.on_accent,
-                        ))
-                    })
-                    .on_click(cx.listener(move |ws, _, _, cx| {
-                        ws.manager_mut(ws.page).drawer = !open;
-                        cx.notify();
-                    }))
+                self.trigger
+                    .size(unit(if open { 32. } else { 42. }))
+                    .bg(p.accent.opacity(1. - amount))
+                    .child(glyph)
                     .test_support(),
             )
     }

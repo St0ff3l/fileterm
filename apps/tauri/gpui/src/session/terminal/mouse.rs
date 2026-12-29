@@ -4,6 +4,7 @@ use super::{
     selection::Position,
 };
 use crate::Workspace;
+use crate::ui::unit;
 use gpui_kit::{prelude::*, *};
 use vt100::{MouseProtocolEncoding as Encoding, MouseProtocolMode as Mode};
 
@@ -19,20 +20,23 @@ pub(super) fn thumb(
     history: usize,
     offset: usize,
 ) -> Bounds<Pixels> {
-    let height = (bounds.size.height - px(4.)).max(px(1.));
+    let height = (bounds.size.height - unit(4.)).max(px(1.));
     let length = (height * (f32::from(rows) / (history as f32 + f32::from(rows))))
-        .max(px(24.))
+        .max(unit(24.))
         .min(height);
     let progress = 1. - offset as f32 / history.max(1) as f32;
-    let top = bounds.top() + px(2.) + (height - length) * progress;
-    Bounds::new(point(bounds.right() - px(10.), top), size(px(8.), length))
+    let top = bounds.top() + unit(2.) + (height - length) * progress;
+    Bounds::new(
+        point(bounds.right() - unit(10.), top),
+        size(unit(8.), length),
+    )
 }
 
 impl Terminal {
     fn mouse_cell(&self, position: Point<Pixels>, nearest: bool) -> (u16, u16) {
         let d = position - self.bounds.get().origin;
-        let x = (f32::from(d.x) - LEFT) / self.grid.width;
-        let y = (f32::from(d.y) - TOP) / self.grid.height;
+        let x = (f32::from(d.x - unit(LEFT))) / self.grid.width;
+        let y = (f32::from(d.y - unit(TOP))) / self.grid.height;
         let row = (y.floor() as u16).min(self.grid.rows.get() - 1);
         let end = self.grid.cols.get();
         let mut col = if nearest {
@@ -204,9 +208,9 @@ impl Workspace {
                 let bounds = term.bounds.get();
                 let history = term.screen().scrollback_len();
                 let len = thumb(bounds, term.grid.rows.get(), history, 0).size.height;
-                let track = (bounds.size.height - px(4.) - len).max(px(1.));
+                let track = (bounds.size.height - unit(4.) - len).max(px(1.));
                 let ratio =
-                    f32::from(e.position.y - bounds.top() - px(2.) - delta) / f32::from(track);
+                    f32::from(e.position.y - bounds.top() - unit(2.) - delta) / f32::from(track);
                 term.parser
                     .screen_mut()
                     .set_scrollback(((1. - ratio.clamp(0., 1.)) * history as f32).round() as usize);
@@ -265,16 +269,11 @@ impl Workspace {
         }
     }
 
-    pub(super) fn terminal_wheel(
-        &mut self,
-        e: &ScrollEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.terminal_allowed() {
+    pub(super) fn terminal_wheel(&mut self, id: &str, e: &ScrollEvent, cx: &mut Context<Self>) {
+        if !self.terminal_allowed() || !self.sessions.visible_pane(id) {
             return;
         }
-        let Some(term) = self.active_terminal_mut() else {
+        let Some(term) = self.sessions.screens.get_mut(id) else {
             return;
         };
         let zoom = e.modifiers.control || (cfg!(target_os = "macos") && e.modifiers.platform);
@@ -287,7 +286,7 @@ impl Workspace {
         term.wheel = term.wheel.fract();
         let screen = term.screen();
         if zoom {
-            self.terminal_zoom(rows.signum() as i32, cx);
+            self.zoom_pane(id, rows.signum() as i32, cx);
         } else if !e.modifiers.shift
             && !matches!(screen.mouse_protocol_mode(), Mode::None | Mode::Press)
         {
@@ -295,7 +294,7 @@ impl Workspace {
             let data = term
                 .report(button, e.position, e.modifiers, false)
                 .repeat(rows.unsigned_abs());
-            self.terminal_input(data, false, cx);
+            self.write_to_pane(id, data, false, false, cx);
         } else if screen.alternate_screen() && !e.modifiers.shift {
             let prefix = if screen.application_cursor() {
                 "\x1bO"
@@ -303,8 +302,10 @@ impl Workspace {
                 "\x1b["
             };
             let direction = if rows > 0 { "A" } else { "B" };
-            self.terminal_input(
+            self.write_to_pane(
+                id,
                 format!("{prefix}{direction}").repeat(rows.unsigned_abs()),
+                false,
                 false,
                 cx,
             );

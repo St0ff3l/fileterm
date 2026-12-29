@@ -12,7 +12,7 @@ mod view;
 
 use std::{collections::HashMap, time::Duration};
 
-pub(crate) use fields::Choice;
+use crate::ui::select::Choice;
 use fileterm_lib::{commands, services, storage};
 use gpui_kit::{Context, FocusHandle, Window};
 use serde_json::{Value, json};
