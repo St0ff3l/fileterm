@@ -37,7 +37,7 @@
     "@fileterm/shared": "2.3.6-beta.3",
     "@monaco-editor/react": "4.7.0",
     "@tanstack/react-virtual": "^3.14.3",
-    "@tauri-apps/api": "^2.5.0",
+    "@tauri-apps/api": "^2.13.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",
     "@xterm/addon-unicode11": "^0.9.0",

@@ -66,7 +66,7 @@ name = "fileterm_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [], optional = true }
+tauri-build = { version = "2.8.1", features = [], optional = true }
 
 [dependencies]
 # Ubuntu and other modern Linux desktops default to Wayland. Keep the
@@ -79,7 +79,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup", "fallible_uint"] }
 semver = "1"
-tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico", "macos-private-api"], optional = true }
+tauri = { version = "2.13.1", features = ["tray-icon", "image-png", "image-ico", "macos-private-api"], optional = true }
 minisign-verify = { version = "0.3", optional = true }
 tauri-plugin-updater = { version = "2.14.1", optional = true }
 thiserror = "2"
@@ -236,10 +236,10 @@ window-vibrancy = { version = "0.6", optional = true }
 # Tauri exposes the native GTK window on Linux. Keep this target-scoped so the
 # tray restore path can request a real desktop activation without affecting
 # macOS or Windows builds.
-gtk = { version = "0.18", features = ["v3_24"], optional = true }
-gdk = { version = "0.18", optional = true }
+gtk = { version = "0.19", features = ["v3_24"], optional = true }
+gdk = { version = "0.19", optional = true }
 dirs = { version = "7", optional = true }
-webkit2gtk = { version = "2", features = ["v2_40"], optional = true }
+webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
 
 [dev-dependencies]
 rand = "0.10"
