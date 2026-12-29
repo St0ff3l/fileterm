@@ -15,6 +15,24 @@ use gpui_kit::{
 };
 
 impl Center {
+    fn resize(&mut self, x: f32, max: f32, cx: &mut Context<Self>) {
+        let Some((from, width)) = self.drag else {
+            return;
+        };
+        let next = (width + x - from).clamp(180., max);
+        if self.split != next
+            && self
+                .owner
+                .update(cx, |ws, _| {
+                    self.current(ws) && ws.resize_session_panel(next)
+                })
+                .unwrap_or(false)
+        {
+            self.split = next;
+            cx.notify();
+        }
+    }
+
     fn tabs(&self, cx: &Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
         let mut items = vec![
@@ -403,6 +421,7 @@ impl Render for Center {
         let left = self.split.clamp(180., max);
         let split = div()
             .id("cmd-resize")
+            .test_support()
             .w(unit(6.))
             .h_full()
             .flex_none()
@@ -435,12 +454,22 @@ impl Render for Center {
                             s.drag = None;
                             return;
                         }
-                        if let Some((from, width)) = s.drag {
-                            s.split = (width + design(event.position.x) - from).clamp(180., max);
-                            cx.notify();
-                        }
+                        s.resize(design(event.position.x), max, cx);
                     }))
-                    .on_mouse_up(MouseButton::Left, cx.listener(|s, _, _, _| s.drag = None)),
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(move |s, e: &gpui_kit::MouseUpEvent, _, cx| {
+                            s.resize(design(e.position.x), max, cx);
+                            s.drag = None;
+                        }),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(move |s, e: &gpui_kit::MouseUpEvent, _, cx| {
+                            s.resize(design(e.position.x), max, cx);
+                            s.drag = None;
+                        }),
+                    ),
             )
             .overflow_x_scroll()
             .test_support()

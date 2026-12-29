@@ -138,7 +138,7 @@ impl Center {
             append: true,
             busy: None,
             message: None,
-            split: 300.,
+            split: ws.panel_layout().width,
             width: 0.,
             drag: None,
             zh: ws.zh,
@@ -154,11 +154,14 @@ impl Center {
     }
     fn sync(&mut self, ws: &Workspace, width: f32, w: &mut Window, cx: &mut Context<Self>) {
         let targets = Target::available(ws, &self.source);
+        let split = ws.panel_layout().width;
         let mut changed = self.width != width
+            || self.split != split
             || targets != self.targets
             || self.zh != ws.zh
             || self.p.bg != ws.palette.bg
             || self.p.accent != ws.palette.accent;
+        self.split = split;
         self.width = width;
         self.zh = ws.zh;
         self.p = ws.palette;

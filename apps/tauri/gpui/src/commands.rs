@@ -1,5 +1,6 @@
 mod center;
 mod editor;
+pub(crate) mod layout;
 pub(crate) mod parameters;
 pub(crate) use center::belongs;
 
@@ -10,6 +11,7 @@ use serde_json::{Value, json};
 use crate::{Workspace, manager::Manager, store::Store, tr};
 
 pub(crate) struct Commands {
+    panels: layout::Panels,
     pub controls: Manager,
     pub folders: Vec<Value>,
     pub templates: Vec<Value>,
@@ -18,6 +20,7 @@ pub(crate) struct Commands {
 impl Commands {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Workspace>, zh: bool) -> Self {
         Self {
+            panels: layout::Panels::new(cx),
             controls: Manager::for_commands(window, cx, zh),
             folders: Vec::new(),
             templates: Vec::new(),

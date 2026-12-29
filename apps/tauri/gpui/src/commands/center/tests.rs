@@ -78,6 +78,63 @@ fn preview_delivery_and_stale_completion_are_bound_to_the_original_pane(
 }
 
 #[gpui_kit::test]
+fn command_layout_is_scoped_to_open_root_tabs_and_drops_on_lock(cx: &mut gpui_kit::TestAppContext) {
+    use crate::commands::layout::{Layout, Section};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |ws, cx| {
+            ws.sessions.tabs = vec![json!({"id":"a"}), json!({"id":"b"})];
+            ws.sessions.active = Some("a".into());
+            ws.remember_section(Section::Commands);
+            assert!(ws.resize_session_panel(208.));
+            assert!(!ws.resize_session_panel(f32::NAN));
+            ws.sessions.active = Some("b".into());
+            assert_eq!(ws.panel_layout(), Layout::default());
+            ws.remember_section(Section::Tunnels);
+            assert!(ws.resize_session_panel(320.));
+            ws.sessions.active = Some("a".into());
+            assert_eq!(
+                ws.panel_layout(),
+                Layout {
+                    width: 208.,
+                    section: Section::Commands
+                }
+            );
+            ws.sessions.tabs.remove(0);
+            ws.sessions.active = Some("b".into());
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |ws, cx| {
+            assert_eq!(
+                ws.panel_layout(),
+                Layout {
+                    width: 320.,
+                    section: Section::Tunnels
+                }
+            );
+            ws.sessions.tabs.push(json!({"id":"a"}));
+            ws.sessions.active = Some("a".into());
+            assert_eq!(ws.panel_layout(), Layout::default());
+            ws.store.locked = true;
+            ws.sessions.active = Some("b".into());
+            assert!(!ws.resize_session_panel(333.));
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |ws, _| {
+            ws.store.locked = false;
+            assert_eq!(ws.panel_layout(), Layout::default());
+        })
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn checked_targets_follow_tab_order_and_reject_reconnected_sessions(
     cx: &mut gpui_kit::TestAppContext,
 ) {
