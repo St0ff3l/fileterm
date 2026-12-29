@@ -67,6 +67,62 @@ fn topology_persists_without_overwriting_external_updates(cx: &mut gpui_kit::Tes
 }
 
 #[gpui_kit::test]
+fn invalid_v2_never_falls_back_or_overwrites_and_legacy_conflicts_are_guarded(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use super::model::{Board, LEGACY};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |ws, cx| {
+            let app = ws.store.app.clone();
+            let old =
+                json!({"nodes":[{"id":"a","row":1,"column":0}],"links":[],"custom":17}).to_string();
+            let malformed =
+                json!({"nodes":[{"id":"a","x":0,"y":0,"services":[{"port":0}]}],"links":[]})
+                    .to_string();
+            app_set_ui_state_item(app.clone(), LEGACY.into(), old.clone()).unwrap();
+            app_set_ui_state_item(app.clone(), KEY.into(), malformed.clone()).unwrap();
+            ws.load_topology(cx);
+            assert!(!ws.topology.loaded);
+            assert!(!ws.save_board(Board::default(), cx));
+            assert_eq!(
+                app_get_ui_state_item(app.clone(), KEY.into()).unwrap(),
+                Some(malformed)
+            );
+            fileterm_lib::commands::app_remove_ui_state_item(app.clone(), KEY.into()).unwrap();
+            ws.load_topology(cx);
+            assert!(ws.topology.loaded);
+            assert_eq!(ws.topology.board.nodes[0]["x"], 20.);
+            app_set_ui_state_item(
+                app.clone(),
+                LEGACY.into(),
+                json!({"nodes":[],"links":[]}).to_string(),
+            )
+            .unwrap();
+            assert!(!ws.save_board(Board::default(), cx));
+            assert!(
+                app_get_ui_state_item(app.clone(), KEY.into())
+                    .unwrap()
+                    .is_none()
+            );
+            app_set_ui_state_item(app.clone(), LEGACY.into(), old.clone()).unwrap();
+            ws.update_node("a", |n| n["memo"] = "updated".into(), cx);
+            let saved = app_get_ui_state_item(app.clone(), KEY.into())
+                .unwrap()
+                .unwrap();
+            let data: serde_json::Value = serde_json::from_str(&saved).unwrap();
+            assert_eq!(data["custom"], 17);
+            assert_eq!(data["nodes"][0]["memo"], "updated");
+            assert_eq!(
+                app_get_ui_state_item(app, LEGACY.into()).unwrap(),
+                Some(old)
+            );
+        })
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn link_details_save_together_and_preserve_extra_fields(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, root) = open_workspace(cx);
     cx.update(|w,cx|{

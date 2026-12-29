@@ -108,7 +108,10 @@ impl Workspace {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |ws, e: &MouseDownEvent, w, cx| {
-                        ws.topology.select(key.clone(), w, cx);
+                        if ws.topology.space {
+                            return;
+                        }
+                        ws.select_topology_node(key.clone(), w, cx);
                         ws.topology.drag = Some(Drag {
                             id: key.clone(),
                             start: e.position,
@@ -119,17 +122,24 @@ impl Workspace {
                         cx.notify();
                     }),
                 )
-                .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, _, cx| {
+                .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
                     if e.keystroke.modifiers != Modifiers::default() {
                         return;
                     }
                     let (dx, dy) = match e.keystroke.key.as_str() {
+                        "enter" | "space" => {
+                            ws.select_topology_node(move_id.clone(), w, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
                         "left" => (-12., 0.),
                         "right" => (12., 0.),
                         "up" => (0., -12.),
                         "down" => (0., 12.),
                         _ => return,
                     };
+                    ws.select_topology_node(move_id.clone(), w, cx);
                     ws.update_node(
                         &move_id,
                         |n| {
@@ -178,6 +188,7 @@ impl Workspace {
                 );
                 for metric in node["metrics"]
                     .as_array()
+                    .filter(|_| profile.is_some_and(super::services::supports_metrics))
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_str)
@@ -198,6 +209,7 @@ impl Workspace {
                     }
                 }
             }
+            card = card.children(self.topology_service_rows(node, z));
             plane = plane.child(card.test_support());
         }
         if rects.is_empty() {

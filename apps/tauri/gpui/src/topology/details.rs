@@ -96,6 +96,16 @@ impl Workspace {
                 ],
             ),
         ] {
+            if field == "size" {
+                panel = panel.child(self.topology_disclosure(
+                    super::services::DISPLAY,
+                    tr(zh, "显示设置", "Display settings"),
+                    cx,
+                ));
+                if !state.display_expanded {
+                    continue;
+                }
+            }
             let key = id.clone();
             panel = panel.child(label).child(select(
                 field,
@@ -118,7 +128,8 @@ impl Workspace {
                 },
             ));
         }
-        if !id.starts_with("topology-proxy:") {
+        let profile = self.store.profiles.iter().find(|v| v["id"] == id);
+        if state.display_expanded && profile.is_some_and(super::services::supports_metrics) {
             panel = panel.child(self.metric_choices(node, cx));
         }
         let dirty =
@@ -168,6 +179,9 @@ impl Workspace {
                         .on_click(cx.listener(|ws, _, _, cx| ws.save_topology_memo(cx))),
                 ),
             );
+        if profile.is_some_and(|p| p["type"] != "serial") {
+            panel = panel.child(self.service_settings(node, w, cx));
+        }
         let mut options = vec![(
             json!(""),
             tr(zh, "选择另一个节点", "Select another node").into(),

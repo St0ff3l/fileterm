@@ -1,9 +1,12 @@
 mod canvas_view;
+mod codec;
 mod details;
 mod links;
 mod metrics;
 mod model;
 mod routes;
+mod samples;
+mod services;
 #[cfg(test)]
 mod tests;
 use crate::ui::unit;
@@ -31,10 +34,14 @@ struct Drag {
 pub(crate) struct Topology {
     board: Board,
     routes: routes::Routes,
+    samples: samples::Samples,
+    services: services::ServiceEditor,
+    display_expanded: bool,
     revision: u64,
     scale: f32,
     show_routes: bool,
     stored: Option<String>,
+    legacy: Option<String>,
     loaded: bool,
     candidate: String,
     selected: String,
@@ -121,8 +128,12 @@ impl Topology {
             revision: 0,
             scale: crate::ui::design(w.rem_size()) / 16.,
             routes: Default::default(),
+            samples: Default::default(),
+            services: services::ServiceEditor::new(w, cx),
+            display_expanded: false,
             show_routes: true,
             stored: None,
+            legacy: None,
             loaded: false,
             candidate: String::new(),
             selected: String::new(),
@@ -196,12 +207,16 @@ impl Topology {
 
 impl Workspace {
     pub(crate) fn load_topology(&mut self, cx: &mut Context<Self>) {
+        if self.store.locked {
+            return;
+        }
         self.topology.drag = None;
         self.topology.pan = None;
         self.topology.space = false;
         self.topology.resizing = false;
-        self.refresh_routes(cx);
         if self.topology.loaded {
+            self.refresh_routes(cx);
+            self.sync_topology_samples(true, cx);
             return;
         }
         let read = |key: &str| {
@@ -209,13 +224,10 @@ impl Workspace {
         };
         let result = (|| {
             let v2 = read(KEY)?;
-            let raw = match &v2 {
-                Some(value) => Some(value.clone()),
-                None => read(LEGACY)?,
-            };
-            let board = match raw {
+            let legacy = if v2.is_none() { read(LEGACY)? } else { None };
+            let board = match v2.as_ref().or(legacy.as_ref()) {
                 None => Board::default(),
-                Some(s) => Board::decode(&s).ok_or_else(|| {
+                Some(s) => Board::decode(s, self.topology.scale).ok_or_else(|| {
                     tr(
                         self.zh,
                         "无法读取本地画板。",
@@ -224,13 +236,20 @@ impl Workspace {
                     .to_owned()
                 })?,
             };
-            Ok((board, v2))
+            Ok((board, v2, legacy))
         })();
         match result {
-            Ok((board, v2)) => {
+            Ok((board, v2, legacy)) => {
                 self.topology.board = board;
                 self.topology.stored = v2;
+                self.topology.legacy = legacy;
                 self.topology.loaded = true;
+                self.topology.services.expanded =
+                    read(services::SERVICES).ok().flatten().as_deref() == Some("true");
+                self.topology.display_expanded =
+                    read(services::DISPLAY).ok().flatten().as_deref() == Some("true");
+                self.refresh_routes(cx);
+                self.sync_topology_samples(true, cx);
             }
             Err(e) => self.show_error(e, cx),
         }
@@ -240,10 +259,27 @@ impl Workspace {
             return false;
         }
         let data = board.encode();
+        if Board::decode(&data, self.topology.scale).is_none() {
+            self.show_error(
+                tr(
+                    self.zh,
+                    "画板数据无效，未保存。",
+                    "Invalid board. Changes were not saved.",
+                )
+                .into(),
+                cx,
+            );
+            return false;
+        }
         let result = app_get_ui_state_item(self.store.app.clone(), KEY.into())
             .map_err(|e| e.to_string())
             .and_then(|raw| {
-                if raw != self.topology.stored {
+                if raw != self.topology.stored
+                    || (raw.is_none()
+                        && app_get_ui_state_item(self.store.app.clone(), LEGACY.into())
+                            .map_err(|e| e.to_string())?
+                            != self.topology.legacy)
+                {
                     return Err(tr(
                         self.zh,
                         "画板已在其他窗口修改，未覆盖。",
@@ -259,7 +295,9 @@ impl Workspace {
             return false;
         }
         self.topology.stored = Some(data);
+        self.topology.legacy = None;
         self.topology.board = board;
+        self.sync_topology_samples(false, cx);
         cx.notify();
         true
     }
@@ -275,11 +313,20 @@ impl Workspace {
         let zh = self.zh;
         let state = &self.topology;
         if !state.loaded {
-            return div().child(tr(
-                zh,
-                "无法读取本地画板。",
-                "Unable to read the local board.",
-            ));
+            return line()
+                .child(tr(
+                    zh,
+                    "无法读取本地画板。",
+                    "Unable to read the local board.",
+                ))
+                .child(
+                    p.action_button("topology-retry")
+                        .label(tr(zh, "重新读取", "Retry"))
+                        .on_click(cx.listener(|ws, _, _, cx| {
+                            ws.load_topology(cx);
+                            cx.notify();
+                        })),
+                );
         }
         let scale = crate::ui::design(w.rem_size()) / 16.;
         let mut options = vec![(
@@ -361,7 +408,7 @@ impl Workspace {
                         };
                         if added && ws.save_board(board, cx) {
                             ws.topology.candidate.clear();
-                            ws.topology.select(id, w, cx);
+                            ws.select_topology_node(id, w, cx);
                         }
                     })),
             );
