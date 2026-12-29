@@ -1,73 +1,44 @@
-//! Native, visible-range token styles. The locked GPUI build exposes the
-//! highlighter seam without bundling tree-sitter grammars.
+//! The editor requests visible byte ranges. Keep the same lexical context
+//! across scrolling, folding and edits, including when the opening delimiter
+//! is outside the viewport.
+mod index;
+mod lex;
+#[cfg(test)]
+mod tests;
+
 use crate::Palette;
 use gpui_kit::{
-    Context, HighlightStyle, SharedString, Window,
+    Context, HighlightStyle, SharedString, Task, Window,
     component::input::{
         EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter,
-        InputHighlighterFactory, Rope, RopeExt,
+        InputHighlighterFactory, Rope, RopeExt, SyntaxContext,
     },
 };
-use regex::Regex;
-use std::{ops::Range, rc::Rc, sync::LazyLock};
+use index::Index;
+use lex::runs;
+use std::{
+    cell::Cell,
+    ops::Range,
+    rc::Rc,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
-fn tokens(comments: &str, keywords: &str) -> Regex {
-    Regex::new(&format!(r#"(?m)(?P<comment>{comments})|(?P<string>"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`[^`\r\n]*`)|(?P<number>\b(?:0x[\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)\b)|(?P<keyword>{keywords})|(?P<variable>\$(?:\w+|\{{[^}}\n]+\}}))|(?P<field>[\w.-]+[ \t]*[:=])"#)).unwrap()
-}
-fn rules(lang: &str) -> &'static Regex {
-    static CODE: LazyLock<Regex> = LazyLock::new(|| {
-        tokens(
-            r"//[^\n]*|/\*[\s\S]*?\*/",
-            r"\b(?:abstract|as|async|await|bool|break|case|catch|char|class|const|continue|crate|default|defer|do|double|else|enum|export|extern|false|final|float|fn|for|from|func|function|if|impl|import|in|int|interface|let|long|match|mod|mut|namespace|new|null|package|private|protected|pub|public|ref|return|self|static|str|string|struct|super|switch|this|throw|trait|true|try|type|typeof|undefined|unsafe|use|var|void|where|while|yield)\b|#\w+",
-        )
-    });
-    static SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
-        tokens(
-            r"#[^\n]*",
-            r"(?i:\b(?:and|as|async|await|break|case|catch|class|continue|def|do|done|echo|elif|else|end|esac|except|exit|export|false|fi|finally|for|foreach|from|function|if|import|in|is|lambda|local|none|not|null|or|pass|print|raise|return|set|source|then|true|try|until|while|with|yield|add|arg|cmd|copy|env|entrypoint|run|user|workdir)\b)",
-        )
-    });
-    static SQL: LazyLock<Regex> = LazyLock::new(|| {
-        tokens(
-            r"--[^\n]*|/\*[\s\S]*?\*/",
-            r"(?i:\b(?:add|alter|and|as|asc|begin|by|case|create|database|delete|desc|distinct|drop|else|end|exists|false|from|group|having|if|in|index|insert|into|is|join|key|left|like|limit|local|not|null|on|or|order|primary|return|right|select|set|table|then|true|update|values|when|where)\b)",
-        )
-    });
-    static CONFIG: LazyLock<Regex> = LazyLock::new(|| {
-        tokens(
-            r"(?:#|;)[^\n]*",
-            r"(?i:\b(?:yes|no|on|off|true|false|null)\b)|^\[.*?\]",
-        )
-    });
-    static JSON: LazyLock<Regex> =
-        LazyLock::new(|| tokens(r"//[^\n]*|/\*[\s\S]*?\*/", r"\b(?:true|false|null)\b"));
-    static MARKUP: LazyLock<Regex> =
-        LazyLock::new(|| tokens(r"<!--[\s\S]*?-->", r"</?[\w:.-]+|/>|>|&[\w#]+;"));
-    static DOC: LazyLock<Regex> = LazyLock::new(|| {
-        tokens(
-            r"<!--[\s\S]*?-->",
-            r"^#{1,6}[ \t]+[^\n]*|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^)]+\)",
-        )
-    });
-    match lang {
-        "python" | "shell" | "ruby" | "r" | "powershell" | "perl" | "dockerfile" | "julia"
-        | "tcl" | "elixir" | "coffeescript" | "graphql" => &SCRIPT,
-        "sql" | "mysql" | "pgsql" | "redshift" | "lua" => &SQL,
-        "ini" | "yaml" | "hcl" => &CONFIG,
-        "json" => &JSON,
-        "html" | "xml" | "handlebars" | "twig" | "liquid" | "razor" | "pug" => &MARKUP,
-        "markdown" | "mdx" | "restructuredtext" => &DOC,
-        _ => &CODE,
-    }
-}
+type Span = (Range<usize>, &'static str);
+
+// Same foreground budget and edit delay as GPUI's optional Syntect adapter.
+const SYNC_LIMIT: usize = 64 * 1024;
+const EDIT_DELAY: Duration = Duration::from_millis(150);
 
 struct Syntax {
     name: SharedString,
     text: Rope,
-    palette: Palette,
+    palette: Rc<Cell<Palette>>,
+    parsed: Arc<OnceLock<Index>>,
+    work: Option<Task<()>>,
 }
 
-pub(super) fn factory(palette: Palette) -> InputHighlighterFactory {
+pub(super) fn factory(palette: Rc<Cell<Palette>>) -> InputHighlighterFactory {
     Rc::new(move |lang| {
         if lang == "plaintext" || lang.is_empty() {
             return None;
@@ -75,48 +46,119 @@ pub(super) fn factory(palette: Palette) -> InputHighlighterFactory {
         Some(Box::new(Syntax {
             name: lang.to_owned().into(),
             text: Rope::new(),
-            palette,
+            palette: palette.clone(),
+            parsed: Default::default(),
+            work: None,
         }))
     })
 }
 
-fn runs(lang: &str, source: &str) -> Vec<(Range<usize>, &'static str)> {
-    let mut out = Vec::new();
-    for caps in rules(lang).captures_iter(source) {
-        let hit = caps.get(0).unwrap();
-        let mut name = [
-            "comment", "string", "number", "keyword", "variable", "field",
-        ]
-        .into_iter()
-        .find(|name| caps.name(name).is_some())
-        .unwrap();
-        if name == "string"
-            && source[hit.end()..]
-                .trim_start_matches([' ', '\t'])
-                .starts_with(':')
-        {
-            name = "field";
+impl Syntax {
+    fn visible_spans(&self, range: &Range<usize>) -> Vec<Span> {
+        let index = self.parsed.get();
+        if let Some(index) = index.filter(|idx| idx.complete) {
+            return index.intersecting(range.clone()).to_vec();
         }
-        out.push((hit.range(), name));
+
+        // Until the worker finishes use just the visible lines. When a compact
+        // index arrives, never tokenize the middle of a known opaque block.
+        let mut start = self
+            .text
+            .line_start_offset(self.text.offset_to_point(range.start).row);
+        // An exclusive end at column zero must not draw in a possibly huge
+        // following line that GPUI deliberately omitted from this range.
+        let last = self.text.offset_to_point(range.end);
+        let end = if last.column == 0 {
+            range.end
+        } else {
+            self.text.line_end_offset(last.row).max(range.end)
+        };
+        let mut spans = vec![];
+        let append = |out: &mut Vec<Span>, start: usize, end: usize| {
+            if start >= end || end - start > SYNC_LIMIT {
+                return;
+            }
+            let source = self.text.slice(start..end).to_string();
+            out.extend(runs(&self.name, &source).map(|(r, k)| (r.start + start..r.end + start, k)));
+        };
+        if let Some(index) = index {
+            for (block, kind) in index.intersecting(start..end) {
+                append(&mut spans, start, block.start);
+                spans.push((block.clone(), *kind));
+                start = block.end;
+            }
+        }
+        append(&mut spans, start, end);
+        spans
     }
-    out
 }
 
 impl InputHighlighter for Syntax {
     fn language(&self) -> SharedString {
         self.name.clone()
     }
+
     fn update(
         &mut self,
         _: Option<InputEdit>,
         text: &Rope,
-        _: bool,
-        _: &mut Window,
+        folding: bool,
+        w: &mut Window,
         cx: &mut Context<EditorState>,
     ) {
+        let debounce = self.text.len() > 0;
+        self.work = None;
+        self.parsed = Default::default();
         self.text = text.clone();
-        self.palette = *cx.global::<Palette>();
+        if text.len() <= SYNC_LIMIT {
+            if let Some(index) = Index::parse(&self.name, &text.to_string(), folding, || true) {
+                let _ = self.parsed.set(index);
+            }
+            return;
+        }
+
+        let target = Arc::downgrade(&self.parsed);
+        let live = target.clone();
+        let name = self.name.to_string();
+        let text = text.clone();
+        self.work = Some(cx.spawn_in(w, async move |entity, cx| {
+            if debounce {
+                cx.background_executor().timer(EDIT_DELAY).await;
+            }
+            let index = cx
+                .background_executor()
+                .spawn(async move {
+                    Index::parse(&name, &text.to_string(), folding, || {
+                        live.strong_count() != 0
+                    })
+                })
+                .await;
+            // A replaced language, closed document or newer edit owns a
+            // different cell. Old work must never update this editor's folds.
+            let (Some(target), Some(index)) = (target.upgrade(), index) else {
+                return;
+            };
+            let folds = index.folds.clone();
+            if target.set(index).is_ok() {
+                let _ = entity.update(cx, |state, cx| {
+                    state.apply_highlighter_fold_candidates(folds, cx);
+                });
+            }
+        }));
     }
+
+    fn update_batch(
+        &mut self,
+        edits: &[(InputEdit, Rope)],
+        folding: bool,
+        w: &mut Window,
+        cx: &mut Context<EditorState>,
+    ) {
+        if let Some((last, text)) = edits.last() {
+            self.update(Some(*last), text, folding, w, cx);
+        }
+    }
+
     fn styles(
         &self,
         range: &Range<usize>,
@@ -128,20 +170,12 @@ impl InputHighlighter for Syntax {
         if range.end > self.text.len() {
             return vec![(range.clone(), HighlightStyle::default())];
         }
-        let start = self
-            .text
-            .line_start_offset(self.text.offset_to_point(range.start).row);
-        let end = self
-            .text
-            .line_end_offset(self.text.offset_to_point(range.end).row)
-            .max(range.end);
-        let source = self.text.slice(start..end).to_string();
         let mut last = range.start;
         let mut styled = Vec::new();
-        let p = self.palette;
-        for (span, name) in runs(&self.name, &source) {
-            let a = (start + span.start).max(range.start);
-            let b = (start + span.end).min(range.end);
+        let p = self.palette.get();
+        for (span, name) in self.visible_spans(range) {
+            let a = span.start.max(range.start);
+            let b = span.end.min(range.end);
             if b <= a {
                 continue;
             }
@@ -170,70 +204,40 @@ impl InputHighlighter for Syntax {
         }
         styled
     }
-    fn fold_ranges(&self, text: &Rope) -> Vec<FoldRange> {
-        // Limit synchronous folding work. Token styling above is viewport-only.
-        if text.len() > 512 * 1024 {
-            return vec![];
-        }
-        let source = text.to_string();
-        let mut tokens = runs(&self.name, &source).into_iter().peekable();
-        let mut result = Vec::new();
-        let mut stack = Vec::new();
-        let mut line = 0;
-        for (index, byte) in source.bytes().enumerate() {
-            if byte == b'\n' {
-                line += 1;
-                continue;
-            }
-            if !matches!(byte, b'{' | b'[' | b'}' | b']') {
-                continue;
-            }
-            while tokens.peek().is_some_and(|(r, _)| r.end <= index) {
-                tokens.next();
-            }
-            if tokens.peek().is_some_and(|(r, _)| r.contains(&index)) {
-                continue;
-            }
-            match byte {
-                b'{' | b'[' => stack.push((line, byte)),
-                _ => {
-                    if let Some((start, open)) = stack.pop()
-                        && line > start
-                        && matches!((open, byte), (b'{', b'}') | (b'[', b']'))
-                    {
-                        result.push(FoldRange::new(start, line));
-                    }
-                }
-            }
-        }
-        result.sort_by_key(|r| r.start_line);
-        result
-    }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn language_specific_tokens_have_utf8_ranges() {
-        for (language, code, word, kind) in [
-            ("rust", "// fn 注释\npub fn 名字()", "pub", "keyword"),
-            ("python", r##"s = "# 中文" # 注释"##, "# 注释", "comment"),
-            ("shell", "echo $USER", "$USER", "variable"),
-            ("json", r#"{"名": true}"#, "\"名\"", "field"),
-            ("html", "<p id='a'>文</p>", "<p", "keyword"),
-            ("sql", "SELECT 1 -- 说明", "SELECT", "keyword"),
-            ("yaml", "名字: 10", "名字:", "field"),
-            ("markdown", "# 标题\n正文", "# 标题", "keyword"),
-        ] {
-            let items = runs(language, code);
-            assert!(
-                items
-                    .iter()
-                    .any(|(range, name)| &code[range.clone()] == word && *name == kind),
-                "{language}: {items:?}"
-            );
-            assert!(items.windows(2).all(|w| w[0].0.end <= w[1].0.start));
+    fn fold_ranges(&self, _: &Rope) -> Vec<FoldRange> {
+        self.parsed
+            .get()
+            .map(|index| index.folds.clone())
+            .unwrap_or_default()
+    }
+
+    fn syntax_contexts(&self, range: &Range<usize>) -> Option<Vec<(Range<usize>, SyntaxContext)>> {
+        let index = self.parsed.get().filter(|idx| idx.complete)?;
+        if range.is_empty() || range.end > self.text.len() {
+            return None;
         }
+        Some(
+            index
+                .intersecting(range.clone())
+                .iter()
+                .filter_map(|(span, name)| {
+                    let kind = match *name {
+                        "comment" => SyntaxContext::Comment,
+                        "string" => SyntaxContext::String,
+                        "field"
+                            if matches!(
+                                self.text.slice(span.clone()).chars().next(),
+                                Some('"' | '\'' | '`')
+                            ) =>
+                        {
+                            SyntaxContext::String
+                        }
+                        _ => return None,
+                    };
+                    Some((span.start.max(range.start)..span.end.min(range.end), kind))
+                })
+                .collect(),
+        )
     }
 }

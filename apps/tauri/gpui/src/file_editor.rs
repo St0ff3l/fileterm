@@ -19,12 +19,14 @@ use gpui_kit::{
     *,
 };
 use model::{Endings, Source, WHITESPACE, normalized};
+use std::{cell::Cell, rc::Rc};
 
 pub(crate) struct Document {
     owner: WeakEntity<Workspace>,
     tab: Option<String>,
     path: String,
     input: Entity<EditorState>,
+    syntax_colors: Rc<Cell<crate::Palette>>,
     original: String,
     baseline: Rope,
     baseline_crlf: bool,
@@ -116,8 +118,9 @@ impl Workspace {
                         }
                     })
                     .detach();
+                    let syntax_colors = Rc::new(Cell::new(palette));
                     input.update(cx, |i, cx| {
-                        i.set_highlighter_factory(syntax::factory(palette), cx);
+                        i.set_highlighter_factory(syntax::factory(syntax_colors.clone()), cx);
                         i.focus(w, cx);
                     });
                     Document {
@@ -125,6 +128,7 @@ impl Workspace {
                         tab,
                         path,
                         input,
+                        syntax_colors,
                         original: text,
                         baseline_crlf: crlf,
                         endings: Endings::default(),

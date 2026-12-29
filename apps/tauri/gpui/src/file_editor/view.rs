@@ -133,6 +133,7 @@ impl Render for Document {
             return div();
         }
         let (zh, p) = (ws.zh, ws.palette);
+        self.syntax_colors.set(p);
         let dirty = self.dirty(cx);
         let editable = self.editable(cx);
         let (row, col) = self.cursor(cx);
