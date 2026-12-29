@@ -17,7 +17,17 @@ impl Panel {
         let _ = self.owner.update(cx, |ws, cx| ws.navigate(page, cx));
     }
     pub(super) fn switch(&mut self, tab: View, cx: &mut Context<Self>) {
+        if !self
+            .owner
+            .upgrade()
+            .is_some_and(|ws| self.current(ws.read(cx)))
+            || (tab == View::Commands && !self.ssh)
+            || (tab == View::Tunnels && !self.can_tunnel)
+        {
+            return;
+        }
         self.view = tab;
+        self.resizing = None;
         self.feedback = None;
         match tab {
             View::Commands => {
@@ -34,6 +44,9 @@ impl Panel {
             View::Tunnels => self.tunnels(None, cx),
             View::Files => {}
         }
+        let _ = self
+            .owner
+            .update(cx, |ws, _| ws.remember_section(self.view));
         cx.notify();
     }
 

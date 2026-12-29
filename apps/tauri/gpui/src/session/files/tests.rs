@@ -89,6 +89,50 @@ fn split_panes_navigation_sort_and_selection(cx: &mut gpui_kit::TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn shared_split_drag_survives_switching_from_files_to_commands_and_back(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{point, px, size};
+    assert_eq!(super::file_columns(300.), (140., 140., 174.));
+    assert_eq!(super::file_columns(415.), (140., 235., 174.));
+    assert_eq!(super::file_columns(416.), (180., 180., 230.));
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1522.), px(860.)));
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            let mut snapshot: serde_json::Value =
+                serde_json::from_str(include_str!("../fixture.json")).unwrap();
+            snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] = json!("5");
+            ws.sessions.apply(snapshot, cx);
+            ws.sessions.active = Some("terminal-demo".into());
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let file = w.find("file-split-resizer").bounds().center();
+        w.drag(file, file + point(px(54.), px(0.)), cx);
+        w.render_frame(cx);
+        assert!((ws.read(cx).panel_layout().width - 354.).abs() < 1.1);
+        assert!((w.find(("local-column", 0usize)).bounds().size.width - px(354.)).abs() < px(1.1));
+        w.click("file-tab-commands", cx);
+        w.render_frame(cx);
+        let cmd = w.find("cmd-resize").bounds().center();
+        assert!((cmd.x - file.x - px(54.)).abs() < px(1.1));
+        w.drag(cmd, cmd - point(px(30.), px(0.)), cx);
+        w.render_frame(cx);
+        assert!((ws.read(cx).panel_layout().width - 324.).abs() < 1.1);
+        w.click("file-tab-files", cx);
+        w.render_frame(cx);
+        assert!((w.find(("local-column", 0usize)).bounds().size.width - px(324.)).abs() < px(1.1));
+        w.click("file-tab-commands", cx);
+        w.render_frame(cx);
+        assert!((w.find("cmd-resize").bounds().center().x - cmd.x + px(30.)).abs() < px(1.1));
+    });
+    cx.run_until_parked();
+    fileterm_lib::services::logging::flush();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn file_context_menu_disables_single_item_edits_for_a_batch(cx: &mut gpui_kit::TestAppContext) {
     let (ws, cx, root) = crate::visual::open_workspace(cx);
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(1500.), gpui_kit::px(920.)));

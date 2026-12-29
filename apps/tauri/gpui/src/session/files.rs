@@ -20,12 +20,13 @@ mod views;
 
 use super::{Workspace, icon, tr};
 use crate::Palette;
+use crate::commands::layout::Section as View;
 use crate::ui::unit;
 use actions::Operation;
 pub(super) use actions::set_access;
 use gpui_kit::{
     Context, Div, Entity, FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    SharedString, Size, UniformListScrollHandle, WeakEntity, Window,
+    SharedString, Size, TestSupportExt, UniformListScrollHandle, WeakEntity, Window,
     component::input::{InputEvent, InputState},
     div,
     prelude::*,
@@ -101,11 +102,14 @@ fn item_path(file: &Value, current: &str) -> Option<String> {
     )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum View {
-    Files,
-    Commands,
-    Tunnels,
+// file-manager-panes.css uses a compact grid up to 415 design pixels.
+fn file_columns(width: f32) -> (f32, f32, f32) {
+    let (local, remote): (f32, f32) = if width <= 415. {
+        (140., 174.)
+    } else {
+        (180., 230.)
+    };
+    (local, local.max(width - remote - 6.), remote)
 }
 
 // A modal or a drag may outlive the directory or the connection that created it.
@@ -144,9 +148,8 @@ struct Panel {
     tree: tree::Tree,
     tree_focus: FocusHandle,
     tree_scroll: gpui_kit::ScrollHandle,
-    local_width: f32,
     column_widths: columns::Columns,
-    resizing: Option<(f32, f32)>,
+    resizing: Option<(f32, f32, f32, f32)>,
     resizing_column: Option<(usize, f32, [f32; 6])>,
     focus: FocusHandle,
     active: Side,
@@ -195,7 +198,7 @@ impl Workspace {
         );
         let frame = panel.update(cx, |panel, cx| {
             panel.sync(self, session, w, cx);
-            panel.content(area, cx)
+            panel.content(area, self.panel_layout().width, cx)
         });
         if panel.read(cx).view == View::Commands {
             return frame.child(self.command_center(crate::ui::design(area.width), w, cx));
@@ -233,7 +236,7 @@ impl Panel {
             remote_rev: None,
             ssh: false,
             can_tunnel: false,
-            view: View::Files,
+            view: ws.panel_layout().section,
             follow: false,
             root: false,
             user: String::new(),
@@ -244,7 +247,6 @@ impl Panel {
             tree: Default::default(),
             tree_focus: cx.focus_handle().tab_stop(true),
             tree_scroll: Default::default(),
-            local_width: 300.,
             column_widths: columns::Columns::load(
                 ws,
                 session["profileId"].as_str().unwrap_or_default(),
@@ -303,7 +305,10 @@ impl Panel {
             .tabs
             .iter()
             .any(|tab| tab["id"] == self.id && tab["sessionType"] == "ssh");
-        self.can_tunnel = self.ssh && session["capabilities"]["tunnels"] != false;
+        self.can_tunnel = self.ssh && session["capabilities"]["tunnels"] == true;
+        if !self.ssh || (self.view == View::Tunnels && !self.can_tunnel) {
+            self.view = View::Files;
+        }
         self.can_quick_delete = ws.sessions.tabs.iter().any(|t| {
             t["id"] == self.id && matches!(t["sessionType"].as_str(), Some("ssh" | "sftp"))
         });
@@ -365,6 +370,20 @@ impl Panel {
                 .commit(&owner.read(cx).store, &self.profile);
         }
     }
+    fn resize_panes(&mut self, pos: Pixels, cx: &mut Context<Self>) {
+        if let Some((x, old, min, max)) = self.resizing {
+            let next = (old + crate::ui::design(pos) - x).clamp(min, max);
+            let _ = self.owner.update(cx, |ws, cx| {
+                if self.current(ws)
+                    && ws.panel_layout().width != next
+                    && ws.resize_session_panel(next)
+                {
+                    cx.notify();
+                }
+            });
+        }
+    }
+
     fn finish_column_drag(
         &mut self,
         event: &gpui_kit::MouseUpEvent,
@@ -372,6 +391,7 @@ impl Panel {
         cx: &mut Context<Self>,
     ) {
         self.selection = None;
+        self.resize_panes(event.position.x, cx);
         self.resizing = None;
         if let Some((i, x, widths)) = self.resizing_column.take() {
             self.column_widths
@@ -405,13 +425,10 @@ impl Panel {
         !self.busy && !self[side].loading && (side == Local || self.remote_state.is_none())
     }
 
-    fn content(&self, area: Size<Pixels>, cx: &Context<Self>) -> Div {
+    fn content(&self, area: Size<Pixels>, desired: f32, cx: &Context<Self>) -> Div {
         let width = crate::ui::design(area.width);
-        let left = if width < 490. {
-            (width * 0.38).max(100.)
-        } else {
-            self.local_width.clamp(200., width - 276.)
-        };
+        let (min, max, remote) = file_columns(width);
+        let left = desired.clamp(min, max);
         let p = self.palette;
         let mut frame = div()
             .flex()
@@ -442,6 +459,7 @@ impl Panel {
         };
         let split = div()
             .id("file-split-resizer")
+            .test_support()
             .flex_shrink_0()
             .w(unit(6.))
             .h_full()
@@ -452,13 +470,14 @@ impl Panel {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |panel, event: &MouseDownEvent, _, cx| {
-                    panel.resizing = Some((crate::ui::design(event.position.x), left));
+                    panel.resizing = Some((crate::ui::design(event.position.x), left, min, max));
                     cx.stop_propagation()
                 }),
             );
         frame.child(
             div()
                 .id("file-panes")
+                .overflow_x_scroll()
                 .flex()
                 .flex_1()
                 .min_h_0()
@@ -470,7 +489,11 @@ impl Panel {
                 .child(self.clear_incoming_on_exit())
                 .child(local.w(unit(left)).flex_shrink_0())
                 .child(split)
-                .child(self.pane(Remote, (width - left - 6.).max(0.), cx).flex_1())
+                .child(
+                    self.pane(Remote, (width - left - 6.).max(remote), cx)
+                        .min_w(unit(remote))
+                        .flex_1(),
+                )
                 .on_mouse_move(cx.listener(move |panel, event: &MouseMoveEvent, _, cx| {
                     if !event.dragging() {
                         panel.selection = None;
@@ -478,11 +501,7 @@ impl Panel {
                         panel.resizing_column = None;
                         return;
                     }
-                    if let Some((x, old)) = panel.resizing {
-                        panel.local_width = (old + crate::ui::design(event.position.x) - x)
-                            .clamp(200., (width - 276.).max(200.));
-                        cx.notify()
-                    }
+                    panel.resize_panes(event.position.x, cx);
                     if let Some((i, x, widths)) = panel.resizing_column {
                         panel.column_widths.resize(
                             &widths,

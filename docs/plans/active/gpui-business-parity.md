@@ -13,7 +13,7 @@
 
 | 组别                                | 原版入口与规则                                                                                                                                    | GPUI 对应位置                                                                                                           | 已核实的事实与下一项验证                                                                                                                                                                                                               |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 文件和独立编辑器，18 个 Rust 文件 | `files/file-manager.tsx`、`file-transfer/use-transfer-pane.ts`、`transfers/transfer-scope.ts`、`hooks/use-file-editor.ts`                         | `session/files.rs`、`session/files/`、`file_editor.rs`、`file_editor/controls.rs`                                       | 传输端点、目录请求、编辑文档各有自己的生命周期。F1–F18 逐项记录实现、回归与待验项。                                                                                                                                                    |
+| 1 文件和独立编辑器，18 个 Rust 文件 | `files/file-manager.tsx`、`file-transfer/use-transfer-pane.ts`、`transfers/transfer-scope.ts`、`hooks/use-file-editor.ts`                         | `session/files.rs`、`session/files/`、`file_editor.rs`、`file_editor/controls.rs`                                       | 传输端点、目录请求、编辑文档各有自己的生命周期。F1–F19 逐项记录实现、回归与待验项。                                                                                                                                                    |
 | 2 连接和命令，21 个 Rust 文件       | `connections/connection-modal.tsx`、`connection-manager-modal.tsx`、`commands/command-editor-modal.tsx`、`command-utils.ts::extractCommandParams` | `manager/`、`editor/draft.rs::new_form` 和 `saved_form`、`commands/editor.rs::CommandForm`                              | C1–C21 覆盖参数、列表、树、导入、独立窗、连接草稿和保存回读。重复参数以数字去重排序，私钥、跳板和主机信任按草稿隔离。                                                                                                                  |
 | 3 监控和拓扑，25 个 Rust 文件       | `server-management/server-management-overview.tsx`、`server-topology-model.ts::decodeTopologyBoard`、`system/`、`host-tools/`                     | `manager/hosts.rs`、`manager/dashboard*`、`session/sidebar*`、`session/host_tools/`、`session/insights.rs`、`topology*` | M1–M23 覆盖旧版和新版布局、异常保护、主机动作、批处理、仪表板、历史采样、系统与网络检查页和主机工具。                                                                                                                                  |
 | 4 设置，11 个 Rust 文件             | `settings/settings-modal/constants.tsx` 与 `controller/index.ts` 的导航、筛选和可见性                                                             | `settings.rs::TABS`、`Tab::matches`、`settings/`                                                                        | 桌面版有 13 项，`web-login` 仅在非桌面环境且有登录状态时出现。原版 `workspace-mode`、`local-terminal` 对应 GPUI `workspace`、`terminal`。S1–S20 覆盖桌面导航、偏好、独立草稿、回读和服务边界，已补 WebGL、Nushell 和 read-ahead 搜索。 |
@@ -89,6 +89,12 @@
 `file_context_menu_disables_single_item_edits_for_a_batch` 和 `transfer_context_menu_keeps_multi_selection_and_confirms_ssh_fast_delete` 在测试窗口先复现右键无菜单，修复后使用合成鼠标与键盘事件验证。验证菜单项可用性、Esc、End/Enter、撤销、保留多选和失效选择。`cargo test --locked -- session::files::` 三轮各 31 通过。
 
 `conflict-resolution-modal.tsx` 声明的三选一对话框在基准 renderer 无调用方。F8 按真实上传、下载和双栏入口分别传递冲突策略。归档按 `file-kind.ts` 还原分类和扩展名，基准文件操作菜单未提供打包、解压命令。
+
+### F19 文件与命令共享分隔条
+
+`features/files/file-manager.tsx::onCommandPaneWidthChange`、`file-manager-panes.css` 的 `.file-split` 与 C21 使用同一个根标签的布局。`session/files.rs::file_columns` 在宽度大于 415 时保留本机 180、远端 230 的最小尺寸，紧凑模式改为 140 和 174。分隔条 6，空间不足允许横滚。缩小只是收窄显示，主动拖动才更新内存。面板重建后复用当前分区，同时核对 SSH 和隧道能力。
+
+`shared_split_drag_survives_switching_from_files_to_commands_and_back` 在测试窗口从文件区拖动、切到命令区、反向拖动并来回切换，断言两侧宽度和紧凑阈值。`cargo test --locked -- commands:: session::files::` 三轮各 42 通过，Clippy 只有依赖既有告警。
 
 ## 第二组 · 命令管理和会话预览
 
