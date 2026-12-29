@@ -1,0 +1,132 @@
+use crate::{Page, visual::open_workspace};
+use gpui_kit::{SharedString, px, size, test::TestWindowExt};
+
+#[gpui_kit::test]
+fn group_selection_and_manager_layout_across_scales(cx: &mut gpui_kit::TestAppContext) {
+    let (workspace, cx, root) = open_workspace(cx);
+    cx.simulate_resize(size(px(1522.), px(797.)));
+    cx.update(|w, cx| {
+        workspace.update(cx, |ws, cx| ws.navigate(Page::Connections, cx));
+        w.render_frame(cx);
+        let group = workspace.read(cx).store.folders[0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let nav = format!("nav-{group}");
+        let child = workspace
+            .read(cx)
+            .store
+            .profiles
+            .iter()
+            .find(|profile| profile["parentId"] == group)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap();
+        let child_row = format!("row-{child}");
+        let group_row = format!("row-{group}");
+        assert!(w.try_find(child_row.clone()).is_none());
+        for scale in [1., 1.25, 1.5] {
+            w.set_scale_factor(scale);
+            w.render_frame(cx);
+            let card = w.find("manager-card").bounds();
+            let search = w.find("manager-search").bounds();
+            let header = w.find("manager-head").bounds();
+            let row = w.find(group_row.clone()).bounds();
+            let all = w.find("nav-").bounds();
+            assert!((card.right() - search.right() - px(12.)).abs() <= px(1.));
+            assert!((header.left() - card.left() - px(225.)).abs() <= px(1.));
+            assert!((all.size.width - px(207.)).abs() <= px(1.));
+            assert!((all.top() - card.top() - px(13.)).abs() <= px(1.));
+            assert!((row.top() - header.bottom()).abs() <= px(1.));
+            assert!((row.size.height - px(36.)).abs() <= px(1.));
+        }
+        w.click(group_row, cx);
+        assert!(w.try_find(child_row.clone()).is_some());
+        w.press("space", cx);
+        assert!(w.try_find(child_row.clone()).is_some());
+        w.press("enter", cx);
+        assert!(w.try_find(child_row.clone()).is_none());
+        w.click(nav.clone(), cx);
+        assert_eq!(w.find(nav).selected(), Some(true));
+        assert_eq!(w.find("nav-").selected(), Some(false));
+        assert!(w.try_find(child_row).is_some());
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn create_folder_and_switch_between_managers(cx: &mut gpui_kit::TestAppContext) {
+    let (workspace, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        workspace.update(cx, |view, cx| view.navigate(Page::Connections, cx));
+        w.render_frame(cx);
+        let card = w.find("manager-card").bounds();
+        let search = w.find("manager-search").bounds();
+        let header = w.find("manager-head").bounds();
+        let all = w.find("nav-");
+        let fab = w.find("manager-actions").bounds();
+        assert_eq!(search.size.height, px(36.));
+        assert_eq!(card.top() - search.bottom(), px(16.));
+        assert_eq!(header.size.height, px(34.));
+        assert_eq!(all.bounds().size.height, px(40.));
+        assert_eq!(all.selected(), Some(true));
+        assert_eq!(fab.size.width, px(42.));
+        assert_eq!(card.right() - fab.right(), px(21.));
+        assert_eq!(card.bottom() - fab.bottom(), px(21.));
+        let folder = workspace.read(cx).store.folders[0]["id"].as_str().unwrap();
+        assert_eq!(
+            w.find(SharedString::from(format!("row-{folder}")))
+                .bounds()
+                .size
+                .height,
+            px(36.)
+        );
+        w.click("manager-actions", cx);
+        assert_eq!(w.find("manager-actions").bounds().size.width, px(32.));
+        assert_eq!(w.find("新建文件夹").bounds().size.height, px(26.));
+        w.click("新建文件夹", cx);
+        assert_eq!(workspace.read(cx).manager.editing.as_deref(), Some(""));
+        w.input("staging", cx);
+        assert_eq!(
+            workspace
+                .read(cx)
+                .manager
+                .folder_input
+                .read(cx)
+                .value()
+                .as_ref(),
+            "staging"
+        );
+        w.press("enter", cx);
+    });
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(workspace.read(cx).manager.editing.is_none());
+        let folder = workspace
+            .read(cx)
+            .store
+            .folders
+            .iter()
+            .find(|row| row["name"] == "staging")
+            .unwrap();
+        let id = folder["id"].as_str().unwrap().to_owned();
+        w.click(SharedString::from(format!("nav-{id}")), cx);
+        assert_eq!(workspace.read(cx).manager.active, id);
+        w.click("manager-search", cx);
+        w.input("web", cx);
+        workspace.update(cx, |view, cx| {
+            view.manager.set_locale(Page::Connections, w, cx, false);
+            view.navigate(Page::Commands, cx);
+        });
+        w.render_frame(cx);
+        assert!(workspace.read(cx).commands.controls.active.is_empty());
+        workspace.update(cx, |view, cx| view.navigate(Page::Connections, cx));
+        w.render_frame(cx);
+        assert_eq!(workspace.read(cx).manager.active, id);
+        assert_eq!(
+            workspace.read(cx).manager.search.read(cx).value().as_ref(),
+            "web"
+        );
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

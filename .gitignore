@@ -8,6 +8,7 @@ apps/tauri/dist/
 release/
 apps/tauri/release/
 apps/tauri/src-tauri/target/
+apps/tauri/gpui/target/
 vendor/russh/target
 apps/tauri/src-tauri/gen/
 tests/ci/*/target/

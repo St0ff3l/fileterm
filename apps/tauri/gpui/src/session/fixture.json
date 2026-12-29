@@ -1,0 +1,389 @@
+{
+  "profiles": [
+    {
+      "id": "id0",
+      "name": "开发主机",
+      "type": "ssh",
+      "port": 22,
+      "order": 100,
+      "host": "ssh.example.test",
+      "group": "开发环境",
+      "username": "demo",
+      "remotePath": "/",
+      "authType": "password",
+      "parentId": "dev",
+      "lastUsedAt": 123,
+      "enableResourceMonitoring": true,
+      "sftpEnabled": true,
+      "followShellCwd": true,
+      "filePaneMode": "local"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "terminal-demo",
+      "profileId": "id0",
+      "title": "开发主机",
+      "sessionType": "ssh",
+      "layout": "terminal-file",
+      "status": "connected"
+    }
+  ],
+  "sessions": {
+    "terminal-demo": {
+      "profileId": "id0",
+      "deviceMode": "server",
+      "accessHost": "ssh.example.test",
+      "summary": "demo@ssh.example.test:22",
+      "terminalTranscript": "Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0 x86_64)\r\n\r\n\u001b[1;32mdemo@dev-server\u001b[0m:\u001b[1;34m~\u001b[0m$ ",
+      "remotePath": "/home/demo",
+      "shellCwd": "/home/demo",
+      "shellUser": "demo",
+      "followShellCwd": true,
+      "remoteFiles": [
+        {
+          "path": "/home/demo/backup",
+          "name": "backup",
+          "type": "folder",
+          "modified": "2026-11-21 10:23:11",
+          "size": "-",
+          "permission": "drwxr-xr-x",
+          "ownerGroup": "demo:demo"
+        },
+        {
+          "path": "/home/demo/logs",
+          "name": "logs",
+          "type": "folder",
+          "modified": "2026-11-21 10:23:11",
+          "size": "-",
+          "permission": "drwxr-xr-x",
+          "ownerGroup": "demo:demo"
+        },
+        {
+          "path": "/home/demo/projects",
+          "name": "projects",
+          "type": "folder",
+          "modified": "2026-11-21 10:23:11",
+          "size": "-",
+          "permission": "drwxr-xr-x",
+          "ownerGroup": "demo:demo"
+        },
+        {
+          "path": "/home/demo/scripts",
+          "name": "scripts",
+          "type": "folder",
+          "modified": "2026-11-21 10:23:11",
+          "size": "-",
+          "permission": "drwxr-xr-x",
+          "ownerGroup": "demo:demo"
+        },
+        {
+          "path": "/home/demo/workspace",
+          "name": "workspace",
+          "type": "folder",
+          "modified": "2026-11-21 10:23:11",
+          "size": "-",
+          "permission": "drwxr-xr-x",
+          "ownerGroup": "demo:demo"
+        },
+        {
+          "path": "/home/demo/README.md",
+          "name": "README.md",
+          "type": "file",
+          "modified": "2026-11-21 10:23:11",
+          "size": "1.2 KB",
+          "permission": "-rw-r--r--",
+          "ownerGroup": "demo:demo"
+        },
+        {
+          "path": "/home/demo/deploy.sh",
+          "name": "deploy.sh",
+          "type": "file",
+          "modified": "2026-11-21 10:23:11",
+          "size": "1.2 KB",
+          "permission": "-rw-r--r--",
+          "ownerGroup": "demo:demo"
+        }
+      ],
+      "fileAccessMode": "user",
+      "loginUser": "demo",
+      "connected": true,
+      "monitoring": {
+        "generation": 1,
+        "revision": 1,
+        "phase": "healthy"
+      },
+      "systemMetrics": {
+        "platform": "linux",
+        "ip": "192.0.2.23",
+        "uptime": "3d 2h",
+        "uptimeSeconds": 266400,
+        "load": "0.37 0.23 0.18",
+        "identity": {
+          "osName": "Ubuntu 24.04 LTS",
+          "osId": "ubuntu",
+          "kernelName": "Linux",
+          "kernelVersion": "6.8.0",
+          "architecture": "x86_64",
+          "hostname": "dev-server"
+        },
+        "cpuPercent": 17,
+        "cpuUsage": {
+          "user": 12,
+          "system": 5,
+          "idle": 83,
+          "nice": 0,
+          "ioWait": 0,
+          "irq": 0,
+          "softIrq": 0,
+          "steal": 0
+        },
+        "cpuInfoRows": [],
+        "gpuInfoRows": [],
+        "memoryPercent": 37.5,
+        "memoryUsage": "3 GB / 8 GB",
+        "memoryBreakdown": {
+          "total": "8 GB",
+          "used": "3 GB",
+          "available": "5 GB",
+          "percent": 37.5
+        },
+        "swapPercent": 0,
+        "swapUsage": "0 B / 2 GB",
+        "swapBreakdown": {
+          "total": "2 GB",
+          "used": "0 B",
+          "available": "2 GB",
+          "percent": 0
+        },
+        "diskRows": [
+          {
+            "path": "/",
+            "usage": "24 GB / 80 GB"
+          }
+        ],
+        "fileSystemRows": [
+          {
+            "name": "/dev/sda1",
+            "size": "80 GB",
+            "used": "24 GB",
+            "usagePercent": "30%",
+            "available": "56 GB",
+            "mountPoint": "/"
+          }
+        ],
+        "networkInterfaces": ["eth0"],
+        "activeNetworkInterface": "eth0",
+        "networkRates": {
+          "rx": "36 KB/s",
+          "tx": "15 KB/s"
+        },
+        "networkSamples": [
+          {
+            "rx": 0,
+            "tx": 0
+          },
+          {
+            "rx": 13,
+            "tx": 20
+          },
+          {
+            "rx": 26,
+            "tx": 3
+          },
+          {
+            "rx": 39,
+            "tx": 23
+          },
+          {
+            "rx": 52,
+            "tx": 6
+          },
+          {
+            "rx": 4,
+            "tx": 26
+          },
+          {
+            "rx": 17,
+            "tx": 9
+          },
+          {
+            "rx": 30,
+            "tx": 29
+          },
+          {
+            "rx": 43,
+            "tx": 12
+          },
+          {
+            "rx": 56,
+            "tx": 32
+          },
+          {
+            "rx": 8,
+            "tx": 15
+          },
+          {
+            "rx": 21,
+            "tx": 35
+          },
+          {
+            "rx": 34,
+            "tx": 18
+          },
+          {
+            "rx": 47,
+            "tx": 1
+          },
+          {
+            "rx": 60,
+            "tx": 21
+          },
+          {
+            "rx": 12,
+            "tx": 4
+          },
+          {
+            "rx": 25,
+            "tx": 24
+          },
+          {
+            "rx": 38,
+            "tx": 7
+          },
+          {
+            "rx": 51,
+            "tx": 27
+          },
+          {
+            "rx": 3,
+            "tx": 10
+          }
+        ],
+        "networkInterfaceRows": [],
+        "topProcesses": [
+          {
+            "pid": 103,
+            "user": "demo",
+            "command": "postgres",
+            "cpu": "6.2%",
+            "memory": "128 MB",
+            "memoryBytes": 134217728,
+            "elapsedSeconds": 170,
+            "commandOrder": 0
+          },
+          {
+            "pid": 207,
+            "user": "demo",
+            "command": "nginx",
+            "cpu": "3.1%",
+            "memory": "48 MB",
+            "memoryBytes": 50331648,
+            "elapsedSeconds": 171,
+            "commandOrder": 1
+          }
+        ]
+      },
+      "capabilities": {
+        "terminal": true,
+        "files": true,
+        "resourceMonitoring": true,
+        "shellIntegration": true,
+        "fileAccess": true,
+        "tunnels": true
+      },
+      "remoteCapabilities": {
+        "protocol": "sftp",
+        "protocolVersion": "3",
+        "extensions": [],
+        "checksumAlgorithms": [],
+        "diskSpace": {
+          "availableBytes": 60129542144,
+          "totalBytes": 85899345920
+        },
+        "serverCopy": false,
+        "symlink": true,
+        "hardlink": true
+      }
+    }
+  },
+  "commandFolders": [],
+  "commandTemplates": [],
+  "folders": [
+    {
+      "id": "dev",
+      "type": "folder",
+      "order": 0,
+      "name": "开发环境"
+    }
+  ],
+  "transfers": [],
+  "activeTabId": "terminal-demo",
+  "workspaceRevision": 200,
+  "localPath": "C:/Workspace",
+  "localFiles": [
+    {
+      "path": "C:/Workspace/assets",
+      "name": "assets",
+      "type": "folder",
+      "modified": "2026-11-21 10:23:11",
+      "size": "-",
+      "permission": "drwxr-xr-x",
+      "ownerGroup": "demo:demo"
+    },
+    {
+      "path": "C:/Workspace/build",
+      "name": "build",
+      "type": "folder",
+      "modified": "2026-11-21 10:23:11",
+      "size": "-",
+      "permission": "drwxr-xr-x",
+      "ownerGroup": "demo:demo"
+    },
+    {
+      "path": "C:/Workspace/docs",
+      "name": "docs",
+      "type": "folder",
+      "modified": "2026-11-21 10:23:11",
+      "size": "-",
+      "permission": "drwxr-xr-x",
+      "ownerGroup": "demo:demo"
+    },
+    {
+      "path": "C:/Workspace/src",
+      "name": "src",
+      "type": "folder",
+      "modified": "2026-11-21 10:23:11",
+      "size": "-",
+      "permission": "drwxr-xr-x",
+      "ownerGroup": "demo:demo"
+    },
+    {
+      "path": "C:/Workspace/tests",
+      "name": "tests",
+      "type": "folder",
+      "modified": "2026-11-21 10:23:11",
+      "size": "-",
+      "permission": "drwxr-xr-x",
+      "ownerGroup": "demo:demo"
+    },
+    {
+      "path": "C:/Workspace/Cargo.toml",
+      "name": "Cargo.toml",
+      "type": "file",
+      "modified": "2026-11-21 10:23:11",
+      "size": "1.2 KB",
+      "permission": "-rw-r--r--",
+      "ownerGroup": "demo:demo"
+    },
+    {
+      "path": "C:/Workspace/README.md",
+      "name": "README.md",
+      "type": "file",
+      "modified": "2026-11-21 10:23:11",
+      "size": "1.2 KB",
+      "permission": "-rw-r--r--",
+      "ownerGroup": "demo:demo"
+    }
+  ]
+}

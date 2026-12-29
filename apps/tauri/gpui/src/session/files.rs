@@ -1,0 +1,395 @@
+mod actions;
+mod menu;
+mod model;
+mod table;
+#[cfg(test)]
+mod tests;
+mod toolbar;
+mod tree;
+mod views;
+
+use super::{Workspace, icon, tr};
+use crate::Palette;
+use actions::Operation;
+use gpui_kit::{
+    Context, Div, Entity, FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
+    SharedString, Size, UniformListScrollHandle, WeakEntity, Window,
+    component::input::{InputEvent, InputState},
+    div,
+    prelude::*,
+    px,
+};
+use model::{Entry, Pane, Side, Side::*};
+use serde_json::Value;
+use std::ops::{Index, IndexMut};
+
+fn remote_path(session: &Value) -> &str {
+    session["remotePath"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("/")
+}
+
+// The remote namespace stays POSIX even on a Windows desktop.
+fn parent_path(path: &str) -> String {
+    let path = path.trim_end_matches('/');
+    match path {
+        "" => "/".into(),
+        "." => "..".into(),
+        ".." => "../..".into(),
+        _ if path.ends_with("/..") => format!("{path}/.."),
+        _ => match path.rsplit_once('/') {
+            Some(("", _)) => "/".into(),
+            Some((parent, _)) => parent.to_owned(),
+            None => ".".into(),
+        },
+    }
+}
+
+fn unavailable(session: &Value, zh: bool) -> Option<&str> {
+    if session["connected"] != true {
+        return Some(tr(zh, "远端连接尚未就绪", "Remote connection is not ready"));
+    }
+    if let Some(reason) = session["sftpUnavailableReason"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+    {
+        return Some(reason);
+    }
+    (session["capabilities"]["files"] == false).then(|| {
+        tr(
+            zh,
+            "此会话不支持文件访问",
+            "File access is unavailable for this session",
+        )
+    })
+}
+
+fn files(session: &Value) -> &[Value] {
+    session["remoteFiles"].as_array().map_or(&[], Vec::as_slice)
+}
+
+fn is_folder(file: &Value) -> bool {
+    matches!(file["type"].as_str(), Some("folder" | "directory")) || file["isDirectory"] == true
+}
+
+fn item_path(file: &Value, current: &str) -> Option<String> {
+    let name = file["name"].as_str()?;
+    if name == ".." && is_folder(file) {
+        return Some(parent_path(current));
+    }
+    if name.is_empty() || matches!(name, "." | "..") || name.contains('/') || name.contains('\0') {
+        return None;
+    }
+    let fallback = || format!("{}/{name}", current.trim_end_matches('/'));
+    Some(
+        file["path"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map_or_else(fallback, str::to_owned),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Files,
+    Commands,
+    Tunnels,
+}
+
+struct Panel {
+    owner: WeakEntity<Workspace>,
+    id: String,
+    profile: String,
+    palette: Palette,
+    zh: bool,
+    ssh: bool,
+    can_tunnel: bool,
+    view: View,
+    local: Pane,
+    remote: Pane,
+    remote_rev: Option<u64>,
+    remote_state: Option<String>,
+    follow: bool,
+    root: bool,
+    user: String,
+    capabilities: Value,
+    tree_mode: bool,
+    tree: tree::Tree,
+    local_width: f32,
+    column_widths: Option<[f32; 6]>,
+    resizing: Option<(f32, f32)>,
+    resizing_column: Option<(usize, f32, [f32; 6])>,
+    focus: FocusHandle,
+    active: Side,
+    busy: bool,
+    feedback: Option<Result<String, String>>,
+    commands: Vec<Value>,
+    tunnels: Vec<Value>,
+    clipboard: Option<(Side, bool, Vec<Entry>)>,
+}
+
+impl Index<Side> for Panel {
+    type Output = Pane;
+    fn index(&self, side: Side) -> &Self::Output {
+        match side {
+            Local => &self.local,
+            Remote => &self.remote,
+        }
+    }
+}
+impl IndexMut<Side> for Panel {
+    fn index_mut(&mut self, side: Side) -> &mut Self::Output {
+        match side {
+            Local => &mut self.local,
+            Remote => &mut self.remote,
+        }
+    }
+}
+
+impl Workspace {
+    pub(super) fn file_panel(
+        &self,
+        id: &str,
+        session: &Value,
+        area: Size<Pixels>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let owner = cx.weak_entity();
+        let panel = w.use_keyed_state(
+            SharedString::from(format!("file-panel:{id}")),
+            cx,
+            |w, cx| Panel::new(owner, self, id, session, w, cx),
+        );
+        panel.update(cx, |panel, cx| {
+            panel.sync(self, session, w, cx);
+            panel.content(area, cx)
+        })
+    }
+}
+
+impl Panel {
+    fn new(
+        owner: WeakEntity<Workspace>,
+        ws: &Workspace,
+        id: &str,
+        session: &Value,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let zh = ws.zh;
+        let profile = session["profileId"].as_str().unwrap_or_default().to_owned();
+        let source = ws.store.profiles.iter().find(|v| v["id"] == profile);
+        let mut panel = Self {
+            owner,
+            id: id.to_owned(),
+            profile,
+            palette: ws.palette,
+            zh,
+            local: Pane::new(Local, String::new(), zh, w, cx),
+            remote: Pane::new(Remote, remote_path(session).to_owned(), zh, w, cx),
+            remote_state: None,
+            remote_rev: None,
+            ssh: false,
+            can_tunnel: false,
+            view: View::Files,
+            follow: false,
+            root: false,
+            user: String::new(),
+            capabilities: Value::Null,
+            tree_mode: source.is_some_and(|v| v["filePaneMode"] == "remote-tree"),
+            tree: Default::default(),
+            local_width: 300.,
+            column_widths: None,
+            resizing: None,
+            resizing_column: None,
+            focus: cx.focus_handle(),
+            active: Remote,
+            busy: false,
+            feedback: None,
+            commands: vec![],
+            tunnels: vec![],
+            clipboard: None,
+        };
+        // A visual test must never enumerate the developer's home directory.
+        #[cfg(test)]
+        {
+            let snapshot = &ws.sessions.snapshot;
+            panel.local.replace(
+                snapshot["localPath"].as_str().unwrap_or_default().into(),
+                snapshot["localFiles"].as_array().map_or(&[], Vec::as_slice),
+                zh,
+                w,
+                cx,
+            );
+        }
+        #[cfg(not(test))]
+        {
+            let path = source
+                .and_then(|v| v["localPath"].as_str())
+                .unwrap_or_default()
+                .to_owned();
+            if !ws.store.locked {
+                panel.load_local(path, ws.store.runtime.handle().clone(), w, cx);
+            }
+        }
+        panel.load_bookmarks(ws, cx);
+        panel
+    }
+
+    fn sync(&mut self, ws: &Workspace, session: &Value, w: &mut Window, cx: &mut Context<Self>) {
+        if self.zh != ws.zh {
+            self.zh = ws.zh;
+            for side in [Local, Remote] {
+                self.update_filter_hint(side, w, cx);
+            }
+            if self.local.path == fileterm_lib::sessions::local_files::WINDOWS_DRIVES_PATH {
+                self.reset_input(Local, w, cx);
+            }
+        }
+        self.palette = ws.palette;
+        self.ssh = ws
+            .sessions
+            .tabs
+            .iter()
+            .any(|tab| tab["id"] == self.id && tab["sessionType"] == "ssh");
+        self.can_tunnel = self.ssh && session["capabilities"]["tunnels"] != false;
+        self.remote_state = unavailable(session, self.zh).map(str::to_owned);
+        self.remote.loading = session["remoteFilesLoading"] == true;
+        self.follow = session["followShellCwd"] != false;
+        let root = session["fileAccessMode"] == "root";
+        if self.root != root {
+            self.root = root;
+            self.remote.clear();
+            self.remote_rev = None;
+            self.tree = tree::Tree::default();
+            self.clipboard = None;
+        }
+        self.user = session["sudoUser"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("root")
+            .to_owned();
+        self.capabilities = session["remoteCapabilities"].clone();
+        let revision = ws.sessions.snapshot["workspaceRevision"].as_u64();
+        let path = remote_path(session);
+        if self.remote_rev.is_none() || self.remote_rev != revision || self.remote.path != path {
+            self.remote_rev = revision;
+            self.remote
+                .replace(path.to_string(), files(session), self.zh, w, cx);
+            self.tree.update(path, &self.remote.items);
+        }
+    }
+
+    fn reset_input(&self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
+        self[side].path_input.update(cx, |input, cx| {
+            input.set_value(Pane::display(&self[side].path, self.zh), w, cx)
+        });
+    }
+
+    fn update_filter_hint(&self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
+        let hint = self[side].filter.placeholder(self.zh);
+        self[side]
+            .filter_input
+            .update(cx, |input, cx| input.set_placeholder(hint, w, cx));
+    }
+
+    fn available(&self, side: Side) -> bool {
+        !self.busy && !self[side].loading && (side == Local || self.remote_state.is_none())
+    }
+
+    fn content(&self, area: Size<Pixels>, cx: &Context<Self>) -> Div {
+        let width = f32::from(area.width);
+        let left = if width < 490. {
+            (width * 0.38).max(100.)
+        } else {
+            self.local_width.clamp(200., width - 276.)
+        };
+        let p = self.palette;
+        let mut frame = div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .flex_shrink_0()
+            .w(area.width)
+            .h(area.height)
+            .bg(p.card)
+            .text_color(p.text)
+            .text_size(px(12.))
+            .child(self.toolbar(width, left, cx));
+        if self.view == View::Commands {
+            return frame.child(self.command_view(cx));
+        }
+        if self.view == View::Tunnels {
+            return frame.child(self.tunnel_view(cx));
+        }
+        if self.tree_mode {
+            frame = frame.child(self.header(Remote, width, cx))
+        }
+        let local = if self.tree_mode {
+            self.directory_tree(cx)
+        } else {
+            self.pane(Local, left, cx)
+        };
+        let split = div()
+            .id("file-split-resizer")
+            .flex_shrink_0()
+            .w(px(6.))
+            .h_full()
+            .flex()
+            .justify_center()
+            .cursor_col_resize()
+            .hover(|s| s.bg(p.hover))
+            .child(div().w(px(1.)).h_full().bg(p.border_default))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |panel, event: &MouseDownEvent, _, cx| {
+                    panel.resizing = Some((f32::from(event.position.x), left));
+                    cx.stop_propagation()
+                }),
+            );
+        frame.child(
+            div()
+                .id("file-panes")
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(Self::keys))
+                .child(local.w(px(left)).flex_shrink_0())
+                .child(split)
+                .child(self.pane(Remote, (width - left - 6.).max(0.), cx).flex_1())
+                .on_mouse_move(cx.listener(move |panel, event: &MouseMoveEvent, _, cx| {
+                    if !event.dragging() {
+                        panel.resizing = None;
+                        panel.resizing_column = None;
+                        return;
+                    }
+                    if let Some((x, old)) = panel.resizing {
+                        panel.local_width = (old + f32::from(event.position.x) - x)
+                            .clamp(200., (width - 276.).max(200.));
+                        cx.notify()
+                    }
+                    if let Some((i, x, mut widths)) = panel.resizing_column {
+                        let delta = (f32::from(event.position.x) - x)
+                            .clamp((40. - widths[i]).min(0.), (widths[i + 1] - 40.).max(0.));
+                        widths[i] += delta;
+                        widths[i + 1] -= delta;
+                        panel.column_widths = Some(widths);
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|panel, _, _, _| {
+                        panel.resizing = None;
+                        panel.resizing_column = None;
+                    }),
+                ),
+        )
+    }
+}
