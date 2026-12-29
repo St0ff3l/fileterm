@@ -23,6 +23,87 @@ fn read(app: &AppHandle, key: &str) -> Result<Value, String> {
     }
 }
 
+const FIELDS: [&str; 13] = [
+    "updatedAt",
+    "diskPercent",
+    "osName",
+    "architecture",
+    "hostname",
+    "kernelVersion",
+    "uptime",
+    "uptimeSeconds",
+    "cpuModel",
+    "cpuCores",
+    "memoryTotal",
+    "diskUsed",
+    "diskSize",
+];
+const INSIGHT_KEYS: [&str; 6] = [
+    "osName",
+    "uptime",
+    "uptimeSeconds",
+    "cpuModel",
+    "memoryTotal",
+    "diskSize",
+];
+
+fn valid_config(value: &Value) -> bool {
+    value["updatedAt"].as_i64().is_some_and(|t| t > 0)
+        && FIELDS.iter().all(|&key| {
+            let item = &value[key];
+            item.is_null()
+                || match key {
+                    "updatedAt" | "cpuCores" | "uptimeSeconds" | "diskPercent" => item.is_number(),
+                    _ => item.is_string(),
+                }
+        })
+}
+fn valid_event(value: &Value) -> bool {
+    value["at"].as_i64().is_some_and(|t| t > 0)
+        && value["ok"].is_boolean()
+        && (value["error"].is_null() || value["error"].is_string())
+}
+
+fn for_display(mut raw: Value, history: bool) -> Value {
+    if let Some(entries) = raw.as_object_mut() {
+        entries.retain(|id, entry| {
+            if id.is_empty() {
+                return false;
+            }
+            if history {
+                let Some(rows) = entry.as_array_mut() else {
+                    return false;
+                };
+                rows.retain(valid_event);
+                rows.truncate(12);
+                !rows.is_empty()
+            } else {
+                valid_config(entry)
+                    && INSIGHT_KEYS.iter().any(|k| {
+                        entry[*k].is_number()
+                            || entry[*k].as_str().is_some_and(|s| !s.trim().is_empty())
+                    })
+            }
+        });
+    }
+    raw
+}
+
+fn merge_config(old: &Value, new: &Value) -> Value {
+    let mut entry = old.as_object().cloned().unwrap_or_default();
+    for key in FIELDS {
+        entry.remove(key);
+    }
+    if let Some(fields) = new.as_object() {
+        for (key, value) in fields {
+            if FIELDS.contains(&key.as_str()) {
+                entry.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    Value::Object(entry)
+}
+
 pub(crate) struct Insights {
     app: AppHandle,
     pub config: Value,
@@ -44,7 +125,14 @@ pub(crate) fn project(metrics: &Value, at: i64) -> Value {
         .unwrap_or(&Value::Null);
     let percent = disk["usagePercent"]
         .as_str()
-        .and_then(|v| v.trim_end_matches('%').parse::<f64>().ok())
+        .and_then(|v| {
+            v.trim()
+                .trim_end_matches('%')
+                .trim_end()
+                .parse::<f64>()
+                .ok()
+        })
+        .filter(|n| n.is_finite())
         .map(|v| v.clamp(0., 100.));
     let mut config = json!({"updatedAt":at,"diskPercent":percent});
     for (key, v) in [
@@ -75,18 +163,23 @@ impl Insights {
     pub fn new(app: &AppHandle) -> Self {
         Self {
             app: app.clone(),
-            config: read(app, CONFIG).unwrap_or_else(|_| json!({})),
-            history: read(app, HISTORY).unwrap_or_else(|_| json!({})),
+            config: for_display(read(app, CONFIG).unwrap_or_else(|_| json!({})), false),
+            history: for_display(read(app, HISTORY).unwrap_or_else(|_| json!({})), true),
             pending: Default::default(),
             scheduled: false,
         }
     }
     pub fn observe(&mut self, prev: &Value, next: &Value, cx: &mut Context<Workspace>) {
-        let previous = prev["tabs"]
+        let mut previous = prev["tabs"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|tab| Some((tab["id"].as_str()?, tab["status"].as_str()?)))
+            .filter_map(|tab| {
+                Some((
+                    tab["id"].as_str()?,
+                    (tab["status"].as_str()?, tab["profileId"].as_str()?),
+                ))
+            })
             .collect::<HashMap<_, _>>();
         let mut disconnected = false;
         for tab in next["tabs"].as_array().into_iter().flatten() {
@@ -97,7 +190,16 @@ impl Insights {
                 continue;
             };
             let status = tab["status"].as_str().unwrap_or_default();
-            match previous.get(id).copied() {
+            let prior = previous.remove(id);
+            if next["sessions"][id]["profileId"]
+                .as_str()
+                .is_some_and(|key| key != profile)
+                || prior.is_some_and(|(_, p)| p != profile)
+            {
+                disconnected |= prior.is_some_and(|(s, _)| s == "connected");
+                continue;
+            }
+            match prior.map(|(s, _)| s) {
                 Some("connecting") if matches!(status, "connected" | "error") => {
                     let ok = status == "connected";
                     let mut entry = json!({"id":format!("{}-{id}",chrono::Utc::now().timestamp_micros()),"at":chrono::Utc::now().timestamp_millis(),"ok":ok});
@@ -109,6 +211,7 @@ impl Insights {
                             .and_then(|s| {
                                 s.strip_prefix("连接失败：")
                                     .or_else(|| s.strip_prefix("连接失败:"))
+                                    .or_else(|| s.strip_prefix("Connection failed:"))
                             })
                     {
                         entry["error"] = json!(detail.trim());
@@ -122,19 +225,28 @@ impl Insights {
             }
             self.collect(profile, &next["sessions"][id], cx);
         }
+        disconnected |= previous.values().any(|(status, _)| *status == "connected");
         if disconnected && let Err(e) = self.flush() {
             report(e, cx);
         }
     }
     fn record(&mut self, profile: &str, entry: Value) -> Result<(), String> {
         let mut history = read(&self.app, HISTORY)?;
-        let mut rows = history[profile].as_array().cloned().unwrap_or_default();
+        let mut rows = match history.get(profile) {
+            None => Vec::new(),
+            Some(Value::Array(rows)) if rows.iter().all(valid_event) => rows.clone(),
+            _ => {
+                return Err(format!(
+                    "Invalid UI state ({HISTORY}). Existing entries were kept."
+                ));
+            }
+        };
         rows.insert(0, entry);
         rows.truncate(12);
         history[profile] = Value::Array(rows);
         app_set_ui_state_item(self.app.clone(), HISTORY.into(), history.to_string())
             .map_err(|e| e.to_string())?;
-        self.history = history;
+        self.history = for_display(history, true);
         Ok(())
     }
     pub fn sample(&mut self, snapshot: &Value, id: &str, cx: &mut Context<Workspace>) {
@@ -150,7 +262,10 @@ impl Insights {
         }
     }
     fn collect(&mut self, profile: &str, session: &Value, cx: &mut Context<Workspace>) {
-        if session["connected"] != true || !session["systemMetrics"].is_object() {
+        if session["profileId"].as_str().is_some_and(|p| p != profile)
+            || session["connected"] != true
+            || !session["systemMetrics"].is_object()
+        {
             return;
         }
         let at = session["monitoring"]["lastSampleAt"]
@@ -158,33 +273,23 @@ impl Insights {
             .filter(|n| *n > 0)
             .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
         let config = project(&session["systemMetrics"], at);
-        if [
-            "osName",
-            "uptime",
-            "uptimeSeconds",
-            "cpuModel",
-            "memoryTotal",
-            "diskSize",
-        ]
-        .iter()
-        .all(|key| config[*key].is_null())
-        {
+        if INSIGHT_KEYS.iter().all(|key| config[*key].is_null()) {
             return;
         }
         let old = &self.config[profile];
         if old["updatedAt"].as_i64().is_some_and(|n| n > at) {
             return;
         }
-        let changed = old.as_object().is_none_or(|o| {
-            o.len() != config.as_object().unwrap().len()
-                || o.iter()
-                    .any(|(key, v)| key != "updatedAt" && config[key] != *v)
-        });
-        self.config[profile] = config;
-        if !changed {
+        let changed = FIELDS
+            .iter()
+            .any(|&key| key != "updatedAt" && config[key] != old[key]);
+        self.config[profile] = merge_config(old, &config);
+        if changed {
+            self.pending.insert(profile.into());
+        }
+        if self.pending.is_empty() {
             return;
         }
-        self.pending.insert(profile.into());
         if self.scheduled {
             return;
         }
@@ -205,15 +310,32 @@ impl Insights {
             return Ok(());
         }
         let mut current = read(&self.app, CONFIG)?;
+        let mut invalid = HashSet::new();
+        let mut changed = false;
         for id in &self.pending {
+            if current.get(id).is_some_and(|old| !valid_config(old)) {
+                invalid.insert(id.clone());
+                continue;
+            }
             if current[id]["updatedAt"].as_i64() <= self.config[id]["updatedAt"].as_i64() {
-                current[id] = self.config[id].clone();
+                current[id] = merge_config(&current[id], &self.config[id]);
+                changed = true;
+            } else {
+                self.config[id] = current[id].clone();
             }
         }
-        app_set_ui_state_item(self.app.clone(), CONFIG.into(), current.to_string())
-            .map_err(|e| e.to_string())?;
-        self.pending.clear();
-        Ok(())
+        if changed {
+            app_set_ui_state_item(self.app.clone(), CONFIG.into(), current.to_string())
+                .map_err(|e| e.to_string())?;
+        }
+        self.pending = invalid;
+        if self.pending.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Invalid UI state ({CONFIG}). Existing entries were kept."
+            ))
+        }
     }
 }
 fn report(error: String, cx: &mut Context<Workspace>) {
@@ -267,5 +389,80 @@ fn history_limits_and_cache_roundtrip(cx: &mut gpui_kit::TestAppContext) {
             assert!(!loaded.config.to_string().contains("private"));
         });
     });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn merge_preserves_unknown_fields_invalid_records_and_newer_concurrent_samples(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use crate::visual::open_workspace;
+    let (owner, cx, root) = open_workspace(cx);
+    cx.update(|_,cx|owner.update(cx,|ws,cx|{
+        let app=ws.store.app.clone();
+        let bad=json!({"updatedAt":"corrupt","opaque":[1,2]});
+        let mut raw=json!({"good":{"updatedAt":10,"osName":"old","kernelVersion":"stale","extra":{"version":4}},
+           "bad":bad,"other":{"updatedAt":48,"osName":"other"}});
+        app_set_ui_state_item(app.clone(),CONFIG.into(),raw.to_string()).unwrap();
+        let mut cache=Insights::new(&app);
+        assert!(cache.config.get("bad").is_none());
+        let next=json!({"connected":true,"monitoring":{"lastSampleAt":30},"systemMetrics":{"identity":{"osName":"new"},"topProcesses":[{"command":"private"}]}});
+        for id in ["good","bad","other"]{cache.collect(id,&next,cx);}
+        let mut stale=next.clone();
+        stale["monitoring"]["lastSampleAt"]=json!(20);
+        stale["systemMetrics"]["identity"]["osName"]=json!("stale");
+        cache.collect("good",&stale,cx);
+        raw["good"]["extra"]["new"]=json!("external");
+        app_set_ui_state_item(app.clone(),CONFIG.into(),raw.to_string()).unwrap();
+        assert!(cache.flush().is_err());
+        let latest=read(&app,CONFIG).unwrap();
+        assert_eq!(latest["bad"],bad);
+        assert_eq!(latest["other"],raw["other"]);
+        assert_eq!(latest["good"]["osName"],"new");
+        assert!(latest["good"].get("kernelVersion").is_none());
+        assert_eq!(latest["good"]["extra"],raw["good"]["extra"]);
+        assert!(!latest.to_string().contains("private"));
+        assert!(cache.pending.contains("bad"));
+        let mut repaired=latest;
+        repaired["bad"]=json!({"updatedAt":60,"osName":"later","addon":true});
+        app_set_ui_state_item(app.clone(),CONFIG.into(),repaired.to_string()).unwrap();
+        cache.flush().unwrap();
+        assert_eq!(cache.config["bad"]["osName"],"later");
+        assert_eq!(read(&app,CONFIG).unwrap(),repaired);
+    }));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn corrupt_history_is_kept_and_recycled_tab_cannot_claim_another_profiles_attempt(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use crate::visual::open_workspace;
+    let (owner, cx, root) = open_workspace(cx);
+    cx.update(|_,cx|owner.update(cx,|ws,cx|{
+        let app=ws.store.app.clone();
+        let raw=json!({"invalid":[{"at":1,"ok":true,"custom":"kept"},{"unexpected":7}],"other":"future"});
+        app_set_ui_state_item(app.clone(),HISTORY.into(),raw.to_string()).unwrap();
+        let mut cache=Insights::new(&app);
+        assert_eq!(cache.history["invalid"].as_array().unwrap().len(),1);
+        assert!(cache.record("invalid",json!({"at":4,"ok":false})).is_err());
+        assert_eq!(read(&app,HISTORY).unwrap(),raw);
+        let prior=json!({"tabs":[{"id":"tab","profileId":"first","status":"connecting"}]});
+        let mut next=json!({"tabs":[{"id":"tab","profileId":"second","status":"error"}],
+            "sessions":{"tab":{"profileId":"second","terminalTranscript":"private"}}});
+        cache.observe(&prior,&next,cx);
+        assert!(cache.history.get("second").is_none());
+        next["tabs"][0]["profileId"]=json!("first");
+        next["sessions"]["tab"]["profileId"]=json!("first");
+        cache.observe(&prior,&next,cx);
+        assert!(cache.history["first"][0].get("error").is_none());
+        next["sessions"]["tab"]["terminalTranscript"]=json!("private\nConnection failed: timeout\n");
+        cache.observe(&prior,&next,cx);
+        assert_eq!(cache.history["first"][0]["error"],"timeout");
+        let latest=read(&app,HISTORY).unwrap();
+        assert_eq!(latest["invalid"],raw["invalid"]);
+        assert_eq!(latest["other"],raw["other"]);
+        assert!(!latest.to_string().contains("private"));
+    }));
     std::fs::remove_dir_all(root).unwrap();
 }

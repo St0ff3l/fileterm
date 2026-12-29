@@ -159,18 +159,3 @@ impl Workspace {
         panel
     }
 }
-
-pub(super) fn role_info(role: &str, zh: bool) -> (&'static str, &'static str) {
-    match role {
-        "vm" => ("app-vm", tr(zh, "虚拟机", "Virtual machine")),
-        "workstation" => ("app-workstation", tr(zh, "个人电脑", "Workstation")),
-        "router" => ("app-connections", tr(zh, "路由器", "Router")),
-        "switch" => ("app-connections", tr(zh, "交换机", "Switch")),
-        "firewall" => ("app-shield", tr(zh, "防火墙", "Firewall")),
-        "database" => ("app-database", tr(zh, "数据库", "Database")),
-        "storage" => ("app-disk", tr(zh, "存储设备", "Storage")),
-        "proxy" => ("app-cloud", tr(zh, "代理", "Proxy")),
-        "custom" => ("app-grid", tr(zh, "其他设备", "Custom")),
-        _ => ("app-server", tr(zh, "服务器", "Server")),
-    }
-}

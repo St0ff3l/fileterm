@@ -137,7 +137,7 @@ impl Workspace {
                     .or_else(|| node["role"].as_str())
                     .unwrap_or("server")
             };
-            let (device, role_label) = super::identity::role_info(role, zh);
+            let (device, role_label) = crate::manager::dashboard::role_info(role, zh);
             let protocol = profile
                 .map(|p| {
                     if p["type"] == "ftp" && p["secure"] == true {

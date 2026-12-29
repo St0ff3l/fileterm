@@ -10,7 +10,7 @@ use std::{
 
 static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[p#([0-9]+)\]").unwrap());
 
-pub(super) fn indices(command: &str) -> Vec<usize> {
+pub(crate) fn indices(command: &str) -> Vec<usize> {
     PLACEHOLDER
         .captures_iter(command)
         .filter_map(|m| m[1].parse::<usize>().ok())
@@ -19,7 +19,7 @@ pub(super) fn indices(command: &str) -> Vec<usize> {
         .collect()
 }
 
-pub(super) fn render(command: &str, values: &BTreeMap<usize, String>, keep_empty: bool) -> String {
+pub(crate) fn render(command: &str, values: &BTreeMap<usize, String>, keep_empty: bool) -> String {
     PLACEHOLDER
         .replace_all(command, |cap: &Captures<'_>| {
             cap[1]
@@ -40,7 +40,20 @@ pub(super) fn render(command: &str, values: &BTreeMap<usize, String>, keep_empty
         .into_owned()
 }
 
-pub(super) fn compare(a: &Value, b: &Value) -> Ordering {
+pub(crate) fn batch_preview(command: &str, values: &BTreeMap<usize, String>) -> String {
+    PLACEHOLDER
+        .replace_all(command, |cap: &Captures<'_>| {
+            cap[1]
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| values.get(&n))
+                .cloned()
+                .unwrap_or_else(|| cap[0].to_owned())
+        })
+        .into_owned()
+}
+
+pub(crate) fn compare(a: &Value, b: &Value) -> Ordering {
     a["order"]
         .as_f64()
         .unwrap_or_default()

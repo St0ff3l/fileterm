@@ -95,6 +95,16 @@ impl Workspace {
                 .role(Role::Button)
                 .aria_label(title)
                 .cursor_pointer()
+                .focusable()
+                .tab_stop(true)
+                .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        ws.dashboard.order = model::cycle(ws.dashboard.order, i);
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }))
                 .child(title);
             if let Some(Order(col, descending)) = self.dashboard.order
                 && col == i
@@ -104,6 +114,7 @@ impl Workspace {
             header = header.child(
                 cell.on_click(cx.listener(move |ws, _, _, cx| {
                     ws.dashboard.order = model::cycle(ws.dashboard.order, i);
+                    cx.stop_propagation();
                     cx.notify();
                 }))
                 .test_support(),
@@ -111,7 +122,7 @@ impl Workspace {
         }
         header
     }
-    pub(super) fn dashboard_line(&self, row: &Row) -> Div {
+    pub(super) fn dashboard_line(&self, row: &Row, cx: &Context<Self>) -> Div {
         let p = self.palette;
         line()
             .px(unit(10.))
@@ -121,6 +132,17 @@ impl Workspace {
             .border_color(p.border)
             .children(row.columns.iter().enumerate().map(|(i, text)| {
                 column(WEIGHTS[i])
+                    .when(i == 0, |d| {
+                        d.flex().items_center().gap(unit(5.)).child(icon(
+                            if row.node.text("type") == "serial" {
+                                "material-usb"
+                            } else {
+                                role_info(row.node.text("deviceRole"), self.zh).0
+                            },
+                            14.,
+                            p.muted,
+                        ))
+                    })
                     .when(i == 3 && row.status != 3, |d| {
                         d.flex()
                             .items_center()
@@ -128,8 +150,10 @@ impl Workspace {
                             .child(p.status_indicator(status_key(row.status), 1.))
                     })
                     .when(i == 3 && row.status == 1, |d| d.text_color(p.success))
-                    .child(text.clone())
+                    .when(i != 4, |d| d.child(text.clone()))
+                    .when(i == 4, |d| d.child(self.server_tags(row, "list", 3, cx)))
             }))
+            .child(self.batch_check(row, cx))
     }
     fn dashboard_metrics<'a>(&'a self, row: &Row<'a>) -> &'a Value {
         let sessions = &self.sessions.snapshot["sessions"];
@@ -162,13 +186,13 @@ impl Workspace {
             ))
             .child(ring(p, tr(self.zh, "磁盘", "Disk"), disk))
     }
-    pub(super) fn dashboard_card(&self, row: &Row) -> Div {
+    pub(super) fn dashboard_card(&self, row: &Row, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let cols = &row.columns;
         let note = if cols[4].is_empty() {
-            row.node.text("note").into()
+            div().truncate().child(row.node.text("note").to_owned())
         } else {
-            cols[4].clone()
+            self.server_tags(row, "card", 3, cx)
         };
         div()
             .flex()
@@ -183,7 +207,15 @@ impl Workspace {
             .rounded(unit(10.))
             .child(
                 line()
-                    .child(icon("app-server", 16., p.muted))
+                    .child(icon(
+                        if row.node.text("type") == "serial" {
+                            "material-usb"
+                        } else {
+                            role_info(row.node.text("deviceRole"), self.zh).0
+                        },
+                        16.,
+                        p.muted,
+                    ))
                     .child(
                         column(1.)
                             .text_size(crate::ui::text(13.))
@@ -196,7 +228,9 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(unit(6.))
-                            .child(p.status_indicator(status_key(row.status), 1.))
+                            .when(row.status != 3, |d| {
+                                d.child(p.status_indicator(status_key(row.status), 1.))
+                            })
                             .text_color(if row.status == 1 { p.success } else { p.muted })
                             .child(cols[3].clone()),
                     ),
@@ -214,7 +248,8 @@ impl Workspace {
                     .text_size(crate::ui::text(11.))
                     .text_color(p.muted)
                     .child(column(1.).child(note))
-                    .child(cols[2].clone()),
+                    .child(cols[2].clone())
+                    .child(self.batch_check(row, cx)),
             )
     }
     pub(super) fn dashboard_inspector(
@@ -278,8 +313,23 @@ impl Workspace {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(row.columns[0].clone()),
                 )
-                .child(row.columns[1].clone())
-                .child(row.columns[3].clone())
+                .child(
+                    if self.store.preferences["maskConnectionAddresses"] == true
+                        || row.node.text("type") == "serial"
+                    {
+                        row.columns[1].clone()
+                    } else if let Some(port) = row.node.data["port"].as_u64() {
+                        format!("{}:{port}", row.columns[1])
+                    } else {
+                        row.columns[1].clone()
+                    },
+                )
+                .child(
+                    line()
+                        .child(p.status_indicator(status_key(row.status), 1.))
+                        .child(row.columns[3].clone()),
+                )
+                .child(self.server_tags(row, "inspector", usize::MAX, cx))
                 .child(self.server_actions(row.id, false, cx))
                 .child(self.server_insights(row, metrics));
             if !metrics.is_null() {
@@ -297,7 +347,7 @@ impl Workspace {
     }
 }
 
-fn time(at: &Value, zh: bool, short: bool) -> String {
+pub(super) fn time(at: &Value, zh: bool, short: bool) -> String {
     let Some(stamp) = at
         .as_i64()
         .and_then(chrono::DateTime::from_timestamp_millis)

@@ -44,6 +44,7 @@ impl Workspace {
             .and_then(|t| t["profileId"].as_str())
         {
             self.hosts.recent.insert(profile.into(), id.into());
+            self.dashboard.focus_profile(profile);
         }
     }
 
@@ -231,8 +232,10 @@ impl Workspace {
                 .child(icon(
                     if folder {
                         "manager-app-folder"
+                    } else if node.data["type"] == "serial" {
+                        "material-usb"
                     } else {
-                        "app-server"
+                        super::dashboard::role_info(node.text("deviceRole"), self.zh).0
                     },
                     16.,
                     if folder { p.folder } else { p.muted },
@@ -265,7 +268,12 @@ impl Workspace {
                 })
                 .on_click(cx.listener(move |ws, _, w, cx| {
                     if let Some(id) = &target {
-                        ws.activate_session(id.clone(), w, cx)
+                        if connected(&ws.sessions.tabs, &ws.sessions.snapshot)
+                            .get(key.as_str())
+                            .is_some_and(|tabs| tabs.contains(&id.as_str()))
+                        {
+                            ws.activate_session(id.clone(), w, cx)
+                        }
                     } else {
                         ws.hosts.folder = Some(key.clone());
                         ws.navigate(Page::Overview, cx)

@@ -1,6 +1,7 @@
 mod center;
 mod editor;
-mod parameters;
+pub(crate) mod parameters;
+pub(crate) use center::belongs;
 
 use fileterm_lib::{AppError, commands};
 use gpui_kit::{Context, Window, prelude::*};

@@ -373,7 +373,7 @@ impl Center {
     }
 }
 
-fn belongs(row: &Value, folder: &str) -> bool {
+pub(crate) fn belongs(row: &Value, folder: &str) -> bool {
     match folder {
         "all" => true,
         "ungrouped" => row["parentId"].as_str().is_none_or(str::is_empty),

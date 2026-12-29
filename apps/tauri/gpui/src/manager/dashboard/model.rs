@@ -77,6 +77,21 @@ pub(super) fn sort(rows: &mut [Row], order: Option<Order>) {
     }
 }
 
+pub(crate) fn role_info(role: &str, zh: bool) -> (&'static str, &'static str) {
+    match role {
+        "vm" => ("app-vm", crate::tr(zh, "虚拟机", "Virtual machine")),
+        "workstation" => ("app-workstation", crate::tr(zh, "个人电脑", "Workstation")),
+        "router" => ("app-connections", crate::tr(zh, "路由器", "Router")),
+        "switch" => ("app-connections", crate::tr(zh, "交换机", "Switch")),
+        "firewall" => ("app-shield", crate::tr(zh, "防火墙", "Firewall")),
+        "database" => ("app-database", crate::tr(zh, "数据库", "Database")),
+        "storage" => ("app-disk", crate::tr(zh, "存储设备", "Storage")),
+        "proxy" => ("app-cloud", crate::tr(zh, "代理", "Proxy")),
+        "custom" => ("app-grid", crate::tr(zh, "其他设备", "Custom")),
+        _ => ("app-server", crate::tr(zh, "服务器", "Server")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
