@@ -90,11 +90,11 @@ function reportDisplayFailure() {
 
   if (!DISPLAY && WAYLAND_DISPLAY) {
     hints.push(
-      '    - Wayland session without XWayland: install `xwayland`, or retry with `GDK_BACKEND=wayland npm run dev:tauri`'
+      '    - Wayland session without XWayland: install `xwayland`, or retry with `GDK_BACKEND=wayland npm run dev -w @fileterm/tauri`'
     )
   }
   if (DISPLAY && XDG_SESSION_TYPE === 'wayland') {
-    hints.push('    - Wayland session using XWayland: retry with `GDK_BACKEND=x11 npm run dev:tauri`')
+    hints.push('    - Wayland session using XWayland: retry with `GDK_BACKEND=x11 npm run dev -w @fileterm/tauri`')
   }
   hints.push('    - verify the GTK/WebKit runtime is installed, not just the -dev packages')
   hints.push('    - confirm the session user matches the one owning XAUTHORITY (avoid running under sudo)')

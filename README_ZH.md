@@ -112,6 +112,8 @@ theme system   -> tokens -> vars -> skins -> terminal colors
 
 ## 架构原则
 
+[GPUI 迁移分支](./docs/plans/active/gpui-frontend.md)的原生界面直接调用 Rust 服务，在进程内接收工作区事件。下图描述现有发布版。
+
 ```txt
 Renderer UI
   -> Application State
@@ -136,9 +138,9 @@ Renderer UI
 
 - Node.js >= 22.12.0
 - npm
-- Rust stable 与当前平台所需的 Tauri 系统依赖
+- Rustup，工具链由 `apps/tauri/gpui/rust-toolchain.toml` 指定。Windows 构建还需要 MSVC 和 NASM。
 
-Linux（Ubuntu/Debian）还需要安装 GTK 与 WebKit 运行时：
+现有 Linux 发布流程在 Ubuntu/Debian 上还需要 GTK 与 WebKit。
 
 ```bash
 # Ubuntu 24.04 及以上
@@ -147,24 +149,25 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 # Ubuntu 22.04 请将 4.1 替换为 4.0
 ```
 
-`npm run dev` 需要本地图形会话。纯 SSH、无桌面的服务器或缺少 XWayland 的 Wayland 会话下 GTK 无法初始化；此时启动脚本会打印当前的显示环境变量与排查建议，而不是直接抛出 GTK panic。
+`npm run dev` 需要本地图形会话。如需使用空白连接库预览迁移版，将 `FILETERM_DATA_DIR` 设为独立的绝对目录。
 
 ### 安装与启动
 
 ```bash
 npm install
-npm run dev # 默认启动 Tauri/Rust 运行时
+npm run dev
 ```
 
-`dev`、`build`、`typecheck` 会自动先构建 `@fileterm/core`、`@fileterm/shared`、`@fileterm/storage`（它们的入口指向 `dist/`）。全新克隆后无需手动构建这些包。
+`dev` 和 `build` 使用原生 GPUI 入口。现有发布版的 `typecheck` 仍会先构建共享 TypeScript 包。
 
 ### 常用命令
 
 ```bash
-npm run dev          # Tauri/Rust
-npm run test         # Tauri/Rust 测试
+npm run dev          # 原生 GPUI
+npm run test         # GPUI 工作区与交互测试
+npm run test:tauri   # 共享 Rust 服务与原版回归测试
 npm run typecheck
-npm run build        # Tauri/Rust 生产二进制
+npm run build        # GPUI 生产二进制
 npm run release:mac
 npm run release:win
 npm run release:linux

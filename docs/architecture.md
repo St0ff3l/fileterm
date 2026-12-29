@@ -15,9 +15,17 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ## 2. 当前实现状态
 
-当前仓库已经具备 MVP 雏形，主要能力包括：
+### GPUI 迁移分支
 
-当前唯一受维护、构建和发布的运行时是位于 `apps/tauri` 的 Rust + Tauri。历史桌面实现已从仓库彻底移除（删除提交 `2a2eb7ff`），不再保留任何参考目录、依赖或构建脚本；共享包仍保持领域类型、纯工具和稳定数据格式。Tauri 已完成 Phase 0–4 的代码/contract 主体与本机协议夹具，发行仍以真实服务、实体设备、三平台 CI 和打包 UI 验收为准。
+根目录的 `npm run dev` 和 `npm run build` 在 `apps/tauri/gpui` 中构建原生窗口。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 只提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。窗口依赖随二进制嵌入的本地图标、字体和主题色。
+
+优先迁移标准模式的概览和连接成功后的完整工作区。连接管理器与独立连接编辑器提供会话入口。数据沿用原配置目录，测试用 `FILETERM_DATA_DIR` 指向临时目录。完整迁移范围见[迁移计划](plans/active/gpui-frontend.md)。下文的 Tauri、IPC 和 React 部分描述原版功能与发布基线。
+
+在 `apps/tauri/gpui/src/session.rs` 中，`Sessions` 统一订阅工作区快照、监控、传输和终端数据。界面通过标签 ID 隔离终端屏幕、命令栏和文件区布局。终端先根据实际可用空间确定行列数，再把收到的字节交给 vt100。SSH 与串口输入携带会话版本号，本地终端和 Telnet 复用各自的普通输入通道。文件区从会话快照获取远端目录和跟随状态，文件操作继续通过 Rust 服务执行。连接测试的交互输入属于显示提示的原生窗口。
+
+### 现有发布版
+
+现有发布版位于 `apps/tauri`，使用 Rust + Tauri。共享包提供领域类型、纯工具和稳定数据格式。Tauri 已完成 Phase 0–4 的代码/contract 主体与本机协议夹具，发行仍以真实服务、实体设备、三平台 CI 和打包 UI 验收为准。
 
 - Monorepo workspace 基础结构
 - Tauri 主窗口启动

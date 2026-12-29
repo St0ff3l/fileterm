@@ -58,7 +58,8 @@
 
 ```bash
 npm run typecheck
-npm run build:tauri
+npm run test:gpui
+npm run build
 ```
 
 如果只改文档或纯 CSS，可至少运行：
