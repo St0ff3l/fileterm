@@ -104,6 +104,7 @@ impl Workspace {
         let state = &self.topology;
         let z = state.zoom;
         let sessions = &self.sessions.snapshot["sessions"];
+        let now = chrono::Utc::now().timestamp_millis();
         let live = crate::manager::dashboard::live_tabs(&self.sessions.tabs, sessions);
         let mut rects = HashMap::new();
         let (mut width, mut height) = (320f32, 200f32);
@@ -280,7 +281,7 @@ impl Workspace {
             if profile.is_some() {
                 let connected = (status == 1).then_some(tab);
                 let metrics = connected
-                    .map(|t| &crate::session::monitor_source(sessions, t).1["systemMetrics"])
+                    .map(|t| crate::session::insights::live_metrics(sessions, t, id, now))
                     .unwrap_or(&Value::Null);
                 for metric in node["metrics"]
                     .as_array()

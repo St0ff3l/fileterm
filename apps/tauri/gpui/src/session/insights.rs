@@ -3,7 +3,7 @@ use fileterm_lib::{
     commands::{app_get_ui_state_item, app_set_ui_state_item},
     runtime::AppHandle,
 };
-use gpui_kit::Context;
+use gpui_kit::{Context, Task};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
@@ -12,6 +12,43 @@ use std::{
 
 const CONFIG: &str = "server-management.insights.v1";
 const HISTORY: &str = "server-management.connection-history.v1";
+const MAX_METRIC_AGE_MS: i64 = 120_000;
+
+// Overview and topology use a live sample only. Hardware facts have their own
+// longer-lived cache and the sidebar can still explain why sampling stopped.
+fn expires_at(session: &Value, now: i64) -> Option<i64> {
+    let state = &session["monitoring"];
+    if session["connected"] != true
+        || !session["systemMetrics"].is_object()
+        || !matches!(state["phase"].as_str(), Some("healthy" | "shared"))
+    {
+        return None;
+    }
+    let at = state["lastSampleAt"].as_i64()?;
+    if at <= 0 || at > now.saturating_add(MAX_METRIC_AGE_MS) {
+        return None;
+    }
+    at.checked_add(MAX_METRIC_AGE_MS + 1)
+        .filter(|&end| now < end)
+}
+
+pub(crate) fn live_metrics<'a>(
+    sessions: &'a Value,
+    tab: &'a str,
+    profile: &str,
+    now: i64,
+) -> &'a Value {
+    let own = &sessions[tab];
+    if own["connected"] != true || own["profileId"].as_str().is_some_and(|key| key != profile) {
+        return &Value::Null;
+    }
+    let (_, source) = super::monitor_source(sessions, tab);
+    if expires_at(source, now).is_some() {
+        &source["systemMetrics"]
+    } else {
+        &Value::Null
+    }
+}
 
 fn read(app: &AppHandle, key: &str) -> Result<Value, String> {
     match app_get_ui_state_item(app.clone(), key.into()).map_err(|e| e.to_string())? {
@@ -110,20 +147,22 @@ pub(crate) struct Insights {
     pub history: Value,
     pending: HashSet<String>,
     scheduled: bool,
+    expiry: Option<(i64, Task<()>)>,
 }
-pub(crate) fn project(metrics: &Value, at: i64) -> Value {
-    let identity = &metrics["identity"];
-    let cpu = &metrics["cpuInfoRows"][0];
+pub(crate) fn primary_disk(metrics: &Value) -> &Value {
     let disks = metrics["fileSystemRows"]
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let disk = disks
+    disks
         .iter()
         .find(|d| d["mountPoint"] == "/")
         .or_else(|| disks.first())
-        .unwrap_or(&Value::Null);
-    let percent = disk["usagePercent"]
+        .unwrap_or(&Value::Null)
+}
+
+pub(crate) fn disk_percent(disk: &Value) -> Option<f64> {
+    disk["usagePercent"]
         .as_str()
         .and_then(|v| {
             v.trim()
@@ -133,7 +172,14 @@ pub(crate) fn project(metrics: &Value, at: i64) -> Value {
                 .ok()
         })
         .filter(|n| n.is_finite())
-        .map(|v| v.clamp(0., 100.));
+        .map(|v| v.clamp(0., 100.))
+}
+
+pub(crate) fn project(metrics: &Value, at: i64) -> Value {
+    let identity = &metrics["identity"];
+    let cpu = &metrics["cpuInfoRows"][0];
+    let disk = primary_disk(metrics);
+    let percent = disk_percent(disk);
     let mut config = json!({"updatedAt":at,"diskPercent":percent});
     for (key, v) in [
         ("osName", &identity["osName"]),
@@ -167,6 +213,7 @@ impl Insights {
             history: for_display(read(app, HISTORY).unwrap_or_else(|_| json!({})), true),
             pending: Default::default(),
             scheduled: false,
+            expiry: None,
         }
     }
     pub fn observe(&mut self, prev: &Value, next: &Value, cx: &mut Context<Workspace>) {
@@ -261,6 +308,39 @@ impl Insights {
             self.collect(profile, &snapshot["sessions"][id], cx);
         }
     }
+    // One redraw at the earliest expiry, even if sampling goes completely silent.
+    // A newer sample may postpone it, in which case we recompute at wake-up.
+    fn redraw_at(&mut self, end: i64, now: i64, cx: &mut Context<Workspace>) {
+        if self
+            .expiry
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending <= end)
+        {
+            return;
+        }
+        let task = cx.spawn(async move |view, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis((end - now) as u64))
+                .await;
+            let _ = view.update(cx, |ws, cx| {
+                let now = chrono::Utc::now().timestamp_millis().max(end);
+                let next = ws.sessions.snapshot["sessions"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|s| s.values())
+                    .filter_map(|s| expires_at(s, now))
+                    .min();
+                let insights = &mut ws.sessions.insights;
+                insights.expiry = None;
+                if let Some(next) = next {
+                    insights.redraw_at(next, now, cx);
+                }
+                cx.notify();
+            });
+        });
+        self.expiry = Some((end, task));
+    }
+
     fn collect(&mut self, profile: &str, session: &Value, cx: &mut Context<Workspace>) {
         if session["profileId"].as_str().is_some_and(|p| p != profile)
             || session["connected"] != true
@@ -268,10 +348,14 @@ impl Insights {
         {
             return;
         }
+        let now = chrono::Utc::now().timestamp_millis();
+        if let Some(end) = expires_at(session, now) {
+            self.redraw_at(end, now, cx);
+        }
         let at = session["monitoring"]["lastSampleAt"]
             .as_i64()
             .filter(|n| *n > 0)
-            .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+            .unwrap_or(now);
         let config = project(&session["systemMetrics"], at);
         if INSIGHT_KEYS.iter().all(|key| config[*key].is_null()) {
             return;
@@ -353,8 +437,112 @@ impl Drop for Insights {
 
 #[cfg(test)]
 mod tests {
-    use super::project;
+    use super::{live_metrics, project};
     use serde_json::json;
+    #[test]
+    fn resource_ring_and_cache_use_the_same_bounded_disk_reading() {
+        for (raw, expected) in [
+            ("  76.5 % ", Some(76.5)),
+            ("101%", Some(100.)),
+            ("-1", Some(0.)),
+            ("NaN", None),
+            ("", None),
+        ] {
+            let metrics = json!({"fileSystemRows":[{"mountPoint":"/boot","usagePercent":"4%"},{"mountPoint":"/","usagePercent":raw}]});
+            assert_eq!(super::disk_percent(super::primary_disk(&metrics)), expected);
+            assert_eq!(project(&metrics, 1)["diskPercent"].as_f64(), expected);
+        }
+    }
+
+    #[test]
+    fn live_metrics_expire_after_two_minutes_and_reject_wrong_owners() {
+        let mut sessions = json!({
+            "follower":{"profileId":"a","connected":true,"monitoring":{
+                "phase":"shared","sharedFromTabId":"leader","generation":1,"targetKey":"host"}},
+            "leader":{"profileId":"a","connected":true,"monitoring":{
+                "phase":"healthy","generation":2,"targetKey":"host","lastSampleAt":1000},
+                "systemMetrics":{"cpuPercent":73}}
+        });
+        assert_eq!(
+            live_metrics(&sessions, "follower", "a", 121000)["cpuPercent"],
+            73
+        );
+        assert!(live_metrics(&sessions, "follower", "a", 121001).is_null());
+        assert!(live_metrics(&sessions, "follower", "b", 1000).is_null());
+        assert!(live_metrics(&sessions, "closed", "a", 1000).is_null());
+        for path in [
+            "/follower/connected",
+            "/leader/connected",
+            "/leader/profileId",
+            "/leader/monitoring/targetKey",
+            "/leader/systemMetrics",
+            "/leader/monitoring/lastSampleAt",
+        ] {
+            let mut invalid = sessions.clone();
+            *invalid.pointer_mut(path).unwrap() = json!(null);
+            assert!(
+                live_metrics(&invalid, "follower", "a", 1000).is_null(),
+                "{path}"
+            );
+        }
+        for phase in [
+            "starting",
+            "recovering",
+            "unsupported",
+            "paused",
+            "failed",
+            "",
+        ] {
+            sessions["leader"]["monitoring"]["phase"] = json!(phase);
+            assert!(
+                live_metrics(&sessions, "leader", "a", 1000).is_null(),
+                "{phase}"
+            );
+        }
+        sessions["leader"]["monitoring"]["phase"] = json!("shared");
+        assert_eq!(
+            live_metrics(&sessions, "leader", "a", 1000)["cpuPercent"],
+            73
+        );
+        for stamp in [json!(0), json!(-1), json!("1000"), json!(i64::MAX)] {
+            sessions["leader"]["monitoring"]["lastSampleAt"] = stamp;
+            assert!(live_metrics(&sessions, "leader", "a", 1000).is_null());
+        }
+    }
+
+    #[gpui_kit::test]
+    fn silent_samples_schedule_one_redraw_and_renew_on_new_data(cx: &mut gpui_kit::TestAppContext) {
+        use std::time::Duration;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let now = chrono::Utc::now().timestamp_millis();
+        cx.update(|_, cx| view.update(cx, |ws, cx| {
+            let s = &mut ws.sessions;
+            s.snapshot["sessions"]["sample"] = json!({"connected":true, "profileId":"a",
+                 "monitoring":{"phase":"healthy","lastSampleAt":now},"systemMetrics":{"cpuPercent":32}});
+            let latest = &s.snapshot["sessions"]["sample"];
+            s.insights.collect("a", latest, cx);
+            let mut older = latest.clone();
+            older["monitoring"]["lastSampleAt"] = json!(now-100_000);
+            s.insights.collect("a", &older, cx);
+            s.insights.collect("a", latest, cx);
+            assert_eq!(s.insights.expiry.as_ref().unwrap().0, now + 20_001);
+        }));
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_secs(21));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            view.update(cx, |ws, _| {
+                assert_eq!(
+                    ws.sessions.insights.expiry.as_ref().unwrap().0,
+                    now + 120_001
+                );
+            })
+        });
+        cx.executor().advance_clock(Duration::from_secs(101));
+        cx.run_until_parked();
+        cx.update(|_, cx| view.update(cx, |ws, _| assert!(ws.sessions.insights.expiry.is_none())));
+        std::fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn cache_projects_only_hardware_fields_and_prefers_root() {
         let c = project(

@@ -12,8 +12,9 @@ use fileterm_lib::{commands::app_set_ui_state_item, storage};
 use gpui_kit::{
     App, Context, Div, Entity, KeyDownEvent, Window,
     component::{
+        Disableable,
         button::ButtonVariants,
-        input::{Input, InputState},
+        input::{Input, InputEvent, InputState},
     },
     div,
     prelude::*,
@@ -36,7 +37,16 @@ pub(super) struct ServiceEditor {
 
 impl ServiceEditor {
     pub(super) fn new(w: &mut Window, cx: &mut Context<Workspace>) -> Self {
-        let fields = std::array::from_fn(|_| cx.new(|cx| InputState::new(w, cx)));
+        let fields = std::array::from_fn(|_| {
+            let field = cx.new(|cx| InputState::new(w, cx));
+            cx.subscribe(&field, |_, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
+            })
+            .detach();
+            field
+        });
         Self {
             expanded: false,
             fields,
@@ -65,6 +75,12 @@ impl ServiceEditor {
         }
     }
 
+    fn ready(&self, cx: &App) -> bool {
+        self.fields
+            .iter()
+            .all(|f| !f.read(cx).value().trim().is_empty())
+    }
+
     fn draft(&self, cx: &App) -> Option<Value> {
         let [name, host, port] = self
             .fields
@@ -81,6 +97,26 @@ fn services(node: &Value) -> &[Value] {
 }
 
 impl Workspace {
+    pub(super) fn sync_service_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let t = &mut self.topology;
+        if !t.loaded || t.selected.is_empty() || t.link_draft.is_some() {
+            return;
+        }
+        let host = self
+            .store
+            .profiles
+            .iter()
+            .find(|p| p["id"] == t.selected && p["type"] != "serial")
+            .and_then(|p| p["host"].as_str())
+            .unwrap_or_default();
+        let masked = self.store.preferences["maskConnectionAddresses"] == true;
+        if t.services.original_host != host {
+            t.services.reset(host, masked, w, cx);
+        } else if t.services.fields[1].read(cx).presentation().is_masked() != masked {
+            t.services.fields[1].update(cx, |s, cx| s.set_masked(masked, w, cx));
+        }
+    }
+
     pub(crate) fn select_topology_node(
         &mut self,
         id: String,
@@ -141,7 +177,14 @@ impl Workspace {
         let Some(node) = board.node_mut(id) else {
             return;
         };
-        let error = if services(node).len() >= SERVICE_LIMIT {
+        let draft = self.topology.services.draft(cx);
+        let error = if draft.is_none() {
+            tr(
+                zh,
+                "请填写服务名称、无空格的主机和 1–65535 的端口。",
+                "Enter a name, host without spaces and port from 1 to 65535.",
+            )
+        } else if services(node).len() >= SERVICE_LIMIT {
             tr(
                 zh,
                 "每个节点最多 16 项服务。",
@@ -149,11 +192,11 @@ impl Workspace {
             )
         } else if total >= BOARD_LIMIT {
             tr(zh, "画板最多 64 项服务。", "Up to 64 services per board.")
-        } else if let Some(service) = self.topology.services.draft(cx) {
+        } else {
             let Some(list) = node["services"].as_array_mut() else {
                 return;
             };
-            list.push(service);
+            list.extend(draft);
             metrics::fit(node);
             if self.save_board(board, cx) {
                 let editor = &mut self.topology.services;
@@ -163,12 +206,6 @@ impl Workspace {
                 }
             }
             return;
-        } else {
-            tr(
-                zh,
-                "请填写服务名称、无空格的主机和 1–65535 的端口。",
-                "Enter a name, host without spaces and port from 1 to 65535.",
-            )
         };
         self.topology.services.error = Some(error.into());
         cx.notify();
@@ -348,6 +385,7 @@ impl Workspace {
             .capture_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
                 if e.keystroke.key == "enter"
                     && e.keystroke.modifiers == gpui_kit::Modifiers::default()
+                    && ws.topology.services.ready(cx)
                     && !e.prefer_character_input
                     && ws
                         .topology
@@ -383,6 +421,7 @@ impl Workspace {
             .child(
                 p.panel_button("topology-service-add", zh, w)
                     .label(tr(zh, "添加服务", "Add service"))
+                    .disabled(!editor.ready(cx))
                     .on_click(cx.listener(move |ws, _, w, cx| ws.add_service(&id, w, cx))),
             )
     }
@@ -421,8 +460,22 @@ mod tests {
             view.update(cx, |ws, cx| {
                 assert!(ws.topology.services.expanded);
                 let editor = &ws.topology.services;
+                assert!(!editor.ready(cx));
                 editor.fields[0].update(cx, |s, cx| s.set_value("Web", w, cx));
                 editor.fields[2].update(cx, |s, cx| s.set_value("65536", w, cx));
+                assert!(editor.ready(cx));
+                ws.store.preferences["maskConnectionAddresses"] = json!(true);
+                ws.sync_service_editor(w, cx);
+                assert!(
+                    ws.topology.services.fields[1]
+                        .read(cx)
+                        .presentation()
+                        .is_masked()
+                );
+                assert_eq!(
+                    ws.topology.services.fields[0].read(cx).value().as_str(),
+                    "Web"
+                );
                 ws.add_service("a", w, cx);
                 assert!(ws.topology.services.error.is_some());
                 ws.topology.services.fields[2].update(cx, |s, cx| s.set_value("443", w, cx));
@@ -441,6 +494,14 @@ mod tests {
                 );
                 ws.remove_service("a", &entry, cx);
                 assert_eq!(services(&ws.topology.board.nodes[0]).len(), 1);
+                ws.topology.services.fields[0].update(cx, |s, cx| s.set_value("Test", w, cx));
+                ws.store.profiles[1]["host"] = json!("updated.test");
+                ws.sync_service_editor(w, cx);
+                assert_eq!(
+                    ws.topology.services.fields[1].read(cx).value().as_str(),
+                    "updated.test"
+                );
+                assert!(ws.topology.services.fields[0].read(cx).value().is_empty());
                 ws.select_topology_node("a".into(), w, cx);
                 ws.remove_service("a", &entry, cx);
                 assert!(services(&ws.topology.board.nodes[0]).is_empty());

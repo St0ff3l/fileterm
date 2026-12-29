@@ -23,6 +23,9 @@ fn connected<'a>(tabs: &'a [Value], snapshot: &Value) -> HashMap<&'a str, Vec<&'
         if tab["sessionType"] != "local"
             && tab["status"] == "connected"
             && snapshot["sessions"][id]["connected"] == true
+            && snapshot["sessions"][id]["profileId"]
+                .as_str()
+                .is_none_or(|p| p == profile)
         {
             groups.entry(profile).or_default().push(id);
         }
@@ -144,7 +147,7 @@ impl Workspace {
             empty = false;
             let tabs = groups.get(node.id);
             let active = if folder {
-                self.hosts.folder.as_deref() == Some(node.id)
+                self.sessions.active.is_none() && self.hosts.folder.as_deref() == Some(node.id)
             } else {
                 tabs.is_some_and(|ids| {
                     self.sessions
@@ -197,7 +200,10 @@ impl Workspace {
             let label = if folder {
                 name.clone()
             } else {
-                format!("{name} · {detail} · {count}")
+                format!(
+                    "{name} · {detail} · {count} {}",
+                    tr(self.zh, "个标签", "tabs")
+                )
             };
             let target = tabs.map(|ids| {
                 self.hosts
@@ -224,6 +230,7 @@ impl Workspace {
                 .cursor_pointer()
                 .when(active, |d| d.bg(p.selected))
                 .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                .focus_visible(move |d| d.border_1().border_color(p.focus_ring))
                 .tooltip(move |w, cx| {
                     gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(w, cx)
                 })
@@ -235,7 +242,7 @@ impl Workspace {
                     } else if node.data["type"] == "serial" {
                         "material-usb"
                     } else {
-                        super::dashboard::role_info(node.text("deviceRole"), self.zh).0
+                        "material-dns"
                     },
                     16.,
                     if folder { p.folder } else { p.muted },
@@ -267,6 +274,9 @@ impl Workspace {
                     .when(!folder, |d| d.child(p.status_indicator("connected", 1.)))
                 })
                 .on_click(cx.listener(move |ws, _, w, cx| {
+                    if !ws.can_navigate() {
+                        return;
+                    }
                     if let Some(id) = &target {
                         if connected(&ws.sessions.tabs, &ws.sessions.snapshot)
                             .get(key.as_str())
@@ -274,7 +284,7 @@ impl Workspace {
                         {
                             ws.activate_session(id.clone(), w, cx)
                         }
-                    } else {
+                    } else if ws.store.folders.iter().any(|f| f["id"] == key) {
                         ws.hosts.folder = Some(key.clone());
                         ws.navigate(Page::Overview, cx)
                     }
@@ -327,5 +337,7 @@ mod tests {
             state["sessions"][id] = json!({"connected":id!="closed"});
         }
         assert_eq!(connected(&tabs, &state)["p"], ["a", "b"]);
+        state["sessions"]["a"]["profileId"] = json!("other");
+        assert_eq!(connected(&tabs, &state)["p"], ["b"]);
     }
 }

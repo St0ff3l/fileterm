@@ -304,7 +304,8 @@ impl Workspace {
             self.save_board(board, cx);
         }
     }
-    pub(crate) fn topology_page(&self, w: &Window, cx: &Context<Self>) -> Div {
+    pub(crate) fn topology_page(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        self.sync_service_editor(w, cx);
         let p = self.palette;
         let zh = self.zh;
         let state = &self.topology;

@@ -1,4 +1,5 @@
 mod details;
+mod diagnostics;
 mod inspector;
 pub(crate) use inspector::{Inspector, MonitorPage};
 mod meters;
@@ -51,6 +52,7 @@ struct Selection {
     sequence: u64,
     chart: network::Motion,
     request: request::Request,
+    diagnostics: diagnostics::Diagnostics,
 }
 
 fn label(zh: bool, field: &str) -> &'static str {
@@ -215,6 +217,7 @@ impl Workspace {
                 .hover(move |s| s.bg(p.hover))
                 .focus_visible(move |s| s.border_color(p.accent))
         };
+        let action_state = state.clone();
         let controls = div()
             .absolute()
             .top(unit(15.))
@@ -228,8 +231,9 @@ impl Workspace {
                     .cursor_pointer()
                     .child(icon("sidebar-toggle", 10.5, p.text))
                     .aria_selected(collapsed)
-                    .on_click(cx.listener(|ws, _, _, cx| {
+                    .on_click(cx.listener(move |ws, _, _, cx| {
                         if !ws.store.locked {
+                            ws.log_monitor(action_state.read(cx).diagnostics.toggle(collapsed));
                             ws.sessions.sidebar_collapsed =
                                 !(ws.sessions.sidebar_collapsed || ws.focus_mode);
                             ws.focus_mode = false;
@@ -479,6 +483,23 @@ impl Workspace {
         if self.store.locked {
             return sidebar;
         }
+        let status = self
+            .sessions
+            .tabs
+            .iter()
+            .find(|t| t["id"] == id)
+            .map(|t| &t["status"])
+            .unwrap_or(&Value::Null);
+        state.update(cx, |s, _| {
+            s.diagnostics.observe(
+                source_id,
+                source,
+                status,
+                collapsed,
+                chrono::Utc::now().timestamp_millis(),
+                |line| self.log_monitor(line),
+            );
+        });
         if collapsed {
             sidebar = sidebar.pt(unit(65.));
         } else {
@@ -535,6 +556,7 @@ impl Workspace {
             }
         } else {
             let system_title = label(zh, "system");
+            let action_state = state.clone();
             sidebar = sidebar.child(
                 row(24.)
                     .id("system-info")
@@ -551,18 +573,32 @@ impl Workspace {
                     .text_size(crate::ui::text(10.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(system_title)
-                    .on_click(cx.listener(|ws, _, w, cx| ws.system_details(w, cx)))
+                    .on_click(cx.listener(move |ws, _, w, cx| {
+                        if ws.can_navigate() {
+                            ws.log_monitor(action_state.read(cx).diagnostics.open());
+                            ws.system_details(w, cx);
+                        }
+                    }))
                     .test_support(),
             );
             if show {
                 let (meters, offsets) = meters::expanded(self, metrics, &visible, &state, w, cx);
+                // Reconnecting, reusing a tab and first hydration reset the
+                // meter viewport. Ordinary sample revisions preserve scroll.
+                let viewport = format!(
+                    "{id}:{source_id}:{}:{}:{}:{status}:{}",
+                    source["profileId"],
+                    session["aiSessionRevision"],
+                    source["connected"],
+                    metrics.is_object()
+                );
                 sidebar = sidebar.child(
                     div()
                         .mx(unit(12.))
                         .h(unit(METERS))
                         .mb(unit(3.))
                         .flex_shrink_0()
-                        .child(scroll::metrics(id, meters, p, offsets)),
+                        .child(scroll::metrics(&viewport, meters, p, offsets)),
                 );
                 if visible.contains(&"processes") {
                     sidebar = sidebar.child(self.process_panel(id, metrics, &state, cx));

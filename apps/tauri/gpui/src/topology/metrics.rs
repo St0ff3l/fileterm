@@ -224,7 +224,7 @@ pub(super) fn values(
     };
     let mut rows = vec![];
     let value = match key {
-        "ip" => m["ip"].as_str().map(|v| {
+        "ip" => m["ip"].as_str().filter(|v| !v.is_empty()).map(|v| {
             if masked {
                 "••••".into()
             } else {
@@ -253,7 +253,11 @@ pub(super) fn values(
             }),
         "gpu" => m["gpuInfoRows"].as_array().and_then(|g| {
             g.first().map(|gpu| {
-                let mut v = gpu["model"].as_str().unwrap_or("GPU").to_owned();
+                let mut v = gpu["model"]
+                    .as_str()
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or("GPU")
+                    .to_owned();
                 if let Some(usage) = percent(&gpu["usagePercent"]) {
                     v.push_str(&format!(" · {usage}"));
                 }
@@ -280,10 +284,12 @@ pub(super) fn values(
                 .map(|a| a.len().saturating_sub(rows.len()))
                 .filter(|n| *n > 0)
             {
-                rows.push((
-                    tr(zh, "更多网卡", "More interfaces").into(),
-                    format!("+{rows_left}"),
-                ));
+                let more = if zh {
+                    format!("另有 {rows_left} 个网口")
+                } else {
+                    format!("{rows_left} more interfaces")
+                };
+                rows.push((more, String::new()));
             }
             None
         }
@@ -296,10 +302,21 @@ pub(super) fn values(
             let cpu = |r: &Value| {
                 r["cpu"]
                     .as_f64()
-                    .or_else(|| text(&r["cpu"]).parse().ok())
-                    .unwrap_or_default()
+                    .or_else(|| {
+                        text(&r["cpu"])
+                            .trim()
+                            .trim_end_matches('%')
+                            .trim_end()
+                            .parse()
+                            .ok()
+                    })
+                    .filter(|v| v.is_finite())
             };
-            procs.sort_by(|a, b| cpu(b).total_cmp(&cpu(a)));
+            procs.sort_by(|a, b| {
+                cpu(b)
+                    .partial_cmp(&cpu(a))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             for r in procs.into_iter().take([1, 2, 4][size]) {
                 let command = text(&r["command"])
                     .split_whitespace()
@@ -308,17 +325,33 @@ pub(super) fn values(
                     .rsplit(['/', '\\'])
                     .next()
                     .unwrap_or_default();
-                rows.push((
-                    command.to_owned(),
-                    format!("{}% · {}", cpu(r), text(&r["memory"])),
-                ));
+                let name = if command.is_empty() {
+                    let pid = r["pid"]
+                        .as_u64()
+                        .map(|pid| pid.to_string())
+                        .unwrap_or_else(|| text(&r["pid"]).to_owned());
+                    format!("{} {pid}", label("processes", zh))
+                        .trim_end()
+                        .to_owned()
+                } else {
+                    command.to_owned()
+                };
+                let usage = match (cpu(r), r["cpu"].as_str()) {
+                    (Some(_), Some(v)) => format!("{}%", v.trim().trim_end_matches('%').trim_end()),
+                    (Some(n), _) => format!("{n}%"),
+                    _ => "—".into(),
+                };
+                rows.push((name, format!("{usage} · {}", text(&r["memory"]))));
             }
             None
         }
         _ => None,
     };
     if rows.is_empty() {
-        rows.push((label(key, zh).into(), value.unwrap_or_else(|| "—".into())));
+        rows.push((
+            label(key, zh).into(),
+            value.unwrap_or_else(|| tr(zh, "没有实时监控数据", "No live monitoring data").into()),
+        ));
     }
     rows
 }
@@ -326,6 +359,27 @@ pub(super) fn values(
 mod tests {
     use super::{change, ordered, values};
     use serde_json::json;
+    #[test]
+    fn process_names_sorting_precision_and_missing_samples_follow_cards() {
+        let node = json!({"size":"standard"});
+        let metrics = json!({"ip":"","gpuInfoRows":[{"model":"","usagePercent":101}],
+        "topProcesses":[
+            {"pid":10,"command":"hidden","cpu":"NaN"},
+            {"pid":"11","command":"C:\\dir\\worker -x","cpu":"1.00","memory":"5 MiB"},
+            {"pid":12,"command":"","cpu":"2.0%","memory":"1 MiB"}
+        ]});
+        let get = |metric| values(metric, &metrics, &node, true, false);
+        assert_eq!(
+            get("processes"),
+            [
+                ("Processes 12".into(), "2.0% · 1 MiB".into()),
+                ("worker".into(), "1.00% · 5 MiB".into())
+            ]
+        );
+        assert_eq!(get("ip")[0].1, "No live monitoring data");
+        assert_eq!(get("network")[0].1, "No live monitoring data");
+        assert_eq!(get("gpu")[0].1, "GPU · 100%");
+    }
     #[test]
     fn metric_drag_respects_side_node_and_stale_order() {
         let mut n = json!({"id":"n","metrics":["cpu","memory"]});

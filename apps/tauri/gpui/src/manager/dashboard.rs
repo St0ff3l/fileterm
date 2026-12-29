@@ -1,5 +1,6 @@
 mod actions;
 mod batch;
+mod inspector;
 mod model;
 mod selection;
 mod view;
@@ -175,6 +176,9 @@ impl Workspace {
             &self.sessions.tabs,
             &self.sessions.snapshot["sessions"],
         );
+        // Sorting is a presentation choice in ServerManagementList. It must
+        // not silently change the default inspection or batch preparation target.
+        let first = rows.first().map(|r| r.id);
         if state.list {
             model::sort(&mut rows, state.order);
         }
@@ -183,7 +187,7 @@ impl Workspace {
             key => rows
                 .iter()
                 .find(|r| Some(r.id) == key)
-                .or_else(|| rows.first()),
+                .or_else(|| rows.iter().find(|row| Some(row.id) == first)),
         };
         let mut filters = div().flex().flex_wrap().gap(unit(6.));
         if folders.len() > 1 {
