@@ -115,6 +115,11 @@ redistributing or selling them separately.
 - Changes: FileTerm distributes the font from the installed Monaco Editor package without modifying its bytes; Vite changes only the output filename.
 - Monaco Editor code is MIT-licensed. Its license and third-party notices are included at `licenses/monaco-editor/LICENSE` and `licenses/monaco-editor/ThirdPartyNotices.txt`.
 
+### Monaco Editor dependencies
+
+- DOMPurify, copyright Cure53 and other contributors, is distributed under the Apache License 2.0. FileTerm uses the npm release in place of Monaco's embedded copy. See `licenses/dompurify/LICENSE.txt`.
+- @vscode/diff, copyright Microsoft Corporation, is distributed under the MIT License. See `licenses/vscode-diff/LICENSE.txt`.
+
 Material Symbols artwork retains its Apache 2.0 license; FileTerm's MIT license
 does not replace it. The OFL font files also
 retain their original copyright and license, including Noto Sans SC's Reserved
