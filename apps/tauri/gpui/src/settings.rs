@@ -7,6 +7,7 @@ mod controls;
 mod fonts;
 pub(crate) mod metrics;
 mod preferences;
+pub(crate) mod providers;
 mod security;
 mod services;
 mod sync;
@@ -169,6 +170,7 @@ pub(crate) struct Settings {
     theme_epoch: u64,
     fonts: fonts::Fonts,
     sync: sync::SyncState,
+    ai: providers::Form,
     providers: Option<Vec<fileterm_lib::services::ai::AiProviderSummary>>,
 }
 
@@ -207,6 +209,7 @@ impl Settings {
             theme_epoch: 0,
             fonts: Default::default(),
             sync: Default::default(),
+            ai: Default::default(),
             providers: None,
         }
     }
@@ -214,6 +217,7 @@ impl Settings {
     pub(crate) fn clear_secrets(&mut self) {
         self.focus_backup = false;
         self.sync.clear();
+        self.ai = Default::default();
         self.theme_epoch += 1;
         self.providers = None;
         self.fields.clear();
