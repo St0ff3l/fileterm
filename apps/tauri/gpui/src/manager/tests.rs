@@ -55,6 +55,60 @@ fn group_selection_and_manager_layout_across_scales(cx: &mut gpui_kit::TestAppCo
 }
 
 #[gpui_kit::test]
+fn standalone_search_folder_draft_and_escape_are_isolated_from_embedded_manager(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.navigate(Page::Connections, cx);
+            ws.open_manager_window(Page::Connections, w, cx);
+        });
+        w.render_frame(cx);
+        w.click("manager-search", cx);
+        w.input("main-filter", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let child = ws.read(cx).forms[0].handle.unwrap();
+        child
+            .update(cx, |_, w, cx| {
+                w.render_frame(cx);
+                let page = Page::Connections;
+                let group = ws.read(cx).store.folders[0]["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                w.click(format!("nav-{group}"), cx);
+                w.click("manager-search", cx);
+                w.input("child-filter", cx);
+                let other = ws.read(cx).manager_at(page, child);
+                assert_eq!(other.search.read(cx).value().as_ref(), "child-filter");
+                assert_eq!(other.active, group);
+                assert_ne!(other.search, ws.read(cx).manager.search);
+                w.click("manager-actions", cx);
+                assert!(ws.read(cx).manager_at(page, child).drawer);
+                assert!(!ws.read(cx).manager.drawer);
+                w.click("新建文件夹", cx);
+                w.input("cancelled", cx);
+                assert!(ws.read(cx).manager_at(page, child).editing.is_some());
+                assert!(ws.read(cx).manager.editing.is_none());
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert!(ws.read(cx).manager_at(page, child).editing.is_none());
+                w.click("manager-close", cx);
+            })
+            .unwrap();
+        let view = ws.read(cx);
+        assert!(view.manager.active.is_empty());
+        assert_eq!(view.manager.search.read(cx).value().as_ref(), "main-filter");
+        assert!(view.store.folders.iter().all(|f| f["name"] != "cancelled"));
+        assert!(!view.manager_live(Page::Connections, child));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn create_folder_and_switch_between_managers(cx: &mut gpui_kit::TestAppContext) {
     let (workspace, cx, root) = open_workspace(cx);
     cx.update(|w, cx| {

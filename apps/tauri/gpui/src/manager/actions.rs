@@ -1,7 +1,7 @@
 use crate::ui::unit;
 use gpui_kit::{
-    App, BoxShadow, ClipboardItem, Context, Div, FontWeight, RenderOnce, Role, Stateful,
-    TestSupportExt, Transformation, Window,
+    AnyWindowHandle, App, BoxShadow, ClipboardItem, Context, Div, FontWeight, RenderOnce, Role,
+    Stateful, TestSupportExt, Transformation, Window,
     base::transition,
     component::{
         WindowExt,
@@ -140,6 +140,8 @@ impl Workspace {
                 let Some(node) = folders.iter().chain(items).find(|n| n["id"] == id) else {
                     return;
                 };
+                let expected = node.clone();
+                let handle = window.window_handle();
                 let folder = node["type"] == "folder" || node["type"] == "command-folder";
                 let zh = self.zh;
                 let name = node["name"].as_str().unwrap_or_default();
@@ -166,6 +168,7 @@ impl Workspace {
                 window.open_alert_dialog(cx, move |dialog, _, cx| {
                     let view = view.clone();
                     let id = id.clone();
+                    let expected = expected.clone();
                     crate::ui::confirm::action(
                         dialog,
                         cx,
@@ -177,6 +180,22 @@ impl Workspace {
                     .cancel_text(tr(zh, "取消", "Cancel"))
                     .on_ok(move |_, _, cx| {
                         let _ = view.update(cx, |ws, cx| {
+                            if ws.store.locked || !ws.manager_live(page, handle) {
+                                return;
+                            }
+                            let (items, folders) = ws.library(page);
+                            if !items.iter().chain(folders).any(|item| item == &expected) {
+                                ws.show_error(
+                                    tr(
+                                        zh,
+                                        "项目已更改，请重新核对。",
+                                        "The item changed. Review it before deleting.",
+                                    )
+                                    .into(),
+                                    cx,
+                                );
+                                return;
+                            }
                             let result = if commands {
                                 ws.commands.delete(&ws.store, &id, folder)
                             } else if folder {
@@ -187,7 +206,7 @@ impl Workspace {
                             if let Err(error) = result {
                                 ws.show_error(error, cx);
                             } else {
-                                ws.manager_mut(page).expanded.remove(&id);
+                                ws.manager_at_mut(page, handle).expanded.remove(&id);
                             }
                             cx.notify();
                         });
@@ -208,7 +227,7 @@ impl Workspace {
             .and_then(|n| n["parentId"].as_str())
             .unwrap_or_default()
             .to_owned();
-        let manager = self.manager_mut(page);
+        let manager = self.manager_at_mut(page, window.window_handle());
         manager.enter_folder(parent);
         manager
             .search
@@ -229,6 +248,17 @@ impl Workspace {
         viewport_width: f32,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        self.drawer_at(page, self.main_window, table_width, viewport_width, cx)
+    }
+
+    pub(super) fn drawer_at(
+        &self,
+        page: Page,
+        handle: AnyWindowHandle,
+        table_width: f32,
+        viewport_width: f32,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         use DrawerAction::*;
         let zh = self.zh;
         let p = self.palette;
@@ -236,7 +266,7 @@ impl Workspace {
         let open = if library {
             self.library.drawer
         } else {
-            self.manager_state(page).drawer
+            self.manager_at(page, handle).drawer
         };
         let max_width = (table_width - 40.).max(120.);
         let commands = page == Page::Commands;
@@ -339,7 +369,7 @@ impl Workspace {
                                     cx.notify();
                                     return;
                                 }
-                                ws.manager_mut(page).drawer = false;
+                                ws.manager_at_mut(page, handle).drawer = false;
                                 match action {
                                     ImportFiles => ws.import_connections(false, window, cx),
                                     ImportFolder => ws.import_connections(true, window, cx),
@@ -380,7 +410,7 @@ impl Workspace {
                 if library {
                     ws.library.drawer = !open;
                 } else {
-                    ws.manager_mut(page).drawer = !open;
+                    ws.manager_at_mut(page, handle).drawer = !open;
                 }
                 cx.notify();
             }));

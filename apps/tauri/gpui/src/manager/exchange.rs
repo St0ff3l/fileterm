@@ -6,9 +6,12 @@ use fileterm_lib::{
     services::{WorkspaceState, connections},
 };
 use gpui_kit::{
-    Context, PathPromptOptions, SharedString, Window,
+    Context, PathPromptOptions, Window,
     component::{
-        Disableable, WindowExt, button::ButtonVariant, checkbox::Checkbox, radio::Radio,
+        Disableable, WindowExt,
+        button::{ButtonVariant, ButtonVariants},
+        checkbox::Checkbox,
+        dialog::DialogFooter,
         scroll::ScrollableElement,
     },
     div,
@@ -16,7 +19,7 @@ use gpui_kit::{
 };
 use serde_json::{Value, json};
 
-use crate::{Workspace, summary, tr};
+use crate::{Palette, Workspace, tr, ui::select::select};
 
 struct Preview {
     plan_id: Option<String>,
@@ -27,95 +30,120 @@ struct Preview {
     masked: bool,
 }
 
+fn ready_id(item: &Value) -> Option<&str> {
+    if item["status"] != "ready" {
+        return None;
+    }
+    item["id"].as_str().filter(|id| !id.trim().is_empty())
+}
+
+fn item_label(item: &Value, masked: bool, zh: bool) -> String {
+    let name = item["name"].as_str().unwrap_or_default();
+    let kind = item["type"].as_str().unwrap_or_default().to_uppercase();
+    let mut address = if masked {
+        "••••".to_owned()
+    } else {
+        item["host"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or_else(|| item["sourceLabel"].as_str())
+            .unwrap_or("—")
+            .to_owned()
+    };
+    if let Some(port) = item["port"].as_u64() {
+        address.push_str(&format!(":{port}"));
+    }
+    if !masked && let Some(user) = item["username"].as_str().filter(|s| !s.is_empty()) {
+        address.push_str(&format!(" · {user}"));
+    }
+    let status = if ready_id(item).is_none() {
+        item["reason"]
+            .as_str()
+            .unwrap_or(tr(zh, "无效配置", "Invalid configuration"))
+    } else if item["conflictProfileId"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty())
+    {
+        tr(zh, "检测到重复项", "Duplicate detected")
+    } else {
+        tr(zh, "可导入", "Ready to import")
+    };
+    let mut label = format!("{name}   {kind} · {address}   ·   {status}");
+    let ignored = item["unsupportedFields"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    if !ignored.is_empty() {
+        label.push_str(&format!(
+            "   {}{}",
+            tr(zh, "忽略字段：", "Ignored fields: "),
+            ignored.join(", ")
+        ));
+    }
+    label
+}
+
+impl Preview {
+    fn options(&self) -> Option<Value> {
+        self.plan_id.as_deref().filter(|id| !id.is_empty())?;
+        let selected: Vec<_> = self
+            .items
+            .iter()
+            .filter_map(ready_id)
+            .filter(|id| self.selected.contains(*id))
+            .collect();
+        if selected.is_empty() {
+            return None;
+        }
+        Some(json!({"selectedItemIds":selected,"conflictStrategy":self.strategy}))
+    }
+}
+
 impl Render for Preview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zh = self.zh;
+        let p = *cx.global::<Palette>();
         let choices = [
             ("skip", tr(zh, "跳过重复项", "Skip duplicates")),
             (
                 "overwrite",
-                tr(zh, "覆盖连接信息", "Overwrite connection details"),
+                tr(
+                    zh,
+                    "覆盖连接信息（保留未提供的凭据）",
+                    "Overwrite connection details (keep omitted credentials)",
+                ),
             ),
             (
                 "create",
-                tr(zh, "另存为新的连接", "Create a new connection"),
+                tr(zh, "另存为新的连接", "Create as a new connection"),
             ),
         ];
-        div()
-            .flex()
-            .flex_col()
-            .gap(unit(10.))
-            .text_size(crate::ui::text(13.))
-            .w_full()
-            .child(tr(
-                zh,
-                "发现重复连接时",
-                "When duplicate connections are found",
-            ))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(unit(12.))
-                    .children(choices.into_iter().map(|(key, label)| {
-                        Radio::new(key)
-                            .label(label)
-                            .checked(self.strategy == key)
-                            .on_change(cx.listener(move |this, _, _, cx| {
-                                this.strategy = key;
-                                cx.notify();
-                            }))
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(unit(8.))
-                    .max_h(unit(248.))
-                    .py(unit(8.))
-                    .children(self.items.iter().map(|item| {
-                        let id = item["id"].as_str().unwrap_or_default().to_owned();
-                        let ready = item["status"] == "ready" && !id.is_empty();
-                        let name = item["name"].as_str().unwrap_or_default();
-                        let address = if ready {
-                            summary(item, self.masked)
-                        } else {
-                            String::new()
-                        };
-                        let status = if !ready {
-                            item["reason"].as_str().unwrap_or(tr(
-                                zh,
-                                "无效配置",
-                                "Invalid configuration",
-                            ))
-                        } else if item["conflictProfileId"].is_string() {
-                            tr(zh, "检测到重复项", "Duplicate detected")
-                        } else {
-                            tr(zh, "可导入", "Ready to import")
-                        };
-                        Checkbox::new(SharedString::from(id.clone()))
-                            .label(format!("{name}   {address}   ·   {status}"))
-                            .checked(self.selected.contains(&id))
-                            .disabled(!ready)
-                            .flex_shrink_0()
-                            .on_change(cx.listener(move |this, checked: &bool, _, cx| {
-                                if *checked {
-                                    this.selected.insert(id.clone());
-                                } else {
-                                    this.selected.remove(&id);
-                                }
-                                cx.notify();
-                            }))
-                    }))
-                    .overflow_y_scrollbar(),
-            )
-            .child(format!(
-                "{} {} / {}",
-                tr(zh, "已选择", "Selected"),
-                self.selected.len(),
-                self.items.len()
-            ))
+        let total = self.items.iter().filter_map(ready_id).count();
+        div().flex().flex_col().gap(unit(10.)).text_size(crate::ui::text(13.)).w_full()
+            .child(div().text_color(p.muted).child(tr(zh,
+                "预览隐藏密码、私钥和代理密码。确认导入后，主进程才会将它们写入本地凭据存储。",
+                "Passwords, private keys and proxy passwords are hidden. Credentials are stored locally after confirmation.")))
+            .child(tr(zh,"发现重复连接时","When duplicate connections are found"))
+            .child(select("import-strategy",json!(self.strategy),choices.iter().map(|&(id,label)|(json!(id),label.into())).collect(),p,cx,move|s,value,_,cx|{
+                if let Some(&(id,_))=choices.iter().find(|(id,_)|value==*id){s.strategy=id;cx.notify();}
+            }))
+            .child(div().flex().flex_col().gap(unit(8.)).max_h(unit(248.)).py(unit(8.))
+                .children(self.items.iter().enumerate().map(|(index,item)|{
+                    let id=ready_id(item).map(str::to_owned);
+                    Checkbox::new(("connection-import-item",index))
+                        .label(item_label(item,self.masked,zh))
+                        .checked(id.as_ref().is_some_and(|id|self.selected.contains(id)))
+                        .disabled(id.is_none()).flex_shrink_0()
+                        .on_change(cx.listener(move|s,on:&bool,w,cx|{
+                            let Some(id)=id.as_ref() else{return;};
+                            if *on{s.selected.insert(id.clone());}else{s.selected.remove(id);}
+                            w.refresh();
+                            cx.notify();
+                        }))
+                })).overflow_y_scrollbar())
+            .child(format!("{} {} / {total}",tr(zh,"已选择","Selected"),self.selected.len()))
     }
 }
 
@@ -126,6 +154,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.store.locked || self.manager.exchanging {
+            return;
+        }
+        let source = window.window_handle();
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: !folder,
             directories: folder,
@@ -134,11 +166,19 @@ impl Workspace {
         });
         let runtime = self.store.runtime.handle().clone();
         let app = self.store.app.clone();
+        let plans = app
+            .state::<WorkspaceState>()
+            .connection_import_plans
+            .clone();
         self.manager.exchanging = true;
         cx.spawn_in(window, async move |view, cx| {
             let result = match paths.await {
                 Ok(Ok(Some(paths)))
-                    if view.update(cx, |ws, _| !ws.store.locked).unwrap_or(false) =>
+                    if view
+                        .update(cx, |ws, _| {
+                            !ws.store.locked && ws.manager_live(crate::Page::Connections, source)
+                        })
+                        .unwrap_or(false) =>
                 {
                     runtime
                         .spawn(async move {
@@ -151,24 +191,42 @@ impl Workspace {
                 Ok(Err(e)) => Err(e.to_string()),
                 _ => Ok(None),
             };
-            let _ = view.update_in(cx, |ws, window, cx| {
-                ws.manager.exchanging = false;
-                match result {
-                    Ok(Some(plan)) => ws.preview_import(plan, window, cx),
-                    Err(error) => ws.show_error(error, cx),
-                    Ok(None) => {}
-                }
-                cx.notify();
-            });
+            // A picker can finish after its standalone window has disappeared.
+            // Release the global busy state even if update_in has no target.
+            let live = view
+                .update(cx, |ws, cx| {
+                    ws.manager.exchanging = false;
+                    cx.notify();
+                    !ws.store.locked && ws.manager_live(crate::Page::Connections, source)
+                })
+                .unwrap_or(false);
+            let pending = result
+                .as_ref()
+                .ok()
+                .and_then(Option::as_ref)
+                .and_then(|plan| plan["id"].as_str())
+                .map(str::to_owned);
+            let shown = live
+                && view
+                    .update_in(cx, |ws, window, cx| match result {
+                        Ok(Some(plan)) => ws.preview_import(plan, window, cx),
+                        Err(error) => ws.show_error(error, cx),
+                        Ok(None) => {}
+                    })
+                    .is_ok();
+            if !shown && let Some(id) = pending {
+                plans.blocking_write().remove(&id);
+            }
         })
         .detach();
     }
 
     fn preview_import(&mut self, mut plan: Value, window: &mut Window, cx: &mut Context<Self>) {
         let id = plan["id"].as_str().unwrap_or_default().to_owned();
-        let Some(items) = plan["items"].as_array_mut().map(std::mem::take) else {
-            return;
-        };
+        let items = plan["items"]
+            .as_array_mut()
+            .map(std::mem::take)
+            .unwrap_or_default();
         let zh = self.zh;
         let plans = self
             .store
@@ -176,7 +234,7 @@ impl Workspace {
             .state::<WorkspaceState>()
             .connection_import_plans
             .clone();
-        if self.store.locked || items.is_empty() {
+        if self.store.locked || items.is_empty() || id.is_empty() {
             plans.blocking_write().remove(&id);
             if !self.store.locked {
                 self.show_error(
@@ -188,8 +246,8 @@ impl Workspace {
         }
         let selected = items
             .iter()
-            .filter(|item| item["status"] == "ready")
-            .filter_map(|item| item["id"].as_str().map(str::to_owned))
+            .filter_map(ready_id)
+            .map(str::to_owned)
             .collect();
         let preview = cx.new(|cx: &mut Context<Preview>| {
             // Closing the dialog (including an idle lock) must release uncommitted inputs.
@@ -209,8 +267,10 @@ impl Workspace {
             }
         });
         let view = cx.weak_entity();
-        window.open_alert_dialog(cx, move |dialog, _, _| {
+        window.open_alert_dialog(cx, move |dialog, _, cx| {
             let preview = preview.clone();
+            let disabled = preview.read(cx).options().is_none();
+            let palette = *cx.global::<Palette>();
             let view = view.clone();
             dialog
                 .confirm()
@@ -219,15 +279,28 @@ impl Workspace {
                 .ok_text(tr(zh, "确认导入", "Confirm Import"))
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .child(preview.clone())
+                .when(disabled, |dialog| {
+                    dialog.footer(
+                        DialogFooter::new()
+                            .child(
+                                palette
+                                    .action_button("cancel")
+                                    .label(tr(zh, "取消", "Cancel"))
+                                    .on_click(|_, w, cx| w.close_dialog(cx)),
+                            )
+                            .child(
+                                palette
+                                    .action_button("ok")
+                                    .primary()
+                                    .label(tr(zh, "确认导入", "Confirm Import"))
+                                    .disabled(true),
+                            ),
+                    )
+                })
                 .on_ok(move |_, window, cx| {
-                    let selected = preview.read(cx);
-                    if selected.selected.is_empty() {
+                    let Some(options) = preview.read(cx).options() else {
                         return false;
-                    }
-                    let options = json!({
-                        "selectedItemIds": selected.selected,
-                        "conflictStrategy": selected.strategy,
-                    });
+                    };
                     let _ = view.update(cx, |ws, cx| {
                         if ws.store.locked || ws.manager.exchanging {
                             return;
@@ -262,13 +335,22 @@ impl Workspace {
                 .await
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
-            let _ = view.update_in(cx, |ws, window, cx| {
+            let Ok(Some(result)) = view.update(cx, |ws, cx| {
                 ws.manager.exchanging = false;
+                cx.notify();
+                if ws.store.locked {
+                    return None;
+                }
+                let reload = ws.store.reload();
+                Some(result.and_then(|r| reload.map(|_| r)))
+            }) else {
+                return;
+            };
+            let _ = view.update_in(cx, |ws, window, cx| {
                 if ws.store.locked {
                     return;
                 }
-                let reload = ws.store.reload();
-                match result.and_then(|r| reload.map(|_| r)) {
+                match result {
                     Err(err) => ws.show_error(err, cx),
                     Ok(result) => {
                         let zh = ws.zh;
@@ -297,6 +379,9 @@ impl Workspace {
     }
 
     pub(super) fn export_connections(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.store.locked || self.manager.exchanging {
+            return;
+        }
         let zh = self.zh;
         let view = cx.weak_entity();
         let description = tr(
@@ -329,6 +414,7 @@ impl Workspace {
         let dir = dirs::document_dir()
             .or_else(dirs::home_dir)
             .unwrap_or_default();
+        let source = window.window_handle();
         let path = cx.prompt_for_new_path(&dir, Some("fileterm-connections.fileterm.json"));
         let app = self.store.app.clone();
         let runtime = self.store.runtime.handle().clone();
@@ -336,7 +422,11 @@ impl Workspace {
         cx.spawn_in(window, async move |view, cx| {
             let result = match path.await {
                 Ok(Ok(Some(path)))
-                    if view.update(cx, |ws, _| !ws.store.locked).unwrap_or(false) =>
+                    if view
+                        .update(cx, |ws, _| {
+                            !ws.store.locked && ws.manager_live(crate::Page::Connections, source)
+                        })
+                        .unwrap_or(false) =>
                 {
                     runtime
                         .spawn_blocking(move || {
@@ -357,7 +447,9 @@ impl Workspace {
             };
             let _ = view.update(cx, |ws, cx| {
                 ws.manager.exchanging = false;
-                if let Err(error) = result {
+                if !ws.store.locked
+                    && let Err(error) = result
+                {
                     ws.show_error(error, cx);
                 }
                 cx.notify();
@@ -439,5 +531,111 @@ mod tests {
             assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
         }
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn preview_selects_only_valid_ids_in_source_order_and_never_displays_secret_fields() {
+        use super::{Preview, item_label, ready_id};
+        use serde_json::json;
+        let items = vec![
+            json!({"id":"b","status":"ready","name":"First","host":"demo.test","username":"synthetic","password":"forbidden-marker","type":"ssh","port":22,"unsupportedFields":["legacy"]}),
+            json!({"id":"invalid","status":"invalid","reason":"bad port"}),
+            json!({"id":"","status":"ready"}),
+            json!({"id":"a","status":"ready","name":"Second","sourceLabel":"source","type":"rdp","conflictProfileId":"mock"}),
+        ];
+        let label = item_label(&items[0], false, false);
+        assert!(
+            label.contains("SSH") && label.contains("demo.test:22") && label.contains("legacy")
+        );
+        assert!(!label.contains("forbidden-marker"));
+        let hidden = item_label(&items[0], true, true);
+        assert!(!hidden.contains("demo.test") && !hidden.contains("synthetic"));
+        assert!(item_label(&items[1], false, false).contains("bad port"));
+        assert!(item_label(&items[3], false, false).contains("Duplicate"));
+        let selected = items
+            .iter()
+            .filter_map(ready_id)
+            .map(str::to_owned)
+            .collect();
+        let mut preview = Preview {
+            plan_id: Some("test".into()),
+            items,
+            selected,
+            strategy: "skip",
+            zh: false,
+            masked: false,
+        };
+        assert_eq!(
+            preview.options().unwrap(),
+            json!({"selectedItemIds":["b","a"],"conflictStrategy":"skip"})
+        );
+        preview.selected.clear();
+        assert!(preview.options().is_none());
+        preview.selected.insert("invalid".into());
+        assert!(preview.options().is_none());
+    }
+
+    #[test]
+    fn isolated_import_honors_selection_conflict_policy_and_single_use_plans() {
+        use fileterm_lib::commands::app_commit_connection_json_import;
+        use serde_json::json;
+        let (mut store, root) = crate::visual::fixture();
+        let text=json!([
+            {"name":"Mock","host":"demo.example.test","type":"ssh","port":22,"username":"demo","remotePath":"/"},
+            {"name":"Excluded","host":"excluded.example.test","type":"ssh","port":22,"username":"demo"},
+            {"name":"Invalid","host":"","port":0}
+        ]).to_string();
+        let app = store.app.clone();
+        for (strategy, key) in [
+            ("skip", "imported"),
+            ("skip", "skipped"),
+            ("overwrite", "overwritten"),
+            ("create", "imported"),
+        ] {
+            let plan = store
+                .runtime
+                .block_on(connections::create_import_plan(
+                    &app,
+                    &text,
+                    "synthetic.json",
+                ))
+                .unwrap();
+            let id = plan["id"].as_str().unwrap().to_owned();
+            assert_eq!(plan["items"][2]["status"], "invalid");
+            let options =
+                json!({"selectedItemIds":[plan["items"][0]["id"]],"conflictStrategy":strategy});
+            let result = store
+                .runtime
+                .block_on(app_commit_connection_json_import(
+                    app.clone(),
+                    id.clone(),
+                    options.clone(),
+                ))
+                .unwrap();
+            assert_eq!(result[key], 1);
+            assert!(
+                store
+                    .runtime
+                    .block_on(app_commit_connection_json_import(app.clone(), id, options))
+                    .is_err()
+            );
+        }
+        store.reload().unwrap();
+        assert_eq!(
+            store
+                .profiles
+                .iter()
+                .filter(|p| p["host"] == "demo.example.test")
+                .count(),
+            2
+        );
+        assert!(
+            store
+                .profiles
+                .iter()
+                .all(|p| p["name"] != "Excluded" && p["name"] != "Invalid")
+        );
+        drop(store);
+        fs::remove_dir_all(root).unwrap();
     }
 }
