@@ -162,6 +162,7 @@ impl Chat {
             }
         }
         if terminal {
+            self.dismiss_reviews();
             self.pending = None;
             if self.catalog_changed {
                 self.reconcile_catalog();

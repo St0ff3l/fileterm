@@ -12,23 +12,73 @@ use gpui_kit::{
     *,
 };
 
+#[derive(IntoElement)]
+pub(super) struct CopyButton {
+    id: &'static str,
+    value: SharedString,
+    title: &'static str,
+    p: Palette,
+    zh: bool,
+}
+
 pub(super) fn copy_button(
     id: &'static str,
     value: SharedString,
     title: &'static str,
     p: Palette,
-) -> Button {
-    p.icon_button(id)
-        .ghost()
-        .small()
-        .size(unit(22.))
-        .p_0()
-        .tooltip(title)
-        .accessibility_label(title)
-        .child(icon("app-copy", 14., p.muted))
-        .on_click(move |_, _, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()))
-        })
+    zh: bool,
+) -> CopyButton {
+    CopyButton {
+        id,
+        value,
+        title,
+        p,
+        zh,
+    }
+}
+
+impl RenderOnce for CopyButton {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            id,
+            value,
+            title,
+            p,
+            zh,
+        } = self;
+        let state = w.use_keyed_state(format!("{id}-feedback"), cx, |_, _| None::<Task<()>>);
+        let copied = state.read(cx).is_some();
+        let title = if copied {
+            tr(zh, "已复制", "Copied")
+        } else {
+            title
+        };
+        let symbol = if copied { "app-check" } else { "app-copy" };
+        p.icon_button(id)
+            .ghost()
+            .small()
+            .size(unit(22.))
+            .p_0()
+            .tooltip(title)
+            .accessibility_label(title)
+            .child(icon(symbol, 16., if copied { p.success } else { p.muted }))
+            .on_click(move |_, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
+                state.update(cx, |reset, cx| {
+                    let timer = cx
+                        .background_executor()
+                        .timer(std::time::Duration::from_millis(1400));
+                    *reset = Some(cx.spawn(async move |state, cx| {
+                        timer.await;
+                        let _ = state.update(cx, |reset, cx| {
+                            *reset = None;
+                            cx.notify();
+                        });
+                    }));
+                    cx.notify();
+                });
+            })
+    }
 }
 
 fn message(
@@ -57,7 +107,10 @@ fn message(
             .bg(p.active)
             .border_color(p.message_border())
             .text_color(p.text)
-            .child(text.clone())
+            .child(gpui_kit::base::SelectableText::new(
+                "user-content",
+                text.clone(),
+            ))
     } else {
         let markdown = TextView::markdown("answer", text.clone())
             .selectable(true)
@@ -77,6 +130,7 @@ fn message(
                     block.code(),
                     tr(zh, "复制代码", "Copy code"),
                     p,
+                    zh,
                 )
             });
         bubble
@@ -112,6 +166,7 @@ fn message(
                     text,
                     tr(zh, "复制消息", "Copy message"),
                     p,
+                    zh,
                 ))
                 .children(delete),
         )
@@ -238,12 +293,9 @@ impl Chat {
                         )),
                 );
             }
-            list = list.children(super::activity::cards(
-                &item.id,
-                &item.tool_activities,
-                p,
-                zh,
-            ));
+            for activity in &item.tool_activities {
+                list = list.child(super::activity::card(&item.id, activity, p, zh, None));
+            }
             list = list.child(message(
                 &item.id,
                 item.role == AiMessageRole::User,
@@ -277,7 +329,10 @@ impl Chat {
                     list = list.child(message(&part.id, false, &part.text, p, zh, None));
                     empty = false;
                 }
-                list = list.children(super::activity::cards(&part.id, &part.activities, p, zh));
+                for activity in &part.activities {
+                    let review = self.approval_controls(activity, p, cx);
+                    list = list.child(super::activity::card(&part.id, activity, p, zh, review));
+                }
                 empty &= part.activities.is_empty();
             }
             if empty {

@@ -6,6 +6,7 @@ mod messages;
 mod mode;
 mod reasoning;
 mod request;
+mod review;
 mod stream;
 use super::{Workspace, icon, tr};
 use crate::ui::unit;
@@ -60,6 +61,8 @@ pub(super) struct Chat {
     submitted: Vec<StartAiChatInput>,
     #[cfg(test)]
     cancelled: Vec<String>,
+    #[cfg(test)]
+    decisions: Vec<(String, review::Decision)>,
 }
 
 impl Chat {
@@ -141,6 +144,8 @@ impl Chat {
             submitted: vec![],
             #[cfg(test)]
             cancelled: vec![],
+            #[cfg(test)]
+            decisions: vec![],
             error: None,
         };
         chat.refresh_providers(None);

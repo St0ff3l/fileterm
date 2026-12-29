@@ -248,6 +248,61 @@ fn title_search_provider_change_and_deletion_are_scoped_to_the_local_chat(
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[gpui_kit::test]
+fn synthetic_copy_feedback_restarts_and_expires_per_button(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    use std::time::Duration;
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let label = cx.update(|w, cx| {
+        let chat = ready(&ws, w, cx);
+        chat.update(cx, |chat, cx| {
+            let mut saved = super::api::app_list_ai_conversations(chat.app.clone()).unwrap();
+            let mut c =
+                super::api::app_get_ai_conversation(chat.app.clone(), saved.pop().unwrap().id)
+                    .unwrap();
+            c.messages.push(
+                serde_json::from_value(serde_json::json!({
+                    "id":"sample","role":"user","content":"synthetic text","createdAt":""
+                }))
+                .unwrap(),
+            );
+            c.message_count = 1;
+            chat.conversation = Some(c);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let label = w.find("copy-message").label().unwrap().to_owned();
+        w.click("copy-message", cx);
+        assert_eq!(
+            cx.read_from_clipboard().and_then(|c| c.text()).as_deref(),
+            Some("synthetic text")
+        );
+        label
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(1000));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_ne!(w.find("copy-message").label(), Some(label.as_str()));
+        w.click("copy-message", cx);
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_ne!(w.find("copy-message").label(), Some(label.as_str()));
+    });
+    cx.executor().advance_clock(Duration::from_millis(901));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find("copy-message").label(), Some(label.as_str()));
+    });
+    cleanup(root);
+}
+
+mod review;
 mod turn;
 
 fn ready(

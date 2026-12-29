@@ -30,6 +30,7 @@ pub(super) struct Turn {
     pub target: Option<Target>,
     pub approved_target: Option<AiContextTarget>,
     pub transcript: Transcript,
+    pub reviews: super::review::Reviews,
     first: bool,
 }
 
@@ -124,6 +125,7 @@ impl Chat {
 
     pub(super) fn abandon(&mut self) {
         self.cancel_title();
+        self.dismiss_reviews();
         if let Some(turn) = self.pending.take()
             && let Some(id) = turn.request_id()
         {
@@ -147,6 +149,7 @@ impl Chat {
             self.reload_conversation();
         }
         self.cancel_title();
+        self.dismiss_reviews();
         self.generation += 1;
         self.pending = None;
         self.error = None;
@@ -253,6 +256,7 @@ impl Chat {
             target,
             approved_target: None,
             transcript: Default::default(),
+            reviews: Default::default(),
         });
         self.scroll.scroll_to_bottom();
         self.error = None;
