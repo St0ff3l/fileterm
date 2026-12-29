@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import {
+  DEFAULT_FILE_ICON_THEME,
   DEFAULT_LOCAL_TERMINAL_SHELLS,
   DEFAULT_MCP_AGENT_PREFERENCES,
   DEFAULT_SSH_CONNECTION_DEFAULTS,
@@ -41,6 +42,7 @@ export function useSettingsModalEffects({
     setAppIcon,
     setUiZoomPercent,
     setUiFontScalePercent,
+    setFileIconTheme,
     setMaskConnectionAddresses,
     setTopologyServiceProbeIntervalSeconds,
     setMcpAgentPreferences,
@@ -151,6 +153,7 @@ export function useSettingsModalEffects({
       setAppIcon(preferences.appIcon)
       setUiZoomPercent(preferences.uiZoomPercent)
       setUiFontScalePercent(preferences.uiFontScalePercent)
+      setFileIconTheme(preferences.fileIconTheme ?? DEFAULT_FILE_ICON_THEME)
       setMaskConnectionAddresses(preferences.maskConnectionAddresses)
       setTopologyServiceProbeIntervalSeconds(preferences.topologyServiceProbeIntervalSeconds)
       setMcpAgentPreferences({ ...DEFAULT_MCP_AGENT_PREFERENCES, ...preferences.mcpAgent })

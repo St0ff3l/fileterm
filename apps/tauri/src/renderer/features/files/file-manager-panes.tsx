@@ -16,7 +16,7 @@ import { nextSelection, WINDOWS_DRIVES_PATH } from '../../app/app-utils'
 import { APP_EVENT, dispatchAppEvent } from '../../lib/app-events'
 import { t } from '../../i18n'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
-import { AppIcon } from '../common/app-icon'
+import { FileIcon } from './file-icon'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { WorkspaceLoadingState } from '../common/workspace-loading-state'
 import { RemoteCapabilityPanel } from './remote-capability-panel'
@@ -177,6 +177,7 @@ export function FileManagerPanes({
     event: PointerEvent<HTMLElement>
   ): void
 }) {
+  const previewItem = internalFileDragPreview?.items[0]
   const localDropTargetPath =
     internalFileDragPreview?.target?.pane === 'local' && internalFileDragPreview.target.kind === 'folder'
       ? internalFileDragPreview.target.path
@@ -241,7 +242,7 @@ export function FileManagerPanes({
       className={`file-split ${leftPaneMode === 'remote-tree' ? 'file-split--remote-tree' : ''}`}
       ref={splitRef}
     >
-      {internalFileDragPreview ? (
+      {internalFileDragPreview && previewItem ? (
         <div
           aria-hidden="true"
           className={`file-drag-preview ${internalFileDragPreview.targetHint ? 'has-destination' : ''}`}
@@ -251,13 +252,14 @@ export function FileManagerPanes({
           }}
         >
           <div className="file-drag-preview-source">
-            <span className="file-drag-preview-icon">
-              <AppIcon name={internalFileDragPreview.icon} size={14} />
-            </span>
+            <FileIcon name={previewItem.name} folder={previewItem.type === 'folder'} size={14} />
             <span>
-              {internalFileDragPreview.names.slice(0, 2).join(internalFileDragPreview.names.length > 1 ? ', ' : '')}
-              {internalFileDragPreview.names.length > 2
-                ? ` ${t.moreItemsPrefix ? `${t.moreItemsPrefix} ` : ''}${internalFileDragPreview.names.length} ${t.itemsSuffix}`
+              {internalFileDragPreview.items
+                .slice(0, 2)
+                .map((item) => item.name)
+                .join(', ')}
+              {internalFileDragPreview.items.length > 2
+                ? ` ${t.moreItemsPrefix ? `${t.moreItemsPrefix} ` : ''}${internalFileDragPreview.items.length} ${t.itemsSuffix}`
                 : ''}
             </span>
           </div>

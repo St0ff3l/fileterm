@@ -196,10 +196,6 @@
   overflow: visible;
 }
 
-.path-bookmarks-row-icon {
-  color: var(--color-folder, var(--text-secondary));
-}
-
 .path-bookmarks-open-content {
   display: flex;
   flex-direction: column;

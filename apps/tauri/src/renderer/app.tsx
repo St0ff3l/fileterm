@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { ConnectionFormMode, FileContentSnapshot, TunnelProfileType } from '@fileterm/core'
 import { profileToForm } from './app/app-data'
+import { FileIconThemeProvider, resolveFileIconTheme } from './app/file-icon-theme'
 import { useAppDataOperations } from './hooks/use-app-data-operations'
 import { useAppResize } from './hooks/use-app-resize'
 import { useAppShellState, type InitialUiPreferences } from './hooks/use-app-shell-state'
@@ -169,38 +170,41 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     sessionSendTargets: workspaceState.sessionSendTargets
   })
 
+  const fileIconTheme = resolveFileIconTheme(shell.settingsUiPreferences?.fileIconTheme, shell.themeConfig.variant)
   return (
-    <AppView
-      model={{
-        route: {
-          isConnectionManagerWindow,
-          isCommandManagerWindow,
-          isConnectionFormWindow,
-          isCommandFormWindow,
-          isProxyFormWindow,
-          isTunnelFormWindow,
-          isFileEditorWindow,
-          isMainWorkspaceWindow,
-          formWindowMode,
-          formWindowProfileId,
-          formWindowProxyType,
-          formWindowTunnelType,
-          formWindowCommandId,
-          formWindowFolderId,
-          formWindowCommand,
-          fileEditorWindowSource,
-          fileEditorWindowPath,
-          fileEditorWindowName,
-          fileEditorWindowTabId,
-          fileEditorWindowEncoding
-        },
-        shell,
-        workspace: workspaceState,
-        data: dataOperations,
-        resize: resizeState,
-        isWindowsDesktop,
-        usesCustomWindowChrome
-      }}
-    />
+    <FileIconThemeProvider value={fileIconTheme}>
+      <AppView
+        model={{
+          route: {
+            isConnectionManagerWindow,
+            isCommandManagerWindow,
+            isConnectionFormWindow,
+            isCommandFormWindow,
+            isProxyFormWindow,
+            isTunnelFormWindow,
+            isFileEditorWindow,
+            isMainWorkspaceWindow,
+            formWindowMode,
+            formWindowProfileId,
+            formWindowProxyType,
+            formWindowTunnelType,
+            formWindowCommandId,
+            formWindowFolderId,
+            formWindowCommand,
+            fileEditorWindowSource,
+            fileEditorWindowPath,
+            fileEditorWindowName,
+            fileEditorWindowTabId,
+            fileEditorWindowEncoding
+          },
+          shell,
+          workspace: workspaceState,
+          data: dataOperations,
+          resize: resizeState,
+          isWindowsDesktop,
+          usesCustomWindowChrome
+        }}
+      />
+    </FileIconThemeProvider>
   )
 }

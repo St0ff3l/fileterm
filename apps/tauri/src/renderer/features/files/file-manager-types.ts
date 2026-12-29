@@ -1,6 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
-import type { AppIconName } from '../common/app-icon'
 import type { FileDropTarget } from './file-drop-target'
 
 export type FilePane = 'local' | 'remote'
@@ -15,8 +14,7 @@ export type InternalFileDrag = {
 }
 
 export type InternalFileDragPreview = {
-  names: string[]
-  icon: AppIconName
+  items: InternalFileDrag['items']
   x: number
   y: number
   target: FileDropTarget | null

@@ -5,6 +5,7 @@ import { t } from '../../i18n'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { AppIcon } from '../common/app-icon'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
+import { FileIcon } from './file-icon'
 import { remoteDirectoryAncestors, remoteDirectoryRows, type RemoteDirectoryRow } from './remote-directory-tree-model'
 import { useRemoteDirectoryTree } from './use-remote-directory-tree'
 import './remote-directory-tree.css'
@@ -155,7 +156,7 @@ export function RemoteDirectoryTree({
                 >
                   <AppIcon name={tree.expanded.has(row.path) ? 'chevron-down' : 'chevron-right'} size={12} />
                 </button>
-                <AppIcon name="folder" size={14} />
+                <FileIcon name={row.name} folder expanded={tree.expanded.has(row.path)} size={14} />
                 <span className="remote-directory-name" title={row.path}>
                   {row.name}
                 </span>

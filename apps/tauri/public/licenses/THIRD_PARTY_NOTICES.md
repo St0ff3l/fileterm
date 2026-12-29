@@ -2,7 +2,7 @@
 
 FileTerm is open-sourced under the MIT License in the repository root
 (`LICENSE`). That MIT License applies to FileTerm's own source code only.
-The bundled fonts and icon fonts below remain under their own licenses.
+The bundled fonts and icons below remain under their own licenses.
 
 ## Native dependencies
 
@@ -93,6 +93,18 @@ redistributing or selling them separately.
 - Packaged license: `licenses/noto-sans-sc/OFL.txt`
 
 ## Bundled UI icon artwork and editor icon fonts
+
+### OpenAI Apps SDK UI
+
+- FileTerm's monochrome file and folder symbols use SVG paths from [OpenAI Apps SDK UI](https://github.com/openai/apps-sdk-ui/tree/0f00143c7a639906f1621fe58e1b6be7b5bea46d/src/components/Icon/svg).
+- Copyright 2025 OpenAI. The MIT license is bundled in `licenses/openai-apps-sdk-ui/LICENSE.txt`.
+- FileTerm extracted the paths, view boxes and fill rules into `apps/tauri/src/renderer/assets/file-icons/openai.ts`. The application supplies the size, foreground color and file associations.
+
+### JetBrains New UI File Icon Theme Extended
+
+- The optional color theme uses original SVGs and file associations from [version 1.6.0 of the VS Code theme](https://github.com/St0ff3l/vscode-jetbrains-file-icon-theme/tree/ff5474ba7c3ff3e679134ca55b65f16ade459bd4/themes) by [fogio-org](https://github.com/fogio-org/vscode-jetbrains-file-icon-theme). Copyright (c) 2025 fogio-org. The MIT license is bundled in `licenses/jetbrains-file-icon-theme/LICENSE.txt`.
+- The included JetBrains SVGs marked Apache 2.0 retain their individual JetBrains s.r.o. and contributors copyright notices. The Apache License 2.0 text is bundled in `licenses/material-symbols/LICENSE.txt`.
+- FileTerm stores a subset of the original SVGs under `apps/tauri/src/renderer/assets/file-icons/jetbrains/` and normalizes the light and dark file associations to lowercase keys in `jetbrains.json`. The application supplies fallback icons. The extension code and font files are excluded.
 
 ### Material Symbols Outlined
 

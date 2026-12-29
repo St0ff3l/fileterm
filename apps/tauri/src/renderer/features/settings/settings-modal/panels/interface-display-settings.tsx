@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { FileTermDesktopApi, LinuxRenderingMode } from '@fileterm/core'
+import type { FileIconTheme, FileTermDesktopApi, LinuxRenderingMode } from '@fileterm/core'
 import { FeedbackBubble } from '../../../../components/common/feedback-bubble/feedback-bubble'
 import {
   MAX_EFFECTIVE_UI_TEXT_SCALE_PERCENT,
@@ -49,6 +49,10 @@ type InterfaceDisplaySettingsContext = {
   isSavingUiFontScalePercent: boolean
   uiFontScalePercentError: string | null
   setUiFontScalePercentPreference(nextValue: number): void
+  fileIconTheme: FileIconTheme
+  isSavingFileIconTheme: boolean
+  fileIconThemeError: string | null
+  setFileIconThemePreference(nextValue: FileIconTheme): Promise<void>
   maskConnectionAddresses: boolean
   isSavingMaskConnectionAddresses: boolean
   maskConnectionAddressesError: string | null
@@ -154,6 +158,10 @@ export function InterfaceDisplaySettingsSections() {
     isSavingUiFontScalePercent,
     uiFontScalePercentError,
     setUiFontScalePercentPreference,
+    fileIconTheme,
+    isSavingFileIconTheme,
+    fileIconThemeError,
+    setFileIconThemePreference,
     maskConnectionAddresses,
     isSavingMaskConnectionAddresses,
     maskConnectionAddressesError,
@@ -214,6 +222,23 @@ export function InterfaceDisplaySettingsSections() {
           sourceKey="settings.interface.font-scale-percent"
           tone="error"
         />
+        <div aria-busy={isSavingFileIconTheme} className="theme-config-control" inert={isSavingFileIconTheme}>
+          <span className="theme-config-label">{t.fileIconTheme}</span>
+          <DropdownSelect
+            ariaLabel={t.fileIconTheme}
+            className="theme-config-select"
+            disabled={!desktopApi || isSavingFileIconTheme}
+            onChange={(value) => {
+              if (value === 'fileterm' || value === 'jetbrains') void setFileIconThemePreference(value)
+            }}
+            options={[
+              { value: 'fileterm', label: t.fileIconThemeFileTerm },
+              { value: 'jetbrains', label: t.fileIconThemeJetBrains }
+            ]}
+            value={fileIconTheme}
+          />
+        </div>
+        <FeedbackBubble message={fileIconThemeError} sourceKey="settings.interface.file-icon-theme" tone="error" />
         <div className="overview-preference-list">
           <div
             aria-busy={isSavingUiZoomPreference}

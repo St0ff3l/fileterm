@@ -281,6 +281,86 @@ test('following the OS preserves the chosen preset, fonts and saved custom light
   assert.deepEqual(updates, ['dark'])
 })
 
+test('file icons default to FileTerm and resolve the JetBrains variant from the current appearance', () => {
+  const react = require('react')
+  const { renderToStaticMarkup } = require('react-dom/server')
+  const { FileIconThemeProvider, resolveFileIconTheme, useFileIconTheme } = loadTsModule(
+    '../../src/renderer/app/file-icon-theme.ts',
+    { react }
+  )
+  const View = () => useFileIconTheme()
+  const render = (theme, variant) =>
+    renderToStaticMarkup(
+      react.createElement(
+        FileIconThemeProvider,
+        { value: resolveFileIconTheme(theme, variant) },
+        react.createElement(View)
+      )
+    )
+  assert.equal(renderToStaticMarkup(react.createElement(View)), 'fileterm')
+  assert.equal(render(undefined, 'dark'), 'fileterm')
+  assert.equal(render('fileterm', 'light'), 'fileterm')
+  assert.equal(render('unknown', 'dark'), 'fileterm')
+  assert.equal(render('jetbrains', 'light'), 'jetbrains-light')
+  assert.equal(render('jetbrains', 'dark'), 'jetbrains-dark')
+})
+
+test('file icon selection only saves the theme and a rejected save restores the previous choice', async () => {
+  const writes = []
+  let pending = null
+  const { useSettingsPreferencesController } = loadTsModule(
+    '../../src/renderer/features/settings/settings-modal/controller/preferences.ts',
+    {
+      react: {
+        useRef: () => ({ current: null }),
+        useState: () => [
+          pending,
+          (next) => {
+            pending = next
+          }
+        ]
+      },
+      '../../../../i18n': { t: { fileIconThemeSaveFailed: 'save failed' } },
+      '../../../../app/terminal-renderer-preference': {},
+      '../constants': { LOCAL_TERMINAL_SHELL_CONFIGS: [] }
+    }
+  )
+  const state = {
+    fileIconTheme: 'fileterm',
+    fileIconThemeError: null,
+    setFileIconTheme(value) {
+      state.fileIconTheme = value
+    },
+    setFileIconThemeError(value) {
+      state.fileIconThemeError = value
+    },
+    desktopApi: {
+      setUiPreferences(input) {
+        return new Promise((resolve, reject) => writes.push({ input: { ...input }, resolve, reject }))
+      }
+    }
+  }
+  const render = () => useSettingsPreferencesController({ state })
+  await render().setFileIconThemePreference('fileterm')
+  assert.equal(writes.length, 0)
+  const save = render().setFileIconThemePreference('jetbrains')
+  assert.equal(render().fileIconTheme, 'jetbrains')
+  assert.equal(render().isSavingFileIconTheme, true)
+  assert.deepEqual(writes[0].input, { fileIconTheme: 'jetbrains' })
+  await render().setFileIconThemePreference('jetbrains')
+  assert.equal(writes.length, 1)
+  writes[0].reject(new Error('unable to write'))
+  await save
+  assert.equal(render().fileIconTheme, 'fileterm')
+  assert.equal(render().fileIconThemeError, 'save failed')
+  const retry = render().setFileIconThemePreference('jetbrains')
+  writes[1].resolve({ fileIconTheme: 'jetbrains' })
+  await retry
+  assert.equal(render().fileIconTheme, 'jetbrains')
+  assert.equal(render().isSavingFileIconTheme, false)
+  assert.equal(render().fileIconThemeError, null)
+})
+
 test('app icon selection stays on the latest click while native saves settle and recovers on failure', async () => {
   let pending = null
   const requested = { current: null }
@@ -342,4 +422,25 @@ test('app icon selection stays on the latest click while native saves settle and
   await retry
   assert.equal(render().appIcon, 'classic')
   assert.equal(render().appIconPreferenceError, null)
+})
+
+test('monochrome file categories and JetBrains name, suffix and folder matches remain distinct', () => {
+  const { monochromeFileIcon } = loadTsModule('../../src/renderer/features/files/file-kind.ts', { '../../i18n': {} })
+  const { jetBrainsFileIcon } = loadTsModule('../../src/renderer/features/files/jetbrains-file-icon.ts', {
+    '../../assets/file-icons/jetbrains.json': require('../../src/renderer/assets/file-icons/jetbrains.json')
+  })
+  for (const name of ['login.spec.ts', 'App.tsx', 'Dockerfile', 'deploy.sh', '.gitignore', 'config.yaml']) {
+    assert.equal(monochromeFileIcon(name), 'FileCode')
+  }
+  assert.equal(monochromeFileIcon('video.mp4'), 'FileVideo')
+  assert.equal(monochromeFileIcon('release.tar.gz'), 'FileZip')
+  assert.equal(monochromeFileIcon('README.md'), 'FileDocument')
+  assert.equal(jetBrainsFileIcon('vite.config.ts', false, 'jetbrains-light'), 'file/vite.svg')
+  assert.equal(jetBrainsFileIcon('LOGIN.TEST.TS', false, 'jetbrains-dark'), 'file/tsTest_dark.svg')
+  assert.equal(jetBrainsFileIcon('src', true, 'jetbrains-light'), 'folder/folder_project_light.svg')
+  assert.equal(jetBrainsFileIcon('src', false, 'jetbrains-dark'), undefined)
+  assert.equal(jetBrainsFileIcon('build.ts', true, 'jetbrains-dark'), 'folder/folder_dark.svg')
+  for (const name of ['video.mp4', 'constructor', '__proto__', 'file.constructor']) {
+    assert.equal(jetBrainsFileIcon(name, false, 'jetbrains-dark'), undefined)
+  }
 })

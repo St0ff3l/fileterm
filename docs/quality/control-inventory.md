@@ -45,7 +45,7 @@ node apps/tauri/scripts/control-inventory.mjs | rg 'server-management/|file-tran
 
 <!-- control-inventory -->
 
-共 1106 个源码位置。
+共 1107 个源码位置。
 
 ### 按钮、选择控件与其他操作
 
@@ -64,14 +64,14 @@ node apps/tauri/scripts/control-inventory.mjs | rg 'server-management/|file-tran
 | security          |        0 |        8 |          0 |        0 |    1 |        2 |        2 |        0 |   13 |
 | serial            |        0 |       20 |          1 |        0 |    0 |        2 |        1 |        1 |   25 |
 | server-management |       20 |       11 |          6 |        0 |    2 |       14 |        5 |        8 |   66 |
-| settings          |        2 |       38 |         13 |        0 |    1 |       66 |       12 |        5 |  137 |
+| settings          |        2 |       38 |         13 |        0 |    1 |       67 |       12 |        5 |  138 |
 | ssh-keys          |        0 |        5 |          5 |        0 |    1 |        3 |        2 |        0 |   16 |
 | system            |        2 |        5 |          2 |        0 |    5 |        4 |        8 |        6 |   32 |
 | terminal          |        0 |        3 |          7 |        0 |    1 |        1 |        0 |        2 |   14 |
 | transfers         |        0 |        7 |          1 |        0 |    0 |        2 |        2 |        0 |   12 |
 | tunnels           |        0 |        5 |          1 |        0 |    0 |        3 |        1 |        2 |   12 |
 | workspace         |       10 |       30 |         12 |        0 |    8 |       12 |        8 |        3 |   83 |
-| 合计              |       68 |      266 |        107 |        0 |   35 |      233 |      127 |       60 |  896 |
+| 合计              |       68 |      266 |        107 |        0 |   35 |      234 |      127 |       60 |  897 |
 
 ### 输入框与输入封装
 
