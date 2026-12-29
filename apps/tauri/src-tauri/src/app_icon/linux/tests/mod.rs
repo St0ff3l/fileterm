@@ -418,7 +418,10 @@ fn generated_entries_round_trip_through_native_gio_with_special_path_characters(
         let entry =
             gio_unix::DesktopAppInfo::from_filename(fixture.0.join("applications").join(name))
                 .expect("GIO must accept the generated desktop entry including TryExec");
-        assert_eq!(entry.executable(), Path::new("/usr/bin/env"));
+        assert_eq!(
+            entry.executable().as_deref(),
+            Some(Path::new("/usr/bin/env"))
+        );
         entry
             .launch(&[], None::<&gtk::gio::AppLaunchContext>)
             .unwrap();
