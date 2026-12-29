@@ -16,9 +16,23 @@ pub(super) struct Clipboard {
     items: Vec<Entry>,
     cut: bool,
 }
+impl Clipboard {
+    pub(super) fn valid(&self, ws: &Workspace) -> bool {
+        connected(ws, &self.source) && revision(ws, &self.source) == self.revision
+    }
+    pub(super) fn cuts(&self, end: &Endpoint, path: &str) -> bool {
+        self.cut
+            && self.source == end.id
+            && self.revision == end.revision
+            && self.items.iter().any(|e| e.path == path)
+    }
+}
 #[derive(Clone, Copy)]
 enum Action {
     Open,
+    Enter,
+    Move(bool),
+    Clear,
     CopyAcross,
     Bookmark,
     Pick(bool),
@@ -52,12 +66,13 @@ impl Board {
             .is_some_and(|o| self.available(i, o.read(cx)));
         let across = owner.as_ref().is_some_and(|o| self.ready(o.read(cx)));
         let paste = self.clipboard.as_ref().is_some_and(|c| {
-            (c.source == end.id || !c.cut)
-                && owner.as_ref().is_some_and(|o| {
-                    connected(o.read(cx), &c.source)
-                        && revision(o.read(cx), &c.source) == c.revision
-                })
+            (c.source == end.id || !c.cut) && owner.as_ref().is_some_and(|o| c.valid(o.read(cx)))
         });
+        let can_refresh = !self.busy
+            && !end.files.loading
+            && owner
+                .as_ref()
+                .is_some_and(|o| connected(o.read(cx), &end.id));
         let remote = end.id != LOCAL;
         move |menu, _, _| {
             let entry = |action, label: &'static str, enabled: bool| {
@@ -90,7 +105,11 @@ impl Board {
                     tr(zh, "打开", "Open"),
                     ready && path.is_some(),
                 ))
-                .item(entry(Action::Refresh, tr(zh, "刷新", "Refresh"), true));
+                .item(entry(
+                    Action::Refresh,
+                    tr(zh, "刷新", "Refresh"),
+                    can_refresh,
+                ));
             if regular {
                 m = m.item(entry(
                     Action::CopyAcross,
@@ -170,6 +189,9 @@ impl Board {
         cx: &mut Context<Self>,
     ) {
         let key = &event.keystroke;
+        if !self.ends[i].focus.is_focused(w) || key.modifiers.alt || w.has_active_dialog(cx) {
+            return;
+        }
         let action = match (
             key.modifiers.control || key.modifiers.platform,
             key.key.as_str(),
@@ -178,12 +200,16 @@ impl Board {
             (true, "c") => Action::Copy(false),
             (true, "x") => Action::Copy(true),
             (true, "v") => Action::Paste,
-            (false, "enter") => Action::Open,
+            (false, "enter") => Action::Enter,
+            (false, "up") => Action::Move(false),
+            (false, "down") => Action::Move(true),
+            (false, "escape") => Action::Clear,
             (false, "delete") => Action::Delete,
             (false, "f2") => Action::Rename,
             (false, "f5") => Action::Refresh,
             _ => return,
         };
+        w.prevent_default();
         cx.stop_propagation();
         self.action(i, action, w, cx);
         cx.notify();
@@ -197,17 +223,65 @@ impl Board {
         let end = &self.ends[i];
         let files = &end.files;
         if matches!(action, Action::Refresh) {
-            self.load(i, files.path.clone(), w, cx);
+            self.refresh(i, w, cx);
             return;
+        }
+        if !self.browsable(i, ws) {
+            return;
+        }
+        let first = || {
+            files
+                .visible_entries()
+                .position(|e| files.selected.contains(&e.path))
+        };
+        match action {
+            Action::Clear => {
+                self.ends[i].files.clear();
+                return;
+            }
+            Action::Move(down) => {
+                if !files.visible.is_empty() {
+                    let index = first().map_or(0, |at| {
+                        if down {
+                            (at + 1).min(files.visible.len() - 1)
+                        } else {
+                            at.saturating_sub(1)
+                        }
+                    });
+                    let f = &mut self.ends[i].files;
+                    f.select(index, Default::default());
+                    f.scroll.scroll_to_item_strict(index, ScrollStrategy::Top);
+                }
+                return;
+            }
+            Action::Enter => {
+                if let Some(row) = first()
+                    .and_then(|at| files.visible_entries().nth(at))
+                    .filter(|row| row.folder)
+                {
+                    self.load(i, row.path.clone(), w, cx);
+                }
+                return;
+            }
+            Action::Open if files.path == local::WINDOWS_DRIVES_PATH => {
+                let path = files
+                    .visible_entries()
+                    .find(|e| e.folder && Some(&e.path) == files.cursor.as_ref())
+                    .map(|e| e.path.clone());
+                if let Some(path) = path {
+                    self.load(i, path, w, cx);
+                }
+                return;
+            }
+            _ => {}
         }
         if !self.available(i, ws) {
             return;
         }
         let picked = files.picked();
         let current = files
-            .items
-            .iter()
-            .find(|e| Some(&e.path) == files.cursor.as_ref())
+            .visible_entries()
+            .find(|e| files.selected.contains(&e.path) && Some(&e.path) == files.cursor.as_ref())
             .cloned();
         let side = files.side;
         match action {
@@ -269,7 +343,7 @@ impl Board {
             }
             Action::Paste => {
                 if let Some(c) = self.clipboard.clone() {
-                    if !connected(ws, &c.source) || revision(ws, &c.source) != c.revision {
+                    if !c.valid(ws) {
                         return;
                     }
                     if c.source == end.id {
@@ -440,6 +514,7 @@ impl Board {
         }
         let end = &self.ends[i];
         let id = end.id.clone();
+        let request = end.request;
         let path = end.files.path.clone();
         let moving = matches!(&op,Operation::Change(_,ops) if matches!(ops.first(),Some(Change::Paste(_,true))));
         if cfg!(test) && matches!(op, Operation::Change(..)) {
@@ -464,6 +539,10 @@ impl Board {
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = view.update_in(cx, |b, w, cx| {
                 b.busy = false;
+                if b.ends[i].request != request || !b.available(i, owner.read(cx)) {
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Err(e) => b.error = Some(e),
                     Ok(ResultData::Preview(side, item, text)) => {

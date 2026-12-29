@@ -1,6 +1,9 @@
 mod actions;
 mod copy;
+mod listing;
 mod refresh;
+#[cfg(test)]
+mod regression;
 mod view;
 use super::{Entry, Pane, Side::*, Workspace, icon, tr};
 use fileterm_lib::{commands as api, sessions::local_files as local};
@@ -21,6 +24,7 @@ pub(super) struct Endpoint {
     pub(super) id: String,
     pub(super) files: Pane,
     pub(super) request: u64,
+    detached: bool,
     refresh_pending: bool,
     requested_path: String,
     pub(super) error: Option<String>,
@@ -97,7 +101,7 @@ impl Workspace {
         let board = self
             .sessions
             .transfer
-            .get_or_insert_with(|| cx.new(|cx| Board::new(owner, w, cx)))
+            .get_or_insert_with(|| cx.new(|cx| Board::new(owner, zh, w, cx)))
             .clone();
         if let Some(id) = initial {
             w.defer(cx, move |w, cx| {
@@ -110,32 +114,56 @@ impl Workspace {
     }
 }
 impl Board {
-    fn new(owner: WeakEntity<Workspace>, w: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(owner: WeakEntity<Workspace>, zh: bool, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let ends = std::array::from_fn(|i| {
             let input = cx.new(|cx| InputState::new(w, cx));
-            cx.subscribe_in(&input, w, move |board, field, event: &InputEvent, w, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
-                    let path = field.read(cx).value().trim().to_owned();
-                    if !path.is_empty() {
+            cx.subscribe_in(
+                &input,
+                w,
+                move |board, _, event: &InputEvent, w, cx| match event {
+                    InputEvent::PressEnter { .. } => {
+                        let Some(owner) = board.owner.upgrade() else {
+                            return;
+                        };
+                        let path = board.ends[i].draft(owner.read(cx).zh, cx);
                         board.load(i, path, w, cx);
                     }
-                }
-            })
+                    InputEvent::Focus => {
+                        board.active = Some(i);
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            )
             .detach();
-            let filter = cx.new(|cx| InputState::new(w, cx));
+            let filter = cx.new(|cx| {
+                InputState::new(w, cx).placeholder(super::model::Filter::Text.placeholder(zh))
+            });
             cx.subscribe(&filter, move |board, field, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     let files = &mut board.ends[i].files;
                     files.query = field.read(cx).value().to_string();
                     files.rebuild();
+                    files
+                        .scroll
+                        .0
+                        .borrow()
+                        .base_handle
+                        .set_offset(Default::default());
+                    cx.notify();
+                } else if matches!(event, InputEvent::Focus) {
+                    board.active = Some(i);
                     cx.notify();
                 }
             })
             .detach();
+            let mut files = Pane::from_inputs(Local, String::new(), input, filter);
+            files.sort = Some((0, false));
             Endpoint {
                 focus: cx.focus_handle(),
                 id: LOCAL.into(),
-                files: Pane::from_inputs(Local, String::new(), input, filter),
+                files,
+                detached: false,
                 request: 0,
                 refresh_pending: false,
                 requested_path: String::new(),
@@ -169,7 +197,7 @@ impl Board {
             return;
         };
         let ws = owner.read(cx);
-        if !connected(ws, &id) || self.busy {
+        if !connected(ws, &id) || self.busy || self.ends[i].id == id {
             return;
         }
         let path = if id == LOCAL {
@@ -179,11 +207,12 @@ impl Board {
         };
         let end = &mut self.ends[i];
         end.files.side = if id == LOCAL { Local } else { Remote };
-        end.files.clear();
+        end.detach();
         end.files.path.clear();
-        end.files.items.clear();
-        end.files.rebuild();
         end.id = id;
+        self.active = Some(i);
+        self.error = None;
+        self.message = None;
         self.load(i, path, w, cx)
     }
     fn load(&mut self, i: usize, path: String, w: &mut Window, cx: &mut Context<Self>) {
@@ -202,23 +231,10 @@ impl Board {
         };
         let id = end.id.clone();
         let zh = ws.zh;
-        end.request += 1;
-        end.refresh_pending = false;
-        end.requested_path = path.clone();
-        let request = end.request;
-        end.revision = revision(ws, &id);
         let runtime = ws.store.runtime.handle().clone();
+        #[cfg(not(test))]
         let app = ws.store.app.clone();
-        end.error = None;
-        end.files.loading = true;
-        if end.files.path != path {
-            end.files.items.clear();
-            end.files.clear();
-            end.files.rebuild();
-            end.files
-                .path_input
-                .update(cx, |s, cx| s.set_value(Pane::display(&path, zh), w, cx));
-        }
+        let request = end.begin(path.clone(), revision(ws, &id), zh, w, cx);
         let job = runtime.spawn(async move {
             if id == LOCAL {
                 #[cfg(test)]
@@ -247,6 +263,9 @@ impl Board {
                 .await
                 .map_err(|e| e.to_string())?
             } else {
+                #[cfg(test)]
+                let mut rows: Vec<Value> = vec![];
+                #[cfg(not(test))]
                 let mut rows = api::app_browse_transfer_directory(app, id, path.clone())
                     .await
                     .map_err(|e| e.to_string())?;
@@ -260,29 +279,14 @@ impl Board {
             let result = job.await.map_err(|e| e.to_string()).and_then(|v| v);
             let _ = board.update_in(cx, |board, w, cx| {
                 let end = &mut board.ends[i];
-                if end.request != request {
+                if !end.accepts(&request) {
                     return;
                 }
-                end.files.loading = false;
-                if !connected(owner.read(cx), &end.id)
-                    || revision(owner.read(cx), &end.id) != end.revision
-                {
-                    end.files.clear();
-                    end.files.items.clear();
-                    end.files.rebuild();
-                    cx.notify();
-                    return;
-                }
-                match result {
-                    Ok((path, items)) => {
-                        if end.files.path == path && end.files.items.is_empty() {
-                            end.files
-                                .path_input
-                                .update(cx, |s, cx| s.set_value(Pane::display(&path, zh), w, cx));
-                        }
-                        end.files.replace(path, &items, zh, w, cx)
-                    }
-                    Err(e) => end.error = Some(e),
+                let ws = owner.read(cx);
+                if !connected(ws, &end.id) || revision(ws, &end.id) != end.revision {
+                    end.detach();
+                } else {
+                    end.finish(request, result, ws.zh, w, cx);
                 }
                 cx.notify();
             });
@@ -290,15 +294,18 @@ impl Board {
         .detach();
         cx.notify();
     }
-    fn available(&self, i: usize, ws: &Workspace) -> bool {
+    fn browsable(&self, i: usize, ws: &Workspace) -> bool {
         let e = &self.ends[i];
         !self.busy
+            && !e.detached
             && connected(ws, &e.id)
             && revision(ws, &e.id) == e.revision
             && !e.files.loading
             && e.error.is_none()
             && !e.files.path.is_empty()
-            && e.files.path != local::WINDOWS_DRIVES_PATH
+    }
+    fn available(&self, i: usize, ws: &Workspace) -> bool {
+        self.browsable(i, ws) && self.ends[i].files.path != local::WINDOWS_DRIVES_PATH
     }
     fn ready(&self, ws: &Workspace) -> bool {
         self.ends[0].id != self.ends[1].id && self.available(0, ws) && self.available(1, ws)

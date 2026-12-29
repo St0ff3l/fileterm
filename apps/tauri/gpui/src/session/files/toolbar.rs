@@ -451,14 +451,54 @@ impl Panel {
                 );
             }
         }
+        let filter = FilterBar {
+            id: side.name(),
+            p,
+            zh,
+            disabled,
+            transfer: false,
+        }
+        .render(pane, cx, move |panel| &mut panel[side]);
+        div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .min_w_0()
+            .child(path)
+            .child(filter)
+    }
+}
+
+pub(super) struct FilterBar {
+    pub id: &'static str,
+    pub p: crate::Palette,
+    pub zh: bool,
+    pub disabled: bool,
+    pub transfer: bool,
+}
+impl FilterBar {
+    pub fn render<T: 'static>(
+        self,
+        pane: &super::Pane,
+        cx: &Context<T>,
+        target: impl Fn(&mut T) -> &mut super::Pane + Copy + 'static,
+    ) -> Div {
+        let Self {
+            id,
+            p,
+            zh,
+            disabled,
+            transfer,
+        } = self;
         let mut filter = div()
             .flex()
             .items_center()
-            .h(unit(24.))
+            .h(unit(if transfer { 28. } else { 24. }))
+            .flex_shrink_0()
             .min_w_0()
             .px(unit(8.))
             .gap(unit(6.))
-            .bg(p.bg)
+            .bg(if transfer { p.card } else { p.bg })
             .border_b_1()
             .border_color(p.border)
             .child(
@@ -471,18 +511,34 @@ impl Panel {
                     .min_w_0()
                     .child(icon("app-search", 13., p.faint).flex_shrink_0())
                     .child(
-                        div().flex_1().min_w_0().child(
-                            Styled::h(Input::new(&pane.filter_input), unit(20.))
-                                .id(format!("{}-filter", side.name()))
-                                .accessibility_id(format!("{}-filter", side.name()))
-                                .aria_label(tr(zh, "筛选文件", "Filter files"))
-                                .appearance(false)
-                                .cleanable(true)
-                                .disabled(disabled)
-                                .px(unit(2.))
-                                .text_size(crate::ui::text(11.))
-                                .line_height(crate::ui::text(13.)),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .capture_key_down({
+                                let field = pane.filter_input.clone();
+                                move |event: &KeyDownEvent, w, cx| {
+                                    if !disabled && event.keystroke.key == "escape" {
+                                        field.update(cx, |s, cx| {
+                                            s.set_value("", w, cx);
+                                            cx.emit(super::InputEvent::Change);
+                                        });
+                                        w.prevent_default();
+                                        cx.stop_propagation();
+                                    }
+                                }
+                            })
+                            .child(
+                                Styled::h(Input::new(&pane.filter_input), unit(20.))
+                                    .id(format!("{}-filter", id))
+                                    .accessibility_id(format!("{}-filter", id))
+                                    .aria_label(tr(zh, "筛选文件", "Filter files"))
+                                    .appearance(false)
+                                    .cleanable(true)
+                                    .disabled(disabled)
+                                    .px(unit(2.))
+                                    .text_size(crate::ui::text(11.))
+                                    .line_height(crate::ui::text(13.)),
+                            ),
                     ),
             );
         if !pane.query.trim().is_empty() {
@@ -510,7 +566,7 @@ impl Panel {
             let active = pane.filter == mode;
             modes = modes.child(
                 div()
-                    .id(format!("{}-filter-{label}", side.name()))
+                    .id(format!("{}-filter-{label}", id))
                     .role(Role::Button)
                     .tab_index(0)
                     .aria_label(label)
@@ -530,22 +586,24 @@ impl Panel {
                     .when(!disabled, |d| {
                         d.cursor_pointer()
                             .hover(|s| s.text_color(p.text))
-                            .on_click(cx.listener(move |panel, _, w, cx| {
-                                panel[side].filter = mode;
-                                panel[side].rebuild();
-                                panel.update_filter_hint(side, w, cx);
-                                cx.notify()
+                            .on_click(cx.listener(move |view, _, w, cx| {
+                                let pane = target(view);
+                                pane.filter = mode;
+                                pane.rebuild();
+                                pane.scroll
+                                    .0
+                                    .borrow()
+                                    .base_handle
+                                    .set_offset(Default::default());
+                                pane.filter_input.update(cx, |input, cx| {
+                                    input.set_placeholder(mode.placeholder(zh), w, cx)
+                                });
+                                cx.notify();
                             }))
                     })
                     .test_support(),
             );
         }
-        div()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .min_w_0()
-            .child(path)
-            .child(filter.child(modes))
+        filter.child(modes)
     }
 }

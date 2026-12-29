@@ -306,6 +306,9 @@ impl Pane {
                 s.set_value(Self::display(&self.path, zh), w, cx)
             });
         }
+        self.update_rows(rows);
+    }
+    pub(super) fn update_rows(&mut self, rows: &[Value]) {
         self.items = rows
             .iter()
             .filter_map(|file| Entry::parse(self.side, &self.path, file))
@@ -361,7 +364,7 @@ impl Pane {
                 if desc { cmp.reverse() } else { cmp }
             });
         }
-        if !self.selected.is_empty() {
+        if !self.selected.is_empty() || self.cursor.is_some() || self.anchor.is_some() {
             let available: HashSet<_> = self
                 .visible
                 .iter()
@@ -369,6 +372,14 @@ impl Pane {
                 .collect();
             self.selected
                 .retain(|path| available.contains(path.as_str()));
+            for target in [&mut self.cursor, &mut self.anchor] {
+                if target
+                    .as_ref()
+                    .is_some_and(|path| !available.contains(path.as_str()))
+                {
+                    *target = None;
+                }
+            }
         }
     }
     pub fn visible_entries(&self) -> impl Iterator<Item = &Entry> {

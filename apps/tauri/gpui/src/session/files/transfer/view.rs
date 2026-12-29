@@ -3,7 +3,11 @@ use crate::ui::unit;
 use crate::ui::{select::select, text};
 use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::{Disableable, Sizable, input::Input, scroll::ScrollableElement};
-struct Drag(usize);
+struct Drag {
+    source: usize,
+    requests: [u64; 2],
+    path: String,
+}
 fn line() -> Div {
     div().flex().items_center().gap(unit(8.)).min_w_0()
 }
@@ -13,16 +17,12 @@ impl Render for Board {
         let Some(owner) = self.owner.upgrade() else {
             return div();
         };
+        self.reconcile(w, cx);
         let ws = owner.read(cx);
         if ws.store.locked {
             return div();
         }
-        for i in 0..2 {
-            if self.ends[i].refresh_pending && self.available(i, owner.read(cx)) {
-                self.load(i, self.ends[i].files.path.clone(), w, cx);
-            }
-        }
-        let ws = owner.read(cx);
+        let narrow = w.viewport_size().width <= unit(850.);
         let (p, zh) = (ws.palette, ws.zh);
         let copy = match self.active {
             Some(0) => tr(zh, "复制到右侧 →", "Copy right →"),
@@ -51,14 +51,17 @@ impl Render for Board {
         )
         .compact(self.busy);
         let header = line()
+            .when(narrow, |d| d.flex_wrap())
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(unit(240.))
+                    .when(narrow, |d| d.flex_basis(relative(1.)))
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(text(14.))
+                            .mb(unit(4.))
                             .child(tr(zh, "文件传输", "File transfer")),
                     )
                     .child(div().text_color(p.muted).text_size(text(11.)).child(tr(
@@ -112,13 +115,14 @@ impl Render for Board {
             .flex_col()
             .min_h_0()
             .gap(unit(8.))
-            .p(unit(12.))
+            .px(unit(12.))
+            .py(unit(if narrow { 8. } else { 12. }))
             .text_color(p.text)
             .text_size(text(12.))
             .bg(p.bg)
             .child(header)
             .child(panes)
-            .child(feedback)
+            .child(feedback.min_h(unit(if narrow { 33.6 } else { 16.8 })))
     }
 }
 impl Board {
@@ -169,54 +173,86 @@ impl Board {
             .px(unit(8.))
             .py(unit(6.))
             .bg(p.section)
-            .child(select)
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |b, _, _, cx| {
+                            b.active = Some(i);
+                            cx.notify()
+                        }),
+                    )
+                    .child(select),
+            )
             .child(
                 p.icon_button(("refresh-side", i))
                     .small()
                     .ghost()
-                    .disabled(self.busy || !available)
+                    .w(unit(28.))
+                    .h(unit(28.))
+                    .loading(files.loading)
+                    .disabled(self.busy || !available || files.loading)
                     .tooltip(tr(zh, "刷新", "Refresh"))
                     .child(icon("app-refresh", 16., p.muted))
                     .on_click(cx.listener(move |b, _, w, cx| {
-                        let e = &b.ends[i];
-                        let path = if e.error.is_some() {
-                            e.files.path_input.read(cx).value().to_string()
-                        } else {
-                            e.files.path.clone()
-                        };
-                        b.load(i, path, w, cx);
+                        b.refresh(i, w, cx);
                     })),
             );
+        let id = if i == 0 {
+            "transfer-left"
+        } else {
+            "transfer-right"
+        };
+        let label = tr(zh, "路径", "Path");
         let inputs = line()
             .px(unit(8.))
+            .py(unit(2.))
             .h(unit(28.))
+            .flex_shrink_0()
+            .child(div().text_color(p.faint).text_size(text(11.)).child(label))
             .child(
-                div().flex_1().child(
-                    Input::new(&files.path_input)
-                        .small()
-                        .aria_label(tr(zh, "路径", "Path"))
+                div().flex_1().min_w_0().child(
+                    Styled::h(Input::new(&files.path_input), unit(24.))
+                        .id(format!("{id}-path"))
+                        .aria_label(label)
+                        .accessibility_id(format!("{id}-path"))
+                        .appearance(false)
+                        .px(unit(6.))
+                        .text_size(text(12.))
                         .disabled(!available || self.busy),
                 ),
-            )
-            .child(
-                div().w(unit(120.)).child(
-                    Input::new(&files.filter_input)
-                        .small()
-                        .aria_label(tr(zh, "筛选", "Filter")),
-                ),
             );
-        let mut head = line().px(unit(8.)).h(unit(26.)).bg(p.section);
-        for (col, label) in [
-            (0, tr(zh, "名称", "Name")),
-            (1, tr(zh, "大小", "Size")),
-            (3, tr(zh, "修改时间", "Modified")),
-        ] {
+        let filter = super::super::toolbar::FilterBar {
+            id,
+            p,
+            zh,
+            disabled: !available || self.busy,
+            transfer: true,
+        }
+        .render(files, cx, move |b| &mut b.ends[i].files);
+        let mut head = div()
+            .flex()
+            .items_center()
+            .h(unit(24.))
+            .flex_shrink_0()
+            .bg(p.section)
+            .text_color(p.muted)
+            .text_size(text(10.));
+        for (col, label) in super::super::table::labels(zh).into_iter().enumerate() {
             head = head.child(
                 div()
-                    .id(("transfer-heading", i * 4 + col))
-                    .when(col == 0, |d| d.flex_1())
-                    .when(col != 0, |d| d.w(unit(if col == 1 { 70. } else { 124. })))
+                    .id(("transfer-heading", i * 6 + col))
+                    .px(unit(10.))
+                    .truncate()
+                    .flex_shrink_0()
+                    .w(unit(super::super::table::DEFAULT[col]))
+                    .when(col == 0, |d| d.flex_grow(1.))
                     .cursor_pointer()
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .tab_index(0)
                     .child(label)
                     .when_some(files.sort.filter(|s| s.0 == col), |d, (_, desc)| {
                         d.child(if desc { " ↓" } else { " ↑" })
@@ -237,51 +273,58 @@ impl Board {
                 "Reconnect in normal user mode and refresh.",
             )));
         } else if let Some(e) = &end.error {
-            body = body.child(div().text_color(p.danger).child(e.clone()));
+            body = body.child(
+                div()
+                    .bg(p.section)
+                    .text_size(text(11.))
+                    .px(unit(8.))
+                    .py(unit(6.))
+                    .text_color(p.danger)
+                    .child(e.clone()),
+            );
         } else if files.loading && files.items.is_empty() {
             body = body.child(tr(zh, "正在读取目录…", "Loading directory…"));
+        } else if files.visible.is_empty() {
+            body = body.child(div().p(unit(12.)).text_color(p.muted).child(tr(
+                zh,
+                "此目录为空",
+                "This directory is empty",
+            )));
         } else {
             let list = uniform_list(
                 ("transfer-list", i),
                 files.visible.len(),
                 cx.processor(move |b, range: std::ops::Range<usize>, _, cx| {
-                    range.map(|at| b.row(i, at, p, cx)).collect::<Vec<_>>()
+                    range.map(|at| b.row(i, at, p, zh, cx)).collect::<Vec<_>>()
                 }),
             )
             .size_full()
             .track_scroll(&files.scroll);
             body = body.child(list).vertical_scrollbar(&files.scroll);
         }
-        div()
-            .id(("transfer-side", i))
-            .flex_1()
+        let count = files
+            .visible_entries()
+            .filter(|e| e.regular() && files.selected.contains(&e.path))
+            .count();
+        let total = files.items.iter().filter(|e| e.regular()).count();
+        let footer = div()
+            .flex_shrink_0()
+            .border_t_1()
+            .border_color(p.border)
+            .px(unit(8.))
+            .py(unit(5.))
+            .text_size(text(11.))
+            .text_color(p.muted)
+            .truncate()
+            .child(format!(
+                "{count} / {total} · {}",
+                Pane::display(&files.path, zh)
+            ));
+        let table = div()
             .flex()
             .flex_col()
-            .min_w_0()
-            .min_h_0()
-            .overflow_hidden()
-            .border_1()
-            .border_color(if self.active == Some(i) {
-                p.accent
-            } else {
-                p.border
-            })
-            .bg(p.card)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |b, _, _, cx| {
-                    b.active = Some(i);
-                    cx.notify()
-                }),
-            )
-            .drag_over::<Drag>(move |s, _, _, _| s.border_color(p.accent).bg(p.active))
-            .on_drop(cx.listener(move |b, drag: &Drag, w, cx| {
-                if i != drag.0 {
-                    b.confirm(drag.0, w, cx)
-                }
-            }))
-            .child(heading)
-            .child(inputs)
+            .min_w(unit(super::super::table::DEFAULT.iter().sum()))
+            .size_full()
             .child(head)
             .child(
                 body.id(("transfer-body", i))
@@ -296,10 +339,63 @@ impl Board {
                         }),
                     )
                     .on_key_down(cx.listener(move |b, event, w, cx| b.keys(i, event, w, cx)))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |b, _, w, cx| {
+                            b.active = Some(i);
+                            b.ends[i].focus.focus(w, cx);
+                            b.ends[i].files.clear();
+                            cx.notify();
+                        }),
+                    )
                     .context_menu(self.menu(i, None, cx)),
+            );
+        div()
+            .id(("transfer-side", i))
+            .aria_label(if i == 0 {
+                tr(zh, "左侧", "Left pane")
+            } else {
+                tr(zh, "右侧", "Right pane")
+            })
+            .flex_1()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden()
+            .border_1()
+            .border_color(p.border_default)
+            .rounded(unit(10.))
+            .bg(p.card)
+            .drag_over::<Drag>(move |s, _, _, _| s.border_color(p.accent).bg(p.active))
+            .on_drop(cx.listener(move |b, drag: &Drag, w, cx| {
+                if i != drag.source
+                    && b.ends.each_ref().map(|e| e.request) == drag.requests
+                    && b.ends[drag.source].files.selected.contains(&drag.path)
+                {
+                    b.confirm(drag.source, w, cx)
+                }
+            }))
+            .child(heading)
+            .child(inputs)
+            .child(filter)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(div().size_full().child(table).overflow_x_scrollbar()),
             )
+            .child(footer)
     }
-    fn row(&self, i: usize, at: usize, p: crate::Palette, cx: &Context<Self>) -> AnyElement {
+    fn row(
+        &self,
+        i: usize,
+        at: usize,
+        p: crate::Palette,
+        zh: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let f = &self.ends[i].files;
         let Some(e) = f.visible.get(at).and_then(|n| f.items.get(*n)) else {
             return div().into_any_element();
@@ -308,7 +404,16 @@ impl Board {
         let folder = e.folder;
         let name = e.name.clone();
         let selected = f.selected.contains(&e.path);
-        line()
+        let cut = self
+            .clipboard
+            .as_ref()
+            .is_some_and(|clip| clip.cuts(&self.ends[i], &e.path));
+        let regular = e.regular();
+        let widths = super::super::table::DEFAULT;
+        div()
+            .flex()
+            .items_center()
+            .text_size(text(11.))
             .id((
                 if i == 0 {
                     "transfer-left"
@@ -318,17 +423,43 @@ impl Board {
                 at,
             ))
             .h(unit(24.))
-            .px(unit(8.))
-            .when(selected, |d| d.bg(p.selected))
+            .role(Role::ListBoxOption)
+            .bg(if selected {
+                p.active
+            } else if at % 2 == 1 {
+                p.sidebar
+            } else {
+                p.card
+            })
+            .when(cut, |d| d.opacity(if selected { 0.78 } else { 0.52 }))
             .when(!selected, |d| d.hover(move |d| d.bg(p.hover)))
-            .child(icon(e.icon(), 14., if folder { p.folder } else { p.muted }))
-            .child(div().flex_1().truncate().child(name.clone()))
-            .child(div().w(unit(70.)).truncate().child(e.size.clone()))
             .child(
-                div()
-                    .w(unit(124.))
-                    .truncate()
-                    .child(e.modified.replace('T', " ")),
+                line()
+                    .px(unit(10.))
+                    .w(unit(widths[0]))
+                    .flex_grow(1.)
+                    .flex_shrink_0()
+                    .child(icon(e.icon(), 14., if folder { p.folder } else { p.muted }))
+                    .child(div().flex_1().truncate().child(name.clone())),
+            )
+            .children(
+                [
+                    e.size.clone(),
+                    e.kind(zh).into(),
+                    e.modified.replace('T', " "),
+                    e.permission.clone(),
+                    e.owner.clone(),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(col, value)| {
+                    div()
+                        .w(unit(widths[col + 1]))
+                        .flex_shrink_0()
+                        .px(unit(10.))
+                        .truncate()
+                        .child(value)
+                }),
             )
             .on_mouse_down(
                 MouseButton::Left,
@@ -337,6 +468,9 @@ impl Board {
                     b.ends[i].focus.focus(w, cx);
                     b.active = Some(i);
                     let f = &mut b.ends[i].files;
+                    if !regular {
+                        return;
+                    }
                     if !selected
                         || ev.modifiers.shift
                         || ev.modifiers.control
@@ -352,26 +486,34 @@ impl Board {
                 cx.listener(move |b, _, w, cx| {
                     b.active = Some(i);
                     b.ends[i].focus.focus(w, cx);
-                    if !selected {
+                    cx.stop_propagation();
+                    if !regular {
+                        b.ends[i].files.clear();
+                    } else if !selected {
                         b.ends[i].files.select(at, Default::default());
                     }
                     cx.notify();
                 }),
             )
             .on_click(cx.listener(move |b, ev: &ClickEvent, w, cx| {
-                if ev.click_count() == 2 {
+                if ev.click_count() == 2 && item.folder {
                     b.open(i, item.clone(), w, cx)
                 }
             }))
             .when(e.regular(), |d| {
-                d.on_drag(Drag(i), move |_, _, _, cx| {
-                    cx.new(|_| super::super::table::Label(name.clone(), p))
-                })
+                d.on_drag(
+                    Drag {
+                        source: i,
+                        requests: self.ends.each_ref().map(|e| e.request),
+                        path: e.path.clone(),
+                    },
+                    move |_, _, _, cx| cx.new(|_| super::super::table::Label(name.clone(), p)),
+                )
             })
             .aria_label(e.name.clone())
             .aria_selected(selected)
             .test_support()
-            .context_menu(self.menu(i, Some(e), cx))
+            .context_menu(self.menu(i, regular.then_some(e), cx))
             .into_any_element()
     }
 }

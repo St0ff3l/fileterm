@@ -9,7 +9,7 @@ use gpui_kit::{
     uniform_list,
 };
 
-const DEFAULT: [f32; 6] = [260., 100., 100., 150., 100., 100.];
+pub(super) const DEFAULT: [f32; 6] = [260., 100., 100., 150., 100., 100.];
 const ROW: f32 = 24.;
 fn columns(width: f32, side: Side, custom: Option<[f32; 6]>) -> [f32; 6] {
     let mut columns = custom.unwrap_or(DEFAULT);
@@ -59,6 +59,16 @@ fn mono() -> &'static str {
     }
 }
 
+pub(super) fn labels(zh: bool) -> [&'static str; 6] {
+    [
+        tr(zh, "文件名", "File name"),
+        tr(zh, "大小", "Size"),
+        tr(zh, "类型", "Type"),
+        tr(zh, "修改时间", "Modified"),
+        tr(zh, "权限", "Permissions"),
+        tr(zh, "用户/用户组", "Owner / Group"),
+    ]
+}
 impl Panel {
     pub(super) fn pane(&self, side: Side, width: f32, cx: &Context<Self>) -> Div {
         let p = self.palette;
@@ -171,14 +181,7 @@ impl Panel {
     fn table_head(&self, side: Side, widths: [f32; 6], cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
-        let labels = [
-            tr(zh, "文件名", "File name"),
-            tr(zh, "大小", "Size"),
-            tr(zh, "类型", "Type"),
-            tr(zh, "修改时间", "Modified"),
-            tr(zh, "权限", "Permissions"),
-            tr(zh, "用户/用户组", "Owner / Group"),
-        ];
+        let labels = labels(zh);
         let mut head = div()
             .flex()
             .items_center()
