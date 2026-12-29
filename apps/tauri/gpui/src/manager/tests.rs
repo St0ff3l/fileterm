@@ -55,6 +55,79 @@ fn group_selection_and_manager_layout_across_scales(cx: &mut gpui_kit::TestAppCo
 }
 
 #[gpui_kit::test]
+fn context_menu_tracks_group_and_profile_actions_and_escape(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    let (folder, profile) = cx.update(|w, cx| {
+        view.update(cx, |ws, cx| ws.navigate(Page::Connections, cx));
+        w.render_frame(cx);
+        let store = &view.read(cx).store;
+        let group = store.folders[0]["id"].as_str().unwrap();
+        let child = store
+            .profiles
+            .iter()
+            .find(|p| p["parentId"] == group)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap();
+        let folder = format!("row-{group}");
+        let profile = format!("row-{child}");
+        w.right_click(folder.clone(), cx);
+        (folder, profile)
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let zh = view.read(cx).zh;
+        let menu = w.within("popup-menu");
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "重命名", "Rename"))
+                .is_some()
+        );
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "连接", "Connect"))
+                .is_none()
+        );
+        w.press("escape", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.click(folder, cx);
+        w.render_frame(cx);
+        w.right_click(profile.clone(), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let zh = view.read(cx).zh;
+        let menu = w.within("popup-menu");
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "连接", "Connect"))
+                .is_some()
+        );
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "复制并编辑", "Copy and edit"))
+                .is_some()
+        );
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "重命名", "Rename"))
+                .is_none()
+        );
+        w.press("escape", cx);
+    });
+    // GPUI dismisses the popup and restores focus on the following tick.
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find(profile).is_some());
+        assert!(w.try_find("popup-menu").is_none());
+    });
+    cx.run_until_parked();
+    fileterm_lib::services::logging::flush();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn standalone_search_folder_draft_and_escape_are_isolated_from_embedded_manager(
     cx: &mut gpui_kit::TestAppContext,
 ) {
