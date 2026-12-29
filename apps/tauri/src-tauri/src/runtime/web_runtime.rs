@@ -19,11 +19,26 @@ pub struct RuntimeEvent {
     pub payload: Value,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum WebServerMessage {
-    Event { event: String, payload: Value },
-    TerminalData { channel_id: u32, payload: Value },
-    ChannelEvent { channel_id: u32, payload: Value },
+    Event {
+        event: String,
+        payload: Value,
+    },
+    TerminalData {
+        channel_id: u32,
+        payload: super::TerminalOutputDelivery,
+    },
+    #[serde(rename = "channel")]
+    ChannelEvent {
+        channel_id: u32,
+        payload: Value,
+    },
     Pong,
 }
 
@@ -217,5 +232,56 @@ pub fn remove_staged_path(path: PathBuf) {
         let _ = std::fs::remove_dir_all(path);
     } else if path.exists() {
         let _ = std::fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::TerminalOutputDelivery;
+    use serde_json::json;
+
+    #[test]
+    fn server_messages_keep_the_websocket_wire_format() {
+        let message = WebServerMessage::TerminalData {
+            channel_id: 5,
+            payload: TerminalOutputDelivery {
+                tab_id: "tab".into(),
+                chunk: "终端\r\n\"".into(),
+                delivery_id: 42,
+                skipped_bytes_before: 7,
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(message).unwrap(),
+            json!({
+                "type": "terminal_data", "channelId": 5,
+                "payload": {"tabId": "tab", "chunk": "终端\r\n\"", "deliveryId": 42, "skippedBytesBefore": 7}
+            })
+        );
+        let channel = WebServerMessage::ChannelEvent {
+            channel_id: 2,
+            payload: json!([1]),
+        };
+        assert_eq!(
+            serde_json::to_value(channel).unwrap(),
+            json!({
+                "type": "channel", "channelId": 2, "payload": [1]
+            })
+        );
+        let event = WebServerMessage::Event {
+            event: "ready".into(),
+            payload: Value::Null,
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({
+                "type": "event", "event": "ready", "payload": null
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(WebServerMessage::Pong).unwrap(),
+            json!({"type": "pong"})
+        );
     }
 }

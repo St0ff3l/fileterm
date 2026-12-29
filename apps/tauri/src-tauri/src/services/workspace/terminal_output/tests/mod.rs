@@ -227,9 +227,9 @@ fn another_tab_cannot_consume_a_gap_or_reopen_the_old_batch() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_tabs_recover_small_output_bursts_without_skipping_or_reordering() {
     let state = WorkspaceState::default();
-    let messages = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let messages = Arc::new(Mutex::new(Vec::<TerminalOutputDelivery>::new()));
     let received = Arc::clone(&messages);
-    let channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
+    let channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
         received.lock().unwrap().push(payload);
         Ok(())
     });
@@ -289,19 +289,10 @@ async fn concurrent_tabs_recover_small_output_bursts_without_skipping_or_reorder
         loop {
             let delivered = messages.lock().unwrap().clone();
             for message in &delivered[acknowledged..] {
-                state.ack_terminal_output(
-                    "main",
-                    channel_id,
-                    message["deliveryId"].as_u64().unwrap(),
-                );
+                state.ack_terminal_output("main", channel_id, message.delivery_id);
             }
             acknowledged = delivered.len();
-            if delivered
-                .iter()
-                .map(|m| m["chunk"].as_str().unwrap().len())
-                .sum::<usize>()
-                == expected_bytes
-            {
+            if delivered.iter().map(|m| m.chunk.len()).sum::<usize>() == expected_bytes {
                 break;
             }
             tokio::task::yield_now().await;
@@ -313,9 +304,9 @@ async fn concurrent_tabs_recover_small_output_bursts_without_skipping_or_reorder
     let mut actual = HashMap::<String, String>::new();
     for message in messages.iter() {
         actual
-            .entry(message["tabId"].as_str().unwrap().to_owned())
+            .entry(message.tab_id.clone())
             .or_default()
-            .push_str(message["chunk"].as_str().unwrap());
+            .push_str(&message.chunk);
     }
     assert_eq!(actual, expected);
     let replayed = &messages[IN_FLIGHT_BATCHES..];
@@ -323,7 +314,7 @@ async fn concurrent_tabs_recover_small_output_bursts_without_skipping_or_reorder
     for round in replayed.chunks(10) {
         let tabs = round
             .iter()
-            .map(|message| message["tabId"].as_str().unwrap())
+            .map(|message| message.tab_id.as_str())
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(
             tabs.len(),
@@ -331,15 +322,14 @@ async fn concurrent_tabs_recover_small_output_bursts_without_skipping_or_reorder
             "each ready tab gets a turn before the next round"
         );
     }
-    assert!(messages.iter().all(|m| m["skippedBytesBefore"] == 0));
-    assert!(messages
-        .iter()
-        .all(|m| m["chunk"].as_str().unwrap().len() <= BATCH_BYTES));
+    assert!(messages.iter().all(|m| m.skipped_bytes_before == 0));
+    assert!(messages.iter().all(|m| m.chunk.len() <= BATCH_BYTES));
     for subscription in state.terminal_output_channels.lock().unwrap().values() {
         subscription.close();
     }
 }
 
+#[cfg(feature = "desktop")]
 #[test]
 fn synchronous_window_command_can_register_without_tokio_context() {
     let state = WorkspaceState::default();
@@ -349,8 +339,8 @@ fn synchronous_window_command_can_register_without_tokio_context() {
     }
 }
 
-#[test]
-fn health_sampling_never_waits_on_output_queue() {
+#[tokio::test]
+async fn health_sampling_never_waits_on_output_queue() {
     let state = WorkspaceState::default();
     state.register_terminal_output_channel("main", StreamChannel::from_test_callback(|_| Ok(())));
     let subscription = state
@@ -371,8 +361,8 @@ fn health_sampling_never_waits_on_output_queue() {
     subscription.close();
 }
 
-#[test]
-fn forgetting_a_tab_clears_its_output_and_gap_in_every_window() {
+#[tokio::test]
+async fn forgetting_a_tab_clears_its_output_and_gap_in_every_window() {
     let state = WorkspaceState::default();
     for window in ["main", "secondary"] {
         state.register_terminal_output_channel(
@@ -427,11 +417,11 @@ async fn slow_window_does_not_block_other_window() {
     let receiver_state = Arc::clone(&state);
     let channel_id = Arc::new(std::sync::atomic::AtomicU32::new(0));
     let receiver_id = Arc::clone(&channel_id);
-    let channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
+    let channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
         receiver_state.ack_terminal_output(
             "main",
             receiver_id.load(Ordering::Relaxed),
-            payload["deliveryId"].as_u64().unwrap(),
+            payload.delivery_id,
         );
         healthy_receiver.fetch_add(1, Ordering::Relaxed);
         Ok(())
@@ -472,9 +462,9 @@ async fn slow_window_does_not_block_other_window() {
 async fn shared_device_workers_do_not_wait_for_display_credit() {
     for protocol in ["serial", "telnet"] {
         let state = WorkspaceState::default();
-        let messages = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+        let messages = Arc::new(Mutex::new(Vec::<TerminalOutputDelivery>::new()));
         let received = Arc::clone(&messages);
-        let channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
+        let channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
             received.lock().unwrap().push(payload);
             Ok(())
         });
@@ -518,18 +508,11 @@ async fn shared_device_workers_do_not_wait_for_display_credit() {
             loop {
                 let deliveries = messages.lock().unwrap().clone();
                 for payload in &deliveries[acknowledged..] {
-                    state.ack_terminal_output(
-                        "main",
-                        channel_id,
-                        payload["deliveryId"].as_u64().unwrap(),
-                    );
+                    state.ack_terminal_output("main", channel_id, payload.delivery_id);
                 }
                 acknowledged = deliveries.len();
-                if let Some(latest) = deliveries
-                    .last()
-                    .filter(|p| p["chunk"] == "latest response")
-                {
-                    assert!(latest["skippedBytesBefore"].as_u64().unwrap() > 0);
+                if let Some(latest) = deliveries.last().filter(|p| p.chunk == "latest response") {
+                    assert!(latest.skipped_bytes_before > 0);
                     break;
                 }
                 tokio::task::yield_now().await;
@@ -546,9 +529,9 @@ async fn shared_device_workers_do_not_wait_for_display_credit() {
 #[tokio::test]
 async fn slow_renderer_limits_in_flight_utf8_output_and_rejects_foreign_ack() {
     let state = Arc::new(WorkspaceState::default());
-    let messages = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let messages = Arc::new(Mutex::new(Vec::<TerminalOutputDelivery>::new()));
     let received = Arc::clone(&messages);
-    let channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
+    let channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
         received.lock().unwrap().push(payload);
         Ok(())
     });
@@ -572,7 +555,7 @@ async fn slow_renderer_limits_in_flight_utf8_output_and_rejects_foreign_ack() {
         .lock()
         .unwrap()
         .iter()
-        .map(|p| p["chunk"].as_str().unwrap().len())
+        .map(|p| p.chunk.len())
         .sum::<usize>()
         < expected.len()
     {
@@ -585,14 +568,9 @@ async fn slow_renderer_limits_in_flight_utf8_output_and_rejects_foreign_ack() {
     }
     task.await.unwrap();
     let messages = messages.lock().unwrap();
-    let actual: String = messages
-        .iter()
-        .map(|p| p["chunk"].as_str().unwrap())
-        .collect();
+    let actual: String = messages.iter().map(|p| p.chunk.as_str()).collect();
     assert_eq!(actual, expected);
-    assert!(messages
-        .iter()
-        .all(|p| p["chunk"].as_str().unwrap().len() <= BATCH_BYTES));
+    assert!(messages.iter().all(|p| p.chunk.len() <= BATCH_BYTES));
 }
 
 #[tokio::test]
@@ -705,9 +683,9 @@ async fn reload_discards_old_output_and_rejects_old_acknowledgements() {
     .unwrap();
     assert!(!old.output.lock().unwrap().batches.is_empty());
 
-    let messages = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let messages = Arc::new(Mutex::new(Vec::<TerminalOutputDelivery>::new()));
     let received = Arc::clone(&messages);
-    let channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
+    let channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
         received.lock().unwrap().push(payload);
         Ok(())
     });
@@ -748,7 +726,7 @@ async fn reload_discards_old_output_and_rejects_old_acknowledgements() {
             .get(&channel_id)
             .unwrap(),
     );
-    assert_eq!(messages.lock().unwrap()[0]["deliveryId"], 0);
+    assert_eq!(messages.lock().unwrap()[0].delivery_id, 0);
     state.ack_terminal_output("main", old_id, 0);
     state.ack_terminal_output("other", channel_id, 0);
     assert_eq!(subscription.pending.lock().unwrap().len(), 1);
@@ -760,7 +738,7 @@ async fn reload_discards_old_output_and_rejects_old_acknowledgements() {
     state.ack_terminal_output("main", channel_id, 0);
     assert!(subscription.pending.lock().unwrap().is_empty());
     assert_eq!(subscription.credit.available_permits(), IN_FLIGHT_BATCHES);
-    assert_eq!(messages.lock().unwrap()[0]["chunk"], "fresh output");
+    assert_eq!(messages.lock().unwrap()[0].chunk, "fresh output");
     subscription.close();
 }
 
@@ -776,7 +754,7 @@ async fn reload_while_old_send_is_running_keeps_new_credit_isolated() {
     let old_id = Arc::new(std::sync::atomic::AtomicU32::new(0));
     let receiver_id = Arc::clone(&old_id);
     let receiver_state = Arc::clone(&state);
-    let old_channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
+    let old_channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
         sending.notify_one();
         paused
             .lock()
@@ -786,7 +764,7 @@ async fn reload_while_old_send_is_running_keeps_new_credit_isolated() {
         receiver_state.ack_terminal_output(
             "main",
             receiver_id.load(Ordering::Relaxed),
-            payload["deliveryId"].as_u64().unwrap(),
+            payload.delivery_id,
         );
         sent.notify_one();
         Ok(())
@@ -806,9 +784,9 @@ async fn reload_while_old_send_is_running_keeps_new_credit_isolated() {
         .await
         .unwrap();
 
-    let messages = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let messages = Arc::new(Mutex::new(Vec::<TerminalOutputDelivery>::new()));
     let received = Arc::clone(&messages);
-    let channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
+    let channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
         received.lock().unwrap().push(payload);
         Ok(())
     });

@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-use crate::runtime::{StreamChannel, WebServerMessage};
+use crate::runtime::{StreamChannel, TerminalOutputDelivery, WebServerMessage};
 use crate::web::WebServerState;
 
 const WS_OUTBOX_CAPACITY: usize = 256;
@@ -58,31 +58,7 @@ pub async fn handle_ws(
 }
 
 fn serialize_server_message(message: WebServerMessage) -> Option<String> {
-    let value = match message {
-        WebServerMessage::Event { event, payload } => json!({
-            "type": "event",
-            "event": event,
-            "payload": payload,
-        }),
-        WebServerMessage::TerminalData {
-            channel_id,
-            payload,
-        } => json!({
-            "type": "terminal_data",
-            "channelId": channel_id,
-            "payload": payload,
-        }),
-        WebServerMessage::ChannelEvent {
-            channel_id,
-            payload,
-        } => json!({
-            "type": "channel",
-            "channelId": channel_id,
-            "payload": payload,
-        }),
-        WebServerMessage::Pong => json!({ "type": "pong" }),
-    };
-    serde_json::to_string(&value).ok()
+    serde_json::to_string(&message).ok()
 }
 
 async fn run_ws_session(
@@ -175,7 +151,7 @@ async fn run_ws_session(
                 match message {
                     ClientWsMessage::SubscribeTerminal => {
                         let stream_tx = direct_tx.clone();
-                        let channel_id = StreamChannel::<Value>::allocate_id();
+                        let channel_id = StreamChannel::<TerminalOutputDelivery>::allocate_id();
                         let channel = StreamChannel::from_callback(channel_id, move |payload| {
                             stream_tx
                                 .try_send(WebServerMessage::TerminalData {

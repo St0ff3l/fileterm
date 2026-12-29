@@ -1,5 +1,5 @@
 use super::WorkspaceState;
-use crate::runtime::StreamChannel;
+use crate::runtime::{StreamChannel, TerminalOutputDelivery};
 use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -23,7 +23,7 @@ pub(crate) struct TerminalOutputSubscription {
     output: Mutex<OutputQueue>,
     output_ready: Notify,
     closed: CancellationToken,
-    channel: StreamChannel<serde_json::Value>,
+    channel: StreamChannel<TerminalOutputDelivery>,
     credit: Arc<Semaphore>,
     next_delivery_id: AtomicU64,
     pending: Mutex<HashMap<u64, OwnedSemaphorePermit>>,
@@ -141,9 +141,12 @@ impl TerminalOutputSubscription {
         drop(pending);
         if self
             .channel
-            .send(serde_json::json!({
-                "tabId": message.tab_id, "chunk": message.chunk, "deliveryId": delivery_id, "skippedBytesBefore": message.skipped_bytes_before
-            }))
+            .send(TerminalOutputDelivery {
+                tab_id: message.tab_id,
+                chunk: message.chunk,
+                delivery_id,
+                skipped_bytes_before: message.skipped_bytes_before,
+            })
             .is_err()
         {
             self.close();
@@ -194,7 +197,7 @@ impl WorkspaceState {
     pub fn register_terminal_output_channel(
         &self,
         window_label: &str,
-        channel: StreamChannel<serde_json::Value>,
+        channel: StreamChannel<TerminalOutputDelivery>,
     ) {
         if let Ok(mut channels) = self.terminal_output_channels.lock() {
             // A reload replaces the renderer; its old credit can never be acknowledged.

@@ -7,6 +7,15 @@ use serde::Serialize;
 
 static NEXT_CHANNEL_ID: AtomicU32 = AtomicU32::new(1_000_000);
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalOutputDelivery {
+    pub tab_id: String,
+    pub chunk: String,
+    pub delivery_id: u64,
+    pub skipped_bytes_before: usize,
+}
+
 pub struct StreamChannel<T: Serialize + Send + 'static> {
     id: u32,
     inner: StreamChannelInner<T>,

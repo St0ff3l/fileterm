@@ -1,7 +1,7 @@
 use super::*;
 
-#[test]
-fn only_minute_health_reports_collect_runtime_counts() {
+#[tokio::test]
+async fn only_minute_health_reports_collect_runtime_counts() {
     let state = WorkspaceState::default();
     assert!(augment_renderer_health(&state, "not json").is_none());
     assert!(augment_renderer_health(&state, r#"{"event":"event-loop-gap"}"#).is_none());

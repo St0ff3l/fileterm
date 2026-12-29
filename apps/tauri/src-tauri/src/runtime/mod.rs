@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::services::workspace::WorkspaceState;
 use crate::AppError;
 
-pub use channel::StreamChannel;
+pub use channel::{StreamChannel, TerminalOutputDelivery};
 pub use web_runtime::{remove_staged_path, RuntimeEvent, StagedDownload, WebRuntime, WebServerMessage};
 
 const WEB_APP_IDENTIFIER: &str = "com.fileterm.desktop";

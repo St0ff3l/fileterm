@@ -197,7 +197,7 @@ pub async fn app_write_terminal(
 pub fn app_subscribe_terminal_data(
     app: AppHandle,
     window: WebviewWindow,
-    channel: Channel<serde_json::Value>,
+    channel: Channel<crate::runtime::TerminalOutputDelivery>,
 ) {
     let runtime = crate::runtime_app(&app);
     let channel_id = shared::app_subscribe_terminal_data(
