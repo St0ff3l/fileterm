@@ -2,12 +2,24 @@ use super::*;
 use crate::ui::unit;
 use fileterm_lib::commands;
 use gpui_kit::component::{
-    WindowExt,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
 use std::collections::HashSet;
 use std::time::Duration;
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, PartialEq)]
+struct Scope {
+    page: EntityId,
+    id: String,
+    revision: Value,
+    generation: Value,
+    profile: Value,
+    access: Value,
+    user: Value,
+}
 
 #[derive(Default)]
 pub(super) struct Network {
@@ -15,9 +27,23 @@ pub(super) struct Network {
     snapshot: Value,
     updated: String,
     busy: bool,
+    pending: bool,
+    sequence: u64,
+    scope: Option<Scope>,
     error: Option<&'static str>,
     task: Option<Task<()>>,
 }
+impl Network {
+    fn reset(&mut self, scope: Option<Scope>) {
+        *self = Self {
+            all: self.all,
+            sequence: self.sequence,
+            scope,
+            ..Default::default()
+        };
+    }
+}
+
 fn key(v: &Value) -> String {
     [
         "protocol",
@@ -79,61 +105,161 @@ fn number(v: &Value) -> String {
 }
 
 impl Workspace {
-    pub(super) fn refresh_sockets(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.sessions.active.clone() else {
+    fn socket_scope(&self) -> Option<Scope> {
+        let state = self.sessions.inspector.as_ref()?;
+        let id = self.sessions.active.as_deref()?;
+        let session = &self.sessions.snapshot["sessions"][id];
+        if self.store.locked
+            || state.page != MonitorPage::Network
+            || session["connected"] != true
+            || session["capabilities"]["resourceMonitoring"] == false
+        {
+            return None;
+        }
+        Some(Scope {
+            page: state.search.entity_id(),
+            id: id.to_owned(),
+            revision: session["aiSessionRevision"].clone(),
+            generation: session["monitoring"]["generation"].clone(),
+            profile: session["profileId"].clone(),
+            access: session["fileAccessMode"].clone(),
+            user: session["sudoUser"].clone(),
+        })
+    }
+
+    // React's effect depends on tab, access and connection. Discard the previous
+    // snapshot immediately, including privileged rows hidden by a mode change.
+    fn sync_network(&mut self, cx: &mut Context<Self>) {
+        let scope = self.socket_scope();
+        let Some(state) = self
+            .sessions
+            .inspector
+            .as_mut()
+            .filter(|i| i.page == MonitorPage::Network)
+        else {
             return;
         };
-        let Some(state) = self.sessions.inspector.as_mut() else {
-            return;
-        };
-        if state.page != MonitorPage::Network || state.network.busy || self.store.locked {
+        if state.network.scope == scope {
             return;
         }
-        let zh = self.zh;
-        state.network.busy = true;
-        state.network.error = None;
-        state.network.task=Some(cx.spawn(async move|view,cx|{
-            loop{
-                let Ok(work)=view.update(cx,|ws,_|{
-                    let session=&ws.sessions.snapshot["sessions"][&id];
-                    if ws.sessions.active.as_ref()!=Some(&id)||ws.store.locked||session["connected"]!=true{
-                        return None;
-                    }
-                    let generation=session["monitoring"]["generation"].clone();
-                    let job=ws.store.runtime.spawn(commands::app_get_network_connections(ws.store.app.clone(),id.clone()));
-                    Some((generation,job))
-                })else {return};
-                if let Some((generation,job))=work{
-                    let result=job.await.map_err(|e|e.to_string()).and_then(|r|r.map_err(|e|e.to_string()));
-                    let retry=view.update(cx,|ws,cx|{
-                        let Some(state)=ws.sessions.inspector.as_mut() else{return false};
-                        let net=&mut state.network;
-                        let session=&ws.sessions.snapshot["sessions"][&id];
-                        net.busy=false;
-                        if ws.store.locked||ws.sessions.active.as_ref()!=Some(&id)||session["connected"]!=true||session["monitoring"]["generation"]!=generation{
-                            return true;
-                        }
-                        match result{
-                            Ok(value)=>{
-                                net.snapshot=value;
-                                net.updated=chrono::Local::now().format("%H:%M:%S").to_string();
-                                net.error=None;
-                            }
-                            Err(e)=>{
-                                net.error=Some(if e.contains("PLATFORM_UNSUPPORTED"){tr(zh,"网络连接详情暂仅支持 Linux 远端。","Network details require a Linux remote.")}
-                                else if e.contains("SS_REQUIRED"){tr(zh,"远端缺少 ss 和 netstat，请安装 iproute2 或 net-tools。","Remote ss and netstat are unavailable.")}
-                                else{tr(zh,"读取失败，数据可能已过期。请检查 SSH 连接和 exec 通道后刷新。","Refresh failed. Check the SSH connection and retry.")});
-                            }
-                        }
-                        cx.notify();
-                        net.error.is_none()
-                    }).unwrap_or(false);
-                    if !retry{return}
-                }
+        state.selected = Some(String::new());
+        state.network.reset(scope);
+        self.refresh_sockets(cx);
+        cx.notify();
+    }
+
+    pub(in crate::session) fn refresh_sockets(&mut self, cx: &mut Context<Self>) {
+        self.start_sockets(true, cx);
+    }
+
+    fn start_sockets(&mut self, manual: bool, cx: &mut Context<Self>) {
+        let Some(scope) = self.socket_scope() else {
+            return;
+        };
+        let state = self.sessions.inspector.as_mut().unwrap();
+        let net = &mut state.network;
+        if net.scope.as_ref() != Some(&scope) {
+            net.reset(Some(scope.clone()));
+            state.selected = Some(String::new());
+        }
+        if net.pending || (!manual && net.error.is_some()) {
+            return;
+        }
+        net.pending = true;
+        net.busy = manual;
+        net.sequence += 1;
+        let ticket = net.sequence;
+        cx.notify();
+        // Test contexts finish the same request with a synthetic result.
+        if cfg!(test) {
+            return;
+        }
+        let job = self
+            .store
+            .runtime
+            .spawn(commands::app_get_network_connections(
+                self.store.app.clone(),
+                scope.id.clone(),
+            ));
+        net.task = Some(cx.spawn(async move |view, cx| {
+            let started = std::time::Instant::now();
+            let result = job
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r.map_err(|e| e.to_string()));
+            if manual && let Some(wait) = Duration::from_millis(360).checked_sub(started.elapsed())
+            {
+                cx.background_executor().timer(wait).await;
+            }
+            let retry = view
+                .update(cx, |ws, cx| ws.finish_sockets(&scope, ticket, result, cx))
+                .unwrap_or(false);
+            if retry {
                 cx.background_executor().timer(Duration::from_secs(3)).await;
+                let _ = view.update(cx, |ws, cx| {
+                    if ws.socket_scope().as_ref() == Some(&scope)
+                        && ws
+                            .sessions
+                            .inspector
+                            .as_ref()
+                            .is_some_and(|s| s.network.sequence == ticket)
+                    {
+                        ws.start_sockets(false, cx);
+                    }
+                });
             }
         }));
+    }
+
+    fn finish_sockets(
+        &mut self,
+        scope: &Scope,
+        ticket: u64,
+        result: Result<Value, String>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.socket_scope().as_ref() != Some(scope) {
+            self.sync_network(cx);
+            return false;
+        }
+        let net = &mut self.sessions.inspector.as_mut().unwrap().network;
+        if !net.pending || net.sequence != ticket || net.scope.as_ref() != Some(scope) {
+            return false;
+        }
+        net.pending = false;
+        net.busy = false;
+        let zh = self.zh;
+        match result {
+            Ok(value) if value["sockets"].is_array() => {
+                net.snapshot = value;
+                net.updated = chrono::Local::now().format("%H:%M:%S").to_string();
+                net.error = None;
+            }
+            error => {
+                let e = error.err().unwrap_or_default();
+                net.error = Some(if e.contains("PLATFORM_UNSUPPORTED") {
+                    tr(
+                        zh,
+                        "网络连接详情暂仅支持 Linux 远端。",
+                        "Network details require a Linux remote.",
+                    )
+                } else if e.contains("SS_REQUIRED") {
+                    tr(
+                        zh,
+                        "远端缺少 ss 和 netstat，请安装 iproute2 或 net-tools。",
+                        "Remote ss and netstat are unavailable.",
+                    )
+                } else {
+                    tr(
+                        zh,
+                        "读取失败，数据可能已过期。请检查 SSH 连接和 exec 通道后刷新。",
+                        "Refresh failed. Data may be stale. Check SSH and retry.",
+                    )
+                });
+            }
+        }
         cx.notify();
+        net.error.is_none()
     }
     fn socket_choice(
         &self,
@@ -199,56 +325,28 @@ impl Workspace {
             return;
         };
         let session = &self.sessions.snapshot["sessions"][&id];
-        let root = session["fileAccessMode"] == "root";
-        let generation = session["monitoring"]["generation"].clone();
-        let apply = move |ws: &mut Self, w: &mut Window, cx: &mut Context<Self>| {
-            let current = &ws.sessions.snapshot["sessions"][&id];
-            if ws.can_navigate()
-                && ws.sessions.active.as_ref() == Some(&id)
-                && ws
-                    .sessions
-                    .inspector
-                    .as_ref()
-                    .is_some_and(|i| i.page == MonitorPage::Network)
-                && current["connected"] == true
-                && current["remoteFilesLoading"] != true
-                && current["monitoring"]["generation"] == generation
-                && (current["fileAccessMode"] == "root") == root
-            {
-                ws.snapshot_task(
-                    crate::session::files::set_access(ws.store.app.clone(), id.clone(), !root),
+        if self.socket_scope().is_none()
+            || session["remoteFilesLoading"] == true
+            || !self
+                .sessions
+                .tabs
+                .iter()
+                .any(|t| t["id"] == id && t["sessionType"] == "ssh")
+        {
+            return;
+        }
+        if session["fileAccessMode"] == "root" {
+            if !cfg!(test) {
+                self.snapshot_task(
+                    crate::session::files::set_access(self.store.app.clone(), id, false),
                     false,
                     w,
                     cx,
                 );
             }
-        };
-        if root {
-            return apply(self, w, cx);
+        } else {
+            self.request_network_root(&id, w, cx);
         }
-        let view = cx.weak_entity();
-        let zh = self.zh;
-        w.open_alert_dialog(cx, move |d, _, cx| {
-            let view = view.clone();
-            let apply = apply.clone();
-            crate::ui::confirm::action(
-                d,
-                cx,
-                tr(zh, "切换文件访问模式", "Change file access"),
-                Some(tr(
-                    zh,
-                    "以 root 身份访问此会话的远程文件和网络连接信息？",
-                    "Use root access for this session’s files and network information?",
-                )),
-            )
-            .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .ok_text(tr(zh, "切换", "Change"))
-            .on_ok(move |_, w, cx| {
-                let _ = view.update(cx, |ws, cx| apply(ws, w, cx));
-                true
-            })
-        });
     }
     pub(super) fn socket_list(
         &self,
@@ -260,9 +358,19 @@ impl Workspace {
     ) -> Div {
         let (p, zh) = (self.palette, self.zh);
         let state = self.sessions.inspector.as_ref().unwrap();
-        let net = &state.network;
+        let empty = Network::default();
+        let scope = self.socket_scope();
+        let net = if state.network.scope != scope {
+            let owner = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = owner.update(cx, |ws, cx| ws.sync_network(cx));
+            });
+            &empty
+        } else {
+            &state.network
+        };
         let mask = self.store.preferences["maskConnectionAddresses"] == true;
-        let connected = session["connected"] == true;
+        let connected = scope.is_some();
         let port = tr(zh, "端口", "Port");
         let upload = tr(zh, "上传", "Upload");
         let download = tr(zh, "下载", "Download");
@@ -318,9 +426,10 @@ impl Workspace {
                     .aria_selected(root)
                     .child(icon("material-admin_panel_settings", 14., p.text))
                     .child(if root { "root" } else { "user" })
-                    .when(connected, |d| {
+                    .when(connected && session["remoteFilesLoading"] != true, |d| {
                         d.on_click(cx.listener(|ws, _, w, cx| ws.socket_access(w, cx)))
-                    }),
+                    })
+                    .test_support(),
             )
             .child(
                 action("socket-refresh")
@@ -330,7 +439,7 @@ impl Workspace {
                     } else {
                         tr(zh, "刷新", "Refresh")
                     })
-                    .when(connected && !net.busy, |d| {
+                    .when(connected && !net.pending, |d| {
                         d.on_click(cx.listener(|ws, _, _, cx| ws.refresh_sockets(cx)))
                     })
                     .test_support(),
@@ -377,7 +486,16 @@ impl Workspace {
                             "remotePort",
                         ]
                         .iter()
-                        .any(|k| v[*k].to_string().to_lowercase().contains(query)))
+                        .map(|k| {
+                            v[*k]
+                                .as_str()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| number(&v[*k]))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .to_lowercase()
+                        .contains(query))
             })
             .collect::<Vec<_>>();
         let selected = state
@@ -445,7 +563,14 @@ impl Workspace {
                 let mut r = Record::new(
                     key(v),
                     vec![
-                        masked(text(&v["remoteAddress"]), mask),
+                        masked(
+                            match text(&v["remoteAddress"]) {
+                                "::" => tr(zh, "所有 IPv6 地址", "All IPv6 addresses"),
+                                "0.0.0.0" => tr(zh, "所有 IPv4 地址", "All IPv4 addresses"),
+                                s => s,
+                            },
+                            mask,
+                        ),
                         number(&v["remotePort"]),
                         text(&v["state"]).into(),
                         bytes_label(tx),

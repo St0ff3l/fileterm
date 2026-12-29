@@ -150,7 +150,13 @@ impl Workspace {
                         ),
                 );
             }
-            card(p, title).child(body)
+            card(p, title).child(
+                div()
+                    .id(format!("{id}-scroll-x"))
+                    .w_full()
+                    .overflow_x_scroll()
+                    .child(body.w(unit(widths.iter().sum::<f32>().max(width)))),
+            )
         };
         let name = tr(zh, "名称", "Name");
         let cpu = table(

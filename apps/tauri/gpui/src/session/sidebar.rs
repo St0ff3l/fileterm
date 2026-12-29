@@ -5,6 +5,8 @@ mod meters;
 mod model;
 pub(crate) use model::{monitor_source, uptime};
 mod network;
+mod request;
+use request::{Action, Intent};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -12,7 +14,6 @@ pub(crate) use tests::monitor_fixture;
 
 use crate::ui::unit;
 use crate::{Palette, Workspace, icon, scroll, tr};
-use fileterm_lib::commands;
 use gpui_kit::{
     ClipboardItem, Context, Div, Entity, FontWeight, Role, SharedString, TestSupportExt, Window,
     component::{WindowExt, tooltip::Tooltip},
@@ -48,6 +49,8 @@ struct Selection {
     interface: String,
     copied: Option<(&'static str, u64)>,
     sequence: u64,
+    chart: network::Motion,
+    request: request::Request,
 }
 
 fn label(zh: bool, field: &str) -> &'static str {
@@ -180,56 +183,13 @@ impl Workspace {
         }
     }
 
-    fn monitor_action(
-        &mut self,
+    fn monitor_controls(
+        &self,
         id: &str,
-        generation: u64,
-        enabled: Option<bool>,
-        w: &mut Window,
+        session: &Value,
+        state: &Entity<Selection>,
         cx: &mut Context<Self>,
-    ) {
-        let sessions = &self.sessions.snapshot["sessions"];
-        let (source_id, source) = monitor_source(sessions, id);
-        if self.store.locked
-            || self.sessions.active.as_deref() != Some(id)
-            || !capable(source)
-            || source["monitoring"]["generation"] != generation
-        {
-            return;
-        }
-        let app = self.store.app.clone();
-        let id = source_id.to_owned();
-        let targets = enabled.map(|v| peers(sessions, &id, v));
-        self.snapshot_task(
-            async move {
-                if let (Some(enable), Some(targets)) = (enabled, targets) {
-                    let mut latest = None;
-                    for (target, generation) in targets {
-                        latest = Some(
-                            commands::app_set_monitoring_enabled(
-                                app.clone(),
-                                target,
-                                generation,
-                                enable,
-                            )
-                            .await?,
-                        );
-                    }
-                    if let Some(snapshot) = latest {
-                        return Ok(snapshot);
-                    }
-                } else {
-                    commands::app_retry_monitoring(app.clone(), id, generation).await?;
-                }
-                commands::app_get_snapshot(app).await
-            },
-            false,
-            w,
-            cx,
-        );
-    }
-
-    fn monitor_controls(&self, id: &str, session: &Value, cx: &mut Context<Self>) -> Div {
+    ) -> Div {
         let (p, zh, collapsed) = (
             self.palette,
             self.zh,
@@ -278,23 +238,32 @@ impl Workspace {
                     }))
                     .test_support(),
             );
-        let Some(generation) = session["monitoring"]["generation"]
-            .as_u64()
-            .filter(|_| session["capabilities"]["resourceMonitoring"] != false)
-        else {
+        if !session["monitoring"]["generation"].is_u64()
+            || session["capabilities"]["resourceMonitoring"] == false
+            || session["monitoring"]["phase"] == "unsupported"
+        {
             return controls;
-        };
+        }
         let enable = session["monitoring"]["phase"] == "stopped";
         let title = if enable {
             tr(zh, "启动监控", "Start monitoring")
         } else {
             tr(zh, "停止监控", "Stop monitoring")
         };
-        let id = id.to_owned();
+        let intent = Intent::capture(
+            &self.sessions.snapshot,
+            id,
+            if enable { Action::Start } else { Action::Stop },
+        );
+        let busy = state.read(cx).request.busy();
+        let state = state.clone();
         let button = control("toggle-monitoring", title)
-            .child(icon("power", 10., if enable { p.faint } else { p.text }))
-            .when(!capable(session), |d| d.opacity(0.45))
-            .when(capable(session), |d| {
+            .when(busy, |d| d.child("…"))
+            .when(!busy, |d| {
+                d.child(icon("power", 10., if enable { p.faint } else { p.text }))
+            })
+            .when(!capable(session) || busy, |d| d.opacity(0.45))
+            .when_some(intent.filter(|_| !busy), |d, intent| {
                 d.tab_index(0)
                     .cursor_pointer()
                     .on_click(cx.listener(move |ws, _, w, cx| {
@@ -302,9 +271,9 @@ impl Workspace {
                             return;
                         }
                         if enable {
-                            ws.monitor_action(&id, generation, Some(true), w, cx);
+                            ws.submit_monitor(intent.clone(), &state, cx);
                         } else {
-                            ws.confirm_monitor_stop(id.clone(), generation, w, cx);
+                            ws.confirm_monitor_stop(intent.clone(), state.clone(), w, cx);
                         }
                     }))
             });
@@ -313,8 +282,8 @@ impl Workspace {
 
     fn confirm_monitor_stop(
         &self,
-        id: String,
-        generation: u64,
+        intent: Intent,
+        state: Entity<Selection>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -328,28 +297,41 @@ impl Workspace {
         let view = cx.weak_entity();
         w.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
-            let id = id.clone();
+            let intent = intent.clone();
+            let state = state.clone();
             crate::ui::confirm::action(dialog, cx, title, Some(message))
                 .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
                 .ok_text(title)
                 .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_ok(move |_, w, cx| {
-                    let _ = view.update(cx, |ws, cx| {
-                        ws.monitor_action(&id, generation, Some(false), w, cx)
-                    });
+                .on_ok(move |_, _, cx| {
+                    let _ = view.update(cx, |ws, cx| ws.submit_monitor(intent.clone(), &state, cx));
                     true
                 })
         });
     }
-    fn monitor_message(&self, id: &str, session: &Value, cx: &mut Context<Self>) -> Div {
+    fn monitor_message(
+        &self,
+        id: &str,
+        session: &Value,
+        state: &Entity<Selection>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let (zh, p) = (self.zh, self.palette);
         let status = &session["monitoring"];
-        let phase = if session["connected"] == false || status["reason"] == "ssh-disconnected" {
+        let phase = if self
+            .sessions
+            .tabs
+            .iter()
+            .any(|t| t["id"] == id && t["status"] == "connecting")
+        {
+            "reconnecting"
+        } else if session["connected"] == false || status["reason"] == "ssh-disconnected" {
             "offline"
         } else {
             text(&status["phase"])
         };
         let message = match phase {
+            "reconnecting" => tr(zh, "正在重新连接 SSH", "Reconnecting SSH"),
             "starting" => tr(zh, "正在启动监控", "Starting monitoring"),
             "shared" => tr(zh, "监控由其他标签页共享", "Sharing another tab's monitor"),
             "stopped" => tr(zh, "监控已停止", "Monitoring stopped"),
@@ -361,8 +343,9 @@ impl Workspace {
             "unsupported" => tr(zh, "当前目标无法采集监控数据", "Monitoring unavailable"),
             _ => tr(zh, "监控已断开", "Monitoring disconnected"),
         };
-        let id = id.to_owned();
-        let generation = status["generation"].as_u64().unwrap_or_default();
+        let intent = Intent::capture(&self.sessions.snapshot, id, Action::Retry);
+        let busy = state.read(cx).request.busy();
+        let state = state.clone();
         let mut body = div()
             .flex_1()
             .min_h_0()
@@ -375,11 +358,14 @@ impl Workspace {
             .text_center()
             .gap(unit(8.));
         if self.sessions.sidebar_collapsed || self.focus_mode {
+            if phase == "stopped" {
+                return body;
+            }
             return body.child(
                 div()
                     .id("monitor-status")
                     .tooltip(move |w, cx| Tooltip::new(message).build(w, cx))
-                    .child("•••"),
+                    .child("!"),
             );
         }
         body = body.px(unit(16.)).child(
@@ -411,30 +397,33 @@ impl Workspace {
             ),
             _ => "",
         };
+        for line in request::timing(status, phase, chrono::Utc::now().timestamp_millis(), zh) {
+            body = body.child(
+                div()
+                    .text_size(crate::ui::text(11.))
+                    .text_color(p.muted)
+                    .child(line),
+            );
+        }
         body.when(!hint.is_empty(), |d| {
             d.child(div().text_color(p.muted).child(hint))
         })
-        .when(
-            capable(session) && matches!(phase, "paused" | "waiting" | "failed" | "disconnected"),
-            |d| {
-                d.child(
-                    row(26.)
-                        .id("retry-monitoring")
-                        .role(Role::Button)
-                        .tab_index(0)
-                        .cursor_pointer()
-                        .bg(p.accent)
-                        .text_color(p.on_accent)
-                        .px(unit(12.))
-                        .rounded(unit(5.))
-                        .child(tr(zh, "立即重试监控", "Retry monitoring now"))
-                        .on_click(cx.listener(move |ws, _, w, cx| {
-                            ws.monitor_action(&id, generation, None, w, cx)
-                        }))
-                        .test_support(),
-                )
-            },
-        )
+        .when_some(intent.filter(|_| phase != "reconnecting"), |d, intent| {
+            use gpui_kit::component::{Disableable, button::ButtonVariants};
+            d.child(
+                p.action_button("retry-monitoring")
+                    .primary()
+                    .disabled(busy)
+                    .label(if busy {
+                        tr(zh, "正在重试…", "Retrying…")
+                    } else {
+                        tr(zh, "立即重试监控", "Retry monitoring now")
+                    })
+                    .on_click(cx.listener(move |ws, _, _, cx| {
+                        ws.submit_monitor(intent.clone(), &state, cx)
+                    })),
+            )
+        })
     }
 
     pub(super) fn session_sidebar(
@@ -449,11 +438,18 @@ impl Workspace {
             self.zh,
             self.sessions.sidebar_collapsed || self.focus_mode,
         );
-        let (_, source) = monitor_source(&self.sessions.snapshot["sessions"], id);
+        let (source_id, source) = monitor_source(&self.sessions.snapshot["sessions"], id);
         let metrics = &source["systemMetrics"];
-        let state = w.use_keyed_state(SharedString::from(format!("sidebar:{id}")), cx, |_, _| {
-            Selection::default()
-        });
+        let state = w.use_keyed_state(
+            SharedString::from(format!(
+                "sidebar:{id}:{source_id}:{}:{}:{}",
+                session["aiSessionRevision"],
+                session["monitoring"]["generation"],
+                source["monitoring"]["generation"]
+            )),
+            cx,
+            |_, _| Selection::default(),
+        );
         let profile = self
             .store
             .profiles
@@ -512,8 +508,27 @@ impl Workspace {
                     .child(summary_address(self, "host", host, &state, cx)),
             );
         }
+        self.monitor_clock(
+            id,
+            &state,
+            &source["monitoring"],
+            obscured && !collapsed,
+            cx,
+        );
+        if let Some(error) = state.read(cx).request.message(zh)
+            && !collapsed
+        {
+            sidebar = sidebar.child(
+                div()
+                    .id("monitor-error")
+                    .test_support()
+                    .text_color(p.danger)
+                    .px(unit(12.))
+                    .child(error),
+            );
+        }
         if obscured {
-            sidebar = sidebar.child(self.monitor_message(id, source, cx));
+            sidebar = sidebar.child(self.monitor_message(id, source, &state, cx));
         } else if collapsed {
             if show {
                 sidebar = sidebar.child(meters::collapsed(self, metrics, &visible, &state, w, cx));
@@ -553,12 +568,12 @@ impl Workspace {
                     sidebar = sidebar.child(self.process_panel(id, metrics, &state, cx));
                 }
                 if visible.contains(&"network") {
-                    sidebar = sidebar.child(self.network_panel(metrics, &state, cx));
+                    sidebar = sidebar.child(self.network_panel(metrics, &state, w, cx));
                 }
                 sidebar = sidebar.child(disk_panel(id, p, zh, metrics));
             }
         }
-        sidebar.child(self.monitor_controls(id, source, cx))
+        sidebar.child(self.monitor_controls(id, source, &state, cx))
     }
 }
 

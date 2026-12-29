@@ -252,6 +252,64 @@ fn disk_selector(
         })
 }
 
+#[derive(Clone)]
+struct Part {
+    key: &'static str,
+    label: &'static str,
+    value: String,
+    color: Hsla,
+    ratio: f32,
+}
+
+fn composition(zh: bool, metrics: &Value, p: Palette) -> Vec<Part> {
+    let total = text(&metrics["memoryUsage"])
+        .split_once('/')
+        .map(|(_, n)| bytes(n))
+        .unwrap_or_default();
+    if total <= 0. || !total.is_finite() {
+        return vec![];
+    }
+    [
+        ("memoryAppUsage", tr(zh, "应用", "App"), p.warning),
+        ("memoryCacheUsage", tr(zh, "缓存", "Cache"), p.success),
+        ("memoryKernelUsage", tr(zh, "内核", "Kernel"), p.info),
+    ]
+    .into_iter()
+    .filter_map(|(key, label, color)| {
+        let value = text(&metrics[key]);
+        let ratio = bytes(value) / total;
+        (ratio > 0. && ratio.is_finite()).then(|| Part {
+            key,
+            label,
+            color,
+            value: value.to_owned(),
+            ratio: ratio.min(1.) as f32,
+        })
+    })
+    .collect()
+}
+fn memory_tip(parts: Vec<Part>, caption: String, p: Palette) -> Tooltip {
+    Tooltip::element(move |_, _| {
+        div()
+            .w(unit(140.))
+            .flex()
+            .flex_col()
+            .text_size(crate::ui::text(11.))
+            .child(row(24.).child(div().truncate().child(caption.clone())))
+            .children(parts.iter().map(|part| {
+                row(24.)
+                    .gap(unit(8.))
+                    .child(div().size(unit(8.)).rounded_full().bg(part.color))
+                    .child(div().flex_1().text_color(p.muted).child(part.label))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(part.value.clone()),
+                    )
+            }))
+    })
+}
+
 pub(super) fn expanded(
     ws: &Workspace,
     metrics: &Value,
@@ -309,6 +367,14 @@ pub(super) fn expanded(
             label.truncate().child(metric.label)
         };
         let tip = format!("{}  {}", metric.detail, metric.value);
+        let parts = if matches!(metric.style, MetricStyle::Memory) {
+            composition(ws.zh, metrics, p)
+        } else {
+            vec![]
+        };
+        let part_tip = parts.clone();
+        let detail = metric.detail.clone();
+        let caption = metric.detail.clone();
         let height = if matches!(metric.style, MetricStyle::GpuLine) {
             METER_HEIGHT
         } else {
@@ -328,7 +394,13 @@ pub(super) fn expanded(
             .min_w_0()
             .justify_end()
             .hover(move |s| s.bg(p.hover))
-            .tooltip(move |w, cx| Tooltip::new(tip.trim().to_owned()).build(w, cx))
+            .tooltip(move |w, cx| {
+                if part_tip.is_empty() {
+                    Tooltip::new(tip.trim().to_owned()).build(w, cx)
+                } else {
+                    memory_tip(part_tip.clone(), detail.clone(), p).build(w, cx)
+                }
+            })
             .on_click(cx.listener(|ws, _, w, cx| ws.system_details(w, cx)))
             .when(!metric.detail.is_empty(), |d| {
                 d.child(
@@ -367,36 +439,30 @@ pub(super) fn expanded(
                 } else {
                     p.text.opacity(0.12)
                 });
-            let total = text(&metrics["memoryUsage"])
-                .split_once('/')
-                .map(|(_, n)| bytes(n))
-                .unwrap_or_default();
-            let parts = [
-                ("memoryAppUsage", p.warning),
-                ("memoryCacheUsage", p.success),
-                ("memoryKernelUsage", p.info),
-            ];
-            let mut stacked = false;
-            if matches!(metric.style, MetricStyle::Memory) && total > 0. {
-                for (key, segment) in parts {
-                    let ratio = (bytes(text(&metrics[key])) / total).clamp(0., 1.) as f32;
-                    let ratio = transition(
-                        (("meter", state.entity_id()), key),
-                        ratio,
-                        crate::motion::movement(),
-                        w,
-                        cx,
-                    );
-                    if ratio > 0. {
-                        stacked = true;
-                        bar = bar.child(div().h_full().w(relative(ratio)).bg(segment));
-                    }
+            for part in &parts {
+                let ratio = transition(
+                    (("meter", state.entity_id()), part.key),
+                    part.ratio,
+                    crate::motion::movement(),
+                    w,
+                    cx,
+                );
+                bar = bar.child(div().h_full().w(relative(ratio)).bg(part.color));
+            }
+            if parts.is_empty() {
+                if fill > 0. {
+                    bar = bar.child(div().h_full().w(relative(fill)).rounded(unit(4.)).bg(color))
                 }
+                container = container.child(bar);
+            } else {
+                container = container.child(
+                    bar.id("memory-composition")
+                        .tooltip(move |w, cx| {
+                            memory_tip(parts.clone(), caption.clone(), p).build(w, cx)
+                        })
+                        .test_support(),
+                );
             }
-            if !stacked && fill > 0. {
-                bar = bar.child(div().h_full().w(relative(fill)).rounded(unit(4.)).bg(color));
-            }
-            container = container.child(bar);
         }
     }
     (container, offsets)

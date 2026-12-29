@@ -2,6 +2,7 @@
 //! the password field. Connection profiles supply availability flags, never text.
 use super::{FileScope, InputEvent, InputState, Local, Panel, Remote, tr};
 use crate::ui::{select::select, text, unit};
+use crate::{Workspace, session::MonitorPage};
 use fileterm_lib::{commands, sessions::local_files as local};
 use gpui_kit::{
     component::{Disableable, WindowExt, button::ButtonVariants, input::Input},
@@ -19,9 +20,23 @@ enum Response {
     Directory(local::LocalNetworkShareConnectionResult),
 }
 
+enum Origin {
+    Files(WeakEntity<Panel>, FileScope),
+    Network {
+        generation: Value,
+        revision: Value,
+        profile: Value,
+    },
+}
+
+struct Target {
+    owner: WeakEntity<Workspace>,
+    id: String,
+    origin: Origin,
+}
+
 struct Access {
-    panel: WeakEntity<Panel>,
-    scope: FileScope,
+    target: Target,
     purpose: Purpose,
     user: Entity<InputState>,
     password: Entity<InputState>,
@@ -41,21 +56,7 @@ impl Panel {
         if self.root || !self.ssh || !self.available(Remote) || !self.current(ws) {
             return;
         }
-        let profile = ws
-            .store
-            .profiles
-            .iter()
-            .find(|v| v["id"] == self.profile)
-            .unwrap_or(&Value::Null);
-        let session = &ws.sessions.snapshot["sessions"][&self.id];
-        let purpose = Purpose::Elevated {
-            login: profile["username"].as_str().unwrap_or("-").to_owned(),
-            saved: [
-                session["hasReusableSudoAuth"] == true || profile["hasSavedSudoPassword"] == true,
-                profile["hasSavedSuPassword"] == true,
-            ],
-        };
-        self.access_dialog(purpose, w, cx);
+        self.access_dialog(elevation(ws, &self.id), w, cx);
     }
 
     pub(super) fn request_share(&self, path: String, w: &mut Window, cx: &mut Context<Self>) {
@@ -81,16 +82,76 @@ impl Panel {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<Access> {
-        let panel = cx.weak_entity();
-        let zh = self.zh;
+        Access::open(
+            Target {
+                owner: self.owner.clone(),
+                id: self.id.clone(),
+                origin: Origin::Files(cx.weak_entity(), self.file_scope()),
+            },
+            self.zh,
+            self.user.clone(),
+            purpose,
+            w,
+            cx,
+        )
+    }
+}
+
+fn elevation(ws: &Workspace, id: &str) -> Purpose {
+    let session = &ws.sessions.snapshot["sessions"][id];
+    let profile = ws
+        .store
+        .profiles
+        .iter()
+        .find(|v| v["id"] == session["profileId"])
+        .unwrap_or(&Value::Null);
+    Purpose::Elevated {
+        login: profile["username"].as_str().unwrap_or("-").to_owned(),
+        saved: [
+            session["hasReusableSudoAuth"] == true || profile["hasSavedSudoPassword"] == true,
+            profile["hasSavedSuPassword"] == true,
+        ],
+    }
+}
+
+impl Workspace {
+    pub(in crate::session) fn request_network_root(
+        &self,
+        id: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let session = &self.sessions.snapshot["sessions"][id];
+        let target = Target {
+            owner: cx.weak_entity(),
+            id: id.to_string(),
+            origin: Origin::Network {
+                generation: session["monitoring"]["generation"].clone(),
+                revision: session["aiSessionRevision"].clone(),
+                profile: session["profileId"].clone(),
+            },
+        };
+        let user = session["sudoUser"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .unwrap_or("root");
+        Access::open(target, self.zh, user.into(), elevation(self, id), w, cx);
+    }
+}
+
+impl Access {
+    fn open<V: 'static>(
+        target: Target,
+        zh: bool,
+        name: String,
+        purpose: Purpose,
+        w: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Entity<Self> {
         let elevated = matches!(purpose, Purpose::Elevated { .. });
         let form = cx.new(|cx: &mut Context<Access>| {
             let user = cx.new(|cx| {
-                InputState::new(w, cx).default_value(if elevated {
-                    self.user.clone()
-                } else {
-                    String::new()
-                })
+                InputState::new(w, cx).default_value(if elevated { name } else { String::new() })
             });
             let password = cx.new(|cx| InputState::new(w, cx).masked(true));
             for input in [&user, &password] {
@@ -102,8 +163,7 @@ impl Panel {
                 .detach();
             }
             let mut form = Access {
-                panel,
-                scope: self.file_scope(),
+                target,
                 purpose,
                 user,
                 password,
@@ -186,20 +246,57 @@ impl Access {
         });
     }
     fn valid(&self, cx: &App) -> bool {
-        let Some(panel) = self.panel.upgrade() else {
+        let Some(owner) = self.target.owner.upgrade() else {
             return false;
         };
-        let panel = panel.read(cx);
-        let Some(owner) = panel.owner.upgrade() else {
-            return false;
-        };
-        if !panel.current(owner.read(cx)) || self.scope.connection != panel.connection {
-            return false;
-        }
-        match self.purpose {
-            Purpose::Elevated { .. } => panel.ssh && !panel.root && panel.available(Remote),
-            Purpose::Share { .. } => {
-                self.scope.local == panel.local.listing && panel.available(Local)
+        let ws = owner.read(cx);
+        let session = &ws.sessions.snapshot["sessions"][&self.target.id];
+        match &self.target.origin {
+            Origin::Network {
+                generation,
+                revision,
+                profile,
+            } => {
+                ws.can_navigate()
+                    && !ws.store.locked
+                    && ws.sessions.active.as_ref() == Some(&self.target.id)
+                    && ws
+                        .sessions
+                        .inspector
+                        .as_ref()
+                        .is_some_and(|i| i.page == MonitorPage::Network)
+                    && session["connected"] == true
+                    && session["remoteFilesLoading"] != true
+                    && session["fileAccessMode"] != "root"
+                    && session["monitoring"]["generation"] == *generation
+                    && session["aiSessionRevision"] == *revision
+                    && session["profileId"] == *profile
+                    && ws
+                        .sessions
+                        .tabs
+                        .iter()
+                        .any(|tab| tab["id"] == self.target.id && tab["sessionType"] == "ssh")
+            }
+            Origin::Files(panel, scope) => {
+                let Some(panel) = panel.upgrade() else {
+                    return false;
+                };
+                let panel = panel.read(cx);
+                if !panel.current(ws) || scope.connection != panel.connection {
+                    return false;
+                }
+                match self.purpose {
+                    Purpose::Elevated { .. } => {
+                        panel.ssh
+                            && !panel.root
+                            && panel.available(Remote)
+                            && session["connected"] == true
+                            && session["remoteFilesLoading"] != true
+                    }
+                    Purpose::Share { .. } => {
+                        scope.local == panel.local.listing && panel.available(Local)
+                    }
+                }
             }
         }
     }
@@ -255,11 +352,7 @@ impl Access {
         if cfg!(test) {
             return;
         }
-        let Some(panel) = self.panel.upgrade() else {
-            return;
-        };
-        let panel = panel.read(cx);
-        let Some(owner) = panel.owner.upgrade() else {
+        let Some(owner) = self.target.owner.upgrade() else {
             return;
         };
         let ws = owner.read(cx);
@@ -270,7 +363,7 @@ impl Access {
                 let options = json!({"rootAccessMethod":self.choice,"sudoUser":name,
                     "sudoPassword":password,"useSavedPassword":password.is_empty()});
                 let app = ws.store.app.clone();
-                let id = panel.id.clone();
+                let id = self.target.id.clone();
                 ws.store.runtime.spawn(async move {
                     commands::app_set_remote_file_access_mode(app, id, "root".into(), Some(options))
                         .await
@@ -307,10 +400,11 @@ impl Access {
             match result {
                 Err(error) => self.error = Some(error),
                 Ok(Response::Session(snapshot)) => {
-                    let _ = self.panel.update(cx, |panel, cx| {
-                        let _ = panel
-                            .owner
-                            .update(cx, |ws, cx| ws.sessions.apply(snapshot, cx));
+                    let _ = self.target.owner.update(cx, |ws, cx| {
+                        ws.sessions.apply(snapshot, cx);
+                        if matches!(self.target.origin, Origin::Network { .. }) {
+                            ws.refresh_sockets(cx);
+                        }
                     });
                     self.finished = true;
                 }
@@ -328,7 +422,10 @@ impl Access {
                 Ok(Response::Directory(data))
                     if data.kind == "connected" && !data.path.is_empty() =>
                 {
-                    let _ = self.panel.update(cx, |panel, cx| {
+                    let Origin::Files(panel, _) = &self.target.origin else {
+                        return;
+                    };
+                    let _ = panel.update(cx, |panel, cx| {
                         if let Some(owner) = panel.owner.upgrade() {
                             let runtime = owner.read(cx).store.runtime.handle().clone();
                             panel.load_local_directory(data.path, runtime, false, w, cx);

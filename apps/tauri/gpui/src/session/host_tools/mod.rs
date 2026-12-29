@@ -1,20 +1,23 @@
+mod actions;
 mod query;
+#[cfg(test)]
+mod regression;
+mod state;
 
 use crate::ui::unit;
 use crate::{Palette, Workspace, icon, tr};
 use fileterm_lib::runtime::AppHandle;
 use gpui_kit::{
     component::{
-        Disableable, Sizable,
+        Disableable, Sizable, WindowExt,
         button::{Button, ButtonVariants},
         input::{Input, InputEvent, InputState},
         menu::{DropdownMenu, PopupMenuItem},
-        scroll::ScrollableElement,
     },
     prelude::*,
     *,
 };
-use query::{Failure, List, Module, Row, query};
+use query::{Access, DetailAction, DetailOutput, Failure, List, Module, Row};
 use tokio::runtime::Handle;
 
 impl Module {
@@ -66,6 +69,12 @@ impl Failure {
                 "当前用户无权访问 Docker。",
                 "The current user cannot access Docker.",
             ),
+            Self::RootDenied => tr(
+                zh,
+                "管理员权限也无法访问 Docker。",
+                "Docker access was denied even with sudo.",
+            ),
+            Self::Truncated => tr(zh, "统计输出已截断。", "Statistics were truncated."),
             Self::Query => tr(zh, "主机工具查询失败", "Host tool query failed"),
         }
     }
@@ -79,49 +88,70 @@ struct Tools {
     module: Module,
     filter: Entity<InputState>,
     lists: [Option<List>; 4],
-    loading: [bool; 4],
-    selected: Option<usize>,
+    owner: WeakEntity<Workspace>,
+    cache: Entity<state::Cache>,
+    access: Access,
+    detail: state::Detail,
+    scroll: ScrollHandle,
+    sequence: u64,
+    request: u64,
+    loading: bool,
+    selected: Option<String>,
     limit: usize,
     sort: Sort,
 }
 
 impl Tools {
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        let module = self.module;
-        let index = module as usize;
-        if self.loading[index] {
-            return;
-        }
-        self.selected = None;
-        self.limit = 100;
-        if cfg!(test) {
-            self.lists[index].get_or_insert_with(List::default);
-            return;
-        }
-        self.loading[index] = true;
-        let request = self.runtime.spawn(query(
-            self.app.clone(),
-            self.id.clone(),
-            self.revision.clone(),
-            module,
-        ));
-        cx.spawn(async move |this, cx| {
-            let result = request.await.unwrap_or(Err(Failure::Query));
-            let _ = this.update(cx, |tools, cx| {
-                tools.loading[index] = false;
-                tools.lists[index] = Some(result.unwrap_or_else(|error| List {
-                    error: Some(error),
-                    ..List::default()
-                }));
-                if tools.module == module {
-                    tools.selected = None;
-                }
+    fn new(
+        ws: &Workspace,
+        owner: WeakEntity<Workspace>,
+        cache: Entity<state::Cache>,
+        id: &str,
+        revision: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let zh = ws.zh;
+
+        let filter = cx.new(|cx| InputState::new(w, cx).placeholder(tr(zh, "搜索", "Search")));
+        cx.subscribe(&filter, |tools, _, e: &InputEvent, cx| {
+            if matches!(e, InputEvent::Change) {
+                tools.limit = 100;
+                tools.scroll.set_offset(Default::default());
                 cx.notify();
-            });
+            }
         })
         .detach();
+        let tools = Tools {
+            app: ws.store.app.clone(),
+            runtime: ws.store.runtime.handle().clone(),
+            id: id.into(),
+            revision: revision.into(),
+            module: Module::Services,
+            filter,
+            lists: Default::default(),
+            loading: false,
+            owner,
+            cache,
+            access: Default::default(),
+            detail: Default::default(),
+            scroll: ScrollHandle::new(),
+            sequence: 0,
+            request: 0,
+            selected: None,
+            limit: 100,
+            sort: Sort::Cpu,
+        };
+        let weak = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = weak.update(cx, |tools, cx| {
+                if tools.request == 0 {
+                    tools.restore(cx)
+                }
+            });
+        });
+        tools
     }
-
     fn modules(&self, entity: &Entity<Self>, p: Palette, zh: bool) -> Div {
         div()
             .flex()
@@ -131,61 +161,55 @@ impl Tools {
             .h(unit(32.))
             .rounded(unit(6.))
             .bg(p.input)
-            .children(
-                [
-                    Module::Services,
-                    Module::Containers,
-                    Module::Processes,
-                    Module::Tmux,
-                ]
-                .map(|module| {
-                    let (name, label) = module.display(zh);
-                    let selected = module == self.module;
-                    let entity = entity.clone();
-                    div()
-                        .id(("host-module", module as usize))
-                        .role(Role::Button)
-                        .aria_selected(selected)
-                        .aria_label(label)
-                        .focusable()
-                        .tab_stop(true)
-                        .cursor_pointer()
-                        .rounded(unit(4.))
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .flex_1()
-                        .gap(unit(4.))
-                        .px(unit(2.))
-                        .when_else(
-                            selected,
-                            |d| d.bg(p.section),
-                            |d| d.hover(|s| s.bg(p.hover)),
-                        )
-                        .text_size(crate::ui::text(12.))
-                        .child(icon(name, 14., p.text))
-                        .child(div().truncate().child(label))
-                        .on_click(move |_, w, cx| {
-                            entity.update(cx, |tools, cx| {
-                                if tools.module == module {
-                                    return;
-                                }
-                                tools.module = module;
-                                tools
-                                    .filter
-                                    .update(cx, |filter, cx| filter.set_value("", w, cx));
-                                tools.limit = 100;
-                                tools.selected = None;
-                                if tools.lists[module as usize].is_none() {
-                                    tools.refresh(cx);
-                                }
-                                cx.notify();
-                            })
-                        })
-                        .test_support()
-                }),
-            )
+            .children(state::MODULES.map(|module| {
+                let (name, label) = module.display(zh);
+                let selected = module == self.module;
+                let entity = entity.clone();
+                let key = entity.clone();
+                div()
+                    .id(("host-module", module as usize))
+                    .role(Role::Button)
+                    .aria_selected(selected)
+                    .aria_label(label)
+                    .focusable()
+                    .tab_stop(true)
+                    .cursor_pointer()
+                    .rounded(unit(4.))
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_1()
+                    .gap(unit(4.))
+                    .px(unit(2.))
+                    .when_else(
+                        selected,
+                        |d| d.bg(p.section),
+                        |d| d.hover(|s| s.bg(p.hover)),
+                    )
+                    .text_size(crate::ui::text(12.))
+                    .child(icon(name, 14., p.text))
+                    .child(div().truncate().child(label))
+                    .on_click(move |_, w, cx| {
+                        entity.update(cx, |tools, cx| tools.change(module, w, cx))
+                    })
+                    .on_key_down(move |e: &KeyDownEvent, w, cx| {
+                        if e.keystroke.modifiers != Modifiers::default() {
+                            return;
+                        }
+                        let current = key.read(cx).module as usize;
+                        let next = match e.keystroke.key.as_str() {
+                            "enter" | "space" => module,
+                            "left" | "up" => state::MODULES[(current + 3) % 4],
+                            "right" | "down" => state::MODULES[(current + 1) % 4],
+                            _ => return,
+                        };
+                        key.update(cx, |tools, cx| tools.change(next, w, cx));
+                        w.prevent_default();
+                        cx.stop_propagation();
+                    })
+                    .test_support()
+            }))
     }
 
     fn detail(row: &Row, p: Palette, zh: bool) -> Div {
@@ -201,6 +225,9 @@ impl Tools {
             "image" => tr(zh, "镜像", "Image"),
             "id" => "ID",
             "CPU" => "CPU",
+            "net" => tr(zh, "网络", "Network"),
+            "disk" => tr(zh, "磁盘", "Disk"),
+            "pids" => "PIDs",
             _ => "RAM",
         };
         div()
@@ -272,7 +299,7 @@ impl Tools {
                     div()
                         .p(unit(12.))
                         .text_color(p.muted)
-                        .child(if self.loading[index] {
+                        .child(if self.loading {
                             tr(zh, "正在读取…", "Loading…")
                         } else {
                             tr(zh, "没有匹配的记录", "No matching records")
@@ -285,10 +312,16 @@ impl Tools {
                     .enumerate()
                     .map(|(i, (index, row))| {
                         let index = *index;
-                        let selected = self.selected == Some(index);
+                        let selected = self.selected.as_deref() == Some(row.id.as_str());
+                        let id = row.id.clone();
+                        let keyboard = id.clone();
+                        let handle = entity.clone();
+                        let key = entity.clone();
                         let entity = entity.clone();
                         div()
                             .flex_none()
+                            .flex()
+                            .flex_col()
                             .when(i % 2 == 1, |d| d.bg(p.section))
                             .child(
                                 line()
@@ -334,14 +367,25 @@ impl Tools {
                                         p.muted,
                                     ))
                                     .on_click(move |_, _, cx| {
-                                        entity.update(cx, |tools, cx| {
-                                            tools.selected = (!selected).then_some(index);
-                                            cx.notify();
-                                        })
+                                        entity.update(cx, |t, cx| t.toggle_row(&id, cx))
+                                    })
+                                    .on_key_down(move |e: &KeyDownEvent, w, cx| {
+                                        if matches!(e.keystroke.key.as_str(), "enter" | "space")
+                                            || (selected && e.keystroke.key == "escape")
+                                        {
+                                            key.update(cx, |t, cx| t.toggle_row(&keyboard, cx));
+                                            w.prevent_default();
+                                            cx.stop_propagation();
+                                        }
                                     })
                                     .test_support(),
                             )
-                            .when(selected, |d| d.child(Self::detail(row, p, zh)))
+                            .when(selected, |d| {
+                                d.child(
+                                    Self::detail(row, p, zh)
+                                        .child(self.detail_actions(&handle, row, p, zh)),
+                                )
+                            })
                     }),
             )
             .when(rows.len() > self.limit, |d| {
@@ -368,6 +412,13 @@ impl Tools {
             .text_size(crate::ui::text(12.))
             .when_some(error, |d, e| {
                 d.child(div().text_color(p.muted).child(e.message(zh)))
+            })
+            .when_some(list.and_then(|l| l.stats_error), |d, e| {
+                d.child(div().text_color(p.warning).child(format!(
+                    "{} {}",
+                    tr(zh, "统计不可用。", "Statistics unavailable."),
+                    e.message(zh)
+                )))
             })
             .when(list.is_some_and(|l| l.truncated), |d| {
                 d.child(div().text_color(p.muted).child(tr(
@@ -399,11 +450,16 @@ impl Tools {
                         )
                     })
                     .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .child(content)
-                            .overflow_y_scrollbar(),
+                        div().flex_1().min_h_0().child(crate::scroll::vertical(
+                            div()
+                                .id("host-tools-rows")
+                                .size_full()
+                                .overflow_y_scroll()
+                                .track_scroll(&self.scroll)
+                                .child(content),
+                            &self.scroll,
+                            p,
+                        )),
                     ),
             )
     }
@@ -523,36 +579,11 @@ impl Workspace {
         };
         // The result lifetime is tied to this exact session revision. A closed
         // panel or a reconnected tab never reuses a previous session's data.
-        let entity = w.use_keyed_state(
-            format!("host-tools-{id}-{revision}"),
-            cx,
-            |w, cx: &mut Context<Tools>| {
-                let filter =
-                    cx.new(|cx| InputState::new(w, cx).placeholder(tr(zh, "搜索", "Search")));
-                cx.subscribe(&filter, |tools, _, e: &InputEvent, cx| {
-                    if matches!(e, InputEvent::Change) {
-                        tools.limit = 100;
-                        cx.notify();
-                    }
-                })
-                .detach();
-                let mut tools = Tools {
-                    app: self.store.app.clone(),
-                    runtime: self.store.runtime.handle().clone(),
-                    id: id.into(),
-                    revision: revision.into(),
-                    module: Module::Services,
-                    filter,
-                    lists: Default::default(),
-                    loading: [false; 4],
-                    selected: None,
-                    limit: 100,
-                    sort: Sort::Cpu,
-                };
-                tools.refresh(cx);
-                tools
-            },
-        );
+        let cache = w.use_keyed_state("host-tool-cache", cx, |_, _| state::Cache::default());
+        let owner = cx.weak_entity();
+        let entity = w.use_keyed_state(format!("host-tools-{id}-{revision}"), cx, |w, cx| {
+            Tools::new(self, owner, cache, id, revision, w, cx)
+        });
         let tools = entity.read(cx);
         let refresh = entity.clone();
         let sort = entity.clone();
@@ -582,21 +613,14 @@ impl Workspace {
                         ),
                     )
                     .when(tools.module == Module::Containers, |d| {
-                        d.child(
-                            div()
-                                .bg(p.input)
-                                .px(unit(6.))
-                                .rounded(unit(4.))
-                                .text_size(crate::ui::text(12.))
-                                .child("user"),
-                        )
+                        d.child(tools.access_button(&entity, p, zh))
                     })
                     .child(
                         Button::new("host-refresh")
                             .ghost()
                             .small()
                             .accessibility_label(tr(zh, "刷新", "Refresh"))
-                            .disabled(tools.loading[tools.module as usize])
+                            .disabled(tools.loading)
                             .child(icon("app-refresh", 14., p.muted))
                             .on_click(move |_, _, cx| {
                                 refresh.update(cx, |tools, cx| {
@@ -619,6 +643,7 @@ impl Workspace {
                                     move |_, _, cx| {
                                         entity.update(cx, |tools, cx| {
                                             tools.sort = ordering;
+                                            tools.scroll.set_offset(Default::default());
                                             tools.limit = 100;
                                             cx.notify();
                                         })
@@ -664,6 +689,12 @@ mod tests {
             assert_eq!(w.find(services).selected(), Some(true));
             w.click(processes, cx);
             assert_eq!(w.find(processes).selected(), Some(true));
+            w.press("right",cx);
+            assert_eq!(w.find(("host-module",3usize)).selected(),Some(true));
+            w.press("right",cx);
+            assert_eq!(w.find(services).selected(),Some(true));
+            w.press("left",cx);
+            assert_eq!(w.find(("host-module",3usize)).selected(),Some(true));
             view.update(cx, |ws, cx| {
                 ws.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] = "fixture-2".into();
                 cx.notify();

@@ -7,6 +7,7 @@ use super::{
     model::{bytes, cpu_text, list, load, monitor_source, numeric, text, uptime},
     row,
 };
+use crate::session::files::columns::Columns;
 use crate::ui::unit;
 use crate::{Palette, Workspace, icon, scroll, tabs::Tab, tr};
 use gpui_kit::{
@@ -77,7 +78,8 @@ pub(crate) struct Inspector {
     selected: Option<String>,
     sort: [(usize, bool); 2],
     scroll: [ScrollHandle; 2],
-    columns: HashMap<&'static str, Vec<f32>>,
+    host: String,
+    columns: HashMap<&'static str, Columns>,
     dragging: Option<grid::Resize>,
     network: sockets::Network,
 }
@@ -117,7 +119,7 @@ impl Workspace {
                 .sessions
                 .inspector
                 .as_ref()
-                .is_some_and(|i| i.page == page)
+                .is_some_and(|i| i.page == page && i.host == id)
         {
             return;
         }
@@ -143,7 +145,8 @@ impl Workspace {
             },
             sort: [if is_network { (4, false) } else { (3, true) }, (0, false)],
             scroll: Default::default(),
-            columns: Default::default(),
+            host: id.clone(),
+            columns: grid::load_columns(self, &id, page, cx),
             dragging: None,
             network: Default::default(),
         });
@@ -194,25 +197,15 @@ impl Workspace {
                 if let Some(state) = ws.sessions.inspector.as_mut()
                     && let Some(resize) = &state.dragging
                 {
-                    if event.dragging() {
-                        state.columns.insert(
-                            resize.id,
-                            resize.update(crate::ui::design(event.position.x)),
-                        );
-                        cx.notify();
-                    } else {
-                        state.dragging = None;
+                    resize.update(&mut state.columns, crate::ui::design(event.position.x));
+                    if !event.dragging() {
+                        ws.commit_monitor_column(cx)
                     }
+                    cx.notify();
                 }
             }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|ws, _, _, _| {
-                    if let Some(state) = ws.sessions.inspector.as_mut() {
-                        state.dragging = None;
-                    }
-                }),
-            );
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_monitor_drag))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_monitor_drag));
         let heading = div()
             .flex()
             .flex_col()
@@ -260,6 +253,8 @@ impl Workspace {
                     && !state.search.read(cx).value().is_empty()
                 {
                     state.search.update(cx, |s, cx| s.set_value("", w, cx));
+                    state.scroll[0].set_offset(Default::default());
+                    cx.notify();
                     cx.stop_propagation();
                 }
             }));

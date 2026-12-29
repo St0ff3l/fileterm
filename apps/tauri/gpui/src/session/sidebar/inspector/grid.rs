@@ -2,25 +2,82 @@ use super::*;
 use crate::ui::unit;
 use std::cmp::Ordering;
 
+type Layout = HashMap<&'static str, Columns>;
+
+pub(super) fn load_columns(ws: &Workspace, id: &str, page: MonitorPage, cx: &App) -> Layout {
+    let profile = ws.sessions.snapshot["sessions"][id]["profileId"]
+        .as_str()
+        .unwrap_or_default();
+    let tables: &[(&str, usize)] = match page {
+        MonitorPage::Processes => &[("processes", 5)],
+        MonitorPage::Network => &[("network-sockets", 9), ("network-peers", 5)],
+        MonitorPage::System => &[
+            ("system-cpu", 5),
+            ("system-gpu", 8),
+            ("system-cpu-usage", 8),
+            ("system-memory", 4),
+            ("system-swap", 4),
+            ("system-network-interfaces", 5),
+            ("system-filesystems", 5),
+        ],
+    };
+    tables
+        .iter()
+        .map(|&(key, count)| (key, Columns::load(ws, profile, key, count, cx)))
+        .collect()
+}
+
 pub(super) struct Resize {
-    pub id: &'static str,
+    id: &'static str,
     start: f32,
     column: usize,
     widths: Vec<f32>,
-    width: f32,
 }
 impl Resize {
-    pub fn update(&self, x: f32) -> Vec<f32> {
-        let mut next = self.widths.clone();
-        let i = self.column;
-        let min = (24. / self.width).min(next[i]).min(next[i + 1]);
-        let diff = ((x - self.start) / self.width).clamp(min - next[i], next[i + 1] - min);
-        next[i] += diff;
-        next[i + 1] -= diff;
-        next
+    pub fn update(&self, columns: &mut Layout, x: f32) {
+        if let Some(layout) = columns.get_mut(self.id) {
+            layout.resize(&self.widths, self.column, x - self.start);
+        }
     }
 }
 
+impl Workspace {
+    pub(super) fn commit_monitor_column(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.sessions.inspector.as_mut() else {
+            return;
+        };
+        if let Some(resize) = state.dragging.take()
+            && self.sessions.active.as_ref() == Some(&state.host)
+            && let Some(profile) =
+                self.sessions.snapshot["sessions"][&state.host]["profileId"].as_str()
+            && let Some(layout) = state.columns.get_mut(resize.id)
+        {
+            layout.commit(&self.store, profile);
+        }
+        cx.notify();
+    }
+    pub(super) fn finish_monitor_drag(
+        &mut self,
+        e: &MouseUpEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(state) = self.sessions.inspector.as_mut()
+            && let Some(resize) = &state.dragging
+        {
+            resize.update(&mut state.columns, crate::ui::design(e.position.x));
+            self.commit_monitor_column(cx);
+        }
+    }
+
+    fn sort_monitor_column(&mut self, slot: usize, i: usize, cx: &mut Context<Self>) {
+        if let Some(state) = self.sessions.inspector.as_mut() {
+            state.sort[slot] = (i, state.sort[slot] == (i, false));
+            state.scroll[slot].set_offset(Default::default());
+            cx.notify();
+        }
+    }
+}
 pub(super) struct Record {
     key: String,
     cells: Vec<String>,
@@ -56,16 +113,27 @@ pub(super) struct Grid {
 }
 
 pub(super) fn widths(state: &Inspector, id: &'static str, n: usize, width: f32) -> Vec<f32> {
-    if let Some(values) = state.columns.get(id) {
+    if let Some(values) = state
+        .columns
+        .get(id)
+        .and_then(|c| c.values.as_ref())
+        .filter(|v| v.len() == n)
+    {
         return values.clone();
     }
     if id != "processes" || width < 360. {
-        return vec![1. / n as f32; n];
+        return vec![(width / n as f32).max(50.); n];
     }
-    let pid = (width * 0.14).clamp(68., 88.) / width;
-    let user = (width * 0.18).clamp(68., 110.) / width;
-    let cpu = (width * 0.18).clamp(68., 136.) / width;
-    vec![pid, user, user, cpu, 1. - pid - 2. * user - cpu]
+    let pid = (width * 0.14).clamp(68., 88.);
+    let user = (width * 0.18).clamp(68., 110.);
+    let cpu = (width * 0.18).clamp(68., 136.);
+    vec![
+        pid,
+        user,
+        user,
+        cpu,
+        (width - pid - 2. * user - cpu).max(50.),
+    ]
 }
 
 pub(super) fn heading(
@@ -90,7 +158,8 @@ pub(super) fn heading(
         let mut cell = row(24.)
             .id((id, i))
             .relative()
-            .w(relative(columns[i]))
+            .w(unit(columns[i]))
+            .flex_shrink_0()
             .min_w_0()
             .px(unit(10.))
             .gap(unit(5.))
@@ -113,19 +182,53 @@ pub(super) fn heading(
                         p.faint,
                     ))
                 })
-                .on_click(cx.listener(move |ws, _, _, cx| {
-                    if let Some(state) = ws.sessions.inspector.as_mut() {
-                        state.sort[slot] = (i, state.sort[slot] == (i, false));
-                        state.scroll[slot].set_offset(Default::default());
-                        cx.notify();
+                .on_click(cx.listener(move |ws, _, _, cx| ws.sort_monitor_column(slot, i, cx)))
+                .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        ws.sort_monitor_column(slot, i, cx);
+                        w.prevent_default();
+                        cx.stop_propagation();
                     }
                 }));
         }
         if i + 1 < columns.len() {
             let widths = columns.clone();
-            let width = grid.width.max(1.);
+            let by_key = columns.clone();
             cell = cell.child(
                 div()
+                    .id((SharedString::from(format!("{id}-resize")), i))
+                    .role(Role::Splitter)
+                    .aria_label(title)
+                    .track_focus(&state.columns[id].handles[i])
+                    .focus_visible(move |s| s.bg(p.focus_ring))
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                        let sign = match e.keystroke.key.as_str() {
+                            "left" => -1.,
+                            "right" => 1.,
+                            _ => return,
+                        };
+                        if let Some(state) = ws.sessions.inspector.as_mut() {
+                            let resize = Resize {
+                                id,
+                                column: i,
+                                widths: by_key.clone(),
+                                start: 0.,
+                            };
+                            resize.update(
+                                &mut state.columns,
+                                sign * if e.keystroke.modifiers.shift {
+                                    20.
+                                } else {
+                                    10.
+                                },
+                            );
+                            state.dragging = Some(resize);
+                            ws.commit_monitor_column(cx);
+                        }
+                        w.prevent_default();
+                        cx.stop_propagation();
+                    }))
                     .absolute()
                     .right_0()
                     .top_0()
@@ -135,19 +238,22 @@ pub(super) fn heading(
                     .hover(move |s| s.bg(p.highlight.opacity(0.28)))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |ws, e: &MouseDownEvent, _, cx| {
-                            if let Some(state) = ws.sessions.inspector.as_mut() {
+                        cx.listener(move |ws, e: &MouseDownEvent, w, cx| {
+                            if let Some(state) = ws.sessions.inspector.as_mut()
+                                && let Some(layout) = state.columns.get(id)
+                            {
+                                layout.handles[i].focus(w, cx);
                                 state.dragging = Some(Resize {
                                     id,
                                     column: i,
                                     widths: widths.clone(),
-                                    width,
                                     start: crate::ui::design(e.position.x),
                                 });
                                 cx.stop_propagation();
                             }
                         }),
-                    ),
+                    )
+                    .test_support(),
             );
         }
         header = header.child(cell.test_support());
@@ -157,7 +263,7 @@ pub(super) fn heading(
 
 pub(super) fn cell(value: String, width: f32) -> Div {
     div()
-        .w(relative(width))
+        .w(unit(width))
         .flex_shrink_0()
         .min_w_0()
         .px(unit(10.))
@@ -173,7 +279,7 @@ fn cpu_meter(value: String, n: f64, width: f32, p: Palette) -> Div {
         p.success
     };
     row(24.)
-        .w(relative(width))
+        .w(unit(width))
         .px(unit(10.))
         .gap(unit(5.))
         .child(
@@ -274,12 +380,25 @@ impl Workspace {
             .border_1()
             .border_color(p.border)
             .rounded(unit(4.))
-            .child(header)
             .child(
                 div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(scroll::vertical(body, handle, p)),
+                    .id(format!("{id}-scroll-x"))
+                    .size_full()
+                    .overflow_x_scroll()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .h_full()
+                            .w(unit(widths.iter().sum::<f32>().max(grid.width)))
+                            .child(header)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .child(scroll::vertical(body, handle, p)),
+                            ),
+                    ),
             )
     }
 }
