@@ -293,9 +293,6 @@ impl Chat {
                         )),
                 );
             }
-            for activity in &item.tool_activities {
-                list = list.child(super::activity::card(&item.id, activity, p, zh, None));
-            }
             list = list.child(message(
                 &item.id,
                 item.role == AiMessageRole::User,
@@ -318,6 +315,9 @@ impl Chat {
                         }))
                 }),
             ));
+            for activity in &item.tool_activities {
+                list = list.child(super::activity::card(&item.id, activity, p, zh, None));
+            }
         }
         if let Some(turn) = &self.pending {
             if !turn.message.is_empty() && !turn.in_preview() {
@@ -355,21 +355,6 @@ impl Chat {
                 "Generation stopped",
             )));
         }
-        if self.report.input.is_some() || self.report.output.is_some() {
-            let tokens = |v: Option<u64>| v.map_or_else(|| "–".into(), |x| x.to_string());
-            list = list.child(
-                div()
-                    .text_size(crate::ui::text(11.))
-                    .text_color(p.muted)
-                    .child(format!(
-                        "{} {} · {} {} tokens",
-                        tr(zh, "输入", "Input"),
-                        tokens(self.report.input),
-                        tr(zh, "输出", "Output"),
-                        tokens(self.report.output)
-                    )),
-            );
-        }
         if self.report.finish.as_deref() == Some("length") {
             list = list.child(div().text_color(p.warning).child(tr(
                 zh,
@@ -378,5 +363,31 @@ impl Chat {
             )));
         }
         list
+    }
+
+    pub(super) fn usage_bar(&self, p: Palette) -> Option<Div> {
+        if self.history.is_some() || self.report.input.is_none() && self.report.output.is_none() {
+            return None;
+        }
+        let tokens = |v: Option<u64>| v.map_or_else(|| "—".into(), |x| x.to_string());
+        let label = tr(
+            self.zh,
+            "Token 用量（输入 / 输出）",
+            "Token usage (input / output)",
+        );
+        Some(
+            div()
+                .flex_none()
+                .px(unit(14.))
+                .py(unit(7.))
+                .bg(p.section)
+                .text_size(crate::ui::text(9.))
+                .text_color(p.muted)
+                .child(format!(
+                    "{label}  {} / {}",
+                    tokens(self.report.input),
+                    tokens(self.report.output)
+                )),
+        )
     }
 }

@@ -62,13 +62,16 @@ impl Gate {
         ))
     }
     pub(super) fn expired(&self) -> bool {
-        Instant::now() >= self.expires
+        self.state == State::Pending && Instant::now() >= self.expires
     }
     pub(super) fn waiting(&self) -> bool {
         self.state == State::Pending && !self.expired()
     }
     pub(super) fn sending(&self) -> bool {
         matches!(self.state, State::Sending(_))
+    }
+    pub(super) fn sending_handoff(&self) -> bool {
+        self.state == State::Sending(Decision::Handoff)
     }
     pub(super) fn risk_required(&self, p: &AiToolCallProposal) -> bool {
         self.high_risk
@@ -77,31 +80,57 @@ impl Gate {
                 AiCommandRisk::Destructive | AiCommandRisk::Privileged | AiCommandRisk::Unknown
             )
     }
-    pub(super) fn matches(&self, proposal: &AiToolCallProposal) -> bool {
+    fn matches(&self, proposal: &AiToolCallProposal) -> bool {
         let target = &proposal.target;
         let label = target.user.as_ref().filter(|u| !u.is_empty()).map_or_else(
             || target.display_host.clone(),
             |u| format!("{u}@{}", target.display_host),
         );
+        // ActionApprovalRequest keeps the typed target binding on the server.
+        // Match the exact chat_runtime.rs details layout until it is also
+        // exposed to the view. A shared last line is not a command match.
+        let risk = match proposal.risk {
+            AiCommandRisk::ReadOnly => "只读",
+            AiCommandRisk::Mutating => "会修改状态",
+            AiCommandRisk::Destructive => "可能破坏数据",
+            AiCommandRisk::Privileged => "需要高权限",
+            AiCommandRisk::Unknown => "风险未知",
+        };
+        let cwd = target.cwd.as_deref().unwrap_or("~");
+        let prefix = format!("工作目录：{cwd}\n风险：{risk}\n超时：");
         self.target == label
             && proposal.tool_name == "fileterm_execute_remote_command"
             && !proposal.command.trim().is_empty()
             && self
                 .details
-                .strip_suffix(&proposal.command)
-                .is_some_and(|prefix| prefix.ends_with('\n'))
+                .strip_prefix(&prefix)
+                .and_then(|body| body.split_once(" 秒\n命令：\n"))
+                .is_some_and(|(timeout, command)| {
+                    timeout.parse::<u64>().is_ok_and(|seconds| seconds > 0)
+                        && command == proposal.command
+                })
     }
-    pub(super) fn permits(&self, p: &AiToolCallProposal, choice: Decision) -> bool {
-        self.waiting()
+}
+
+pub(super) struct Review<'a> {
+    pub gate: &'a Gate,
+    pub proposal: &'a AiToolCallProposal,
+    pub matches: bool,
+}
+
+impl Review<'_> {
+    pub(super) fn permits(&self, choice: Decision) -> bool {
+        self.gate.waiting()
             && (choice == Decision::Reject
-                || (self.matches(p)
-                    && (!self.risk_required(p) || self.acknowledged)
-                    && (choice != Decision::Handoff || !p.command.chars().any(char::is_control))))
+                || (self.matches
+                    && (!self.gate.risk_required(self.proposal) || self.gate.acknowledged)
+                    && (choice != Decision::Handoff
+                        || !self.proposal.command.chars().any(char::is_control))))
     }
 }
 
 impl Turn {
-    pub(super) fn review(&self, id: &str) -> Option<(&Gate, &AiToolCallProposal)> {
+    pub(super) fn review(&self, id: &str) -> Option<Review<'_>> {
         if self.mode != AiCopilotMode::SemiAutomatic || self.request_id().is_none() {
             return None;
         }
@@ -113,12 +142,16 @@ impl Turn {
         if item.result.is_some() || Some(&item.proposal.target) != self.approved_target.as_ref() {
             return None;
         }
-        Some((gate, &item.proposal))
+        Some(Review {
+            gate,
+            proposal: &item.proposal,
+            matches: !self.transcript.conflicts.contains(id) && gate.matches(&item.proposal),
+        })
     }
     fn pending_reviews(&self) -> Vec<String> {
         self.reviews
             .keys()
-            .filter(|id| self.review(id).is_some_and(|(g, _)| g.waiting()))
+            .filter(|id| self.review(id).is_some_and(|r| r.gate.waiting()))
             .cloned()
             .collect()
     }
@@ -152,7 +185,15 @@ impl Workspace {
             {
                 return false;
             }
-            if turn.reviews.contains_key(&id) {
+            if let Some(previous) = turn.reviews.get(&id) {
+                if previous.details != gate.details
+                    || previous.target != gate.target
+                    || previous.summary != gate.summary
+                    || previous.high_risk != gate.high_risk
+                {
+                    turn.transcript.conflicts.insert(id);
+                    cx.notify();
+                }
                 return true;
             }
             turn.reviews.insert(id.clone(), gate);
@@ -197,7 +238,7 @@ impl Chat {
         };
         if turn
             .review(id)
-            .is_some_and(|(g, p)| g.waiting() && g.matches(p) && g.risk_required(p))
+            .is_some_and(|r| r.gate.waiting() && r.matches && r.gate.risk_required(r.proposal))
             && let Some(gate) = turn.reviews.get_mut(id)
         {
             gate.acknowledged = checked;
@@ -218,12 +259,13 @@ impl Chat {
         let Some(turn) = &mut self.pending else {
             return;
         };
-        let Some((gate, proposal)) = turn.review(id) else {
+        let Some(review) = turn.review(id) else {
             return;
         };
-        if !gate.permits(proposal, choice) {
+        if !review.permits(choice) {
             return;
         }
+        let proposal = review.proposal;
         let command = proposal.command.clone();
         let tab = proposal.target.tab_id.clone();
         let gate = turn.reviews.get_mut(id).unwrap();
@@ -287,7 +329,26 @@ impl Chat {
         } else {
             State::Pending
         };
+        if choice == Decision::Handoff {
+            self.handoff_feedback(success, cx);
+        }
         cx.notify();
+    }
+
+    pub(super) fn handoff_feedback(&mut self, success: bool, cx: &mut Context<Self>) {
+        let delay = cx
+            .background_executor()
+            .timer(std::time::Duration::from_secs(4));
+        // Replacing the task cancels the previous timer. Clearing the turn's
+        // report on lock, chat switch or a new message drops the timer too.
+        let timer = cx.spawn(async move |view, cx| {
+            delay.await;
+            let _ = view.update(cx, |chat, cx| {
+                chat.report.handoff = None;
+                cx.notify();
+            });
+        });
+        self.report.handoff = Some((success, timer));
     }
 
     pub(super) fn dismiss_reviews(&mut self) {

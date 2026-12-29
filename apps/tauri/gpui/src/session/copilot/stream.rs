@@ -4,6 +4,7 @@ use gpui_kit::Context;
 
 #[derive(Default)]
 pub(super) struct Report {
+    pub handoff: Option<(bool, gpui_kit::Task<()>)>,
     pub title: Option<String>,
     pub retryable: Option<bool>,
     pub stopped: bool,
@@ -22,16 +23,29 @@ pub(super) struct Segment {
 #[derive(Default)]
 pub(super) struct Transcript {
     pub segments: Vec<Segment>,
+    active: Option<usize>,
+    pub conflicts: std::collections::HashSet<String>,
 }
 
 impl Transcript {
     pub(super) fn begin(&mut self, id: String) {
-        if !id.is_empty() && !self.segments.iter().any(|part| part.id == id) {
+        // Message ids can be repeated after another assistant segment. A
+        // missing id suspends deltas until a valid start event arrives.
+        self.active = if id.trim().is_empty() {
+            None
+        } else if let Some(index) = self.segments.iter().position(|part| part.id == id) {
+            Some(index)
+        } else {
             self.segments.push(Segment {
                 id,
                 ..Default::default()
             });
-        }
+            Some(self.segments.len() - 1)
+        };
+    }
+
+    fn active_mut(&mut self) -> Option<&mut Segment> {
+        self.segments.get_mut(self.active?)
     }
 
     pub(super) fn activities(&self) -> impl Iterator<Item = &AiToolActivity> {
@@ -39,16 +53,38 @@ impl Transcript {
     }
 
     fn proposal(&mut self, proposal: AiToolCallProposal) {
-        if proposal.id.is_empty()
-            || self.activities().any(|item| {
-                item.proposal.id == proposal.id
-                    || (proposal.approval_request_id.is_some()
-                        && item.proposal.approval_request_id == proposal.approval_request_id)
-            })
-        {
+        if proposal.id.is_empty() {
             return;
         }
-        if let Some(segment) = self.segments.last_mut() {
+        let mut duplicate = false;
+        for prior in self
+            .segments
+            .iter()
+            .flat_map(|s| &s.activities)
+            .map(|a| &a.proposal)
+        {
+            if prior.id != proposal.id
+                && (proposal.approval_request_id.is_none()
+                    || prior.approval_request_id != proposal.approval_request_id)
+            {
+                continue;
+            }
+            duplicate = true;
+            if prior.id != proposal.id
+                || prior.approval_request_id != proposal.approval_request_id
+                || prior.command != proposal.command
+                || prior.target != proposal.target
+                || prior.risk != proposal.risk
+                || prior.tool_name != proposal.tool_name
+            {
+                self.conflicts.extend(prior.approval_request_id.clone());
+                self.conflicts.extend(proposal.approval_request_id.clone());
+            }
+        }
+        if duplicate {
+            return;
+        }
+        if let Some(segment) = self.active_mut() {
             segment.activities.push(AiToolActivity {
                 proposal,
                 result: None,
@@ -106,6 +142,7 @@ impl Chat {
             return false;
         };
         let transcript = &mut turn.transcript;
+        let mut handed_off = false;
         let terminal = matches!(
             event,
             AiStreamEvent::Completed { .. } | AiStreamEvent::Error { .. }
@@ -122,7 +159,7 @@ impl Chat {
             }
             AiStreamEvent::AssistantMessageStarted { message_id } => transcript.begin(message_id),
             AiStreamEvent::TextDelta { text } => {
-                if let Some(segment) = transcript.segments.last_mut() {
+                if let Some(segment) = transcript.active_mut() {
                     segment.text.push_str(&text);
                 }
             }
@@ -134,7 +171,21 @@ impl Chat {
                 self.report.output = output_tokens;
             }
             AiStreamEvent::ToolCall { proposal } => transcript.proposal(proposal),
-            AiStreamEvent::ToolResult { result } => transcript.record(result),
+            AiStreamEvent::ToolResult { result } => {
+                // The stream can settle the handoff before the command returns.
+                handed_off = result.status == "executed-in-terminal"
+                    && transcript.activities().any(|item| {
+                        item.proposal.id == result.proposal_id
+                            && item.result.is_none()
+                            && item
+                                .proposal
+                                .approval_request_id
+                                .as_ref()
+                                .and_then(|id| turn.reviews.get(id))
+                                .is_some_and(|g| g.sending_handoff())
+                    });
+                transcript.record(result)
+            }
             AiStreamEvent::Completed {
                 mut conversation,
                 finish_reason,
@@ -160,6 +211,9 @@ impl Chat {
                 self.report.retryable = Some(retryable && !self.report.stopped);
                 self.error = (!self.report.stopped).then_some(message);
             }
+        }
+        if handed_off {
+            self.handoff_feedback(true, cx);
         }
         if terminal {
             self.dismiss_reviews();

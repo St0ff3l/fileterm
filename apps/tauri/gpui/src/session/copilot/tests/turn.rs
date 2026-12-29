@@ -131,6 +131,134 @@ fn late_expired_or_retargeted_context_never_consumes_the_draft(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn compact_header_and_composer_fit_the_narrow_wing_and_disable_missing_context(
+    cx: &mut TestAppContext,
+) {
+    use gpui_kit::{px, size};
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    cx.update(|w, cx| {
+        let chat = ready(&ws, w, cx);
+        for (compact, height) in [(false, 48.), (true, 36.)] {
+            ws.update(cx, |ws, cx| {
+                ws.set_preference(json!({"compactTabBar":compact}), w, cx)
+            });
+            w.render_frame(cx);
+            let header = w.find("copilot-header").bounds();
+            assert_eq!(header.size.height, px(height));
+            assert_eq!(w.find("chat-guard-dock").bounds().size.height, px(24.));
+            let mut start = header.left();
+            for id in [
+                "chat-provider",
+                "chat-model",
+                "chat-reasoning",
+                "chat-mode",
+                "send-message",
+            ] {
+                let control = w.find(id).bounds();
+                assert!(
+                    control.size.width >= px(20.)
+                        && control.left() >= start
+                        && control.right() <= header.right(),
+                    "{id} {control:?} {header:?}"
+                );
+                start = control.right();
+            }
+        }
+        chat.update(cx, |chat, cx| {
+            chat.choose_mode(Mode::SemiAutomatic, cx);
+            chat.draft.update(cx, |s, cx| s.set_value("draft", w, cx));
+        });
+        w.render_frame(cx);
+        w.click("send-message", cx);
+        w.render_frame(cx);
+        assert!(
+            chat.read(cx)
+                .pending
+                .as_ref()
+                .is_some_and(|t| t.in_preview())
+        );
+        w.click("stop-message", cx);
+        w.render_frame(cx);
+        assert!(chat.read(cx).pending.is_none());
+        ws.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] = json!("");
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click("send-message", cx);
+        w.render_frame(cx);
+        assert!(chat.read(cx).pending.is_none() && chat.read(cx).error.is_none());
+        chat.update(cx, |chat, cx| {
+            chat.send(w, cx);
+            assert!(chat.error.is_some() && chat.pending.is_none() && chat.submitted.is_empty());
+        });
+    });
+    cleanup(root);
+}
+
+#[gpui_kit::test]
+fn blank_chat_keeps_model_and_effective_reasoning_matches_storage_and_request(
+    cx: &mut TestAppContext,
+) {
+    use fileterm_lib::{
+        commands as api,
+        services::ai::{AiProviderKind, AiReasoningEffort as Effort},
+    };
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let chat = ready(&ws, w, cx);
+        chat.update(cx, |chat, cx| {
+            chat.model = Some("second".into());
+            chat.effort = Effort::High;
+            chat.draft
+                .update(cx, |s, cx| s.set_value("discard this draft", w, cx));
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click("new-chat", cx);
+        w.render_frame(cx);
+        chat.update(cx, |chat, cx| {
+            assert!(chat.draft.read(cx).value().is_empty());
+            assert_eq!(chat.model.as_deref(), Some("second"));
+            assert_eq!(chat.selected_effort(), Some(Effort::High));
+            chat.reconcile_catalog();
+            assert_eq!(chat.model.as_deref(), Some("second"));
+            let id = chat.provider.as_ref().unwrap().id.clone();
+            chat.refresh_providers(Some(&id));
+            assert_eq!(chat.model, None);
+            assert_eq!(chat.effort, Effort::Auto);
+            // Only the in-memory capability identity changes. Requests are collected by the test sink.
+            let provider = chat.provider.as_mut().unwrap();
+            provider.kind = AiProviderKind::OpenaiResponses;
+            provider.name = "OpenAI Responses".into();
+            provider.model = "gpt-5.6-pro".into();
+            provider.models = vec![provider.model.clone()];
+            chat.effort = Effort::Max;
+            chat.reconcile_effort();
+            assert_eq!(chat.effort, Effort::Medium);
+            assert_eq!(
+                api::app_get_ui_state_item(chat.app.clone(), super::super::composer::EFFORT.into())
+                    .unwrap()
+                    .as_deref(),
+                Some("medium")
+            );
+            chat.draft
+                .update(cx, |d, cx| d.set_value("synthetic", w, cx));
+            chat.send(w, cx);
+            assert_eq!(chat.submitted.len(), 1);
+            assert_eq!(chat.submitted[0].reasoning_effort, Some(Effort::Medium));
+            chat.stop(cx);
+            chat.provider.as_mut().unwrap().model = "unknown".into();
+            chat.reconcile_effort();
+            assert_eq!(chat.effort, Effort::Medium);
+            assert_eq!(chat.selected_effort(), None);
+        });
+    });
+    cleanup(root);
+}
+
+#[gpui_kit::test]
 fn enter_shift_enter_stop_before_ack_and_multimessage_stream_are_request_scoped(
     cx: &mut TestAppContext,
 ) {
@@ -173,11 +301,15 @@ fn enter_shift_enter_stop_before_ack_and_multimessage_stream_are_request_scoped(
                 Event::TextDelta{text:"sec".into()},
                 Event::AssistantMessageStarted{message_id:"assistant-2".into()},
                 Event::TextDelta{text:"ond".into()},
+            Event::AssistantMessageStarted{message_id:"".into()},
+            Event::TextDelta{text:"orphan".into()},
+            Event::AssistantMessageStarted{message_id:"assistant-1".into()},
+            Event::TextDelta{text:" again".into()},
                 Event::Usage{input_tokens:Some(13),output_tokens:Some(21)}
             ]{assert!(chat.consume(ticket,"live",event,cx));}
             let parts=&chat.pending.as_ref().unwrap().transcript.segments;
             assert_eq!(parts.len(),2);
-            assert_eq!(parts[0].text,"first");
+        assert_eq!(parts[0].text,"first again");
             assert_eq!(parts[1].text,"second");
             let mut completed=chat.conversation.clone().unwrap();
             let mut summary=completed.clone();

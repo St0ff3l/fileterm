@@ -196,73 +196,110 @@ impl Chat {
         });
     }
 
-    pub(super) fn mode_controls(&self, p: Palette, cx: &Context<Self>) -> Div {
+    pub(super) fn mode_picker(
+        &self,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> crate::ui::select::Dropdown {
         let zh = self.zh;
-        let busy = self.pending.is_some();
-        let view = cx.weak_entity();
+        let ticket = self.generation;
+        select(
+            "chat-mode",
+            json!(self.mode),
+            vec![
+                (
+                    json!(Mode::PureConversation),
+                    tr(zh, "纯对话", "Chat only").into(),
+                ),
+                (
+                    json!(Mode::SemiAutomatic),
+                    tr(zh, "半自动", "Semi-auto").into(),
+                ),
+                (
+                    json!(Mode::FullyAutomatic),
+                    tr(
+                        zh,
+                        "全自动不可用 · 须逐条审批",
+                        "Full auto unavailable · review required",
+                    )
+                    .into(),
+                ),
+            ],
+            p,
+            cx,
+            move |chat, v, _, cx| {
+                if ticket == chat.generation
+                    && chat.history.is_none()
+                    && let Ok(mode) = serde_json::from_value(v)
+                {
+                    chat.choose_mode(mode, cx)
+                }
+            },
+        )
+        .unavailable(vec![json!(Mode::FullyAutomatic)])
+        .compact(self.pending.is_some())
+    }
+
+    pub(super) fn guard_dock(&self, p: Palette, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let zh = self.zh;
         let label = tr(zh, "限制危险命令", "Restrict dangerous commands");
+        let view = cx.weak_entity();
+        let ticket = self.generation;
+        let disabled = self.pending.is_some() || !self.mode_ready;
+        let state = if self.restricted {
+            tr(zh, "已开启", "On")
+        } else {
+            tr(zh, "已关闭", "Off")
+        };
+        let hint = if self.restricted {
+            tr(zh, "限制破坏性操作", "Block destructive actions")
+        } else {
+            tr(zh, "风险命令仍须逐条审批", "Review every command")
+        };
         div()
+            .id("chat-guard-dock")
+            .test_support()
             .flex()
+            .flex_none()
+            .h(unit(24.))
+            .min_w_0()
             .items_center()
-            .flex_wrap()
-            .justify_between()
+            .px(unit(8.))
             .gap(unit(6.))
-            .child(
-                select(
-                    "chat-mode",
-                    json!(self.mode),
-                    vec![
-                        (
-                            json!(Mode::PureConversation),
-                            tr(zh, "纯对话", "Chat only").into(),
-                        ),
-                        (
-                            json!(Mode::SemiAutomatic),
-                            tr(zh, "半自动 · 逐条审批", "Semi-auto · review each").into(),
-                        ),
-                        (
-                            json!(Mode::FullyAutomatic),
-                            tr(
-                                zh,
-                                "全自动不可用 · 须逐条审批",
-                                "Full auto unavailable · review required",
-                            )
-                            .into(),
-                        ),
-                    ],
-                    p,
-                    cx,
-                    |chat, v, _, cx| {
-                        if let Ok(mode) = serde_json::from_value(v) {
-                            chat.choose_mode(mode, cx)
-                        }
-                    },
-                )
-                .unavailable(vec![json!(Mode::FullyAutomatic)])
-                .compact(busy),
-            )
+            .border_t_1()
+            .border_color(p.border)
+            .bg(p.bg)
             .when(self.mode == Mode::SemiAutomatic, |d| {
                 d.child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(unit(5.))
-                        .text_color(if self.restricted { p.muted } else { p.warning })
-                        .text_size(crate::ui::text(11.))
-                        .child(label)
-                        .child(
-                            Toggle {
-                                id: "chat-guard".into(),
-                                label: label.into(),
-                                checked: self.restricted,
-                                disabled: busy,
-                                p,
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(p.muted)
+                        .text_size(crate::ui::text(9.))
+                        .child(hint),
+                )
+                .child(
+                    div()
+                        .text_color(if self.restricted { p.text } else { p.warning })
+                        .text_size(crate::ui::text(10.))
+                        .child(format!("{label} · {state}")),
+                )
+                .child(
+                    Toggle {
+                        id: "chat-guard".into(),
+                        label: format!("{label} · {state}").into(),
+                        checked: self.restricted,
+                        disabled,
+                        p,
+                    }
+                    .on_change(move |enabled, w, cx| {
+                        let _ = view.update(cx, |chat, cx| {
+                            if chat.generation == ticket && chat.history.is_none() && !disabled {
+                                chat.change_guard(enabled, w, cx)
                             }
-                            .on_change(move |enabled, w, cx| {
-                                let _ =
-                                    view.update(cx, |chat, cx| chat.change_guard(enabled, w, cx));
-                            }),
-                        ),
+                        });
+                    }),
                 )
             })
     }

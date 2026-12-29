@@ -425,17 +425,54 @@ impl Chat {
             .items_center()
             .flex_none()
             .min_w_0()
-            .gap(unit(5.))
+            .gap(unit(8.))
             .px(unit(12.))
-            .py(unit(6.))
+            .pt(unit(12.))
+            .pb(unit(8.))
+            .bg(p.section)
             .text_size(crate::ui::text(12.))
             .border_b_1()
             .border_color(p.border);
+        let busy = self.pending.is_some();
+        let label = tr(zh, "返回对话列表", "Back to local chats");
+        let title = |name: String| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(unit(3.))
+                .child(
+                    div()
+                        .text_size(crate::ui::text(9.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.muted)
+                        .child(tr(zh, "本地对话", "Local chat")),
+                )
+                .child(
+                    div()
+                        .text_size(crate::ui::text(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(crate::ui::text(16.25))
+                        .truncate()
+                        .child(name),
+                )
+        };
+        row = row.child(
+            p.icon_button("chat-history")
+                .ghost()
+                .size(unit(28.))
+                .p_0()
+                .disabled(busy)
+                .tooltip(label)
+                .accessibility_label(label)
+                .child(icon("material-arrow_back", 16., p.muted))
+                .on_click(cx.listener(move |chat, _, w, cx| chat.toggle_history(zh, w, cx))),
+        );
         let Some(item) = &self.conversation else {
-            return row;
+            return row.child(title(tr(zh, "新建对话", "New chat").into()));
         };
         let id = item.id.clone();
-        let busy = self.pending.is_some();
         if let Some(field) = &self.rename {
             let current = id.clone();
             let invalid = field.read(cx).value().trim().is_empty();
@@ -500,30 +537,23 @@ impl Chat {
                     .accessibility_label(name)
                     .child(icon(glyph, 14., p.muted))
             };
-            row = row
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .truncate()
-                        .child(item.title.clone()),
-                )
-                .child(
-                    button("rename-chat", "app-edit", tr(zh, "重命名", "Rename"))
-                        .on_click(cx.listener(move |chat, _, w, cx| chat.edit_title(&key, w, cx))),
-                )
-                .child(
-                    button(
-                        "delete-current-chat",
-                        "material-delete",
-                        tr(zh, "删除本地对话", "Delete local chat"),
+            row =
+                row.child(title(item.title.clone()))
+                    .child(
+                        button("rename-chat", "app-edit", tr(zh, "重命名", "Rename")).on_click(
+                            cx.listener(move |chat, _, w, cx| chat.edit_title(&key, w, cx)),
+                        ),
                     )
-                    .on_click(
-                        cx.listener(move |chat, _, w, cx| {
+                    .child(
+                        button(
+                            "delete-current-chat",
+                            "material-delete",
+                            tr(zh, "删除本地对话", "Delete local chat"),
+                        )
+                        .on_click(cx.listener(move |chat, _, w, cx| {
                             chat.confirm_delete(id.clone(), zh, w, cx)
-                        }),
-                    ),
-                );
+                        })),
+                    );
         }
         row
     }

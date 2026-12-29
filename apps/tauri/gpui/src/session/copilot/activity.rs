@@ -183,7 +183,8 @@ impl Chat {
         cx: &Context<Self>,
     ) -> Option<Div> {
         let id = item.proposal.approval_request_id.as_deref()?;
-        let (gate, proposal) = self.pending.as_ref()?.review(id)?;
+        let review = self.pending.as_ref()?.review(id)?;
+        let (gate, proposal) = (review.gate, review.proposal);
         if proposal.id != item.proposal.id {
             return None;
         }
@@ -210,12 +211,12 @@ impl Chat {
                 )
             }));
         }
-        let matches = gate.matches(proposal);
+        let matches = review.matches;
         if !matches {
             row = row.child(div().text_color(p.danger).child(tr(
                 zh,
-                "命令或目标不一致，仅可拒绝。",
-                "Command or target mismatch. Only rejection is available.",
+                "命令、风险或目标不一致，仅可拒绝。",
+                "The command, risk or target changed. Only rejection is available.",
             )));
         } else {
             row = row.child(div().text_size(text(9.)).child(format!(
@@ -260,7 +261,7 @@ impl Chat {
                 .ghost()
                 .small()
                 .label(label)
-                .disabled(!gate.permits(proposal, choice))
+                .disabled(!review.permits(choice))
                 .on_click(cx.listener(move |chat, _, _, cx| chat.decide(ticket, &key, choice, cx)))
         };
         let approve = action(

@@ -29,10 +29,14 @@ fn proposal(id: &str, command: &str, risk: &str) -> AiToolCallProposal {
 }
 
 fn approval(id: &str, command: &str) -> Value {
+    approval_with_risk(id, command, "只读")
+}
+
+fn approval_with_risk(id: &str, command: &str, risk: &str) -> Value {
     json!({
         "requestId":id,"source":"ai-copilot","operation":"ai_copilot_execute_remote_command",
         "title":"Test","summary":"Synthetic review","target":"demo",
-        "details":format!("工作目录：~\n风险：合成\n超时：60 秒\n命令：\n{command}"),
+        "details":format!("工作目录：~\n风险：{risk}\n超时：30 秒\n命令：\n{command}"),
         "destructive":false,"requiresRiskAcknowledgement":false
     })
 }
@@ -62,7 +66,7 @@ fn review_joins_event_and_proposal_requires_explicit_risk_and_retries_only_after
     cx.update(|w, cx| {
         let chat = streaming(&ws, w, cx);
         let ticket = chat.read(cx).generation;
-        let event = approval("one", "example");
+        let event = approval_with_risk("one", "example", "需要高权限");
         assert!(publish(&ws, &event, cx));
         assert!(publish(&ws, &event, cx));
         w.render_frame(cx);
@@ -102,6 +106,15 @@ fn review_joins_event_and_proposal_requires_explicit_risk_and_retries_only_after
         w.click("review-approve-one", cx);
         chat.update(cx, |chat, cx| {
             chat.resolved(ticket, "one", Decision::Approve, true, cx);
+            let gate = chat
+                .pending
+                .as_mut()
+                .unwrap()
+                .reviews
+                .get_mut("one")
+                .unwrap();
+            gate.expires = std::time::Instant::now();
+            assert!(!gate.waiting() && !gate.expired());
             chat.decide(ticket, "one", Decision::Handoff, cx);
             assert_eq!(chat.decisions.len(), 2);
             chat.consume(ticket, "stream", result("one", "input-required"), cx);
@@ -220,7 +233,11 @@ fn visible_terminal_handoff_is_single_use_and_multiline_is_rejected(cx: &mut Tes
         });
         let multi = "first\nsecond";
         call(&chat, proposal("multi", multi, "destructive"), cx);
-        assert!(publish(&ws, &approval("multi", multi), cx));
+        assert!(publish(
+            &ws,
+            &approval_with_risk("multi", multi, "可能破坏数据"),
+            cx
+        ));
         chat.update(cx, |chat, cx| {
             chat.acknowledge_risk(ticket, "multi", true, cx);
             chat.decide(ticket, "multi", Decision::Handoff, cx);
@@ -299,4 +316,104 @@ fn pending_review_is_dismissed_on_switch_close_or_lock_and_cannot_be_replayed(
         });
         cleanup(root);
     }
+}
+
+#[gpui_kit::test]
+fn approval_requires_exact_details_and_conflicting_duplicates_stay_reject_only(
+    cx: &mut TestAppContext,
+) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        let chat = streaming(&ws, w, cx);
+        for id in ["suffix", "cwd", "risk", "duplicate", "proposal"] {
+            let exact = approval(id, "synthetic");
+            let mut event = exact.clone();
+            call(&chat, proposal(id, "synthetic", "read-only"), cx);
+            match id {
+                "suffix" => event = approval(id, "other line\nsynthetic"),
+                "cwd" => {
+                    event["details"] =
+                        json!("工作目录：elsewhere\n风险：只读\n超时：30 秒\n命令：\nsynthetic")
+                }
+                "risk" => event = approval_with_risk(id, "synthetic", "风险未知"),
+                "proposal" => call(&chat, proposal(id, "changed", "read-only"), cx),
+                "duplicate" => {
+                    assert!(publish(&ws, &exact, cx));
+                    event["requiresRiskAcknowledgement"] = json!(true);
+                }
+                _ => unreachable!(),
+            }
+            assert!(publish(&ws, &event, cx));
+            chat.update(cx, |chat, cx| {
+                let ticket = chat.generation;
+                let before = chat.decisions.len();
+                let turn = chat.pending.as_ref().unwrap();
+                assert!(!turn.review(id).unwrap().matches, "{id}");
+                chat.acknowledge_risk(ticket, id, true, cx);
+                chat.decide(ticket, id, Decision::Approve, cx);
+                chat.decide(ticket, id, Decision::Handoff, cx);
+                assert_eq!(chat.decisions.len(), before);
+                chat.decide(ticket, id, Decision::Reject, cx);
+                assert_eq!(chat.decisions[before], (id.into(), Decision::Reject));
+            });
+        }
+    });
+    cleanup(root);
+}
+
+#[gpui_kit::test]
+fn handoff_feedback_uses_a_four_second_timer_and_does_not_follow_new_chat(cx: &mut TestAppContext) {
+    use std::time::Duration;
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let chat = cx.update(|w, cx| {
+        let chat = streaming(&ws, w, cx);
+        call(&chat, proposal("first", "synthetic", "read-only"), cx);
+        assert!(publish(&ws, &approval("first", "synthetic"), cx));
+        chat.update(cx, |chat, cx| {
+            let ticket = chat.generation;
+            chat.decide(ticket, "first", Decision::Handoff, cx);
+            chat.resolved(ticket, "first", Decision::Handoff, false, cx);
+            assert!(matches!(chat.report.handoff, Some((false, _))));
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("handoff-feedback").is_some());
+        chat
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(3000));
+    cx.update(|_, cx| {
+        chat.update(cx, |chat, cx| {
+            let ticket = chat.generation;
+            chat.decide(ticket, "first", Decision::Handoff, cx);
+            chat.consume(
+                ticket,
+                "stream",
+                result("first", "executed-in-terminal"),
+                cx,
+            );
+            chat.resolved(ticket, "first", Decision::Handoff, false, cx);
+            assert!(matches!(chat.report.handoff, Some((true, _))));
+        })
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(3999));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("handoff-feedback").is_some());
+    });
+    cx.executor().advance_clock(Duration::from_millis(2));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("handoff-feedback").is_none());
+        chat.update(cx, |chat, cx| {
+            chat.stop(cx);
+            chat.handoff_feedback(true, cx);
+        });
+        w.render_frame(cx);
+        w.click("new-chat", cx);
+        assert!(chat.read(cx).report.handoff.is_none());
+    });
+    cleanup(root);
 }
