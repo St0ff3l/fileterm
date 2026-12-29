@@ -386,6 +386,9 @@ impl Panel {
         }
         let connection = self.connection;
         let preview = matches!(action, Operation::Read(..));
+        let refresh_tree = self.tree_mode
+            && (matches!(&action,Operation::Open(target) if target==&self.remote.path)
+                || matches!(&action, Operation::Change(Remote, _)));
         let scope = self.file_scope();
         let refresh = matches!(action, Operation::TreeMode(_) | Operation::Default(_));
         let mode = if let Operation::TreeMode(next) = &action {
@@ -416,6 +419,9 @@ impl Panel {
                 {
                     cx.notify();
                     return;
+                }
+                if refresh_tree && result.is_ok() {
+                    panel.tree.refresh();
                 }
                 if pasted && result.is_ok() {
                     panel.clipboard = None;

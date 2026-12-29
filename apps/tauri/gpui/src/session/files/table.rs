@@ -35,12 +35,7 @@ fn columns(width: f32, side: Side, custom: Option<[f32; 6]>) -> [f32; 6] {
     columns.map(|value| value * scale)
 }
 
-struct Drag {
-    scope: super::FileScope,
-    session: String,
-    side: Side,
-    paths: Vec<String>,
-}
+use super::gesture::Drag;
 pub(super) struct Label(pub(super) String, pub(super) crate::Palette);
 impl Render for Label {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -56,7 +51,7 @@ impl Render for Label {
             .child(self.0.clone())
     }
 }
-fn mono() -> &'static str {
+pub(super) fn mono() -> &'static str {
     if cfg!(windows) {
         "Consolas"
     } else {
@@ -113,10 +108,10 @@ impl Panel {
             .overflow_hidden()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |panel, _, w, cx| {
+                cx.listener(move |panel, event: &MouseDownEvent, w, cx| {
                     panel.active = side;
                     panel.focus.focus(w, cx);
-                    panel[side].clear();
+                    panel.begin_selection(side, None, event.modifiers);
                     cx.notify();
                 }),
             )
@@ -133,14 +128,10 @@ impl Panel {
                 panel.drop_items(side, None, drag, w, cx);
             }))
             .when(side == Remote, |d| {
-                d.on_drop(cx.listener(|panel, paths: &ExternalPaths, w, cx| {
-                    let paths = paths
-                        .paths()
-                        .iter()
-                        .filter_map(|p| p.to_str().map(str::to_owned))
-                        .collect();
-                    panel.confirm_drop(Local, paths, panel.remote.path.clone(), w, cx);
-                }))
+                d.child(self.upload_zone(self.remote.path.clone(), cx))
+                    .on_drop(cx.listener(|panel, paths: &ExternalPaths, w, cx| {
+                        panel.drop_upload(paths, panel.remote.path.clone(), w, cx);
+                    }))
             });
         if let Some(state) = state {
             body = body.child(
@@ -364,6 +355,8 @@ impl Panel {
         let folder = file.folder;
         let path = file.path.clone();
         let target = path.clone();
+        let name_target = path.clone();
+        let owner = cx.entity();
         let glyph = icon(file.icon(), 14., if folder { p.folder } else { p.muted });
         let mut row = div()
             .id((
@@ -399,7 +392,46 @@ impl Panel {
                     .flex()
                     .items_center()
                     .child(glyph.flex_shrink_0())
-                    .child(div().truncate().child(file.name.clone())),
+                    .child(div().truncate().child(file.name.clone()))
+                    .id((
+                        if side == Remote {
+                            "remote-name"
+                        } else {
+                            "local-name"
+                        },
+                        i,
+                    ))
+                    .when(file.regular(), |name| {
+                        name.h_full()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |panel, _, w, cx| {
+                                    cx.stop_propagation();
+                                    panel.active = side;
+                                    panel.selection = None;
+                                    panel.focus.focus(w, cx);
+                                }),
+                            )
+                            .on_click(cx.listener(move |panel, event: &ClickEvent, w, cx| {
+                                cx.stop_propagation();
+                                if panel[side]
+                                    .visible_entries()
+                                    .nth(i)
+                                    .is_some_and(|e| e.path == name_target)
+                                {
+                                    panel[side].select(i, event.modifiers());
+                                    if event.click_count() == 2 {
+                                        panel.open_item(side, &name_target, w, cx);
+                                    }
+                                    cx.notify();
+                                }
+                            }))
+                            .on_drag(
+                                Drag::new(self, side, &file.path),
+                                move |drag, offset, _, cx| drag.start(&owner, offset, cx),
+                            )
+                    })
+                    .test_support(),
             )
             .on_mouse_down(
                 MouseButton::Left,
@@ -407,8 +439,16 @@ impl Panel {
                     cx.stop_propagation();
                     panel.active = side;
                     panel.focus.focus(w, cx);
-                    panel[side].select(i, event.modifiers);
+                    panel.begin_selection(side, Some(i), event.modifiers);
                     cx.notify();
+                }),
+            )
+            .on_mouse_move(
+                cx.listener(move |panel, event: &gpui_kit::MouseMoveEvent, _, cx| {
+                    if event.dragging() && !cx.has_active_drag() && panel.extend_selection(side, i)
+                    {
+                        cx.notify();
+                    }
                 }),
             )
             .on_mouse_down(
@@ -456,31 +496,29 @@ impl Panel {
                     .child(value.to_owned()),
             );
         }
-        if file.regular() {
-            let name = file.name.clone();
-            let paths = if selected {
-                self[side].picked().into_iter().map(|e| e.path).collect()
-            } else {
-                vec![file.path.clone()]
-            };
-            row = row.on_drag(
-                Drag {
-                    side,
-                    paths,
-                    session: self.id.clone(),
-                    scope: self.file_scope(),
-                },
-                move |_, _, _, cx| cx.new(|_| Label(name.clone(), p)),
-            );
-            if folder {
-                let path = file.path.clone();
+        if file.regular() && folder {
+            let path = file.path.clone();
+            if side == Remote {
+                let folder = path.clone();
                 row = row
-                    .drag_over::<Drag>(move |s, _, _, _| s.bg(p.active))
-                    .on_drop(cx.listener(move |panel, drag: &Drag, w, cx| {
-                        panel.drop_items(side, Some(path.clone()), drag, w, cx);
-                        cx.stop_propagation()
+                    .relative()
+                    .child(self.upload_zone(folder.clone(), cx))
+                    .drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(p.active))
+                    .on_drop(cx.listener(move |panel, paths: &ExternalPaths, w, cx| {
+                        cx.stop_propagation();
+                        panel.drop_upload(paths, folder.clone(), w, cx);
                     }));
             }
+            let name = file.name.clone();
+            row = row
+                .on_drag_move(move |event, _, cx| Drag::hint(event, Some((side, &name)), cx))
+                .drag_over::<Drag>(
+                    move |s, drag, _, _| if drag.side != side { s.bg(p.active) } else { s },
+                )
+                .on_drop(cx.listener(move |panel, drag: &Drag, w, cx| {
+                    panel.drop_items(side, Some(path.clone()), drag, w, cx);
+                    cx.stop_propagation()
+                }));
         }
         row.test_support()
             .context_menu(self.menu(side, Some(file.clone()), cx))
@@ -494,9 +532,14 @@ impl Panel {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if drag.side != side && drag.session == self.id && drag.scope == self.file_scope() {
+        if let Some(paths) = drag.paths(self, side)
+            && self
+                .owner
+                .upgrade()
+                .is_some_and(|owner| self.current(owner.read(cx)))
+        {
             let dest = target.unwrap_or_else(|| self[side].path.clone());
-            self.confirm_drop(drag.side, drag.paths.clone(), dest, w, cx)
+            self.confirm_drop(drag.side, paths, dest, w, cx)
         }
     }
     pub(super) fn open_item(

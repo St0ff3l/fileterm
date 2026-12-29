@@ -5,6 +5,8 @@ mod bookmarks;
 mod capabilities;
 mod classification;
 pub(super) mod columns;
+mod drop_zone;
+mod gesture;
 mod menu;
 mod model;
 mod permissions;
@@ -136,8 +138,12 @@ struct Panel {
     root: bool,
     user: String,
     capabilities: Value,
+    incoming: drop_zone::Incoming,
+    selection: Option<gesture::Selection>,
     tree_mode: bool,
     tree: tree::Tree,
+    tree_focus: FocusHandle,
+    tree_scroll: gpui_kit::ScrollHandle,
     local_width: f32,
     column_widths: columns::Columns,
     resizing: Option<(f32, f32)>,
@@ -232,8 +238,12 @@ impl Panel {
             root: false,
             user: String::new(),
             capabilities: Value::Null,
+            incoming: Default::default(),
+            selection: None,
             tree_mode: source.is_some_and(|v| v["filePaneMode"] == "remote-tree"),
             tree: Default::default(),
+            tree_focus: cx.focus_handle().tab_stop(true),
+            tree_scroll: Default::default(),
             local_width: 300.,
             column_widths: columns::Columns::load(
                 ws,
@@ -340,8 +350,11 @@ impl Panel {
             self.remote_rev = revision;
             self.remote
                 .replace(path.to_string(), files(session), self.zh, w, cx);
-            self.tree.update(path, &self.remote.items);
+            if self.tree_mode {
+                self.tree.update(path, &self.remote.items);
+            }
         }
+        self.sync_tree(ws, cx);
     }
 
     fn commit_columns(&mut self, cx: &mut Context<Self>) {
@@ -358,6 +371,7 @@ impl Panel {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.selection = None;
         self.resizing = None;
         if let Some((i, x, widths)) = self.resizing_column.take() {
             self.column_widths
@@ -451,11 +465,15 @@ impl Panel {
                 .min_w_0()
                 .track_focus(&self.focus)
                 .on_key_down(cx.listener(Self::keys))
+                .on_drag_move(cx.listener(Self::track_upload))
+                .on_drag_move(|event, _, cx| gesture::Drag::hint(event, None, cx))
+                .child(self.clear_incoming_on_exit())
                 .child(local.w(unit(left)).flex_shrink_0())
                 .child(split)
                 .child(self.pane(Remote, (width - left - 6.).max(0.), cx).flex_1())
                 .on_mouse_move(cx.listener(move |panel, event: &MouseMoveEvent, _, cx| {
                     if !event.dragging() {
+                        panel.selection = None;
                         panel.resizing = None;
                         panel.resizing_column = None;
                         return;
