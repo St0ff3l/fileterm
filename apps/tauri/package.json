@@ -8,7 +8,6 @@
   "scripts": {
     "predev": "node ../../scripts/workspace-run.mjs sync:version . && node ../../scripts/workspace-run.mjs build:packages . && node scripts/sync-completion-specs.mjs",
     "prebuild": "node ../../scripts/workspace-run.mjs sync:version . && node ../../scripts/workspace-run.mjs build:packages . && node scripts/sync-completion-specs.mjs",
-    "pretypecheck": "node ../../scripts/workspace-run.mjs sync:version . && node ../../scripts/workspace-run.mjs build:packages . && node scripts/sync-completion-specs.mjs",
     "prepackage:mac": "npm --prefix ../.. run sync:version",
     "prepackage:win": "npm --prefix ../.. run sync:version",
     "dev": "node ./scripts/run-tauri.mjs dev --config src-tauri/tauri.dev.conf.json",
@@ -16,7 +15,7 @@
     "build": "node ./scripts/run-tauri.mjs build",
     "build:renderer": "vite build && node scripts/check-bundled-fonts.mjs",
     "build:main": "node ./scripts/run-tauri.mjs build",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "node ../../scripts/workspace-run.mjs sync:version . && node ../../scripts/workspace-run.mjs build:packages . && node scripts/sync-completion-specs.mjs && node ../../node_modules/@typescript/native/bin/tsc --noEmit -p tsconfig.json",
     "test:renderer": "node --test tests/renderer/*.test.mjs",
     "test:build": "node --test tests/build/*.test.mjs",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
@@ -52,13 +51,13 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
-    "@types/node": "^25.9.3",
+    "@types/node": "^25.9.13",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "6.0.2",
+    "@vitejs/plugin-react": "6.4.0",
     "@withfig/autocomplete": "2.692.3",
     "@xterm/addon-webgl": "0.19.0",
     "typescript": "^6.0.3",
-    "vite": "^8.0.16"
+    "vite": "^8.4.6"
   }
 }
