@@ -1,3 +1,7 @@
+.file-name-cell .ft-file-icon.is-fileterm {
+  color: var(--folder-accent);
+}
+
 .file-name-cell.is-draggable {
   cursor: grab;
   -webkit-user-drag: none;

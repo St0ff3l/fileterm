@@ -28,6 +28,15 @@ pub struct LocalTerminalShellPreferencesInput {
     pub linux: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FileIconTheme {
+    JetBrains,
+    #[default]
+    #[serde(other)]
+    FileTerm,
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct UiPreferences {
@@ -85,6 +94,8 @@ pub struct UiPreferences {
     pub compact_tab_bar: bool,
     #[serde(default = "default_pill_buttons")]
     pub pill_buttons: bool,
+    #[serde(default)]
+    pub file_icon_theme: FileIconTheme,
     #[serde(default = "default_mask_connection_addresses")]
     pub mask_connection_addresses: bool,
     // Preserve the previous file-list-only zoom when reading an older state
@@ -151,6 +162,7 @@ pub struct UiPreferencesInput {
     pub topology_service_probe_interval_seconds: Option<i32>,
     pub compact_tab_bar: Option<bool>,
     pub pill_buttons: Option<bool>,
+    pub file_icon_theme: Option<FileIconTheme>,
     pub mask_connection_addresses: Option<bool>,
     pub show_local_terminal_commands: Option<bool>,
     pub local_terminal_shells: Option<LocalTerminalShellPreferencesInput>,

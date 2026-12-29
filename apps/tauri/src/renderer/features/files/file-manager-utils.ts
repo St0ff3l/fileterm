@@ -1,6 +1,5 @@
-import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
-import type { AppIconName } from '../common/app-icon'
-import { getDisplayFileIconName, getDisplayFileTypeSortKey } from './file-kind'
+import type { RemoteFileItem } from '@fileterm/core'
+import { getDisplayFileTypeSortKey } from './file-kind'
 import { parseFileModified } from './file-time'
 import type { RemoteFileSortState } from './file-tables'
 
@@ -21,11 +20,6 @@ export function areStringArraysEqual(left: string[], right: string[]) {
 
 function compareText(left: string, right: string) {
   return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' })
-}
-
-export function getDragPreviewIcon(items: Array<LocalFileItem | RemoteFileItem>): AppIconName {
-  const firstItem = items[0]
-  return firstItem ? getDisplayFileIconName(firstItem) : 'file'
 }
 
 function parseSortableSize(value: string) {

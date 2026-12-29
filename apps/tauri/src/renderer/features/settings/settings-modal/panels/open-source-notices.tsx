@@ -23,6 +23,8 @@ const projectGroups = {
     keepawake: 'https://github.com/segevfiner/keepawake-rs'
   },
   openSourceAssets: {
+    'OpenAI Apps SDK UI': 'https://github.com/openai/apps-sdk-ui',
+    'JetBrains File Icon Theme': 'https://github.com/St0ff3l/vscode-jetbrains-file-icon-theme',
     'Fig Autocomplete Specs': 'https://github.com/withfig/autocomplete',
     'Material Symbols': 'https://github.com/google/material-design-icons',
     Codicons: 'https://github.com/microsoft/vscode-codicons',

@@ -723,12 +723,6 @@
   background: var(--selection-bg);
 }
 
-:root:not([data-theme]) .file-icon,
-:root:not([data-theme*='light']) .file-icon,
-:root[data-theme='default'] .file-icon {
-  color: var(--folder-accent);
-}
-
 :root:not([data-theme]) .system-sidebar-layout .disk-table::after,
 :root:not([data-theme*='light']) .system-sidebar-layout .disk-table::after,
 :root[data-theme='default'] .system-sidebar-layout .disk-table::after,

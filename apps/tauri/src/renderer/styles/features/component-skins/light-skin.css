@@ -678,11 +678,6 @@
   color: var(--text-main);
 }
 
-:root[data-theme*='light'] .file-icon,
-:root[data-theme*='light'] .file-drag-preview-icon {
-  color: var(--folder-accent);
-}
-
 :root[data-theme*='light'] .file-drag-preview {
   background: color-mix(in srgb, var(--surface-card) 96%, transparent);
   color: var(--text-main);

@@ -118,3 +118,33 @@ test('bundled SVG markup contains no executable content or external resources', 
   const css = readFileSync(resolve(root, 'styles/material-symbols.css'), 'utf8')
   assert.doesNotMatch(css, /@font-face|url\(/)
 })
+
+test('both JetBrains theme manifests resolve only to packaged, self-contained SVGs', () => {
+  const dir = resolve(root, 'assets/file-icons/jetbrains')
+  const themes = JSON.parse(readFileSync(dir + '.json', 'utf8'))
+  const paths = new Set()
+  for (const mode of ['jetbrains-dark', 'jetbrains-light']) {
+    const { folder, folderNames, fileNames, fileExtensions } = themes[mode]
+    paths.add(folder)
+    for (const group of [folderNames, fileNames, fileExtensions]) {
+      for (const [key, path] of Object.entries(group)) {
+        assert.equal(key, key.toLowerCase())
+        paths.add(path)
+      }
+    }
+  }
+  for (const path of paths) {
+    assert.match(path, /^(?:folder|file)\/[\w.-]+\.svg$/)
+    const svg = readFileSync(resolve(dir, path), 'utf8')
+    assert.match(svg, /<svg\b/)
+    assert.doesNotMatch(
+      svg,
+      /<(?:script|foreignObject|image|use)\b|\bon\w+\s*=|\b(?:href|src)\s*=|@import|url\(\s*[^#]/i,
+      path
+    )
+  }
+  for (const name of ['openai-apps-sdk-ui', 'jetbrains-file-icon-theme']) {
+    const license = readFileSync(resolve(root, '../../public/licenses', name, 'LICENSE.txt'), 'utf8')
+    assert.match(license, /Permission is hereby granted/)
+  }
+})

@@ -1,0 +1,6 @@
+.ft-file-icon {
+  display: block;
+  flex: none;
+  color: var(--text-secondary);
+  pointer-events: none;
+}

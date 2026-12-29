@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import {
   DEFAULT_LOCAL_TERMINAL_SHELLS,
   DEFAULT_SSH_CONNECTION_DEFAULTS,
+  type FileIconTheme,
   type LocalTerminalPlatform,
   type LocalTerminalShellPreferences,
   type SshConnectionDefaults,
@@ -102,6 +103,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setIsSavingUiFontScalePercent,
     uiFontScalePercentError,
     setUiFontScalePercentError,
+    fileIconTheme,
+    setFileIconTheme,
+    fileIconThemeError,
+    setFileIconThemeError,
     connectionDefaults,
     setConnectionDefaults,
     isSavingConnectionDefaults,
@@ -427,6 +432,21 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
       .finally(() => setIsSavingUiFontScalePercent(false))
   }
 
+  const [pendingFileIconTheme, setPendingFileIconTheme] = useState<FileIconTheme | null>(null)
+  const setFileIconThemePreference = async (nextValue: FileIconTheme) => {
+    if (!desktopApi || pendingFileIconTheme !== null || nextValue === fileIconTheme) return
+    setPendingFileIconTheme(nextValue)
+    setFileIconThemeError(null)
+    try {
+      const saved = await desktopApi.setUiPreferences({ fileIconTheme: nextValue })
+      setFileIconTheme(saved.fileIconTheme)
+    } catch {
+      setFileIconThemeError(t.fileIconThemeSaveFailed)
+    } finally {
+      setPendingFileIconTheme(null)
+    }
+  }
+
   const setMaskConnectionAddressesPreference = (nextValue: boolean) => {
     if (!desktopApi || isSavingMaskConnectionAddresses || nextValue === maskConnectionAddresses) {
       return
@@ -567,6 +587,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     isSavingUiFontScalePercent,
     uiFontScalePercentError,
     setUiFontScalePercentPreference,
+    fileIconTheme: pendingFileIconTheme ?? fileIconTheme,
+    isSavingFileIconTheme: pendingFileIconTheme !== null,
+    fileIconThemeError,
+    setFileIconThemePreference,
     maskConnectionAddresses,
     isSavingMaskConnectionAddresses,
     maskConnectionAddressesError,
