@@ -61,6 +61,24 @@ fn protocol(form: &Value) -> &str {
 }
 
 impl Editor {
+    fn change_metric(&mut self, revision: &str, field: &'static str, value: Value) -> bool {
+        if self.testing
+            || self.revision != revision
+            || self.form["type"] != "ssh"
+            || self.form["deviceMode"] == "network-device"
+            || self.form["enableResourceMonitoring"] == false
+            || !matches!(
+                field,
+                "resourceMonitoringMetrics" | "resourceMonitoringMetricOrder"
+            )
+            || !value.is_array()
+        {
+            return false;
+        }
+        self.change(field, value);
+        true
+    }
+
     pub(crate) fn accept_test_fingerprint(&mut self, request: &Value) {
         let rdp = request["protocol"] == "rdp";
         let profile = request["profileId"].as_str().unwrap_or_default();

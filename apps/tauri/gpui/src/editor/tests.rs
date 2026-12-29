@@ -61,6 +61,37 @@ fn selection_controls_match_connection_window(cx: &mut gpui_kit::TestAppContext)
 }
 
 #[gpui_kit::test]
+fn monitoring_editor_only_changes_the_live_ssh_draft(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.edit_profile(None, false, w, cx);
+            let defaults = ws.store.preferences["connectionDefaults"].clone();
+            let editor = ws.editor.as_mut().unwrap();
+            let revision = editor.revision.clone();
+            let field = "resourceMonitoringMetrics";
+            editor.section = "advanced";
+            editor.change("enableResourceMonitoring", true.into());
+            assert!(editor.change_metric(&revision, field, serde_json::json!(["gpu", "network"])));
+            assert_eq!(editor.form[field], serde_json::json!(["gpu", "network"]));
+            assert!(!editor.change_metric("old", field, serde_json::json!([])));
+            editor.change("enableResourceMonitoring", false.into());
+            assert!(!editor.change_metric(&revision, field, serde_json::json!([])));
+            assert_eq!(defaults, ws.store.preferences["connectionDefaults"]);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            let editor = ws.editor.as_mut().unwrap();
+            editor.change("enableResourceMonitoring", true.into());
+            cx.notify();
+        });
+        w.render_frame(cx);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn standalone_connection_draft_never_leaks_into_the_reopened_overlay(
     cx: &mut gpui_kit::TestAppContext,
 ) {

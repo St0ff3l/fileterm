@@ -148,7 +148,25 @@ impl Form<'_, '_> {
 
     fn monitoring_controls(&mut self) -> Div {
         let zh = self.zh;
-        div()
+        let revision = self.editor.revision.clone();
+        let cards = crate::settings::metrics::Cards {
+            owner: revision.clone(),
+            values: &self.editor.form,
+            fallback: self.sidebar_defaults,
+            enabled: !self.editor.testing && self.editor.form["enableResourceMonitoring"] != false,
+            update: std::rc::Rc::new(move |ws, key, value, _, cx| {
+                if ws.store.locked {
+                    return;
+                }
+                if let Some(editor) = &mut ws.editor
+                    && editor.change_metric(&revision, key, value)
+                {
+                    cx.notify();
+                }
+            }),
+        }
+        .render(self.palette, zh, self.cx);
+        let interval = div()
             .flex()
             .items_center()
             .ml(unit(22.))
@@ -166,7 +184,13 @@ impl Form<'_, '_> {
                     ("30", tr(zh, "30 秒", "30 seconds")),
                     ("60", tr(zh, "60 秒", "60 seconds")),
                 ],
-            )))
+            )));
+        div()
+            .flex()
+            .flex_col()
+            .gap(unit(10.))
+            .child(interval)
+            .child(cards.ml(unit(22.)))
     }
 
     fn advanced(&mut self, kind: &str) -> Div {

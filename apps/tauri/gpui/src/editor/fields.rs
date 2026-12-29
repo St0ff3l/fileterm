@@ -30,6 +30,7 @@ pub(super) struct Form<'a, 'b> {
     pub mask_addresses: bool,
     pub profiles: &'a [Value],
     pub collapse_transfers: bool,
+    pub sidebar_defaults: &'a Value,
     pub window: &'a mut Window,
     pub cx: &'a mut Context<'b, Workspace>,
 }

@@ -168,6 +168,7 @@ impl Workspace {
             mask_addresses: self.store.preferences["maskConnectionAddresses"] == true,
             profiles: &self.store.profiles,
             collapse_transfers: self.store.preferences["transferSidebarCollapsedByDefault"] == true,
+            sidebar_defaults: &self.store.preferences,
             window,
             cx,
         };
