@@ -20,7 +20,7 @@ pub(super) struct Row<'a> {
     pub tab: Option<&'a str>,
 }
 
-pub(super) fn live_tabs<'a>(
+pub(crate) fn live_tabs<'a>(
     tabs: &'a [Value],
     sessions: &Value,
 ) -> HashMap<&'a str, (usize, &'a str)> {
@@ -29,7 +29,9 @@ pub(super) fn live_tabs<'a>(
         let (Some(key), Some(id)) = (tab["profileId"].as_str(), tab["id"].as_str()) else {
             continue;
         };
-        let status = if sessions[id]["connected"] == true || tab["status"] == "connected" {
+        let status = if sessions[id]["connected"] == true
+            || (sessions[id]["connected"].is_null() && tab["status"] == "connected")
+        {
             1
         } else if tab["status"] == "connecting" {
             2

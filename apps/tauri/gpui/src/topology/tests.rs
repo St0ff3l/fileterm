@@ -67,6 +67,150 @@ fn topology_persists_without_overwriting_external_updates(cx: &mut gpui_kit::Tes
 }
 
 #[gpui_kit::test]
+fn canvas_keys_resize_cancel_zoom_and_pointer_up_use_drag_origin(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{point, px};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.set_preference(json!({"workspaceMode":"server-management"}), w, cx);
+            ws.store.profiles = vec![json!({"id":"a","name":"Alpha","type":"ssh"})];
+            ws.navigate(Page::Topology, cx);
+            let mut board = ws.topology.board.clone();
+            assert!(board.add("a", 1.));
+            assert!(ws.save_board(board, cx));
+        });
+        w.render_frame(cx);
+        w.click("topology-node-a", cx);
+        w.render_frame(cx);
+        w.press("right", cx);
+        assert_eq!(view.read(cx).topology.board.nodes[0]["x"], json!(32.));
+        w.press("escape", cx);
+        assert!(view.read(cx).topology.selected.is_empty());
+        w.render_frame(cx);
+        w.click("topology-resize", cx);
+        w.press("left", cx);
+        assert_eq!(view.read(cx).topology.details_width, 276.);
+        w.render_frame(cx);
+        w.press("end", cx);
+        assert!(view.read(cx).topology.details_width > 276.);
+        w.render_frame(cx);
+        w.press("home", cx);
+        assert_eq!(view.read(cx).topology.details_width, 264.);
+        w.render_frame(cx);
+        w.click("zoom-fit", cx);
+        assert!((0.35..=2.5).contains(&view.read(cx).topology.zoom));
+        view.update(cx, |ws, cx| {
+            ws.select_topology_node("a".into(), w, cx);
+            let t = &mut ws.topology;
+            let start = point(px(10.), px(10.));
+            let drag = || super::Drag {
+                id: "a".into(),
+                start,
+                offset: point(px(0.), px(0.)),
+                origin: (32., 20.),
+                zoom: 2.,
+                preview: None,
+            };
+            t.zoom = 1.;
+            t.scroll.set_offset(point(px(0.), px(0.)));
+            t.drag = Some(drag());
+            assert!(!t.preview_move(point(px(15.), px(10.)), 500.));
+            assert!(t.preview_move(point(px(16.), px(10.)), 500.));
+            assert_eq!(t.drag.as_ref().unwrap().preview, Some((35., 20.)));
+            t.cancel_gestures();
+            ws.finish_drag(point(px(100.), px(60.)), 500., cx);
+            assert_eq!(ws.topology.board.nodes[0]["x"], json!(32.));
+            ws.topology.drag = Some(drag());
+            ws.topology.scroll.set_offset(point(px(-10.), px(0.)));
+            ws.finish_drag(point(px(100.), px(-70.)), 500., cx);
+            assert_eq!(ws.topology.board.nodes[0]["x"], json!(82.));
+            assert_eq!(ws.topology.board.nodes[0]["y"], json!(0.));
+            assert!(ws.topology.drag.is_none());
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn configured_routes_are_read_only_and_manual_links_pin_their_endpoints(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w,cx|view.update(cx,|ws,cx|{
+        ws.store.profiles=vec![
+            json!({"id":"a","name":"A","type":"ssh","proxy":{"type":"http","host":"p.example.test","port":8000}}),
+            json!({"id":"b","name":"B","type":"ssh","jumpProfileIds":["a"]})
+        ];
+        ws.page=Page::Topology;
+        ws.load_topology(cx);
+        assert!(!ws.topology_removable("a"));
+        assert!(!ws.topology_removable("b"));
+        let proxy=ws.topology.routes.names.keys().next().unwrap().clone();
+        assert!(!ws.topology_removable(&proxy));
+        ws.select_topology_node("a".into(),w,cx);
+        ws.topology.target=proxy;
+        assert!(ws.topology.manual_link().is_none());
+        ws.topology.target="b".into();
+        let mut board=ws.topology.manual_link().unwrap();
+        board.node_mut("b").unwrap()["label"]=json!("  Alias ");
+        board.links[0]["direction"]=json!("reverse");
+        assert!(ws.save_board(board,cx));
+        assert_eq!(ws.topology.related("a").len(),2);
+        assert_eq!(ws.endpoints_label(&ws.topology.board.links[0]),"A ← Alias");
+        ws.topology.show_routes=false;
+        assert_eq!(ws.topology.related("a").len(),1);
+        assert!(ws.topology_removable("b"));
+        assert!(ws.topology.manual_link().is_none());
+    }));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn changing_node_role_preserves_profile_fields_and_rejects_stale_selection(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            let p = ws
+                .store
+                .profiles
+                .iter()
+                .find(|p| p["type"] == "ssh")
+                .unwrap()
+                .clone();
+            let id = p["id"].as_str().unwrap();
+            ws.page = Page::Topology;
+            ws.load_topology(cx);
+            let mut board = ws.topology.board.clone();
+            assert!(board.add(id, 1.));
+            assert!(ws.save_board(board, cx));
+            ws.select_topology_node(id.into(), w, cx);
+            ws.topology_role(id, json!("database"), cx);
+            let changed = ws.store.profiles.iter().find(|p| p["id"] == id).unwrap();
+            for k in [
+                "host",
+                "name",
+                "port",
+                "username",
+                "group",
+                "type",
+                "remotePath",
+            ] {
+                assert_eq!(changed[k], p[k]);
+            }
+            assert_eq!(changed["deviceRole"], "database");
+            ws.topology.select(String::new(), w, cx);
+            ws.topology_role(id, json!("server"), cx);
+            assert_eq!(ws.topology.board.nodes[0]["role"], "database");
+        })
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn invalid_v2_never_falls_back_or_overwrites_and_legacy_conflicts_are_guarded(
     cx: &mut gpui_kit::TestAppContext,
 ) {

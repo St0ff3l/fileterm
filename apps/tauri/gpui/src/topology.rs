@@ -1,6 +1,7 @@
 mod canvas_view;
 mod codec;
 mod details;
+mod identity;
 mod links;
 mod metrics;
 mod model;
@@ -28,6 +29,8 @@ struct Drag {
     id: String,
     start: Point<Pixels>,
     offset: Point<Pixels>,
+    zoom: f32,
+    origin: (f32, f32),
     preview: Option<(f32, f32)>,
 }
 
@@ -45,6 +48,7 @@ pub(crate) struct Topology {
     loaded: bool,
     candidate: String,
     selected: String,
+    focus: std::collections::HashMap<String, FocusHandle>,
     target: String,
     label: Entity<InputState>,
     memo: Entity<TextareaState>,
@@ -56,25 +60,14 @@ pub(crate) struct Topology {
     drag: Option<Drag>,
     scroll: ScrollHandle,
     details_width: f32,
-    resizing: bool,
+    resize_focus: FocusHandle,
+    resizing: Option<(Pixels, f32)>,
 }
 
 fn line() -> Div {
     div().flex().items_center().gap(unit(8.))
 }
-fn name(profiles: &[Value], node: &Value, zh: bool) -> String {
-    node["label"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            profiles
-                .iter()
-                .find(|p| p["id"] == node["id"])
-                .and_then(|p| p["name"].as_str())
-        })
-        .unwrap_or(tr(zh, "连接已不可用", "Connection unavailable"))
-        .into()
-}
+
 impl Topology {
     pub(crate) fn new(zh: bool, w: &mut Window, cx: &mut Context<Workspace>) -> Self {
         let label =
@@ -137,6 +130,7 @@ impl Topology {
             loaded: false,
             candidate: String::new(),
             selected: String::new(),
+            focus: Default::default(),
             target: String::new(),
             label,
             memo,
@@ -148,7 +142,8 @@ impl Topology {
             drag: None,
             scroll: ScrollHandle::new(),
             details_width: 264.,
-            resizing: false,
+            resize_focus: cx.focus_handle().tab_stop(true),
+            resizing: None,
         };
         result.set_locale(zh, w, cx);
         result
@@ -213,7 +208,7 @@ impl Workspace {
         self.topology.drag = None;
         self.topology.pan = None;
         self.topology.space = false;
-        self.topology.resizing = false;
+        self.topology.resizing = None;
         if self.topology.loaded {
             self.refresh_routes(cx);
             self.sync_topology_samples(true, cx);
@@ -297,6 +292,7 @@ impl Workspace {
         self.topology.stored = Some(data);
         self.topology.legacy = None;
         self.topology.board = board;
+        self.topology.sync_focus(cx);
         self.sync_topology_samples(false, cx);
         cx.notify();
         true
@@ -338,7 +334,7 @@ impl Workspace {
                 .board
                 .nodes
                 .iter()
-                .any(|n| n["id"] == profile["id"] && n["routeOnly"] != true)
+                .any(|n| n["id"] == profile["id"] && state.visible(n))
             {
                 options.push((
                     profile["id"].clone(),
@@ -398,6 +394,16 @@ impl Workspace {
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         let mut board = ws.topology.board.clone();
                         let id = ws.topology.candidate.clone();
+                        if !ws.store.profiles.iter().any(|p| p["id"] == id)
+                            || ws
+                                .topology
+                                .board
+                                .nodes
+                                .iter()
+                                .any(|n| n["id"] == id && ws.topology.visible(n))
+                        {
+                            return;
+                        }
                         let added = if let Some(node) = board.node_mut(&id) {
                             if let Some(fields) = node.as_object_mut() {
                                 fields.remove("routeOnly");
@@ -413,7 +419,7 @@ impl Workspace {
                     })),
             );
         let available =
-            (crate::ui::design(w.viewport_size().width) - self.host_width() - 326.).max(264.);
+            (crate::ui::design(w.viewport_size().width) - self.host_width() - 332.).max(264.);
         let width = state.details_width.min(available);
         div()
             .size_full()
@@ -430,12 +436,37 @@ impl Workspace {
                     .child(
                         div()
                             .id("topology-resize")
-                            .w(unit(6.))
+                            .test_support()
+                            .track_focus(&state.resize_focus)
+                            .aria_label(tr(zh, "调整详情栏宽度", "Resize details"))
+                            .w(unit(12.))
+                            .flex_none()
+                            .focus_visible(move |s| s.bg(p.focus_ring))
+                            .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                                if e.keystroke.modifiers != Modifiers::default() {
+                                    return;
+                                }
+                                let next = match e.keystroke.key.as_str() {
+                                    "home" => 264.,
+                                    "end" => available,
+                                    "left" => width + 12.,
+                                    "right" => width - 12.,
+                                    _ => return,
+                                };
+                                ws.topology.details_width = next.clamp(264., available);
+                                w.prevent_default();
+                                cx.stop_propagation();
+                                cx.notify();
+                            }))
                             .cursor_col_resize()
                             .hover(move |s| s.bg(p.hover))
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(|ws, _, _, _| ws.topology.resizing = true),
+                                cx.listener(move |ws, e: &MouseDownEvent, w, cx| {
+                                    ws.topology.resize_focus.focus(w, cx);
+                                    ws.topology.resizing = Some((e.position.x, width));
+                                    cx.stop_propagation();
+                                }),
                             ),
                     )
                     .child(
@@ -451,20 +482,47 @@ impl Workspace {
                             )),
                     ),
             )
-            .on_mouse_move(cx.listener(move |ws, e: &MouseMoveEvent, w, cx| {
-                if ws.topology.resizing && e.dragging() {
-                    ws.topology.details_width =
-                        crate::ui::design(w.viewport_size().width - e.position.x)
-                            .clamp(264., available);
+            .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.key == "escape" && !e.prefer_character_input {
+                    ws.topology.cancel_gestures();
+                    ws.topology.select(String::new(), w, cx);
+                    cx.stop_propagation();
                     cx.notify();
                 }
             }))
+            .on_mouse_move(cx.listener(move |ws, e: &MouseMoveEvent, _, cx| {
+                let t = &mut ws.topology;
+                if e.pressed_button.is_none() {
+                    if t.drag.is_some() || t.resizing.is_some() || t.pan.is_some() {
+                        t.drag = None;
+                        t.pan = None;
+                        t.resizing = None;
+                        cx.notify();
+                    }
+                    return;
+                }
+                if let Some(start) = t.pan {
+                    t.scroll.set_offset(e.position - start);
+                } else if !e.dragging() || !t.preview_move(e.position, available) {
+                    return;
+                }
+                cx.notify();
+            }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|ws, _, _, cx| {
-                    ws.topology.resizing = false;
-                    ws.finish_drag(cx)
+                cx.listener(move |ws, e: &MouseUpEvent, _, cx| {
+                    ws.finish_drag(e.position, available, cx)
                 }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(move |ws, e: &MouseUpEvent, _, cx| {
+                    ws.finish_drag(e.position, available, cx)
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Middle,
+                cx.listener(|ws, _, _, _| ws.topology.pan = None),
             )
     }
 }

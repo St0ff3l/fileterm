@@ -31,6 +31,10 @@ fn connected<'a>(tabs: &'a [Value], snapshot: &Value) -> HashMap<&'a str, Vec<&'
 }
 
 impl Workspace {
+    pub(crate) fn recent_host(&self, id: &str) -> Option<&str> {
+        self.hosts.recent.get(id).map(String::as_str)
+    }
+
     pub(crate) fn remember_host(&mut self, id: &str) {
         if let Some(profile) = self
             .sessions

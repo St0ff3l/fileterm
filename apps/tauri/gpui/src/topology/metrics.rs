@@ -61,6 +61,26 @@ fn label(key: &str, zh: bool) -> &'static str {
         _ => tr(zh, "进程", "Processes"),
     }
 }
+struct MetricDrag {
+    id: String,
+    key: &'static str,
+    order: Vec<&'static str>,
+    after: std::cell::Cell<bool>,
+}
+
+impl MetricDrag {
+    fn dropped(&self, node: &Value, target: &str) -> Option<Vec<&'static str>> {
+        if self.id != node["id"] || self.key == target || ordered(node) != self.order {
+            return None;
+        }
+        let mut next = self.order.clone();
+        next.remove(next.iter().position(|&key| key == self.key)?);
+        let to = next.iter().position(|&key| key == target)? + usize::from(self.after.get());
+        next.insert(to, self.key);
+        (next != self.order).then_some(next)
+    }
+}
+
 impl Workspace {
     pub(super) fn metric_choices(&self, node: &Value, cx: &Context<Self>) -> Div {
         let mut panel =
@@ -70,46 +90,114 @@ impl Workspace {
                 .gap(unit(4.))
                 .child(tr(self.zh, "显示内容", "Visible metrics"));
         let order = ordered(node);
+        let p = self.palette;
+        let mut options = div().flex().flex_wrap().gap(unit(5.));
         for (i, &key) in order.iter().enumerate() {
             let active = node["metrics"]
                 .as_array()
                 .is_some_and(|a| a.iter().any(|v| v == key));
-            let mut row = line().child(
-                div().flex_1().child(
-                    Checkbox::new(("topology-metric", i))
-                        .label(label(key, self.zh))
+            let id = self.topology.selected.clone();
+            let source = MetricDrag {
+                id: id.clone(),
+                key,
+                order: order.clone(),
+                after: Default::default(),
+            };
+            let title = label(key, self.zh);
+            let row = line()
+                .id(SharedString::from(format!("topology-metric-{key}")))
+                .test_support()
+                .cursor_grab()
+                .px(unit(4.))
+                .py(unit(3.))
+                .rounded(unit(5.))
+                .border_1()
+                .border_color(if active {
+                    p.highlight
+                } else {
+                    p.border_default
+                })
+                .on_drag(source, move |_, _, _, cx| {
+                    cx.new(|_| crate::manager::Preview(title.into(), p))
+                })
+                .on_drag_move(move |e: &DragMoveEvent<MetricDrag>, _, cx| {
+                    if e.bounds.contains(&e.event.position) {
+                        e.drag(cx)
+                            .after
+                            .set(e.event.position.x >= e.bounds.center().x);
+                    }
+                })
+                .drag_over::<MetricDrag>(move |s, drag, _, _| {
+                    if drag.key == key {
+                        return s;
+                    }
+                    if drag.after.get() {
+                        s.border_r_2().border_color(p.highlight)
+                    } else {
+                        s.border_l_2().border_color(p.highlight)
+                    }
+                })
+                .on_drop(cx.listener(move |ws, drag: &MetricDrag, _, cx| {
+                    let t = &ws.topology;
+                    if t.selected != drag.id
+                        || t.link_draft.is_some()
+                        || !t.display_expanded
+                        || ws.page != crate::Page::Topology
+                    {
+                        return;
+                    }
+                    if let Some(next) = t
+                        .board
+                        .nodes
+                        .iter()
+                        .find(|n| n["id"] == drag.id)
+                        .and_then(|n| drag.dropped(n, key))
+                    {
+                        ws.update_node(&drag.id, |n| change(n, &next, None), cx);
+                    }
+                }))
+                .capture_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                    let step = match e.keystroke.key.as_str() {
+                        "left" => -1,
+                        "right" => 1,
+                        _ => return,
+                    };
+                    if e.keystroke.modifiers != Modifiers::default() {
+                        return;
+                    }
+                    let Some(other) = i
+                        .checked_add_signed(step)
+                        .filter(|&n| n < model::METRICS.len())
+                    else {
+                        return;
+                    };
+                    if ws.topology.selected != id {
+                        return;
+                    }
+                    ws.update_node(
+                        &id,
+                        |n| {
+                            let mut order = ordered(n);
+                            order.swap(i, other);
+                            change(n, &order, None)
+                        },
+                        cx,
+                    );
+                    w.prevent_default();
+                    cx.stop_propagation();
+                }))
+                .child(
+                    Checkbox::new(SharedString::from(format!("toggle-metric-{key}")))
+                        .label(title)
                         .checked(active)
                         .on_click(cx.listener(move |ws, v: &bool, _, cx| {
                             let id = ws.topology.selected.clone();
                             ws.update_node(&id, |n| change(n, &ordered(n), Some((key, *v))), cx);
                         })),
-                ),
-            );
-            for (step, icon_name, title) in [
-                (-1, "app-arrow-up", tr(self.zh, "上移", "Move up")),
-                (1, "app-arrow-down", tr(self.zh, "下移", "Move down")),
-            ] {
-                let Some(other) = i.checked_add_signed(step).filter(|&v| v < order.len()) else {
-                    continue;
-                };
-                let mut next = order.clone();
-                next.swap(i, other);
-                row = row.child(
-                    self.palette
-                        .icon_button((icon_name, i))
-                        .ghost()
-                        .size(unit(22.))
-                        .p_0()
-                        .accessibility_label(title)
-                        .child(icon(icon_name, 13., self.palette.muted))
-                        .on_click(cx.listener(move |ws, _, _, cx| {
-                            let id = ws.topology.selected.clone();
-                            ws.update_node(&id, |n| change(n, &next, None), cx);
-                        })),
                 );
-            }
-            panel = panel.child(row);
+            options = options.child(row);
         }
+        panel = panel.child(options);
         panel
     }
 }
@@ -187,6 +275,16 @@ pub(super) fn values(
                     format!("↓ {} · ↑ {}", text(&r["rxRate"]), text(&r["txRate"])),
                 ));
             }
+            if let Some(rows_left) = m["networkInterfaceRows"]
+                .as_array()
+                .map(|a| a.len().saturating_sub(rows.len()))
+                .filter(|n| *n > 0)
+            {
+                rows.push((
+                    tr(zh, "更多网卡", "More interfaces").into(),
+                    format!("+{rows_left}"),
+                ));
+            }
             None
         }
         "processes" => {
@@ -228,6 +326,23 @@ pub(super) fn values(
 mod tests {
     use super::{change, ordered, values};
     use serde_json::json;
+    #[test]
+    fn metric_drag_respects_side_node_and_stale_order() {
+        let mut n = json!({"id":"n","metrics":["cpu","memory"]});
+        let drag = super::MetricDrag {
+            id: "n".into(),
+            key: "cpu",
+            order: ordered(&n),
+            after: Default::default(),
+        };
+        assert!(drag.dropped(&n, "memory").is_none());
+        drag.after.set(true);
+        let next = drag.dropped(&n, "memory").unwrap();
+        change(&mut n, &next, None);
+        assert_eq!(n["metrics"], json!(["memory", "cpu"]));
+        assert!(drag.dropped(&n, "gpu").is_none());
+        assert!(drag.dropped(&json!({"id":"other"}), "memory").is_none());
+    }
     #[test]
     fn metric_order_expands_cards_and_masks_ip() {
         let mut n = json!({"size":"compact","metrics":["cpu","memory"],"metricOrder":["memory","cpu","cpu"]});

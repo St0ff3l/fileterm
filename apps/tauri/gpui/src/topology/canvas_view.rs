@@ -1,8 +1,54 @@
 use super::*;
 use crate::ui::unit;
+use gpui_kit::component::menu::ContextMenuExt;
 use std::collections::HashMap;
 
 impl Topology {
+    pub(super) fn cancel_gestures(&mut self) {
+        self.drag = None;
+        self.pan = None;
+        self.space = false;
+        if let Some((_, width)) = self.resizing.take() {
+            self.details_width = width;
+        }
+    }
+    pub(super) fn preview_move(&mut self, pos: Point<Pixels>, available: f32) -> bool {
+        if let Some((start, width)) = self.resizing {
+            self.details_width = (width + crate::ui::design(start - pos.x)).clamp(264., available);
+            return true;
+        }
+        let Some(drag) = self.drag.as_mut() else {
+            return false;
+        };
+        let d = pos - drag.start + drag.offset - self.scroll.offset();
+        let dx = crate::ui::design(d.x) / drag.zoom;
+        let dy = crate::ui::design(d.y) / drag.zoom;
+        if drag.preview.is_none() && dx.hypot(dy) < 3. {
+            return false;
+        }
+        drag.preview = Some((
+            (drag.origin.0 + dx).clamp(0., 200000.),
+            (drag.origin.1 + dy).clamp(0., 200000.),
+        ));
+        true
+    }
+    fn fit_view(&mut self, width: f32, height: f32) {
+        let size = self.scroll.bounds().size;
+        let client = (
+            crate::ui::design(size.width),
+            crate::ui::design(size.height),
+        );
+        if client.0 <= 0. || client.1 <= 0. {
+            return;
+        }
+        self.zoom = ((client.0 - 40.) / width)
+            .min((client.1 - 40.) / height)
+            .clamp(0.35, 2.5);
+        self.scroll.set_offset(point(
+            unit((client.0 - width * self.zoom).min(0.) * 0.5),
+            unit((client.1 - height * self.zoom).min(0.) * 0.5),
+        ));
+    }
     fn zoom_at(&mut self, zoom: f32, pointer: Option<Point<Pixels>>) {
         let zoom = zoom.clamp(0.35, 2.5);
         let bounds = self.scroll.bounds();
@@ -14,12 +60,33 @@ impl Topology {
 }
 
 impl Workspace {
-    pub(super) fn finish_drag(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn finish_drag(
+        &mut self,
+        pos: Point<Pixels>,
+        available: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let state = &mut self.topology;
+        if state.drag.is_none() && state.resizing.is_none() && state.pan.is_none() {
+            return;
+        }
+        state.pan = None;
+        state.preview_move(pos, available);
+        state.resizing = None;
+        cx.notify();
         if let Some(Drag {
             id,
             preview: Some((x, y)),
             ..
-        }) = self.topology.drag.take()
+        }) = state.drag.take()
+            && !self.store.locked
+            && self.page == crate::Page::Topology
+            && id == state.selected
+            && state
+                .board
+                .nodes
+                .iter()
+                .any(|n| n["id"] == id && state.visible(n))
         {
             self.update_node(
                 &id,
@@ -36,6 +103,8 @@ impl Workspace {
         let zh = self.zh;
         let state = &self.topology;
         let z = state.zoom;
+        let sessions = &self.sessions.snapshot["sessions"];
+        let live = crate::manager::dashboard::live_tabs(&self.sessions.tabs, sessions);
         let mut rects = HashMap::new();
         let (mut width, mut height) = (320f32, 200f32);
         for node in state.board.nodes.iter().filter(|n| state.visible(n)) {
@@ -58,13 +127,38 @@ impl Workspace {
                 continue;
             }
             let rect = rects[id];
-            let label = state
-                .routes
-                .names
-                .get(id)
-                .cloned()
-                .unwrap_or_else(|| name(&self.store.profiles, node, zh));
+            let label = self.topology_title(node);
             let profile = self.store.profiles.iter().find(|pr| pr["id"] == id);
+            let role = if state.routes.names.contains_key(id) {
+                "proxy"
+            } else {
+                profile
+                    .and_then(|p| p["deviceRole"].as_str())
+                    .or_else(|| node["role"].as_str())
+                    .unwrap_or("server")
+            };
+            let (device, role_label) = super::identity::role_info(role, zh);
+            let protocol = profile
+                .map(|p| {
+                    if p["type"] == "ftp" && p["secure"] == true {
+                        "FTPS".to_string()
+                    } else {
+                        p["type"].as_str().unwrap_or_default().to_ascii_uppercase()
+                    }
+                })
+                .or_else(|| state.routes.protocols.get(id).cloned())
+                .unwrap_or_default();
+            let masked = self.store.preferences["maskConnectionAddresses"] == true;
+            let details = profile.map(|p| crate::summary(p, masked)).or_else(|| {
+                state.routes.addresses.get(id).map(|a| {
+                    if masked {
+                        "••••".into()
+                    } else {
+                        a.clone()
+                    }
+                })
+            });
+            let (status, tab) = live.get(id).copied().unwrap_or_default();
             let selected = state.link_draft.is_none() && state.selected == id;
             let key = id.to_owned();
             let move_id = key.clone();
@@ -73,17 +167,18 @@ impl Workspace {
                 .role(Role::Button)
                 .aria_label(label.clone())
                 .aria_selected(selected)
-                .focusable()
-                .tab_stop(true)
+                .when_some(state.focus.get(id), |d, focus| d.track_focus(focus))
+                .focus_visible(move |d| d.border_color(p.focus_ring))
                 .absolute()
                 .left(unit(rect.x * z))
                 .top(unit(rect.y * z))
                 .w(unit(rect.w * z))
                 .h(unit(rect.h * z))
-                .p(unit(10. * z))
+                .px(unit(10. * z))
+                .py(unit(7. * z))
                 .flex()
                 .flex_col()
-                .gap(unit(5. * z))
+                .gap(unit(2. * z))
                 .overflow_hidden()
                 .rounded(unit(10. * z))
                 .border_1()
@@ -97,25 +192,57 @@ impl Workspace {
                 .text_size(crate::ui::text(12. * z))
                 .line_height(crate::ui::text(15. * z))
                 .child(
-                    line().child(icon("app-server", 16. * z, p.muted)).child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(label),
-                    ),
+                    line()
+                        .gap(unit(5. * z))
+                        .text_color(p.muted)
+                        .text_size(crate::ui::text(11. * z))
+                        .child(icon(
+                            if protocol == "SERIAL" {
+                                "material-usb"
+                            } else {
+                                device
+                            },
+                            14. * z,
+                            p.muted,
+                        ))
+                        .child(div().flex_1().truncate().child(role_label))
+                        .child(protocol)
+                        .when(profile.is_some(), |d| {
+                            d.child(p.status_indicator(
+                                match status {
+                                    1 => "connected",
+                                    2 => "connecting",
+                                    _ => "idle",
+                                },
+                                z,
+                            ))
+                        }),
                 )
+                .child(
+                    div()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(label),
+                )
+                .when_some(details, |d, s| {
+                    d.child(div().text_color(p.muted).truncate().child(s))
+                })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |ws, e: &MouseDownEvent, w, cx| {
                         if ws.topology.space {
                             return;
                         }
+                        if let Some(focus) = ws.topology.focus.get(&key) {
+                            focus.focus(w, cx);
+                        }
                         ws.select_topology_node(key.clone(), w, cx);
                         ws.topology.drag = Some(Drag {
                             id: key.clone(),
                             start: e.position,
                             offset: ws.topology.scroll.offset(),
+                            zoom: z,
+                            origin: (rect.x, rect.y),
                             preview: None,
                         });
                         cx.stop_propagation();
@@ -151,41 +278,10 @@ impl Workspace {
                     cx.stop_propagation();
                 }));
             if profile.is_some() {
-                let sessions = &self.sessions.snapshot["sessions"];
-                let connected = self
-                    .sessions
-                    .tabs
-                    .iter()
-                    .filter(|t| t["profileId"] == id)
-                    .filter_map(|t| t["id"].as_str())
-                    .find(|t| sessions[*t]["connected"] == true);
+                let connected = (status == 1).then_some(tab);
                 let metrics = connected
                     .map(|t| &crate::session::monitor_source(sessions, t).1["systemMetrics"])
                     .unwrap_or(&Value::Null);
-                card = card.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(unit(6. * z))
-                        .child(p.status_indicator(
-                            if connected.is_some() {
-                                "connected"
-                            } else {
-                                "idle"
-                            },
-                            z,
-                        ))
-                        .text_color(if connected.is_some() {
-                            p.success
-                        } else {
-                            p.muted
-                        })
-                        .child(if connected.is_some() {
-                            tr(zh, "已连接", "Connected")
-                        } else {
-                            tr(zh, "未连接", "Not connected")
-                        }),
-                );
                 for metric in node["metrics"]
                     .as_array()
                     .filter(|_| profile.is_some_and(super::services::supports_metrics))
@@ -210,7 +306,18 @@ impl Workspace {
                 }
             }
             card = card.children(self.topology_service_rows(node, z));
-            plane = plane.child(card.test_support());
+            let right_id = id.to_owned();
+            plane = plane.child(
+                card.test_support()
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |ws, _, w, cx| {
+                            ws.select_topology_node(right_id.clone(), w, cx);
+                            cx.notify();
+                        }),
+                    )
+                    .context_menu(self.server_menu(id, true, cx)),
+            );
         }
         if rects.is_empty() {
             plane = plane.child(
@@ -238,6 +345,17 @@ impl Workspace {
                 },
             )));
         }
+        zoom = zoom.child(
+            p.icon_button("zoom-fit")
+                .size(unit(32.))
+                .accessibility_label(tr(zh, "适应画布", "Fit view"))
+                .tooltip(tr(zh, "适应画布", "Fit view"))
+                .child(icon("material-fit_screen", 16., p.text))
+                .on_click(cx.listener(move |ws, _, _, cx| {
+                    ws.topology.fit_view(width, height);
+                    cx.notify();
+                })),
+        );
         div()
             .relative()
             .flex_1()
@@ -246,11 +364,13 @@ impl Workspace {
             .child(
                 div()
                     .id("topology-viewport")
+                    .test_support()
                     .focusable()
                     .tab_stop(true)
                     .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
                         let k = &e.keystroke;
                         if k.key == "escape" {
+                            ws.topology.cancel_gestures();
                             ws.topology.select(String::new(), w, cx);
                             cx.stop_propagation();
                             cx.notify();
@@ -335,41 +455,7 @@ impl Workspace {
                             ws.topology.select(String::new(), w, cx);
                             cx.notify();
                         }),
-                    )
-                    .on_mouse_move(cx.listener(move |ws, e: &MouseMoveEvent, _, cx| {
-                        if e.pressed_button.is_none() {
-                            ws.topology.pan = None;
-                        }
-                        if let Some(start) = ws.topology.pan {
-                            ws.topology.scroll.set_offset(e.position - start);
-                            cx.notify();
-                            return;
-                        }
-                        if !e.dragging() {
-                            ws.topology.drag = None;
-                            return;
-                        }
-                        let Some(drag) = &mut ws.topology.drag else {
-                            return;
-                        };
-                        let delta =
-                            e.position - drag.start + drag.offset - ws.topology.scroll.offset();
-                        let (dx, dy) = (
-                            crate::ui::design(delta.x) / z,
-                            crate::ui::design(delta.y) / z,
-                        );
-                        if drag.preview.is_none() && dx.hypot(dy) < 3. {
-                            return;
-                        }
-                        if let Some(n) = ws.topology.board.node_mut(&drag.id) {
-                            let r = Rect::new(n, scale);
-                            drag.preview = Some((
-                                (r.x + dx).clamp(0., 200000.),
-                                (r.y + dy).clamp(0., 200000.),
-                            ));
-                            cx.notify();
-                        }
-                    })),
+                    ),
             )
             .child(zoom)
     }

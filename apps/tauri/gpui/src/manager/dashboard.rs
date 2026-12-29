@@ -1,9 +1,10 @@
+mod actions;
 mod model;
 mod view;
 use super::{Tree, column};
 use crate::ui::unit;
 use crate::{
-    Page, Workspace, icon, scroll, summary, tr,
+    Workspace, icon, scroll, summary, tr,
     ui::{segmented::Segments, select::select},
 };
 use gpui_kit::{
@@ -15,6 +16,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
+pub(crate) use model::live_tabs;
 use model::{Order, Row};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -333,15 +335,12 @@ impl Workspace {
                         .cursor_pointer()
                         .when(active, |d| d.border_color(p.highlight).bg(p.selected))
                         .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
-                        .on_click(cx.listener(move |ws, e: &ClickEvent, w, cx| {
+                        .on_click(cx.listener(move |ws, _: &ClickEvent, _, cx| {
                             ws.dashboard.selected = Some(id.clone());
-                            if e.click_count() == 2 {
-                                ws.open_profile(id.clone(), w, cx);
-                            }
                             cx.notify();
                         }))
                         .test_support()
-                        .context_menu(self.node_menu(Page::Connections, row.node, cx)),
+                        .context_menu(self.server_menu(row.id, false, cx)),
                 );
             }
             body = body.child(grid.flex_none());

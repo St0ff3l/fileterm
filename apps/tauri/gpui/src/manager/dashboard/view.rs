@@ -271,9 +271,6 @@ impl Workspace {
             .gap(unit(12.))
             .text_size(crate::ui::text(13.));
         if let Some(row) = row {
-            let id = row.id.to_owned();
-            let edit = id.clone();
-            let tab = row.tab.map(String::from);
             let metrics = self.dashboard_metrics(row);
             details = details
                 .child(
@@ -283,32 +280,7 @@ impl Workspace {
                 )
                 .child(row.columns[1].clone())
                 .child(row.columns[3].clone())
-                .child(
-                    line()
-                        .child(
-                            p.action_button("dashboard-connect")
-                                .primary()
-                                .label(if tab.is_some() {
-                                    tr(zh, "打开工作区", "Open workspace")
-                                } else {
-                                    tr(zh, "连接", "Connect")
-                                })
-                                .on_click(cx.listener(move |ws, _, w, cx| {
-                                    if let Some(tab) = &tab {
-                                        ws.activate_session(tab.clone(), w, cx)
-                                    } else {
-                                        ws.open_profile(id.clone(), w, cx)
-                                    }
-                                })),
-                        )
-                        .child(
-                            p.action_button("dashboard-edit")
-                                .label(tr(zh, "编辑", "Edit"))
-                                .on_click(cx.listener(move |ws, _, w, cx| {
-                                    ws.edit_profile(Some(edit.clone()), false, w, cx)
-                                })),
-                        ),
-                )
+                .child(self.server_actions(row.id, false, cx))
                 .child(self.server_insights(row, metrics));
             if !metrics.is_null() {
                 details = details.child(self.resources(row));

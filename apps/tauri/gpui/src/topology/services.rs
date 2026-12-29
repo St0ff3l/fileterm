@@ -81,7 +81,7 @@ fn services(node: &Value) -> &[Value] {
 }
 
 impl Workspace {
-    pub(super) fn select_topology_node(
+    pub(crate) fn select_topology_node(
         &mut self,
         id: String,
         w: &mut Window,
