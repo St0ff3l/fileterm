@@ -130,6 +130,86 @@ fn topology_persists_without_overwriting_external_updates(cx: &mut gpui_kit::Tes
 }
 
 #[gpui_kit::test]
+fn host_and_topology_context_menus_separate_profile_deletion_from_node_removal(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::component::WindowExt;
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1522.), gpui_kit::px(920.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.set_preference(json!({"workspaceMode":"server-management"}), w, cx);
+            ws.store.profiles = vec![
+                json!({"id":"a","type":"ssh","name":"A","host":"alpha.test","port":22}),
+                json!({"id":"b","type":"ssh","name":"B","host":"beta.test","port":22}),
+            ];
+            ws.navigate(Page::Overview, cx);
+        });
+        w.render_frame(cx);
+        w.click("dashboard-list", cx);
+        w.render_frame(cx);
+        w.right_click("dashboard-b", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let zh = view.read(cx).zh;
+        assert_eq!(w.find("dashboard-b").selected(), Some(true));
+        let menu = w.within("popup-menu");
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "删除连接", "Delete connection"))
+                .is_some()
+        );
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "移除节点", "Remove node"))
+                .is_none()
+        );
+        w.press("escape", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::Topology, cx);
+            let mut board = ws.topology.board.clone();
+            board.add("a", 1.);
+            board.add("b", 1.);
+            assert!(ws.save_board(board, cx));
+            ws.select_topology_node("b".into(), w, cx);
+        });
+        w.render_frame(cx);
+        w.right_click("topology-node-a", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find("topology-node-a").selected(), Some(true));
+        let zh = view.read(cx).zh;
+        let menu = w.within("popup-menu");
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "移除节点", "Remove node"))
+                .is_some()
+        );
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "删除连接", "Delete connection"))
+                .is_none()
+        );
+        w.press("end", cx);
+        w.press("enter", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        w.close_all_dialogs(cx);
+        assert_eq!(view.read(cx).topology.board.nodes.len(), 2);
+        assert_eq!(view.read(cx).store.profiles.len(), 2);
+    });
+    cx.run_until_parked();
+    fileterm_lib::services::logging::flush();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn canvas_keys_resize_cancel_zoom_and_pointer_up_use_drag_origin(
     cx: &mut gpui_kit::TestAppContext,
 ) {
