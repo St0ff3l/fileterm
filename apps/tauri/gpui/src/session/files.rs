@@ -16,6 +16,7 @@ mod tests;
 mod toolbar;
 pub(super) mod transfer;
 mod tree;
+mod tunnels;
 mod views;
 
 use super::{Workspace, icon, tr};
@@ -155,7 +156,7 @@ struct Panel {
     active: Side,
     busy: bool,
     feedback: Option<Result<String, String>>,
-    tunnels: Vec<Value>,
+    tunnels: tunnels::Tunnels,
     clipboard: Option<(Side, bool, Vec<Entry>)>,
 }
 
@@ -219,6 +220,17 @@ impl Panel {
         let zh = ws.zh;
         let profile = session["profileId"].as_str().unwrap_or_default().to_owned();
         let source = ws.store.profiles.iter().find(|v| v["id"] == profile);
+        cx.on_release_in(w, |panel, w, cx| panel.tunnels.invalidate(w, cx))
+            .detach();
+        if let Some(ws) = owner.upgrade() {
+            cx.observe_in(&ws, w, |panel, ws, w, cx| {
+                if panel.tunnels.scope_active() && !panel.tunnel_session(ws.read(cx)) {
+                    panel.tunnels.invalidate(w, cx);
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
         let mut panel = Self {
             owner,
             id: id.to_owned(),
@@ -260,7 +272,7 @@ impl Panel {
             active: Remote,
             busy: false,
             feedback: None,
-            tunnels: vec![],
+            tunnels: Default::default(),
             clipboard: None,
         };
         // A visual test must never enumerate the developer's home directory.
@@ -340,6 +352,7 @@ impl Panel {
             self.tree = tree::Tree::default();
             self.clipboard = None;
         }
+        self.sync_tunnels(ws, w, cx);
         self.user = session["sudoUser"]
             .as_str()
             .filter(|s| !s.is_empty())

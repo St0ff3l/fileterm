@@ -61,7 +61,7 @@ impl Panel {
                     .focus_visible(|s| s.bg(p.active))
                     .cursor_pointer()
                     .child(title)
-                    .on_click(cx.listener(move |panel, _, _, cx| panel.switch(tab, cx)))
+                    .on_click(cx.listener(move |panel, _, w, cx| panel.switch(tab, w, cx)))
                     .test_support(),
             );
         }
