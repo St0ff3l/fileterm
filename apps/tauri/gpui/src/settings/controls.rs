@@ -1,9 +1,64 @@
 use super::*;
 use crate::ui::unit;
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::radio::{Radio, RadioGroup};
+
+// Match .advanced-toggle-list. The kit group owns arrow navigation and tab stops.
+pub(super) fn radio_options<T: Copy + PartialEq + 'static, const N: usize>(
+    p: Palette,
+    id: &'static str,
+    choices: [(T, &'static str, &'static str); N],
+    selected: Option<T>,
+    disabled: bool,
+    change: impl Fn(&T, &mut Window, &mut App) + 'static,
+) -> RadioGroup {
+    RadioGroup::vertical(id)
+        .flex_none()
+        .gap_0()
+        .border_1()
+        .border_color(p.border)
+        .rounded(unit(8.))
+        .overflow_hidden()
+        .selected_index(choices.iter().position(|choice| Some(choice.0) == selected))
+        .disabled(disabled)
+        .children(
+            choices
+                .into_iter()
+                .enumerate()
+                .map(|(index, (_, title, detail))| {
+                    Radio::new((id, index))
+                        .label(title)
+                        .py(unit(10.))
+                        .px(unit(12.))
+                        .when(index != 0, |r| r.border_t_1().border_color(p.border))
+                        .text_size(crate::ui::text(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(
+                            hint(p, detail)
+                                .text_color(p.muted)
+                                .font_weight(FontWeight::NORMAL),
+                        )
+                }),
+        )
+        .on_change(move |index, w, cx| {
+            if !disabled
+                && let Some((value, _, _)) = choices.get(*index)
+                && Some(*value) != selected
+            {
+                change(value, w, cx)
+            }
+        })
+}
 
 pub(super) fn panel() -> Div {
     div().flex().flex_col().gap(unit(20.)).w_full().min_w_0()
+}
+pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
+    match key {
+        "agent-socket" => Some(tr(zh, "留空使用 SSH_AUTH_SOCK", "Empty uses SSH_AUTH_SOCK")),
+        "theme-name" => Some(tr(zh, "例如，我的深色主题", "For example, My dark theme")),
+        _ => None,
+    }
 }
 pub(super) fn section(p: Palette, title: &'static str) -> Div {
     div()
@@ -121,9 +176,13 @@ impl Workspace {
         let generation = self.settings.generation;
         let input = self.settings.fields.entry(key).or_insert_with(|| {
             let input = cx.new(|cx| {
-                InputState::new(w, cx)
+                let mut input = InputState::new(w, cx)
                     .default_value(initial.to_owned())
-                    .masked(masked)
+                    .masked(masked);
+                if let Some(text) = field_placeholder(key, self.zh) {
+                    input = input.placeholder(text);
+                }
+                input
             });
             cx.subscribe_in(&input, w, move |ws, field, event: &InputEvent, w, cx| {
                 if !ws.settings_current(generation) || ws.settings.fields.get(key) != Some(field) {
@@ -133,8 +192,13 @@ impl Workspace {
                     ws.settings.feedback = None;
                     cx.notify();
                 }
-                if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. })
+                    && !field.read(cx).is_composing()
+                {
                     match key {
+                        "history-limit" if matches!(event, InputEvent::PressEnter { .. }) => {
+                            ws.history_enter(w, cx)
+                        }
                         "history-limit" => ws.commit_history_limit(w, cx),
                         "agent-socket" => ws.commit_agent_socket(w, cx),
                         _ => {}
@@ -173,9 +237,16 @@ impl Workspace {
         detail: &'static str,
         cx: &Context<Self>,
     ) -> Div {
-        let active = pref(&self.store.preferences, path) == true;
+        let generation = self.settings.generation;
+        let expected = pref(&self.store.preferences, path).clone();
+        let active = expected == true;
         row(self.palette, label, detail).child(Checkbox::new(path).checked(active).on_click(
             cx.listener(move |ws, enabled: &bool, w, cx| {
+                if !ws.settings_current(generation)
+                    || pref(&ws.store.preferences, path) != &expected
+                {
+                    return;
+                }
                 ws.set_preference(patch(&ws.store.preferences, path, json!(enabled)), w, cx);
             }),
         ))
@@ -189,13 +260,20 @@ impl Workspace {
         choices: Vec<(Value, String)>,
         cx: &Context<Self>,
     ) -> Div {
+        let generation = self.settings.generation;
+        let expected = pref(&self.store.preferences, path).clone();
         row(self.palette, label, detail).child(div().w(unit(168.)).min_w(unit(95.)).child(select(
             path,
-            pref(&self.store.preferences, path).clone(),
+            expected.clone(),
             choices,
             self.palette,
             cx,
             move |ws, v, w, cx| {
+                if !ws.settings_current(generation)
+                    || pref(&ws.store.preferences, path) != &expected
+                {
+                    return;
+                }
                 ws.set_preference(patch(&ws.store.preferences, path, v), w, cx);
             },
         )))

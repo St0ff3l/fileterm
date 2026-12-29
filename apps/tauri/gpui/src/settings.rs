@@ -4,7 +4,10 @@ mod appearance;
 mod bindings;
 mod colors;
 mod controls;
+mod events;
 mod fonts;
+#[cfg(any(target_os = "linux", test))]
+pub(crate) mod linux;
 pub(crate) mod metrics;
 mod preferences;
 pub(crate) mod providers;
@@ -163,12 +166,15 @@ pub(crate) struct Settings {
     fields: HashMap<&'static str, Entity<InputState>>,
     draft: Value,
     feedback: Option<String>,
+    shortcut_blur: Option<Subscription>,
     generation: u64,
     advanced: bool,
     color_sections: [bool; 2],
     editing_theme: Option<String>,
     theme_epoch: u64,
     fonts: fonts::Fonts,
+    #[cfg(any(target_os = "linux", test))]
+    linux: linux::State,
     sync: sync::SyncState,
     ai: providers::Form,
     providers: Option<Vec<fileterm_lib::services::ai::AiProviderSummary>>,
@@ -202,12 +208,15 @@ impl Settings {
             fields: HashMap::new(),
             draft: Value::Null,
             feedback: None,
+            shortcut_blur: None,
             generation: 0,
             advanced: false,
             color_sections: [false; 2],
             editing_theme: None,
             theme_epoch: 0,
             fonts: Default::default(),
+            #[cfg(any(target_os = "linux", test))]
+            linux: Default::default(),
             sync: Default::default(),
             ai: Default::default(),
             providers: None,
@@ -216,6 +225,8 @@ impl Settings {
 
     pub(crate) fn clear_secrets(&mut self) {
         self.focus_backup = false;
+        #[cfg(any(target_os = "linux", test))]
+        self.linux.leave();
         self.sync.clear();
         self.ai = Default::default();
         self.theme_epoch += 1;
@@ -224,6 +235,7 @@ impl Settings {
         self.editing_theme = None;
         self.draft = Value::Null;
         self.feedback = None;
+        self.shortcut_blur = None;
         self.generation += 1;
     }
     fn pending(&self) -> bool {
@@ -297,34 +309,20 @@ impl Workspace {
         if self.store.locked {
             return false;
         }
+        let local = events::LocalEdit::from_patch(&patch);
         let result = serde_json::from_value(patch)
             .map_err(|e| e.to_string())
             .and_then(|input| {
+                // Saving Exec or monitoring defaults also schedules backend
+                // monitor cleanup. The GPUI foreground is outside Tokio.
+                let _runtime = self.store.runtime.enter();
                 commands::app_set_ui_preferences(self.store.app.clone(), input)
                     .map_err(|e| e.to_string())
             })
             .and_then(|prefs| serde_json::to_value(prefs).map_err(|e| e.to_string()));
         match result {
             Ok(value) => {
-                self.store.preferences = value;
-                self.sessions.refresh_history_limit(&self.store.preferences);
-                let zh = self.store.preferences["locale"] != "enUS";
-                if self.zh != zh {
-                    self.zh = zh;
-                    self.manager.set_locale(Page::Connections, w, cx, zh);
-                    self.dashboard.set_locale(zh, w, cx);
-                    self.topology.set_locale(zh, w, cx);
-                    self.commands.controls.set_locale(Page::Commands, w, cx, zh);
-                    self.library.set_locale(w, cx, zh);
-                    self.settings.search.update(cx, |input, cx| {
-                        input.set_placeholder(tr(zh, "筛选设置...", "Filter settings..."), w, cx)
-                    });
-                    self.password.update(cx, |input, cx| {
-                        input.set_placeholder(tr(zh, "锁屏密码", "Lock password"), w, cx)
-                    });
-                }
-                self.refresh_palette(w, cx);
-                cx.notify();
+                self.apply_settings_preferences(value, local, w, cx);
                 true
             }
             Err(error) => {

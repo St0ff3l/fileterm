@@ -133,26 +133,74 @@ impl Workspace {
             .as_str()
             .unwrap_or_default()
             .to_owned();
-        let agent = self.settings_input("agent-socket", "SSH Agent", &path, false, w, cx);
+        let current = defaults["reconnectMode"].clone();
+        let modes = [
+            (
+                "none",
+                tr(zh, "不自动重连", "No auto-reconnect"),
+                tr(
+                    zh,
+                    "断线后不做任何操作，需手动点击重连按钮。",
+                    "After a disconnect, use the reconnect button to reconnect manually.",
+                ),
+            ),
+            (
+                "enter",
+                tr(zh, "回车重连", "Press Enter to reconnect"),
+                tr(
+                    zh,
+                    "断线后在终端按回车手动触发重新连接。",
+                    "After a disconnect, press Enter in the terminal to reconnect.",
+                ),
+            ),
+            (
+                "auto",
+                tr(zh, "断线后自动重连", "Auto-reconnect on disconnect"),
+                tr(
+                    zh,
+                    "会话意外断线时后台自动重新连接。主动关闭标签不会触发重连。",
+                    "Reconnect in the background if a session drops unexpectedly. Closing the tab intentionally will not trigger a reconnect.",
+                ),
+            ),
+        ];
+        let selected = modes.iter().find(|m| current == m.0).map(|m| m.0);
+        let reconnect = radio_options(
+            p,
+            "global-reconnect-mode",
+            modes,
+            selected,
+            false,
+            cx.listener(move |ws, mode: &&str, w, cx| {
+                if ws.settings_current(generation)
+                    && ws.settings.tab == "connections"
+                    && ws.store.preferences["connectionDefaults"]["reconnectMode"] == current
+                {
+                    ws.set_preference(json!({"connectionDefaults":{"reconnectMode":mode}}), w, cx)
+                }
+            }),
+        );
+        let socket = tr(zh, "Agent socket 路径", "Agent socket path");
+        let agent = self.settings_input("agent-socket", socket, &path, false, w, cx);
         panel().child(section(p,tr(zh,"连接默认值","Connection defaults"))
             .child(hint(p,tr(zh,"默认值用于新建连接，已有连接可单独设置。","Defaults apply to new connections. Existing profiles have their own settings.")))
-            .child(self.pref_check("connectionDefaults.terminalCommandCompletion",tr(zh,"使用 FileTerm 命令候选","Use FileTerm command suggestions"),"",cx))
+            .child(self.pref_check("connectionDefaults.terminalCommandCompletion",tr(zh,"使用 FileTerm 命令候选","Use FileTerm command suggestions"),tr(zh,"在 SSH 终端显示命令、历史和路径候选。Tab 填入，Esc 关闭。关闭后使用远端终端自身的补全。","Show command, history and path suggestions in SSH terminals. Tab inserts and Esc dismisses. Turn off to use remote shell completion."),cx))
             .child(self.pref_check("connectionDefaults.useEmptyPassword",tr(zh,"使用空密码认证","Authenticate with an empty password"),tr(zh,"仅适用于明确允许空密码的可信测试服务器。","Use only on trusted test servers that allow empty passwords."),cx))
-            .child(self.pref_check("connectionDefaults.enableExecChannel",tr(zh,"启用后台命令通道（Exec）","Enable background command channel (Exec)"),"",cx))
-            .child(self.pref_check("connectionDefaults.enableResourceMonitoring",tr(zh,"资源监控","Resource monitoring"),"",cx))
+            .child(self.pref_check("connectionDefaults.enableExecChannel",tr(zh,"启用后台命令通道（Exec）","Enable background command channel (Exec)"),tr(zh,"额外建立一条 SSH 命令连接，用于读取系统信息、root 文件视图、终端目录跟随和用户状态同步。","Open an extra SSH command connection for system info, root file access, terminal directory tracking and user state sync."),cx))
+            .child(self.pref_check("connectionDefaults.enableResourceMonitoring",tr(zh,"资源监控","Resource monitoring"),tr(zh,"按下方间隔采集系统指标。关闭时保留卡片选择和顺序。","Collect system metrics at the selected interval. Turning monitoring off preserves the selected cards and their order."),cx))
             .child(row(p,tr(zh,"采集间隔","Sample interval"),"").child(div().w(unit(168.)).child(interval)))
             .child(choices)
-            .child(self.pref_check("connectionDefaults.legacyAlgorithms",tr(zh,"兼容旧版 SSH 算法","Legacy SSH algorithms"),tr(zh,"仅用于需要兼容的旧设备。","Only for devices that require legacy compatibility."),cx))
-            .child(self.pref_check("transferSidebarCollapsedByDefault",tr(zh,"FTP/SFTP 默认收起侧边栏","Collapse FTP/SFTP sidebar by default"),"",cx))
-            .child(self.pref_check("sftpConcurrentReads",tr(zh,"SFTP 下载并发预读","SFTP concurrent reads"),"",cx))
-            .child(self.pref_select("connectionDefaults.reconnectMode",tr(zh,"断线重连","Reconnect"),"",vec![(json!("none"),tr(zh,"不重连","Never").into()),(json!("enter"),tr(zh,"按回车重连","Press Enter").into()),(json!("auto"),tr(zh,"自动重连","Automatic").into())],cx))
-
-            .child(line().items_end().child(field_label(p,"SSH Agent").child(agent)).child(p.action_button("save-agent-path").label(tr(zh,"保存","Save")).on_click(cx.listener(|ws,_,w,cx|{
-                ws.commit_agent_socket(w,cx);
-            })))))
+            .child(self.pref_check("transferSidebarCollapsedByDefault",tr(zh,"FTP/SFTP 默认收起侧边栏","Collapse FTP/SFTP sidebar by default"),tr(zh,"FTP/SFTP 会话默认收起左侧侧边栏。手动调整过的会话保持当前状态。","FTP/SFTP sessions start with the left sidebar collapsed. Sessions you adjust manually keep their current state."),cx))
+            .child(self.pref_check("sftpConcurrentReads",tr(zh,"SFTP 下载并发预读","SFTP concurrent reads"),tr(zh,"并发读取、按序写入，适合 VPN 等高延迟网络。开始或继续下载时生效。若不兼容，请关闭后重试。","Read blocks in parallel and write them in order on high-latency links. Applies to new and resumed downloads. Turn off if your server has trouble."),cx))
+            .child(self.pref_check("connectionDefaults.legacyAlgorithms",tr(zh,"兼容旧版 SSH 算法","Legacy SSH algorithms"),tr(zh,"这会降低连接安全性。仅用于可信且需要兼容的旧设备。","This reduces connection security. Use only for trusted legacy devices that require compatibility."),cx)))
+            .child(section(p,tr(zh,"SSH Agent 设置","SSH Agent settings"))
+                .child(field_label(p,socket).child(agent))
+                .child(hint(p,tr(zh,"用于 Agent 认证的 Unix socket，Windows 使用命名管道。留空时使用 SSH_AUTH_SOCK。SSH 配置中的 IdentityAgent 优先生效。","Unix socket for agent authentication, or a named pipe on Windows. Leave empty to use SSH_AUTH_SOCK. IdentityAgent in SSH config takes precedence."))))
+            .child(section(p,tr(zh,"可靠性","Reliability"))
+                .child(field_label(p,tr(zh,"断线行为","Disconnect behavior")).child(reconnect)))
     }
     pub(super) fn language_settings(&self, cx: &Context<Self>) -> Div {
         let p = self.palette;
+        let generation = self.settings.generation;
         let mut items = section(p, tr(self.zh, "语言", "Language"));
         for (key, title) in [("zhCN", "简体中文"), ("enUS", "English")] {
             let active = self.store.preferences["locale"] == key;
@@ -176,7 +224,9 @@ impl Workspace {
                     .focus_visible(|d| d.border_color(p.highlight))
                     .child(title)
                     .on_click(cx.listener(move |ws, _, w, cx| {
-                        ws.set_preference(json!({"locale":key}), w, cx)
+                        if ws.settings_current(generation) && ws.settings.tab == "language" {
+                            ws.set_preference(json!({"locale":key}), w, cx)
+                        }
                     }))
                     .test_support(),
             );

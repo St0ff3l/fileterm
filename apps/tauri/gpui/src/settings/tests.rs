@@ -189,6 +189,41 @@ fn shortcut_cancel_conflict_and_empty_search_do_not_mutate_preferences(
 }
 
 #[gpui_kit::test]
+fn shortcut_modifier_and_focus_loss_do_not_commit_or_leave_feedback(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, _| w.activate_window());
+    cx.run_until_parked();
+    let before = cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::Settings, cx);
+            ws.settings.select("shortcuts");
+        });
+        w.render_frame(cx);
+        let before = view.read(cx).shortcuts.model.binding("numbers").to_owned();
+        w.click("numbers", cx);
+        before
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.press("altgraph", cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).shortcuts.recording, Some("numbers"));
+        assert!(view.read(cx).settings.feedback.is_none());
+        w.press("f7", cx);
+        w.render_frame(cx);
+        assert!(view.read(cx).settings.feedback.is_some());
+        w.blur(cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).shortcuts.recording, None);
+        assert!(view.read(cx).settings.feedback.is_none());
+        assert_eq!(view.read(cx).shortcuts.model.binding("numbers"), before);
+    });
+    crate::settings::tests::cleanup(root);
+}
+
+#[gpui_kit::test]
 fn record_and_disable_shortcut(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, root) = open_workspace(cx);
     cx.update(|w, cx| {
@@ -223,4 +258,62 @@ pub(super) fn cleanup(root: std::path::PathBuf) {
     assert_eq!(root.parent(), Some(std::env::temp_dir().as_path()));
     fileterm_lib::services::logging::flush();
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn connection_defaults_radio_keyboard_and_socket_preserve_other_values(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{px, size};
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(size(px(1450.), px(2400.)));
+    cx.update(|w, _| w.activate_window());
+    cx.run_until_parked();
+    let mut before = cx.update(|w,cx| {
+        view.update(cx, |ws,cx| {
+            ws.navigate(Page::Settings,cx);
+            ws.settings.select("connections");
+            ws.set_preference(json!({"connectionDefaults":{"reconnectMode":"none","enableResourceMonitoring":false}}),w,cx);
+        });
+        w.render_frame(cx);
+        let before = view.read(cx).store.preferences["connectionDefaults"].clone();
+        w.click(("global-reconnect-mode",1usize),cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).store.preferences["connectionDefaults"]["reconnectMode"],"enter");
+        view.update(cx, |ws,cx| {
+            ws.settings.fields["agent-socket"].update(cx, |input,cx| {
+                input.focus(w,cx);
+                input.set_value("  synthetic-socket  ",w,cx);
+            });
+        });
+        w.render_frame(cx);
+        w.press("enter",cx);
+        w.render_frame(cx);
+        before
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        // The agent path precedes the radio group in keyboard order.
+        w.simulate_next_frame(cx);
+        w.render_frame(cx);
+        w.focus_next(cx);
+        w.render_frame(cx);
+        w.press("down", cx);
+        w.render_frame(cx);
+        assert_eq!(
+            view.read(cx).store.preferences["connectionDefaults"]["reconnectMode"],
+            "auto"
+        );
+    });
+    cx.run_until_parked();
+    before["reconnectMode"] = json!("auto");
+    before["sshAgentSocketPath"] = json!("synthetic-socket");
+    cx.update(|_, cx| {
+        let ws = view.read(cx);
+        let stored =
+            json!(fileterm_lib::commands::app_get_ui_preferences(ws.store.app.clone()).unwrap());
+        assert_eq!(stored["connectionDefaults"], before);
+        assert_eq!(ws.settings.text("agent-socket", cx), "synthetic-socket");
+    });
+    cleanup(root);
 }

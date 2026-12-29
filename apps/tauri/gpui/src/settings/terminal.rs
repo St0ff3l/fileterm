@@ -3,7 +3,7 @@
 use super::{controls::*, *};
 use gpui_kit::component::Disableable;
 
-const PLATFORM: &str = if cfg!(windows) {
+pub(super) const PLATFORM: &str = if cfg!(windows) {
     "win32"
 } else if cfg!(target_os = "macos") {
     "darwin"
@@ -37,6 +37,34 @@ fn parse_lines(raw: &str) -> Option<u32> {
 }
 
 impl Workspace {
+    pub(super) fn history_enter(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = self.settings.fields.get("history-limit") else {
+            return;
+        };
+        let field = input.read(cx);
+        if self.settings.tab != "terminal"
+            || self.store.locked
+            || self.store.preferences["terminalInteraction"]["unlimitedScrollback"] == true
+            || !field.focus_handle(cx).is_focused(w)
+        {
+            return;
+        }
+        if parse_lines(&field.value()).is_some() {
+            // Blur owns the write. Invalid Enter keeps the draft focused for repair.
+            w.blur(cx);
+        } else {
+            self.settings.feedback = Some(
+                tr(
+                    self.zh,
+                    "回看行数须为 0 到 4294967295 之间的整数。",
+                    "Enter a whole number from 0 to 4294967295.",
+                )
+                .into(),
+            );
+            cx.notify();
+        }
+    }
+
     pub(super) fn commit_history_limit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.settings.tab != "terminal"
             || self.store.locked
@@ -48,29 +76,19 @@ impl Workspace {
             return;
         };
         let raw = input.read(cx).value().to_string();
-        match parse_lines(&raw) {
-            Some(n) if self.store.preferences["terminalInteraction"]["scrollbackLines"] != n => {
-                self.set_preference(
-                    patch(
-                        &self.store.preferences,
-                        "terminalInteraction.scrollbackLines",
-                        json!(n),
-                    ),
-                    w,
-                    cx,
-                );
-            }
-            None => {
-                self.settings.feedback = Some(
-                    tr(
-                        self.zh,
-                        "回看行数须为 0 到 4294967295 之间的整数。",
-                        "Enter a whole number from 0 to 4294967295.",
-                    )
-                    .into(),
-                )
-            }
-            _ => {}
+        self.settings.feedback = None;
+        if let Some(n) = parse_lines(&raw)
+            && self.store.preferences["terminalInteraction"]["scrollbackLines"] != n
+        {
+            self.set_preference(
+                patch(
+                    &self.store.preferences,
+                    "terminalInteraction.scrollbackLines",
+                    json!(n),
+                ),
+                w,
+                cx,
+            );
         }
         let value = self.store.preferences["terminalInteraction"]["scrollbackLines"]
             .as_u64()
@@ -372,7 +390,7 @@ impl Workspace {
 mod tests {
     use super::{PLATFORM, parse_lines, shell_options};
     use crate::Page;
-    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{Focusable, test::TestWindowExt};
     use serde_json::json;
     #[test]
     fn shell_detection_deduplicates_without_losing_path_and_validates_history() {
@@ -388,8 +406,61 @@ mod tests {
         }
     }
     #[gpui_kit::test]
+    fn invalid_enter_keeps_scrollback_draft_until_blur(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        // GPUI dispatches Blur only on its active test window.
+        cx.update(|w, _| w.activate_window());
+        cx.run_until_parked();
+        let original = cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.navigate(Page::Settings, cx);
+                ws.settings.select("terminal");
+            });
+            w.render_frame(cx);
+            let original = view.read(cx).settings.text("history-limit", cx);
+            view.update(cx, |ws, cx| {
+                ws.settings.fields["history-limit"].update(cx, |s, cx| {
+                    s.set_value("4294967296", w, cx);
+                    s.focus(w, cx);
+                });
+            });
+            w.render_frame(cx);
+            w.press("enter", cx);
+            w.render_frame(cx);
+            original
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            let ws = view.read(cx);
+            assert_eq!(ws.settings.text("history-limit", cx), "4294967296");
+            assert!(ws.settings.feedback.is_some());
+            assert!(
+                ws.settings.fields["history-limit"]
+                    .read(cx)
+                    .focus_handle(cx)
+                    .is_focused(w)
+            );
+            w.blur(cx);
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert_eq!(ws.settings.text("history-limit", cx), original);
+            assert!(ws.settings.feedback.is_none());
+            assert_eq!(
+                ws.store.preferences["terminalInteraction"]["scrollbackLines"].to_string(),
+                original
+            );
+        });
+        crate::settings::tests::cleanup(root);
+    }
+
+    #[gpui_kit::test]
     fn blur_enter_unlimited_and_shell_drafts_are_isolated(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, _| w.activate_window());
+        cx.run_until_parked();
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
                 ws.navigate(Page::Settings, cx);
@@ -415,11 +486,13 @@ mod tests {
                 ws.settings.fields["history-limit"].update(cx, |s, cx| s.set_value("-3", w, cx));
                 ws.commit_history_limit(w, cx);
                 assert_eq!(ws.settings.text("history-limit", cx), "4123");
-                assert!(ws.settings.feedback.is_some());
+                assert!(ws.settings.feedback.is_none());
                 let mut interaction = ws.store.preferences["terminalInteraction"].clone();
+                let old_limit = ws.settings.fields["history-limit"].clone();
                 interaction["unlimitedScrollback"] = true.into();
                 ws.set_preference(json!({"terminalInteraction":interaction}), w, cx);
-                ws.settings.fields["history-limit"].update(cx, |s, cx| s.set_value("4522", w, cx));
+                assert!(!ws.settings.fields.contains_key("history-limit"));
+                old_limit.update(cx, |s, cx| s.set_value("4522", w, cx));
                 ws.commit_history_limit(w, cx);
                 assert_eq!(
                     ws.store.preferences["terminalInteraction"]["scrollbackLines"],

@@ -62,6 +62,76 @@ pub(super) fn preset_patch(prefs: &Value, key: &str, mode: &str) -> Option<Value
 }
 
 impl Workspace {
+    pub(super) fn theme_current(&self, epoch: u64) -> bool {
+        !self.store.locked
+            && self.page == Page::Settings
+            && self.settings.tab == "interface"
+            && self.settings.theme_epoch == epoch
+    }
+
+    pub(super) fn theme_sample(&self, name: String, family: &str) -> Div {
+        let p = self.palette;
+        let prefs = &self.store.preferences;
+        let mode = if p.dark { "dark" } else { "light" };
+        let config = presets::resolve(prefs, presets::selected(prefs), mode);
+        let colors = &config["theme"];
+        let read = |v: &Value, fallback: Hsla| {
+            v.as_str()
+                .and_then(|s| Rgba::try_from(s).ok())
+                .map(Hsla::from)
+                .unwrap_or(fallback)
+        };
+        let accent = read(&colors["accent"], p.accent);
+        let foreground = read(&colors["ink"], p.text);
+        let keyword = read(&colors["semanticColors"]["keyword"], p.highlight);
+        let skill = read(&colors["semanticColors"]["skill"], p.skill);
+        let code = if family.starts_with("saved:") {
+            "custom"
+        } else {
+            family
+        };
+        controls::line()
+            .gap(unit(8.))
+            .px(unit(12.))
+            .h(unit(36.))
+            .justify_between()
+            .min_w_0()
+            .overflow_hidden()
+            .bg(read(&colors["surface"], p.bg))
+            .text_color(foreground)
+            .rounded(unit(4.))
+            .border_1()
+            .border_color(p.border)
+            .child(
+                controls::line()
+                    .gap(unit(6.))
+                    .min_w_0()
+                    .text_size(crate::ui::text(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(
+                        div()
+                            .size(unit(9.))
+                            .flex_shrink_0()
+                            .rounded_full()
+                            .bg(accent),
+                    )
+                    .child(div().min_w_0().truncate().child(name)),
+            )
+            .child(
+                controls::line()
+                    .gap_0()
+                    .font_family(crate::ui::code_family(prefs))
+                    .min_w_0()
+                    .text_size(crate::ui::text(11.5))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .child(div().text_color(keyword).child("const "))
+                    .child(div().text_color(skill).child("theme"))
+                    .child(" = ")
+                    .child(div().truncate().text_color(accent).child(code.to_owned())),
+            )
+    }
+
     pub(super) fn choose_preset(&mut self, key: &str, w: &mut Window, cx: &mut Context<Self>) {
         if self.settings.tab != "interface" || self.store.locked {
             return;
@@ -74,7 +144,8 @@ impl Workspace {
             self.settings.editing_theme = key.strip_prefix("saved:").map(str::to_owned);
             self.settings.fields.remove("theme-name");
             self.settings.theme_epoch += 1;
-            self.settings.feedback = Some(tr(self.zh, "已应用主题。", "Theme applied.").into());
+            self.settings.feedback =
+                Some(tr(self.zh, "主题预设已应用。", "Theme preset applied.").into());
         }
     }
 }

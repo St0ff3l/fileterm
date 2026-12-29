@@ -330,10 +330,7 @@ impl Workspace {
             let epoch = self.settings.theme_epoch;
             field_label(p, title).child(
                 select(key, current, options, p, cx, move |ws, value, w, cx| {
-                    if ws.settings.theme_epoch != epoch
-                        || ws.store.locked
-                        || ws.settings.tab != "interface"
-                    {
+                    if !ws.theme_current(epoch) {
                         return;
                     }
                     let mut config = ws.store.preferences["themeConfig"].clone();

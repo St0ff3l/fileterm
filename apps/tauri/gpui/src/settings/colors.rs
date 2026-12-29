@@ -189,10 +189,7 @@ impl RenderOnce for ColorField {
                 let picker = cx.new(|cx| ColorPickerState::new(w, cx).default_value(color));
                 let apply = move |next: &str, w: &mut Window, cx: &mut App| {
                     let _ = owner.update(cx, |ws, cx| {
-                        if ws.store.locked
-                            || ws.settings.theme_epoch != epoch
-                            || ws.settings.tab != "interface"
-                        {
+                        if !ws.theme_current(epoch) {
                             return;
                         }
                         let mode = if ws.palette.dark { "dark" } else { "light" };
@@ -383,6 +380,7 @@ impl Workspace {
             .cloned()
             .unwrap_or_default();
         let existing = self.settings.editing_theme.as_deref();
+        let updating = existing.is_some();
         let id = existing
             .map(str::to_owned)
             .unwrap_or_else(|| fileterm_lib::storage::new_id("theme"));
@@ -457,7 +455,15 @@ impl Workspace {
                 .is_some_and(|list| list.iter().any(|v| v["id"] == id))
         {
             self.settings.editing_theme = Some(id);
-            self.settings.feedback = Some(tr(self.zh, "主题已保存。", "Theme saved.").into());
+            self.settings.theme_epoch += 1;
+            self.settings.feedback = Some(
+                if updating {
+                    tr(self.zh, "自定义主题已更新。", "Custom theme updated.")
+                } else {
+                    tr(self.zh, "自定义主题已保存。", "Custom theme saved.")
+                }
+                .into(),
+            );
         }
     }
     pub(super) fn confirm_delete_theme(&self, w: &mut Window, cx: &mut Context<Self>) {
@@ -490,10 +496,7 @@ impl Workspace {
             .ok_variant(ButtonVariant::Danger)
             .on_ok(move |_, w, cx| {
                 let _ = view.update(cx, |ws, cx| {
-                    if ws.store.locked
-                        || ws.settings.theme_epoch != epoch
-                        || ws.settings.editing_theme.as_ref() != Some(&id)
-                    {
+                    if !ws.theme_current(epoch) || ws.settings.editing_theme.as_ref() != Some(&id) {
                         return;
                     }
                     let Some(mut list) = ws.store.preferences["customThemes"].as_array().cloned()
@@ -518,6 +521,8 @@ impl Workspace {
                         ws.settings.editing_theme = None;
                         ws.settings.theme_epoch += 1;
                         ws.settings.fields.remove("theme-name");
+                        ws.settings.feedback =
+                            Some(tr(ws.zh, "自定义主题已删除。", "Custom theme deleted.").into());
                     }
                 });
                 true

@@ -24,6 +24,9 @@ fn title(action: &str, zh: bool) -> &'static str {
 }
 impl Workspace {
     fn save_binding(&mut self, action: &str, key: String, cx: &mut Context<Self>) {
+        if self.store.locked || self.page != Page::Settings || self.settings.tab != "shortcuts" {
+            return;
+        }
         let zh = self.zh;
         self.settings.feedback = match self.shortcuts.model.change(action, key) {
             Err("invalid") => Some(
@@ -103,7 +106,7 @@ impl Workspace {
                 .into(),
                 cx,
             ),
-            "control" | "alt" | "shift" | "platform" | "meta" => {}
+            "control" | "alt" | "shift" | "platform" | "meta" | "altgraph" | "alt-graph" => {}
             _ => self.save_binding(
                 action,
                 chord(e, action == "numbers").unwrap_or_else(|| "invalid".into()),
@@ -130,6 +133,7 @@ impl Workspace {
             format_key(key)
         };
         let name = title(action, zh);
+        let generation = self.settings.generation;
         let button = p
             .action_button(action)
             .custom(
@@ -149,9 +153,19 @@ impl Workspace {
             .aria_selected(active)
             .child(text)
             .on_click(cx.listener(move |ws, _, w, cx| {
+                if !ws.settings_current(generation) {
+                    return;
+                }
                 ws.shortcuts.recording = (!active).then_some(action);
                 ws.settings.feedback = None;
                 if !active {
+                    ws.settings.shortcut_blur =
+                        Some(cx.on_blur(&ws.shortcuts.focus, w, move |ws, _, cx| {
+                            if ws.settings_current(generation) {
+                                ws.settings.feedback = None;
+                                cx.notify();
+                            }
+                        }));
                     ws.shortcuts.focus.focus(w, cx);
                 }
                 cx.notify();
@@ -171,7 +185,9 @@ impl Workspace {
                         ))
                         .child(icon("app-rotate-ccw", 14., p.text))
                         .on_click(cx.listener(move |ws, _, _, cx| {
-                            ws.save_binding(action, default_key(action).into(), cx)
+                            if ws.settings_current(generation) {
+                                ws.save_binding(action, default_key(action).into(), cx)
+                            }
                         })),
                 )
             })
