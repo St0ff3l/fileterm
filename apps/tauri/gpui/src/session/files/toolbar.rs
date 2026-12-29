@@ -163,7 +163,8 @@ impl Panel {
                 )
                 .when(!disabled, |d| {
                     d.on_click(cx.listener(|panel, _, w, cx| {
-                        panel.column_widths = None;
+                        panel.column_widths.values = None;
+                        panel.commit_columns(cx);
                         panel.clipboard = None;
                         if !panel.tree_mode {
                             panel.open_path(Local, panel.local.path.clone(), w, cx);

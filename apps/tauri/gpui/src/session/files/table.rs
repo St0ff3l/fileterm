@@ -16,6 +16,9 @@ fn columns(width: f32, side: Side, custom: Option<[f32; 6]>) -> [f32; 6] {
     if side == Side::Local {
         return [width, 0., 0., 0., 0., 0.];
     }
+    if custom.is_some() {
+        return columns;
+    }
     let count = if width >= 650. {
         6
     } else if width >= 475. {
@@ -92,7 +95,14 @@ impl Panel {
         } else {
             None
         };
-        let widths = columns(width, side, self.column_widths);
+        let widths = columns(
+            width,
+            side,
+            self.column_widths
+                .values
+                .as_deref()
+                .and_then(|v| v.try_into().ok()),
+        );
         let header = self.table_head(side, widths, cx);
         let mut body = div()
             .id(format!("{}-listing", side.name()))
@@ -186,8 +196,22 @@ impl Panel {
             .min_w_0()
             .overflow_hidden()
             .when(!self.tree_mode, |d| d.child(self.header(side, width, cx)))
-            .child(header)
-            .child(listing)
+            .child(
+                div()
+                    .id(format!("{}-columns", side.name()))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_x_scroll()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .h_full()
+                            .w(unit(widths.iter().sum::<f32>().max(width)))
+                            .child(header)
+                            .child(listing),
+                    ),
+            )
     }
     fn table_head(&self, side: Side, widths: [f32; 6], cx: &Context<Self>) -> Div {
         let p = self.palette;
@@ -256,8 +280,43 @@ impl Panel {
                         }))
                 })
                 .when(i < 5 && widths[i + 1] > 0., |d| {
+                    // Invisible responsive columns keep their last full width.
+                    let mut drag = widths;
+                    for (field, width) in drag.iter_mut().enumerate() {
+                        if *width == 0. {
+                            *width = DEFAULT[field]
+                        }
+                    }
                     d.child(
                         div()
+                            .id(("remote-resize", i))
+                            .role(Role::Splitter)
+                            .aria_label(labels[i])
+                            .track_focus(&self.column_widths.handles[i])
+                            .focus_visible(move |s| s.bg(p.focus_ring))
+                            .on_click(|_, _, cx| cx.stop_propagation())
+                            .on_key_down(cx.listener(
+                                move |panel, e: &gpui_kit::KeyDownEvent, w, cx| {
+                                    let sign = match e.keystroke.key.as_str() {
+                                        "left" => -1.,
+                                        "right" => 1.,
+                                        _ => return,
+                                    };
+                                    panel.column_widths.resize(
+                                        &drag,
+                                        i,
+                                        sign * if e.keystroke.modifiers.shift {
+                                            20.
+                                        } else {
+                                            10.
+                                        },
+                                    );
+                                    panel.commit_columns(cx);
+                                    w.prevent_default();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                },
+                            ))
                             .absolute()
                             .top_0()
                             .right_0()
@@ -267,12 +326,14 @@ impl Panel {
                             .hover(|s| s.bg(p.highlight.opacity(0.4)))
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(move |panel, e: &MouseDownEvent, _, cx| {
+                                cx.listener(move |panel, e: &MouseDownEvent, w, cx| {
+                                    panel.column_widths.handles[i].focus(w, cx);
                                     panel.resizing_column =
-                                        Some((i, crate::ui::design(e.position.x), widths));
+                                        Some((i, crate::ui::design(e.position.x), drag));
                                     cx.stop_propagation();
                                 }),
-                            ),
+                            )
+                            .test_support(),
                     )
                 })
                 .test_support();

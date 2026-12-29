@@ -75,6 +75,15 @@ fn split_panes_navigation_sort_and_selection(cx: &mut gpui_kit::TestAppContext) 
         assert_eq!(w.find("file-tab-tunnels").selected(), Some(true));
         w.click("file-tab-files", cx);
         assert_eq!(w.find("file-tab-files").selected(), Some(true));
+        let before = w.find(("remote-column", 0usize)).bounds().size.width;
+        w.click(("remote-resize", 0usize), cx);
+        w.press("right", cx);
+        w.render_frame(cx);
+        let after = w.find(("remote-column", 0usize)).bounds().size.width;
+        assert!((f32::from(after - before) - 10.).abs() < 1.1);
+        let layout =
+            super::columns::Columns::load(workspace.read(cx), "id0", "remote-files", 6, cx);
+        assert!((layout.values.unwrap()[0] - f32::from(after)).abs() < 1.1);
     });
     std::fs::remove_dir_all(root).unwrap();
 }

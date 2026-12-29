@@ -4,6 +4,7 @@ mod batch;
 mod bookmarks;
 mod capabilities;
 mod classification;
+pub(super) mod columns;
 mod menu;
 mod model;
 mod permissions;
@@ -138,7 +139,7 @@ struct Panel {
     tree_mode: bool,
     tree: tree::Tree,
     local_width: f32,
-    column_widths: Option<[f32; 6]>,
+    column_widths: columns::Columns,
     resizing: Option<(f32, f32)>,
     resizing_column: Option<(usize, f32, [f32; 6])>,
     focus: FocusHandle,
@@ -234,7 +235,13 @@ impl Panel {
             tree_mode: source.is_some_and(|v| v["filePaneMode"] == "remote-tree"),
             tree: Default::default(),
             local_width: 300.,
-            column_widths: None,
+            column_widths: columns::Columns::load(
+                ws,
+                session["profileId"].as_str().unwrap_or_default(),
+                "remote-files",
+                6,
+                cx,
+            ),
             resizing: None,
             resizing_column: None,
             focus: cx.focus_handle(),
@@ -305,6 +312,8 @@ impl Panel {
             self.session_revision = session["aiSessionRevision"].clone();
             if self.profile != profile {
                 self.profile = profile.to_owned();
+                self.resizing_column = None;
+                self.column_widths = columns::Columns::load(ws, profile, "remote-files", 6, cx);
                 self.remote.bookmarks.clear();
                 self.load_bookmarks(ws, cx);
             }
@@ -335,6 +344,28 @@ impl Panel {
         }
     }
 
+    fn commit_columns(&mut self, cx: &mut Context<Self>) {
+        if let Some(owner) = self.owner.upgrade()
+            && self.current(owner.read(cx))
+        {
+            self.column_widths
+                .commit(&owner.read(cx).store, &self.profile);
+        }
+    }
+    fn finish_column_drag(
+        &mut self,
+        event: &gpui_kit::MouseUpEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.resizing = None;
+        if let Some((i, x, widths)) = self.resizing_column.take() {
+            self.column_widths
+                .resize(&widths, i, crate::ui::design(event.position.x) - x);
+            self.commit_columns(cx);
+            cx.notify();
+        }
+    }
     fn file_scope(&self) -> FileScope {
         FileScope {
             connection: self.connection,
@@ -434,22 +465,17 @@ impl Panel {
                             .clamp(200., (width - 276.).max(200.));
                         cx.notify()
                     }
-                    if let Some((i, x, mut widths)) = panel.resizing_column {
-                        let delta = (crate::ui::design(event.position.x) - x)
-                            .clamp((40. - widths[i]).min(0.), (widths[i + 1] - 40.).max(0.));
-                        widths[i] += delta;
-                        widths[i + 1] -= delta;
-                        panel.column_widths = Some(widths);
+                    if let Some((i, x, widths)) = panel.resizing_column {
+                        panel.column_widths.resize(
+                            &widths,
+                            i,
+                            crate::ui::design(event.position.x) - x,
+                        );
                         cx.notify();
                     }
                 }))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|panel, _, _, _| {
-                        panel.resizing = None;
-                        panel.resizing_column = None;
-                    }),
-                ),
+                .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_column_drag))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_column_drag)),
         )
     }
 }
