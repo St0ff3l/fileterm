@@ -25,8 +25,8 @@ impl Render for Board {
         let narrow = w.viewport_size().width <= unit(850.);
         let (p, zh) = (ws.palette, ws.zh);
         let copy = match self.active {
-            Some(0) => tr(zh, "复制到右侧 →", "Copy right →"),
-            Some(_) => tr(zh, "← 复制到左侧", "← Copy left"),
+            Some(0) => tr(zh, "复制到右侧 →", "Copy to right →"),
+            Some(_) => tr(zh, "← 复制到左侧", "← Copy to left"),
             None => tr(zh, "复制", "Copy"),
         };
         let ready = self.ready(ws)
@@ -486,7 +486,7 @@ impl Board {
                 cx.listener(move |b, _, w, cx| {
                     b.active = Some(i);
                     b.ends[i].focus.focus(w, cx);
-                    cx.stop_propagation();
+                    // The row menu consumes this before the blank-area menu.
                     if !regular {
                         b.ends[i].files.clear();
                     } else if !selected {

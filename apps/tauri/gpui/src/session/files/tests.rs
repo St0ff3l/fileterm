@@ -89,6 +89,51 @@ fn split_panes_navigation_sort_and_selection(cx: &mut gpui_kit::TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn file_context_menu_disables_single_item_edits_for_a_batch(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1500.), gpui_kit::px(920.)));
+    cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.sessions.apply(
+                serde_json::from_str(include_str!("../fixture.json")).unwrap(),
+                cx,
+            );
+            ws.sessions.active = Some("terminal-demo".into());
+        });
+        w.render_frame(cx);
+        w.click(("remote-item", 0usize), cx);
+        w.press("ctrl-a", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find(("remote-item", 1usize)).selected(), Some(true));
+        w.right_click(("remote-item", 0usize), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let zh = ws.read(cx).zh;
+        let menu = w.within("popup-menu");
+        assert_eq!(
+            menu.find_by_label(crate::tr(zh, "重命名", "Rename"))
+                .disabled(),
+            Some(true)
+        );
+        assert_eq!(
+            menu.find_by_label(crate::tr(zh, "文件权限...", "Permissions..."))
+                .disabled(),
+            Some(true)
+        );
+        assert_eq!(
+            menu.find_by_label(crate::tr(zh, "删除", "Delete"))
+                .disabled(),
+            None
+        );
+        w.press("escape", cx);
+    });
+    cx.run_until_parked();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn keyboard_cut_is_not_a_cross_pane_move_and_escape_clears_the_clipboard(
     cx: &mut gpui_kit::TestAppContext,
 ) {

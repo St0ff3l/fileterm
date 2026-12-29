@@ -454,7 +454,7 @@ impl Panel {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |panel, _, w, cx| {
-                    cx.stop_propagation();
+                    // Let the row's context_menu consume the press before the list sees it.
                     panel.active = side;
                     panel.focus.focus(w, cx);
                     if !panel[side].selected.contains(&path) {

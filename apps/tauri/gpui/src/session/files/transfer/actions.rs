@@ -74,15 +74,32 @@ impl Board {
                 .as_ref()
                 .is_some_and(|o| connected(o.read(cx), &end.id));
         let remote = end.id != LOCAL;
-        move |menu, _, _| {
+        let fast = remote
+            && owner.as_ref().is_some_and(|o| {
+                o.read(cx).sessions.tabs.iter().any(|tab| {
+                    tab["id"] == end.id
+                        && matches!(tab["sessionType"].as_str(), Some("ssh" | "sftp"))
+                })
+            });
+        let preview = remote && item.is_some_and(|e| !e.folder);
+        move |menu, _, cx| {
+            let Some(board) = view.upgrade() else {
+                return menu;
+            };
+            let selection = std::rc::Rc::new(board.read(cx).ends[i].files.picked());
+            let multi = selection.len() > 1;
+            let single = ready && regular && !multi;
             let entry = |action, label: &'static str, enabled: bool| {
                 let view = view.clone();
                 let path = path.clone();
+                let selection = selection.clone();
                 PopupMenuItem::new(label)
                     .disabled(!enabled)
                     .on_click(move |_, w, cx| {
                         let _ = view.update(cx, |b, cx| {
-                            if b.ends[i].request != request {
+                            if b.ends[i].request != request
+                                || b.ends[i].files.picked() != *selection
+                            {
                                 return;
                             }
                             let f = &mut b.ends[i].files;
@@ -102,8 +119,12 @@ impl Board {
             let mut m = menu
                 .item(entry(
                     Action::Open,
-                    tr(zh, "打开", "Open"),
-                    ready && path.is_some(),
+                    if preview {
+                        tr(zh, "预览 / 编辑远程文件", "Preview / Edit Remote File")
+                    } else {
+                        tr(zh, "打开", "Open")
+                    },
+                    single,
                 ))
                 .item(entry(
                     Action::Refresh,
@@ -114,26 +135,36 @@ impl Board {
                 m = m.item(entry(
                     Action::CopyAcross,
                     if i == 0 {
-                        tr(zh, "复制到右侧 →", "Copy right →")
+                        tr(zh, "复制到右侧 →", "Copy to right →")
                     } else {
-                        tr(zh, "← 复制到左侧", "← Copy left")
+                        tr(zh, "← 复制到左侧", "← Copy to left")
                     },
                     across,
                 ));
             }
             if remote {
                 m = m
-                    .item(entry(Action::Pick(true), tr(zh, "上传…", "Upload…"), ready))
+                    .item(entry(
+                        Action::Pick(true),
+                        tr(zh, "上传...", "Upload..."),
+                        ready,
+                    ))
                     .item(entry(
                         Action::Pick(false),
-                        tr(zh, "下载到…", "Download to…"),
+                        tr(zh, "下载...", "Download..."),
                         ready && regular,
                     ));
+            } else if regular {
+                m = m.item(entry(
+                    Action::CopyAcross,
+                    tr(zh, "上传...", "Upload..."),
+                    across,
+                ));
             }
             if regular {
                 m = m.item(entry(
                     Action::Bookmark,
-                    tr(zh, "收藏路径", "Bookmark path"),
+                    tr(zh, "添加到收藏", "Add to bookmarks"),
                     ready,
                 ));
             }
@@ -141,13 +172,13 @@ impl Board {
                 .separator()
                 .item(entry(
                     Action::New(true),
-                    tr(zh, "新建文件夹", "New folder"),
-                    ready,
+                    tr(zh, "新建文件夹", "New Folder"),
+                    ready && !multi,
                 ))
                 .item(entry(
                     Action::New(false),
-                    tr(zh, "新建文件", "New file"),
-                    ready,
+                    tr(zh, "新建文件", "New File"),
+                    ready && !multi,
                 ))
                 .separator()
                 .item(entry(
@@ -165,7 +196,7 @@ impl Board {
                     tr(zh, "粘贴", "Paste"),
                     ready && paste,
                 ))
-                .item(entry(Action::Path, tr(zh, "复制路径", "Copy path"), ready))
+                .item(entry(Action::Path, tr(zh, "复制路径", "Copy Path"), single))
                 .item(entry(Action::All, tr(zh, "全选", "Select all"), ready));
             if regular {
                 m = m
@@ -173,10 +204,21 @@ impl Board {
                     .item(entry(
                         Action::Permissions,
                         tr(zh, "文件权限...", "Permissions..."),
-                        ready,
+                        single,
                     ))
-                    .item(entry(Action::Rename, tr(zh, "重命名", "Rename"), ready))
+                    .item(entry(Action::Rename, tr(zh, "重命名", "Rename"), single))
                     .item(entry(Action::Delete, tr(zh, "删除", "Delete"), ready).danger());
+                if fast {
+                    // TransferPaneContextMenu routes both delete actions through requestDelete.
+                    m = m.item(
+                        entry(
+                            Action::Delete,
+                            tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"),
+                            ready,
+                        )
+                        .danger(),
+                    );
+                }
             }
             m
         }
@@ -189,7 +231,11 @@ impl Board {
         cx: &mut Context<Self>,
     ) {
         let key = &event.keystroke;
-        if !self.ends[i].focus.is_focused(w) || key.modifiers.alt || w.has_active_dialog(cx) {
+        if !self.ends[i].focus.is_focused(w)
+            || event.prefer_character_input
+            || key.modifiers.alt
+            || w.has_active_dialog(cx)
+        {
             return;
         }
         let action = match (
@@ -367,12 +413,12 @@ impl Board {
                 }
             }
             Action::New(folder) => self.name(i, None, folder, zh, w, cx),
-            Action::Rename => {
+            Action::Rename if picked.len() == 1 => {
                 if let Some(e) = current.filter(Entry::regular) {
                     self.name(i, Some(e), false, zh, w, cx)
                 }
             }
-            Action::Permissions => {
+            Action::Permissions if picked.len() == 1 => {
                 if let Some(e) = current.filter(Entry::regular) {
                     self.permissions(i, e, w, cx)
                 }
@@ -451,9 +497,9 @@ impl Board {
         let title = if entry.is_some() {
             tr(zh, "重命名", "Rename")
         } else if folder {
-            tr(zh, "新建文件夹", "New folder")
+            tr(zh, "新建文件夹", "New Folder")
         } else {
-            tr(zh, "新建文件", "New file")
+            tr(zh, "新建文件", "New File")
         };
         let view = cx.weak_entity();
         let request = self.ends[i].request;

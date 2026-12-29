@@ -64,15 +64,26 @@ impl Panel {
             && self.local.path != WINDOWS_DRIVES_PATH
             && !self.local.path.is_empty();
         let default = !self.profile.is_empty();
-        move |menu, _, _| {
+        move |menu, _, cx| {
+            // Snapshot once when the menu opens, after right-click selection.
+            // A late menu event must never act on a different batch.
+            let Some(panel) = actor.upgrade() else {
+                return menu;
+            };
+            let selection = std::rc::Rc::new(panel.read(cx)[side].picked());
+            let multi = selection.len() > 1;
             let item = |action: Action, label: &'static str| {
                 let actor = actor.clone();
                 let entry = entry.clone();
+                let selection = selection.clone();
                 PopupMenuItem::new(label)
                     .disabled(!allowed)
                     .on_click(move |_, w, cx| {
                         let _ = actor.update(cx, |panel, cx| {
-                            if panel.file_scope() != scope || !panel.available(side) {
+                            if panel.file_scope() != scope
+                                || !panel.available(side)
+                                || panel[side].picked() != *selection
+                            {
                                 return;
                             }
                             if let Some(entry) = &entry {
@@ -109,7 +120,7 @@ impl Panel {
                 let menu = menu
                     .separator()
                     .item(
-                        item(Action::Bookmark, tr(zh, "收藏路径", "Bookmark path"))
+                        item(Action::Bookmark, tr(zh, "添加到收藏", "Add to bookmarks"))
                             .disabled(!allowed || (side == Remote && !default)),
                     )
                     .item(
@@ -118,26 +129,41 @@ impl Panel {
                             if side == Local {
                                 tr(zh, "上传到远程目录", "Upload to remote directory")
                             } else {
-                                tr(zh, "下载到本地目录", "Download to local directory")
+                                tr(
+                                    zh,
+                                    "下载到当前本地文件夹",
+                                    "Download to Current Local Folder",
+                                )
                             },
                         )
-                        .disabled(!transfer),
+                        .disabled(!transfer || (side == Local && multi)),
                     );
                 if side == Remote {
-                    menu.item(item(Action::Pick, tr(zh, "下载到…", "Download to…")))
+                    menu.item(item(Action::Pick, tr(zh, "下载...", "Download...")))
                 } else {
                     menu
                 }
             } else {
                 menu
             };
+            let menu = if side == Remote {
+                menu.item(
+                    item(Action::Upload, tr(zh, "上传...", "Upload..."))
+                        .disabled(!can_upload || multi),
+                )
+            } else {
+                menu
+            };
             let menu = menu
                 .separator()
-                .item(item(Action::Upload, tr(zh, "上传…", "Upload…")).disabled(!can_upload))
                 .item(
-                    item(Action::New(true), tr(zh, "新建文件夹", "New folder")).disabled(!writable),
+                    item(Action::New(true), tr(zh, "新建文件夹", "New Folder"))
+                        .disabled(!writable || multi),
                 )
-                .item(item(Action::New(false), tr(zh, "新建文件", "New file")).disabled(!writable));
+                .item(
+                    item(Action::New(false), tr(zh, "新建文件", "New File"))
+                        .disabled(!writable || multi),
+                );
             let menu = if is_item {
                 menu.separator()
                     .item(item(Action::Copy(false), tr(zh, "复制", "Copy")))
@@ -147,7 +173,9 @@ impl Panel {
             };
             let mut menu = menu
                 .item(item(Action::Paste, tr(zh, "粘贴", "Paste")).disabled(!paste || !writable))
-                .item(item(Action::Path, tr(zh, "复制路径", "Copy path")))
+                .item(
+                    item(Action::Path, tr(zh, "复制路径", "Copy Path")).disabled(!allowed || multi),
+                )
                 .item(item(Action::All, tr(zh, "全选", "Select all")));
             if default {
                 menu = menu.item(
@@ -163,9 +191,12 @@ impl Panel {
                     .separator()
                     .item(
                         item(Action::Permissions, tr(zh, "文件权限...", "Permissions..."))
-                            .disabled(!writable),
+                            .disabled(!writable || multi),
                     )
-                    .item(item(Action::Rename, tr(zh, "重命名", "Rename")).disabled(!writable))
+                    .item(
+                        item(Action::Rename, tr(zh, "重命名", "Rename"))
+                            .disabled(!writable || multi),
+                    )
                     .item(
                         item(Action::Delete, tr(zh, "删除", "Delete"))
                             .danger()
@@ -275,7 +306,7 @@ impl Panel {
                     cx,
                 );
             }
-            Action::Permissions if writable => {
+            Action::Permissions if writable && picked.len() == 1 => {
                 if let Some(item) = picked
                     .iter()
                     .find(|e| e.regular() && Some(&e.path) == pane.cursor.as_ref())
@@ -453,9 +484,9 @@ impl Panel {
         let title = if row.is_some() {
             tr(zh, "重命名", "Rename")
         } else if folder {
-            tr(zh, "新建文件夹", "New folder")
+            tr(zh, "新建文件夹", "New Folder")
         } else {
-            tr(zh, "新建文件", "New file")
+            tr(zh, "新建文件", "New File")
         };
         let input = cx.new(|cx| {
             InputState::new(w, cx)

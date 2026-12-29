@@ -66,6 +66,99 @@ fn failed_refresh_uses_draft_and_success_keeps_typing(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn transfer_context_menu_keeps_multi_selection_and_confirms_ssh_fast_delete(
+    cx: &mut TestAppContext,
+) {
+    use gpui_kit::component::WindowExt;
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1500.), gpui_kit::px(920.)));
+    let board = cx.update(|w, cx| open(&ws, w, cx));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        board.update(cx, |b, cx| {
+            b.choose(0, "terminal-demo".into(), w, cx);
+            let end = &mut b.ends[0];
+            let r = end.begin("/data".into(), end.revision.clone(), false, w, cx);
+            end.finish(
+                r,
+                Ok((
+                    "/data".into(),
+                    vec![
+                        json!({"name":"a","type":"file","path":"/data/a"}),
+                        json!({"name":"b","type":"file","path":"/data/b"}),
+                    ],
+                )),
+                false,
+                w,
+                cx,
+            );
+            end.focus.focus(w, cx);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.press("ctrl-a", cx);
+        w.render_frame(cx);
+        assert_eq!(board.read(cx).ends[0].files.picked().len(), 2);
+        w.right_click(("transfer-left", 0usize), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let zh = ws.read(cx).zh;
+        let menu = w.within("popup-menu");
+        assert_eq!(
+            menu.find_by_label(crate::tr(zh, "重命名", "Rename"))
+                .disabled(),
+            Some(true)
+        );
+        assert_eq!(
+            menu.find_by_label(crate::tr(zh, "新建文件", "New File"))
+                .disabled(),
+            Some(true)
+        );
+        assert_eq!(
+            menu.find_by_label(crate::tr(zh, "复制", "Copy")).disabled(),
+            None
+        );
+        assert!(
+            menu.try_find_by_label(crate::tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"))
+                .is_some()
+        );
+        assert_eq!(board.read(cx).ends[0].files.picked().len(), 2);
+        w.press("end", cx);
+        w.press("enter", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.has_active_dialog(cx));
+        w.close_all_dialogs(cx);
+        assert!(!board.read(cx).busy);
+        assert_eq!(board.read(cx).ends[0].files.picked().len(), 2);
+        w.render_frame(cx);
+        w.right_click(("transfer-left", 0usize), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("popup-menu").is_some());
+        board.update(cx, |b, _| b.ends[0].files.select(1, Default::default()));
+        w.press("end", cx);
+        w.press("enter", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(!w.has_active_dialog(cx));
+        let files = &board.read(cx).ends[0].files;
+        assert_eq!(files.picked().len(), 1);
+        assert_eq!(files.picked()[0].name, "b");
+    });
+    cx.run_until_parked();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn destination_bursts_coalesce_and_do_not_lose_the_last_write(cx: &mut TestAppContext) {
     let (ws, cx, root) = crate::visual::open_workspace(cx);
     let board = cx.update(|w, cx| open(&ws, w, cx));
