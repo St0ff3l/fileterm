@@ -1,5 +1,5 @@
 use super::{controls::*, *};
-use gpui_kit::component::{WindowExt, button::ButtonVariant, checkbox::Checkbox};
+use gpui_kit::component::{Disableable, WindowExt, button::ButtonVariant, checkbox::Checkbox};
 
 fn new_provider() -> Value {
     json!({"name":"","kind":"openai-compatible-chat","baseUrl":"","model":"","enabled":true,"isDefault":false,"allowNoAuth":false,"allowInsecureHttp":false})
@@ -12,10 +12,15 @@ impl Workspace {
         label: &'static str,
         cx: &Context<Self>,
     ) -> Checkbox {
+        let generation = self.settings.generation;
         Checkbox::new(key)
+            .disabled(self.settings.pending())
             .checked(self.settings.draft[key] == true)
             .label(label)
             .on_click(cx.listener(move |ws, v: &bool, _, cx| {
+                if !ws.settings_current(generation) || ws.settings.pending() {
+                    return;
+                }
                 ws.settings.draft[key] = json!(v);
                 cx.notify();
             }))
@@ -46,7 +51,7 @@ impl Workspace {
         description: &'static str,
         w: &mut Window,
         cx: &mut Context<Self>,
-        action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let generation = self.settings.generation;
         let view = cx.weak_entity();
@@ -59,211 +64,18 @@ impl Workspace {
                 .ok_text(title)
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .ok_variant(ButtonVariant::Danger)
-                .on_ok(move |_, _, cx| {
+                .on_ok(move |_, w, cx| {
                     let _ = view.update(cx, |ws, cx| {
                         if !ws.store.locked
                             && ws.page == Page::Settings
                             && ws.settings.generation == generation
                         {
-                            action(ws, cx);
+                            action(ws, w, cx);
                         }
                     });
                     true
                 })
         });
-    }
-
-    fn save_security(&mut self, backup: bool, cx: &mut Context<Self>) {
-        let value = self.settings.text(
-            if backup {
-                "backupPassword"
-            } else {
-                "lockPassword"
-            },
-            cx,
-        );
-        let repeat = self
-            .settings
-            .text(if backup { "backupRepeat" } else { "lockRepeat" }, cx);
-        if value != repeat {
-            self.show_error(
-                tr(self.zh, "两次输入的密码不一致。", "Passwords do not match.").into(),
-                cx,
-            );
-            return;
-        }
-        if value.is_empty() && (backup || !self.store.has_lock_password) {
-            self.show_error(
-                tr(self.zh, "请输入新密码。", "Enter a new password.").into(),
-                cx,
-            );
-            return;
-        }
-        let draft = &self.settings.draft;
-        let mut payload = json!({});
-        if backup {
-            payload["currentBackupPassword"] =
-                self.settings.text("currentBackupPassword", cx).into();
-            payload["backupPassword"] = value.into();
-        } else {
-            payload["lockEnabled"] = draft["lockEnabled"].clone();
-            payload["idleLockMinutes"] = draft["idleLockMinutes"].clone();
-            if !value.is_empty() {
-                payload["currentLockPassword"] =
-                    self.settings.text("currentLockPassword", cx).into();
-                payload["lockPassword"] = value.into();
-            }
-        }
-        let result = serde_json::from_value(payload)
-            .map_err(|e| e.to_string())
-            .and_then(|input| {
-                commands::app_set_security_settings(self.store.app.clone(), input)
-                    .map_err(|e| e.to_string())
-            });
-        match result {
-            Ok(config) => {
-                self.store.has_lock_password = config.has_lock_password;
-                self.store.idle_lock_minutes = config.idle_lock_minutes;
-                self.settings.clear_secrets();
-                self.settings.feedback =
-                    Some(tr(self.zh, "安全设置已保存", "Security settings saved").into());
-                cx.notify();
-            }
-            Err(e) => self.show_error(e, cx),
-        }
-    }
-
-    pub(super) fn security_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
-        let zh = self.zh;
-        let p = self.palette;
-        if self.settings.draft.is_null() {
-            match commands::app_get_security_settings(self.store.app.clone()) {
-                Ok(v) => self.settings.draft = json!(v),
-                Err(e) => return panel().child(hint(p, e.to_string())),
-            }
-        }
-        let mut lock=section(p,tr(zh,"会话安全","Session security"))
-            .child(hint(p,tr(zh,"用主密码保护当前工作区，并统一管理 WebDAV / S3 远程备份密码。","Protect this workspace with a master password and manage the shared backup password.")))
-            .child(self.draft_checkbox("lockEnabled",tr(zh,"启用启动时自动锁屏保护","Lock on startup"),cx))
-            .child(row(p,tr(zh,"空闲自动锁定","Idle lock"),"").child(select("idle-lock",self.settings.draft["idleLockMinutes"].clone(),
-                [0,1,2,3,5,10,20,30,60,90,120,150,180].map(|n|(json!(n),if n==0{tr(zh,"永不","Never").into()}else{format!("{n} {}",tr(zh,"分钟","min"))})).to_vec(),p,cx,
-                |ws,v,_,cx|{ws.settings.draft["idleLockMinutes"]=v;cx.notify();})));
-        if self.store.has_lock_password {
-            lock = lock.child(self.draft_field(
-                "currentLockPassword",
-                tr(zh, "当前主密码", "Current master password"),
-                true,
-                w,
-                cx,
-            ));
-        }
-        lock = lock
-            .child(
-                line()
-                    .child(
-                        field_label(p, tr(zh, "设置主密码", "Master password")).child(
-                            self.settings_input("lockPassword", "Master password", "", true, w, cx),
-                        ),
-                    )
-                    .child(
-                        field_label(p, tr(zh, "确认主密码", "Confirm master password")).child(
-                            self.settings_input(
-                                "lockRepeat",
-                                "Confirm master password",
-                                "",
-                                true,
-                                w,
-                                cx,
-                            ),
-                        ),
-                    ),
-            )
-            .child(hint(
-                p,
-                tr(
-                    zh,
-                    "主密码至少 4 个字符。已有主密码时，留空可保留原密码。",
-                    "Use at least 4 characters. Leave blank to keep an existing password.",
-                ),
-            ))
-            .child(
-                line()
-                    .child(
-                        p.action_button("save-security")
-                            .primary()
-                            .label(tr(zh, "应用会话设置", "Apply session settings"))
-                            .on_click(cx.listener(|ws, _, _, cx| ws.save_security(false, cx))),
-                    )
-                    .when(self.store.has_lock_password, |d| {
-                        d.child(
-                            p.action_button("lock-now")
-                                .label(tr(zh, "立即锁屏", "Lock now"))
-                                .on_click(cx.listener(|ws, _, w, cx| ws.lock(w, cx))),
-                        )
-                    }),
-            );
-        let mut backup = section(p, tr(zh, "远程备份密码", "Remote backup password")).child(hint(
-            p,
-            tr(
-                zh,
-                "WebDAV 与 S3 共用备份密码。忘记密码将无法恢复加密备份。",
-                "WebDAV and S3 share a password. Forgotten passwords cannot be recovered.",
-            ),
-        ));
-        if self.settings.draft["hasBackupPassword"] == true {
-            backup = backup.child(self.draft_field(
-                "currentBackupPassword",
-                tr(zh, "当前备份密码", "Current backup password"),
-                true,
-                w,
-                cx,
-            ));
-        }
-        panel().child(lock).child(
-            backup
-                .child(
-                    line()
-                        .child(
-                            field_label(p, tr(zh, "远程备份密码", "Backup password")).child(
-                                self.settings_input(
-                                    "backupPassword",
-                                    "Backup password",
-                                    "",
-                                    true,
-                                    w,
-                                    cx,
-                                ),
-                            ),
-                        )
-                        .child(
-                            field_label(p, tr(zh, "确认远程备份密码", "Confirm backup password"))
-                                .child(self.settings_input(
-                                    "backupRepeat",
-                                    "Confirm backup password",
-                                    "",
-                                    true,
-                                    w,
-                                    cx,
-                                )),
-                        ),
-                )
-                .child(hint(
-                    p,
-                    tr(
-                        zh,
-                        "至少 8 个字符，并同时包含大写字母和小写字母。",
-                        "Use at least 8 characters, including uppercase and lowercase letters.",
-                    ),
-                ))
-                .child(
-                    line().child(
-                        p.action_button("save-backup-password")
-                            .primary()
-                            .label(tr(zh, "保存备份密码", "Save backup password"))
-                            .on_click(cx.listener(|ws, _, _, cx| ws.save_security(true, cx))),
-                    ),
-                ),
-        )
     }
 
     fn save_provider(&mut self, cx: &mut Context<Self>) {
@@ -346,7 +158,7 @@ impl Workspace {
                                     ),
                                     w,
                                     cx,
-                                    move |ws, cx| match commands::app_delete_ai_provider(
+                                    move |ws, _, cx| match commands::app_delete_ai_provider(
                                         ws.store.app.clone(),
                                         id.clone(),
                                     ) {

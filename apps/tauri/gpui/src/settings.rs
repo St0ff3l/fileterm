@@ -5,6 +5,7 @@ mod controls;
 mod fonts;
 pub(crate) mod metrics;
 mod preferences;
+mod security;
 mod services;
 mod sync;
 mod terminal;
@@ -141,20 +142,30 @@ const TABS: &[Tab] = &[
     },
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Ticket {
+    tab: &'static str,
+    generation: u64,
+    sequence: u64,
+    action: &'static str,
+}
+
 pub(crate) struct Settings {
+    pending: HashMap<&'static str, Ticket>,
+    sequence: u64,
+    focus_backup: bool,
     tab: &'static str,
     search: Entity<InputState>,
     fields: HashMap<&'static str, Entity<InputState>>,
     draft: Value,
     feedback: Option<String>,
-    busy: bool,
     generation: u64,
     advanced: bool,
     color_sections: [bool; 2],
     editing_theme: Option<String>,
     theme_epoch: u64,
     fonts: fonts::Fonts,
-    s3: bool,
+    sync: sync::SyncState,
     providers: Option<Vec<fileterm_lib::services::ai::AiProviderSummary>>,
 }
 
@@ -178,24 +189,28 @@ impl Settings {
         })
         .detach();
         Self {
+            pending: HashMap::new(),
+            sequence: 0,
+            focus_backup: false,
             tab: "interface",
             search,
             fields: HashMap::new(),
             draft: Value::Null,
             feedback: None,
-            busy: false,
             generation: 0,
             advanced: false,
             color_sections: [false; 2],
             editing_theme: None,
             theme_epoch: 0,
             fonts: Default::default(),
-            s3: false,
+            sync: Default::default(),
             providers: None,
         }
     }
 
     pub(crate) fn clear_secrets(&mut self) {
+        self.focus_backup = false;
+        self.sync.clear();
         self.theme_epoch += 1;
         self.providers = None;
         self.fields.clear();
@@ -203,6 +218,31 @@ impl Settings {
         self.draft = Value::Null;
         self.feedback = None;
         self.generation += 1;
+    }
+    fn pending(&self) -> bool {
+        self.pending.contains_key(self.tab)
+    }
+    fn begin(&mut self, action: &'static str) -> Option<Ticket> {
+        if self.pending() {
+            return None;
+        }
+        self.sequence += 1;
+        let ticket = Ticket {
+            action,
+            tab: self.tab,
+            generation: self.generation,
+            sequence: self.sequence,
+        };
+        self.pending.insert(self.tab, ticket);
+        self.feedback = None;
+        Some(ticket)
+    }
+    fn release(&mut self, ticket: Ticket) -> bool {
+        if self.pending.get(ticket.tab) != Some(&ticket) {
+            return false;
+        }
+        self.pending.remove(ticket.tab);
+        self.tab == ticket.tab && self.generation == ticket.generation
     }
     fn move_tab(&mut self, key: &str, cx: &App) -> bool {
         let query = self.search.read(cx).value().trim().to_lowercase();

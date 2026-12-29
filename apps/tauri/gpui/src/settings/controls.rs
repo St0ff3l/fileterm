@@ -104,7 +104,7 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        self.field_control(key, title, initial, masked, false, w, cx)
+        self.field_control(key, title, initial, masked, self.settings.pending(), w, cx)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -161,6 +161,7 @@ impl Workspace {
                     .appearance(false)
                     .px_0()
                     .text_size(crate::ui::text(13.))
+                    .id(key)
                     .accessibility_id(key),
             )
     }
