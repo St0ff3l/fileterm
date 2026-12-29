@@ -146,5 +146,5 @@ fn preview_cancel_dedup_and_late_password_replies(cx: &mut gpui_kit::TestAppCont
         });
     });
     cx.run_until_parked();
-    std::fs::remove_dir_all(root).unwrap();
+    crate::settings::tests::cleanup(root);
 }

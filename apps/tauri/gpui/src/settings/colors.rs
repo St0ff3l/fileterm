@@ -591,6 +591,6 @@ mod tests {
                 1
             );
         });
-        std::fs::remove_dir_all(root).unwrap();
+        crate::settings::tests::cleanup(root);
     }
 }

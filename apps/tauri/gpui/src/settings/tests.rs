@@ -98,7 +98,7 @@ fn settings_tabs_filter_and_persist(cx: &mut gpui_kit::TestAppContext) {
         assert!(!prefs.follow_system_theme);
         assert!(prefs.pill_buttons);
     });
-    std::fs::remove_dir_all(root).unwrap();
+    crate::settings::tests::cleanup(root);
 }
 
 #[test]
@@ -185,7 +185,7 @@ fn shortcut_cancel_conflict_and_empty_search_do_not_mutate_preferences(
         w.render_frame(cx);
         assert_eq!(view.read(cx).shortcuts.model.binding("newTab"), before);
     });
-    std::fs::remove_dir_all(root).unwrap();
+    crate::settings::tests::cleanup(root);
 }
 
 #[gpui_kit::test]
@@ -214,5 +214,13 @@ fn record_and_disable_shortcut(cx: &mut gpui_kit::TestAppContext) {
             crate::shortcuts::default_key("newTab")
         );
     });
+    crate::settings::tests::cleanup(root);
+}
+
+pub(super) fn cleanup(root: std::path::PathBuf) {
+    // Font imports/deletes and preference writes queue diagnostics on the
+    // backend writer thread, beyond the GPUI test scheduler's lifetime.
+    assert_eq!(root.parent(), Some(std::env::temp_dir().as_path()));
+    fileterm_lib::services::logging::flush();
     std::fs::remove_dir_all(root).unwrap();
 }

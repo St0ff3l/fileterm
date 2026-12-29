@@ -441,7 +441,7 @@ mod tests {
         assert!(fonts::delete(&store.app, &font.id).unwrap());
         assert!(fonts::read_font(&store.app, &font.id).unwrap().is_none());
         drop(store);
-        std::fs::remove_dir_all(root).unwrap();
+        crate::settings::tests::cleanup(root);
     }
 
     #[gpui_kit::test]
@@ -490,6 +490,6 @@ mod tests {
                 }
             });
         });
-        std::fs::remove_dir_all(root).unwrap();
+        crate::settings::tests::cleanup(root);
     }
 }

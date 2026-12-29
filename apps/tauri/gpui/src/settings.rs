@@ -1,3 +1,5 @@
+mod about;
+pub(crate) mod agent;
 mod appearance;
 mod bindings;
 mod colors;
@@ -12,6 +14,7 @@ mod terminal;
 #[cfg(test)]
 mod tests;
 mod theme;
+pub(crate) mod updates;
 mod workspace;
 
 use crate::ui::unit;
@@ -455,15 +458,15 @@ impl Workspace {
             "terminal" => self.terminal_settings(w, cx),
             "workspace" => self.workspace_settings(cx),
             "connections" => self.connection_settings(w, cx),
-            "agent" => self.agent_settings(cx),
+            "agent" => self.agent_settings(w, cx),
             "security" => self.security_settings(w, cx),
             "sync" => self.sync_settings(w, cx),
             "ai" => self.ai_settings(w, cx),
-            "updates" => self.update_settings(cx),
+            "updates" => self.update_settings(w, cx),
             "logs" => self.log_settings(cx),
             "language" => self.language_settings(cx),
             "shortcuts" => self.shortcut_settings(cx),
-            _ => self.about_settings(),
+            _ => self.about_settings(cx),
         };
         let body = div()
             .flex()

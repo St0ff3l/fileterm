@@ -1,6 +1,5 @@
 use super::{controls::*, *};
 use crate::ui::unit;
-use gpui_kit::component::checkbox::Checkbox;
 
 use super::metrics::{Cards, SortList, order};
 use std::rc::Rc;
@@ -152,77 +151,6 @@ impl Workspace {
                 ws.commit_agent_socket(w,cx);
             })))))
     }
-    pub(super) fn agent_settings(&self, cx: &Context<Self>) -> Div {
-        let zh = self.zh;
-        let p = self.palette;
-        let mut scope = section(p, tr(zh, "连接范围", "Connection scope")).child(self.pref_select(
-            "mcpAgent.connectionScope",
-            tr(zh, "允许访问的连接", "Allowed profiles"),
-            "",
-            vec![
-                (
-                    json!("selected-connections"),
-                    tr(zh, "指定连接", "Selected profiles").into(),
-                ),
-                (
-                    json!("all-saved-connections"),
-                    tr(zh, "所有已保存连接", "All saved profiles").into(),
-                ),
-            ],
-            cx,
-        ));
-        if self.store.preferences["mcpAgent"]["connectionScope"] == "selected-connections" {
-            let selected = &self.store.preferences["mcpAgent"]["allowedProfileIds"];
-            for (index, profile) in self.store.profiles.iter().enumerate() {
-                let Some(id) = profile["id"].as_str().map(str::to_string) else {
-                    continue;
-                };
-                let active = selected
-                    .as_array()
-                    .is_some_and(|ids| ids.iter().any(|v| v == &id));
-                let title = profile["name"].as_str().unwrap_or_default().to_string();
-                scope = scope.child(
-                    Checkbox::new(("agent-profile", index))
-                        .label(title)
-                        .checked(active)
-                        .on_click(cx.listener(move |ws, value: &bool, w, cx| {
-                            let mut ids = ws.store.preferences["mcpAgent"]["allowedProfileIds"]
-                                .as_array()
-                                .cloned()
-                                .unwrap_or_default();
-                            ids.retain(|v| v != &id);
-                            if *value {
-                                ids.push(json!(id));
-                            }
-                            ws.set_preference(json!({"mcpAgent":{"allowedProfileIds":ids}}), w, cx);
-                        })),
-                );
-            }
-        }
-        panel()
-            .child(section(p, "MCP / CLI").child(self.pref_select(
-                "mcpAgent.operationPolicy",
-                tr(zh, "操作策略", "Operation policy"),
-                tr(
-                    zh,
-                    "完全访问会允许外部客户端执行高风险操作。",
-                    "Full access permits high-risk operations from external clients.",
-                ),
-                vec![
-                    (json!("read-only"), tr(zh, "只读", "Read only").into()),
-                    (
-                        json!("basic-safe-operations"),
-                        tr(zh, "基础安全操作", "Basic safe operations").into(),
-                    ),
-                    (
-                        json!("full-access"),
-                        tr(zh, "完全访问", "Full access").into(),
-                    ),
-                ],
-                cx,
-            )))
-            .child(scope)
-    }
     pub(super) fn language_settings(&self, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let mut items = section(p, tr(self.zh, "语言", "Language"));
@@ -254,44 +182,5 @@ impl Workspace {
             );
         }
         panel().child(items)
-    }
-    pub(super) fn about_settings(&self) -> Div {
-        let zh = self.zh;
-        let p = self.palette;
-        panel()
-            .child(
-                section(p, tr(zh, "关于 FileTerm", "About FileTerm"))
-                    .child(
-                        row(p, tr(zh, "应用版本", "Version"), "")
-                            .child(format!("v{}", self.store.version())),
-                    )
-                    .child(row(p, tr(zh, "运行环境", "Platform"), "").child(format!(
-                        "{} ({}) · GPUI",
-                        std::env::consts::OS,
-                        std::env::consts::ARCH
-                    ))),
-            )
-            .child(
-                section(p, tr(zh, "界面字体", "Interface font"))
-                    .child("HarmonyOS Sans · Copyright 2021 Huawei Device Co., Ltd."),
-            )
-            .child(
-                section(p, tr(zh, "开源致谢", "Open source acknowledgments")).children(
-                    [
-                        ("GPUI", "https://github.com/zed-industries/zed"),
-                        (
-                            "GPUI Component",
-                            "https://github.com/longbridge/gpui-component",
-                        ),
-                        ("FileTerm", "https://github.com/St0ff3l/fileterm"),
-                    ]
-                    .map(|(name, url)| {
-                        Button::new(name)
-                            .ghost()
-                            .label(name)
-                            .on_click(move |_, _, cx| cx.open_url(url))
-                    }),
-                ),
-            )
     }
 }

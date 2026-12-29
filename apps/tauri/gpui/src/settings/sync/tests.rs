@@ -134,5 +134,5 @@ fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
         });
     });
     cx.run_until_parked();
-    std::fs::remove_dir_all(root).unwrap();
+    crate::settings::tests::cleanup(root);
 }

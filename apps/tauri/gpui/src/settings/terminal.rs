@@ -448,6 +448,6 @@ mod tests {
                 assert_eq!(json!(prefs)["localTerminalShells"], old);
             });
         });
-        std::fs::remove_dir_all(root).unwrap();
+        crate::settings::tests::cleanup(root);
     }
 }
