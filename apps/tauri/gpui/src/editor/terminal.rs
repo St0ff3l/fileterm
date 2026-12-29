@@ -1,4 +1,4 @@
-use super::fields::{Form, field, group};
+use super::fields::{Form, field, group, row};
 use super::options::toggle_group;
 use crate::tr;
 use crate::ui::unit;
@@ -308,6 +308,75 @@ impl Form<'_, '_> {
             "Received data is staged and committed only after completion; hitting any limit aborts the transfer.",
         )))
         .child(self.reconnect_choices())
+    }
+}
+
+impl Form<'_, '_> {
+    pub(super) fn rs485(&mut self) -> Div {
+        let zh = self.zh;
+        let half = self.editor.form["rs485Mode"] == "half-duplex";
+        let hardware = self.editor.form["flowControl"] == "hardware";
+        let supported = cfg!(any(target_os = "linux", target_os = "macos")) && !hardware;
+        let mut modes = vec![("none", tr(zh, "无", "None"))];
+        if supported || half {
+            modes.push(("half-duplex", tr(zh, "半双工", "Half duplex")));
+        }
+        let mut body =
+            div()
+                .flex()
+                .flex_col()
+                .gap(unit(8.))
+                .child(self.select("rs485Mode", "RS-485", &modes));
+        if half {
+            body = body
+                .child(self.check(
+                    "rs485RtsOnSend",
+                    tr(zh, "发送时拉高 RTS", "Raise RTS on send"),
+                    true,
+                ))
+                .child(
+                    row()
+                        .child(
+                            self.input(
+                                "rs485DelayRtsBeforeSendMs",
+                                tr(zh, "发送前 ms", "Before (ms)"),
+                                "0",
+                            )
+                            .flex_1(),
+                        )
+                        .child(
+                            self.input(
+                                "rs485DelayRtsAfterSendMs",
+                                tr(zh, "发送后 ms", "After (ms)"),
+                                "0",
+                            )
+                            .flex_1(),
+                        ),
+                );
+        }
+        let hint = if hardware && half {
+            tr(
+                zh,
+                "半双工与硬件流控不能同时启用。",
+                "Half duplex conflicts with hardware flow control.",
+            )
+        } else if !supported {
+            tr(
+                zh,
+                "内置半双工模式仅在 Linux 和 macOS 不使用硬件流控时可用。",
+                "Built-in half duplex requires Linux or macOS without hardware flow control.",
+            )
+        } else {
+            tr(
+                zh,
+                "半双工模式自动控制 RTS。发送前后延迟范围为 0–60000 毫秒。",
+                "Half duplex controls RTS automatically. Delays range from 0 to 60000 ms.",
+            )
+        };
+        body.child(
+            self.hint(hint)
+                .when(half && !supported, |d| d.text_color(self.palette.warning)),
+        )
     }
 }
 

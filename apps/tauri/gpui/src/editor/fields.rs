@@ -24,6 +24,7 @@ use crate::ui::select::Choice;
 
 pub(super) struct Form<'a, 'b> {
     pub editor: &'a Editor,
+    pub rule_index: Option<usize>,
     pub palette: Palette,
     pub zh: bool,
     pub mask_addresses: bool,
@@ -118,7 +119,49 @@ fn field_with_label(label: &'static str, toggle: bool, colon: bool) -> Div {
 
 impl Form<'_, '_> {
     pub(super) fn key(&self, key: &str) -> SharedString {
-        format!("{}-{key}", self.editor.revision).into()
+        if key == "name" && protocol(&self.editor.form) == "ssh-config" {
+            return format!(
+                "{}-{key}-{}",
+                self.editor.revision, self.editor.alias_revision
+            )
+            .into();
+        }
+        if key == "adapterId" || key.starts_with("route") {
+            return format!(
+                "{}-{key}-{}",
+                self.editor.revision, self.editor.interfaces.version
+            )
+            .into();
+        }
+        if key == "certificateFingerprint" {
+            return format!(
+                "{}-{key}-{}",
+                self.editor.revision, self.editor.certificate_version
+            )
+            .into();
+        }
+        if key == "endpoint" {
+            return format!(
+                "{}-endpoint-{}",
+                self.editor.revision, self.editor.endpoint_version
+            )
+            .into();
+        }
+        format!("{}-{}", self.editor.revision, self.field_id(key)).into()
+    }
+
+    fn field_id(&self, key: &str) -> String {
+        if let Some(index) = self.rule_index {
+            format!("forward-{index}-{key}")
+        } else {
+            key.to_owned()
+        }
+    }
+
+    fn values(&self) -> &Value {
+        let form = &self.editor.form;
+        self.rule_index
+            .map_or(form, |index| &form["forwards"][index])
     }
 
     pub fn hint(&self, text: &'static str) -> Div {
@@ -143,8 +186,12 @@ impl Form<'_, '_> {
                     | "proxyHost"
                     | "proxyPort"
                     | "proxyUsername"
+                    | "bindHost"
+                    | "targetHost"
+                    | "bindPort"
+                    | "targetPort"
             ));
-        let form = &self.editor.form;
+        let form = self.values();
         let saved = match key {
             "password" => form["hasSavedPassword"] == true,
             "sudoPassword" => form["hasSavedSudoPassword"] == true,
@@ -183,6 +230,25 @@ impl Form<'_, '_> {
             _ => String::new(),
         };
         let view = self.cx.weak_entity();
+        let revision = self.editor.revision.clone();
+        let index = self.rule_index;
+        let disabled = self.editor.testing
+            || cleared
+            || (key == "remotePath" && form["type"] == "ssh" && form["followShellCwd"] == true)
+            || (key == "password"
+                && matches!(form["authType"].as_str(), Some("password" | "kubernetes"))
+                && form["useEmptyPassword"] == true);
+        let stacked = matches!(
+            key,
+            "username"
+                | "password"
+                | "sudoPassword"
+                | "suPassword"
+                | "otpSecret"
+                | "otpPrompt"
+                | "certificateFingerprint"
+        ) && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp"));
+        let form = &self.editor.form;
         let input = self.window.use_keyed_state(
             self.key(key),
             self.cx,
@@ -191,10 +257,16 @@ impl Form<'_, '_> {
                     let _ = view.update(cx, |view, cx| {
                         if let Some(editor) = &mut view.editor
                             && !editor.testing
+                            && !view.store.locked
+                            && editor.revision == revision
                         {
                             match event {
                                 InputEvent::Change => {
-                                    editor.change(key, input.value().to_string().into());
+                                    editor.change_field(
+                                        index,
+                                        key,
+                                        input.value().to_string().into(),
+                                    );
                                     cx.notify();
                                 }
                                 InputEvent::PressEnter { .. } => view.submit_editor(false, cx),
@@ -210,10 +282,6 @@ impl Form<'_, '_> {
                     .placeholder(hint)
             },
         );
-        let disabled = self.editor.testing
-            || cleared
-            || (key == "remotePath" && form["type"] == "ssh" && form["followShellCwd"] == true)
-            || (key == "password" && form["useEmptyPassword"] == true);
         let focused = input
             .read(self.cx)
             .focus_handle(self.cx)
@@ -223,7 +291,7 @@ impl Form<'_, '_> {
         }
         let p = self.palette;
         let input = Styled::h(Input::new(&input), unit(36.))
-            .id(format!("editor-input-{key}"))
+            .id(format!("editor-input-{}", self.field_id(key)))
             .aria_label(if label.is_empty() { key } else { label })
             .accessibility_id(key)
             .readonly(key == "sessionLogDirectory")
@@ -242,16 +310,6 @@ impl Form<'_, '_> {
             .line_height(crate::ui::text(15.6))
             .rounded(unit(4.));
         let input = div().flex_1().min_w_0().child(input);
-        let stacked = matches!(
-            key,
-            "username"
-                | "password"
-                | "sudoPassword"
-                | "suPassword"
-                | "otpSecret"
-                | "otpPrompt"
-                | "certificateFingerprint"
-        ) && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp"));
         let button = saved.then(|| {
             let title = if cleared {
                 tr(self.zh, "撤销", "Undo")
@@ -307,6 +365,7 @@ impl Form<'_, '_> {
             .unwrap_or_default()
             .to_owned();
         let view = self.cx.weak_entity();
+        let revision = self.editor.revision.clone();
         let state = self.window.use_keyed_state(
             self.key(key),
             self.cx,
@@ -314,7 +373,10 @@ impl Form<'_, '_> {
                 cx.subscribe_self(move |state, event: &InputEvent, cx| {
                     if matches!(event, InputEvent::Change) {
                         let _ = view.update(cx, |view, cx| {
-                            if let Some(editor) = &mut view.editor {
+                            if let Some(editor) = &mut view.editor
+                                && !view.store.locked
+                                && editor.revision == revision
+                            {
                                 editor.change(key, state.value().to_string().into());
                                 cx.notify();
                             }
@@ -376,19 +438,32 @@ impl Form<'_, '_> {
             rdp_mode(&self.editor.form).to_string()
         } else if key == "proxyMode" {
             proxy_mode(&self.editor.form)
+        } else if key == "tunnelProfileId" {
+            super::forwards::source(&self.editor.form).to_owned()
+        } else if key == "adapterId" {
+            self.editor.form["sshNetworkInterface"]["adapterId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        } else if key == "routeMode" {
+            self.editor.form["sshRouteRule"]["mode"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
         } else if let Some(field) = proxy_field(key) {
             self.editor.form["proxy"][field]
                 .as_str()
                 .unwrap_or_default()
                 .to_string()
-        } else if let Some(number) = self.editor.form[key].as_u64() {
+        } else if let Some(number) = self.values()[key].as_u64() {
             number.to_string()
         } else {
-            self.editor.form[key]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned()
+            self.values()[key].as_str().unwrap_or_default().to_owned()
         };
+        let revision = self.editor.revision.clone();
+        let slot = self.rule_index;
+        let endpoint_version = self.editor.endpoint_version.clone();
+        let adapter_version = self.editor.interfaces.version.clone();
         let index = items
             .iter()
             .position(|item| item.0 == value)
@@ -403,8 +478,22 @@ impl Form<'_, '_> {
                         let _ = view.update(cx, |view, cx| {
                             if let Some(editor) = &mut view.editor
                                 && !editor.testing
+                                && !view.store.locked
+                                && editor.revision == revision
                             {
-                                editor.change(key, selected.clone().into());
+                                if key == "endpoint" && editor.endpoint_version != endpoint_version
+                                {
+                                    return;
+                                }
+                                if (key == "adapterId" || key.starts_with("route"))
+                                    && editor.interfaces.version != adapter_version
+                                {
+                                    return;
+                                }
+                                editor.change_field(slot, key, selected.clone().into());
+                                if key == "protocol" {
+                                    view.watch_endpoints(cx);
+                                }
                                 cx.notify();
                             }
                         });
@@ -448,12 +537,14 @@ impl Form<'_, '_> {
         let p = self.palette;
         let stacked = matches!(key, "lowResource" | "followShellCwd");
         let clipboard = key == "desktopClipboard";
-        let checked = self.editor.form[key].as_bool().unwrap_or(fallback);
+        let checked = self.values()[key].as_bool().unwrap_or(fallback);
+        let index = self.rule_index;
+        let revision = self.editor.revision.clone();
         let serial = key == "sshInputCompatibility" || key.starts_with("sessionLog");
         let auto_rts = matches!(key, "rtsOnOpen" | "rtsOnClose")
             && (self.editor.form["flowControl"] == "hardware"
                 || self.editor.form["rs485Mode"] == "half-duplex");
-        let button = Button::new(key)
+        let button = Button::new(self.field_id(key))
             .custom(ButtonCustomVariant::new(self.cx).foreground(p.text))
             .role(Role::CheckBox)
             .h(unit(if compact {
@@ -489,8 +580,11 @@ impl Form<'_, '_> {
             .toggled(checked)
             .disabled(self.editor.testing || auto_rts)
             .on_click(self.cx.listener(move |view, _, _, cx| {
-                if let Some(editor) = &mut view.editor {
-                    editor.change(key, (!checked).into());
+                if let Some(editor) = &mut view.editor
+                    && !view.store.locked
+                    && editor.revision == revision
+                {
+                    editor.change_field(index, key, (!checked).into());
                     cx.notify();
                 }
             }));

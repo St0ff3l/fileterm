@@ -152,6 +152,9 @@ impl Workspace {
                     .on_click(cx.listener(move |view, _, _, cx| {
                         if let Some(editor) = &mut view.editor {
                             editor.section = key;
+                            if key == "network" {
+                                view.refresh_interfaces(cx);
+                            }
                             cx.notify();
                         }
                     })),
@@ -159,6 +162,7 @@ impl Workspace {
         }
         let mut form = Form {
             editor,
+            rule_index: None,
             palette: p,
             zh,
             mask_addresses: self.store.preferences["maskConnectionAddresses"] == true,
@@ -245,13 +249,13 @@ impl Workspace {
             )
             .child(
                 action("editor-test", tr(zh, "测试", "Test"), false)
-                    .disabled(editor.testing || editor.cooldown)
+                    .disabled(editor.testing || editor.cooldown || editor.key_import.is_some())
                     .loading(editor.testing)
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(true, cx))),
             )
             .child(
                 action("editor-save", save, true)
-                    .disabled(editor.testing)
+                    .disabled(editor.testing || editor.key_import.is_some())
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(false, cx))),
             );
         let header = div()
@@ -345,17 +349,6 @@ impl Workspace {
                     .child(page),
             )
     }
-}
-
-pub(super) fn choices(items: &[Value], default: &'static str) -> Vec<Choice> {
-    let mut options = vec![Choice(String::new(), default.into())];
-    options.extend(items.iter().filter_map(|item| {
-        Some(Choice(
-            item["id"].as_str()?.into(),
-            item["name"].as_str()?.into(),
-        ))
-    }));
-    options
 }
 
 impl Form<'_, '_> {
@@ -484,7 +477,8 @@ impl Form<'_, '_> {
                         ("hardware", "RTS/CTS"),
                         ("software", "XON/XOFF"),
                     ],
-                ));
+                ))
+                .child(self.rs485());
         } else if kind != "ssh-config" {
             connection = connection.child(div().pr(unit(176.)).child(self.input(
                 "port",
@@ -515,8 +509,7 @@ impl Form<'_, '_> {
                 let low = self.editor.form["sftpEnabled"] == false
                     && self.editor.form["enableExecChannel"] == false
                     && self.editor.form["enableResourceMonitoring"] == false
-                    && self.editor.form["connectTimeoutSeconds"]
-                        .as_u64()
+                    && super::draft::number(&self.editor.form["connectTimeoutSeconds"])
                         .unwrap_or_default()
                         >= 60;
                 let low_mode = tr(

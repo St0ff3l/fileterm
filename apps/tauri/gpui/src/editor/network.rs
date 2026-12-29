@@ -1,7 +1,6 @@
 use super::{
     Choice, Editor,
     fields::{Form, group, row},
-    view::choices,
 };
 use crate::ui::unit;
 use crate::{Workspace, icon, store::normalize_host, tr};
@@ -52,7 +51,7 @@ pub(super) fn normalize_proxy(form: &mut Value, zh: bool) -> Result<(), String> 
     Ok(())
 }
 
-fn jumps(form: &Value) -> Vec<Value> {
+pub(super) fn jumps(form: &Value) -> Vec<Value> {
     form["jumpProfileIds"]
         .as_array()
         .cloned()
@@ -101,6 +100,9 @@ impl Editor {
             return true;
         }
         match key {
+            "adapterId" => self
+                .interfaces
+                .select(&mut self.form, value.as_str().unwrap_or_default()),
             "proxyMode" => {
                 let source = value.as_str().unwrap_or("none");
                 let id = source.strip_prefix("saved:");
@@ -134,6 +136,12 @@ impl Editor {
                 let index = ROUTE_SLOTS.iter().position(|slot| *slot == key).unwrap();
                 let next = match value.as_str() {
                     Some("direct") => json!({"type":"direct"}),
+                    Some(id) if id.starts_with("interface:") => {
+                        let Some(adapter) = self.interfaces.candidate(&self.form, &id[10..]) else {
+                            return true;
+                        };
+                        adapter
+                    }
                     Some(id) if id.starts_with("proxy:") => {
                         json!({"type":"proxy","proxyId":&id[6..]})
                     }
@@ -178,6 +186,7 @@ impl Workspace {
                 editor.proxies = proxies;
                 editor.tunnels = tunnels.into_iter().filter(|t| t["type"] == "ssh").collect();
                 editor.revision = storage::new_id("draft");
+                editor.refresh_forwards();
                 if let Some((tunnel, saved)) = saved
                     && let Some(id) = saved["id"].as_str()
                 {
@@ -379,10 +388,10 @@ impl Form<'_, '_> {
                         tr(zh, "刷新列表", "Refresh list"),
                         true,
                     )
-                    .on_click(
-                        self.cx
-                            .listener(|view, _, _, cx| view.refresh_editor_routes(None, cx)),
-                    ),
+                    .on_click(self.cx.listener(|view, _, _, cx| {
+                        view.refresh_editor_routes(None, cx);
+                        view.refresh_interfaces(cx);
+                    })),
                 )
             });
         let mut body = self
@@ -443,10 +452,16 @@ impl Form<'_, '_> {
                     proxy["name"].as_str().unwrap_or_default().into(),
                 ));
             }
+            items.extend(self.editor.interfaces.choices(form, &paths, current));
             if let Some(current) = current {
                 let selected = current["proxyId"]
                     .as_str()
                     .map(|id| format!("proxy:{id}"))
+                    .or_else(|| {
+                        current["adapterId"]
+                            .as_str()
+                            .map(|id| format!("interface:{id}"))
+                    })
                     .unwrap_or_else(|| "direct".into());
                 if !items.iter().any(|item| item.0 == selected) {
                     items.push(Choice(
@@ -587,6 +602,7 @@ impl Form<'_, '_> {
             && self.editor.editing_id().is_none();
         if ssh {
             body = body.child(self.jump_hosts(&hosts, &selected));
+            body = body.children(self.outbound_interface());
         }
         if route {
             body = body.child(self.route_policy());
@@ -595,13 +611,7 @@ impl Form<'_, '_> {
             body = body.child(self.proxy(route));
         }
         if ssh {
-            let settings = self.saved_setting(
-                true,
-                choices(
-                    &self.editor.tunnels,
-                    tr(zh, "不使用共享隧道", "No shared tunnel"),
-                ),
-            );
+            let settings = self.saved_setting(true, self.tunnel_choices());
             let hint = self.hint(tr(
                 zh,
                 "隧道在 SSH 连接成功后启动；断线或关闭标签时会自动回收。",
@@ -610,7 +620,8 @@ impl Form<'_, '_> {
             body = body.child(
                 self.network_group(tr(zh, "隧道", "Tunnel"))
                     .child(settings)
-                    .child(hint),
+                    .child(hint)
+                    .children(self.forward_rules()),
             );
         }
         body

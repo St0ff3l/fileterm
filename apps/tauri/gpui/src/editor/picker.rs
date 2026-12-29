@@ -15,8 +15,16 @@ use crate::{Workspace, tr};
 
 impl Workspace {
     pub(super) fn choose_directory(&mut self, key: &'static str, cx: &mut Context<Self>) {
-        let Some(editor) = &self.editor else { return };
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        if self.store.locked || editor.testing || editor.picker.is_some() {
+            return;
+        }
         let generation = editor.revision.clone();
+        let request = storage::new_id("directory");
+        editor.picker = Some(request.clone());
+        cx.notify();
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -27,6 +35,11 @@ impl Workspace {
             let picked = paths.await;
             let _ = view.update(cx, |ws, cx| {
                 let Some(editor) = &mut ws.editor else { return };
+                if editor.picker.as_ref() != Some(&request) {
+                    return;
+                }
+                editor.picker = None;
+                cx.notify();
                 if ws.store.locked || editor.revision != generation || editor.testing {
                     return;
                 }
@@ -44,14 +57,65 @@ impl Workspace {
         .detach();
     }
 
+    pub(super) fn watch_endpoints(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        if cfg!(test)
+            || self.store.locked
+            || !matches!(protocol(&editor.form), "serial" | "ssh-config")
+        {
+            return;
+        }
+        let serial = editor.form["type"] == "serial";
+        let watch = storage::new_id("endpoints");
+        editor.watch = Some(watch.clone());
+        self.list_endpoints(cx);
+        if serial {
+            cx.spawn(async move |view, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(3))
+                        .await;
+                    if view
+                        .update(cx, |ws, cx| {
+                            if ws.store.locked
+                                || ws.editor.as_ref().and_then(|e| e.watch.as_ref()) != Some(&watch)
+                            {
+                                return false;
+                            }
+                            ws.list_endpoints(cx);
+                            true
+                        })
+                        .ok()
+                        != Some(true)
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+    }
+
     fn list_endpoints(&mut self, cx: &mut Context<Self>) {
         let Some(editor) = &mut self.editor else {
             return;
         };
-        if self.store.locked || editor.scanning || editor.testing {
+        if self.store.locked
+            || editor.scan.is_some()
+            || editor.testing
+            || !matches!(protocol(&editor.form), "serial" | "ssh-config")
+        {
             return;
         }
-        editor.scanning = true;
+        let request = storage::new_id("scan");
+        editor.scan = Some(request.clone());
+        if cfg!(test) {
+            editor.finish_scan(&request, Ok(editor.endpoints.clone()));
+            cx.notify();
+            return;
+        }
         let current = protocol(&editor.form).to_owned();
         let serial = current == "serial";
         let focus = editor.focus.clone();
@@ -83,25 +147,9 @@ impl Workspace {
                 if focus != editor.focus || protocol(&editor.form) != current {
                     return;
                 }
-                editor.scanning = false;
-                if !ws.store.locked && !editor.testing {
-                    match result {
-                        Ok(endpoints) => {
-                            editor.feedback = endpoints.is_empty().then(|| {
-                                Err(tr(
-                                    ws.zh,
-                                    "没有可用设备或配置",
-                                    "No devices or host aliases found",
-                                )
-                                .into())
-                            });
-                            editor.endpoints = endpoints;
-                            editor.revision = storage::new_id("draft");
-                        }
-                        Err(message) => editor.feedback = Some(Err(message)),
-                    }
+                if !ws.store.locked && editor.finish_scan(&request, result) {
+                    cx.notify();
                 }
-                cx.notify();
             });
         })
         .detach();
@@ -110,6 +158,43 @@ impl Workspace {
 }
 
 impl Editor {
+    pub(super) fn finish_scan(
+        &mut self,
+        request: &str,
+        result: Result<Vec<Value>, String>,
+    ) -> bool {
+        if self.scan.as_deref() != Some(request) {
+            return false;
+        }
+        self.scan = None;
+        if self.testing {
+            return true;
+        }
+        match result {
+            Err(error) => self.endpoint_error = Some(error),
+            Ok(mut items) => {
+                self.endpoint_error = None;
+                let field = if self.form["type"] == "serial" {
+                    "portName"
+                } else {
+                    "alias"
+                };
+                items.retain(|item| item[field].as_str().is_some_and(|s| !s.is_empty()));
+                items.sort_by(|a, b| {
+                    crate::manager::natural_order(
+                        a[field].as_str().unwrap(),
+                        b[field].as_str().unwrap(),
+                    )
+                });
+                if self.endpoints != items || self.endpoint_version.is_empty() {
+                    self.endpoint_version = storage::new_id("endpoints");
+                    self.endpoints = items;
+                }
+            }
+        }
+        true
+    }
+
     pub(super) fn pick_endpoint(&mut self, index: &Value) {
         let Some(item) = index
             .as_str()
@@ -139,6 +224,16 @@ impl Editor {
     }
 }
 
+fn alias_matches(item: &Value, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || ["alias", "hostname"].iter().any(|field| {
+            item[*field]
+                .as_str()
+                .is_some_and(|s| s.to_lowercase().contains(&query))
+        })
+}
+
 impl Form<'_, '_> {
     pub(super) fn endpoint_picker(&mut self) -> Div {
         let serial = self.editor.form["type"] == "serial";
@@ -157,24 +252,86 @@ impl Form<'_, '_> {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, item)| {
+                    if !serial
+                        && !cfg!(target_os = "macos")
+                        && !alias_matches(
+                            item,
+                            self.editor.form["host"].as_str().unwrap_or_default(),
+                        )
+                    {
+                        return None;
+                    }
                     let name = item[if serial { "portName" } else { "alias" }].as_str()?;
                     let label = if self.mask_addresses {
                         format!("{description} {}", index + 1)
+                    } else if serial {
+                        let identity = ["product", "manufacturer"]
+                            .iter()
+                            .filter_map(|k| item[*k].as_str().filter(|s| !s.is_empty()))
+                            .collect::<Vec<_>>()
+                            .join(" · ");
+                        if identity.is_empty() {
+                            name.to_owned()
+                        } else {
+                            format!("{name} — {identity}")
+                        }
+                    } else if !self.mask_addresses
+                        && let Some(host) = item["hostname"].as_str().filter(|s| !s.is_empty())
+                    {
+                        format!("{name} — {host}")
                     } else {
                         name.to_owned()
                     };
                     Some(Choice(index.to_string(), label))
                 }),
         );
-        row()
-            .child(self.choices("endpoint", description, items))
+        let hint = self.editor.endpoint_error.clone().or_else(|| {
+            (self.editor.scan.is_none()
+                && self.editor.endpoints.is_empty()
+                && !self.editor.endpoint_version.is_empty())
+            .then(|| {
+                tr(
+                    self.zh,
+                    "没有可用设备或配置",
+                    "No devices or host aliases found",
+                )
+                .to_string()
+            })
+        });
+        gpui_kit::div()
+            .flex()
+            .flex_col()
             .child(
-                Button::new("scan-devices")
-                    .small()
-                    .label(tr(self.zh, "刷新", "Refresh"))
-                    .loading(self.editor.scanning)
-                    .disabled(self.editor.scanning || self.editor.testing)
-                    .on_click(self.cx.listener(|view, _, _, cx| view.list_endpoints(cx))),
+                row()
+                    .child(self.choices("endpoint", description, items))
+                    .child(
+                        Button::new("scan-devices")
+                            .small()
+                            .label(tr(self.zh, "刷新", "Refresh"))
+                            .loading(self.editor.scan.is_some())
+                            .disabled(self.editor.scan.is_some() || self.editor.testing)
+                            .on_click(self.cx.listener(|view, _, _, cx| view.list_endpoints(cx))),
+                    ),
             )
+            .when_some(hint, |d, info| {
+                d.child(
+                    gpui_kit::div()
+                        .text_color(self.palette.warning)
+                        .text_size(crate::ui::text(12.))
+                        .child(info),
+                )
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::alias_matches;
+    #[test]
+    fn aliases_match_name_or_resolved_host_without_losing_original_index() {
+        let host = serde_json::json!({"alias":"Beta","hostname":"node.example.test"});
+        assert!(alias_matches(&host, "  BE "));
+        assert!(alias_matches(&host, "example"));
+        assert!(!alias_matches(&host, "other"));
     }
 }
