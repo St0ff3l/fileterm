@@ -692,6 +692,17 @@ fn macos_main_window_is_hidden_until_native_layout_is_ready() {
     assert_eq!(main["titleBarStyle"], "Overlay");
 }
 
+#[cfg(feature = "desktop")]
+#[test]
+fn windows_main_window_leaves_shortcuts_and_zoom_to_the_renderer() {
+    let config: Value = serde_json::from_str(include_str!("../tauri.windows.conf.json")).unwrap();
+    let main: tauri::utils::config::WindowConfig =
+        serde_json::from_value(config["app"]["windows"][0].clone()).unwrap();
+    assert_eq!(main.label, "main");
+    assert!(!main.browser_accelerator_keys);
+    assert!(!main.zoom_hotkeys_enabled);
+}
+
 #[test]
 fn desktop_main_windows_wait_for_renderer_first_paint_before_showing() {
     for config_source in [

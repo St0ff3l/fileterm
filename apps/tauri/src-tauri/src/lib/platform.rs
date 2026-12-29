@@ -415,9 +415,7 @@ fn prefer_windows_native_rounded_corners(window: &WebviewWindow<Wry>) {
     }
 }
 
-/// Keep browser zoom disabled while allowing the renderer to handle touchpad
-/// pinch input. WebView2 exposes Windows pinch as Ctrl+wheel; the main renderer
-/// prevents its page-scale default and lets the topology canvas consume it.
+/// Wry disables pinch along with zoom hotkeys. Restore Ctrl+wheel for renderer gestures.
 #[cfg(target_os = "windows")]
 fn configure_windows_webview_zoom(window: &WebviewWindow<Wry>) {
     let install_result = window.with_webview(|webview| {
@@ -431,14 +429,7 @@ fn configure_windows_webview_zoom(window: &WebviewWindow<Wry>) {
                 return;
             };
 
-            let _ = settings.SetIsZoomControlEnabled(false);
-            if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
-                // Leave terminal shortcuts to the renderer/native menu.
-                let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
-            }
             if let Ok(settings5) = settings.cast::<ICoreWebView2Settings5>() {
-                // Wry mirrors zoomHotkeysEnabled=false here. Re-enable pinch
-                // so Windows touchpad gestures reach the renderer as Ctrl+wheel.
                 let _ = settings5.SetIsPinchZoomEnabled(true);
             }
         }
@@ -448,7 +439,7 @@ fn configure_windows_webview_zoom(window: &WebviewWindow<Wry>) {
         crate::services::logging::warn(
             &crate::runtime_app(window.app_handle()),
             "window",
-            format!("failed to disable WebView2 page zoom: {error}"),
+            format!("failed to enable WebView2 touchpad pinch: {error}"),
         );
     }
 }

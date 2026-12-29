@@ -10,6 +10,7 @@
         "minHeight": 790,
         "dragDropEnabled": true,
         "zoomHotkeysEnabled": false,
+        "browserAcceleratorKeys": false,
         "visible": false,
         "decorations": true,
         "titleBarStyle": "Overlay",
