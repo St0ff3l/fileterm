@@ -34,7 +34,7 @@ it is not a license audit of every application dependency.
 | Inter                        |    18 | 4.001                         | OFL 1.1                            |
 | Noto Sans SC                 |     1 | 2.004-H2                      | OFL 1.1                            |
 | Material Symbols Outlined    |     7 | 2.952                         | Apache 2.0                         |
-| Codicons, from Monaco Editor |     1 | Installed Monaco 0.53.0 asset | CC BY 4.0 artwork; MIT editor code |
+| Codicons, from Monaco Editor |     1 | Installed Monaco 0.58.0 asset | CC BY 4.0 artwork; MIT editor code |
 
 The 64 checked-in TTF files all have local CSS references and appear byte-for-byte
 in the production renderer output. Monaco adds one additional `codicon-*.ttf`.

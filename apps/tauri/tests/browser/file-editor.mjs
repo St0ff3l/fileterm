@@ -20,12 +20,10 @@ writeFileSync(
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import * as monaco from 'monaco-editor'
-import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import { FileEditorModal } from '../src/renderer/features/files/file-editor-modal'
 import { setLocale } from '../src/renderer/i18n'
 import '../src/renderer/styles/index.css'
 setLocale('enUS')
-window.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 function Fixture() {
   const [file, setFile] = useState({ path: '/fixture/test.txt', name: 'test.txt', source: 'remote', content: '', encoding: 'utf-8' })
   const [busy, setBusy] = useState(true)
@@ -34,6 +32,11 @@ function Fixture() {
   const [revision, setRevision] = useState(0)
   const [dirty, setDirty] = useState(false)
   window.fixture = {
+    checkTypeScript() {
+      const model = monaco.editor.createModel('const 中文: number = "text"', 'typescript', monaco.Uri.file('/fixture/check.ts'))
+      monaco.editor.getEditors()[0].setModel(model)
+    },
+    hasTypeError: () => monaco.editor.getModelMarkers({ owner: 'typescript' }).some(marker => marker.code === '2322'),
     model: () => monaco.editor.getModels()[0],
     editor: () => monaco.editor.getEditors()[0],
     whitespace: () => monaco.editor.getEditors()[0].getOption(monaco.editor.EditorOption.renderWhitespace),
@@ -85,7 +88,7 @@ try {
   await page.waitForFunction(() => window.fixture?.editor())
   assert.equal(await page.evaluate(() => window.fixture.model().getEOL()), '\r\n')
 
-  const original = '#!/bin/sh\necho hello\n'
+  const original = '#!/bin/sh\necho hello 中文 🚀\n'
   await page.evaluate((content) => window.fixture.load(content), original)
   await page.waitForFunction((content) => window.fixture.model().getValue() === content, original)
   await page.getByRole('button', { name: 'LF', exact: true }).click()
@@ -197,6 +200,8 @@ try {
   await page.setViewportSize({ width: 800, height: 500 })
   await page.screenshot({ path: join(artifacts, 'fileterm-editor-light-small.png') })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false)
+  await page.evaluate(() => window.fixture.checkTypeScript())
+  await page.waitForFunction(() => window.fixture.hasTypeError())
   assert.deepEqual(errors, [])
   console.log(
     'PASS: delayed LF load, CRLF conversion/save/undo, LF paste/Enter, whitespace persistence, defaults and small layout'

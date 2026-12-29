@@ -258,9 +258,13 @@ pub fn run() {
                 .cloned()
                 .ok_or_else(|| "Failed to load the default tray icon".to_string())?;
 
-            let _tray = TrayIconBuilder::with_id("main")
-                .icon(tray_icon)
-                .icon_as_template(tray_icon_should_be_template(std::env::consts::OS))
+            let tray = TrayIconBuilder::with_id("main");
+            let tray = if tray_icon_should_be_template(std::env::consts::OS) {
+                tray.icon_templated(tray_icon)
+            } else {
+                tray.icon(tray_icon)
+            };
+            let _tray = tray
                 .tooltip("FileTerm")
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)

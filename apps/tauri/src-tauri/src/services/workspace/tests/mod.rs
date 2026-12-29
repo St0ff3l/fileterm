@@ -6,7 +6,7 @@ mod tests {
         ConnectionCapabilities, PaneNode, SplitDirection, TransferRunHandle, WorkspaceState,
         WorkspaceTabStatus,
     };
-    use crate::runtime::StreamChannel;
+    use crate::runtime::{StreamChannel, TerminalOutputDelivery};
     use std::sync::{Arc, Mutex};
 
     #[test]
@@ -211,8 +211,12 @@ mod tests {
         let receiver_state = Arc::clone(&state);
         let channel_id = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let receiver_id = Arc::clone(&channel_id);
-        let channel = StreamChannel::from_test_callback(move |payload: serde_json::Value| {
-            receiver_state.ack_terminal_output("main", receiver_id.load(std::sync::atomic::Ordering::Relaxed), payload["deliveryId"].as_u64().unwrap());
+        let channel = StreamChannel::from_test_callback(move |payload: TerminalOutputDelivery| {
+            receiver_state.ack_terminal_output(
+                "main",
+                receiver_id.load(std::sync::atomic::Ordering::Relaxed),
+                payload.delivery_id,
+            );
             received_messages.lock().unwrap().push(payload);
             Ok(())
         });
@@ -227,8 +231,8 @@ mod tests {
         let messages = received.lock().unwrap();
         assert_eq!(messages.len(), 2_000);
         for (index, payload) in messages.iter().enumerate() {
-            assert_eq!(payload["tabId"], "tab-load");
-            assert_eq!(payload["chunk"], format!("{index}\r\n"));
+            assert_eq!(payload.tab_id, "tab-load");
+            assert_eq!(payload.chunk, format!("{index}\r\n"));
         }
     }
 

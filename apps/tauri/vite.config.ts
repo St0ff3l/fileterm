@@ -1,9 +1,15 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+
+// Monaco 0.58 embeds DOMPurify 3.4.17 via a relative import. Redirect both dev prebundling and production.
+const alias = { './dompurify/dompurify.js': fileURLToPath(import.meta.resolve('dompurify')) }
 
 export default defineConfig({
   base: './',
   plugins: [react()],
+  resolve: { alias },
+  optimizeDeps: { rolldownOptions: { resolve: { alias } } },
   build: {
     // Monaco's TypeScript worker is a lazy-loaded, self-contained language service.
     // Its expected size is not representative of the initial renderer bundle.

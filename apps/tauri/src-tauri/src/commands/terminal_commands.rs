@@ -98,7 +98,7 @@ pub async fn app_write_terminal(
 pub fn app_subscribe_terminal_data(
     app: AppHandle,
     window_label: String,
-    channel: StreamChannel<serde_json::Value>,
+    channel: StreamChannel<crate::runtime::TerminalOutputDelivery>,
 ) -> u32 {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let channel_id = channel.id();

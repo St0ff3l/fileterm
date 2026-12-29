@@ -62,9 +62,7 @@ use tokio::sync::oneshot;
 #[cfg(feature = "desktop")]
 use url::form_urlencoded::Serializer;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
-use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Settings3, ICoreWebView2Settings5,
-};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 use windows::core::Interface;
 

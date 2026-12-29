@@ -31,16 +31,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Audit production npm dependencies
-        run: npm audit --omit=dev --audit-level=low
-
-      # The workspace keeps lint/build tooling as dev dependencies.
-      # Report advisories for those tools, but do not block the application gate
-      # when npm publishes a new advisory for a package that is not shipped.
-      - name: Report development npm dependency advisories
-        continue-on-error: true
-        run: npm audit --include=dev --audit-level=low
-
       - name: Build shared packages
         run: npm run build:packages
 
@@ -515,26 +505,8 @@ jobs:
       - name: Build Tauri production binary
         run: npm run build -w @fileterm/tauri -- --no-bundle
 
-  rust-security-audit:
-    name: RustSec dependency audit
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Audit Tauri Cargo.lock
-        # Official Node 24 migration commit; v2.0.0 still declares node20.
-        uses: rustsec/audit-check@858dc40f52ca2b8570b7a997c1c4e35c6fc9a432
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: apps/tauri/src-tauri
-          # Scoped, time-bounded exceptions are reviewed in:
-          # docs/quality/rustsec-advisory-exceptions.md
-          ignore: RUSTSEC-2023-0071,RUSTSEC-2026-0194,RUSTSEC-2026-0195,RUSTSEC-2026-0367,RUSTSEC-2026-0368,RUSTSEC-2026-0369
+  dependency-audit:
+    uses: ./.github/workflows/dependency-audit.yml
 
   validate:
     name: validate
@@ -546,7 +518,7 @@ jobs:
       - tauri-arch-package-smoke
       - tauri-serial-virtual
       - tauri-real-protocols
-      - rust-security-audit
+      - dependency-audit
     runs-on: ubuntu-latest
     steps:
       - name: Validate required jobs
@@ -557,7 +529,7 @@ jobs:
           ARCH_PACKAGE_RESULT: "${{ needs['tauri-arch-package-smoke'].result }}"
           SERIAL_RESULT: "${{ needs['tauri-serial-virtual'].result }}"
           PROTOCOL_RESULT: "${{ needs['tauri-real-protocols'].result }}"
-          SECURITY_RESULT: "${{ needs['rust-security-audit'].result }}"
+          SECURITY_RESULT: "${{ needs['dependency-audit'].result }}"
         run: |
           set -euo pipefail
           printf 'tauri-renderer-and-shared-quality: %s\n' "$RENDERER_RESULT"
@@ -566,7 +538,7 @@ jobs:
           printf 'tauri-arch-package-smoke: %s\n' "$ARCH_PACKAGE_RESULT"
           printf 'tauri-serial-virtual: %s\n' "$SERIAL_RESULT"
           printf 'tauri-real-protocols: %s\n' "$PROTOCOL_RESULT"
-          printf 'rust-security-audit: %s\n' "$SECURITY_RESULT"
+          printf 'dependency-audit: %s\n' "$SECURITY_RESULT"
 
           if [ "$RENDERER_RESULT" != success ] ||
             [ "$SOCKET_RESULT" != success ] ||
