@@ -408,6 +408,8 @@ pub fn start_local_terminal_worker(
     let worker_app = app.clone();
     let worker_tab_id = tab_id.clone();
     let worker_runtime_id = runtime_id.clone();
+    // A native PTY thread does not inherit the runtime that launched the session.
+    let runtime = crate::runtime::tokio_handle();
     thread::Builder::new()
         .name("fileterm-local-pty".to_string())
         .spawn(move || {
@@ -421,7 +423,7 @@ pub fn start_local_terminal_worker(
                     worker_tab_id, worker_runtime_id
                 ),
             );
-            crate::runtime::block_on(async move {
+            runtime.block_on(async move {
                 if tokio::time::timeout(LOCAL_OUTPUT_DRAIN_TIMEOUT, output_done_rx)
                     .await
                     .is_err()

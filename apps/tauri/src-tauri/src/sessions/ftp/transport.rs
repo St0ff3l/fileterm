@@ -321,7 +321,9 @@ fn format_ftp_digest(digest: &[u8]) -> String {
     format!("sha256:{hex}")
 }
 
-fn ftp_certificate_fingerprint_from_profile(profile: &Value) -> Result<Option<String>, String> {
+pub(crate) fn ftp_certificate_fingerprint_from_profile(
+    profile: &Value,
+) -> Result<Option<String>, String> {
     let mode = profile
         .get("securityMode")
         .and_then(Value::as_str)

@@ -12,6 +12,21 @@ pub(crate) fn app_list_ssh_network_interfaces(
     crate::services::ssh_network_interface::list().map_err(AppError::Command)
 }
 
+/// Check an unsaved native form with the same parsers used at connect time.
+/// No sockets are opened and only the public connection library is needed.
+pub fn validate_connection_draft(profile: &Value, profiles: &[Value]) -> Result<(), String> {
+    match profile["type"].as_str() {
+        Some("ssh") => {
+            crate::sessions::ssh::resolve_ssh_route(profile, profiles)?;
+        }
+        Some("ftp") => {
+            crate::sessions::ftp::ftp_certificate_fingerprint_from_profile(profile)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub async fn app_create_profile(
     app: AppHandle,
     input: serde_json::Value,

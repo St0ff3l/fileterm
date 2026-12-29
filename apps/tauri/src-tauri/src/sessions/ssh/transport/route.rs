@@ -48,7 +48,7 @@ pub(crate) fn has_proxy_assignment_jump_conflict(
             })
 }
 
-fn resolve_ssh_route(profile: &Value, profiles: &[Value]) -> Result<Vec<Value>, String> {
+pub(crate) fn resolve_ssh_route(profile: &Value, profiles: &[Value]) -> Result<Vec<Value>, String> {
     use crate::services::ssh_network_interface::{has_preference, jump_conflict, validate};
     validate(profile)?;
     if let Some(jump_ids) = profile.get("jumpProfileIds") {

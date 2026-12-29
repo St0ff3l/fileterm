@@ -13,7 +13,7 @@ mod preferences;
 mod windows_performance;
 mod writer;
 
-#[cfg(target_os = "windows")]
+#[cfg(all(feature = "desktop", target_os = "windows"))]
 pub(crate) use windows_performance::webview_processes::track as track_webview_processes;
 
 pub use category::LogCategory;

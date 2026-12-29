@@ -185,7 +185,7 @@ fn initial_status(app: &AppHandle) -> serde_json::Value {
     }
     let update_mode = primary_update_mode(app);
 
-    #[cfg(target_os = "windows")]
+    #[cfg(all(feature = "desktop", target_os = "windows"))]
     if is_portable_build() {
         if let Some(error) = portable::previous_error() {
             return status_error(app, update_mode, &channel, error);
