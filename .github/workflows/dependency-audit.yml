@@ -1,0 +1,37 @@
+name: Dependency audit
+
+on:
+  workflow_call:
+  schedule:
+    - cron: '17 2 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Block all production advisories
+        run: npm audit --omit=dev --audit-level=low
+      - name: Report all dependencies and block high or critical advisories
+        if: ${{ !cancelled() }}
+        run: npm audit --include=dev --audit-level=high
+
+  rustsec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908
+        with:
+          tool: cargo-audit@0.22.2
+      - name: Test advisory policy
+        run: python3 tests/ci/check-rustsec.py > /dev/null
+      - name: Audit Cargo.lock and check time-limited exceptions
+        shell: bash
+        run: |
+          cargo audit --file apps/tauri/src-tauri/Cargo.lock --json | python3 scripts/check-rustsec.py
