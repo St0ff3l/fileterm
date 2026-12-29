@@ -70,9 +70,9 @@ impl Workspace {
                 display(&os["architecture"]),
             ),
             (tr(zh, "主机名", "Hostname"), display(&os["hostname"])),
-            (tr(zh, "连接", "Access"), masked(host, mask)),
-            ("IP", masked(text(&metrics["ip"]), mask)),
-            (tr(zh, "运行", "Uptime"), uptime(metrics, zh)),
+            (tr(zh, "连接", "Access"), host.to_owned()),
+            ("IP", text(&metrics["ip"]).to_owned()),
+            (tr(zh, "运行", "Uptime"), display_uptime(metrics, zh)),
             (tr(zh, "负载", "Load"), load(metrics, zh)),
         ];
         let mut overview = card(p, tr(zh, "概览", "Overview"));
@@ -81,7 +81,9 @@ impl Workspace {
                 .when(i > 0, |d| d.border_t_1().border_color(p.border))
                 .when(i % 2 == 1, |d| d.bg(p.section));
             for (j, (key, value)) in items.iter().enumerate() {
-                let tip = value.clone();
+                let index = i * if narrow { 1 } else { 2 } + j;
+                let conceal = mask && matches!(index, 5 | 6);
+                let tip = masked(value, conceal);
                 line = line.child(
                     row(24.)
                         .id(("system-field", i * 2 + j))
@@ -102,7 +104,12 @@ impl Workspace {
                                 .truncate()
                                 .font_family(MONO)
                                 .text_size(crate::ui::text(11.))
-                                .child(value.clone()),
+                                .child(Address::new(
+                                    "system-address-value",
+                                    value.clone(),
+                                    conceal,
+                                    p,
+                                )),
                         )
                         .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)),
                 );

@@ -1,4 +1,5 @@
 use super::*;
+use crate::manager::dashboard::Address;
 use crate::ui::unit;
 use gpui_kit::component::menu::ContextMenuExt;
 use std::collections::HashMap;
@@ -140,25 +141,13 @@ impl Workspace {
             };
             let (device, role_label) = crate::manager::dashboard::role_info(role, zh);
             let protocol = profile
-                .map(|p| {
-                    if p["type"] == "ftp" && p["secure"] == true {
-                        "FTPS".to_string()
-                    } else {
-                        p["type"].as_str().unwrap_or_default().to_ascii_uppercase()
-                    }
-                })
+                .map(super::facts::protocol)
                 .or_else(|| state.routes.protocols.get(id).cloned())
                 .unwrap_or_default();
             let masked = self.store.preferences["maskConnectionAddresses"] == true;
-            let details = profile.map(|p| crate::summary(p, masked)).or_else(|| {
-                state.routes.addresses.get(id).map(|a| {
-                    if masked {
-                        "••••".into()
-                    } else {
-                        a.clone()
-                    }
-                })
-            });
+            let details = profile
+                .map(|p| crate::summary(p, false))
+                .or_else(|| state.routes.addresses.get(id).cloned());
             let (status, tab) = live.get(id).copied().unwrap_or_default();
             let selected = state.link_draft.is_none() && state.selected == id;
             let key = id.to_owned();
@@ -226,7 +215,13 @@ impl Workspace {
                         .child(label),
                 )
                 .when_some(details, |d, s| {
-                    d.child(div().text_color(p.muted).truncate().child(s))
+                    let hide = masked && !profile.is_some_and(|p| p["type"] == "serial");
+                    d.child(
+                        div()
+                            .text_color(p.muted)
+                            .truncate()
+                            .child(Address::new("node-address", s, hide, p).passive()),
+                    )
                 })
                 .on_mouse_down(
                     MouseButton::Left,
@@ -290,19 +285,27 @@ impl Workspace {
                     .flatten()
                     .filter_map(Value::as_str)
                 {
-                    for (title, value) in super::metrics::values(
-                        metric,
-                        metrics,
-                        node,
-                        self.store.preferences["maskConnectionAddresses"] == true,
-                        zh,
-                    ) {
-                        card = card.child(
-                            line()
-                                .justify_between()
-                                .child(div().truncate().child(title))
-                                .child(div().truncate().child(value)),
-                        );
+                    for (title, value) in super::metrics::values(metric, metrics, node, masked, zh)
+                    {
+                        card =
+                            card.child(
+                                line()
+                                    .justify_between()
+                                    .child(div().truncate().child(title))
+                                    .child(
+                                        if metric == "ip"
+                                            && masked
+                                            && let Some(ip) =
+                                                metrics["ip"].as_str().filter(|v| !v.is_empty())
+                                        {
+                                            div().min_w_0().flex_1().truncate().text_right().child(
+                                                Address::new("node-ip", ip, true, p).passive(),
+                                            )
+                                        } else {
+                                            div().min_w_0().truncate().child(value)
+                                        },
+                                    ),
+                            );
                     }
                 }
             }

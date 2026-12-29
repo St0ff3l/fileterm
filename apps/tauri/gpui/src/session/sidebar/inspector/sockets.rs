@@ -508,15 +508,13 @@ impl Workspace {
                     .or_else(|| visible.first())
             })
             .copied();
-        let address = |v: &Value| {
-            masked(
-                match text(&v["localAddress"]) {
-                    "::" => tr(zh, "所有 IPv6 地址", "All IPv6 addresses"),
-                    "0.0.0.0" => tr(zh, "所有 IPv4 地址", "All IPv4 addresses"),
-                    s => s,
-                },
-                mask,
-            )
+        let address = |v: &Value| -> String {
+            match text(v) {
+                "::" => tr(zh, "所有 IPv6 地址", "All IPv6 addresses"),
+                "0.0.0.0" => tr(zh, "所有 IPv4 地址", "All IPv4 addresses"),
+                s => s,
+            }
+            .to_owned()
         };
         let rows = visible
             .iter()
@@ -540,7 +538,7 @@ impl Workspace {
                             ))
                             .into(),
                         text(&v["protocol"]).to_uppercase(),
-                        address(v),
+                        address(&v["localAddress"]),
                         number(&v["localPort"]),
                         ips.len().to_string(),
                         peers.len().to_string(),
@@ -563,14 +561,7 @@ impl Workspace {
                 let mut r = Record::new(
                     key(v),
                     vec![
-                        masked(
-                            match text(&v["remoteAddress"]) {
-                                "::" => tr(zh, "所有 IPv6 地址", "All IPv6 addresses"),
-                                "0.0.0.0" => tr(zh, "所有 IPv4 地址", "All IPv4 addresses"),
-                                s => s,
-                            },
-                            mask,
-                        ),
+                        address(&v["remoteAddress"]),
                         number(&v["remotePort"]),
                         text(&v["state"]).into(),
                         bytes_label(tx),
@@ -640,10 +631,17 @@ impl Workspace {
                         div()
                             .text_color(p.muted)
                             .font_family(MONO)
+                            .flex()
+                            .min_w_0()
                             .truncate()
+                            .child(Address::new(
+                                "socket-selected-address",
+                                address(&s["localAddress"]),
+                                mask,
+                                p,
+                            ))
                             .child(format!(
-                                "{} · {port} {} · {}",
-                                address(s),
+                                " · {port} {} · {}",
                                 s["localPort"],
                                 text(&s["protocol"]).to_uppercase()
                             )),

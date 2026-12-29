@@ -56,102 +56,57 @@ impl Workspace {
             "Connection details",
         )));
         let Some(node) = state.board.nodes.iter().find(|n| n["id"] == state.selected) else {
-            return panel.child(div().text_color(p.muted).child(tr(
-                zh,
-                "选择画布中的节点或连线，查看详情。",
-                "Select a node or link on the canvas to see details.",
-            )));
+            let help = if state.board.nodes.iter().any(|n| state.visible(n)) {
+                tr(
+                    zh,
+                    "选择画布中的节点或连线，查看详情。",
+                    "Select a node or a link to see its details.",
+                )
+            } else {
+                tr(
+                    zh,
+                    "选择一个已保存的连接，再点「+」添加节点。",
+                    "Select a saved connection, then click + to add it.",
+                )
+            };
+            return panel.child(div().text_color(p.muted).child(help));
         };
         let id = state.selected.clone();
         let title = self.topology_title(node);
-        panel = panel.child(title.clone());
         let profile = self.store.profiles.iter().find(|v| v["id"] == id);
+        panel = panel.child(self.topology_facts(title, &id, profile));
+        let role = profile
+            .and_then(|p| p["deviceRole"].as_str())
+            .or_else(|| node["role"].as_str())
+            .unwrap_or("server");
         if profile.is_some() {
             panel = panel.child(self.server_actions(&id, true, cx));
         }
-        for (field, label, options) in [
-            (
-                "role",
-                tr(zh, "设备类型", "Device type"),
-                vec![
-                    ("server", "服务器", "Server"),
-                    ("vm", "虚拟机", "Virtual machine"),
-                    ("workstation", "个人电脑", "Workstation"),
-                    ("firewall", "防火墙", "Firewall"),
-                    ("router", "路由器", "Router"),
-                    ("switch", "交换机", "Switch"),
-                    ("database", "数据库", "Database"),
-                    ("storage", "存储设备", "Storage"),
-                    ("proxy", "代理", "Proxy"),
-                    ("custom", "其他设备", "Custom"),
-                ],
-            ),
-            (
-                "size",
-                tr(zh, "节点大小", "Node size"),
-                vec![
-                    ("compact", "紧凑", "Compact"),
-                    ("standard", "标准", "Standard"),
-                    ("expanded", "展开", "Expanded"),
-                ],
-            ),
-        ] {
-            if field == "role" && profile.is_none() {
-                continue;
-            }
-            if field == "size" {
-                panel = panel.child(self.topology_disclosure(
-                    super::services::DISPLAY,
-                    tr(zh, "显示设置", "Display settings"),
-                    cx,
-                ));
-                if !state.display_expanded {
-                    continue;
-                }
-            }
+        if profile.is_some() {
             let key = id.clone();
-            panel = panel.child(label).child(select(
-                field,
-                if field == "role" {
-                    profile
-                        .and_then(|p| p.get("deviceRole"))
-                        .filter(|v| v.is_string())
-                        .unwrap_or(&node[field])
-                        .clone()
-                } else {
-                    node[field].clone()
-                },
-                options
-                    .into_iter()
-                    .map(|(key, cn, en)| (json!(key), tr(zh, cn, en).into()))
-                    .collect(),
+            let roles = super::facts::ROLES
+                .into_iter()
+                .chain(["proxy", "custom"])
+                .filter(|k| super::facts::allowed_role(k, role))
+                .map(|k| {
+                    (
+                        json!(k),
+                        crate::manager::dashboard::role_info(k, zh).1.into(),
+                    )
+                })
+                .collect();
+            panel = panel.child(tr(zh, "设备类型", "Device role")).child(select(
+                "role",
+                json!(role),
+                roles,
                 p,
                 cx,
                 move |ws, v, _, cx| {
-                    if ws.topology.selected != key {
-                        return;
-                    }
-                    if field == "role" {
+                    if ws.can_navigate() {
                         ws.topology_role(&key, v, cx);
-                        return;
                     }
-                    ws.update_node(
-                        &key,
-                        |n| {
-                            n[field] = v;
-                            super::metrics::fit(n);
-                        },
-                        cx,
-                    );
                 },
             ));
-        }
-        if state.display_expanded && profile.is_some_and(super::services::supports_metrics) {
-            panel = panel.child(self.metric_choices(node, cx));
-        }
-        let dirty =
-            state.memo.read(cx).value().as_str() != node["memo"].as_str().unwrap_or_default();
-        if profile.is_some() {
             panel = panel
                 .child(
                     div()
@@ -173,6 +128,149 @@ impl Workspace {
                 )
                 .child(Input::new(&state.label).h(unit(32.)));
         }
+        panel = panel.child(self.topology_disclosure(
+            super::services::DISPLAY,
+            tr(zh, "显示设置", "Display settings"),
+            cx,
+        ));
+        if state.display_expanded {
+            let key = id.clone();
+            let sizes = [
+                ("compact", "紧凑", "Compact"),
+                ("standard", "标准", "Standard"),
+                ("expanded", "展开", "Expanded"),
+            ]
+            .into_iter()
+            .map(|(k, cn, en)| (json!(k), tr(zh, cn, en).into()))
+            .collect();
+            panel = panel.child(tr(zh, "节点大小", "Node size")).child(select(
+                "size",
+                node["size"].clone(),
+                sizes,
+                p,
+                cx,
+                move |ws, v, _, cx| {
+                    if !ws.can_navigate()
+                        || ws.topology.selected != key
+                        || ws.topology.link_draft.is_some()
+                        || !ws.topology.display_expanded
+                    {
+                        return;
+                    }
+                    ws.update_node(
+                        &key,
+                        |n| {
+                            n["size"] = v;
+                            super::metrics::fit(n);
+                        },
+                        cx,
+                    );
+                },
+            ));
+            if profile.is_some_and(super::services::supports_metrics) {
+                panel = panel.child(self.metric_choices(node, cx));
+            }
+        }
+        if profile.is_some_and(|p| p["type"] != "serial") {
+            panel = panel.child(self.service_settings(node, w, cx));
+        }
+        panel = self.topology_relations(panel, w, cx);
+        if !id.starts_with("topology-proxy:") {
+            let mut options = vec![(
+                json!(""),
+                tr(zh, "选择另一个节点", "Select another node").into(),
+            )];
+            options.extend(
+                state
+                    .board
+                    .nodes
+                    .iter()
+                    .filter(|n| {
+                        n["id"] != id
+                            && state.visible(n)
+                            && !n["id"]
+                                .as_str()
+                                .unwrap_or_default()
+                                .starts_with("topology-proxy:")
+                    })
+                    .map(|n| (n["id"].clone(), self.topology_title(n))),
+            );
+            let key = id.clone();
+            let available = options.len() > 1;
+            let target = state.target.clone();
+            let valid = !target.is_empty() && options.iter().any(|(v, _)| v == &target);
+            panel = panel.child(
+                select(
+                    "topology-link-target",
+                    if valid { json!(target) } else { json!("") },
+                    options,
+                    p,
+                    cx,
+                    move |ws, v, _, cx| {
+                        if !ws.can_navigate()
+                            || ws.topology.selected != key
+                            || ws.topology.link_draft.is_some()
+                        {
+                            return;
+                        }
+                        let s = &mut ws.topology;
+                        let Some(target) = v.as_str().filter(|target| {
+                            *target != s.selected
+                                && !target.starts_with("topology-proxy:")
+                                && s.board
+                                    .nodes
+                                    .iter()
+                                    .any(|n| n["id"] == *target && s.visible(n))
+                        }) else {
+                            return;
+                        };
+                        s.target = target.to_owned();
+                        cx.notify();
+                    },
+                )
+                .unavailable(vec![json!("")])
+                .compact(!available),
+            );
+            let exists = valid && state.board.link(&id, &target).is_some();
+            let key = id.clone();
+            panel = panel.child(
+                div().flex().child(
+                    p.panel_button("topology-link", zh, w)
+                        .disabled(!valid)
+                        .label(if exists {
+                            tr(zh, "删除连线", "Remove link")
+                        } else {
+                            tr(zh, "添加连线", "Add link")
+                        })
+                        .on_click(cx.listener(move |ws, _, w, cx| {
+                            let s = &ws.topology;
+                            if !ws.can_navigate()
+                                || !valid
+                                || s.selected != key
+                                || s.target != target
+                                || s.link_draft.is_some()
+                                || !s
+                                    .board
+                                    .nodes
+                                    .iter()
+                                    .any(|n| n["id"] == target && s.visible(n))
+                                || exists != s.board.link(&key, &target).is_some()
+                            {
+                                return;
+                            }
+                            if s.board.link(&s.selected, &s.target).is_some() {
+                                ws.confirm_topology_removal(true, w, cx);
+                                return;
+                            }
+                            if let Some(board) = s.manual_link() {
+                                ws.save_board(board, cx);
+                            }
+                        })),
+                ),
+            );
+        }
+        let dirty =
+            state.memo.read(cx).value().as_str() != node["memo"].as_str().unwrap_or_default();
         panel = panel
             .child(tr(zh, "备忘录", "Memo"))
             .child(
@@ -199,66 +297,6 @@ impl Workspace {
                         .on_click(cx.listener(|ws, _, _, cx| ws.save_topology_memo(cx))),
                 ),
             );
-        if profile.is_some_and(|p| p["type"] != "serial") {
-            panel = panel.child(self.service_settings(node, w, cx));
-        }
-        panel = self.topology_relations(panel, w, cx);
-        if id.starts_with("topology-proxy:") {
-            return panel;
-        }
-        let mut options = vec![(
-            json!(""),
-            tr(zh, "选择另一个节点", "Select another node").into(),
-        )];
-        options.extend(
-            state
-                .board
-                .nodes
-                .iter()
-                .filter(|n| {
-                    n["id"] != id
-                        && state.visible(n)
-                        && !n["id"]
-                            .as_str()
-                            .unwrap_or_default()
-                            .starts_with("topology-proxy:")
-                })
-                .map(|n| (n["id"].clone(), self.topology_title(n))),
-        );
-        panel = panel.child(select(
-            "topology-link-target",
-            json!(state.target),
-            options,
-            p,
-            cx,
-            |ws, v, _, cx| {
-                let s = &mut ws.topology;
-                s.target = v.as_str().unwrap_or_default().to_owned();
-                cx.notify();
-            },
-        ));
-        let exists = state.board.link(&id, &state.target).is_some();
-        panel = panel.child(
-            div().flex().child(
-                p.panel_button("topology-link", zh, w)
-                    .disabled(state.target.is_empty())
-                    .label(if exists {
-                        tr(zh, "删除连线", "Remove link")
-                    } else {
-                        tr(zh, "添加连线", "Add link")
-                    })
-                    .on_click(cx.listener(|ws, _, w, cx| {
-                        let s = &ws.topology;
-                        if s.board.link(&s.selected, &s.target).is_some() {
-                            ws.confirm_topology_removal(true, w, cx);
-                            return;
-                        }
-                        if let Some(board) = s.manual_link() {
-                            ws.save_board(board, cx);
-                        }
-                    })),
-            ),
-        );
         if !self.topology_removable(&id) {
             return panel;
         }

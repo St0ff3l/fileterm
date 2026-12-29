@@ -2,6 +2,28 @@ use super::{masked, model::*, snap_heights};
 use gpui_kit::{ScrollDelta, component::WindowExt, point, px, size, test::TestWindowExt};
 use serde_json::{Value, json};
 
+#[test]
+fn legacy_uptime_preserves_unknown_formats_and_prefers_seconds() {
+    for (raw, zh, en) in [
+        (" 2 Days, 03:07 ", "2天 3小时 7分钟", "2d 3h 7m"),
+        ("1 day", "1天", "1d"),
+        ("00:00", "刚刚", "just now"),
+        ("0:08", "8分钟", "8m"),
+        ("unknown", "unknown", "unknown"),
+        (" ", "-", "-"),
+    ] {
+        let v = json!({"uptime":raw,"uptimeSeconds":0});
+        assert_eq!(display_uptime(&v, true), zh);
+        assert_eq!(display_uptime(&v, false), en);
+    }
+    let v = json!({"uptime":"1 day","uptimeSeconds":3601});
+    assert_eq!(display_uptime(&v, false), "1h");
+    assert_eq!(
+        uptime(&json!({"uptime":"2 days, 03:07"}), true),
+        "2 days, 03:07"
+    );
+}
+
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../fixture.json")).unwrap()
 }

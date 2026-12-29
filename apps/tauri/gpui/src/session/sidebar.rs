@@ -13,6 +13,7 @@ mod tests;
 #[cfg(test)]
 pub(crate) use tests::monitor_fixture;
 
+use crate::manager::dashboard::Address;
 use crate::ui::unit;
 use crate::{Palette, Workspace, icon, scroll, tr};
 use gpui_kit::{
@@ -101,6 +102,7 @@ fn summary_address(
     field: &'static str,
     address: &str,
     state: &Entity<Selection>,
+    w: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Div {
     let p = ws.palette;
@@ -115,6 +117,16 @@ fn summary_address(
         )
     };
     let address = address.to_owned();
+    let widget = Address::new(field, address.clone(), true, p);
+    let focus = w
+        .use_keyed_state(
+            SharedString::from(format!("copy-{:?}-{}", state.entity_id(), widget.key())),
+            cx,
+            |_, cx| cx.focus_handle(),
+        )
+        .read(cx)
+        .clone();
+    let conceal = copy && !copied && ws.store.preferences["maskConnectionAddresses"] == true;
     let state = state.clone();
     row(22.)
         .text_size(crate::ui::text(12.))
@@ -136,13 +148,18 @@ fn summary_address(
                 .font_family(MONO)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(if copied { p.success } else { p.text })
-                .child(shown.clone())
+                .when(!conceal, |d| d.child(shown.clone()))
+                .when(conceal, |d| d.child(widget.inside(focus.clone())))
                 .when(copy, |d| {
                     d.role(Role::Button)
+                        .track_focus(&focus)
+                        .aria_label(shown.clone())
                         .tab_index(0)
                         .cursor_pointer()
                         .hover(move |s| s.text_color(p.highlight))
-                        .tooltip(move |w, cx| Tooltip::new(shown.clone()).build(w, cx))
+                        .when(!conceal, |d| {
+                            d.tooltip(move |w, cx| Tooltip::new(shown.clone()).build(w, cx))
+                        })
                         .on_click(cx.listener(move |ws, _, _, cx| {
                             if ws.store.locked {
                                 return;
@@ -524,9 +541,10 @@ impl Workspace {
                         "ip",
                         text(&metrics["ip"]),
                         &state,
+                        w,
                         cx,
                     ))
-                    .child(summary_address(self, "host", host, &state, cx)),
+                    .child(summary_address(self, "host", host, &state, w, cx)),
             );
         }
         self.monitor_clock(

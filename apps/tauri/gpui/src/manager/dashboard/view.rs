@@ -192,11 +192,34 @@ impl Workspace {
                             .child(p.status_indicator(status_key(row.status), 1.))
                     })
                     .when(i == 3 && row.status == 1, |d| d.text_color(p.success))
-                    .when(i != 4, |d| d.child(text.clone()))
+                    .when(i != 4 && i != 1, |d| d.child(text.clone()))
+                    .when(i == 1, |d| d.child(self.dashboard_address(row, false)))
                     .when(i == 4, |d| d.child(self.server_tags(row, "list", 3, cx)))
             }))
             .child(self.batch_check(row, cx))
     }
+    fn dashboard_address(&self, row: &Row, with_port: bool) -> Address {
+        let profile = row.node.data;
+        let network = profile["type"] != "serial";
+        let mut value = summary(profile, false);
+        if network
+            && with_port
+            && let Some(port) = profile["port"].as_u64()
+        {
+            value.push_str(&format!(":{port}"));
+        }
+        Address::new(
+            if with_port {
+                "inspector-address"
+            } else {
+                "dashboard-address"
+            },
+            value,
+            network && self.store.preferences["maskConnectionAddresses"] == true,
+            self.palette,
+        )
+    }
+
     fn dashboard_metrics<'a>(&'a self, row: &Row<'a>) -> &'a Value {
         let sessions = &self.sessions.snapshot["sessions"];
         let Some(tab) = row.tab else {
@@ -296,7 +319,7 @@ impl Workspace {
                     .truncate()
                     .text_size(crate::ui::text(12.))
                     .text_color(p.muted)
-                    .child(cols[1].clone()),
+                    .child(self.dashboard_address(row, false)),
             )
             .child(self.resources(row))
             .child(
@@ -370,17 +393,7 @@ impl Workspace {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(row.columns[0].clone()),
                 )
-                .child(
-                    if self.store.preferences["maskConnectionAddresses"] == true
-                        || row.node.text("type") == "serial"
-                    {
-                        row.columns[1].clone()
-                    } else if let Some(port) = row.node.data["port"].as_u64() {
-                        format!("{}:{port}", row.columns[1])
-                    } else {
-                        row.columns[1].clone()
-                    },
-                )
+                .child(self.dashboard_address(row, true))
                 .child(
                     line()
                         .child(p.status_indicator(status_key(row.status), 1.))

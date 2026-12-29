@@ -91,19 +91,13 @@ impl Workspace {
         let Some(profile) = self.store.profiles.iter().find(|p| p["id"] == id) else {
             return;
         };
-        let sync = matches!(
-            value.as_str(),
-            Some(
-                "server"
-                    | "vm"
-                    | "workstation"
-                    | "router"
-                    | "switch"
-                    | "firewall"
-                    | "database"
-                    | "storage"
-            )
-        ) && profile["deviceRole"] != value;
+        if !value
+            .as_str()
+            .is_some_and(|role| super::facts::ROLES.contains(&role))
+        {
+            return;
+        }
+        let sync = profile["deviceRole"] != value;
         let mut board = self.topology.board.clone();
         let Some(n) = board.node_mut(id) else { return };
         n["role"] = value.clone();

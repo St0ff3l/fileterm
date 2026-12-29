@@ -3,8 +3,8 @@ mod sockets;
 mod system;
 
 use super::{
-    MONO, masked,
-    model::{bytes, cpu_text, list, load, monitor_source, numeric, text, uptime},
+    Address, MONO, masked,
+    model::{bytes, cpu_text, display_uptime, list, load, monitor_source, numeric, text},
     row,
 };
 use crate::session::files::columns::Columns;

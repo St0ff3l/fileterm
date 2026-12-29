@@ -274,6 +274,50 @@ pub(crate) fn uptime(metrics: &Value, zh: bool) -> String {
     }
 }
 
+/// Older collectors return "2 days, 03:17" or "03:17". The sidebar and
+/// system page localize these values, while the dashboard keeps its cached text.
+pub(super) fn display_uptime(metrics: &Value, zh: bool) -> String {
+    use std::sync::LazyLock;
+    static DAYS: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^([0-9]+)\s+days?(?:,\s+([0-9]+):([0-9]+))?$").unwrap()
+    });
+    static HOURS: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"^([0-9]+):([0-9]+)$").unwrap());
+    if metrics["uptimeSeconds"].as_u64().is_some_and(|v| v > 0) {
+        return uptime(metrics, zh);
+    }
+    let raw = text(&metrics["uptime"]).trim();
+    if raw.is_empty() {
+        return "-".into();
+    }
+    let mut parts = Vec::new();
+    let (values, start) = if let Some(values) = DAYS.captures(raw) {
+        parts.push(format!("{}{}", &values[1], crate::tr(zh, "天", "d")));
+        (values, 2)
+    } else if let Some(values) = HOURS.captures(raw) {
+        (values, 1)
+    } else {
+        return raw.to_owned();
+    };
+    for (index, unit) in [
+        (start, crate::tr(zh, "小时", "h")),
+        (start + 1, crate::tr(zh, "分钟", "m")),
+    ] {
+        if let Some(n) = values
+            .get(index)
+            .and_then(|s| s.as_str().parse::<u64>().ok())
+            .filter(|v| *v > 0)
+        {
+            parts.push(format!("{n}{unit}"));
+        }
+    }
+    if parts.is_empty() {
+        crate::tr(zh, "刚刚", "just now").into()
+    } else {
+        parts.join(" ")
+    }
+}
+
 pub(super) fn load(metrics: &Value, zh: bool) -> String {
     let value = text(&metrics["load"]);
     if metrics["loadUnit"] == "busy-logical-processors" && value != "-" {

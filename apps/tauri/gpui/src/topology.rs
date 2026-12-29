@@ -1,6 +1,7 @@
 mod canvas_view;
 mod codec;
 mod details;
+mod facts;
 mod identity;
 mod links;
 mod metrics;
@@ -477,7 +478,20 @@ impl Workspace {
                             .h_full()
                             .bg(p.sidebar)
                             .child(scroll::pane(
-                                "topology-details".into(),
+                                format!(
+                                    "topology-details-{}-{}",
+                                    state.link_draft.is_some(),
+                                    if state.link_draft.is_some() {
+                                        state.board.link(&state.selected, &state.target)
+                                    } else {
+                                        state
+                                            .board
+                                            .nodes
+                                            .iter()
+                                            .position(|n| n["id"] == state.selected)
+                                    }
+                                    .unwrap_or(usize::MAX)
+                                ),
                                 self.topology_details(w, cx),
                                 p,
                             )),

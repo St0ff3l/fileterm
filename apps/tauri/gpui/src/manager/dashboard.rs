@@ -1,4 +1,6 @@
 mod actions;
+mod address;
+pub(crate) use address::Address;
 mod batch;
 mod inspector;
 mod model;

@@ -332,9 +332,29 @@ impl Workspace {
                     .child(grid.empty),
             );
         }
+        let hidden = match (
+            self.store.preferences["maskConnectionAddresses"] == true,
+            id,
+        ) {
+            (true, "network-sockets") => Some(3),
+            (true, "network-peers") => Some(0),
+            _ => None,
+        };
         for (i, record) in grid.rows.into_iter().enumerate() {
             let key = record.key;
-            let tip = record.cells.join("   ");
+            let tip = record
+                .cells
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    if Some(i) == hidden {
+                        "••••••••"
+                    } else {
+                        v.as_str()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("   ");
             let mut line = row(24.)
                 .id((SharedString::from(format!("{id}-row")), i))
                 .w_full()
@@ -361,6 +381,14 @@ impl Workspace {
             for (j, value) in record.cells.into_iter().enumerate() {
                 line = line.child(if id == "processes" && j == 3 {
                     cpu_meter(value, record.numbers[j].unwrap_or_default(), widths[j], p)
+                } else if Some(j) == hidden {
+                    div()
+                        .w(unit(widths[j]))
+                        .flex_shrink_0()
+                        .min_w_0()
+                        .px(unit(10.))
+                        .truncate()
+                        .child(Address::new("socket-address", value, true, p))
                 } else {
                     cell(value, widths[j])
                 });

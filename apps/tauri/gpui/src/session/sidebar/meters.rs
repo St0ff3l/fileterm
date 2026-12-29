@@ -121,7 +121,10 @@ pub(super) fn gpu_power(gpu: &Value) -> String {
 }
 
 fn rows(zh: bool, metrics: &Value, visible: &[&str], mount: &str) -> Vec<Metric> {
-    let mut rows = vec![Metric::plain(tr(zh, "运行", "Uptime"), uptime(metrics, zh))];
+    let mut rows = vec![Metric::plain(
+        tr(zh, "运行", "Uptime"),
+        display_uptime(metrics, zh),
+    )];
     for &name in visible {
         let mut metric = match name {
             "load" => Metric::plain(tr(zh, "负载", "Load"), load(metrics, zh)),

@@ -5,6 +5,69 @@ use gpui_kit::test::TestWindowExt;
 use serde_json::json;
 
 #[gpui_kit::test]
+fn selected_facts_reveal_only_the_hovered_endpoint_and_reset_on_lock(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w,cx| {
+        w.activate_window();
+        view.update(cx,|ws,cx| {
+            ws.set_preference(json!({"workspaceMode":"server-management","maskConnectionAddresses":true}),w,cx);
+            ws.store.profiles=vec![
+                json!({"id":"a","type":"ssh","name":"A","host":"alpha.test","port":22,"tags":["demo"],"note":"first"}),
+                json!({"id":"b","type":"serial","name":"B","devicePath":"COM1","baudRate":9600})
+            ];
+            ws.navigate(Page::Topology,cx);
+            let mut board=ws.topology.board.clone();
+            board.add("a",1.);
+            board.add("b",1.);
+            assert!(ws.save_board(board,cx));
+            ws.select_topology_node("a".into(),w,cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        for id in [
+            "topology-profile-status",
+            "topology-tags",
+            "topology-note",
+            "topology-fact-port",
+        ] {
+            assert!(w.try_find(id).is_some(), "{id}");
+        }
+        assert_eq!(w.find("topology-host").label(), Some("••••••••"));
+        w.hover("topology-host", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("topology-host").label(), Some("alpha.test"));
+        w.hover("topology-node-b", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("topology-host").label(), Some("••••••••"));
+        w.hover("topology-host", cx);
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| {
+            ws.store.locked = true;
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("topology-host").is_none());
+        view.update(cx, |ws, cx| {
+            ws.store.locked = false;
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert_eq!(w.find("topology-host").label(), Some("••••••••"));
+        w.click("topology-node-b", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("topology-host").is_none());
+        assert!(w.try_find("topology-fact-baud").is_some());
+        assert!(w.try_find("topology-fact-device").is_some());
+    });
+    fileterm_lib::services::logging::flush();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn topology_persists_without_overwriting_external_updates(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, root) = open_workspace(cx);
     cx.update(|w, cx| {
@@ -163,7 +226,19 @@ fn configured_routes_are_read_only_and_manual_links_pin_their_endpoints(
         assert_eq!(ws.topology.related("a").len(),1);
         assert!(ws.topology_removable("b"));
         assert!(ws.topology.manual_link().is_none());
+        ws.topology.show_routes=true;
+        let proxy=ws.topology.routes.names.keys().next().unwrap().clone();
+        ws.store.preferences["maskConnectionAddresses"]=json!(true);
+        ws.select_topology_node(proxy,w,cx);
+        cx.notify();
     }));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("topology-proxy-facts").is_some());
+        assert_eq!(w.find("proxy-endpoint").label(), Some("••••••••"));
+        assert!(w.try_find("topology-fact-username").is_none());
+        assert!(w.try_find("topology-link-target").is_none());
+    });
     std::fs::remove_dir_all(root).unwrap();
 }
 
