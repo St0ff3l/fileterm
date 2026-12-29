@@ -2,16 +2,31 @@
 
 本分支负责五组业务模块的第一阶段源码还原、隔离回归和集成交接。以原版用户完成一次操作时看到的结果为准。入口定位、源码核对、实现、静态检查、隔离测试和实机验收分别记录。
 
+## 第一阶段交接摘要
+
+五组业务源码和隔离回归已交付到本地 `feat/gpui-business-parity`，最后一次源码改动为 `7ac0cec4`。下表的 35 个提交均基于 `12f7ea44`，按业务分组列出。集成时保留原提交顺序，尤其是 C15 复用 S4 的指标卡、A3 复用 S16–S17 的服务配置、F19 复用 C21 的分隔条。后续若获授权发布子 PR，目标为 `St0ff3l/fileterm:feat/migrate-to-gpui`。
+
+查 [240 个原版文件的入口索引](#按原版文件反查)，按 F、C、M、S、A 编号回看下文共 98 项记录。集成前读[主线接入与验收](#主线接入与验收)，复跑方式及限制见[第一阶段验证结果](#第一阶段验证结果)。GPUI 通过数由 136 增至 300，新增 164 项，保留全部原用例。下文各批数字是当时的测试子集，不累加。尚未进行实机验收。
+
+| 范围                    | 交接通过数 → 当前通过数 | 本地提交和职责                                                                                                                                                                                                        |
+| ----------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1–F21 文件与独立编辑器 | 12 → 55（+43）          | `74b1f00f` 双栏传输、`e26bd13b` 目录操作与权限、`67dbeb6f` 编辑器、`f7d79902` 列宽、`bf9680be` 目录树与拖放、`a8f29da7` 右键、`922a61f8` 两视图宽度、`2b47ce43` 会话隧道、`7ac0cec4` 跨屏语法                         |
+| C1–C22 连接与命令       | 18 → 54（+36）          | `9fafb5b4` 命令参数与范围、`c0be5a8e` 管理器与导入、`3fbcb9cf` 各协议草稿、`29312ed6` 主机指标、`4c3bc34d` 目标多选与行号、`e824d48e` 共享资料与线路、`3d1b3989` 菜单回归、`48fba71d` 标签布局、`78ad42c2` 串口与锁屏 |
+| M1–M23 监控与拓扑       | 20 → 62（+42）          | `f71c3a0c` 布局与服务、`0a00a562` 画布操作、`dd510e5a` 主机树与仪表板、`46558ff5` 采集与检查、`8e46a61e` 过期数据与诊断、`07677c9c` 地址遮罩和节点详情、`30d92a52` 删除边界                                           |
+| S1–S20 设置             | 6 → 33（+27）           | `b39021e2` 导航、终端和指标、`4ad61a2b` 外观与字体、`76bb0805` 安全与备份、`6e01d9b4` 外部客户端与更新、`27729fa5` 模型服务、`6045aa85` 偏好事件和平台选项                                                            |
+| A1–A12 AI 侧栏          | 3 → 19（+16）           | `50b81db9` 本地历史与模型、`0142f8a5` 上下文和生成、`56d25b7d` 逐条审批及交接、`d249561f` 流、审批绑定、窄栏和计时                                                                                                    |
+| 其余 GPUI 测试          | 77 → 77                 | 沿用原有测试。两项忽略用例另计。                                                                                                                                                                                      |
+
 ## 基准和职责
 
 - 原版 `9d94149c8f6d96c9618d74261cd3736a9cccfa9c`。用 `git diff 9d94149c 12f7ea44 -- apps/tauri/src/renderer packages/core apps/tauri/src/bridge/tauri-api.ts apps/tauri/src/bridge/shared-api.ts` 核实这几处无差异。
 - 交接点 `12f7ea44a75ec7c53503fa39d5609445bff01917`，本地分支 `feat/gpui-business-parity`，集成目标 `feat/migrate-to-gpui`。参见[迁移计划的草稿交接基线](gpui-frontend.md#2026-12-29-草稿交接基线)和[架构边界](../../architecture.md)。
-- 原版路径相对 [renderer](../../../apps/tauri/src/renderer/)，功能目录省略 `features/`。目标路径相对 [GPUI src](../../../apps/tauri/gpui/src/)。表内文件数按交接提交统计，包含测试。管理器中的主机树和仪表板只计入监控组。
+- 原版路径相对 [renderer](../../../apps/tauri/src/renderer/)，功能目录省略 `features/`。目标路径相对 [GPUI src](../../../apps/tauri/gpui/src/)。下节表内文件数按交接提交统计，包含测试。管理器中的主机树和仪表板只计入监控组。
 - 沿用 `packages/core` 的业务类型和既有 Rust 服务。主线负责公共 UI、动效、滚动、窗口生命周期、标签、会话分发、终端、队列外壳、后端、构建和实机验收。保留文件图标接口，后续主题由主线整合。
 
-## 业务边界与首批发现
+## 业务边界与实现索引
 
-| 组别                                | 原版入口与规则                                                                                                                                    | GPUI 对应位置                                                                                                           | 已核实的事实与下一项验证                                                                                                                                                                                                               |
+| 组别                                | 原版入口与规则                                                                                                                                    | GPUI 对应位置                                                                                                           | 核对范围与交接状态                                                                                                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 文件和独立编辑器，18 个 Rust 文件 | `files/file-manager.tsx`、`file-transfer/use-transfer-pane.ts`、`transfers/transfer-scope.ts`、`hooks/use-file-editor.ts`                         | `session/files.rs`、`session/files/`、`file_editor.rs`、`file_editor/controls.rs`                                       | 传输端点、目录请求、编辑文档各有自己的生命周期。F1–F21 逐项记录实现、回归与待验项。                                                                                                                                                    |
 | 2 连接和命令，21 个 Rust 文件       | `connections/connection-modal.tsx`、`connection-manager-modal.tsx`、`commands/command-editor-modal.tsx`、`command-utils.ts::extractCommandParams` | `manager/`、`editor/draft.rs::new_form` 和 `saved_form`、`commands/editor.rs::CommandForm`                              | C1–C22 覆盖参数、列表、树、导入、独立窗、连接草稿和保存回读。重复参数以数字去重排序，私钥、跳板和主机信任按草稿隔离。                                                                                                                  |
@@ -19,20 +34,20 @@
 | 4 设置，11 个 Rust 文件             | `settings/settings-modal/constants.tsx` 与 `controller/index.ts` 的导航、筛选和可见性                                                             | `settings.rs::TABS`、`Tab::matches`、`settings/`                                                                        | 桌面版有 13 项，`web-login` 仅在非桌面环境且有登录状态时出现。原版 `workspace-mode`、`local-terminal` 对应 GPUI `workspace`、`terminal`。S1–S20 覆盖桌面导航、偏好、独立草稿、回读和服务边界，已补 WebGL、Nushell 和 read-ahead 搜索。 |
 | 5 AI 侧栏，8 个 Rust 文件           | `ai/ai-copilot-panel.tsx`、`ai/use-ai-copilot.ts::useAiCopilot` 和 `resolveToolApproval`                                                          | `session/copilot.rs::Chat`、`session/copilot/`，与 `settings/providers.rs` 的服务配置衔接                               | A1–A12 覆盖历史、服务与推理、预览、输入、流、审批、交接和锁屏。`Workspace::copilot_approval` 等待主线分发工作区事件，全自动禁用。                                                                                                      |
 
-以上是入口初查。交接点共有 83 个范围内的 Rust 文件。原版上述十个功能目录共 240 个受版本控制的文件，另有 hooks、样式、i18n、窗口和桥接依赖。文件数量只用于核对范围。各组实现和隔离证据见下表，实机验收留到第二阶段。
+交接点共有 83 个范围内的 Rust 文件。原版上述十个功能目录共 240 个受版本控制的文件，另有 hooks、样式、i18n、窗口和桥接依赖。文件数量只用于核对范围。各组实现和隔离证据见下表，实机验收留到第二阶段。
 
-## 第一批 · 双栏传输
+## 第一组 · 双栏传输
 
 下表列出交接时的差异及预期，处理结果见表后的实现与回归记录。
 
 当用户在一侧浏览目录时，该侧只接受当前来源、当前连接版本和最新请求的结果。输入框草稿可以与已经列出的路径不同。传输已入队和目标完成写入是两个不同状态，前者不能触发完成刷新。
 
-| 编号          | 原版证据                                                                                   | 当前实现与差异                                                                                                                                                        | 隔离验收条件                                                                                                                                    |
+| 编号          | 原版证据                                                                                   | 交接版差异                                                                                                                                                            | 隔离验收条件                                                                                                                                    |
 | ------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1 失败后重试 | `useTransferPane.refresh` 失败后使用草稿，成功后使用已加载路径                             | `transfer/view.rs` 的按钮按错误状态分支，`transfer/actions.rs::action` 的 F5 和菜单直接读取已加载路径。待统一                                                         | 从 A 请求 B 失败，再将草稿改为 C。三个入口均请求 C。成功后改草稿再刷新，应刷新当前目录并保留草稿。                                              |
+| F1 失败后重试 | `useTransferPane.refresh` 失败后使用草稿，成功后使用已加载路径                             | `transfer/view.rs` 的按钮按错误状态分支，`transfer/actions.rs::action` 的 F5 和菜单直接读取已加载路径。入口行为不一致                                                 | 从 A 请求 B 失败，再将草稿改为 C。三个入口均请求 C。成功后改草稿再刷新，应刷新当前目录并保留草稿。                                              |
 | F2 并发与切换 | `transfer-refresh.ts::shouldRefreshTransferPane`、`useTransferPane.load`、`chooseEndpoint` | `transfer/refresh.rs::affected` 按目标匹配，`transfer.rs::Board::load` 校验请求号和版本。原版重复选择同一来源直接返回，GPUI `choose` 会清空列表。后台待刷新逻辑应保留 | 目标连续完成两次，加载期间再完成一次，最终列表含最后一次写入。左右端点独立。切走后旧成功或旧错误均不能覆盖新来源。断线、root 模式、锁屏不复制。 |
 | F3 选择与焦点 | `transfer-pane.tsx` 列表的 `onKeyDown`、`activatePane`                                     | `transfer/actions.rs::keys` 已处理复制、粘贴、全选、Enter、F2、Delete 和 F5，缺少上下方向键及 Esc 清选                                                                | 空列表不越界。方向键按可见顺序单选并滚动到目标，首末行停留，Esc 清选。焦点在输入框时保留输入编辑。父目录行不参与批量操作。                      |
-| F4 路径与筛选 | `file-transfer-workspace.css`、`TransferPane` 的 `PanePathBar` 和 `PaneFilterBar`          | 原版路径和筛选各占一行，高度均为 28px。GPUI `transfer/view.rs::pane` 把两者放在同一行，筛选框宽 120px。待核对筛选模式、计数和禁用状态                                 | 复用现有输入和筛选控件。检查空目录、长路径、错误、忙碌及断线。尺寸用 `ui::unit` 和 `ui::text`，实机复查中英文、缩放与焦点。                     |
+| F4 路径与筛选 | `file-transfer-workspace.css`、`TransferPane` 的 `PanePathBar` 和 `PaneFilterBar`          | 原版路径和筛选各占一行，高度均为 28px。GPUI `transfer/view.rs::pane` 把两者放在同一行，筛选框宽 120px。筛选模式、计数和禁用状态见下文                                 | 复用现有输入和筛选控件。检查空目录、长路径、错误、忙碌及断线。尺寸用 `ui::unit` 和 `ui::text`，实机复查中英文、缩放与焦点。                     |
 
 ### F1 至 F4 实现与回归
 
@@ -362,13 +377,127 @@
 - 对照 `ai-copilot-{header,chat-meta,conversation-list,composer,dangerous-dock,message-list}.tsx`、`ai-copilot-panel.tsx::COMMAND_FEEDBACK_DISMISS_MS` 与 `styles/features/ai-copilot.css`。`copilot/panel.rs` 负责栏头、未配置提示和输入区，`session/copilot.rs` 组织内容和反馈。入场 200 ms、8 px、`motion::ease_out`，遵循减弱动效。栏头跟随标签栏 36/48 px，28 px 按钮。模型、推理、模式和发送同排，危险命令限制单列。缺少上下文时禁发，生成中禁改。无服务时可查历史，孤立历史隐藏输入区。原版拖动区域见 `hooks/use-app-resize.ts` 与 `app/app-shell-utils.ts`，侧栏外层宽度、吸附、开关和窗口缩放由主线 `session/wings.rs` 验收。
 - `compact_header_and_composer_fit_the_narrow_wing_and_disable_missing_context` 在合成窗口检查控件边界和点击，覆盖取消预览、目标丢失。`handoff_feedback_uses_a_four_second_timer_and_does_not_follow_new_chat` 验证交接结果先于命令回调、失败反馈、4 秒消退和新会话隔离。
 
+## 按原版文件反查
+
+用 `git ls-tree -r --name-only 9d94149c -- apps/tauri/src/renderer/features/` 核对指定的十个目录，共 240 个文件。以下路径相对 `features/`。每个原版文件在此索引只列一次，按编号回查上文的符号、实现、测试和差异。数字包含 CSS、类型、工具和窗口入口，仅表示核对范围。跨组组件、其他挂载点及共享服务另列。
+
+### 文件、编辑器和传输（52）
+
+- **F1–F4、F8、F18**　端点、列表、键盘与拖放、批量复制、完成后刷新与失效请求。见 `file-transfer/` 下的 `file-transfer-workspace.css`、`file-transfer-workspace.tsx`、`transfer-pane-context-menu.tsx`、`transfer-pane.tsx`、`transfer-refresh.ts`、`use-transfer-pane.ts`。
+- **F5、F6、F7、F15–F20**　双栏与跟随、能力提示、列宽、排序、行选区、右键、键盘、拖放、时间和归档显示。当前会话的隧道由 `workspace/ssh-tunnel-panel.tsx` 提供。见 `files/` 下的 `file-filter.ts`、`file-kind.ts`、`file-manager-context-menu-host.tsx`、`file-manager-keyboard-shortcuts.ts`、`file-manager-panes.css`、`file-manager-panes.tsx`、`file-manager-toolbar.css`、`file-manager-toolbar.tsx`、`file-manager-types.ts`、`file-manager-utils.ts`、`file-manager.tsx`、`file-tables.css`、`file-tables.tsx`、`file-time.ts`、`remote-capability-panel.tsx`、`use-file-manager-state-sync.ts`。
+- **F7–F9、F17、F18**　文件变更、权限、冲突、提权与共享。未挂载的冲突对话框详见 F18。见 `files/` 下的 `conflict-resolution-modal.tsx`、`file-action-modal.css`、`file-action-modal.tsx`、`file-context-menu.tsx`、`file-drop-target.ts`、`file-permission-modal.tsx`、`root-access-modal.css`、`root-access-modal.tsx`、`smb-credentials-modal.tsx`、`smb-share-picker-modal.tsx`。
+- **F10**　本机与远端书签、路径与回读。见 `files/` 下的 `path-bookmark-provider.tsx`、`path-bookmarks-button.css`、`path-bookmarks-button.tsx`。
+- **F5、F16、F17**　目录模型、加载、定位、重试和键盘。见 `files/` 下的 `remote-directory-tree-model.ts`、`remote-directory-tree.css`、`remote-directory-tree.tsx`、`use-remote-directory-tree.ts`。
+- **F11–F14、F21**　文件菜单、编码、换行、编辑状态、错误与语法显示。Monaco worker 由原生编辑控件替代。见 `files/` 下的 `file-editor-config.ts`、`file-editor-line-endings.css`、`file-editor-line-endings.ts`、`file-editor-modal.tsx`、`file-editor-model.ts`、`file-editor-read-error.tsx`、`file-editor-workers.ts`。
+- **F1–F4、F8**　目的目录刷新与传输范围。进度、取消、重试、历史、浮层和队列外壳由主线接入。见 `transfers/` 下的 `transfer-bar.tsx`、`transfer-center-host.tsx`、`transfer-center.tsx`、`transfer-history.ts`、`transfer-popover.tsx`、`transfer-scope.ts`。
+
+### 连接和命令（58）
+
+- **C1–C3、C16、C21**　预览、编辑、参数解析、目标和提交。终端挂载见 C3。见 `commands/` 下的 `command-center-utils.ts`、`command-center.tsx`、`command-code-editor.tsx`、`command-editor-modal.css`、`command-editor-modal.tsx`、`command-preview-pane.tsx`、`command-utils.ts`。
+- **C2、C4–C6、M9**　管理窗口和共享的命令模板列表。批量命令复用模板。见 `commands/` 下的 `command-manager-modal.tsx`、`command-template-library.css`、`command-template-library.tsx`。
+- **C4–C7、C20**　分组、排序、复制、删除、导入预览和冲突策略。见 `connections/` 下的 `connection-import-preview-modal.tsx`、`connection-manager-modal.tsx`、`connection-tree.ts`、`use-connection-manager-sort.ts`。
+- **C8–C14、C22**　宿主、协议、摘要与凭据输入。保留协议草稿，按字段校验。见 `connections/` 下的 `connection-form-host.tsx`、`connection-identity-section.tsx`、`connection-modal-utils.ts`、`connection-modal.css`、`connection-modal.tsx`、`connection-protocol-section.css`、`connection-protocol-section.tsx`、`connection-secret-field.css`、`connection-secret-field.tsx`。
+- **C9、C11、C14、C15、C22**　SSH/SFTP、低占用、配置别名、私钥和监控卡片。通用区域也承载串口选择。见 `connections/` 下的 `connection-low-resource-mode.css`、`connection-low-resource-mode.ts`、`connection-ssh-advanced-section.tsx`、`connection-ssh-auth-section.tsx`、`connection-ssh-general-section.css`、`connection-ssh-general-section.tsx`、`connection-ssh-section.tsx`、`ssh-config-host-field.css`、`ssh-config-host-field.tsx`、`ssh-private-key-field.tsx`。
+- **C10、C11、C13、C22**　终端、桌面、校验、文件默认值、传输、高可用和日志。见 `connections/` 下的 `connection-checksum-timeout-setting.tsx`、`connection-desktop-section.tsx`、`connection-file-pane-section.tsx`、`connection-no-delete-setting.tsx`、`connection-reliability-section.tsx`、`connection-session-log-section.tsx`、`connection-terminal-section.tsx`、`connection-transfer-advanced-section.tsx`。
+- **C12、C17–C19**　网卡、代理、SSH 线路、跳板链与隧道规则。见 `connections/` 下的 `connection-network-interface.tsx`、`connection-network-section.tsx`、`connection-proxy-section.tsx`、`connection-tunnel-section.tsx`、`ssh-jump-route.css`、`tunnel-rule-editor.tsx`。
+- **C9、C14 与主线**　SSH 认证、信任与交互队列归主线 interaction.rs。测试请求关联原表单。见 `connections/` 下的 `ssh-credentials-modal.css`、`ssh-credentials-modal.tsx`、`ssh-host-verification-modal.tsx`、`ssh-interaction-labels.ts`、`ssh-key-passphrase-modal.tsx`、`ssh-keyboard-interactive-modal.tsx`。
+- **S9–S11、F9 与主线**　全局备份、配置输入与提权请求由窗口层分发。业务内保留密码管理和文件提权。见 `connections/` 下的 `backup-password-modal.tsx`、`config-input-prompt-modal.tsx`、`sudo-password-prompt-modal.tsx`。
+- **A7、S12 与主线**　外部操作确认在 app-modal-portals.tsx 分流。通用审批归主线，Copilot 独立核验。见 `connections/` 下的 `external-operation-confirmation.css`、`external-operation-confirmation.tsx`。
+
+### 监控、主机工具和拓扑（61）
+
+- **M17**　主机工具、执行资格、动作确认和刷新。见 `host-tools/` 下的 `host-tools-content.css`、`host-tools-content.tsx`、`host-tools-model.ts`。
+- **M9、M10**　批量命令参数、资格、预览、取消、逐台回执和重试。见 `server-management/` 下的 `server-command-batch-dialog.css`、`server-command-batch-dialog.tsx`、`server-command-batch-model.ts`。
+- **M11、M18、M21**　连接历史、采样缓存与过期，旧条目时间。见 `server-management/` 下的 `server-insights-store.ts`、`use-server-insights-observer.ts`。
+- **M8、M19、M21**　总览、列表和分组侧栏、排序和筛选，地址遮罩与临时显示。见 `server-management/` 下的 `server-management-list-model.ts`、`server-management-list.css`、`server-management-list.tsx`、`server-management-overview.css`、`server-management-overview.tsx`、`server-management-page-header.css`、`server-management-sidebar.css`、`server-management-sidebar.tsx`、`server-management-types.ts`。
+- **M4、M23**　连接、编辑、复制、多标签定位及上下文菜单。见 `server-management/` 下的 `server-profile-actions.css`、`server-profile-actions.tsx`、`server-profile-context-menu.tsx`、`server-profile-status.ts`。
+- **M1–M7、M20–M23**　拓扑存储、节点关系、页面、详情、键盘与菜单。见 `server-management/` 下的 `server-topology-model.ts`、`server-topology-page.css`、`server-topology-page.tsx`、`server-topology-routes.ts`。
+- **M2、M3、M6、M7、M20、M22**　节点身份、卡片指标、备注、服务和折叠详情。见 `server-management/server-topology/` 下的 `node-card.tsx`、`node-display-settings.tsx`、`node-identity-settings.tsx`、`node-memo.tsx`、`service-status-settings.tsx`、`topology-settings-disclosure.tsx`。
+- **M5**　画布缩放和命中、节点拖动、侧栏拉伸。见 `server-management/server-topology/` 下的 `topology-canvas-viewport.tsx`、`use-node-drag.ts`、`use-topology-details-resize.ts`。
+- **M12–M14、M20**　监控遮罩、启停、共享采样、工具栏、离线与诊断。见 `system/` 下的 `monitoring-overlay.css`、`monitoring-overlay.tsx`、`monitoring-request.ts`、`monitoring-toggle.css`、`monitoring-toggle.tsx`、`shared-monitoring.ts`、`system-sidebar-controls.css`、`system-sidebar-shell.tsx`、`system-sidebar.tsx`、`use-monitoring-diagnostics.ts`。
+- **M13、M15、M16**　网络历史、套接字表、进程定位与授权。见 `system/` 下的 `network-connections-model.ts`、`network-connections-workspace.css`、`network-connections-workspace.tsx`、`network-history.ts`、`network-socket-table.tsx`、`process-workspace.css`、`process-workspace.tsx`。
+- **M12、M13、M15、M18**　系统详情、网络与进程面板、资源曲线和格式化。见 `system/` 下的 `system-info-header.css`、`system-info-workspace.css`、`system-info-workspace.tsx`、`system-metric-format.ts`、`system-network-panel.css`、`system-network-panel.tsx`、`system-process-panel.tsx`、`system-resource-details.tsx`、`system-resource-meters.css`、`system-resource-meters.tsx`。
+
+### 设置中心（53）
+
+- **S1、S2、S18–S20**　外层入口、布局、状态、草稿、能力检测、偏好广播和折叠。见 `settings/` 下的 `settings-modal.tsx`、`settings-modal/constants.tsx`、`settings-modal/context.tsx`、`settings-modal/controller/effects.ts`、`settings-modal/controller/index.ts`、`settings-modal/controller/layout.ts`、`settings-modal/controller/preferences.ts`、`settings-modal/controller/state.ts`、`settings-modal/controller/types.ts`、`settings-modal/index.tsx`、`settings-modal/settings-disclosure-summary.css`、`settings-modal/settings-disclosure-summary.tsx`。
+- **S2、S8**　界面语言、工作区和概览。见 `settings/settings-modal/` 下的 `controller/overview.ts`、`panels/language-settings-panel.tsx`、`panels/overview-content-settings-section.tsx`、`panels/workspace-mode-settings-panel.css`、`panels/workspace-mode-settings-panel.tsx`。
+- **S3、S20**　本地终端、渲染、输入、回看和交互设置。见 `settings/settings-modal/panels/` 下的 `local-terminal-settings-panel.tsx`、`terminal-display-settings-section.css`、`terminal-display-settings-section.tsx`、`terminal-interaction-settings-section.css`、`terminal-interaction-settings-section.tsx`。
+- **S4、C15**　连接默认、文件和资源监控顺序。见 `settings/settings-modal/panels/` 下的 `connections-settings-panel.css`、`connections-settings-panel.tsx`。
+- **S5、S20**　快捷键分组、冲突、录制和还原。见 `settings/settings-modal/panels/` 下的 `shortcut-settings-panel.css`、`shortcut-settings-panel.tsx`。
+- **S6–S8、S19、S20**　主题与变体、字体库、图标、缩放和平台选项。见 `settings/settings-modal/` 下的 `controller/theme.ts`、`panels/app-icon-picker.tsx`、`panels/interface-display-settings.tsx`、`panels/interface-font-settings.css`、`panels/interface-settings-panel.css`、`panels/interface-settings-panel.tsx`。
+- **S9–S11**　密码、服务商草稿、备份与恢复。安全面板还在 features/security。见 `settings/settings-modal/` 下的 `controller/security.ts`、`controller/sync.ts`、`panels/sync-settings-panel.tsx`。
+- **S12、S13**　MCP 范围、授权和客户端配置。见 `settings/settings-modal/` 下的 `controller/agent.ts`、`panels/agent-settings-panel.tsx`。
+- **S14**　更新通道、检测和下载线路。见 `settings/settings-modal/panels/` 下的 `update-route-settings.tsx`、`update-routes.ts`、`updates-settings-panel.css`、`updates-settings-panel.tsx`。
+- **S15**　日志、诊断、版本和开源声明。见 `settings/settings-modal/panels/` 下的 `about-settings-panel.css`、`about-settings-panel.tsx`、`diagnostic-log-settings.css`、`diagnostic-log-settings.tsx`、`logs-settings-panel.tsx`、`open-source-notices.tsx`。
+- **S16、S17、A2、A3**　AI 服务草稿、模型能力、排序和侧栏失效通知。见 `settings/settings-modal/` 下的 `controller/ai.ts`、`controller/model-order.ts`、`panels/ai-model-capability-editor.tsx`、`panels/ai-settings-panel.tsx`。
+- **S1、S19**　Web 登录仅网页条件成立时可见，桌面 GPUI 不显示。见 `settings/settings-modal/panels/` 下的 `web-login-settings-panel.css`、`web-login-settings-panel.tsx`。
+
+### AI 侧栏（16）
+
+- **A1–A3、A10、A12**　对话元信息、历史、服务配置、栏头和空态。见 `ai/` 下的 `ai-copilot-chat-meta.tsx`、`ai-copilot-conversation-list.tsx`、`ai-copilot-header.tsx`、`ai-copilot-panel.tsx`、`ai-copilot-setup.tsx`。
+- **A2、A4、A5、A10、A12**　输入、推理参数、上下文开关、危险命令限制和模式。见 `ai/` 下的 `ai-copilot-composer.tsx`、`ai-copilot-dangerous-dock.tsx`、`ai-reasoning.ts`。
+- **A6、A8、A9**　消息列表、格式化、代码与复制反馈、删除与滚动。见 `ai/` 下的 `ai-copilot-copy-button.tsx`、`ai-copilot-markdown.tsx`、`ai-copilot-message-actions.tsx`、`ai-copilot-message-list.tsx`、`ai-copilot-utils.ts`。
+- **A1–A8、A10–A12**　历史请求、模型联动、流消息与回调归属、工具结果、审批和交接。见 `ai/` 下的 `ai-copilot-stream.ts`、`ai-copilot-tool-activity.tsx`、`use-ai-copilot.ts`。
+
+### 窗口、事件和公共依赖
+
+- **入口**　`app.tsx` 调用 `hooks/use-app-workspace.ts`，由 `features/layout/{app-view,app-main-workspace,app-standalone-windows,app-modal-portals,modal-portal-manager}.tsx` 选择主窗、独立窗口与弹层。`features/workspace/workspace-stage.tsx` 分流文件传输、系统详情、网络连接、进程、本地终端和远程会话。各业务视图与主线的独立窗口宿主、开关及标签回收分开核对。
+- **文件与终端**　`hooks/{use-file-operations,file-operations-actions,file-operations-navigation,file-operations-transfers,upload-batch,use-file-editor}.ts` 连接目录、队列和编辑器。`features/workspace/{session-workspace,local-terminal-workspace,ssh-tunnel-panel}.tsx`、`file-panel-layout-observer.ts` 和 `file-panel-snap.ts` 区分内嵌命令、隧道和外层尺寸。`features/common/table-column-layout/` 提供列宽规则。`hooks/use-sudo-password-prompt.ts` 与工作区提权事件单独分流。
+- **连接、命令和主机**　`hooks/{use-manager-sort,use-ssh-interactions,ssh-interaction-queue,connection-host-trust,use-proxy-library,use-tunnel-library,workspace-monitoring}.ts` 关联排序、交互、共享资料和采集。`features/common/manager-*.ts`、`session-send-targets.ts` 和 `resource-monitoring-metrics-editor.tsx` 负责分组、发送资格和指标。线路详见 `features/proxies/ssh-route-{form-entry,editor,manager}.tsx`、`ssh-route-rules.ts`、`ssh-route-manager.css`。`app/{ssh-network-interface,ssh-jump-route,app-shell-utils}.ts` 补充默认值和关联条件。
+- **设置与 AI**　`features/security/security-settings-panel.tsx`、`security-settings-utils.ts`、`hooks/{use-session-security,use-backup-password-interactions,use-theme-mode}.ts` 和 `app/` 下的快捷键、字体、主题与缩放模块补足面板行为。原版 `use-ai-copilot.ts` 实际在 `features/ai/`。`hooks/{use-workspace-ipc-sync,use-workspace-modals,use-workspace-tabs,use-workspace-sidebar-width}.ts` 及 `workspace-ipc-sync-utils.ts` 关联工作区切换、审批事件和侧栏宽度。
+- **控件与文案**　核对 `i18n.ts`、`styles/features/{file-editor,commands,session,modals,modal-components,security,ai-copilot}.css`、各功能目录同名 CSS 及 `features/common/{motion-duration,operation-timing,use-exit-presence}.ts`。按钮、输入、分段、开关、选择、危险确认、滚动和单位换算沿用 GPUI 公共接口。静态核对现有 `app-` 与 `material-` 图标键和本地 SVG，动态主题及实际显色留给主线。
+- **契约**　`apps/tauri/src/bridge/{shared-api,tauri-api}.ts` 对照订阅与传输接口，`packages/core/src/index.ts` 核对 `ConnectionProfile`、`TransferTask`、`ResourceMonitoringState`、`UiPreferences` 和 AI 类型。事件名称、负载形状和授权复核到 `apps/tauri/src-tauri/src/{commands,services,sessions}`。GPUI 继续复用 Rust 命令和服务。
+
 ## 主线接入与验收
 
-- 在 `session.rs::Sessions::apply` 拒绝旧 `workspaceRevision` 的检查后、提取 `tabs` 前调用 `self.merge_monitoring_snapshot(&mut snapshot);`。先注入监控 revision 3，再注入全局版本较新但监控 revision 2 的快照，应更新标签并保留采样。再以新会话或新采集代次验证可以清空。方法已在 `session/sidebar/model.rs` 实现，监控组自己的刷新路径已调用，重复调用结果相同。
+下列改动位于主线负责的文件。此分支已提供接收方法、状态校验与模拟用例。以下片段供集成时使用，尚未编入主线。
 
-- 传输事件在 `session.rs` 已先调用 `refresh_transfer_destination` 再调用 `update_transfer`。复用这条路径。标签单例、首次来源分组、关闭清理和外层队列留给主线联调。
-- 在 `session.rs` 的 `match event.event.as_str()` 现有 `transfer:update` 同级加 `"action:approval-request" if data["source"] == "ai-copilot" => { this.copilot_approval(&data, cx); }`。其他来源仍归各自的审批链。入口已实现，严禁从通用确认框再次处理同一个 ID。用 A7、A8 对应的合成事件从工作区注入并反转到达顺序，另测锁屏、切换与超时。后端继续在 `app_execute_ai_terminal_handoff` 校验命令、当前窗格及修订，保持一次性消费。若主线增加能独立聊天的窗口，应将 `copilot/mode.rs::window_label` 的主窗口标签改为实际窗口的稳定标签，并仅向发起窗口路由审批。
-- 每批记录原版入口、样式和事件、GPUI 符号、改动提交、隔离用例及未验证项。结束前从原版反查所有入口。真实客户端、窗口、键鼠、动画、字体、DPI、多主题以及跨平台表现归第二阶段。全程不读取用户配置、密钥或真实会话。
+### 先接工作区事件和监控版本
+
+在 `session.rs::Sessions::new` 订阅事件的第二个 `update_in` 中，将闭包参数 `|this, _, cx|` 改为 `|this, w, cx|`。保留 `let data = event.payload;`，在 `match event.event.as_str()` 的兜底分支前加入以下分支。保留上方 SSH 交互根据所属窗口分发的逻辑。
+
+```rust
+"app:security-settings-changed" => {
+    this.security_settings_changed(&data, cx);
+}
+"app:ui-preferences-changed" => {
+    this.ui_preferences_changed(Some(&data), w, cx);
+}
+"app:update-status" => {
+    this.update_status_changed(data, cx);
+}
+"ssh-route:activity" | "ssh-route:policy-changed" => {
+    this.editor_route_event(event.event.as_str(), &data, cx);
+}
+"serial:ports-changed" => this.serial_ports_changed(&data, cx),
+"action:approval-request" if data["source"] == "ai-copilot" => {
+    this.copilot_approval(&data, cx);
+}
+```
+
+- **S9、S14、S18**　`RecvError::Lagged` 分支和成功解锁后，调用 `this.ui_preferences_changed(None, w, cx);` 补读。合成偏好先保存甲再保存乙，先投递乙后投递甲，应保留乙。重复或异常安全通知不得解除锁屏，更新状态通知不得触发安装。
+- **C18、C22**　先开始设备扫描或线路读取，再注入新快照或更换草稿，最后交付旧结果。应保留最新列表、当前手填值和所选设备标识，锁屏后无迟到的写入。
+- **A7、A8、A11**　AI 专用审批先于通用审批处理，同一 ID 不再进入其他确认框。交叉投递工作区事件和流提案，验证双向乱序、重复、冲突、超时、切窗格和锁屏。冲突只允许拒绝。全自动保持关闭，未显式操作不能产生允许决定。`app_execute_ai_terminal_handoff` 仍在后端核对命令、当前窗格与修订并一次性消费。
+- **M13**　在 `session.rs::Sessions::apply` 拒绝旧 `workspaceRevision` 的检查后、`self.tabs =` 之前调用 `self.merge_monitoring_snapshot(&mut snapshot);`。注入监控版本 3，再注入工作区较新、监控版本 2 的快照，标签要更新，采样保留。再更换会话或采集代次，允许清空。`session/sidebar/model.rs` 已实现合并，监控刷新路径已调用，重复调用结果相同。
+- **F1–F4**　`transfer:update` 已依次调用 `refresh_transfer_destination` 和 `update_transfer`，保持现状。两侧浏览不同源时连续完成三次写入，切换与重连不能带回旧目录。暂停、恢复、丢弃与清理在 `library/rows.rs::transfer_actions` 和 `library/actions.rs`，复用 `app_pause_transfer`、`app_resume_transfer`、`app_discard_transfer` 和 `app_clear_transfers`。联调独立标签单例、首次来源分组、后台刷新、失败重试和关闭回收。
+
+### 按平台能力注册接口
+
+| 功能                       | 主线最小改动                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | 回归观察点                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| C9、C17–C19 网络与共享资料 | 在 `src-tauri/src/commands/{profile_commands,proxy_commands}.rs` 将现有的 `app_list_ssh_network_interfaces`、`app_get_ssh_route_policy`、`app_save_ssh_route_policy`、`app_probe_ssh_route_policy` 向 GPUI 公开。初始化时用 `cx.set_global` 注册 `editor::interfaces::NetworkInterfaces(list)` 和 `editor::routing::RouteService(call)`，签名与转换见第二组。在 `library/route.rs` 让 `Workspace::open_route` 对本 crate 可见，注册 `editor::shared_routes::EditSavedRoute(Workspace::open_route)`。 | 未注册时不覆盖已有选择。注册后刷新网卡、保存规则、探测并切换窗口，确认旧回复不进入新草稿，编辑资料只刷新来源窗口。 |
+| C22 串口                   | `main.rs` 在 `Store::open()?` 成功后用局部作用域执行 `let _runtime = store.runtime.enter();` 与 `fileterm_lib::services::serial_ports::start_watcher(&store.app);`。每个进程只启动一次。                                                                                                                                                                                                                                                                                                             | 注册步骤限真实应用初始化。测试使用合成端口。连续开关表单不增设观察器，设备移除后不偷偷绑定同路径的新设备。         |
+| S12–S13 外部客户端         | `main.rs` 提供真实 CLI、MCP 分发后注册 `settings::agent::AgentHost`。按实际支持设置 `cli_supported`，`launch` 只面向新建并就绪的本地 PTY。                                                                                                                                                                                                                                                                                                                                                           | 无支持时保持预览和禁用，切换、过期和锁定均取消，不能把文本送入已有远端。                                           |
+| S14 更新线路               | 启用桌面更新能力后用 `settings::updates::RouteProbe` 封装 `services::updates::probe_routes`。在 `commands/ui_preferences_commands.rs` 区分 GPUI 原生宿主和网页，两者当前均满足 `is_web()`。                                                                                                                                                                                                                                                                                                          | 当前使用发布页。接入后验证原生保存与重启回读，网页继续拒绝写入，过期测速无效。                                     |
+| S19 Linux 兼容选项         | 仅在 Linux 同机宿主开放 `src-tauri/src/lib/linux_rendering.rs::configure` 时注册 `settings::linux::LinuxRendering(configure)`，按 S19 包装枚举和错误。                                                                                                                                                                                                                                                                                                                                               | 该开关服务 WebKitGTK，无对应能力时隐藏。读失败可重试，保存失败不改变原选项。                                       |
+
+### 窗口、持久化和行为差异
+
+- **命令和窗口**　远端 SSH 文件区 `session/files/views.rs::Panel::switch` 加载模板，`session/files.rs::file_panel` 用 `self.command_center(crate::ui::design(area.width), w, cx)` 挂载。主线在 `session/layout.rs` 给本地或纯终端加入口时，显示前调用 `ws.commands.load(&ws.store)` 并处理失败，之后传设计单位宽度给 `ws.command_center(width, w, cx)`。验证分屏、根标签切换、窗口独立状态和 M9 批次目标，避免把内部窗格重复计为主机。原生窗口回收、外部操作、SSH、提权与备份密码交互仍走主线窗口及 `interaction.rs` 对应流程。
+- **并发写入**　F11 保存前回读，F15 列宽、M1 拓扑、M11 历史等写回前核对旧值，已有差异会阻止覆盖。读和写之间仍有并发窗口。主线若提供带预期版本或原文的原子条件写，优先替换这些调用。验证两个窗口编辑同一项，后提交者遇冲突保留草稿，异常原文和扩展字段不能丢失。
+- **编辑器和图标**　F13、F21 对齐 91 项语言选择，原生词法着色与 Monaco 在复杂嵌套、长行及折叠上仍有差异。64 KiB 以上后台建索引，连续编辑等待 150 ms，超过 512 KiB 最多缓存 65,536 个跨行片段。F14 内置 `opencc-js` 1.3.1 的七张词表，来源及许可保存在 `file_editor/dictionaries/NOTICE`。图标按现有接口选择，新增文件图标主题由主线接入。
+- **跨窗口状态**　S18 的窗口尺寸记忆需在 `main.rs` 创建和关闭窗口时使用，主题引擎和快捷键分发由主线接入。A3 已在同一工作区用 `ProvidersChanged` 更新服务，跨窗仅广播失效通知。若增加可独立聊天的窗口，`session/copilot/mode.rs::window_label` 改取实际稳定标签，审批只送达发起窗口。`Gate::matches` 目前按后端中文详情模板核对，后端保有 `ActionApprovalTargetBinding`。本地化前先暴露类型化绑定并补齐冲突测试，保留后端最终复核。
 
 ## 2026-12-29 启动基线
 
@@ -380,3 +509,62 @@
 | GPUI 和后端 Rust 门禁                                                                                                 | 已在 Windows 本地隔离工具链复现 GPUI 基线，136 通过、0 失败、2 忽略。格式与 Clippy 通过，依赖 `fileterm` 有 35 条既有警告。后端完整门禁另列。 |
 
 使用 Rust 1.101.0、MSVC 14.44、Windows SDK 10.0.26100 和 NASM 2.16.01。通过环境变量 `GPUI_FXC_PATH` 指定 SDK 的 `fxc.exe`。在 `apps/tauri/gpui` 跑 `cargo fmt --check`、`cargo test --locked` 和 `cargo clippy --locked --all-targets --no-deps`。根目录另按 [AGENTS.md](../../../AGENTS.md) 检查后端测试和全特性 Clippy。不要运行 ignored 用例。所有结果分别标注执行环境和证据。
+
+## 第一阶段验证结果
+
+### 工程规范复核
+
+- 在 Windows 上用独立构建环境解决初次 `Failed to find Windows SDK` 及链接问题。选用 MSVC 14.44.35207、匹配的 CRT 导入库、Windows SDK 10.0.26100 的头文件与 x64 库、`fxc.exe`、NASM 2.16.01 和项目 Rust 1.101.0。Node 24.22.1、npm 11.19.1，依赖按锁文件安装。没有修改仓库构建配置或依赖锁文件。构建缓存、日志、合成配置及本机测试工具记录仅留本地。
+- 以 `7ac0cec4` 为源码复核点。`git merge-base --is-ancestor 12f7ea44 HEAD`、`git diff --check 12f7ea44 HEAD` 通过。`git diff --exit-code 9d94149c HEAD -- apps/tauri/src/renderer apps/tauri/src/bridge packages/core` 无差异。180 个变更文件仅含下列 170 个 Rust 源文件、七张离线词表及许可说明、一个模型目录 JSON 和本矩阵。静态扫描 105 个固定图标键，在现有 SVG 中均可找到。运行时主题选择仍须实测。
+- 83 个范围内的 Rust 文件增至 177 个，按状态、操作、视图与测试拆分，前后都没有超过 800 行的 Rust 文件。最长词表 `STPhrases.dict` 为 2,054 行第三方数据，沿用原始条目结构。文档和词表不按业务逻辑文件计。下表统计含测试，首列后的两个数量分别是范围内总数和本分支改动的 Rust 文件数。
+
+| 组别 | 文件数变化 | 改动数 | 交接时最长 → 当前最长                                          | 代表性拆分与职责                                                                                     |
+| ---- | ---------- | ------ | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 文件 | 18 → 42    | 39     | `session/files/toolbar.rs` 551 → `session/files/access.rs` 656 | `file_editor.rs` 461 → 359，文档读写、菜单、转换、词法和折叠分开。目录请求、访问能力和隧道状态独立。 |
+| 连接 | 21 → 41    | 39     | `editor/network.rs` 774 → `manager.rs` 715                     | `editor/network.rs` 774 → 447，接口选择、共享资料和线路策略独立。命令预览、投递与历史各自校验目标。  |
+| 监控 | 25 → 44    | 43     | `session/host_tools/mod.rs` 679 → 710                          | `manager/dashboard/view.rs` 480 → 440，批次资格与历史存储单列。拓扑读写、手势、状态和检查页分开。    |
+| 设置 | 11 → 35    | 34     | `settings/colors.rs` 562 → `settings/security.rs` 713          | `settings/services.rs` 486 → 76，拆出模型服务、外部客户端、更新和诊断等面板。                        |
+| AI   | 8 → 15     | 15     | `session/copilot.rs` 667 → `session/copilot/history.rs` 560    | `session/copilot.rs` 667 → 348，历史、输入、请求目标、消息流、工具与审批分开。                       |
+
+### 命令与证据
+
+GPUI 命令从 `apps/tauri/gpui` 执行，其余从仓库根目录执行。涉及偏好、持久化和平台功能的测试使用临时目录、合成配置或替身。
+
+| 检查                                                                                                                  | 结果及限制                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cargo fmt --check`、`cargo test --locked`                                                                            | 格式通过。源码提交 `7ac0cec4` 完整套件连续三轮，每轮 300 通过、0 失败、2 忽略、0 筛除。另从根目录执行 `npm run test:gpui`，结果及用例名单相同。`session::terminal::pty::local_pty_roundtrip` 和 `visual::native_frames` 未执行。 |
+| `cargo clippy --locked --all-targets --no-deps`                                                                       | 通过。依赖 `fileterm` 仍有基线的 35 条警告，GPUI 无新增警告。                                                                                                                                                                    |
+| `npm run typecheck`、`npm run lint`、`npx prettier --check apps/tauri packages/core packages/shared packages/storage` | 通过。Node 仍输出基线的 `DEP0190` 警告。                                                                                                                                                                                         |
+| `node apps/tauri/scripts/control-inventory.mjs --check`、`npm run test:renderer -w @fileterm/tauri`                   | 控件清单通过，Renderer 484 项通过，含 5 项传输用例。                                                                                                                                                                             |
+| `npm run test:build -w @fileterm/tauri`                                                                               | 设置 `CSS_CONTRACT_BASE=12f7ea44`。沙箱内 Git Bash 启动失败，在可运行 Bash 的环境重跑图标、样式和清单测试，9 项通过。                                                                                                            |
+| `cargo clippy --manifest-path apps/tauri/src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings`   | 通过。后端检查设置 `CARGO_PROFILE_DEV_DEBUG=0`。                                                                                                                                                                                 |
+| 后端隔离测试                                                                                                          | 以下命令运行未改动的后端，库测试 1,135 通过、2 忽略、4 筛除，contract 26 通过。另在可用 COM 环境仅运行临时快捷方式和 SQLite 迁移两项，均通过。迁移项与前一轮重叠，合计 1,136 个不同库用例通过。                                  |
+| 交接文档                                                                                                              | `npx prettier --check docs/plans/active/gpui-business-parity.md`、`npx markdownlint-cli2 docs/plans/active/gpui-business-parity.md`，均通过。索引 240 条路径与 Git 清单一一对应，35 个源码提交和 164 个新增测试名均能定位。      |
+
+```powershell
+cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --no-fail-fast --lib --test contract -- `
+  --test-threads=1 `
+  --skip killed_owner_is_reclaimed_and_live_owner_is_left_alone `
+  --skip matching_name_with_wrong_guid_is_not_stopped_even_by_parent_fallback `
+  --skip native_window_updates_both_icon_sizes_and_can_restore_classic `
+  --skip shell_link_icon_refresh_only_changes_fileterm_links_and_keeps_targets
+```
+
+未执行无筛选的 `npm run test:tauri`。`tests/cli.rs` 和 `tests/windows_scheduler.rs` 会启动真实可执行文件，前两项 ETW 测试会拉起标为忽略的子用例，第三项需要原生窗口。第四项在沙箱内 COM 不可用，已在临时目录单独复测。首次后端测试还遇到 SQLite 临时路径过长，缩短 `TEMP` 和 `TMP` 后，`portable_data_migration_copies_owned_files_once` 通过。以上环境问题均未通过修改后端绕开。
+
+### 目标行为复核
+
+- 从原版入口、状态所有者和可见结果反查，覆盖正常、空态、失败、忙碌、取消、回调过期、键盘与切换。以 `visual::open_workspace`、合成事件、虚拟计时及临时存储验证能在本阶段重现的行为。发现并修复了文件行右键丢失（`a8f29da7`）、设置触发的监控清理缺少运行时上下文（`6045aa85`）、视区外开始的块注释丢色（`7ac0cec4`）。各项已回归。
+- 对同一资源操作，先核对工作区、会话或草稿身份，再接受新的结果。传输完成不能污染切走的一侧，重连后的命令和采样不复用旧授权，坏的拓扑和对话数据保留原文。设置通知不得解锁，AI 提案与事件不一致不能执行。原版简繁转换对照每方向 76,915 个合成样本，未发现差异。
+- 第二阶段由主线在完整接线后统一验收。重点包括原生窗口单例与关闭、跨窗口锁屏和解锁、键鼠焦点与输入法、拖放和剪贴板、滚动和命中、动效打断与减弱动效、字体及多 DPI、多主题、平台重启回读。真实连接、传输并发、权限和断线、串口热插拔、终端、采集和探测、远程同步、更新、外部客户端及 AI 服务均未实测。隔离结果不代表这些项目已验收。
+
+### 补充用例定位
+
+以下列出上文按场景合并描述的新增用例，便于从 `cargo test --locked` 的名称查回对应操作。
+
+- **F1–F4**　`destination_bursts_coalesce_and_do_not_lose_the_last_write`、`endpoint_switch_disconnect_revision_and_lock_invalidate_old_rows`、`failed_refresh_uses_draft_and_success_keeps_typing`、`transfer_arrows_escape_and_filter_are_scoped_to_one_list`。
+- **F20**　`masked_tunnel_errors_hide_service_details_but_preserve_field_validation`、`remote_tunnel_rejects_zero_and_abandoned_requests_cannot_close_a_new_dialog`、`runtime_tunnels_distinguish_starting_stopped_and_ipv6`、`tunnel_create_validates_ports_and_retries_one_draft_without_calling_a_worker`、`tunnel_generation_expires_on_switch_reconnect_capability_loss_and_lock`、`tunnel_kind_picker_and_enter_omit_dynamic_targets_and_enforce_port_limits`、`tunnel_row_actions_require_unique_current_runtime_identity_and_confirm_removal`。
+- **C1**　`order_precedes_name_with_default_zero`。
+- **C9**　`aliases_match_name_or_resolved_host_without_losing_original_index`。
+- **C22**　`locking_retires_a_scan_and_unlock_resumes_only_the_open_picker`、`serial_event_supersedes_pending_scan_without_rebinding_an_existing_draft`、`serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint`、`serial_snapshot_rejects_ambiguous_paths_and_invalid_usb_metadata`。
+- **M17**　`only_twenty_four_recent_session_module_snapshots_are_kept`。
