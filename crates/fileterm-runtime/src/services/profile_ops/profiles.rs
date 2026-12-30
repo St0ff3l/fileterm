@@ -273,6 +273,7 @@ pub fn set_file_pane_mode(app: &AppHandle, profile_id: &str, mode: &str) -> Resu
     persist_profiles_locked(app, &profiles, guard)
 }
 
+#[cfg(feature = "remote-desktop")]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn set_desktop_display(
     app: &AppHandle,
@@ -293,8 +294,7 @@ pub(crate) fn set_desktop_display(
             !matches!(mode, "keep" | "follow")
                 && crate::sessions::desktop_settings::parse_resolution(mode).is_none()
         })
-        || rdp_scale
-            .is_some_and(|scale| !crate::sessions::desktop_settings::valid_rdp_scale(scale))
+        || rdp_scale.is_some_and(|scale| !crate::sessions::desktop_settings::valid_rdp_scale(scale))
         || frame_rate.is_some_and(|rate| !matches!(rate, 10 | 15 | 25 | 30 | 60))
         || monitor_layout
             .as_deref()

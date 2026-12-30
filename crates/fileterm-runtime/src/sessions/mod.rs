@@ -1,5 +1,6 @@
 #[cfg(feature = "remote-desktop")]
 pub mod desktop;
+#[cfg(feature = "remote-desktop")]
 pub(crate) mod desktop_settings;
 mod file_encoding;
 pub(crate) mod file_integrity;
