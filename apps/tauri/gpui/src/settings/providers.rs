@@ -120,6 +120,12 @@ fn failure(error: &str, zh: bool) -> &'static str {
 }
 
 impl Workspace {
+    #[cfg(all(test, windows))]
+    pub(crate) fn load_empty_provider_fixture(&mut self, cx: &mut Context<Self>) {
+        let ticket = self.settings.pending["ai"];
+        self.provider_reply(ticket, Action::Load, Ok(Reply::Providers(vec![], None)), cx);
+    }
+
     fn ai_current(&self, generation: u64) -> bool {
         self.settings_current(generation) && self.settings.tab == "ai" && !self.settings.pending()
     }

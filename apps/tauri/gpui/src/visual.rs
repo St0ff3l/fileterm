@@ -693,6 +693,61 @@ fn native_frames() {
                         assert_eq!(fonts.get_font_for_id(id).unwrap().family.as_ref(),family);
                     }
                 }).unwrap();
+                let (profiles, folders) = view.update(cx, |ws, _| (
+                    std::mem::take(&mut ws.store.profiles), std::mem::take(&mut ws.store.folders)
+                ));
+                for (page, name) in [
+                    (Page::Overview, "overview-empty"),
+                    (Page::Connections, "connections-empty"),
+                    (Page::Proxies, "proxies-empty"),
+                    (Page::Commands, "commands"),
+                    (Page::Keys, "keys"),
+                    (Page::Background, "background"),
+                    (Page::Records, "records"),
+                    (Page::Transfers, "transfers"),
+                    (Page::Settings, "settings"),
+                ] {
+                    view.update(cx, |ws, cx| ws.navigate(page, cx));
+                    window.update(cx, |_, w, cx| w.render_frame(cx)).unwrap();
+                    cx.background_executor().timer(entrance).await;
+                    window.update(cx, |_, w, cx| {
+                        assert_eq!(view.read(cx).page, page);
+                        capture(name, w, cx);
+                        if page == Page::Transfers {
+                            w.click(("close", 1usize), cx);
+                            assert_eq!(view.read(cx).sessions.order.len(), 1);
+                        }
+                    }).unwrap();
+                }
+                window.update(cx, |_, w, cx| {
+                    w.scroll("settings-theme-dark", gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(-560.))),cx);
+                    w.render_frame(cx);
+                }).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx, |_, w, cx| capture("settings-zoom", w, cx)).unwrap();
+                for id in [
+                    "settings-workspace", "settings-terminal", "settings-shortcuts", "settings-ai",
+                    "settings-agent", "settings-connections", "settings-security", "settings-sync",
+                    "settings-updates", "settings-logs", "settings-language", "settings-about",
+                ] {
+                    window.update(cx, |_, w, cx| w.click(id, cx)).unwrap();
+                    window.update(cx, |_, w, cx| w.render_frame(cx)).unwrap();
+                    cx.background_executor().timer(entrance).await;
+                    window.update(cx, |_, w, cx| {
+                        if id == "settings-ai" {
+                            view.update(cx, |ws, cx| ws.load_empty_provider_fixture(cx));
+                        }
+                        w.render_frame(cx);
+                        assert_eq!(w.find(id).selected(), Some(true));
+                        capture(id, w, cx);
+                    }).unwrap();
+                }
+                view.update(cx, |ws, cx| {
+                    ws.store.profiles = profiles;
+                    ws.store.folders = folders;
+                    ws.navigate(Page::Overview, cx);
+                });
+                window.update(cx, |_, w, cx| w.render_frame(cx)).unwrap();
                 cx.background_executor().timer(entrance).await;
                 window
                     .update(cx, |_, w, cx| {
@@ -782,7 +837,7 @@ fn native_frames() {
                     .update(cx, |_, w, cx| {
                         capture("editor-light", w, cx);
                         view.read(cx).store.app.emit("ssh:interaction", json!({
-                            "requestId":"fixture", "flowId":"test", "kind":"credentials", "passwordOnly":true
+                            "requestId":"fixture", "flowId":"test", "tabId":"connection-test-fixture", "kind":"credentials", "passwordOnly":true
                         })).unwrap();
                     })
                     .unwrap();
