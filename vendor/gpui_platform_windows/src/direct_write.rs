@@ -809,18 +809,16 @@ impl DirectWriteState {
                 &mut grid_fit_mode,
             )?;
         }
-        // We rasterize into bitmaps, which outline rendering can't produce.
+        // At fractional UI sizes, snapping strokes to the pixel grid can make
+        // adjacent CJK strokes uneven. Keep terminal faces and ClearType unchanged.
+        let harmony = !params.subpixel_rendering
+            && !params.is_emoji
+            && (font.font_family_h == "HarmonyOS Sans SC" || font.font_family_h == "HarmonyOS Sans");
+        if harmony && (params.font_size.as_f32() * params.scale_factor).fract() != 0. {
+            grid_fit_mode = DWRITE_GRID_FIT_MODE_DISABLED;
+        }
         let rendering_mode = match rendering_mode {
-            // FileTerm: DirectWrite NATURAL smooths only along X. Also sample Y for
-            // the bundled UI faces, keeping terminal fonts and ClearType unchanged.
-            DWRITE_RENDERING_MODE1_NATURAL
-                if !params.subpixel_rendering
-                    && !params.is_emoji
-                    && (font.font_family_h == "HarmonyOS Sans SC"
-                        || font.font_family_h == "HarmonyOS Sans") =>
-            {
-                DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC
-            }
+            DWRITE_RENDERING_MODE1_NATURAL if harmony => DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
             DWRITE_RENDERING_MODE1_OUTLINE => DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
             mode => mode,
         };

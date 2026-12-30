@@ -1,5 +1,4 @@
 use super::{capabilities::*, *};
-use gpui_kit::component::checkbox::Checkbox;
 
 fn toggle(list: &mut Value, key: &str, enabled: bool) {
     let mut values = strings(list);
@@ -154,11 +153,11 @@ impl Workspace {
             for (i, effort) in EFFORTS.into_iter().enumerate() {
                 let active = name.clone();
                 efforts = efforts.child(
-                    Checkbox::new(("model-effort", i))
+                    crate::ui::selection::SelectionControl::new(("model-effort", i))
                         .checked(selected.iter().any(|s| s == effort))
                         .disabled(busy)
                         .label(effort)
-                        .on_click(cx.listener(move |ws, flag: &bool, _, cx| {
+                        .on_change(cx.listener(move |ws, flag: &bool, _, cx| {
                             ws.modify_caps(generation, &active, cx, |c| {
                                 toggle(&mut c["reasoning"]["efforts"], effort, *flag)
                             })
@@ -186,7 +185,7 @@ impl Workspace {
         }
         Some(
             result.child(
-                Checkbox::new("model-image")
+                crate::ui::selection::SelectionControl::new("model-image")
                     .checked(
                         strings(&caps["inputModalities"])
                             .iter()
@@ -194,7 +193,7 @@ impl Workspace {
                     )
                     .disabled(busy)
                     .label(tr(zh, "支持图像输入", "Image input"))
-                    .on_click(cx.listener(move |ws, flag: &bool, _, cx| {
+                    .on_change(cx.listener(move |ws, flag: &bool, _, cx| {
                         ws.modify_caps(generation, &name, cx, |c| {
                             toggle(&mut c["inputModalities"], "image", *flag)
                         })

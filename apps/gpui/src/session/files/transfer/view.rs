@@ -439,7 +439,7 @@ impl Board {
                     .w(unit(widths[0]))
                     .flex_grow(1.)
                     .flex_shrink_0()
-                    .child(icon(e.icon(), 14., if folder { p.folder } else { p.muted }))
+                    .child(p.file_icon(&e.name, folder, false, 14.))
                     .child(div().flex_1().truncate().child(name.clone())),
             )
             .children(

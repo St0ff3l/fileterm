@@ -507,9 +507,9 @@ impl Form<'_, '_> {
             ) {
                 connection = connection.child(self.select(
                     "networkDeviceVendor",
-                    tr(zh, "设备厂商", "Vendor"),
+                    tr(zh, "厂商族", "Vendor family"),
                     &[
-                        ("auto", tr(zh, "自动识别", "Auto-detect")),
+                        ("auto", tr(zh, "自动", "Auto")),
                         ("generic", tr(zh, "通用", "Generic")),
                         ("cisco", "Cisco"),
                         ("huawei", "Huawei"),
@@ -517,6 +517,20 @@ impl Form<'_, '_> {
                         ("custom", tr(zh, "自定义", "Custom")),
                     ],
                 ));
+                let hint = if self.editor.form["deviceMode"] == "network-device" {
+                    tr(
+                        zh,
+                        "适用于交换机、路由器等设备。仅保留终端，不执行服务器探测，也不开启 SFTP、目录跟随或资源监控。",
+                        "For switches and routers. Terminal only, with no server probes, SFTP, directory following or resource monitoring.",
+                    )
+                } else {
+                    tr(
+                        zh,
+                        "自动识别服务器或网络设备。无法确定时按普通服务器连接，可用厂商族辅助识别。",
+                        "Detect servers or network devices automatically. Unknown targets use server mode. The vendor family can help detection.",
+                    )
+                };
+                connection = connection.child(self.hint(hint).ml(unit(78.)));
             }
             if self.editor.form["deviceMode"] != "network-device" {
                 let low = self.editor.form["sftpEnabled"] == false

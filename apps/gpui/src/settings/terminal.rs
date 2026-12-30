@@ -252,16 +252,17 @@ impl Workspace {
         let entry = self.field_control("history-limit", label, &lines, false, disabled, w, cx);
         let interaction = section(p, tr(zh, "回看与鼠标操作", "Scrollback and mouse"))
             .child(
-                row(
-                    p,
-                    label,
-                    tr(
-                        zh,
-                        "输入 0 关闭回看。按 Enter 或离开输入框保存。",
-                        "Set to 0 to disable. Press Enter or leave the field to save.",
-                    ),
-                )
-                .child(entry.w(unit(168.))),
+                field_label(p, label)
+                    .flex_none()
+                    .child(entry.w_full())
+                    .child(hint(
+                        p,
+                        tr(
+                            zh,
+                            "输入 0 关闭回看。按 Enter 或离开输入框保存。",
+                            "Set to 0 to disable. Press Enter or leave the field to save.",
+                        ),
+                    )),
             )
             .child(self.pref_check(
                 "terminalInteraction.unlimitedScrollback",

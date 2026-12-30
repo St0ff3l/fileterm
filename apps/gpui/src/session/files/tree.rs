@@ -187,7 +187,7 @@ impl Panel {
                     ))
                     .test_support(),
             )
-            .child(icon("app-folder", 14., p.folder).flex_shrink_0())
+            .child(p.file_icon(&path, true, expanded, 14.))
             .child(div().min_w_0().truncate().child(label))
             .when(loading, |d| d.child("…"))
             .relative()

@@ -175,6 +175,7 @@ pub fn summary(profile: &Value, masked: bool) -> String {
 pub struct Palette {
     pub dark: bool,
     pill_buttons: bool,
+    pub(crate) jetbrains_icons: bool,
     zh: bool,
     secondary_button: Option<[Hsla; 4]>,
     pub tab_active: Hsla,
@@ -266,6 +267,7 @@ impl Palette {
     pub fn with_preferences(mut self, prefs: &Value, config: &Value) -> Self {
         self.apply_config(config);
         self.zh = prefs["locale"] != "enUS";
+        self.jetbrains_icons = prefs["fileIconTheme"] == "jetbrains";
         self.pill_buttons = prefs["pillButtons"] == true;
         self.tab_active = if config["baseThemeId"] == "codex"
             || config["codeThemeId"]
@@ -437,6 +439,7 @@ impl Palette {
         Self {
             dark,
             pill_buttons: false,
+            jetbrains_icons: false,
             zh: false,
             secondary_button: css.contains("--ref-action-secondary-bg:").then(|| {
                 [

@@ -273,7 +273,8 @@ fn connection_defaults_radio_keyboard_and_socket_preserve_other_values(
         view.update(cx, |ws,cx| {
             ws.navigate(Page::Settings,cx);
             ws.settings.select("connections");
-            ws.set_preference(json!({"connectionDefaults":{"reconnectMode":"none","enableResourceMonitoring":false}}),w,cx);
+            // Monitoring changes start a Tokio cleanup job outside the deterministic UI scheduler.
+            ws.set_preference(json!({"connectionDefaults":{"reconnectMode":"none","terminalCommandCompletion":false}}),w,cx);
         });
         w.render_frame(cx);
         let before = view.read(cx).store.preferences["connectionDefaults"].clone();
@@ -314,6 +315,29 @@ fn connection_defaults_radio_keyboard_and_socket_preserve_other_values(
             json!(fileterm_lib::commands::app_get_ui_preferences(ws.store.app.clone()).unwrap());
         assert_eq!(stored["connectionDefaults"], before);
         assert_eq!(ws.settings.text("agent-socket", cx), "synthetic-socket");
+    });
+    cleanup(root);
+}
+
+#[gpui_kit::test]
+fn settings_use_full_width_fields_and_inline_languages(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1440.), gpui_kit::px(1450.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| ws.navigate(Page::Settings, cx));
+        w.render_frame(cx);
+        let zoom = w.find("uiZoomPercent").bounds();
+        assert!(zoom.size.width > gpui_kit::px(400.));
+        assert_eq!(zoom.size.width, w.find("fileIconTheme").bounds().size.width);
+        let old = view.read(cx).store.preferences["uiZoomLocked"] == true;
+        w.click("uiZoomLocked", cx);
+        assert_eq!(view.read(cx).store.preferences["uiZoomLocked"], !old);
+        w.click("settings-language", cx);
+        w.render_frame(cx);
+        let zh = w.find("zhCN").bounds();
+        let en = w.find("enUS").bounds();
+        assert_eq!(zh.top(), en.top());
+        assert!(zh.right() < en.left());
     });
     cleanup(root);
 }

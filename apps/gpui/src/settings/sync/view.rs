@@ -85,14 +85,12 @@ impl Workspace {
                             .min_w(unit(175.)),
                     ),
             )
-            .child(
-                self.draft_checkbox(
-                    "pathStyleAccessEnabled",
-                    tr(zh, "路径式访问", "Path style access"),
-                    cx,
-                )
-                .disabled(busy || !custom),
-            );
+            .child(self.draft_checkbox_disabled(
+                "pathStyleAccessEnabled",
+                tr(zh, "路径式访问", "Path style access"),
+                !custom,
+                cx,
+            ));
         if custom {
             config = config
                 .child(self.draft_checkbox(

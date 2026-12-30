@@ -357,7 +357,7 @@ impl Panel {
         let target = path.clone();
         let name_target = path.clone();
         let owner = cx.entity();
-        let glyph = icon(file.icon(), 14., if folder { p.folder } else { p.muted });
+        let glyph = p.file_icon(&file.name, folder, false, 14.);
         let mut row = div()
             .id((
                 if side == Remote {
@@ -391,7 +391,7 @@ impl Panel {
                     .gap(unit(7.))
                     .flex()
                     .items_center()
-                    .child(glyph.flex_shrink_0())
+                    .child(glyph)
                     .child(div().truncate().child(file.name.clone()))
                     .id((
                         if side == Remote {

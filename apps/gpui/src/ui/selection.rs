@@ -14,6 +14,7 @@ pub struct SelectionControl {
     disabled: bool,
     target: bool,
     mixed: bool,
+    card_detail: Option<SharedString>,
 }
 
 impl SelectionControl {
@@ -25,7 +26,13 @@ impl SelectionControl {
             disabled: false,
             target: false,
             mixed: false,
+            card_detail: None,
         }
+    }
+
+    pub(crate) fn card(mut self, detail: impl Into<SharedString>) -> Self {
+        self.card_detail = Some(detail.into());
+        self
     }
 
     pub(crate) fn target(mut self) -> Self {
@@ -66,7 +73,47 @@ impl<F: Fn(&bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
         let Control(control, change) = self;
         let label = control.label.clone();
         let target = control.target;
+        let detail = control.card_detail.clone();
         let checkbox = control.into_checkbox(w, cx, change);
+        if let Some(detail) = detail {
+            let p = *cx.global::<Palette>();
+            return checkbox
+                .w_full()
+                .flex_row_reverse()
+                .items_center()
+                .gap(unit(16.))
+                .px(unit(16.))
+                .py(unit(14.))
+                .rounded(unit(6.))
+                .border_1()
+                .border_color(p.border)
+                .bg(p.card)
+                .hover(|d| d.bg(p.hover))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(unit(4.))
+                        .child(
+                            div()
+                                .text_size(super::text(13.))
+                                .line_height(super::text(16.))
+                                .font_weight(FontWeight::BOLD)
+                                .child(label),
+                        )
+                        .when(!detail.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .text_size(super::text(12.))
+                                    .line_height(super::text(18.))
+                                    .text_color(p.faint)
+                                    .child(detail),
+                            )
+                        }),
+                );
+        }
         if target {
             return checkbox
                 .items_center()
@@ -101,6 +148,7 @@ impl SelectionControl {
             disabled,
             target,
             mixed,
+            ..
         } = self;
         let p = *cx.global::<Palette>();
         let amount = w.with_element_namespace(id.clone(), |w| {

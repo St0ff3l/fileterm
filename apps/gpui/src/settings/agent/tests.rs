@@ -49,8 +49,9 @@ fn client_discovery_cancel_scope_and_isolated_preferences(cx: &mut gpui_kit::Tes
             ws.toggle_agent_profile("a",true,w,cx);
             ws.toggle_agent_profile("a",true,w,cx);
             assert_eq!(ws.store.preferences["mcpAgent"]["allowedProfileIds"],json!(["a"]));
-            ws.choose_agent("operationPolicy","full-access".into(),w,cx);
         });
+        w.render_frame(cx);
+        w.click(("agent-policy",2usize),cx);
         w.render_frame(cx);
         assert!(w.has_active_dialog(cx));
         w.click("cancel",cx);

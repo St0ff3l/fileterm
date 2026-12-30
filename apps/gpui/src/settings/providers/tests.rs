@@ -166,6 +166,12 @@ fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::Test
         w.input("second", cx);
         w.press("enter", cx);
         w.render_frame(cx);
+        w.scroll(
+            "model-entry",
+            gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-240.))),
+            cx,
+        );
+        w.render_frame(cx);
         w.click("provider-model-second", cx);
         w.press("left", cx);
         assert_eq!(

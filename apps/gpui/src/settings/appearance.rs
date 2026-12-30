@@ -370,7 +370,7 @@ impl Workspace {
                 .child(line().flex_wrap().items_end()
                     .child(field_label(p,tr(zh,"主题预设","Theme preset")).min_w(unit(108.)).child(preset))
                     .child(field_label(p,name).min_w(unit(108.)).child(field))
-                    .child(p.action_button("save-theme").primary().h(unit(36.)).child(icon("app-edit",16.,p.on_accent)).label(if editing{tr(zh,"更新自定义主题","Update custom theme")}else{tr(zh,"保存自定义主题","Save theme")}).on_click(cx.listener(move |ws,_,w,cx|if ws.theme_current(epoch){ws.save_theme(w,cx)})))
+                    .child(p.action_button("save-theme").primary().h(unit(36.)).accessibility_label(if editing{tr(zh,"更新自定义主题","Update custom theme")}else{tr(zh,"保存自定义主题","Save theme")}).child(line().gap(unit(8.)).child(icon("app-edit",14.,p.on_accent)).child(if editing{tr(zh,"更新自定义主题","Update custom theme")}else{tr(zh,"保存自定义主题","Save theme")})).on_click(cx.listener(move |ws,_,w,cx|if ws.theme_current(epoch){ws.save_theme(w,cx)})))
                     .when(editing,|d|d.child(p.icon_button("delete-theme").ghost().size(unit(36.)).tooltip(tr(zh,"删除自定义主题","Delete custom theme")).child(icon("material-delete",16.,p.danger)).on_click(cx.listener(move |ws,_,w,cx|if ws.theme_current(epoch){ws.confirm_delete_theme(w,cx)})))))
                 .child(self.theme_sample(display,&family)))
             .child(div().id("appearance-advanced").role(Role::Button).tab_index(0).cursor_pointer().flex().gap(unit(6.)).items_center().text_color(p.muted)
@@ -389,11 +389,16 @@ impl Workspace {
             .child(self.pref_select("uiZoomPercent",tr(zh,"界面缩放","Interface zoom"),"",(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
             .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface font size"),"",(80..=150).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
             .child(hint(p,theme::effective_scale(&self.store.preferences,zh)))
+            .child(self.pref_select("fileIconTheme",tr(zh,"文件图标主题","File icon theme"),"",vec![
+                (json!("fileterm"),tr(zh,"FileTerm（单色）","FileTerm (monochrome)").into()),
+                (json!("jetbrains"),tr(zh,"JetBrains（彩色）","JetBrains (color)").into()),
+            ],cx))
+            .child(div().flex().flex_col().gap(unit(10.))
             .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),tr(zh,"开启后，视图菜单不能更改应用界面大小。终端字号缩放仍由终端设置单独控制。","When enabled, the View menu cannot change the app interface size. Terminal font zoom remains independent."),cx))
             .child(self.pref_check("compactTabBar",tr(zh,"紧凑标签栏","Compact tab bar"),tr(zh,"开启后顶部标签栏高度为 36px；关闭后恢复原来的 48px。","Use a 36px tab bar instead of 48px."),cx))
             .child(self.pref_check("pillButtons",tr(zh,"圆形胶囊按钮","Rounded pill buttons"),tr(zh,"开启后全局按钮使用胶囊大圆角（方形图标按钮使用 12px 圆角）；关闭后恢复经典小圆角。","Use pill corners for action buttons and 12px rounded squares for icon buttons. Turn off for classic corners."),cx))
             .child(self.pref_check("filePanelRememberRatio",tr(zh,"记住面板比例与表格列宽","Remember panel ratio and table column widths"),tr(zh,"拖动结束或隐藏、展开后保存，下次打开同一连接时恢复面板比例及表格列宽。","Save the panel ratio and table column widths after resizing or hiding or showing a panel, then restore them for the same connection."),cx))
-            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Mask connection addresses"),tr(zh,"在服务器总览、系统侧栏、系统信息、网络连接页和拓扑画板遮盖连接地址。悬停或键盘聚焦可查看。","Mask addresses in the server overview, system sidebar, system info, network connections and topology board. Hover or focus to reveal."),cx)));
+            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Mask connection addresses"),tr(zh,"在服务器总览、系统侧栏、系统信息、网络连接页和拓扑画板遮盖连接地址。悬停或键盘聚焦可查看。","Mask addresses in the server overview, system sidebar, system info, network connections and topology board. Hover or focus to reveal."),cx))));
         #[cfg(any(target_os = "linux", test))]
         let panel = self.with_linux_mode(panel, cx);
         panel.child(

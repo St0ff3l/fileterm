@@ -16,6 +16,7 @@ fn open(ws: &Entity<Workspace>, w: &mut Window, cx: &mut App) -> Entity<Board> {
         cx.notify();
     });
     w.render_frame(cx);
+    assert!(w.try_find("sidebar-material-dashboard").is_none());
     ws.read(cx).sessions.transfer.clone().unwrap()
 }
 

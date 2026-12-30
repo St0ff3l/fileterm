@@ -1,7 +1,7 @@
 //! Monitoring cards share the same vocabulary in connection drafts and defaults.
 //! A drop is accepted only while its owner and the order at drag start still match.
 use super::{controls::*, *};
-use gpui_kit::component::{Disableable, checkbox::Checkbox};
+use gpui_kit::component::Disableable;
 use std::{cell::Cell, rc::Rc};
 const METRICS: [(&str, &str, &str); 11] = [
     ("load", "负载", "Load"),
@@ -242,11 +242,11 @@ impl Cards<'_> {
             let values = all.clone();
             let change = self.update.clone();
             let active = values.iter().any(|v| group.iter().any(|key| v == key));
-            Checkbox::new(id)
+            crate::ui::selection::SelectionControl::new(id)
                 .label(title)
                 .checked(active)
                 .disabled(!self.enabled)
-                .on_click(cx.listener(move |ws, on: &bool, w, cx| {
+                .on_change(cx.listener(move |ws, on: &bool, w, cx| {
                     change(ws, VISIBLE, toggle(&values, &group, *on), w, cx)
                 }))
         };

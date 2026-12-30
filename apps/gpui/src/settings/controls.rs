@@ -1,6 +1,6 @@
 use super::*;
+use crate::ui::selection::SelectionControl;
 use crate::ui::unit;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 
 // Match .advanced-toggle-list. The kit group owns arrow navigation and tab stops.
@@ -240,16 +240,37 @@ impl Workspace {
         let generation = self.settings.generation;
         let expected = pref(&self.store.preferences, path).clone();
         let active = expected == true;
-        row(self.palette, label, detail).child(Checkbox::new(path).checked(active).on_click(
-            cx.listener(move |ws, enabled: &bool, w, cx| {
-                if !ws.settings_current(generation)
-                    || pref(&ws.store.preferences, path) != &expected
-                {
-                    return;
-                }
-                ws.set_preference(patch(&ws.store.preferences, path, json!(enabled)), w, cx);
-            }),
-        ))
+        let grouped = path.starts_with("connectionDefaults.");
+        let check = SelectionControl::new(path).label(label).checked(active);
+        let check = if grouped { check } else { check.card(detail) };
+        div()
+            .w_full()
+            .flex_none()
+            .child(
+                check.on_change(cx.listener(move |ws, enabled: &bool, w, cx| {
+                    if !ws.settings_current(generation)
+                        || pref(&ws.store.preferences, path) != &expected
+                    {
+                        return;
+                    }
+                    ws.set_preference(patch(&ws.store.preferences, path, json!(enabled)), w, cx);
+                })),
+            )
+            .when(grouped, |d| {
+                d.flex()
+                    .flex_col()
+                    .gap(unit(4.))
+                    .px(unit(12.))
+                    .py(unit(10.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .when(!detail.is_empty(), |d| {
+                        d.child(
+                            hint(self.palette, detail)
+                                .ml(unit(22.))
+                                .font_weight(FontWeight::NORMAL),
+                        )
+                    })
+            })
     }
 
     pub(super) fn pref_select(
@@ -262,20 +283,24 @@ impl Workspace {
     ) -> Div {
         let generation = self.settings.generation;
         let expected = pref(&self.store.preferences, path).clone();
-        row(self.palette, label, detail).child(div().w(unit(168.)).min_w(unit(95.)).child(select(
-            path,
-            expected.clone(),
-            choices,
-            self.palette,
-            cx,
-            move |ws, v, w, cx| {
-                if !ws.settings_current(generation)
-                    || pref(&ws.store.preferences, path) != &expected
-                {
-                    return;
-                }
-                ws.set_preference(patch(&ws.store.preferences, path, v), w, cx);
-            },
-        )))
+        field_label(self.palette, label)
+            .flex_none()
+            .w_full()
+            .child(select(
+                path,
+                expected.clone(),
+                choices,
+                self.palette,
+                cx,
+                move |ws, v, w, cx| {
+                    if !ws.settings_current(generation)
+                        || pref(&ws.store.preferences, path) != &expected
+                    {
+                        return;
+                    }
+                    ws.set_preference(patch(&ws.store.preferences, path, v), w, cx);
+                },
+            ))
+            .when(!detail.is_empty(), |d| d.child(hint(self.palette, detail)))
     }
 }

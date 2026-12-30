@@ -544,6 +544,7 @@ fn theme_switch_preserves_file_icons_and_separate_ui_and_code_fonts(
             });
             assert_home(w, cx);
             assert_eq!(workspace.read(cx).palette.dark, mode == "dark");
+            assert!(workspace.read(cx).palette.jetbrains_icons);
             assert_eq!(
                 workspace.read(cx).store.preferences["fileIconTheme"],
                 "jetbrains"

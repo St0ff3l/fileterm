@@ -77,15 +77,16 @@ impl Workspace {
             let key = *key;
             let label = tr(zh, ch, en);
             let checked = self.store.preferences["diagnosticLogCategories"][key] == true;
-            let toggle = gpui_kit::component::checkbox::Checkbox::new(("log-category", i))
-                .aria_label(label)
+            let toggle = crate::ui::selection::SelectionControl::new(("log-category", i))
+                .label(label)
+                .card("")
                 .checked(checked)
-                .on_click(cx.listener(move |ws, v: &bool, w, cx| {
+                .on_change(cx.listener(move |ws, v: &bool, w, cx| {
                     if ws.settings_current(generation) && ws.settings.tab == "logs" {
                         ws.set_preference(json!({"diagnosticLogCategories":{(key):v}}), w, cx)
                     }
                 }));
-            categories = categories.child(row(p, label, "").child(toggle));
+            categories = categories.child(toggle);
         }
         panel().child(folder).child(categories.child(hint(p,tr(zh,"仅打开排查所需的分类，复现问题后及时关闭。","Enable only the categories needed for troubleshooting. Disable them after reproducing the issue."))))
     }

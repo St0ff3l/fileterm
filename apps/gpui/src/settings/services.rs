@@ -1,5 +1,5 @@
 use super::{controls::*, *};
-use gpui_kit::component::{Disableable, WindowExt, button::ButtonVariant, checkbox::Checkbox};
+use gpui_kit::component::{WindowExt, button::ButtonVariant};
 
 impl Workspace {
     pub(super) fn draft_checkbox(
@@ -7,19 +7,30 @@ impl Workspace {
         key: &'static str,
         label: &'static str,
         cx: &Context<Self>,
-    ) -> Checkbox {
+    ) -> AnyElement {
+        self.draft_checkbox_disabled(key, label, false, cx)
+    }
+
+    pub(super) fn draft_checkbox_disabled(
+        &self,
+        key: &'static str,
+        label: &'static str,
+        disabled: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let generation = self.settings.generation;
-        Checkbox::new(key)
-            .disabled(self.settings.pending())
+        crate::ui::selection::SelectionControl::new(key)
+            .disabled(disabled || self.settings.pending())
             .checked(self.settings.draft[key] == true)
             .label(label)
-            .on_click(cx.listener(move |ws, v: &bool, _, cx| {
-                if !ws.settings_current(generation) || ws.settings.pending() {
+            .on_change(cx.listener(move |ws, v: &bool, _, cx| {
+                if disabled || !ws.settings_current(generation) || ws.settings.pending() {
                     return;
                 }
                 ws.settings.draft[key] = json!(v);
                 cx.notify();
             }))
+            .into_any_element()
     }
     pub(super) fn draft_field(
         &mut self,

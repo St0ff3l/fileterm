@@ -976,3 +976,4 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 - 合并后 GPUI 回归通过。WSL Ubuntu 495 项，Windows 502 项、2 项默认忽略，另跑 native_frames 通过。两端 Clippy --no-deps 完成，共享后端仍有警告。Windows 125% 深色中文环境下对照 Tauri v2.3.6-beta.3 与 GPUI，共 26 组，含 8 个主页面、13 个设置子页、界面缩放区域和 4 个连接编辑器状态。主窗口原版 1903×996、GPUI 1902×996，编辑器均为 1075×850。原版传输页隐藏本机列表与路径。未连接真实服务器，未验收 Linux 实机显示。
 - 视觉差异优先处理文件传输独立标签占宽，以及设置页的全宽选择器、圆形选项、说明卡片和主题保存按钮。AI、MCP / CLI、默认连接、安全、同步、更新、日志的分组与顺序仍需对齐。管理器空状态布局较接近，连接编辑器需核对字段间距、选中态与说明换行。运行 npm run test:gpui -- native_frames -- --ignored --nocapture 可重新生成 GPUI 样图。
 - GPUI 和专用脚本移入 apps/gpui，图标源文件归入 assets，默认网络端口规则抽入 crates/fileterm-core。Tauri 与 Web 继续共享 apps/tauri/src-tauri。更新 Docker 构建上下文、CI 和版本同步。
+- 第二轮视觉回归将传输标签扩展到整个工作区，设置页复用圆形选择控件及说明卡片，调整外观、终端、快捷键、AI、MCP 和连接默认值。文件面板、目录树和传输列表跟随图标主题。Windows 调整鸿蒙字体在非整数像素字号的灰度栅格化。Windows 503 项、WSL Ubuntu 496 项通过。AI 模型区域顺序、权限矩阵、设置页间距和跨平台字体观感仍需继续核对。

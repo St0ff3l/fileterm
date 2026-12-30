@@ -84,21 +84,13 @@ fn mono(name: &str, folder: bool, expanded: bool) -> &'static str {
 
 impl Palette {
     // Shared entry point for the independently migrated file panes.
-    #[allow(dead_code)]
-    pub fn file_icon(
-        self,
-        prefs: &Value,
-        path: &str,
-        folder: bool,
-        expanded: bool,
-        size: f32,
-    ) -> AnyElement {
+    pub fn file_icon(self, path: &str, folder: bool, expanded: bool, size: f32) -> AnyElement {
         let name = path
             .rsplit(['/', '\\'])
             .next()
             .unwrap_or_default()
             .to_lowercase();
-        if prefs["fileIconTheme"] == "jetbrains"
+        if self.jetbrains_icons
             && let Some(icon) = colored(&name, folder, self.dark).and_then(image)
         {
             return img(icon)
@@ -109,7 +101,7 @@ impl Palette {
         let data = asset(mono(&name, folder, expanded)).unwrap();
         svg()
             .data(data.as_bytes())
-            .text_color(self.muted)
+            .text_color(if folder { self.folder } else { self.muted })
             .size(unit(size))
             .flex_shrink_0()
             .into_any_element()

@@ -182,13 +182,15 @@ impl Workspace {
         let socket = tr(zh, "Agent socket 路径", "Agent socket path");
         let agent = self.settings_input("agent-socket", socket, &path, false, w, cx);
         panel().child(section(p,tr(zh,"连接默认值","Connection defaults"))
-            .child(hint(p,tr(zh,"默认值用于新建连接，已有连接可单独设置。","Defaults apply to new connections. Existing profiles have their own settings.")))
+            .child(hint(p,tr(zh,"SSH 默认值用于新建连接。文件区域显示模式和 SFTP 并发预读适用于所有连接。","SSH defaults apply to new connections. File area display and SFTP read-ahead apply to all connections.")))
+            .child(div().flex().flex_col().gap(unit(8.)).child(div().font_weight(FontWeight::SEMIBOLD).child(tr(zh,"高级设置","Advanced settings")))
+            .child(div().flex().flex_col().border_1().border_color(p.border).rounded(unit(8.)).overflow_hidden()
             .child(self.pref_check("connectionDefaults.terminalCommandCompletion",tr(zh,"使用 FileTerm 命令候选","Use FileTerm command suggestions"),tr(zh,"在 SSH 终端显示命令、历史和路径候选。Tab 填入，Esc 关闭。关闭后使用远端终端自身的补全。","Show command, history and path suggestions in SSH terminals. Tab inserts and Esc dismisses. Turn off to use remote shell completion."),cx))
-            .child(self.pref_check("connectionDefaults.useEmptyPassword",tr(zh,"使用空密码认证","Authenticate with an empty password"),tr(zh,"仅适用于明确允许空密码的可信测试服务器。","Use only on trusted test servers that allow empty passwords."),cx))
-            .child(self.pref_check("connectionDefaults.enableExecChannel",tr(zh,"启用后台命令通道（Exec）","Enable background command channel (Exec)"),tr(zh,"额外建立一条 SSH 命令连接，用于读取系统信息、root 文件视图、终端目录跟随和用户状态同步。","Open an extra SSH command connection for system info, root file access, terminal directory tracking and user state sync."),cx))
-            .child(self.pref_check("connectionDefaults.enableResourceMonitoring",tr(zh,"资源监控","Resource monitoring"),tr(zh,"按下方间隔采集系统指标。关闭时保留卡片选择和顺序。","Collect system metrics at the selected interval. Turning monitoring off preserves the selected cards and their order."),cx))
-            .child(row(p,tr(zh,"采集间隔","Sample interval"),"").child(div().w(unit(168.)).child(interval)))
-            .child(choices)
+            .child(self.pref_check("connectionDefaults.useEmptyPassword",tr(zh,"使用空密码认证","Authenticate with an empty password"),tr(zh,"仅适用于明确允许空密码的可信测试服务器。","Use only on trusted test servers that allow empty passwords."),cx).border_t_1().border_color(p.border))
+            .child(self.pref_check("connectionDefaults.enableExecChannel",tr(zh,"启用后台命令通道（Exec）","Enable background command channel (Exec)"),tr(zh,"额外建立一条 SSH 命令连接，用于读取系统信息、root 文件视图、终端目录跟随和用户状态同步。","Open an extra SSH command connection for system info, root file access, terminal directory tracking and user state sync."),cx).border_t_1().border_color(p.border))
+            .child(self.pref_check("connectionDefaults.enableResourceMonitoring",tr(zh,"资源监控","Resource monitoring"),tr(zh,"按下方间隔采集系统指标。关闭时保留卡片选择和顺序。","Collect system metrics at the selected interval. Turning monitoring off preserves the selected cards and their order."),cx).border_t_1().border_color(p.border))
+            .child(line().px(unit(12.)).pb(unit(10.)).child(tr(zh,"采集间隔","Sample interval")).child(div().w(unit(168.)).child(interval)))
+            .child(choices.px(unit(12.)).pb(unit(12.)))))
             .child(self.pref_check("transferSidebarCollapsedByDefault",tr(zh,"FTP/SFTP 默认收起侧边栏","Collapse FTP/SFTP sidebar by default"),tr(zh,"FTP/SFTP 会话默认收起左侧侧边栏。手动调整过的会话保持当前状态。","FTP/SFTP sessions start with the left sidebar collapsed. Sessions you adjust manually keep their current state."),cx))
             .child(self.pref_check("sftpConcurrentReads",tr(zh,"SFTP 下载并发预读","SFTP concurrent reads"),tr(zh,"并发读取、按序写入，适合 VPN 等高延迟网络。开始或继续下载时生效。若不兼容，请关闭后重试。","Read blocks in parallel and write them in order on high-latency links. Applies to new and resumed downloads. Turn off if your server has trouble."),cx))
             .child(self.pref_check("connectionDefaults.legacyAlgorithms",tr(zh,"兼容旧版 SSH 算法","Legacy SSH algorithms"),tr(zh,"这会降低连接安全性。仅用于可信且需要兼容的旧设备。","This reduces connection security. Use only for trusted legacy devices that require compatibility."),cx)))
@@ -201,7 +203,7 @@ impl Workspace {
     pub(super) fn language_settings(&self, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let generation = self.settings.generation;
-        let mut items = section(p, tr(self.zh, "语言", "Language"));
+        let mut items = line().flex_wrap().gap(unit(8.));
         for (key, title) in [("zhCN", "简体中文"), ("enUS", "English")] {
             let active = self.store.preferences["locale"] == key;
             items = items.child(
@@ -214,7 +216,7 @@ impl Workspace {
                     .cursor_pointer()
                     .flex()
                     .items_center()
-                    .h(unit(44.))
+                    .h(unit(32.))
                     .px(unit(14.))
                     .border_1()
                     .rounded(unit(6.))
@@ -231,6 +233,6 @@ impl Workspace {
                     .test_support(),
             );
         }
-        panel().child(items)
+        panel().child(section(p, tr(self.zh, "语言", "Language")).child(items))
     }
 }

@@ -674,7 +674,7 @@ impl Render for Workspace {
                         .flex()
                         .flex_1()
                         .min_h_0()
-                        .child(self.sidebar(cx))
+                        .when(self.page != Page::Transfers, |d| d.child(self.sidebar(cx)))
                         .child(
                             div()
                                 .flex()

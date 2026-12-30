@@ -3,7 +3,7 @@
 use super::{controls::*, *};
 use crate::ui::segmented::Segments;
 mod setup;
-use gpui_kit::component::{Disableable, checkbox::Checkbox};
+use gpui_kit::component::Disableable;
 
 #[cfg(test)]
 mod tests;
@@ -237,42 +237,65 @@ impl Workspace {
             tr(zh, "基础安全操作", "Basic safe operations"),
             tr(zh, "完全访问", "Full access"),
         ];
-        let detail = match policy.as_str() {
-            Some("full-access") => tr(
-                zh,
-                "可执行高风险操作并跳过审批，仅限可信客户端。",
-                "High-risk actions may skip approval. Use only for trusted clients.",
-            ),
-            Some("basic-safe-operations") => tr(
-                zh,
-                "允许基础命令、文件修改和隧道，受审批和风险限制。",
-                "Basic commands, file changes and tunnels are subject to review and risk checks.",
-            ),
-            _ => tr(
+        let details = [
+            tr(
                 zh,
                 "只允许查询，不允许更改远端。",
                 "Query access only. Remote changes are blocked.",
             ),
-        };
-        let options = POLICY
-            .into_iter()
-            .zip(titles)
-            .map(|(k, label)| (json!(k), label.into()))
-            .collect();
-        let mut table = section(p, tr(zh, "外部客户端权限", "External client access")).child(
-            row(p, tr(zh, "操作策略", "Operation policy"), detail).child(select(
-                "mcpAgent.operationPolicy",
-                policy,
-                options,
+            tr(
+                zh,
+                "允许基础命令、文件修改和隧道，受审批和风险限制。",
+                "Basic commands, file changes and tunnels are subject to review and risk checks.",
+            ),
+            tr(
+                zh,
+                "可执行高风险操作并跳过审批，仅限可信客户端。",
+                "High-risk actions may skip approval. Use only for trusted clients.",
+            ),
+        ];
+        let selected = POLICY.iter().position(|key| policy == *key);
+        let cards = gpui_kit::component::radio::RadioGroup::horizontal("mcpAgent.operationPolicy")
+            .gap(unit(10.))
+            .w_full()
+            .flex_wrap()
+            .selected_index(selected)
+            .children(titles.into_iter().enumerate().map(|(i, title)| {
+                gpui_kit::component::radio::Radio::new(("agent-policy", i))
+                    .min_w(unit(160.))
+                    .flex_1()
+                    .p(unit(12.))
+                    .rounded(unit(8.))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.card)
+                    .when(selected == Some(i), |card| {
+                        card.border_color(p.highlight).bg(p.accent_muted)
+                    })
+                    .label(title)
+                    .child(hint(p, details[i]))
+            }))
+            .on_change(cx.listener(move |ws, i: &usize, w, cx| {
+                if ws.agent_page(generation)
+                    && let Some(key) = POLICY.get(*i)
+                {
+                    ws.choose_agent("operationPolicy", json!(key), w, cx)
+                }
+            }));
+        let header = section(p, "MCP / CLI")
+            .child(hint(
                 p,
-                cx,
-                move |ws, v, w, cx| {
-                    if ws.agent_page(generation) {
-                        ws.choose_agent("operationPolicy", v, w, cx)
-                    }
-                },
-            )),
-        );
+                tr(
+                    zh,
+                    "设置外部客户端可访问的连接和操作权限。此处不会自动修改任何客户端配置文件。",
+                    "Choose the connections and operations available to external clients. Client configuration files are not modified automatically.",
+                ),
+            ))
+            ;
+        let mut table = div().flex().flex_col().gap(unit(10.)).rounded(unit(8.)).border_1().border_color(p.border).p(unit(12.))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(zh,"MCP / CLI 共用执行权限","MCP / CLI execution permissions")))
+            .child(hint(p,tr(zh,"MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。","Both clients share this policy. Operations require an authorized connection and protocol support.")))
+            .child(cards);
         let cell = |label: &'static str| {
             div()
                 .flex_1()
@@ -301,7 +324,7 @@ impl Workspace {
                 }
             })));
         }
-        table
+        header.child(table)
     }
     fn agent_profiles(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
@@ -380,11 +403,12 @@ impl Workspace {
             };
             let target = format!("{} · {status}", masked(profile));
             result = result.child(
-                row(p, name.clone(), target).child(
-                    Checkbox::new(("agent-profile", i))
+                div().w_full().child(
+                    crate::ui::selection::SelectionControl::new(("agent-profile", i))
                         .checked(checked)
-                        .aria_label(name)
-                        .on_click(cx.listener(move |ws, v: &bool, w, cx| {
+                        .label(name)
+                        .card(target)
+                        .on_change(cx.listener(move |ws, v: &bool, w, cx| {
                             if ws.agent_page(generation) {
                                 ws.toggle_agent_profile(&id, *v, w, cx)
                             }

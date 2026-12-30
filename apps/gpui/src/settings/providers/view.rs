@@ -111,14 +111,27 @@ impl Workspace {
                 }
             },
         );
-        section(p,tr(zh,"AI 服务商","AI providers"))
-            .child(row(p,tr(zh,"当前配置","Provider"),"").child(if busy{choose.compact(true)}else{choose})
-                .child(p.action_button("new-provider").disabled(busy).label(tr(zh,"新建","New"))
-                    .on_click(cx.listener(move|ws,_,_,cx|if ws.ai_current(generation){ws.select_provider(None,cx)}))))
-            .child(row(p,tr(zh,"服务商预设","Preset"),tr(zh,"应用预设会重置已选模型，保留待保存的密钥和启用状态。","A preset resets the model list and keeps the pending key and enabled state."))
-                .child(if busy{preset.compact(true)}else{preset}))
-            .child(self.draft_field("name",tr(zh,"名称","Name"),false,w,cx))
-            .child(row(p,tr(zh,"接口类型","API type"),"").child(if busy{kind.compact(true)}else{kind}))
+        let current = self.settings.draft["name"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .unwrap_or(tr(zh, "尚未配置服务商", "No provider configured"))
+            .to_owned();
+        section(p,"AI Provider")
+            .child(hint(p,tr(zh,"服务商配置保存在本机，供 AI 助手调用。","Provider settings are stored locally for the AI assistant.")))
+            .child(div().flex().items_center().gap(unit(12.)).p(unit(14.)).rounded(unit(8.)).border_1().border_color(p.border).bg(p.card)
+                .child(icon("material-auto_awesome",18.,p.highlight))
+                .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(current)))
+            .child(field_label(p,tr(zh,"切换服务商","Switch provider")).flex_none().child(line()
+                .child(div().flex_1().min_w_0().child(if busy{choose.compact(true)}else{choose}))
+                .child(p.action_button("new-provider").disabled(busy).label(tr(zh,"+ 新建 Provider","+ New provider"))
+                    .on_click(cx.listener(move|ws,_,_,cx|if ws.ai_current(generation){ws.select_provider(None,cx)})))))
+            .child(section(p,tr(zh,"配置详情","Configuration"))
+                .child(field_label(p,tr(zh,"服务商预设","Preset")).flex_none()
+                    .child(if busy{preset.compact(true)}else{preset})
+                    .child(hint(p,tr(zh,"应用预设会重置已选模型，保留待保存的密钥和启用状态。","A preset resets the model list and keeps the pending key and enabled state."))))
+                .child(line().flex_wrap().items_end()
+                    .child(div().min_w(unit(180.)).flex_1().child(self.draft_field("name",tr(zh,"名称","Name"),false,w,cx)))
+                    .child(field_label(p,tr(zh,"接口类型","API type")).min_w(unit(180.)).child(if busy{kind.compact(true)}else{kind}))))
     }
 
     fn provider_credentials(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -221,9 +234,9 @@ impl Workspace {
         }
         panel()
             .child(setup)
+            .child(credentials)
             .child(models)
             .children(caps)
-            .child(credentials)
             .child(
                 actions
                     .child(self.provider_button(
