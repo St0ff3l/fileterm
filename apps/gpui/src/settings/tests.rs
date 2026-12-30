@@ -207,7 +207,9 @@ fn shortcut_modifier_and_focus_loss_do_not_commit_or_leave_feedback(
         });
         w.render_frame(cx);
         let before = view.read(cx).shortcuts.model.binding("numbers").to_owned();
-        assert_eq!(w.find("numbers").bounds().size.height, crate::ui::unit(36.));
+        let numbers = w.find("numbers").bounds();
+        assert_eq!(numbers.size.height, crate::ui::unit(36.));
+        assert!(numbers.top() - w.find("newTab").bounds().top() >= crate::ui::unit(49.));
         w.click("numbers", cx);
         before
     });

@@ -480,7 +480,7 @@ impl Workspace {
             "updates" => self.update_settings(w, cx),
             "logs" => self.log_settings(content_width, w, cx),
             "language" => self.language_settings(cx),
-            "shortcuts" => self.shortcut_settings(cx),
+            "shortcuts" => self.shortcut_settings(w, cx),
             _ => self.about_settings(cx),
         };
         let measured = handle.clone();

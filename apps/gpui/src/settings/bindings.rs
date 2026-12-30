@@ -194,25 +194,26 @@ impl Workspace {
                 )
             })
     }
-    pub(super) fn shortcut_settings(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn shortcut_settings(&self, w: &Window, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
-        let tabs=section(p,tr(zh,"标签页","Tabs")).child(hint(p,tr(zh,
+        let tabs=section(p,tr(zh,"标签页","Tabs")).child(tools_hint(w,p,tr(zh,
             "点击按键后按下新组合。Esc 取消，退格键停用，修改仅在本机生效。数字 1–8 按显示顺序选择标签页，9 切换到最后一个。远程桌面捕获键盘时优先接收按键。",
-            "Click a shortcut and press a new combination. Esc cancels and Backspace disables it. Changes apply only on this device. Numbers 1–8 select tabs in order and 9 selects the last tab. Remote keyboard capture takes priority.")).max_w(crate::ui::text(456.)).mt(-unit(4.)));
+            "Click a shortcut and press a new combination. Esc cancels and Backspace disables it. Changes apply only on this device. Numbers 1–8 select tabs in order and 9 selects the last tab. Remote keyboard capture takes priority.")));
         let keys = if cfg!(target_os = "macos") {
             "⌘Q / ⌘W / ⌘C / ⌘V"
         } else {
             "Alt+F4"
         };
-        let terminal=section(p,tr(zh,"终端与窗口","Terminal and window")).child(hint(p,if zh{format!("系统快捷键 {keys} 保持有效，可为对应操作添加另一个组合。")}else{format!("System shortcuts {keys} stay active. You can add another combination for each action.")}));
+        let terminal=section(p,tr(zh,"终端与窗口","Terminal and window")).child(hint(p,if zh{format!("系统快捷键 {keys} 保持有效，可为对应操作添加另一个组合。")}else{format!("System shortcuts {keys} stay active. You can add another combination for each action.")}).mt(-unit(4.)));
         let group = || {
             div()
                 .flex()
                 .flex_col()
                 .flex_none()
+                .mb(unit(12.))
                 .border_1()
-                .border_color(p.border)
+                .border_color(p.border_default)
                 .rounded(unit(8.))
                 .overflow_hidden()
         };
@@ -222,11 +223,12 @@ impl Workspace {
             row(p, label, "")
                 .flex_wrap()
                 .justify_end()
-                .pl(unit(12.))
-                .pr(unit(20.))
+                .px(unit(12.))
                 .py(unit(6.))
-                .when(a != "newTab" && a != "close", |d| {
-                    d.border_t_1().border_color(p.border)
+                .when(a != "cycleNext" && a != "zoomReset", |d| {
+                    d.min_h(unit(49.))
+                        .border_b_1()
+                        .border_color(p.border_default)
                 })
                 .gap_x(unit(10.))
                 .gap_y(unit(6.))

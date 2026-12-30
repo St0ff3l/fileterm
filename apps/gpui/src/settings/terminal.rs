@@ -191,52 +191,54 @@ impl Workspace {
     pub(super) fn terminal_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
+        let display_hint = |label| hint(p, label).mt(-unit(4.));
         let display = section(p, tr(zh, "终端显示", "Terminal display"))
             .child(self.pref_select(
                 "terminalFontWeight",
                 tr(zh, "终端字重", "Terminal font weight"),
-                tr(zh,"字体偏细时可调高字重。立即应用到所有终端，不改变界面字体或终端字号；实际效果取决于字体支持的字重。","Increase the weight if text looks thin. Applies to all terminals without changing the interface font or terminal size. Results depend on the available font weights."),
+                "",
                 vec![
                     (json!(400), tr(zh, "常规（400）", "Regular (400)").into()),
                     (json!(500), tr(zh, "中等（500）", "Medium (500)").into()),
                     (json!(600), tr(zh, "半粗（600）", "Semi-bold (600)").into()),
                 ],
                 cx,
-            ))
-            .child(
-                self.pref_select(
-                    "terminalLineHeight",
-                    tr(zh, "终端行高", "Line height"),
-                    tr(
-                        zh,
-                        "调整终端行间距，可选 1.00× 到 1.50×。",
-                        "Adjust line spacing from 1.00× to 1.50×.",
-                    ),
-                    (100..=150)
-                        .step_by(5)
-                        .map(|v| {
-                            let n = v as f64 / 100.;
-                            (json!(n), format!("{n:.2}×"))
-                        })
-                        .collect(),
-                    cx,
-                ),
-            )
-            .child(hint(p,tr(zh,"控制终端字号缩放行为，适用于 macOS、Windows 和 Linux。","Control terminal font scaling on macOS, Windows and Linux.")))
+            ).gap(unit(7.)))
+            .child(display_hint(tr(zh,"字体偏细时可调高字重。立即应用到所有终端，不改变界面字体或终端字号；实际效果取决于字体支持的字重。","Increase the weight if text looks thin. Applies to all terminals without changing the interface font or terminal size. Results depend on the available font weights.")))
             .child(self.pref_select(
-            "terminalRenderer",
-            tr(zh, "终端渲染器", "Terminal renderer"),
-            tr(
+                "terminalLineHeight",
+                tr(zh, "终端行高", "Line height"),
+                "",
+                (100..=150)
+                    .step_by(5)
+                    .map(|v| {
+                        let n = v as f64 / 100.;
+                        (json!(n), format!("{n:.2}×"))
+                    })
+                    .collect(),
+                cx,
+            ).gap(unit(7.)))
+            .child(display_hint(tr(
+                    zh,
+                    "调整终端行间距，可选 1.00× 到 1.50×。",
+                    "Adjust line spacing from 1.00× to 1.50×.",
+                )))
+            .child(display_hint(tr(zh,"控制终端字号缩放行为，适用于 macOS、Windows 和 Linux。","Control terminal font scaling on macOS, Windows and Linux.")))
+            .child(self.pref_select(
+                "terminalRenderer",
+                tr(zh, "终端渲染器", "Terminal renderer"),
+                "",
+                vec![
+                    (json!("dom"), "DOM".into()),
+                    (json!("webgl"), "WebGL".into()),
+                ],
+                cx,
+            ).gap(unit(7.)))
+            .child(display_hint(tr(
                 zh,
                 "供原版终端使用。GPUI 采用原生渲染。",
                 "Used by the web terminal. GPUI renders natively.",
-            ),
-            vec![
-                (json!("dom"), "DOM".into()),
-                (json!("webgl"), "WebGL".into()),
-            ],
-            cx,
-        ))
+            )))
             .child(self.pref_check(
                 "terminalZoomLocked",
                 tr(zh, "锁定终端缩放", "Lock terminal zoom"),
@@ -419,6 +421,9 @@ mod tests {
                 ws.settings.select("terminal");
             });
             w.render_frame(cx);
+            let weight = w.find("terminalFontWeight").bounds();
+            let height = w.find("terminalLineHeight").bounds();
+            assert!(height.top() - weight.bottom() >= crate::ui::unit(66.));
             let original = view.read(cx).settings.text("history-limit", cx);
             view.update(cx, |ws, cx| {
                 ws.settings.fields["history-limit"].update(cx, |s, cx| {
