@@ -362,6 +362,10 @@ fn sidebar_metrics_grid_collapses_without_hiding_independent_panels(
         });
         w.render_frame(cx);
         let first = w.find("load").bounds();
+        assert_eq!(
+            w.find("reset-metrics").bounds().size.height,
+            crate::ui::unit(26.)
+        );
         assert_eq!(first.origin.y, w.find("memory").bounds().origin.y);
         assert!(first.origin.y < w.find("swap").bounds().origin.y);
         w.click("all-meters", cx);

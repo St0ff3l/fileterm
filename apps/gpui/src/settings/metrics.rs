@@ -335,7 +335,13 @@ impl Cards<'_> {
             };
             let title = tr(zh, cn, en);
             let control = checkbox(cx, key, title, vec![key]);
-            let handle = crate::ui::selection::drag_handle(p.faint);
+            let handle = div()
+                .size(unit(18.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon("app-drag-handle", 15., p.faint));
             let card = row()
                 .min_h(unit(if compact { 36. } else { 38. }))
                 .px(unit(if compact { 7. } else { 8. }))
@@ -346,10 +352,10 @@ impl Cards<'_> {
             cards = cards.child(list.item(card, key, title, p, cx));
         }
         let reset = self.update.clone();
-        body = body.when(visible, |d|d.child(line().justify_between()
-            .child(hint(p,tr(zh,"选择侧栏显示的指标；这里只影响显示，不会改变资源采集开关。","Choose which metrics appear in the sidebar. This does not change data collection.")).flex_1().text_size(crate::ui::text(11.)))
-            .child(p.action_button("reset-metrics").small().rounded(unit(4.)).text_size(crate::ui::text(11.)).disabled(!self.enabled)
-                .child(icon("app-refresh",13.,p.muted)).child(tr(zh,"重置顺序","Reset order"))
+        body = body.when(visible, |d|d.child(line().gap(unit(10.)).justify_between()
+            .child(hint(p,tr(zh,"选择侧栏显示的指标；这里只影响显示，不会改变资源采集开关。","Choose which metrics appear in the sidebar. This does not change data collection.")).flex_1().text_size(crate::ui::text(11.)).line_height(crate::ui::text(16.5)))
+            .child(p.action_button("reset-metrics").small().h(unit(26.)).px(unit(7.)).rounded(unit(6.)).disabled(!self.enabled)
+                .child(line().gap(unit(4.)).text_size(crate::ui::text(11.)).line_height(crate::ui::text(11.)).font_weight(FontWeight::NORMAL).child(icon("manager-app-refresh",13.,p.text)).child(tr(zh,"重置顺序","Reset order")))
                 .on_click(cx.listener(move |ws,_,w,cx|reset(ws, ORDER, json!(METRICS.map(|m| m.0)), w, cx)))))
             .child(cards));
         body.child(processes).child(network)
