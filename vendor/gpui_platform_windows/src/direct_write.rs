@@ -1012,6 +1012,18 @@ impl DirectWriteState {
                 )?;
             }
 
+            // DirectWrite skips from Medium to SemiBold for this face. Restore
+            // the missing coverage at antialiased edges without widening stems.
+            let font = &self.fonts[params.font_id.0];
+            if font.font_family_h == "HarmonyOS Sans SC"
+                && !params.is_emoji
+                && unsafe { font.font_face.GetWeight() } == DWRITE_FONT_WEIGHT_MEDIUM
+            {
+                for alpha in &mut bitmap_data {
+                    *alpha = (enhance_contrast(*alpha as f32 / 255., 0.38) * 255.).round() as u8;
+                }
+            }
+
             return Ok(bitmap_data);
         }
 

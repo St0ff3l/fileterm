@@ -117,7 +117,8 @@ fn windows_chinese_glyphs_preserve_intermediate_coverage() {
         ("外观与布局", 13. * 0.8, FontWeight::MEDIUM, 0.32..0.40),
         ("外观与布局", 11., FontWeight::MEDIUM, 0.32..0.40),
         ("外观与布局", 12., FontWeight::MEDIUM, 0.32..0.40),
-        ("外观与布局", 13.5, FontWeight::MEDIUM, 0.32..0.40),
+        // Sidebar text should sit between the original thin mask and the next heavier face.
+        ("外观与布局", 13.5, FontWeight::MEDIUM, 0.342..0.373),
         ("终端字重回看行数", 13., FontWeight::NORMAL, 0.29..0.36),
         ("回看与鼠标操作", 13., FontWeight::SEMIBOLD, 0.38..0.45),
         ("锁定界面缩放", 13., FontWeight::BOLD, 0.44..0.51),
