@@ -7,7 +7,6 @@ use gpui_kit::{
         Disableable,
         button::{Button, ButtonVariants},
         menu::{DropdownMenu, PopupMenuItem},
-        tooltip::Tooltip,
     },
     div, point,
     prelude::*,
@@ -281,7 +280,7 @@ impl Workspace {
                     .role(Role::Button)
                     .aria_label(title)
                     .cursor_pointer()
-                    .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
+                    .tooltip(move |w, cx| crate::session::compact_tip(title, p, w, cx))
                     .child(rate("tx", "app-arrow-up", p.network_tx))
                     .child(rate("rx", "app-arrow-down", p.network_rx))
                     .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
@@ -317,7 +316,7 @@ impl Workspace {
                     .h(unit(CHART + 8.))
                     .rounded(unit(4.))
                     .hover(move |s| s.bg(p.hover))
-                    .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
+                    .tooltip(move |w, cx| crate::session::compact_tip(title, p, w, cx))
                     .child(chart(history, p, offset))
                     .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
                         if matches!(e.keystroke.key.as_str(), "enter" | "space") && !ws.store.locked

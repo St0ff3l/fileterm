@@ -266,18 +266,21 @@ impl Board {
             .border_color(p.border)
             .flex_shrink_0()
             .child(div().text_color(p.faint).text_size(text(11.)).child(label))
-            .child(
-                div().flex_1().min_w_0().child(
-                    Styled::h(Input::new(&files.path_input), unit(24.))
+            .child(super::super::toolbar::PaneField {
+                input: files.path_input.clone(),
+                disabled: !available || self.busy,
+                p,
+                content: div().text_color(p.faint).child(
+                    Styled::h(Input::new(&files.path_input), unit(20.))
                         .id(format!("{id}-path"))
                         .aria_label(label)
                         .accessibility_id(format!("{id}-path"))
                         .appearance(false)
-                        .px(unit(6.))
+                        .px_0()
                         .text_size(text(12.))
                         .disabled(!available || self.busy),
                 ),
-            );
+            });
         let filter = super::super::toolbar::FilterBar {
             id,
             p,

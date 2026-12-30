@@ -401,7 +401,7 @@ pub(super) fn expanded(
             .hover(move |s| s.bg(p.hover))
             .tooltip(move |w, cx| {
                 if part_tip.is_empty() {
-                    Tooltip::new(tip.trim().to_owned()).build(w, cx)
+                    crate::session::compact_tip(tip.trim().to_owned(), p, w, cx)
                 } else {
                     memory_tip(part_tip.clone(), detail.clone(), p).build(w, cx)
                 }
@@ -536,7 +536,7 @@ pub(super) fn collapsed(
                 .aria_label(tip.clone())
                 .justify_center()
                 .gap(unit(8.))
-                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+                .tooltip(move |w, cx| crate::session::compact_tip(tip.clone(), p, w, cx))
                 .child(
                     div()
                         .flex()

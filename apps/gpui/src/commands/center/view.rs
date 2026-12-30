@@ -351,7 +351,7 @@ impl Center {
             )))
     }
 
-    fn preview(&self, w: &Window, cx: &Context<Self>) -> Div {
+    fn preview(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
         let temporary = self.temporary_mode();
         let busy = self.busy.is_some();
@@ -459,17 +459,25 @@ impl Center {
         }
         tools = tools
             .child(
-                crate::ui::selection::SelectionControl::new("cmd-cr")
-                    .target()
-                    .checked(self.append)
-                    .disabled(busy)
-                    .label(tr(zh, "发送后附加回车 CR", "Append CR"))
-                    .on_change(cx.listener(|s, on: &bool, _, cx| {
-                        if s.busy.is_none() {
-                            s.append = *on;
-                            cx.notify();
-                        }
-                    })),
+                div()
+                    .min_w_0()
+                    .when(
+                        !self.source.local && self.preferences.send_scope == "selected-ssh",
+                        |d| d.max_w(unit(84.)),
+                    )
+                    .child(
+                        crate::ui::selection::SelectionControl::new("cmd-cr")
+                            .target()
+                            .checked(self.append)
+                            .disabled(busy)
+                            .label(tr(zh, "发送后附加回车 CR", "Append CR"))
+                            .on_change(cx.listener(|s, on: &bool, _, cx| {
+                                if s.busy.is_none() {
+                                    s.append = *on;
+                                    cx.notify();
+                                }
+                            })),
+                    ),
             )
             .when(temporary, |d| {
                 d.child(
@@ -498,7 +506,7 @@ impl Center {
                     .on_click(cx.listener(|s, _, w, cx| s.send(w, cx))),
             );
         if !self.source.local {
-            tools = tools.child(self.target_controls(cx));
+            tools = tools.child(self.target_controls(w, cx));
         }
         panel = panel.child(tools);
         if let Some(message) = &self.message {

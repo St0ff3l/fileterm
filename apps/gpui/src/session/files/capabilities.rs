@@ -86,10 +86,20 @@ impl RenderOnce for Trigger {
     }
 }
 
-pub(super) fn popover(value: Value, p: Palette, zh: bool) -> impl IntoElement {
+pub(super) fn popover(
+    value: Value,
+    height: gpui_kit::Pixels,
+    p: Palette,
+    zh: bool,
+) -> impl IntoElement {
     let label = protocol(&value);
     Popover::new("remote-capability-popover")
-        .anchor(Anchor::TopRight)
+        // The file toolbar and path row precede the five grid rows.
+        .anchor(if height < unit(24. + 24. + 4. + 206.) {
+            Anchor::BottomRight
+        } else {
+            Anchor::TopRight
+        })
         .offset(unit(4.))
         .trigger_with(move |open, _, _| Trigger { open, label, p, zh }.into_any_element())
         .content(move |_, w, _| {
@@ -135,7 +145,7 @@ pub(super) fn popover(value: Value, p: Palette, zh: bool) -> impl IntoElement {
                     .child(
                         div()
                             .text_size(crate::ui::text(10.))
-                            .line_height(crate::ui::text(11.))
+                            .line_height(crate::ui::text(14.))
                             .text_color(p.faint)
                             .child(title),
                     )
@@ -144,23 +154,26 @@ pub(super) fn popover(value: Value, p: Palette, zh: bool) -> impl IntoElement {
                             .text_size(crate::ui::text(11.))
                             .line_height(crate::ui::text(14.3))
                             .text_color(p.text)
+                            .whitespace_normal()
                             .child(content),
                     )
             };
             let row = |a: Div, b: Div| div().flex().w_full().gap(unit(16.)).child(a).child(b);
             let checksums = list("checksumAlgorithms");
             let extensions = list("extensions");
-            let width = if extensions.chars().count() > 40 || checksums.chars().count() > 20 {
-                420.
-            } else {
-                300.
-            };
+            // Two equal grid tracks. Extensions span both tracks.
+            let measure = |s: &str| crate::session::caption_width(s, false, w);
+            let column = measure(&checksums)
+                .max(measure(&space))
+                .max(measure(&protocol(&value)));
+            let width = (measure(&extensions).max(column * 2. + unit(16.)) + unit(22.))
+                .clamp(unit(300.), unit(420.));
             div()
                 .id("capability-body")
                 .occlude()
                 .flex()
                 .flex_col()
-                .w(unit(width).min(w.viewport_size().width - unit(24.)))
+                .w(width.min(w.viewport_size().width - unit(24.)))
                 .p(unit(10.))
                 .gap(unit(8.))
                 .bg(p.panel)

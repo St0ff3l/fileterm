@@ -165,6 +165,77 @@ impl<F: Fn(&bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
 }
 
 impl SelectionControl {
+    pub(crate) fn session_row(
+        self,
+        number: usize,
+        title: String,
+        is_current: bool,
+        w: &mut Window,
+        cx: &mut App,
+        change: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Checkbox {
+        let p = *cx.global::<Palette>();
+        let checked = self.checked;
+        self.into_checkbox(w, cx, change)
+            .flex_none()
+            .items_center()
+            .text_size(super::text(11.))
+            .line_height(super::text(14.))
+            .gap(unit(8.))
+            .px(unit(8.))
+            .py(unit(6.))
+            .rounded(unit(5.))
+            .text_color(if checked { p.text } else { p.faint })
+            .when(checked, |d| d.bg(p.accent_muted))
+            .hover(move |d| {
+                d.text_color(p.text)
+                    .bg(if checked { p.focus_ring } else { p.hover })
+            })
+            .child(crate::icon(
+                "app-terminal",
+                12.,
+                if checked {
+                    p.info.opacity(0.9)
+                } else {
+                    p.faint.opacity(0.6)
+                },
+            ))
+            .child(
+                div()
+                    .flex_none()
+                    .font(crate::ui::mono(cx))
+                    .text_size(crate::ui::text(10.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .rounded(unit(4.))
+                    .px(unit(4.))
+                    .py(unit(1.))
+                    .bg(if checked { p.focus_ring } else { p.chip })
+                    .text_color(if checked { p.info } else { p.faint })
+                    .opacity(0.8)
+                    .child(format!("#{number}")),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(title))
+            .when(is_current, |d| {
+                d.child(
+                    div()
+                        .id("dock-current-badge")
+                        .test_support()
+                        .flex_none()
+                        .text_size(crate::ui::text(9.))
+                        .line_height(crate::ui::text(9.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .rounded(unit(4.))
+                        .border_1()
+                        .border_color(p.success)
+                        .text_color(p.success)
+                        .bg(p.success.opacity(if p.dark { 0.12 } else { 0.1 }))
+                        .px(unit(4.))
+                        .py(unit(1.))
+                        .child(crate::tr(p.zh, "当前", "CURRENT")),
+                )
+            })
+    }
+
     pub(crate) fn into_checkbox(
         self,
         w: &mut Window,

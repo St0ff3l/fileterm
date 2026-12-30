@@ -4,10 +4,7 @@ use super::super::{
     menu::valid_name,
 };
 use super::*;
-use gpui_kit::component::{
-    input::Input,
-    menu::{PopupMenu, PopupMenuItem},
-};
+use gpui_kit::component::{input::Input, menu::PopupMenu};
 
 #[derive(Clone)]
 pub(super) struct Clipboard {
@@ -82,7 +79,10 @@ impl Board {
                 })
             });
         let preview = remote && item.is_some_and(|e| !e.folder);
-        move |menu, _, cx| {
+        move |menu, w, cx| {
+            let menu = menu
+                .min_w(crate::ui::unit(168.))
+                .max_h(w.viewport_size().height - crate::ui::unit(16.));
             let Some(board) = view.upgrade() else {
                 return menu;
             };
@@ -93,7 +93,7 @@ impl Board {
                 let view = view.clone();
                 let path = path.clone();
                 let selection = selection.clone();
-                PopupMenuItem::new(label)
+                super::super::menu::file_item(label, enabled && matches!(action, Action::Delete))
                     .disabled(!enabled)
                     .on_click(move |_, w, cx| {
                         let _ = view.update(cx, |b, cx| {
@@ -116,21 +116,11 @@ impl Board {
                         });
                     })
             };
-            let mut m = menu
-                .item(entry(
-                    Action::Open,
-                    if preview {
-                        tr(zh, "预览 / 编辑远程文件", "Preview / Edit Remote File")
-                    } else {
-                        tr(zh, "打开", "Open")
-                    },
-                    single,
-                ))
-                .item(entry(
-                    Action::Refresh,
-                    tr(zh, "刷新", "Refresh"),
-                    can_refresh,
-                ));
+            let mut m = menu.item(entry(
+                Action::Refresh,
+                tr(zh, "刷新", "Refresh"),
+                can_refresh,
+            ));
             if regular {
                 m = m.item(entry(
                     Action::CopyAcross,
@@ -142,25 +132,7 @@ impl Board {
                     across,
                 ));
             }
-            if remote {
-                m = m
-                    .item(entry(
-                        Action::Pick(true),
-                        tr(zh, "上传...", "Upload..."),
-                        ready,
-                    ))
-                    .item(entry(
-                        Action::Pick(false),
-                        tr(zh, "下载...", "Download..."),
-                        ready && regular,
-                    ));
-            } else if regular {
-                m = m.item(entry(
-                    Action::CopyAcross,
-                    tr(zh, "上传...", "Upload..."),
-                    across,
-                ));
-            }
+            m = m.separator();
             if regular {
                 m = m.item(entry(
                     Action::Bookmark,
@@ -169,18 +141,15 @@ impl Board {
                 ));
             }
             m = m
-                .separator()
                 .item(entry(
-                    Action::New(true),
-                    tr(zh, "新建文件夹", "New Folder"),
-                    ready && !multi,
+                    Action::Open,
+                    if preview {
+                        tr(zh, "预览 / 编辑远程文件", "Preview / Edit Remote File")
+                    } else {
+                        tr(zh, "打开", "Open")
+                    },
+                    single,
                 ))
-                .item(entry(
-                    Action::New(false),
-                    tr(zh, "新建文件", "New File"),
-                    ready && !multi,
-                ))
-                .separator()
                 .item(entry(
                     Action::Copy(false),
                     tr(zh, "复制", "Copy"),
@@ -196,29 +165,58 @@ impl Board {
                     tr(zh, "粘贴", "Paste"),
                     ready && paste,
                 ))
-                .item(entry(Action::Path, tr(zh, "复制路径", "Copy Path"), single))
-                .item(entry(Action::All, tr(zh, "全选", "Select all"), ready));
+                .item(entry(Action::All, tr(zh, "全选", "Select all"), ready))
+                .separator()
+                .item(entry(Action::Path, tr(zh, "复制路径", "Copy Path"), single));
+            if remote {
+                m = m
+                    .item(entry(
+                        Action::Pick(false),
+                        tr(zh, "下载...", "Download..."),
+                        ready && regular,
+                    ))
+                    .item(entry(
+                        Action::Pick(true),
+                        tr(zh, "上传...", "Upload..."),
+                        ready,
+                    ));
+            } else if regular {
+                m = m.item(entry(
+                    Action::CopyAcross,
+                    tr(zh, "上传...", "Upload..."),
+                    across,
+                ));
+            }
+            m = m
+                .separator()
+                .item(entry(
+                    Action::New(true),
+                    tr(zh, "新建文件夹", "New Folder"),
+                    ready && !multi,
+                ))
+                .item(entry(
+                    Action::New(false),
+                    tr(zh, "新建文件", "New File"),
+                    ready && !multi,
+                ));
             if regular {
                 m = m
                     .separator()
-                    .item(entry(
-                        Action::Permissions,
-                        tr(zh, "文件权限...", "Permissions..."),
-                        single,
-                    ))
                     .item(entry(Action::Rename, tr(zh, "重命名", "Rename"), single))
-                    .item(entry(Action::Delete, tr(zh, "删除", "Delete"), ready).danger());
+                    .item(entry(Action::Delete, tr(zh, "删除", "Delete"), ready));
                 if fast {
                     // TransferPaneContextMenu routes both delete actions through requestDelete.
-                    m = m.item(
-                        entry(
-                            Action::Delete,
-                            tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"),
-                            ready,
-                        )
-                        .danger(),
-                    );
+                    m = m.item(entry(
+                        Action::Delete,
+                        tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"),
+                        ready,
+                    ));
                 }
+                m = m.separator().item(entry(
+                    Action::Permissions,
+                    tr(zh, "文件权限...", "Permissions..."),
+                    single,
+                ));
             }
             m
         }

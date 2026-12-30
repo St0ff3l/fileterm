@@ -220,68 +220,14 @@ impl Workspace {
                             tab["title"].as_str().unwrap_or_default()
                         ))
                         .checked(checked)
-                        .into_checkbox(w, cx, change)
-                        .flex_none()
-                        .items_center()
-                        .gap(unit(8.))
-                        .px(unit(8.))
-                        .py(unit(6.))
-                        .rounded(unit(5.))
-                        .text_color(if checked { p.text } else { p.faint })
-                        .when(checked, |d| d.bg(p.accent_muted))
-                        .hover(move |d| {
-                            d.text_color(p.text)
-                                .bg(if checked { p.focus_ring } else { p.hover })
-                        })
-                        .child(icon(
-                            "app-terminal",
-                            12.,
-                            if checked {
-                                p.info.opacity(0.9)
-                            } else {
-                                p.faint.opacity(0.6)
-                            },
-                        ))
-                        .child(
-                            div()
-                                .flex_none()
-                                .font(crate::ui::mono(cx))
-                                .text_size(crate::ui::text(10.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .rounded(unit(4.))
-                                .px(unit(4.))
-                                .py(unit(1.))
-                                .bg(if checked { p.focus_ring } else { p.chip })
-                                .text_color(if checked { p.info } else { p.faint })
-                                .opacity(0.8)
-                                .child(format!("#{number}")),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .child(tab["title"].as_str().unwrap_or_default().to_owned()),
-                        )
-                        .when(is_current, |d| {
-                            d.child(
-                                div()
-                                    .id("dock-current-badge")
-                                    .test_support()
-                                    .flex_none()
-                                    .text_size(crate::ui::text(9.))
-                                    .line_height(crate::ui::text(9.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .rounded(unit(4.))
-                                    .border_1()
-                                    .border_color(p.success)
-                                    .text_color(p.success)
-                                    .bg(p.success.opacity(if p.dark { 0.12 } else { 0.1 }))
-                                    .px(unit(4.))
-                                    .py(unit(1.))
-                                    .child(tr(zh, "当前", "CURRENT")),
-                            )
-                        }),
+                        .session_row(
+                            number,
+                            tab["title"].as_str().unwrap_or_default().to_owned(),
+                            is_current,
+                            w,
+                            cx,
+                            change,
+                        ),
                 );
             }
             menu = menu.child(list);

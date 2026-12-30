@@ -231,6 +231,9 @@ fn files_command_tab_switches_to_temporary_history_without_sending(
         assert!(w.try_find("command-preview-lines").is_some());
         w.click("cmd-targets", cx);
         w.render_frame(cx);
+        assert!(w.try_find("cmd-select-all-targets").is_none());
+        w.click("cmd-choose", cx);
+        w.render_frame(cx);
         assert!(w.try_find("cmd-select-all-targets").is_some());
         w.click("cmd-select-all-targets", cx);
         w.render_frame(cx);

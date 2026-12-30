@@ -2,15 +2,34 @@ use super::{Entry, Operation, Panel, Side, Side::*, actions::Change, tr};
 use fileterm_lib::{commands::BookmarkAction, sessions::local_files::WINDOWS_DRIVES_PATH};
 use gpui_kit::{
     ClipboardItem, Context, KeyDownEvent, ScrollStrategy, Window,
-    component::{
-        WindowExt,
-        button::ButtonVariant,
-        input::InputState,
-        menu::{PopupMenu, PopupMenuItem},
-    },
+    component::{WindowExt, button::ButtonVariant, input::InputState, menu::PopupMenu},
     prelude::*,
 };
 use serde_json::json;
+
+// PopupMenuItem::danger only styles built-in items, not custom caption elements.
+pub(super) fn file_item(
+    label: &'static str,
+    danger: bool,
+) -> gpui_kit::component::menu::PopupMenuItem {
+    if !danger {
+        return crate::ui::menu_item(label, String::new());
+    }
+    use crate::ui::{text, unit};
+    use gpui_kit::component::{ActiveTheme, menu::PopupMenuItem};
+    PopupMenuItem::element(move |_, cx| {
+        gpui_kit::div()
+            .flex()
+            .items_center()
+            .h(unit(26.))
+            .px(unit(2.))
+            .text_size(text(12.))
+            .line_height(text(15.))
+            .text_color(cx.theme().danger)
+            .child(label)
+    })
+    .accessibility_label(label)
+}
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -64,7 +83,10 @@ impl Panel {
             && self.local.path != WINDOWS_DRIVES_PATH
             && !self.local.path.is_empty();
         let default = !self.profile.is_empty();
-        move |menu, _, cx| {
+        move |menu, w, cx| {
+            let menu = menu
+                .min_w(crate::ui::unit(168.))
+                .max_h(w.viewport_size().height - crate::ui::unit(16.));
             // Snapshot once when the menu opens, after right-click selection.
             // A late menu event must never act on a different batch.
             let Some(panel) = actor.upgrade() else {
@@ -76,85 +98,95 @@ impl Panel {
                 let actor = actor.clone();
                 let entry = entry.clone();
                 let selection = selection.clone();
-                PopupMenuItem::new(label)
-                    .disabled(!allowed)
-                    .on_click(move |_, w, cx| {
-                        let _ = actor.update(cx, |panel, cx| {
-                            if panel.file_scope() != scope
-                                || !panel.available(side)
-                                || panel[side].picked() != *selection
-                            {
+                file_item(
+                    label,
+                    writable && matches!(action, Action::Delete | Action::QuickDelete),
+                )
+                .disabled(!allowed)
+                .on_click(move |_, w, cx| {
+                    let _ = actor.update(cx, |panel, cx| {
+                        if panel.file_scope() != scope
+                            || !panel.available(side)
+                            || panel[side].picked() != *selection
+                        {
+                            return;
+                        }
+                        if let Some(entry) = &entry {
+                            if !panel[side].items.contains(entry) {
                                 return;
                             }
-                            if let Some(entry) = &entry {
-                                if !panel[side].items.contains(entry) {
-                                    return;
-                                }
-                                if !panel[side].selected.contains(&entry.path) {
-                                    panel[side].clear();
-                                    panel[side].selected.insert(entry.path.clone());
-                                }
-                                panel[side].cursor = Some(entry.path.clone());
+                            if !panel[side].selected.contains(&entry.path) {
+                                panel[side].clear();
+                                panel[side].selected.insert(entry.path.clone());
                             }
-                            panel.active = side;
-                            panel.action(side, action, w, cx);
-                        });
-                    })
+                            panel[side].cursor = Some(entry.path.clone());
+                        }
+                        panel.active = side;
+                        panel.action(side, action, w, cx);
+                    });
+                })
             };
-            let menu = if entry.is_some() {
-                menu.item(item(
-                    Action::Open,
-                    if side == Remote && entry.as_ref().is_some_and(|e| !e.folder) {
-                        tr(zh, "预览 / 编辑远程文件", "Preview / Edit Remote File")
-                    } else {
-                        tr(zh, "打开", "Open")
-                    },
-                ))
-            } else {
-                menu
-            };
-            let menu = menu
-                .item(item(Action::Up, tr(zh, "上级目录", "Parent directory")))
-                .item(item(Action::Refresh, tr(zh, "刷新", "Refresh")));
-            let menu = if is_item {
-                let menu = menu
-                    .separator()
+            let mut menu = menu
+                .item(item(Action::Refresh, tr(zh, "刷新", "Refresh")))
+                .separator()
+                .item(
+                    item(Action::Bookmark, tr(zh, "添加到收藏", "Add to bookmarks"))
+                        .disabled(!is_item || !allowed || (side == Remote && !default)),
+                )
+                .item(
+                    item(
+                        Action::Open,
+                        if side == Remote && entry.as_ref().is_some_and(|e| !e.folder) {
+                            tr(zh, "预览 / 编辑远程文件", "Preview / Edit Remote File")
+                        } else {
+                            tr(zh, "打开", "Open")
+                        },
+                    )
+                    .disabled(!allowed || entry.is_none() || multi),
+                )
+                .item(
+                    item(Action::Copy(false), tr(zh, "复制", "Copy"))
+                        .disabled(!allowed || !is_item),
+                )
+                .item(
+                    item(Action::Copy(true), tr(zh, "剪切", "Cut")).disabled(!writable || !is_item),
+                )
+                .item(item(Action::Paste, tr(zh, "粘贴", "Paste")).disabled(!paste || !writable))
+                .separator()
+                .item(
+                    item(Action::Path, tr(zh, "复制路径", "Copy Path")).disabled(!allowed || multi),
+                );
+            if side == Remote {
+                menu = menu
                     .item(
-                        item(Action::Bookmark, tr(zh, "添加到收藏", "Add to bookmarks"))
-                            .disabled(!allowed || (side == Remote && !default)),
+                        item(Action::Pick, tr(zh, "下载...", "Download..."))
+                            .disabled(!allowed || !is_item),
                     )
                     .item(
                         item(
                             Action::Transfer,
-                            if side == Local {
-                                tr(zh, "上传到远程目录", "Upload to remote directory")
-                            } else {
-                                tr(
-                                    zh,
-                                    "下载到当前本地文件夹",
-                                    "Download to Current Local Folder",
-                                )
-                            },
+                            tr(
+                                zh,
+                                "下载到当前本地文件夹",
+                                "Download to Current Local Folder",
+                            ),
                         )
-                        .disabled(!transfer || (side == Local && multi)),
+                        .disabled(!transfer || !is_item),
+                    )
+                    .item(
+                        item(Action::Upload, tr(zh, "上传...", "Upload..."))
+                            .disabled(!can_upload || multi),
                     );
-                if side == Remote {
-                    menu.item(item(Action::Pick, tr(zh, "下载...", "Download...")))
-                } else {
-                    menu
-                }
             } else {
-                menu
-            };
-            let menu = if side == Remote {
-                menu.item(
-                    item(Action::Upload, tr(zh, "上传...", "Upload..."))
-                        .disabled(!can_upload || multi),
-                )
-            } else {
-                menu
-            };
-            let menu = menu
+                menu = menu.item(
+                    item(
+                        Action::Transfer,
+                        tr(zh, "上传到远程目录", "Upload to remote directory"),
+                    )
+                    .disabled(!transfer || !is_item || multi),
+                );
+            }
+            menu = menu
                 .separator()
                 .item(
                     item(Action::New(true), tr(zh, "新建文件夹", "New Folder"))
@@ -163,19 +195,32 @@ impl Panel {
                 .item(
                     item(Action::New(false), tr(zh, "新建文件", "New File"))
                         .disabled(!writable || multi),
-                );
-            let menu = if is_item {
-                menu.separator()
-                    .item(item(Action::Copy(false), tr(zh, "复制", "Copy")))
-                    .item(item(Action::Copy(true), tr(zh, "剪切", "Cut")).disabled(!writable))
-            } else {
-                menu
-            };
-            let mut menu = menu
-                .item(item(Action::Paste, tr(zh, "粘贴", "Paste")).disabled(!paste || !writable))
-                .item(
-                    item(Action::Path, tr(zh, "复制路径", "Copy Path")).disabled(!allowed || multi),
                 )
+                .separator()
+                .item(
+                    item(Action::Rename, tr(zh, "重命名", "Rename"))
+                        .disabled(!writable || multi || !is_item),
+                )
+                .item(
+                    item(Action::Delete, tr(zh, "删除", "Delete")).disabled(!writable || !is_item),
+                );
+            if fast && is_item {
+                menu = menu.item(
+                    item(
+                        Action::QuickDelete,
+                        tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"),
+                    )
+                    .disabled(!writable),
+                );
+            }
+            menu = menu
+                .separator()
+                .item(
+                    item(Action::Permissions, tr(zh, "文件权限...", "Permissions..."))
+                        .disabled(!writable || multi || !is_item),
+                )
+                .separator()
+                .item(item(Action::Up, tr(zh, "上级目录", "Parent directory")))
                 .item(item(Action::All, tr(zh, "全选", "Select all")));
             if default {
                 menu = menu.item(
@@ -183,33 +228,6 @@ impl Panel {
                         Action::Default,
                         tr(zh, "设为默认目录", "Set as default directory"),
                     )
-                    .disabled(!writable),
-                );
-            }
-            if is_item {
-                menu = menu
-                    .separator()
-                    .item(
-                        item(Action::Permissions, tr(zh, "文件权限...", "Permissions..."))
-                            .disabled(!writable || multi),
-                    )
-                    .item(
-                        item(Action::Rename, tr(zh, "重命名", "Rename"))
-                            .disabled(!writable || multi),
-                    )
-                    .item(
-                        item(Action::Delete, tr(zh, "删除", "Delete"))
-                            .danger()
-                            .disabled(!writable),
-                    );
-            }
-            if fast && is_item {
-                menu = menu.item(
-                    item(
-                        Action::QuickDelete,
-                        tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"),
-                    )
-                    .danger()
                     .disabled(!writable),
                 );
             }

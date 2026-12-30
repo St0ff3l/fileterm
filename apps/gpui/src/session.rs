@@ -26,6 +26,44 @@ use serde_json::Value;
 use std::collections::HashMap;
 use tokio::sync::{broadcast::error::RecvError, mpsc};
 
+fn caption_width(value: &str, mono: bool, w: &Window) -> Pixels {
+    let mut style = w.text_style();
+    if mono {
+        style.font_family = sidebar::MONO.into();
+    }
+    w.text_system()
+        .shape_line(
+            value.to_owned().into(),
+            crate::ui::text(11.).to_pixels(w.rem_size()),
+            &[style.to_run(value.len())],
+            None,
+        )
+        .width()
+        .ceil()
+}
+
+fn compact_tip(
+    value: impl Into<SharedString>,
+    p: crate::Palette,
+    w: &mut Window,
+    cx: &mut App,
+) -> AnyView {
+    use crate::ui::{text, unit};
+    let value = value.into();
+    component::tooltip::Tooltip::element(move |_, _| div().whitespace_normal().child(value.clone()))
+        .text_size(text(11.))
+        .line_height(text(14.85))
+        .font_weight(FontWeight::MEDIUM)
+        .bg(p.card)
+        .text_color(p.text)
+        .border_color(p.border)
+        .max_w(unit(280.).min(w.viewport_size().width - unit(16.)))
+        .px(unit(8.))
+        .py(unit(6.))
+        .rounded(unit(6.))
+        .build(w, cx)
+}
+
 pub struct Sessions {
     pub(crate) entrance: crate::motion::SessionEntrance,
     wings: wings::Wings,

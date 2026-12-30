@@ -2,17 +2,48 @@ use super::{Operation, Panel, Side, Side::*, View, icon, model::Filter, tr};
 use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
-    Context, Div, FontWeight, KeyDownEvent, Role, Styled, TestSupportExt,
+    Context, Div, Focusable, FontWeight, KeyDownEvent, Role, Styled, TestSupportExt,
     component::{
         Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         input::Input,
         menu::{DropdownMenu, PopupMenuItem},
-        tooltip::Tooltip,
     },
     div,
     prelude::*,
 };
+
+// Compact paths and filters share a single inset border, including the search icon.
+#[derive(IntoElement)]
+pub(super) struct PaneField {
+    pub input: gpui_kit::Entity<super::InputState>,
+    pub disabled: bool,
+    pub p: crate::Palette,
+    pub content: Div,
+}
+
+impl gpui_kit::RenderOnce for PaneField {
+    fn render(self, w: &mut gpui_kit::Window, cx: &mut gpui_kit::App) -> impl IntoElement {
+        let p = self.p;
+        let focused = !self.disabled && self.input.read(cx).focus_handle(cx).is_focused(w);
+        self.content
+            .flex_1()
+            .min_w_0()
+            .h(unit(22.))
+            .px(unit(6.))
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
+            .rounded(unit(4.))
+            .when(!self.disabled && !focused, |d| {
+                d.hover(move |s| s.border_color(p.border).bg(p.bg).text_color(p.text))
+            })
+            .when(focused, |d| {
+                d.border_color(p.input_focus_inset)
+                    .bg(p.bg)
+                    .text_color(p.text)
+            })
+    }
+}
 
 impl Panel {
     pub(super) fn toolbar(&self, width: f32, left: f32, cx: &Context<Self>) -> Div {
@@ -113,7 +144,7 @@ impl Panel {
                     .text_size(crate::ui::text(12.))
                     .line_height(crate::ui::text(22.))
                     .child(text)
-                    .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx)),
+                    .tooltip(move |w, cx| crate::session::compact_tip(hint.clone(), p, w, cx)),
             );
         if self.view != View::Files {
             if self.view == View::Commands {
@@ -154,7 +185,7 @@ impl Panel {
                         .focus_visible(|s| s.bg(p.active))
                 })
                 .child(icon(glyph, 14., p.muted))
-                .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
+                .tooltip(move |w, cx| crate::session::compact_tip(title, p, w, cx))
                 .test_support()
         };
         let mut buttons = div()
@@ -368,10 +399,12 @@ impl Panel {
                     .font_weight(FontWeight::MEDIUM)
                     .child(label),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
+            .child(PaneField {
+                input: pane.path_input.clone(),
+                disabled,
+                p,
+                content: div()
+                    .text_color(p.faint)
                     .capture_key_down(cx.listener(move |panel, event: &KeyDownEvent, w, cx| {
                         if event.keystroke.key == "escape" {
                             panel.reset_input(side, w, cx);
@@ -380,23 +413,21 @@ impl Panel {
                         }
                     }))
                     .child(
-                        Styled::h(Input::new(&pane.path_input), unit(22.))
+                        Styled::h(Input::new(&pane.path_input), unit(20.))
                             .id(format!("{}-path", side.name()))
                             .aria_label(label)
                             .accessibility_id(format!("{}-path", side.name()))
                             .appearance(false)
-                            .px(unit(6.))
+                            .px_0()
                             .disabled(disabled)
                             .text_size(crate::ui::text(12.))
                             .font_family(if cfg!(windows) {
                                 "Consolas"
                             } else {
                                 "JetBrains Mono"
-                            })
-                            .text_color(p.faint)
-                            .rounded(unit(4.)),
+                            }),
                     ),
-            )
+            })
             .child(self.bookmark_button(side, cx));
         if side == Remote {
             if self.ssh && width > 340. {
@@ -435,14 +466,15 @@ impl Panel {
             if width > 430. && self.capabilities["protocol"].is_string() {
                 path = path.child(super::capabilities::popover(
                     self.capabilities.clone(),
+                    self.panel_height,
                     p,
                     zh,
                 ));
             }
-            if width > 760. {
+            if width > 640. {
                 path = path.child(
                     div()
-                        .max_w(unit(width * 0.32))
+                        .max_w(unit(width * 0.34))
                         .truncate()
                         .text_size(crate::ui::text(12.))
                         .child(if disabled {
@@ -508,14 +540,14 @@ impl FilterBar {
             .bg(if transfer { p.card } else { p.bg })
             .border_b_1()
             .border_color(p.border)
-            .child(
-                div()
+            .child(PaneField {
+                input: pane.filter_input.clone(),
+                disabled,
+                p,
+                content: div()
                     .flex()
                     .items_center()
                     .gap(unit(6.))
-                    .px(unit(7.))
-                    .flex_1()
-                    .min_w_0()
                     .child(icon("app-search", 13., p.faint).flex_shrink_0())
                     .child(
                         div()
@@ -547,7 +579,7 @@ impl FilterBar {
                                     .line_height(crate::ui::text(13.)),
                             ),
                     ),
-            );
+            });
         if !pane.query.trim().is_empty() {
             let count = pane.visible_entries().filter(|e| e.regular()).count();
             let total = pane.items.iter().filter(|e| e.regular()).count();

@@ -2,8 +2,7 @@ use super::{MonitorPage, Selection, label, model::*, row, table_row};
 use crate::ui::unit;
 use crate::{Workspace, chrome::HoverButton, icon, scroll, tr};
 use gpui_kit::{
-    BoxShadow, Context, Div, Entity, FontWeight, Role, TestSupportExt, component::tooltip::Tooltip,
-    div, prelude::*,
+    BoxShadow, Context, Div, Entity, FontWeight, Role, TestSupportExt, div, prelude::*,
 };
 use serde_json::Value;
 
@@ -13,6 +12,7 @@ impl Workspace {
         id: &str,
         metrics: &Value,
         state: &Entity<Selection>,
+        w: &gpui_kit::Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let (p, zh) = (self.palette, self.zh);
@@ -95,7 +95,7 @@ impl Workspace {
                     .when(!state.read(cx).obscured, |d| d.tab_index(0))
                     .role(Role::Button)
                     .aria_label(title)
-                    .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
+                    .tooltip(move |w, cx| crate::session::compact_tip(title, p, w, cx))
                     .hover(move |s| s.bg(p.hover))
                     .child(icon("material-open_in_new", 14., p.muted))
                     .on_click(cx.listener(move |ws, _, w, cx| {
@@ -111,6 +111,10 @@ impl Workspace {
             };
             let pid = process["pid"].as_u64();
             let cmd = text(&process["command"]).to_owned();
+            let scroll = rows.len() > 4;
+            let room =
+                unit(self.session_sidebar_width() - 64. - 58. - 6. - if scroll { 10. } else { 0. });
+            let clipped = crate::session::caption_width(&cmd, true, w) > room;
             let value = |field: &str| text(&process[field]).to_owned();
             entry
                 .cursor_pointer()
@@ -138,11 +142,17 @@ impl Workspace {
                         .flex_1()
                         .min_w_0()
                         .pl(unit(6.))
-                        .when(rows.len() > 4, |d| d.pr(unit(10.)))
+                        .when(scroll, |d| d.pr(unit(10.)))
                         .truncate()
-                        .child(cmd.clone()),
+                        .child(cmd.clone())
+                        .id(("process-command", i))
+                        .when(clipped, |d| {
+                            d.tooltip(move |w, cx| {
+                                crate::session::compact_tip(cmd.clone(), p, w, cx)
+                            })
+                        })
+                        .test_support(),
                 )
-                .tooltip(move |w, cx| Tooltip::new(cmd.clone()).build(w, cx))
                 .on_click(cx.listener(move |ws, _, w, cx| {
                     ws.show_monitor(MonitorPage::Processes, pid, w, cx)
                 }))

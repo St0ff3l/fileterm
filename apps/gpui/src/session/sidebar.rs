@@ -33,7 +33,7 @@ const PROCESS: f32 = TITLE + 24. + 7. + METERS + 3.;
 const NETWORK: f32 = PROCESS + 26. + 3. + 4. * 24.;
 const CHART: f32 = 55.5;
 const DISK: f32 = NETWORK + 36. + 4. + 8. + CHART + 17.;
-const MONO: &str = if cfg!(target_os = "windows") {
+pub(super) const MONO: &str = if cfg!(target_os = "windows") {
     "Consolas"
 } else if cfg!(target_os = "macos") {
     "Menlo"
@@ -684,7 +684,7 @@ impl Workspace {
                         .child(scroll::metrics(&viewport, meters, p, offsets)),
                 );
                 if visible.contains(&"processes") {
-                    sidebar = sidebar.child(self.process_panel(id, metrics, &state, cx));
+                    sidebar = sidebar.child(self.process_panel(id, metrics, &state, w, cx));
                 }
                 if visible.contains(&"network") {
                     sidebar = sidebar.child(self.network_panel(metrics, &state, w, cx));

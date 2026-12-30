@@ -1,15 +1,14 @@
 //! "All SSH" follows live sessions. A checked list is a snapshot and must not
 //! grow when a new tab appears or follow a reused tab into a new connection.
 use super::*;
-use crate::ui::PanelButton as _;
 use crate::{
     scroll,
-    ui::{select::select, text, unit},
+    ui::{selection::SelectionControl, text, unit},
 };
 use gpui_kit::{
-    Anchor,
+    Anchor, FontWeight, Role, TestSupportExt,
     base::Popover,
-    component::{Disableable, Sizable, button::ButtonVariants, checkbox::Checkbox},
+    component::{Disableable, Sizable, button::ButtonVariants},
 };
 
 impl Center {
@@ -87,109 +86,92 @@ impl Center {
         self.persist_targets(cx);
     }
 
-    fn checklist(&self, cx: &Context<Self>) -> Div {
+    fn checklist(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
-        let busy = self.busy.is_some();
         let count = self.preferences.selected_tab_ids.len();
         let total = self.targets.len();
+        let mut body = div()
+            .mt(unit(4.))
+            .border_t_1()
+            .border_color(p.border)
+            .flex()
+            .flex_col();
+        if total == 0 {
+            return body.child(div().p(unit(8.)).text_color(p.faint).child(tr(
+                zh,
+                "当前没有可发送的 SSH 会话。",
+                "There are no SSH sessions available to send to right now.",
+            )));
+        }
         let mut list = div().flex().flex_col().gap(unit(2.)).p(unit(4.));
         for target in &self.targets {
             let target = target.clone();
             let checked = self.preferences.selected_tab_ids.contains(&target.id);
-            let badge = if target.id == self.source.id {
+            let current = target.id == self.source.id;
+            let badge = if current {
                 tr(zh, " · 当前", " · Current")
             } else {
                 ""
             };
-            let label = format!("#{} {}{badge}", target.index, target.title);
+            let bound = target.clone();
+            let change =
+                cx.listener(move |s, on: &bool, _, cx| s.check_target(Some(&bound), *on, cx));
             list = list.child(
-                div()
-                    .rounded(unit(5.))
-                    .py(unit(6.))
-                    .px(unit(8.))
-                    .when(checked, |d| d.bg(p.active))
-                    .hover(move |s| s.bg(p.hover))
-                    .child(
-                        Checkbox::new(("cmd-target", target.index))
-                            .checked(checked)
-                            .disabled(busy)
-                            .label(label.clone())
-                            .tooltip(label)
-                            .on_change(cx.listener(move |s, on: &bool, _, cx| {
-                                s.check_target(Some(&target), *on, cx)
-                            })),
-                    ),
+                SelectionControl::new(("cmd-target", target.index))
+                    .target()
+                    .checked(checked)
+                    .label(format!("#{} {}{badge}", target.index, target.title))
+                    .session_row(target.index, target.title, current, w, cx, change),
             );
         }
-        div()
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .w(unit(250.))
-            .p(unit(6.))
-            .gap(unit(4.))
-            .rounded(unit(8.))
-            .border_1()
-            .border_color(p.border)
-            .bg(p.panel)
-            .text_color(p.text)
-            .text_size(text(11.))
-            .occlude()
-            .child(
-                div().py(unit(6.)).px(unit(10.)).text_size(text(10.)).child(
-                    Checkbox::new("cmd-select-all-targets")
-                        .checked(total > 0 && count == total)
-                        .indeterminate(count > 0 && count < total)
-                        .disabled(busy || total == 0)
-                        .label(format!(
-                            "{} ({count}/{total})",
-                            tr(zh, "选择会话", "Select sessions")
-                        ))
-                        .on_change(
-                            cx.listener(|s, on: &bool, _, cx| s.check_target(None, *on, cx)),
-                        ),
-                ),
-            )
-            .when(total != 0, |d| {
-                d.child(
-                    div()
-                        .h(unit((total as f32 * 32. + 8.).min(160.)))
-                        .child(scroll::pane("cmd-target-list".into(), list, p)),
-                )
-            })
-            .when(total == 0, |d| {
-                d.child(div().p(unit(8.)).text_color(p.muted).child(tr(
-                    zh,
-                    "没有可用的发送目标",
-                    "No available targets",
-                )))
-            })
-            .child(
-                div().py(unit(6.)).px(unit(10.)).child(
-                    Checkbox::new("cmd-remember-targets")
-                        .checked(self.preferences.remember_selection)
-                        .disabled(busy)
-                        .label(tr(zh, "记住选择", "Remember selection"))
-                        .on_change(cx.listener(|s, on: &bool, _, cx| {
-                            if s.busy.is_none() {
-                                s.preferences.remember_selection = *on;
-                                s.persist_targets(cx)
-                            }
-                        })),
-                ),
-            )
+        let label = format!(
+            "{} ({count}/{total})",
+            tr(zh, "选择会话", "Choose Sessions")
+        );
+        let change = cx.listener(|s, on: &bool, _, cx| s.check_target(None, *on, cx));
+        body = body.child(
+            SelectionControl::new("cmd-select-all-targets")
+                .target()
+                .checked(count == total)
+                .mixed(count > 0 && count < total)
+                .label(label.clone())
+                .into_checkbox(w, cx, change)
+                .items_center()
+                .gap(unit(8.))
+                .px(unit(10.))
+                .py(unit(6.))
+                .bg(p.chip)
+                .border_b_1()
+                .border_color(p.border)
+                .text_color(p.faint)
+                .text_size(text(10.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(label),
+        );
+        body.child(
+            div()
+                .h(unit((total as f32 * 28. + 6.).min(160.)))
+                .child(scroll::pane("cmd-target-list".into(), list, p)),
+        )
     }
 
-    pub(super) fn target_controls(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn target_controls(&self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
         let busy = self.busy.is_some();
-        let options = vec![
+        let active = self.preferences.send_scope.clone();
+        let selected = active == "selected-ssh";
+        let current = self
+            .targets
+            .iter()
+            .find(|t| t.id == self.source.id)
+            .map_or_else(|| "-".to_string(), |t| t.index.to_string());
+        let names = [
             (
-                json!("current"),
-                tr(zh, "当前会话", "Current Session").into(),
+                "current",
+                format!("{} (#{current})", tr(zh, "当前会话", "Current Session")),
             ),
             (
-                json!("all-ssh"),
+                "all-ssh",
                 format!(
                     "{} ({})",
                     tr(zh, "所有 SSH 会话", "All SSH Sessions"),
@@ -197,64 +179,121 @@ impl Center {
                 ),
             ),
             (
-                json!("selected-ssh"),
-                tr(zh, "选择会话", "Choose Sessions").into(),
+                "selected-ssh",
+                tr(zh, "选择会话", "Choose Sessions").to_owned(),
             ),
         ];
-        let count = self.recipients().len();
-        let label = match self.preferences.send_scope.as_str() {
-            "current" => format!(
-                "{} (#{})",
-                tr(zh, "当前会话", "Current Session"),
-                self.targets
-                    .iter()
-                    .find(|t| t.id == self.source.id)
-                    .map_or_else(|| "-".to_string(), |t| t.index.to_string())
-            ),
-            "all-ssh" => format!("{} ({count})", tr(zh, "所有 SSH 会话", "All SSH Sessions")),
-            _ => format!("{} ({count})", tr(zh, "选择会话", "Choose Sessions")),
-        };
-        let popup = self.checklist(cx).child(
-            select(
-                "cmd-send-scope",
-                json!(self.preferences.send_scope),
-                options,
-                p,
-                cx,
-                |s, v, _, cx| {
-                    if s.busy.is_some() {
-                        return;
-                    }
-                    if let Some(scope) = v.as_str() {
-                        s.preferences.send_scope = scope.into();
-                        s.persist_targets(cx);
-                    }
-                },
-            )
-            .compact(busy),
-        );
-        div().flex_none().child(
-            Popover::new("cmd-target-popover")
-                .when(busy, |popup| popup.open(false))
-                .anchor(Anchor::TopRight)
-                .offset(unit(4.))
-                .trigger_with(move |_, _, _| {
-                    p.action_button("cmd-targets")
-                        .xsmall()
-                        .ghost()
+        let label = names
+            .iter()
+            .find(|(scope, _)| *scope == active)
+            .unwrap_or(&names[0])
+            .1
+            .clone();
+        let owner = cx.weak_entity();
+        let checklist = (selected && !busy).then(|| self.checklist(w, cx));
+        let picker = Popover::new("cmd-target-popover")
+            .when(busy, |popup| popup.open(false))
+            .anchor(Anchor::BottomRight)
+            .offset(unit(6.))
+            .trigger_with(move |open, _, _| {
+                p.action_button("cmd-targets")
+                    .xsmall()
+                    .ghost()
+                    .disabled(busy)
+                    .h(unit(18.))
+                    .px(unit(6.))
+                    .min_w(unit(108.))
+                    .rounded(unit(4.))
+                    .bg(p.bg)
+                    .border_1()
+                    .border_color(if open { p.input_focus_inset } else { p.border })
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_size(text(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(label.clone()),
+                    )
+                    .child(crate::ui::icon("app-chevron-down", 10., p.muted))
+                    .into_any_element()
+            })
+            .content(move |_, _, cx| {
+                let mut popup = div()
+                    .id("cmd-scope-menu")
+                    .flex()
+                    .flex_col()
+                    .w(unit(250.))
+                    .p(unit(4.))
+                    .gap(unit(2.))
+                    .rounded(unit(8.))
+                    .border_1()
+                    .border_color(p.border_strong)
+                    .shadow_lg()
+                    .bg(p.bg)
+                    .text_size(text(11.))
+                    .line_height(text(15.))
+                    .text_color(p.text)
+                    .occlude();
+                for (i, (scope, label)) in names.into_iter().enumerate() {
+                    let owner = owner.clone();
+                    let on = scope == active;
+                    popup = popup.child(
+                        div()
+                            .id(["cmd-current", "cmd-all", "cmd-choose"][i])
+                            .role(Role::Button)
+                            .tab_index(0)
+                            .aria_selected(on)
+                            .aria_label(label.clone())
+                            .cursor_pointer()
+                            .px(unit(10.))
+                            .py(unit(6.))
+                            .rounded(unit(5.))
+                            .text_color(p.faint)
+                            .when(on, |d| {
+                                d.bg(p.accent_muted)
+                                    .text_color(p.highlight)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                            })
+                            .when(!on, |d| d.hover(move |h| h.bg(p.hover).text_color(p.text)))
+                            .child(label)
+                            .on_click(cx.listener(move |popover, _, w, cx| {
+                                let _ = owner.update(cx, |s, cx| {
+                                    if s.busy.is_none() && !s.source.local {
+                                        s.preferences.send_scope = scope.into();
+                                        s.persist_targets(cx);
+                                    }
+                                });
+                                if scope != "selected-ssh" {
+                                    popover.dismiss(w, cx);
+                                }
+                            }))
+                            .test_support(),
+                    );
+                }
+                popup.children(checklist).test_support()
+            });
+        div()
+            .flex()
+            .flex_none()
+            .gap(unit(8.))
+            .items_center()
+            .text_size(text(11.))
+            .child(picker)
+            .when(selected, |d| {
+                d.child(
+                    SelectionControl::new("cmd-remember-targets")
+                        .target()
+                        .checked(self.preferences.remember_selection)
                         .disabled(busy)
-                        .h(unit(18.))
-                        .px(unit(6.))
-                        .min_w(unit(108.))
-                        .rounded(unit(4.))
-                        .bg(p.bg)
-                        .border_1()
-                        .border_color(p.border)
-                        .toolbar_label(label.clone())
-                        .child(crate::ui::icon("app-chevron-down", 10., p.muted))
-                        .into_any_element()
-                })
-                .content(move |_, _, _| popup),
-        )
+                        .label(tr(zh, "记住发送目标", "Remember send target"))
+                        .on_change(cx.listener(|s, on: &bool, _, cx| {
+                            if s.busy.is_none() {
+                                s.preferences.remember_selection = *on;
+                                s.persist_targets(cx);
+                            }
+                        })),
+                )
+            })
     }
 }

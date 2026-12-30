@@ -147,6 +147,7 @@ struct Panel {
     root: bool,
     user: String,
     capabilities: Value,
+    panel_height: Pixels,
     incoming: drop_zone::Incoming,
     selection: Option<gesture::Selection>,
     tree_mode: bool,
@@ -211,6 +212,7 @@ impl Workspace {
             .iter()
             .any(|tab| tab["id"] == id && tab["status"] == "connecting");
         panel.update(cx, |panel, cx| {
+            panel.panel_height = area.height;
             let switching = cx.background_executor().now() < panel.transition_until;
             if switching {
                 w.request_animation_frame();
@@ -286,6 +288,7 @@ impl Panel {
             can_quick_delete: false,
             bookmark_request: 0,
             bookmark_busy: false,
+            panel_height: Pixels::default(),
             palette: ws.palette,
             zh,
             local: Pane::new(Local, String::new(), zh, w, cx),
