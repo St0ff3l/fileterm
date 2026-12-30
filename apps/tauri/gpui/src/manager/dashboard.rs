@@ -1,9 +1,15 @@
+mod actions;
+mod address;
+pub(crate) use address::Address;
+mod batch;
+mod inspector;
 mod model;
+mod selection;
 mod view;
 use super::{Tree, column};
 use crate::ui::unit;
 use crate::{
-    Page, Workspace, icon, scroll, summary, tr,
+    Workspace, icon, scroll, summary, tr,
     ui::{segmented::Segments, select::select},
 };
 use gpui_kit::{
@@ -16,15 +22,19 @@ use gpui_kit::{
     *,
 };
 use model::{Order, Row};
+pub(crate) use model::{live_tabs, role_info};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub(crate) struct Dashboard {
     search: Entity<InputState>,
+    batch: batch::Selection,
     status: usize,
     tag: String,
     list: bool,
     selected: Option<String>,
+    focus_request: Option<String>,
+    last_focus_mode: bool,
     collapsed: bool,
     order: Option<Order>,
     source: (super::Sort, Vec<String>),
@@ -49,11 +59,14 @@ impl Dashboard {
         .detach();
         Self {
             search,
+            batch: Default::default(),
             status: 0,
             tag: String::new(),
             list: false,
             selected: None,
             collapsed: false,
+            focus_request: None,
+            last_focus_mode: false,
             order: None,
             source: Default::default(),
             scroll: ScrollHandle::new(),
@@ -103,6 +116,7 @@ impl Workspace {
             );
             state.order = None;
         }
+        state.restore_selection(self.focus_mode);
         let query = state.search.read(cx).value().trim().to_lowercase();
         let mut tags = self
             .store
@@ -159,6 +173,14 @@ impl Workspace {
                 ],
             });
         }
+        state.batch.sync(
+            &rows,
+            &self.sessions.tabs,
+            &self.sessions.snapshot["sessions"],
+        );
+        // Sorting is a presentation choice in ServerManagementList. It must
+        // not silently change the default inspection or batch preparation target.
+        let first = rows.first().map(|r| r.id);
         if state.list {
             model::sort(&mut rows, state.order);
         }
@@ -167,7 +189,7 @@ impl Workspace {
             key => rows
                 .iter()
                 .find(|r| Some(r.id) == key)
-                .or_else(|| rows.first()),
+                .or_else(|| rows.iter().find(|row| Some(row.id) == first)),
         };
         let mut filters = div().flex().flex_wrap().gap(unit(6.));
         if folders.len() > 1 {
@@ -196,6 +218,7 @@ impl Workspace {
             cx,
             |ws, v, _, cx| {
                 ws.dashboard.status = v.as_u64().unwrap_or(0) as usize;
+                ws.dashboard.scroll.set_offset(Default::default());
                 cx.notify();
             },
         ));
@@ -210,6 +233,7 @@ impl Workspace {
                 cx,
                 |ws, v, _, cx| {
                     ws.dashboard.tag = v.as_str().unwrap_or_default().into();
+                    ws.dashboard.scroll.set_offset(Default::default());
                     cx.notify();
                 },
             ));
@@ -241,6 +265,7 @@ impl Workspace {
                 cx,
                 |ws, i, cx| {
                     ws.dashboard.list = i == 1;
+                    ws.dashboard.scroll.set_offset(Default::default());
                     cx.notify();
                 },
             )
@@ -300,6 +325,7 @@ impl Workspace {
                             .child(buttons),
                     ),
             );
+        body = body.child(self.batch_tools(&rows, selected, cx));
         if rows.is_empty() {
             body = body.child(div().text_color(p.muted).child(tr(
                 zh,
@@ -315,14 +341,19 @@ impl Workspace {
                     .grid_cols(((width + 12.) / 257.).max(1.) as u16)
                     .gap(unit(12.))
             };
+            let reorder = state.can_reorder(cx);
             for row in &rows {
                 let id = row.id.to_owned();
                 let active = selected.is_some_and(|r| r.id == row.id);
                 let item = if state.list {
-                    self.dashboard_line(row)
+                    self.dashboard_line(row, cx)
                 } else {
-                    self.dashboard_card(row)
+                    self.dashboard_card(row, cx)
                 };
+                let target = id.clone();
+                let keyboard = id.clone();
+                let context = id.clone();
+                let title = row.columns[0].clone();
                 grid = grid.child(
                     item.id(SharedString::from(format!("dashboard-{}", row.id)))
                         .role(Role::Button)
@@ -333,18 +364,71 @@ impl Workspace {
                         .cursor_pointer()
                         .when(active, |d| d.border_color(p.highlight).bg(p.selected))
                         .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
-                        .on_click(cx.listener(move |ws, e: &ClickEvent, w, cx| {
+                        .focus_visible(move |d| d.border_color(p.focus_ring).border_1())
+                        .on_click(cx.listener(move |ws, _: &ClickEvent, _, cx| {
                             ws.dashboard.selected = Some(id.clone());
-                            if e.click_count() == 2 {
-                                ws.open_profile(id.clone(), w, cx);
-                            }
+                            cx.stop_propagation();
                             cx.notify();
                         }))
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |ws, _, _, cx| {
+                                ws.dashboard.selected = Some(context.clone());
+                                cx.notify();
+                            }),
+                        )
+                        .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                            if e.keystroke.modifiers != Modifiers::default() {
+                                return;
+                            }
+                            match e.keystroke.key.as_str() {
+                                "enter" | "space" => ws.dashboard.selected = Some(keyboard.clone()),
+                                "escape" => ws.dashboard.selected = Some(String::new()),
+                                _ => return,
+                            }
+                            w.prevent_default();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }))
+                        .when(reorder, |d| {
+                            use selection::CardDrag;
+                            d.on_drag(CardDrag::new(row.id, root), move |_, _, _, cx| {
+                                cx.new(|_| super::Preview(title.clone(), p))
+                            })
+                            .on_drag_move(|event: &DragMoveEvent<CardDrag>, _, cx| {
+                                if event.bounds.contains(&event.event.position) {
+                                    event
+                                        .drag(cx)
+                                        .after
+                                        .set(event.event.position.y >= event.bounds.center().y);
+                                }
+                            })
+                            .drag_over::<CardDrag>(move |s, drag, _, _| {
+                                if drag.after.get() {
+                                    s.border_b_2().border_color(p.highlight)
+                                } else {
+                                    s.border_t_2().border_color(p.highlight)
+                                }
+                            })
+                            .on_drop(cx.listener(
+                                move |ws, drag: &CardDrag, _, cx| {
+                                    ws.reorder_dashboard(drag, &target, cx)
+                                },
+                            ))
+                        })
                         .test_support()
-                        .context_menu(self.node_menu(Page::Connections, row.node, cx)),
+                        .context_menu(self.server_menu(row.id, false, cx)),
                 );
             }
-            body = body.child(grid.flex_none());
+            body = body.child(
+                grid.flex_none()
+                    .id("dashboard-grid")
+                    .test_support()
+                    .on_click(cx.listener(|ws, _, _, cx| {
+                        ws.dashboard.selected = Some(String::new());
+                        cx.notify();
+                    })),
+            );
         }
         div()
             .flex()

@@ -2,8 +2,8 @@ use crate::ui::unit;
 use std::cell::Cell;
 
 use gpui_kit::{
-    AnyElement, BoxShadow, ClickEvent, Context, Div, DragMoveEvent, FontWeight, KeyboardButton,
-    MouseButton, Role, SharedString, TestSupportExt, Window,
+    AnyElement, AnyWindowHandle, BoxShadow, ClickEvent, Context, Div, DragMoveEvent, FontWeight,
+    KeyboardButton, MouseButton, Role, SharedString, TestSupportExt, Window,
     component::{input::Input, menu::ContextMenuExt, tooltip::Tooltip},
     div,
     prelude::*,
@@ -17,6 +17,8 @@ use super::{
 use crate::{Page, Palette, Workspace, icon, summary, tr};
 
 struct Drag {
+    page: Page,
+    handle: AnyWindowHandle,
     id: String,
     placement: Cell<Placement>,
 }
@@ -41,14 +43,21 @@ impl Workspace {
     fn move_row(
         &mut self,
         page: Page,
-        id: &str,
+        handle: AnyWindowHandle,
+        drag: &Drag,
         target: &str,
         position: Placement,
         cx: &mut Context<Self>,
     ) {
-        if !self.manager_state(page).sort.manual() {
+        if self.store.locked
+            || drag.page != page
+            || drag.handle != handle
+            || !self.manager_live(page, handle)
+            || !self.manager_at(page, handle).sort.manual()
+        {
             return;
         }
+        let id = drag.id.as_str();
         let (items, groups) = self.library(page);
         let tree = Tree::new(items, groups);
         let Some((parent, order)) = tree.target(id, target, position) else {
@@ -64,7 +73,7 @@ impl Workspace {
         if let Err(err) = moved {
             self.show_error(err, cx);
         } else if let Some(parent) = parent {
-            self.manager_mut(page).expanded.insert(parent);
+            self.manager_at_mut(page, handle).expanded.insert(parent);
         }
         cx.notify();
     }
@@ -72,6 +81,7 @@ impl Workspace {
     pub(super) fn folder_link(
         &self,
         page: Page,
+        handle: AnyWindowHandle,
         node: Option<Node>,
         depth: usize,
         count: usize,
@@ -93,7 +103,7 @@ impl Workspace {
         };
         let click_id = id.to_owned();
         let target = click_id.clone();
-        let active = self.manager_state(page).active == id;
+        let active = self.manager_at(page, handle).active == id;
         let row = div()
             .id(SharedString::from(format!("nav-{id}")))
             .role(Role::Button)
@@ -138,7 +148,8 @@ impl Workspace {
                     .child(count.to_string()),
             )
             .on_click(cx.listener(move |view, _, _, cx| {
-                view.manager_mut(page).enter_folder(click_id.clone());
+                view.manager_at_mut(page, handle)
+                    .enter_folder(click_id.clone());
                 cx.notify();
             }))
             .drag_over::<Drag>(move |s, _, _, _| {
@@ -147,7 +158,7 @@ impl Workspace {
                 ])
             })
             .on_drop(cx.listener(move |view, drag: &Drag, _, cx| {
-                view.move_row(page, &drag.id, &target, Placement::Inside, cx)
+                view.move_row(page, handle, drag, &target, Placement::Inside, cx)
             }))
             .test_support();
         if let Some(node) = node {
@@ -158,7 +169,13 @@ impl Workspace {
         }
     }
 
-    pub(super) fn folder_editor(&self, page: Page, depth: usize, cx: &Context<Self>) -> Div {
+    pub(super) fn folder_editor(
+        &self,
+        page: Page,
+        handle: AnyWindowHandle,
+        depth: usize,
+        cx: &Context<Self>,
+    ) -> Div {
         let commands = page == Page::Commands;
         columns()
             .h(unit(crate::ui::layout(36., 32.)))
@@ -175,7 +192,7 @@ impl Workspace {
                             if event.keystroke.key == "escape" {
                                 window.prevent_default();
                                 cx.stop_propagation();
-                                view.manager_mut(page).editing = None;
+                                view.manager_at_mut(page, handle).editing = None;
                                 cx.notify();
                             }
                         },
@@ -187,7 +204,7 @@ impl Workspace {
                     )))
                     .child(
                         div().min_w_0().flex_1().child(
-                            Input::new(&self.manager_state(page).folder_input)
+                            Input::new(&self.manager_at(page, handle).folder_input)
                                 .aria_label(tr(self.zh, "文件夹名称", "Folder Name"))
                                 .min_h(unit(24.))
                                 .max_h(unit(24.))
@@ -224,6 +241,7 @@ impl Workspace {
     pub(super) fn connection_row(
         &self,
         page: Page,
+        handle: AnyWindowHandle,
         node: Node,
         depth: usize,
         cx: &Context<Self>,
@@ -266,7 +284,10 @@ impl Workspace {
         } else {
             node.text(note_key)
         };
-        let glyph = match (folder, self.manager_state(page).expanded.contains(node.id)) {
+        let glyph = match (
+            folder,
+            self.manager_at(page, handle).expanded.contains(node.id),
+        ) {
             (true, true) => "manager-app-chevron-down",
             (true, false) => "manager-app-chevron-right",
             _ if commands => "manager-app-terminal",
@@ -401,7 +422,7 @@ impl Workspace {
                     return;
                 }
                 if folder && e.click_count() == 1 {
-                    let expanded = &mut view.manager_mut(page).expanded;
+                    let expanded = &mut view.manager_at_mut(page, handle).expanded;
                     if !expanded.remove(&id) {
                         expanded.insert(id.clone());
                     }
@@ -414,9 +435,11 @@ impl Workspace {
                     }
                 }
             }))
-            .when(self.manager_state(page).sort.manual(), |row| {
+            .when(self.manager_at(page, handle).sort.manual(), |row| {
                 row.on_drag(
                     Drag {
+                        page,
+                        handle,
                         id: node.id.to_owned(),
                         placement: Cell::new(Placement::Before),
                     },
@@ -445,7 +468,7 @@ impl Workspace {
                     ]),
                 })
                 .on_drop(cx.listener(move |view, drag: &Drag, _, cx| {
-                    view.move_row(page, &drag.id, &target, drag.placement.get(), cx)
+                    view.move_row(page, handle, drag, &target, drag.placement.get(), cx)
                 }))
             })
             .test_support()

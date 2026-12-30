@@ -20,7 +20,7 @@ pub(super) struct Row<'a> {
     pub tab: Option<&'a str>,
 }
 
-pub(super) fn live_tabs<'a>(
+pub(crate) fn live_tabs<'a>(
     tabs: &'a [Value],
     sessions: &Value,
 ) -> HashMap<&'a str, (usize, &'a str)> {
@@ -29,7 +29,12 @@ pub(super) fn live_tabs<'a>(
         let (Some(key), Some(id)) = (tab["profileId"].as_str(), tab["id"].as_str()) else {
             continue;
         };
-        let status = if sessions[id]["connected"] == true || tab["status"] == "connected" {
+        if sessions[id]["profileId"].as_str().is_some_and(|p| p != key) {
+            continue;
+        }
+        let status = if sessions[id]["connected"] == true
+            || (sessions[id]["connected"].is_null() && tab["status"] == "connected")
+        {
             1
         } else if tab["status"] == "connecting" {
             2
@@ -37,7 +42,11 @@ pub(super) fn live_tabs<'a>(
             continue;
         };
         let entry = result.entry(key).or_insert((status, id));
-        if status < entry.0 {
+        if status < entry.0
+            || (status == 1
+                && sessions[entry.1]["connected"] != true
+                && sessions[id]["connected"] == true)
+        {
             *entry = (status, id);
         }
     }
@@ -75,10 +84,38 @@ pub(super) fn sort(rows: &mut [Row], order: Option<Order>) {
     }
 }
 
+pub(crate) fn role_info(role: &str, zh: bool) -> (&'static str, &'static str) {
+    match role {
+        "vm" => ("app-vm", crate::tr(zh, "虚拟机", "Virtual machine")),
+        "workstation" => ("app-workstation", crate::tr(zh, "个人电脑", "Workstation")),
+        "router" => ("app-connections", crate::tr(zh, "路由器", "Router")),
+        "switch" => ("app-connections", crate::tr(zh, "交换机", "Switch")),
+        "firewall" => ("app-shield", crate::tr(zh, "防火墙", "Firewall")),
+        "database" => ("app-database", crate::tr(zh, "数据库", "Database")),
+        "storage" => ("app-disk", crate::tr(zh, "存储设备", "Storage")),
+        "proxy" => ("app-cloud", crate::tr(zh, "代理", "Proxy")),
+        "custom" => ("app-grid", crate::tr(zh, "其他设备", "Custom")),
+        _ => ("app-server", crate::tr(zh, "服务器", "Server")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn live_tab_ignores_reused_ids_and_prefers_a_real_session() {
+        let tabs = [
+            json!({"id":"a","profileId":"server","status":"connected"}),
+            json!({"id":"b","profileId":"server","status":"connected"}),
+            json!({"id":"c","profileId":"server","status":"connected"}),
+        ];
+        let sessions = json!({"a":{"connected":true,"profileId":"other"},
+            "c":{"connected":true,"profileId":"server"}});
+        assert_eq!(live_tabs(&tabs, &sessions)["server"], (1, "c"));
+        assert!(!live_tabs(&tabs[..1], &sessions).contains_key("server"));
+    }
+
     #[test]
     fn filter_and_sort_follow_dashboard_rules() {
         let p = json!({"username":"Admin","tags":["Prod","asia"]});
@@ -120,9 +157,17 @@ fn dashboard_switches_views_and_filters_folders(cx: &mut gpui_kit::TestAppContex
         assert!(w.try_find("app-plus").is_none());
         w.click("dashboard-list", cx);
         w.render_frame(cx);
+        let first = view.read(cx).dashboard.source.1.first().unwrap().clone();
+        let selected = gpui_kit::SharedString::from(format!("dashboard-{first}"));
+        assert_eq!(w.find(selected.clone()).selected(), Some(true));
         w.click(("dashboard-sort", 0usize), cx);
         w.render_frame(cx);
-        assert_eq!(w.find("dashboard-b").selected(), Some(true));
+        assert!(w.find("dashboard-b").bounds().origin.y < w.find("dashboard-a").bounds().origin.y);
+        assert_eq!(w.find(selected.clone()).selected(), Some(true));
+        w.click(("dashboard-sort", 0usize), cx);
+        w.render_frame(cx);
+        assert!(w.find("dashboard-b").bounds().origin.y > w.find("dashboard-a").bounds().origin.y);
+        assert_eq!(w.find(selected).selected(), Some(true));
         view.update(cx, |ws, cx| {
             ws.hosts.folder = Some("f".into());
             cx.notify();
@@ -130,6 +175,16 @@ fn dashboard_switches_views_and_filters_folders(cx: &mut gpui_kit::TestAppContex
         w.render_frame(cx);
         assert!(w.try_find("dashboard-b").is_none());
         assert_eq!(w.find("dashboard-a").selected(), Some(true));
+        assert!(w.try_find("inspector-config").is_some());
+        for protocol in ["rdp", "vnc"] {
+            view.update(cx, |ws, cx| {
+                ws.store.profiles[0]["type"] = json!(protocol);
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert!(w.try_find("inspector-config").is_none());
+            assert!(w.try_find("inspector-history").is_some());
+        }
         w.click("host-toggle", cx);
         w.render_frame(cx);
         assert_eq!(view.read(cx).host_width(), 44.);

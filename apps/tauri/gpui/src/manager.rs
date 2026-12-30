@@ -14,8 +14,8 @@ use std::collections::HashSet;
 
 use fileterm_lib::commands::{app_get_ui_state_item, app_set_ui_state_item};
 use gpui_kit::{
-    BoxShadow, Context, Div, Entity, Focusable, FontWeight, MouseButton, Pixels, ScrollHandle,
-    Size, TestSupportExt, Window,
+    AnyWindowHandle, BoxShadow, Context, Div, Entity, Focusable, FontWeight, MouseButton, Pixels,
+    ScrollHandle, Size, TestSupportExt, Window,
     component::{
         button::ButtonVariants,
         input::{Input, InputEvent, InputState},
@@ -34,6 +34,11 @@ pub(crate) use tree::ordered_profiles;
 pub(crate) use tree::{Sort, natural_order};
 
 pub(crate) struct Manager {
+    // The native host opens at most one secondary window of each kind.
+    // Share library records only. Focus, filter and transient edits are per window.
+    handle: AnyWindowHandle,
+    other: Option<Box<Manager>>,
+    zh: bool,
     active: String,
     expanded: HashSet<String>,
     search: Entity<InputState>,
@@ -89,11 +94,17 @@ impl Manager {
     }
 
     fn build(window: &mut Window, cx: &mut Context<Workspace>, zh: bool, page: Page) -> Self {
+        let handle = window.window_handle();
         let search = cx
             .new(|cx| InputState::new(window, cx).placeholder(Self::search_placeholder(page, zh)));
         cx.subscribe(&search, move |view, _, event: &InputEvent, cx| {
+            if !view.manager_live(page, handle) {
+                return;
+            }
             if let InputEvent::Change = event {
-                view.manager_mut(page).scroll.set_offset(Default::default());
+                view.manager_at_mut(page, handle)
+                    .scroll
+                    .set_offset(Default::default());
             }
             if matches!(
                 event,
@@ -113,7 +124,10 @@ impl Manager {
                 if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                     return;
                 }
-                let Some(id) = view.manager_mut(page).editing.take() else {
+                if !view.manager_live(page, handle) || view.store.locked {
+                    return;
+                }
+                let Some(id) = view.manager_at_mut(page, handle).editing.take() else {
                     return;
                 };
                 let value = input.read(cx).value();
@@ -131,7 +145,7 @@ impl Manager {
                             .save_folder((!id.is_empty()).then_some(id.as_str()), name)
                     };
                     if let Err(err) = result {
-                        view.manager_mut(page).editing = Some(id);
+                        view.manager_at_mut(page, handle).editing = Some(id);
                         view.show_error(err, cx);
                     }
                 }
@@ -141,6 +155,9 @@ impl Manager {
         .detach();
 
         Self {
+            handle,
+            other: None,
+            zh,
             active: String::new(),
             expanded: HashSet::new(),
             sort: Sort::default(),
@@ -234,6 +251,32 @@ impl Workspace {
         }
     }
 
+    fn manager_live(&self, page: Page, handle: AnyWindowHandle) -> bool {
+        handle == self.main_window
+            || (self
+                .manager_state(page)
+                .other
+                .as_deref()
+                .is_some_and(|m| m.handle == handle)
+                && self.forms.iter().any(|f| f.handle == Some(handle)))
+    }
+
+    fn manager_at(&self, page: Page, handle: AnyWindowHandle) -> &Manager {
+        let main = self.manager_state(page);
+        main.other
+            .as_deref()
+            .filter(|m| m.handle == handle)
+            .unwrap_or(main)
+    }
+
+    fn manager_at_mut(&mut self, page: Page, handle: AnyWindowHandle) -> &mut Manager {
+        let main = self.manager_mut(page);
+        if main.other.as_deref().is_some_and(|m| m.handle == handle) {
+            return main.other.as_deref_mut().unwrap();
+        }
+        main
+    }
+
     fn library(&self, page: Page) -> (&[Value], &[Value]) {
         if page == Page::Commands {
             (&self.commands.templates, &self.commands.folders)
@@ -245,15 +288,29 @@ impl Workspace {
     pub(crate) fn manager(
         &mut self,
         page: Page,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let handle = window.window_handle();
+        if handle != self.main_window {
+            let zh = self.zh;
+            if self.manager_at(page, handle).handle != handle {
+                let mut child = Manager::build(window, cx, zh, page);
+                child.sort = self.manager_state(page).sort;
+                self.manager_mut(page).other = Some(Box::new(child));
+            }
+            let child = self.manager_at_mut(page, handle);
+            if child.zh != zh {
+                child.set_locale(page, window, cx, zh);
+                child.zh = zh;
+            }
+        }
         if self
-            .manager_state(page)
+            .manager_at(page, handle)
             .active_folder(self.library(page).1)
             .is_none()
         {
-            self.manager_mut(page).active.clear();
+            self.manager_at_mut(page, handle).active.clear();
         }
         container_query(cx.processor(move |view, size: Size<Pixels>, window, cx| {
             view.manager_content(page, crate::ui::design(size.width), window, cx)
@@ -277,7 +334,8 @@ impl Workspace {
         let (items, groups) = self.library(page);
         let tree = Tree::new(items, groups);
         let folders = tree.folders();
-        let controls = self.manager_state(page);
+        let handle = window.window_handle();
+        let controls = self.manager_at(page, handle);
         let query = controls.search.read(cx).value();
         let searching = !query.trim().is_empty();
         let entries = tree.visible(
@@ -295,7 +353,9 @@ impl Workspace {
             .pb(unit(144.))
             .overflow_y_scroll()
             .track_scroll(&controls.scroll)
-            .when(creating, |body| body.child(self.folder_editor(page, 0, cx)));
+            .when(creating, |body| {
+                body.child(self.folder_editor(page, handle, 0, cx))
+            });
         if entries.is_empty() && !creating {
             let label = match (commands, searching) {
                 (true, true) => tr(zh, "没有匹配的命令", "No matching commands"),
@@ -320,9 +380,9 @@ impl Workspace {
         }
         for (node, depth) in entries {
             if controls.editing.as_deref() == Some(node.id) {
-                rows = rows.child(self.folder_editor(page, depth, cx));
+                rows = rows.child(self.folder_editor(page, handle, depth, cx));
             } else {
-                rows = rows.child(self.connection_row(page, node, depth, cx));
+                rows = rows.child(self.connection_row(page, handle, node, depth, cx));
             }
             if node.folder()
                 && !searching
@@ -341,20 +401,20 @@ impl Workspace {
             }
         }
 
-        let side =
-            self.manager_side(sidebar_width)
-                .child(self.folder_link(page, None, 0, items.len(), cx))
-                .children(folders.into_iter().map(|(node, depth, count)| {
-                    self.folder_link(page, Some(node), depth, count, cx)
-                }))
-                .overflow_y_scrollbar();
+        let side = self
+            .manager_side(sidebar_width)
+            .child(self.folder_link(page, handle, None, 0, items.len(), cx))
+            .children(folders.into_iter().map(|(node, depth, count)| {
+                self.folder_link(page, handle, Some(node), depth, count, cx)
+            }))
+            .overflow_y_scrollbar();
         let data = div()
             .flex()
             .flex_col()
             .size_full()
             .min_w(unit(if commands { 410. } else { 610. }))
             .child(
-                self.connection_header(page, cx)
+                self.connection_header(page, handle, cx)
                     .id("manager-head")
                     .test_support(),
             )
@@ -367,7 +427,7 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .child(div().size_full().child(data).overflow_x_scrollbar())
-            .child(self.manager_drawer(page, table_width, viewport_width, cx));
+            .child(self.drawer_at(page, handle, table_width, viewport_width, cx));
         let search = self.manager_search(
             &controls.search,
             width,
@@ -576,9 +636,13 @@ impl Workspace {
             options,
             self.palette,
             cx,
-            move |ws, value, _, cx| {
+            move |ws, value, window, cx| {
+                let handle = window.window_handle();
                 let library = matches!(page, Page::Keys | Page::Proxies | Page::Background);
-                if ws.store.locked || (library && ws.page != page) {
+                if ws.store.locked
+                    || (library && ws.page != page)
+                    || (!library && !ws.manager_live(page, handle))
+                {
                     return;
                 }
                 let Some(key) = value.as_str() else { return };
@@ -601,7 +665,7 @@ impl Workspace {
                 if library {
                     ws.library.set_sort(choice);
                 } else {
-                    let manager = ws.manager_mut(page);
+                    let manager = ws.manager_at_mut(page, handle);
                     manager.sort = choice;
                     manager.scroll.set_offset(Default::default());
                 }
@@ -611,9 +675,9 @@ impl Workspace {
         .sort_header(labels[0].1, tr(zh, "排序", "Sort"))
     }
 
-    fn connection_header(&self, page: Page, cx: &Context<Self>) -> Div {
+    fn connection_header(&self, page: Page, handle: AnyWindowHandle, cx: &Context<Self>) -> Div {
         let zh = self.zh;
-        let sort = self.manager_state(page).sort;
+        let sort = self.manager_at(page, handle).sort;
         let commands = page == Page::Commands;
         let labels = [
             ("name", tr(zh, "名称", "Name")),

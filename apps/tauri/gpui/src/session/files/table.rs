@@ -9,12 +9,15 @@ use gpui_kit::{
     uniform_list,
 };
 
-const DEFAULT: [f32; 6] = [260., 100., 100., 150., 100., 100.];
+pub(super) const DEFAULT: [f32; 6] = [260., 100., 100., 150., 100., 100.];
 const ROW: f32 = 24.;
 fn columns(width: f32, side: Side, custom: Option<[f32; 6]>) -> [f32; 6] {
     let mut columns = custom.unwrap_or(DEFAULT);
     if side == Side::Local {
         return [width, 0., 0., 0., 0., 0.];
+    }
+    if custom.is_some() {
+        return columns;
     }
     let count = if width >= 650. {
         6
@@ -32,10 +35,7 @@ fn columns(width: f32, side: Side, custom: Option<[f32; 6]>) -> [f32; 6] {
     columns.map(|value| value * scale)
 }
 
-struct Drag {
-    side: Side,
-    paths: Vec<String>,
-}
+use super::gesture::Drag;
 pub(super) struct Label(pub(super) String, pub(super) crate::Palette);
 impl Render for Label {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -51,7 +51,7 @@ impl Render for Label {
             .child(self.0.clone())
     }
 }
-fn mono() -> &'static str {
+pub(super) fn mono() -> &'static str {
     if cfg!(windows) {
         "Consolas"
     } else {
@@ -59,6 +59,16 @@ fn mono() -> &'static str {
     }
 }
 
+pub(super) fn labels(zh: bool) -> [&'static str; 6] {
+    [
+        tr(zh, "文件名", "File name"),
+        tr(zh, "大小", "Size"),
+        tr(zh, "类型", "Type"),
+        tr(zh, "修改时间", "Modified"),
+        tr(zh, "权限", "Permissions"),
+        tr(zh, "用户/用户组", "Owner / Group"),
+    ]
+}
 impl Panel {
     pub(super) fn pane(&self, side: Side, width: f32, cx: &Context<Self>) -> Div {
         let p = self.palette;
@@ -80,7 +90,14 @@ impl Panel {
         } else {
             None
         };
-        let widths = columns(width, side, self.column_widths);
+        let widths = columns(
+            width,
+            side,
+            self.column_widths
+                .values
+                .as_deref()
+                .and_then(|v| v.try_into().ok()),
+        );
         let header = self.table_head(side, widths, cx);
         let mut body = div()
             .id(format!("{}-listing", side.name()))
@@ -91,6 +108,15 @@ impl Panel {
             .overflow_hidden()
             .on_mouse_down(
                 MouseButton::Left,
+                cx.listener(move |panel, event: &MouseDownEvent, w, cx| {
+                    panel.active = side;
+                    panel.focus.focus(w, cx);
+                    panel.begin_selection(side, None, event.modifiers);
+                    cx.notify();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
                 cx.listener(move |panel, _, w, cx| {
                     panel.active = side;
                     panel.focus.focus(w, cx);
@@ -102,14 +128,10 @@ impl Panel {
                 panel.drop_items(side, None, drag, w, cx);
             }))
             .when(side == Remote, |d| {
-                d.on_drop(cx.listener(|panel, paths: &ExternalPaths, w, cx| {
-                    let paths = paths
-                        .paths()
-                        .iter()
-                        .filter_map(|p| p.to_str().map(str::to_owned))
-                        .collect();
-                    panel.confirm_transfer(Local, paths, panel.remote.path.clone(), w, cx);
-                }))
+                d.child(self.upload_zone(self.remote.path.clone(), cx))
+                    .on_drop(cx.listener(|panel, paths: &ExternalPaths, w, cx| {
+                        panel.drop_upload(paths, panel.remote.path.clone(), w, cx);
+                    }))
             });
         if let Some(state) = state {
             body = body.child(
@@ -165,20 +187,27 @@ impl Panel {
             .min_w_0()
             .overflow_hidden()
             .when(!self.tree_mode, |d| d.child(self.header(side, width, cx)))
-            .child(header)
-            .child(listing)
+            .child(
+                div()
+                    .id(format!("{}-columns", side.name()))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_x_scroll()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .h_full()
+                            .w(unit(widths.iter().sum::<f32>().max(width)))
+                            .child(header)
+                            .child(listing),
+                    ),
+            )
     }
     fn table_head(&self, side: Side, widths: [f32; 6], cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
-        let labels = [
-            tr(zh, "文件名", "File name"),
-            tr(zh, "大小", "Size"),
-            tr(zh, "类型", "Type"),
-            tr(zh, "修改时间", "Modified"),
-            tr(zh, "权限", "Permissions"),
-            tr(zh, "用户/用户组", "Owner / Group"),
-        ];
+        let labels = labels(zh);
         let mut head = div()
             .flex()
             .items_center()
@@ -242,8 +271,43 @@ impl Panel {
                         }))
                 })
                 .when(i < 5 && widths[i + 1] > 0., |d| {
+                    // Invisible responsive columns keep their last full width.
+                    let mut drag = widths;
+                    for (field, width) in drag.iter_mut().enumerate() {
+                        if *width == 0. {
+                            *width = DEFAULT[field]
+                        }
+                    }
                     d.child(
                         div()
+                            .id(("remote-resize", i))
+                            .role(Role::Splitter)
+                            .aria_label(labels[i])
+                            .track_focus(&self.column_widths.handles[i])
+                            .focus_visible(move |s| s.bg(p.focus_ring))
+                            .on_click(|_, _, cx| cx.stop_propagation())
+                            .on_key_down(cx.listener(
+                                move |panel, e: &gpui_kit::KeyDownEvent, w, cx| {
+                                    let sign = match e.keystroke.key.as_str() {
+                                        "left" => -1.,
+                                        "right" => 1.,
+                                        _ => return,
+                                    };
+                                    panel.column_widths.resize(
+                                        &drag,
+                                        i,
+                                        sign * if e.keystroke.modifiers.shift {
+                                            20.
+                                        } else {
+                                            10.
+                                        },
+                                    );
+                                    panel.commit_columns(cx);
+                                    w.prevent_default();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                },
+                            ))
                             .absolute()
                             .top_0()
                             .right_0()
@@ -253,12 +317,14 @@ impl Panel {
                             .hover(|s| s.bg(p.highlight.opacity(0.4)))
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(move |panel, e: &MouseDownEvent, _, cx| {
+                                cx.listener(move |panel, e: &MouseDownEvent, w, cx| {
+                                    panel.column_widths.handles[i].focus(w, cx);
                                     panel.resizing_column =
-                                        Some((i, crate::ui::design(e.position.x), widths));
+                                        Some((i, crate::ui::design(e.position.x), drag));
                                     cx.stop_propagation();
                                 }),
-                            ),
+                            )
+                            .test_support(),
                     )
                 })
                 .test_support();
@@ -289,6 +355,8 @@ impl Panel {
         let folder = file.folder;
         let path = file.path.clone();
         let target = path.clone();
+        let name_target = path.clone();
+        let owner = cx.entity();
         let glyph = icon(file.icon(), 14., if folder { p.folder } else { p.muted });
         let mut row = div()
             .id((
@@ -324,7 +392,46 @@ impl Panel {
                     .flex()
                     .items_center()
                     .child(glyph.flex_shrink_0())
-                    .child(div().truncate().child(file.name.clone())),
+                    .child(div().truncate().child(file.name.clone()))
+                    .id((
+                        if side == Remote {
+                            "remote-name"
+                        } else {
+                            "local-name"
+                        },
+                        i,
+                    ))
+                    .when(file.regular(), |name| {
+                        name.h_full()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |panel, _, w, cx| {
+                                    cx.stop_propagation();
+                                    panel.active = side;
+                                    panel.selection = None;
+                                    panel.focus.focus(w, cx);
+                                }),
+                            )
+                            .on_click(cx.listener(move |panel, event: &ClickEvent, w, cx| {
+                                cx.stop_propagation();
+                                if panel[side]
+                                    .visible_entries()
+                                    .nth(i)
+                                    .is_some_and(|e| e.path == name_target)
+                                {
+                                    panel[side].select(i, event.modifiers());
+                                    if event.click_count() == 2 {
+                                        panel.open_item(side, &name_target, w, cx);
+                                    }
+                                    cx.notify();
+                                }
+                            }))
+                            .on_drag(
+                                Drag::new(self, side, &file.path),
+                                move |drag, offset, _, cx| drag.start(&owner, offset, cx),
+                            )
+                    })
+                    .test_support(),
             )
             .on_mouse_down(
                 MouseButton::Left,
@@ -332,13 +439,22 @@ impl Panel {
                     cx.stop_propagation();
                     panel.active = side;
                     panel.focus.focus(w, cx);
-                    panel[side].select(i, event.modifiers);
+                    panel.begin_selection(side, Some(i), event.modifiers);
                     cx.notify();
+                }),
+            )
+            .on_mouse_move(
+                cx.listener(move |panel, event: &gpui_kit::MouseMoveEvent, _, cx| {
+                    if event.dragging() && !cx.has_active_drag() && panel.extend_selection(side, i)
+                    {
+                        cx.notify();
+                    }
                 }),
             )
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |panel, _, w, cx| {
+                    // Let the row's context_menu consume the press before the list sees it.
                     panel.active = side;
                     panel.focus.focus(w, cx);
                     if !panel[side].selected.contains(&path) {
@@ -355,7 +471,7 @@ impl Panel {
             }));
         for (index, value) in [
             file.size.as_str(),
-            file.kind(self.zh),
+            &file.kind(self.zh),
             &file.modified,
             &file.permission,
             &file.owner,
@@ -380,25 +496,29 @@ impl Panel {
                     .child(value.to_owned()),
             );
         }
-        if file.regular() {
-            let name = file.name.clone();
-            let paths = if selected {
-                self[side].selected.iter().cloned().collect()
-            } else {
-                vec![file.path.clone()]
-            };
-            row = row.on_drag(Drag { side, paths }, move |_, _, _, cx| {
-                cx.new(|_| Label(name.clone(), p))
-            });
-            if folder {
-                let path = file.path.clone();
+        if file.regular() && folder {
+            let path = file.path.clone();
+            if side == Remote {
+                let folder = path.clone();
                 row = row
-                    .drag_over::<Drag>(move |s, _, _, _| s.bg(p.active))
-                    .on_drop(cx.listener(move |panel, drag: &Drag, w, cx| {
-                        panel.drop_items(side, Some(path.clone()), drag, w, cx);
-                        cx.stop_propagation()
+                    .relative()
+                    .child(self.upload_zone(folder.clone(), cx))
+                    .drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(p.active))
+                    .on_drop(cx.listener(move |panel, paths: &ExternalPaths, w, cx| {
+                        cx.stop_propagation();
+                        panel.drop_upload(paths, folder.clone(), w, cx);
                     }));
             }
+            let name = file.name.clone();
+            row = row
+                .on_drag_move(move |event, _, cx| Drag::hint(event, Some((side, &name)), cx))
+                .drag_over::<Drag>(
+                    move |s, drag, _, _| if drag.side != side { s.bg(p.active) } else { s },
+                )
+                .on_drop(cx.listener(move |panel, drag: &Drag, w, cx| {
+                    panel.drop_items(side, Some(path.clone()), drag, w, cx);
+                    cx.stop_propagation()
+                }));
         }
         row.test_support()
             .context_menu(self.menu(side, Some(file.clone()), cx))
@@ -412,9 +532,14 @@ impl Panel {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if drag.side != side {
+        if let Some(paths) = drag.paths(self, side)
+            && self
+                .owner
+                .upgrade()
+                .is_some_and(|owner| self.current(owner.read(cx)))
+        {
             let dest = target.unwrap_or_else(|| self[side].path.clone());
-            self.confirm_transfer(drag.side, drag.paths.clone(), dest, w, cx)
+            self.confirm_drop(drag.side, paths, dest, w, cx)
         }
     }
     pub(super) fn open_item(

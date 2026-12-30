@@ -12,23 +12,73 @@ use gpui_kit::{
     *,
 };
 
+#[derive(IntoElement)]
+pub(super) struct CopyButton {
+    id: &'static str,
+    value: SharedString,
+    title: &'static str,
+    p: Palette,
+    zh: bool,
+}
+
 pub(super) fn copy_button(
     id: &'static str,
     value: SharedString,
     title: &'static str,
     p: Palette,
-) -> Button {
-    p.icon_button(id)
-        .ghost()
-        .small()
-        .size(unit(22.))
-        .p_0()
-        .tooltip(title)
-        .accessibility_label(title)
-        .child(icon("app-copy", 14., p.muted))
-        .on_click(move |_, _, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()))
-        })
+    zh: bool,
+) -> CopyButton {
+    CopyButton {
+        id,
+        value,
+        title,
+        p,
+        zh,
+    }
+}
+
+impl RenderOnce for CopyButton {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            id,
+            value,
+            title,
+            p,
+            zh,
+        } = self;
+        let state = w.use_keyed_state(format!("{id}-feedback"), cx, |_, _| None::<Task<()>>);
+        let copied = state.read(cx).is_some();
+        let title = if copied {
+            tr(zh, "已复制", "Copied")
+        } else {
+            title
+        };
+        let symbol = if copied { "app-check" } else { "app-copy" };
+        p.icon_button(id)
+            .ghost()
+            .small()
+            .size(unit(22.))
+            .p_0()
+            .tooltip(title)
+            .accessibility_label(title)
+            .child(icon(symbol, 16., if copied { p.success } else { p.muted }))
+            .on_click(move |_, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
+                state.update(cx, |reset, cx| {
+                    let timer = cx
+                        .background_executor()
+                        .timer(std::time::Duration::from_millis(1400));
+                    *reset = Some(cx.spawn(async move |state, cx| {
+                        timer.await;
+                        let _ = state.update(cx, |reset, cx| {
+                            *reset = None;
+                            cx.notify();
+                        });
+                    }));
+                    cx.notify();
+                });
+            })
+    }
 }
 
 fn message(
@@ -57,7 +107,10 @@ fn message(
             .bg(p.active)
             .border_color(p.message_border())
             .text_color(p.text)
-            .child(text.clone())
+            .child(gpui_kit::base::SelectableText::new(
+                "user-content",
+                text.clone(),
+            ))
     } else {
         let markdown = TextView::markdown("answer", text.clone())
             .selectable(true)
@@ -77,6 +130,7 @@ fn message(
                     block.code(),
                     tr(zh, "复制代码", "Copy code"),
                     p,
+                    zh,
                 )
             });
         bubble
@@ -112,6 +166,7 @@ fn message(
                     text,
                     tr(zh, "复制消息", "Copy message"),
                     p,
+                    zh,
                 ))
                 .children(delete),
         )
@@ -123,6 +178,7 @@ impl Chat {
             return;
         };
         let view = cx.weak_entity();
+        let generation = self.generation;
         w.open_alert_dialog(cx, move |dialog, _, cx| {
             let view = view.clone();
             let conversation = conversation.clone();
@@ -143,6 +199,8 @@ impl Chat {
             .on_ok(move |_, _, cx| {
                 let _ = view.update(cx, |chat, cx| {
                     if chat.pending.is_some()
+                        || !chat.live(cx)
+                        || chat.generation != generation
                         || !chat.conversation.as_ref().is_some_and(|c| {
                             c.id == conversation && c.messages.iter().any(|m| m.id == id)
                         })
@@ -155,6 +213,7 @@ impl Chat {
                     };
                     match super::api::app_delete_ai_message(chat.app.clone(), input) {
                         Ok(c) => {
+                            chat.generation += 1;
                             chat.conversation = Some(c);
                             chat.error = None;
                         }
@@ -179,20 +238,61 @@ impl Chat {
             .as_ref()
             .map_or(&[][..], |c| c.messages.as_slice());
         if items.is_empty() && self.pending.is_none() {
-            return list.items_center().text_center().text_color(p.muted)
-                .child(icon("material-forum",24.,p.faint))
-                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(tr(zh,"开始一段安全对话","Start a safe conversation")))
-                .child(div().text_size(crate::ui::text(12.)).whitespace_normal().child(tr(zh,
+            let hint = if self.attach {
+                tr(
+                    zh,
+                    "发送前先检查终端预览，只在确认后附加本次上下文。",
+                    "Review the terminal preview before sending. Only your confirmation attaches it to this turn.",
+                )
+            } else {
+                tr(
+                    zh,
                     "这一轮只会发送你输入的文字和本地对话历史，不会读取终端、主机、路径或文件。",
-                    "This turn sends only the text you enter and local chat history. It does not read terminal, host, path, or file data.")));
+                    "This turn sends only the text you enter and local chat history. It does not read terminal, host, path, or file data.",
+                )
+            };
+            return list
+                .items_center()
+                .text_center()
+                .text_color(p.muted)
+                .child(icon("material-forum", 24., p.faint))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.text)
+                        .child(tr(zh, "开始一段安全对话", "Start a safe conversation")),
+                )
+                .child(
+                    div()
+                        .text_size(crate::ui::text(12.))
+                        .whitespace_normal()
+                        .child(hint),
+                );
         }
         for item in items {
-            list = list.children(super::activity::cards(
-                &item.id,
-                &item.tool_activities,
-                p,
-                zh,
-            ));
+            if let Some(context) = &item.context {
+                let redactions = context
+                    .redactions
+                    .iter()
+                    .fold(0usize, |total, r| total.saturating_add(r.count));
+                list = list.child(
+                    div()
+                        .text_size(crate::ui::text(11.))
+                        .text_color(p.muted)
+                        .child(format!(
+                            "{} · {} · {} {}{}",
+                            tr(zh, "已附加终端上下文", "Terminal context attached"),
+                            context.target.display_host,
+                            redactions,
+                            tr(zh, "处已脱敏", "redactions"),
+                            if context.truncated {
+                                tr(zh, " · 已截断", " · truncated")
+                            } else {
+                                ""
+                            }
+                        )),
+                );
+            }
             list = list.child(message(
                 &item.id,
                 item.role == AiMessageRole::User,
@@ -215,23 +315,79 @@ impl Chat {
                         }))
                 }),
             ));
-        }
-        if let Some(pending) = &self.pending {
-            if !pending.is_empty() {
-                list = list.child(message("pending", true, pending, p, zh, None));
-            }
-            list = list.children(super::activity::cards("stream", &self.activities, p, zh));
-            if self.output.is_empty() && self.activities.is_empty() {
-                list = list.child(div().text_color(p.muted).child(tr(
-                    zh,
-                    "正在组织建议…",
-                    "Preparing a suggestion…",
-                )));
+            for activity in &item.tool_activities {
+                list = list.child(super::activity::card(&item.id, activity, p, zh, None));
             }
         }
-        if !self.output.is_empty() {
-            list = list.child(message("stream", false, &self.output, p, zh, None));
+        if let Some(turn) = &self.pending {
+            if !turn.message.is_empty() && !turn.in_preview() {
+                list = list.child(message("pending", true, &turn.message, p, zh, None));
+            }
+            let mut empty = true;
+            for part in &turn.transcript.segments {
+                if !part.text.is_empty() {
+                    list = list.child(message(&part.id, false, &part.text, p, zh, None));
+                    empty = false;
+                }
+                for activity in &part.activities {
+                    let review = self.approval_controls(activity, p, cx);
+                    list = list.child(super::activity::card(&part.id, activity, p, zh, review));
+                }
+                empty &= part.activities.is_empty();
+            }
+            if empty {
+                let hint = match turn.phase {
+                    super::request::Phase::Reading => {
+                        tr(zh, "正在读取终端预览…", "Preparing terminal preview…")
+                    }
+                    super::request::Phase::Review(_) => {
+                        tr(zh, "等待核对上下文", "Waiting for context review")
+                    }
+                    _ => tr(zh, "正在组织建议…", "Preparing a suggestion…"),
+                };
+                list = list.child(div().text_color(p.muted).child(hint));
+            }
+        }
+        if self.report.stopped {
+            list = list.child(div().text_color(p.muted).child(tr(
+                zh,
+                "已停止生成",
+                "Generation stopped",
+            )));
+        }
+        if self.report.finish.as_deref() == Some("length") {
+            list = list.child(div().text_color(p.warning).child(tr(
+                zh,
+                "已达回答长度上限。",
+                "Response length limit reached.",
+            )));
         }
         list
+    }
+
+    pub(super) fn usage_bar(&self, p: Palette) -> Option<Div> {
+        if self.history.is_some() || self.report.input.is_none() && self.report.output.is_none() {
+            return None;
+        }
+        let tokens = |v: Option<u64>| v.map_or_else(|| "—".into(), |x| x.to_string());
+        let label = tr(
+            self.zh,
+            "Token 用量（输入 / 输出）",
+            "Token usage (input / output)",
+        );
+        Some(
+            div()
+                .flex_none()
+                .px(unit(14.))
+                .py(unit(7.))
+                .bg(p.section)
+                .text_size(crate::ui::text(9.))
+                .text_color(p.muted)
+                .child(format!(
+                    "{label}  {} / {}",
+                    tokens(self.report.input),
+                    tokens(self.report.output)
+                )),
+        )
     }
 }

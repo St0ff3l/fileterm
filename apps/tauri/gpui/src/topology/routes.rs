@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default)]
 pub(super) struct Routes {
     pub links: Vec<Value>,
+    pub protocols: HashMap<String, String>,
     pub names: HashMap<String, String>,
+    pub addresses: HashMap<String, String>,
     pub ids: HashSet<String>,
 }
 fn field<'a>(p: &'a Value, key: &str) -> &'a str {
@@ -21,7 +23,7 @@ fn chain<'a>(p: &'a Value, profiles: &HashMap<&str, &'a Value>) -> Option<Vec<&'
     let mut hop = |id: &str| {
         let node = *profiles.get(id)?;
         if field(node, "type") != "ssh"
-            || !field(node, "sshNetworkInterface").is_empty()
+            || !node["sshNetworkInterface"].is_null()
             || !seen.insert(field(node, "id"))
         {
             return None;
@@ -29,12 +31,15 @@ fn chain<'a>(p: &'a Value, profiles: &HashMap<&str, &'a Value>) -> Option<Vec<&'
         Some(node)
     };
     if p["type"] == "ssh" {
-        if let Some(ids) = p["jumpProfileIds"].as_array() {
-            if ids.len() > 8 || (!ids.is_empty() && proxied(p)) {
+        if let Some(raw) = p.get("jumpProfileIds") {
+            let ids = raw.as_array()?;
+            if ids.len() > 8
+                || (!ids.is_empty() && (proxied(p) || !p["sshNetworkInterface"].is_null()))
+            {
                 return None;
             }
             for id in ids {
-                let node = hop(id.as_str()?)?;
+                let node = hop(id.as_str()?.trim())?;
                 if !hops.is_empty() && proxied(node) {
                     return None;
                 }
@@ -43,7 +48,8 @@ fn chain<'a>(p: &'a Value, profiles: &HashMap<&str, &'a Value>) -> Option<Vec<&'
         } else {
             let mut current = p;
             while !field(current, "jumpProfileId").is_empty() {
-                if hops.len() == 8 || proxied(current) {
+                if hops.len() == 8 || proxied(current) || !current["sshNetworkInterface"].is_null()
+                {
                     return None;
                 }
                 current = hop(field(current, "jumpProfileId"))?;
@@ -104,6 +110,15 @@ impl Routes {
                     name => name.into(),
                 };
                 add(&id, field(first, "id"), "proxy");
+                let address = if host.contains(':') && !host.starts_with('[') {
+                    format!("[{host}]:{port}")
+                } else {
+                    format!("{host}:{port}")
+                };
+                routes.addresses.insert(id.clone(), address);
+                routes
+                    .protocols
+                    .insert(id.clone(), field(proxy, "type").to_ascii_uppercase());
                 routes.names.insert(id, label);
             }
             for pair in path.windows(2) {
@@ -129,6 +144,18 @@ impl Workspace {
         self.topology.revision += 1;
         let revision = self.topology.revision;
         let app = self.store.app.clone();
+        if cfg!(test) {
+            let t = &mut self.topology;
+            t.routes = Routes::build(
+                &self.store.profiles,
+                &[],
+                self.store.preferences["maskConnectionAddresses"] == true,
+            );
+            t.routes.place(&mut t.board, t.scale);
+            t.sync_focus(cx);
+            cx.notify();
+            return;
+        }
         let task = self
             .store
             .runtime
@@ -139,7 +166,10 @@ impl Workspace {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = view.update(cx, |ws, cx| {
-                if ws.store.locked || ws.topology.revision != revision {
+                if ws.store.locked
+                    || ws.page != crate::Page::Topology
+                    || ws.topology.revision != revision
+                {
                     return;
                 }
                 let proxies = result.unwrap_or_else(|error| {
@@ -153,6 +183,7 @@ impl Workspace {
                     ws.store.preferences["maskConnectionAddresses"] == true,
                 );
                 t.routes.place(&mut t.board, t.scale);
+                t.sync_focus(cx);
                 cx.notify();
             });
         })

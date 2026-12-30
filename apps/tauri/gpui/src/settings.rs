@@ -1,13 +1,24 @@
+mod about;
+pub(crate) mod agent;
 mod appearance;
 mod bindings;
 mod colors;
 mod controls;
+mod events;
 mod fonts;
+#[cfg(any(target_os = "linux", test))]
+pub(crate) mod linux;
+pub(crate) mod metrics;
 mod preferences;
+pub(crate) mod providers;
+mod security;
 mod services;
 mod sync;
+mod terminal;
 #[cfg(test)]
 mod tests;
+mod theme;
+pub(crate) mod updates;
 mod workspace;
 
 use crate::ui::unit;
@@ -50,107 +61,122 @@ const TABS: &[Tab] = &[
         glyph: "material-palette",
         zh: "外观与布局",
         en: "Appearance & Layout",
-        terms: "interface theme color font ui window startup size menu bar tray icon layout compact tabs titlebar file panel 外观 界面 主题 颜色 字体 窗口 缩放 字号 图标 布局 标签 标签页 紧凑 标题栏 文件区域 深色 浅色",
+        terms: "appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 interface 缩放 字号",
     },
     Tab {
         key: "workspace",
         glyph: "app-workspace-mode",
         zh: "工作模式",
         en: "Workspace Mode",
-        terms: "overview recent quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作",
+        terms: "work mode workspace mode standard mode server management multi-server overview recent connections quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作",
     },
     Tab {
         key: "terminal",
         glyph: "app-terminal-file",
         zh: "终端",
         en: "Terminal",
-        terms: "display font weight zoom scrollback copy paste local shell powershell bash 终端显示 字重 行高 终端缩放 回看行数 不限行数 鼠标 选中复制 右键粘贴 本地终端",
+        terms: "terminal display renderer dom webgl font weight zoom scrollback unlimited mouse copy on select right-click paste local shell powershell pwsh bash zsh fish nushell 终端显示 渲染器 字重 终端缩放 回看行数 不限行数 鼠标 左键 选中复制 右键粘贴 本地终端 本地 shell 行高",
     },
     Tab {
         key: "shortcuts",
         glyph: "app-keyboard",
         zh: "快捷键",
         en: "Shortcuts",
-        terms: "keyboard hotkeys ctrl cmd switch tab quit copy paste zoom 键盘 切换 标签页 终端 新建 关闭 退出 缩放 复制 粘贴 查找",
+        terms: "shortcuts keyboard hotkeys tab close quit copy paste split zoom cmd ctrl 快捷键 键盘 切换 标签页 终端 新建 关闭 退出 分屏 缩放 复制 粘贴 查找",
     },
     Tab {
         key: "ai",
         glyph: "material-auto_awesome",
         zh: "AI",
         en: "AI",
-        terms: "provider model api key openai anthropic 模型 服务 密钥",
+        terms: "ai provider model api key openai anthropic 模型 服务 密钥",
     },
     Tab {
         key: "agent",
         glyph: "app-terminal-file",
         zh: "MCP / CLI",
         en: "MCP / CLI",
-        terms: "agent command tool automation 代理 命令 工具",
+        terms: "agent mcp cli command tool automation 代理 命令 工具",
     },
     Tab {
         key: "connections",
         glyph: "material-settings_ethernet",
         zh: "连接默认值",
         en: "Connection Defaults",
-        terms: "autocomplete completion ssh sftp ftp telnet reconnect resource monitor download 命令 补全 候选 资源监控 下载 重连 并发预读 地址 gpu",
+        terms: "autocomplete completion suggestions 命令 补全 候选 connection ssh sftp ftp telnet reconnect resource monitor sftp download sftp read-ahead concurrent 连接 默认值 重连 监控 下载 sftp 并发预读 gpu",
     },
     Tab {
         key: "security",
         glyph: "app-shield-check",
         zh: "会话安全",
         en: "Session Security",
-        terms: "lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据",
+        terms: "security session lock password backup credentials safe 安全 会话 锁屏 密码 备份 凭据",
     },
     Tab {
         key: "sync",
         glyph: "material-cloud_sync",
         zh: "配置同步",
         en: "Config Sync",
-        terms: "webdav s3 backup cloud configuration 同步 备份 云端",
+        terms: "sync webdav s3 backup cloud configuration 同步 备份 云端",
     },
     Tab {
         key: "updates",
         glyph: "material-system_update_alt",
         zh: "应用更新",
         en: "App Updates",
-        terms: "release version beta stable route proxy mirror 更新 版本 发布 线路 代理",
+        terms: "update release version beta stable route proxy mirror 更新 版本 发布 线路 代理 测速",
     },
     Tab {
         key: "logs",
         glyph: "material-description",
         zh: "日志",
         en: "Logs",
-        terms: "diagnostics category performance ssh monitoring transfer 日志 诊断 分类 开关 性能 监控 传输",
+        terms: "log diagnostics category performance ssh monitoring transfer 日志 诊断 分类 开关 性能 监控 传输",
     },
     Tab {
         key: "language",
         glyph: "material-translate",
         zh: "语言 Language",
         en: "Language",
-        terms: "locale chinese english 中文 英文 语言",
+        terms: "language locale chinese english 中文 英文 语言",
     },
     Tab {
         key: "about",
         glyph: "material-info",
         zh: "关于",
         en: "About",
-        terms: "fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源",
+        terms: "about fileterm system platform version license open source fig 关于 系统 平台 版本 许可 开源",
     },
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Ticket {
+    tab: &'static str,
+    generation: u64,
+    sequence: u64,
+    action: &'static str,
+}
+
 pub(crate) struct Settings {
+    pending: HashMap<&'static str, Ticket>,
+    sequence: u64,
+    focus_backup: bool,
     tab: &'static str,
     search: Entity<InputState>,
     fields: HashMap<&'static str, Entity<InputState>>,
     draft: Value,
     feedback: Option<String>,
-    busy: bool,
+    shortcut_blur: Option<Subscription>,
     generation: u64,
     advanced: bool,
     color_sections: [bool; 2],
     editing_theme: Option<String>,
+    theme_epoch: u64,
     fonts: fonts::Fonts,
-    s3: bool,
+    #[cfg(any(target_os = "linux", test))]
+    linux: linux::State,
+    sync: sync::SyncState,
+    ai: providers::Form,
     providers: Option<Vec<fileterm_lib::services::ai::AiProviderSummary>>,
 }
 
@@ -174,29 +200,89 @@ impl Settings {
         })
         .detach();
         Self {
+            pending: HashMap::new(),
+            sequence: 0,
+            focus_backup: false,
             tab: "interface",
             search,
             fields: HashMap::new(),
             draft: Value::Null,
             feedback: None,
-            busy: false,
+            shortcut_blur: None,
             generation: 0,
             advanced: false,
             color_sections: [false; 2],
             editing_theme: None,
+            theme_epoch: 0,
             fonts: Default::default(),
-            s3: false,
+            #[cfg(any(target_os = "linux", test))]
+            linux: Default::default(),
+            sync: Default::default(),
+            ai: Default::default(),
             providers: None,
         }
     }
 
     pub(crate) fn clear_secrets(&mut self) {
+        self.focus_backup = false;
+        #[cfg(any(target_os = "linux", test))]
+        self.linux.leave();
+        self.sync.clear();
+        self.ai = Default::default();
+        self.theme_epoch += 1;
         self.providers = None;
         self.fields.clear();
         self.editing_theme = None;
         self.draft = Value::Null;
         self.feedback = None;
+        self.shortcut_blur = None;
         self.generation += 1;
+    }
+    fn pending(&self) -> bool {
+        self.pending.contains_key(self.tab)
+    }
+    fn begin(&mut self, action: &'static str) -> Option<Ticket> {
+        if self.pending() {
+            return None;
+        }
+        self.sequence += 1;
+        let ticket = Ticket {
+            action,
+            tab: self.tab,
+            generation: self.generation,
+            sequence: self.sequence,
+        };
+        self.pending.insert(self.tab, ticket);
+        self.feedback = None;
+        Some(ticket)
+    }
+    fn release(&mut self, ticket: Ticket) -> bool {
+        if self.pending.get(ticket.tab) != Some(&ticket) {
+            return false;
+        }
+        self.pending.remove(ticket.tab);
+        self.tab == ticket.tab && self.generation == ticket.generation
+    }
+    fn move_tab(&mut self, key: &str, cx: &App) -> bool {
+        let query = self.search.read(cx).value().trim().to_lowercase();
+        let tabs = TABS
+            .iter()
+            .filter(|tab| tab.matches(&query))
+            .collect::<Vec<_>>();
+        if tabs.is_empty() {
+            return false;
+        }
+        let current = tabs.iter().position(|tab| tab.key == self.tab).unwrap_or(0);
+        let n = tabs.len();
+        let index = match key {
+            "up" | "left" => (current + n - 1) % n,
+            "down" | "right" => (current + 1) % n,
+            "home" => 0,
+            "end" => n - 1,
+            _ => return false,
+        };
+        self.select(tabs[index].key);
+        true
     }
     fn select(&mut self, key: &'static str) {
         if self.tab != key {
@@ -213,40 +299,36 @@ impl Settings {
 }
 
 impl Workspace {
+    fn settings_current(&self, generation: u64) -> bool {
+        self.page == Page::Settings && !self.store.locked && self.settings.generation == generation
+    }
     pub(crate) fn set_preference(&mut self, patch: Value, w: &mut Window, cx: &mut Context<Self>) {
+        self.persist_preference(patch, w, cx);
+    }
+    fn persist_preference(&mut self, patch: Value, w: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.store.locked {
-            return;
+            return false;
         }
+        let local = events::LocalEdit::from_patch(&patch);
         let result = serde_json::from_value(patch)
             .map_err(|e| e.to_string())
             .and_then(|input| {
+                // Saving Exec or monitoring defaults also schedules backend
+                // monitor cleanup. The GPUI foreground is outside Tokio.
+                let _runtime = self.store.runtime.enter();
                 commands::app_set_ui_preferences(self.store.app.clone(), input)
                     .map_err(|e| e.to_string())
             })
             .and_then(|prefs| serde_json::to_value(prefs).map_err(|e| e.to_string()));
         match result {
             Ok(value) => {
-                self.store.preferences = value;
-                self.sessions.refresh_history_limit(&self.store.preferences);
-                let zh = self.store.preferences["locale"] != "enUS";
-                if self.zh != zh {
-                    self.zh = zh;
-                    self.manager.set_locale(Page::Connections, w, cx, zh);
-                    self.dashboard.set_locale(zh, w, cx);
-                    self.topology.set_locale(zh, w, cx);
-                    self.commands.controls.set_locale(Page::Commands, w, cx, zh);
-                    self.library.set_locale(w, cx, zh);
-                    self.settings.search.update(cx, |input, cx| {
-                        input.set_placeholder(tr(zh, "筛选设置...", "Filter settings..."), w, cx)
-                    });
-                    self.password.update(cx, |input, cx| {
-                        input.set_placeholder(tr(zh, "锁屏密码", "Lock password"), w, cx)
-                    });
-                }
-                self.refresh_palette(w, cx);
-                cx.notify();
+                self.apply_settings_preferences(value, local, w, cx);
+                true
             }
-            Err(error) => self.show_error(error, cx),
+            Err(error) => {
+                self.show_error(error, cx);
+                false
+            }
         }
     }
 
@@ -332,7 +414,22 @@ impl Workspace {
                             .child(title),
                     )
                 })
+                .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                    if e.keystroke.modifiers != Modifiers::default() || e.prefer_character_input {
+                        return;
+                    }
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        ws.settings.select(tab.key);
+                    } else if !ws.settings.move_tab(&e.keystroke.key, cx) {
+                        return;
+                    }
+                    ws.shortcuts.recording = None;
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    cx.notify();
+                }))
                 .on_click(cx.listener(move |ws, _, _, cx| {
+                    ws.shortcuts.recording = None;
                     ws.settings.select(tab.key);
                     cx.notify();
                 }));
@@ -360,18 +457,18 @@ impl Workspace {
             .child(scroll::pane("settings-sidebar".into(), links, p));
         let content = match self.settings.tab {
             "interface" => self.appearance_settings(w, cx),
-            "terminal" => self.terminal_settings(cx),
+            "terminal" => self.terminal_settings(w, cx),
             "workspace" => self.workspace_settings(cx),
             "connections" => self.connection_settings(w, cx),
-            "agent" => self.agent_settings(cx),
+            "agent" => self.agent_settings(w, cx),
             "security" => self.security_settings(w, cx),
             "sync" => self.sync_settings(w, cx),
             "ai" => self.ai_settings(w, cx),
-            "updates" => self.update_settings(cx),
+            "updates" => self.update_settings(w, cx),
             "logs" => self.log_settings(cx),
             "language" => self.language_settings(cx),
             "shortcuts" => self.shortcut_settings(cx),
-            _ => self.about_settings(),
+            _ => self.about_settings(cx),
         };
         let body = div()
             .flex()
@@ -407,6 +504,20 @@ impl Workspace {
             .pb(unit(12.))
             .text_color(p.text)
             .text_size(crate::ui::text(13.))
+            .capture_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.key == "escape"
+                    && !e.prefer_character_input
+                    && ws.settings.search.focus_handle(cx).is_focused(w)
+                    && !ws.settings.search.read(cx).value().is_empty()
+                {
+                    ws.settings
+                        .search
+                        .update(cx, |input, cx| input.set_value("", w, cx));
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
             .child(self.entrance.section(0, header))
             .child(
                 self.entrance

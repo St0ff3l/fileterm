@@ -1,9 +1,14 @@
 mod canvas_view;
+mod codec;
 mod details;
+mod facts;
+mod identity;
 mod links;
 mod metrics;
 mod model;
 mod routes;
+mod samples;
+mod services;
 #[cfg(test)]
 mod tests;
 use crate::ui::unit;
@@ -25,19 +30,26 @@ struct Drag {
     id: String,
     start: Point<Pixels>,
     offset: Point<Pixels>,
+    zoom: f32,
+    origin: (f32, f32),
     preview: Option<(f32, f32)>,
 }
 
 pub(crate) struct Topology {
     board: Board,
     routes: routes::Routes,
+    samples: samples::Samples,
+    services: services::ServiceEditor,
+    display_expanded: bool,
     revision: u64,
     scale: f32,
     show_routes: bool,
     stored: Option<String>,
+    legacy: Option<String>,
     loaded: bool,
     candidate: String,
     selected: String,
+    focus: std::collections::HashMap<String, FocusHandle>,
     target: String,
     label: Entity<InputState>,
     memo: Entity<TextareaState>,
@@ -49,25 +61,14 @@ pub(crate) struct Topology {
     drag: Option<Drag>,
     scroll: ScrollHandle,
     details_width: f32,
-    resizing: bool,
+    resize_focus: FocusHandle,
+    resizing: Option<(Pixels, f32)>,
 }
 
 fn line() -> Div {
     div().flex().items_center().gap(unit(8.))
 }
-fn name(profiles: &[Value], node: &Value, zh: bool) -> String {
-    node["label"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            profiles
-                .iter()
-                .find(|p| p["id"] == node["id"])
-                .and_then(|p| p["name"].as_str())
-        })
-        .unwrap_or(tr(zh, "连接已不可用", "Connection unavailable"))
-        .into()
-}
+
 impl Topology {
     pub(crate) fn new(zh: bool, w: &mut Window, cx: &mut Context<Workspace>) -> Self {
         let label =
@@ -121,11 +122,16 @@ impl Topology {
             revision: 0,
             scale: crate::ui::design(w.rem_size()) / 16.,
             routes: Default::default(),
+            samples: Default::default(),
+            services: services::ServiceEditor::new(w, cx),
+            display_expanded: false,
             show_routes: true,
             stored: None,
+            legacy: None,
             loaded: false,
             candidate: String::new(),
             selected: String::new(),
+            focus: Default::default(),
             target: String::new(),
             label,
             memo,
@@ -137,7 +143,8 @@ impl Topology {
             drag: None,
             scroll: ScrollHandle::new(),
             details_width: 264.,
-            resizing: false,
+            resize_focus: cx.focus_handle().tab_stop(true),
+            resizing: None,
         };
         result.set_locale(zh, w, cx);
         result
@@ -196,12 +203,16 @@ impl Topology {
 
 impl Workspace {
     pub(crate) fn load_topology(&mut self, cx: &mut Context<Self>) {
+        if self.store.locked {
+            return;
+        }
         self.topology.drag = None;
         self.topology.pan = None;
         self.topology.space = false;
-        self.topology.resizing = false;
-        self.refresh_routes(cx);
+        self.topology.resizing = None;
         if self.topology.loaded {
+            self.refresh_routes(cx);
+            self.sync_topology_samples(true, cx);
             return;
         }
         let read = |key: &str| {
@@ -209,13 +220,10 @@ impl Workspace {
         };
         let result = (|| {
             let v2 = read(KEY)?;
-            let raw = match &v2 {
-                Some(value) => Some(value.clone()),
-                None => read(LEGACY)?,
-            };
-            let board = match raw {
+            let legacy = if v2.is_none() { read(LEGACY)? } else { None };
+            let board = match v2.as_ref().or(legacy.as_ref()) {
                 None => Board::default(),
-                Some(s) => Board::decode(&s).ok_or_else(|| {
+                Some(s) => Board::decode(s, self.topology.scale).ok_or_else(|| {
                     tr(
                         self.zh,
                         "无法读取本地画板。",
@@ -224,13 +232,20 @@ impl Workspace {
                     .to_owned()
                 })?,
             };
-            Ok((board, v2))
+            Ok((board, v2, legacy))
         })();
         match result {
-            Ok((board, v2)) => {
+            Ok((board, v2, legacy)) => {
                 self.topology.board = board;
                 self.topology.stored = v2;
+                self.topology.legacy = legacy;
                 self.topology.loaded = true;
+                self.topology.services.expanded =
+                    read(services::SERVICES).ok().flatten().as_deref() == Some("true");
+                self.topology.display_expanded =
+                    read(services::DISPLAY).ok().flatten().as_deref() == Some("true");
+                self.refresh_routes(cx);
+                self.sync_topology_samples(true, cx);
             }
             Err(e) => self.show_error(e, cx),
         }
@@ -240,10 +255,27 @@ impl Workspace {
             return false;
         }
         let data = board.encode();
+        if Board::decode(&data, self.topology.scale).is_none() {
+            self.show_error(
+                tr(
+                    self.zh,
+                    "画板数据无效，未保存。",
+                    "Invalid board. Changes were not saved.",
+                )
+                .into(),
+                cx,
+            );
+            return false;
+        }
         let result = app_get_ui_state_item(self.store.app.clone(), KEY.into())
             .map_err(|e| e.to_string())
             .and_then(|raw| {
-                if raw != self.topology.stored {
+                if raw != self.topology.stored
+                    || (raw.is_none()
+                        && app_get_ui_state_item(self.store.app.clone(), LEGACY.into())
+                            .map_err(|e| e.to_string())?
+                            != self.topology.legacy)
+                {
                     return Err(tr(
                         self.zh,
                         "画板已在其他窗口修改，未覆盖。",
@@ -259,7 +291,10 @@ impl Workspace {
             return false;
         }
         self.topology.stored = Some(data);
+        self.topology.legacy = None;
         self.topology.board = board;
+        self.topology.sync_focus(cx);
+        self.sync_topology_samples(false, cx);
         cx.notify();
         true
     }
@@ -270,16 +305,26 @@ impl Workspace {
             self.save_board(board, cx);
         }
     }
-    pub(crate) fn topology_page(&self, w: &Window, cx: &Context<Self>) -> Div {
+    pub(crate) fn topology_page(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        self.sync_service_editor(w, cx);
         let p = self.palette;
         let zh = self.zh;
         let state = &self.topology;
         if !state.loaded {
-            return div().child(tr(
-                zh,
-                "无法读取本地画板。",
-                "Unable to read the local board.",
-            ));
+            return line()
+                .child(tr(
+                    zh,
+                    "无法读取本地画板。",
+                    "Unable to read the local board.",
+                ))
+                .child(
+                    p.action_button("topology-retry")
+                        .label(tr(zh, "重新读取", "Retry"))
+                        .on_click(cx.listener(|ws, _, _, cx| {
+                            ws.load_topology(cx);
+                            cx.notify();
+                        })),
+                );
         }
         let scale = crate::ui::design(w.rem_size()) / 16.;
         let mut options = vec![(
@@ -291,7 +336,7 @@ impl Workspace {
                 .board
                 .nodes
                 .iter()
-                .any(|n| n["id"] == profile["id"] && n["routeOnly"] != true)
+                .any(|n| n["id"] == profile["id"] && state.visible(n))
             {
                 options.push((
                     profile["id"].clone(),
@@ -351,6 +396,16 @@ impl Workspace {
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         let mut board = ws.topology.board.clone();
                         let id = ws.topology.candidate.clone();
+                        if !ws.store.profiles.iter().any(|p| p["id"] == id)
+                            || ws
+                                .topology
+                                .board
+                                .nodes
+                                .iter()
+                                .any(|n| n["id"] == id && ws.topology.visible(n))
+                        {
+                            return;
+                        }
                         let added = if let Some(node) = board.node_mut(&id) {
                             if let Some(fields) = node.as_object_mut() {
                                 fields.remove("routeOnly");
@@ -361,12 +416,12 @@ impl Workspace {
                         };
                         if added && ws.save_board(board, cx) {
                             ws.topology.candidate.clear();
-                            ws.topology.select(id, w, cx);
+                            ws.select_topology_node(id, w, cx);
                         }
                     })),
             );
         let available =
-            (crate::ui::design(w.viewport_size().width) - self.host_width() - 326.).max(264.);
+            (crate::ui::design(w.viewport_size().width) - self.host_width() - 332.).max(264.);
         let width = state.details_width.min(available);
         div()
             .size_full()
@@ -383,12 +438,37 @@ impl Workspace {
                     .child(
                         div()
                             .id("topology-resize")
-                            .w(unit(6.))
+                            .test_support()
+                            .track_focus(&state.resize_focus)
+                            .aria_label(tr(zh, "调整详情栏宽度", "Resize details"))
+                            .w(unit(12.))
+                            .flex_none()
+                            .focus_visible(move |s| s.bg(p.focus_ring))
+                            .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                                if e.keystroke.modifiers != Modifiers::default() {
+                                    return;
+                                }
+                                let next = match e.keystroke.key.as_str() {
+                                    "home" => 264.,
+                                    "end" => available,
+                                    "left" => width + 12.,
+                                    "right" => width - 12.,
+                                    _ => return,
+                                };
+                                ws.topology.details_width = next.clamp(264., available);
+                                w.prevent_default();
+                                cx.stop_propagation();
+                                cx.notify();
+                            }))
                             .cursor_col_resize()
                             .hover(move |s| s.bg(p.hover))
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(|ws, _, _, _| ws.topology.resizing = true),
+                                cx.listener(move |ws, e: &MouseDownEvent, w, cx| {
+                                    ws.topology.resize_focus.focus(w, cx);
+                                    ws.topology.resizing = Some((e.position.x, width));
+                                    cx.stop_propagation();
+                                }),
                             ),
                     )
                     .child(
@@ -398,26 +478,66 @@ impl Workspace {
                             .h_full()
                             .bg(p.sidebar)
                             .child(scroll::pane(
-                                "topology-details".into(),
+                                format!(
+                                    "topology-details-{}-{}",
+                                    state.link_draft.is_some(),
+                                    if state.link_draft.is_some() {
+                                        state.board.link(&state.selected, &state.target)
+                                    } else {
+                                        state
+                                            .board
+                                            .nodes
+                                            .iter()
+                                            .position(|n| n["id"] == state.selected)
+                                    }
+                                    .unwrap_or(usize::MAX)
+                                ),
                                 self.topology_details(w, cx),
                                 p,
                             )),
                     ),
             )
-            .on_mouse_move(cx.listener(move |ws, e: &MouseMoveEvent, w, cx| {
-                if ws.topology.resizing && e.dragging() {
-                    ws.topology.details_width =
-                        crate::ui::design(w.viewport_size().width - e.position.x)
-                            .clamp(264., available);
+            .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.key == "escape" && !e.prefer_character_input {
+                    ws.topology.cancel_gestures();
+                    ws.topology.select(String::new(), w, cx);
+                    cx.stop_propagation();
                     cx.notify();
                 }
             }))
+            .on_mouse_move(cx.listener(move |ws, e: &MouseMoveEvent, _, cx| {
+                let t = &mut ws.topology;
+                if e.pressed_button.is_none() {
+                    if t.drag.is_some() || t.resizing.is_some() || t.pan.is_some() {
+                        t.drag = None;
+                        t.pan = None;
+                        t.resizing = None;
+                        cx.notify();
+                    }
+                    return;
+                }
+                if let Some(start) = t.pan {
+                    t.scroll.set_offset(e.position - start);
+                } else if !e.dragging() || !t.preview_move(e.position, available) {
+                    return;
+                }
+                cx.notify();
+            }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|ws, _, _, cx| {
-                    ws.topology.resizing = false;
-                    ws.finish_drag(cx)
+                cx.listener(move |ws, e: &MouseUpEvent, _, cx| {
+                    ws.finish_drag(e.position, available, cx)
                 }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(move |ws, e: &MouseUpEvent, _, cx| {
+                    ws.finish_drag(e.position, available, cx)
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Middle,
+                cx.listener(|ws, _, _, _| ws.topology.pan = None),
             )
     }
 }

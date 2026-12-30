@@ -24,21 +24,20 @@ impl Workspace {
         let node = |key: &str| {
             let id = link[key].as_str().unwrap_or_default();
             self.topology
-                .routes
-                .names
-                .get(id)
-                .cloned()
-                .or_else(|| {
-                    self.topology
-                        .board
-                        .nodes
-                        .iter()
-                        .find(|n| n["id"] == id)
-                        .map(|n| name(&self.store.profiles, n, self.zh))
-                })
+                .board
+                .nodes
+                .iter()
+                .find(|n| n["id"] == id)
+                .map(|n| self.topology_title(n))
                 .unwrap_or_default()
         };
-        format!("{} — {}", node("from"), node("to"))
+        let arrow = match link["direction"].as_str() {
+            Some("forward") => "→",
+            Some("reverse") => "←",
+            Some("both") => "↔",
+            _ => "—",
+        };
+        format!("{} {arrow} {}", node("from"), node("to"))
     }
 
     pub(super) fn link_editor(
@@ -325,6 +324,16 @@ impl Workspace {
                                     .child(name),
                             )
                         })
+                        .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                            if matches!(e.keystroke.key.as_str(), "enter" | "space")
+                                && e.keystroke.modifiers == Modifiers::default()
+                            {
+                                w.prevent_default();
+                                cx.stop_propagation();
+                                ws.topology.select_link(i, w, cx);
+                                cx.notify();
+                            }
+                        }))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             ws.topology.select_link(i, w, cx);

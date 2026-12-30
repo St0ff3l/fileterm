@@ -61,6 +61,26 @@ fn label(key: &str, zh: bool) -> &'static str {
         _ => tr(zh, "进程", "Processes"),
     }
 }
+struct MetricDrag {
+    id: String,
+    key: &'static str,
+    order: Vec<&'static str>,
+    after: std::cell::Cell<bool>,
+}
+
+impl MetricDrag {
+    fn dropped(&self, node: &Value, target: &str) -> Option<Vec<&'static str>> {
+        if self.id != node["id"] || self.key == target || ordered(node) != self.order {
+            return None;
+        }
+        let mut next = self.order.clone();
+        next.remove(next.iter().position(|&key| key == self.key)?);
+        let to = next.iter().position(|&key| key == target)? + usize::from(self.after.get());
+        next.insert(to, self.key);
+        (next != self.order).then_some(next)
+    }
+}
+
 impl Workspace {
     pub(super) fn metric_choices(&self, node: &Value, cx: &Context<Self>) -> Div {
         let mut panel =
@@ -70,46 +90,114 @@ impl Workspace {
                 .gap(unit(4.))
                 .child(tr(self.zh, "显示内容", "Visible metrics"));
         let order = ordered(node);
+        let p = self.palette;
+        let mut options = div().flex().flex_wrap().gap(unit(5.));
         for (i, &key) in order.iter().enumerate() {
             let active = node["metrics"]
                 .as_array()
                 .is_some_and(|a| a.iter().any(|v| v == key));
-            let mut row = line().child(
-                div().flex_1().child(
-                    Checkbox::new(("topology-metric", i))
-                        .label(label(key, self.zh))
+            let id = self.topology.selected.clone();
+            let source = MetricDrag {
+                id: id.clone(),
+                key,
+                order: order.clone(),
+                after: Default::default(),
+            };
+            let title = label(key, self.zh);
+            let row = line()
+                .id(SharedString::from(format!("topology-metric-{key}")))
+                .test_support()
+                .cursor_grab()
+                .px(unit(4.))
+                .py(unit(3.))
+                .rounded(unit(5.))
+                .border_1()
+                .border_color(if active {
+                    p.highlight
+                } else {
+                    p.border_default
+                })
+                .on_drag(source, move |_, _, _, cx| {
+                    cx.new(|_| crate::manager::Preview(title.into(), p))
+                })
+                .on_drag_move(move |e: &DragMoveEvent<MetricDrag>, _, cx| {
+                    if e.bounds.contains(&e.event.position) {
+                        e.drag(cx)
+                            .after
+                            .set(e.event.position.x >= e.bounds.center().x);
+                    }
+                })
+                .drag_over::<MetricDrag>(move |s, drag, _, _| {
+                    if drag.key == key {
+                        return s;
+                    }
+                    if drag.after.get() {
+                        s.border_r_2().border_color(p.highlight)
+                    } else {
+                        s.border_l_2().border_color(p.highlight)
+                    }
+                })
+                .on_drop(cx.listener(move |ws, drag: &MetricDrag, _, cx| {
+                    let t = &ws.topology;
+                    if t.selected != drag.id
+                        || t.link_draft.is_some()
+                        || !t.display_expanded
+                        || ws.page != crate::Page::Topology
+                    {
+                        return;
+                    }
+                    if let Some(next) = t
+                        .board
+                        .nodes
+                        .iter()
+                        .find(|n| n["id"] == drag.id)
+                        .and_then(|n| drag.dropped(n, key))
+                    {
+                        ws.update_node(&drag.id, |n| change(n, &next, None), cx);
+                    }
+                }))
+                .capture_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                    let step = match e.keystroke.key.as_str() {
+                        "left" => -1,
+                        "right" => 1,
+                        _ => return,
+                    };
+                    if e.keystroke.modifiers != Modifiers::default() {
+                        return;
+                    }
+                    let Some(other) = i
+                        .checked_add_signed(step)
+                        .filter(|&n| n < model::METRICS.len())
+                    else {
+                        return;
+                    };
+                    if ws.topology.selected != id {
+                        return;
+                    }
+                    ws.update_node(
+                        &id,
+                        |n| {
+                            let mut order = ordered(n);
+                            order.swap(i, other);
+                            change(n, &order, None)
+                        },
+                        cx,
+                    );
+                    w.prevent_default();
+                    cx.stop_propagation();
+                }))
+                .child(
+                    Checkbox::new(SharedString::from(format!("toggle-metric-{key}")))
+                        .label(title)
                         .checked(active)
                         .on_click(cx.listener(move |ws, v: &bool, _, cx| {
                             let id = ws.topology.selected.clone();
                             ws.update_node(&id, |n| change(n, &ordered(n), Some((key, *v))), cx);
                         })),
-                ),
-            );
-            for (step, icon_name, title) in [
-                (-1, "app-arrow-up", tr(self.zh, "上移", "Move up")),
-                (1, "app-arrow-down", tr(self.zh, "下移", "Move down")),
-            ] {
-                let Some(other) = i.checked_add_signed(step).filter(|&v| v < order.len()) else {
-                    continue;
-                };
-                let mut next = order.clone();
-                next.swap(i, other);
-                row = row.child(
-                    self.palette
-                        .icon_button((icon_name, i))
-                        .ghost()
-                        .size(unit(22.))
-                        .p_0()
-                        .accessibility_label(title)
-                        .child(icon(icon_name, 13., self.palette.muted))
-                        .on_click(cx.listener(move |ws, _, _, cx| {
-                            let id = ws.topology.selected.clone();
-                            ws.update_node(&id, |n| change(n, &next, None), cx);
-                        })),
                 );
-            }
-            panel = panel.child(row);
+            options = options.child(row);
         }
+        panel = panel.child(options);
         panel
     }
 }
@@ -136,7 +224,7 @@ pub(super) fn values(
     };
     let mut rows = vec![];
     let value = match key {
-        "ip" => m["ip"].as_str().map(|v| {
+        "ip" => m["ip"].as_str().filter(|v| !v.is_empty()).map(|v| {
             if masked {
                 "••••".into()
             } else {
@@ -165,7 +253,11 @@ pub(super) fn values(
             }),
         "gpu" => m["gpuInfoRows"].as_array().and_then(|g| {
             g.first().map(|gpu| {
-                let mut v = gpu["model"].as_str().unwrap_or("GPU").to_owned();
+                let mut v = gpu["model"]
+                    .as_str()
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or("GPU")
+                    .to_owned();
                 if let Some(usage) = percent(&gpu["usagePercent"]) {
                     v.push_str(&format!(" · {usage}"));
                 }
@@ -187,6 +279,18 @@ pub(super) fn values(
                     format!("↓ {} · ↑ {}", text(&r["rxRate"]), text(&r["txRate"])),
                 ));
             }
+            if let Some(rows_left) = m["networkInterfaceRows"]
+                .as_array()
+                .map(|a| a.len().saturating_sub(rows.len()))
+                .filter(|n| *n > 0)
+            {
+                let more = if zh {
+                    format!("另有 {rows_left} 个网口")
+                } else {
+                    format!("{rows_left} more interfaces")
+                };
+                rows.push((more, String::new()));
+            }
             None
         }
         "processes" => {
@@ -198,10 +302,21 @@ pub(super) fn values(
             let cpu = |r: &Value| {
                 r["cpu"]
                     .as_f64()
-                    .or_else(|| text(&r["cpu"]).parse().ok())
-                    .unwrap_or_default()
+                    .or_else(|| {
+                        text(&r["cpu"])
+                            .trim()
+                            .trim_end_matches('%')
+                            .trim_end()
+                            .parse()
+                            .ok()
+                    })
+                    .filter(|v| v.is_finite())
             };
-            procs.sort_by(|a, b| cpu(b).total_cmp(&cpu(a)));
+            procs.sort_by(|a, b| {
+                cpu(b)
+                    .partial_cmp(&cpu(a))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             for r in procs.into_iter().take([1, 2, 4][size]) {
                 let command = text(&r["command"])
                     .split_whitespace()
@@ -210,17 +325,33 @@ pub(super) fn values(
                     .rsplit(['/', '\\'])
                     .next()
                     .unwrap_or_default();
-                rows.push((
-                    command.to_owned(),
-                    format!("{}% · {}", cpu(r), text(&r["memory"])),
-                ));
+                let name = if command.is_empty() {
+                    let pid = r["pid"]
+                        .as_u64()
+                        .map(|pid| pid.to_string())
+                        .unwrap_or_else(|| text(&r["pid"]).to_owned());
+                    format!("{} {pid}", label("processes", zh))
+                        .trim_end()
+                        .to_owned()
+                } else {
+                    command.to_owned()
+                };
+                let usage = match (cpu(r), r["cpu"].as_str()) {
+                    (Some(_), Some(v)) => format!("{}%", v.trim().trim_end_matches('%').trim_end()),
+                    (Some(n), _) => format!("{n}%"),
+                    _ => "—".into(),
+                };
+                rows.push((name, format!("{usage} · {}", text(&r["memory"]))));
             }
             None
         }
         _ => None,
     };
     if rows.is_empty() {
-        rows.push((label(key, zh).into(), value.unwrap_or_else(|| "—".into())));
+        rows.push((
+            label(key, zh).into(),
+            value.unwrap_or_else(|| tr(zh, "没有实时监控数据", "No live monitoring data").into()),
+        ));
     }
     rows
 }
@@ -228,6 +359,44 @@ pub(super) fn values(
 mod tests {
     use super::{change, ordered, values};
     use serde_json::json;
+    #[test]
+    fn process_names_sorting_precision_and_missing_samples_follow_cards() {
+        let node = json!({"size":"standard"});
+        let metrics = json!({"ip":"","gpuInfoRows":[{"model":"","usagePercent":101}],
+        "topProcesses":[
+            {"pid":10,"command":"hidden","cpu":"NaN"},
+            {"pid":"11","command":"C:\\dir\\worker -x","cpu":"1.00","memory":"5 MiB"},
+            {"pid":12,"command":"","cpu":"2.0%","memory":"1 MiB"}
+        ]});
+        let get = |metric| values(metric, &metrics, &node, true, false);
+        assert_eq!(
+            get("processes"),
+            [
+                ("Processes 12".into(), "2.0% · 1 MiB".into()),
+                ("worker".into(), "1.00% · 5 MiB".into())
+            ]
+        );
+        assert_eq!(get("ip")[0].1, "No live monitoring data");
+        assert_eq!(get("network")[0].1, "No live monitoring data");
+        assert_eq!(get("gpu")[0].1, "GPU · 100%");
+    }
+    #[test]
+    fn metric_drag_respects_side_node_and_stale_order() {
+        let mut n = json!({"id":"n","metrics":["cpu","memory"]});
+        let drag = super::MetricDrag {
+            id: "n".into(),
+            key: "cpu",
+            order: ordered(&n),
+            after: Default::default(),
+        };
+        assert!(drag.dropped(&n, "memory").is_none());
+        drag.after.set(true);
+        let next = drag.dropped(&n, "memory").unwrap();
+        change(&mut n, &next, None);
+        assert_eq!(n["metrics"], json!(["memory", "cpu"]));
+        assert!(drag.dropped(&n, "gpu").is_none());
+        assert!(drag.dropped(&json!({"id":"other"}), "memory").is_none());
+    }
     #[test]
     fn metric_order_expands_cards_and_masks_ip() {
         let mut n = json!({"size":"compact","metrics":["cpu","memory"],"metricOrder":["memory","cpu","cpu"]});

@@ -14,20 +14,70 @@ pub(super) fn numeric(v: &Value) -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 
-// Append only the final point of a sample. A reconnect owns a new time series.
-fn append(previous: &mut Value, next: &mut Value) {
-    let (Some(history), Some(points)) = (previous.as_array_mut(), next.as_array_mut()) else {
-        return;
-    };
-    if let Some(last) = points.pop() {
-        history.push(last);
-    }
+// A partial collector refresh carries only the latest point. Keep the
+// existing file-system view when the collector skips this section.
+fn append(previous: Option<&mut Value>, next: &mut Value) {
+    let mut history = previous
+        .and_then(Value::as_array_mut)
+        .map(std::mem::take)
+        .unwrap_or_default();
+    let last = next
+        .as_array_mut()
+        .and_then(Vec::pop)
+        .filter(Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({"rx":0,"tx":0}));
+    history.push(last);
     history.drain(..history.len().saturating_sub(600));
-    *points = std::mem::take(history);
+    *next = Value::Array(history);
+}
+
+fn merge_history(previous: &mut Value, next: &mut Value) {
+    append(
+        previous.get_mut("networkSamples"),
+        &mut next["networkSamples"],
+    );
+    let mut interfaces = next["networkSamplesByInterface"]
+        .take()
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    for (name, samples) in &mut interfaces {
+        append(
+            previous
+                .get_mut("networkSamplesByInterface")
+                .and_then(|old| old.get_mut(name)),
+            samples,
+        );
+    }
+    next["networkSamplesByInterface"] = Value::Object(interfaces);
+    for key in ["diskRows", "fileSystemRows"] {
+        if list(next, key).is_empty() {
+            next[key] = previous
+                .get_mut(key)
+                .filter(|v| v.is_array())
+                .map(Value::take)
+                .unwrap_or_else(|| Value::Array(vec![]));
+        }
+    }
+}
+fn version(state: &Value) -> Option<(u64, u64)> {
+    Some((state["generation"].as_u64()?, state["revision"].as_u64()?))
+}
+fn set_status(session: &mut Value, status: Value) {
+    if status["phase"] == "unsupported" {
+        if let Some(capabilities) = session
+            .get_mut("capabilities")
+            .and_then(Value::as_object_mut)
+        {
+            capabilities.insert("resourceMonitoring".into(), false.into());
+        }
+        session["resourceMonitoringUnavailableReason"] = status["reason"].clone();
+    }
+    session["monitoring"] = status;
 }
 
 pub(super) fn merge_event(snapshot: &mut Value, mut event: Value) -> bool {
-    let Some(id) = event["tabId"].as_str() else {
+    let Some(id) = event["tabId"].as_str().filter(|s| !s.is_empty()) else {
         return false;
     };
     let Some(session) = snapshot
@@ -37,33 +87,68 @@ pub(super) fn merge_event(snapshot: &mut Value, mut event: Value) -> bool {
     else {
         return false;
     };
-    let version = |v: &Value| (v["generation"].as_u64(), v["revision"].as_u64());
+    let old = &session["monitoring"];
     let status = event["monitoring"].take();
-    let old = version(&session["monitoring"]);
-    if version(&status) <= old || status["generation"].as_u64().is_none() {
+    let same_generation = match (version(old), version(&status)) {
+        (Some(previous), Some(next)) if session["connected"] == true && next > previous => {
+            previous.0 == next.0
+                && (old["targetKey"].is_null()
+                    || status["targetKey"].is_null()
+                    || old["targetKey"] == status["targetKey"])
+        }
+        (None, None) if status.is_null() && old.is_null() && session["connected"] != false => true,
+        _ => return false,
+    };
+    let has_metrics = event.get("systemMetrics").is_some();
+    let mut metrics = event["systemMetrics"].take();
+    if !(metrics.is_null() || metrics.is_object()) || !has_metrics && status.is_null() {
         return false;
     }
-    let mut metrics = event["systemMetrics"].take();
-    if old.0 != status["generation"].as_u64() {
+    if !same_generation {
         session["systemMetrics"] = Value::Null;
-    } else if metrics.is_object() && event["mode"] == "append" {
-        let prev = &mut session["systemMetrics"];
-        append(&mut prev["networkSamples"], &mut metrics["networkSamples"]);
-        if let Some(interfaces) = metrics["networkSamplesByInterface"].as_object_mut() {
-            for (name, next) in interfaces {
-                append(&mut prev["networkSamplesByInterface"][name], next);
+    }
+    if has_metrics {
+        if metrics.is_object() && event["mode"] == "append" {
+            merge_history(&mut session["systemMetrics"], &mut metrics);
+        }
+        session["systemMetrics"] = metrics;
+    }
+    if !status.is_null() {
+        set_status(session, status);
+    }
+    true
+}
+
+// Full workspace snapshots and sample events use independent revisions.
+impl super::super::Sessions {
+    pub(crate) fn merge_monitoring_snapshot(&self, incoming: &mut Value) {
+        let Some(rows) = incoming.get_mut("sessions").and_then(Value::as_object_mut) else {
+            return;
+        };
+        for (id, session) in rows {
+            let old = &self.snapshot["sessions"][id];
+            if session["connected"] != true
+                || old["connected"] != true
+                || old["profileId"] != session["profileId"]
+                || old["aiSessionRevision"] != session["aiSessionRevision"]
+            {
+                continue;
+            }
+            let (Some(a), Some(b)) = (version(&old["monitoring"]), version(&session["monitoring"]))
+            else {
+                continue;
+            };
+            if a > b {
+                set_status(session, old["monitoring"].clone());
+                session["systemMetrics"] = old["systemMetrics"].clone();
+            } else if a == b
+                && old["systemMetrics"].is_object()
+                && session["systemMetrics"].is_object()
+            {
+                session["systemMetrics"] = old["systemMetrics"].clone();
             }
         }
     }
-    if metrics.is_object() {
-        session["systemMetrics"] = metrics;
-    }
-    if status["phase"] == "unsupported" {
-        session["capabilities"]["resourceMonitoring"] = false.into();
-        session["resourceMonitoringUnavailableReason"] = status["reason"].clone();
-    }
-    session["monitoring"] = status;
-    true
 }
 
 pub(super) fn capable(session: &Value) -> bool {
@@ -154,7 +239,7 @@ const DEFAULT: &[&str] = &[
 
 pub(super) fn visible<'a>(profile: &'a Value, prefs: &'a Value) -> Vec<&'a str> {
     let names = |field: &str| {
-        [profile, &prefs["connectionDefaults"], prefs]
+        [profile, prefs]
             .into_iter()
             .find_map(|source| source[field].as_array())
             .map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>())
@@ -186,6 +271,50 @@ pub(crate) fn uptime(metrics: &Value, zh: bool) -> String {
         (false, false, true) => format!("{h}h"),
         (false, false, false) if m == 0 => "just now".into(),
         (false, false, false) => format!("{m}m"),
+    }
+}
+
+/// Older collectors return "2 days, 03:17" or "03:17". The sidebar and
+/// system page localize these values, while the dashboard keeps its cached text.
+pub(super) fn display_uptime(metrics: &Value, zh: bool) -> String {
+    use std::sync::LazyLock;
+    static DAYS: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^([0-9]+)\s+days?(?:,\s+([0-9]+):([0-9]+))?$").unwrap()
+    });
+    static HOURS: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"^([0-9]+):([0-9]+)$").unwrap());
+    if metrics["uptimeSeconds"].as_u64().is_some_and(|v| v > 0) {
+        return uptime(metrics, zh);
+    }
+    let raw = text(&metrics["uptime"]).trim();
+    if raw.is_empty() {
+        return "-".into();
+    }
+    let mut parts = Vec::new();
+    let (values, start) = if let Some(values) = DAYS.captures(raw) {
+        parts.push(format!("{}{}", &values[1], crate::tr(zh, "天", "d")));
+        (values, 2)
+    } else if let Some(values) = HOURS.captures(raw) {
+        (values, 1)
+    } else {
+        return raw.to_owned();
+    };
+    for (index, unit) in [
+        (start, crate::tr(zh, "小时", "h")),
+        (start + 1, crate::tr(zh, "分钟", "m")),
+    ] {
+        if let Some(n) = values
+            .get(index)
+            .and_then(|s| s.as_str().parse::<u64>().ok())
+            .filter(|v| *v > 0)
+        {
+            parts.push(format!("{n}{unit}"));
+        }
+    }
+    if parts.is_empty() {
+        crate::tr(zh, "刚刚", "just now").into()
+    } else {
+        parts.join(" ")
     }
 }
 

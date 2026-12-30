@@ -1,6 +1,8 @@
 use super::*;
 use crate::Palette;
+use crate::session::insights::{disk_percent, primary_disk};
 use crate::ui::unit;
+use gpui_kit::component::tooltip::Tooltip;
 
 const WEIGHTS: [f32; 5] = [1.2, 1.5, 0.8, 1., 1.];
 fn status_key(status: usize) -> &'static str {
@@ -13,20 +15,42 @@ fn status_key(status: usize) -> &'static str {
 fn line() -> Div {
     div().flex().items_center().gap(unit(8.))
 }
-fn ring(p: Palette, label: &'static str, value: Option<f64>) -> Div {
-    let percent = value.map(|n| n.clamp(0., 100.) as f32);
+fn ring(
+    p: Palette,
+    label: &'static str,
+    value: Option<f64>,
+    detail: Option<&str>,
+    zh: bool,
+) -> Div {
+    let percent = value
+        .filter(|v| v.is_finite())
+        .map(|n| n.clamp(0., 100.) as f32);
     let text = percent
         .map(|v| format!("{}%", v.round()))
         .unwrap_or_else(|| "—".into());
+    let accessible = if percent.is_some() {
+        text.as_str()
+    } else {
+        tr(zh, "没有实时监控数据", "No live monitoring data")
+    };
     div()
         .flex()
+        .flex_1()
+        .min_w_0()
         .flex_col()
         .items_center()
-        .gap(unit(4.))
+        .gap(unit(3.))
         .text_size(crate::ui::text(11.))
         .child(
             line()
+                .id(label)
+                .role(Role::ProgressIndicator)
+                .aria_label(format!("{label} · {accessible}"))
+                .aria_min_numeric_value(0.)
+                .aria_max_numeric_value(100.)
+                .when_some(percent, |d, v| d.aria_numeric_value(v.round() as f64))
                 .relative()
+                .font_weight(FontWeight::SEMIBOLD)
                 .justify_center()
                 .size(unit(48.))
                 .rounded_full()
@@ -69,7 +93,25 @@ fn ring(p: Palette, label: &'static str, value: Option<f64>) -> Div {
                         .child(text),
                 ),
         )
-        .child(label)
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(crate::ui::text(9.))
+                .child(label),
+        )
+        .when_some(detail.filter(|v| !v.trim().is_empty()), |d, v| {
+            let v = v.to_owned();
+            d.child(
+                div()
+                    .id(SharedString::from(format!("detail-{label}")))
+                    .max_w_full()
+                    .truncate()
+                    .text_size(crate::ui::text(8.))
+                    .text_color(p.muted)
+                    .child(v.clone())
+                    .tooltip(move |w, cx| Tooltip::new(v.clone()).build(w, cx)),
+            )
+        })
 }
 
 impl Workspace {
@@ -95,6 +137,16 @@ impl Workspace {
                 .role(Role::Button)
                 .aria_label(title)
                 .cursor_pointer()
+                .focusable()
+                .tab_stop(true)
+                .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        ws.dashboard.order = model::cycle(ws.dashboard.order, i);
+                        w.prevent_default();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }))
                 .child(title);
             if let Some(Order(col, descending)) = self.dashboard.order
                 && col == i
@@ -104,6 +156,7 @@ impl Workspace {
             header = header.child(
                 cell.on_click(cx.listener(move |ws, _, _, cx| {
                     ws.dashboard.order = model::cycle(ws.dashboard.order, i);
+                    cx.stop_propagation();
                     cx.notify();
                 }))
                 .test_support(),
@@ -111,7 +164,7 @@ impl Workspace {
         }
         header
     }
-    pub(super) fn dashboard_line(&self, row: &Row) -> Div {
+    pub(super) fn dashboard_line(&self, row: &Row, cx: &Context<Self>) -> Div {
         let p = self.palette;
         line()
             .px(unit(10.))
@@ -121,6 +174,17 @@ impl Workspace {
             .border_color(p.border)
             .children(row.columns.iter().enumerate().map(|(i, text)| {
                 column(WEIGHTS[i])
+                    .when(i == 0, |d| {
+                        d.flex().items_center().gap(unit(5.)).child(icon(
+                            if row.node.text("type") == "serial" {
+                                "material-usb"
+                            } else {
+                                role_info(row.node.text("deviceRole"), self.zh).0
+                            },
+                            14.,
+                            p.muted,
+                        ))
+                    })
                     .when(i == 3 && row.status != 3, |d| {
                         d.flex()
                             .items_center()
@@ -128,47 +192,86 @@ impl Workspace {
                             .child(p.status_indicator(status_key(row.status), 1.))
                     })
                     .when(i == 3 && row.status == 1, |d| d.text_color(p.success))
-                    .child(text.clone())
+                    .when(i != 4 && i != 1, |d| d.child(text.clone()))
+                    .when(i == 1, |d| d.child(self.dashboard_address(row, false)))
+                    .when(i == 4, |d| d.child(self.server_tags(row, "list", 3, cx)))
             }))
+            .child(self.batch_check(row, cx))
     }
+    fn dashboard_address(&self, row: &Row, with_port: bool) -> Address {
+        let profile = row.node.data;
+        let network = profile["type"] != "serial";
+        let mut value = summary(profile, false);
+        if network
+            && with_port
+            && let Some(port) = profile["port"].as_u64()
+        {
+            value.push_str(&format!(":{port}"));
+        }
+        Address::new(
+            if with_port {
+                "inspector-address"
+            } else {
+                "dashboard-address"
+            },
+            value,
+            network && self.store.preferences["maskConnectionAddresses"] == true,
+            self.palette,
+        )
+    }
+
     fn dashboard_metrics<'a>(&'a self, row: &Row<'a>) -> &'a Value {
         let sessions = &self.sessions.snapshot["sessions"];
-        let Some(tab) = row.tab.filter(|id| sessions[*id]["connected"] == true) else {
+        let Some(tab) = row.tab else {
             return &Value::Null;
         };
-        let (_, source) = crate::session::monitor_source(sessions, tab);
-        &source["systemMetrics"]
+        crate::session::insights::live_metrics(
+            sessions,
+            tab,
+            row.id,
+            chrono::Utc::now().timestamp_millis(),
+        )
     }
     fn resources(&self, row: &Row) -> Div {
         let p = self.palette;
         let metrics = self.dashboard_metrics(row);
-        let disks = metrics["fileSystemRows"]
-            .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let disk = disks
-            .iter()
-            .find(|d| d["mountPoint"] == "/")
-            .or_else(|| disks.first())
-            .and_then(|d| d["usagePercent"].as_str())
-            .and_then(|s| s.trim_end_matches('%').parse().ok());
-        line()
-            .justify_around()
-            .child(ring(p, "CPU", metrics["cpuPercent"].as_f64()))
+        let disk = primary_disk(metrics);
+        div()
+            .flex()
+            .items_start()
+            .gap(unit(4.))
+            .py(unit(1.))
+            .child(ring(
+                p,
+                "CPU",
+                metrics["cpuPercent"].as_f64(),
+                None,
+                self.zh,
+            ))
             .child(ring(
                 p,
                 tr(self.zh, "内存", "Memory"),
                 metrics["memoryPercent"].as_f64(),
+                metrics["memoryUsage"].as_str(),
+                self.zh,
             ))
-            .child(ring(p, tr(self.zh, "磁盘", "Disk"), disk))
+            .child(ring(
+                p,
+                tr(self.zh, "磁盘", "Disk"),
+                disk_percent(disk),
+                disk["usagePercent"]
+                    .as_str()
+                    .filter(|_| disk["mountPoint"] == "/"),
+                self.zh,
+            ))
     }
-    pub(super) fn dashboard_card(&self, row: &Row) -> Div {
+    pub(super) fn dashboard_card(&self, row: &Row, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let cols = &row.columns;
         let note = if cols[4].is_empty() {
-            row.node.text("note").into()
+            div().truncate().child(row.node.text("note").to_owned())
         } else {
-            cols[4].clone()
+            self.server_tags(row, "card", 3, cx)
         };
         div()
             .flex()
@@ -183,7 +286,15 @@ impl Workspace {
             .rounded(unit(10.))
             .child(
                 line()
-                    .child(icon("app-server", 16., p.muted))
+                    .child(icon(
+                        if row.node.text("type") == "serial" {
+                            "material-usb"
+                        } else {
+                            role_info(row.node.text("deviceRole"), self.zh).0
+                        },
+                        16.,
+                        p.muted,
+                    ))
                     .child(
                         column(1.)
                             .text_size(crate::ui::text(13.))
@@ -196,7 +307,9 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(unit(6.))
-                            .child(p.status_indicator(status_key(row.status), 1.))
+                            .when(row.status != 3, |d| {
+                                d.child(p.status_indicator(status_key(row.status), 1.))
+                            })
                             .text_color(if row.status == 1 { p.success } else { p.muted })
                             .child(cols[3].clone()),
                     ),
@@ -206,7 +319,7 @@ impl Workspace {
                     .truncate()
                     .text_size(crate::ui::text(12.))
                     .text_color(p.muted)
-                    .child(cols[1].clone()),
+                    .child(self.dashboard_address(row, false)),
             )
             .child(self.resources(row))
             .child(
@@ -214,7 +327,8 @@ impl Workspace {
                     .text_size(crate::ui::text(11.))
                     .text_color(p.muted)
                     .child(column(1.).child(note))
-                    .child(cols[2].clone()),
+                    .child(cols[2].clone())
+                    .child(self.batch_check(row, cx)),
             )
     }
     pub(super) fn dashboard_inspector(
@@ -271,48 +385,29 @@ impl Workspace {
             .gap(unit(12.))
             .text_size(crate::ui::text(13.));
         if let Some(row) = row {
-            let id = row.id.to_owned();
-            let edit = id.clone();
-            let tab = row.tab.map(String::from);
             let metrics = self.dashboard_metrics(row);
+            let (symbol, role) = role_info(row.node.text("deviceRole"), zh);
             details = details
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(row.columns[0].clone()),
                 )
-                .child(row.columns[1].clone())
-                .child(row.columns[3].clone())
+                .child(self.dashboard_address(row, true))
                 .child(
                     line()
-                        .child(
-                            p.action_button("dashboard-connect")
-                                .primary()
-                                .label(if tab.is_some() {
-                                    tr(zh, "打开工作区", "Open workspace")
-                                } else {
-                                    tr(zh, "连接", "Connect")
-                                })
-                                .on_click(cx.listener(move |ws, _, w, cx| {
-                                    if let Some(tab) = &tab {
-                                        ws.activate_session(tab.clone(), w, cx)
-                                    } else {
-                                        ws.open_profile(id.clone(), w, cx)
-                                    }
-                                })),
-                        )
-                        .child(
-                            p.action_button("dashboard-edit")
-                                .label(tr(zh, "编辑", "Edit"))
-                                .on_click(cx.listener(move |ws, _, w, cx| {
-                                    ws.edit_profile(Some(edit.clone()), false, w, cx)
-                                })),
-                        ),
+                        .child(p.status_indicator(status_key(row.status), 1.))
+                        .child(row.columns[3].clone()),
                 )
+                .child(
+                    line()
+                        .flex_wrap()
+                        .child(icon(symbol, 12., p.muted))
+                        .child(role)
+                        .child(self.server_tags(row, "inspector", usize::MAX, cx)),
+                )
+                .child(self.server_actions(row.id, false, cx))
                 .child(self.server_insights(row, metrics));
-            if !metrics.is_null() {
-                details = details.child(self.resources(row));
-            }
         } else {
             details = details.child(tr(
                 zh,
@@ -325,7 +420,7 @@ impl Workspace {
     }
 }
 
-fn time(at: &Value, zh: bool, short: bool) -> String {
+pub(super) fn time(at: &Value, zh: bool, short: bool) -> String {
     let Some(stamp) = at
         .as_i64()
         .and_then(chrono::DateTime::from_timestamp_millis)
@@ -342,139 +437,4 @@ fn time(at: &Value, zh: bool, short: bool) -> String {
         .with_timezone(&chrono::Local)
         .format(format)
         .to_string()
-}
-impl Workspace {
-    fn server_insights(&self, row: &Row, metrics: &Value) -> Div {
-        let p = self.palette;
-        let zh = self.zh;
-        let cache = &self.sessions.insights;
-        let live = crate::session::insights::project(metrics, 0);
-        let config = if metrics.is_null() {
-            &cache.config[row.id]
-        } else {
-            &live
-        };
-        let heading = |title: &'static str| {
-            div()
-                .pt(unit(8.))
-                .border_t_1()
-                .border_color(p.border)
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title)
-        };
-        let mut panel = div().flex().flex_col().gap(unit(10.)).child(heading(tr(
-            zh,
-            "服务器配置",
-            "Server configuration",
-        )));
-        if config.is_null() {
-            panel = panel.child(
-                div()
-                    .text_color(p.muted)
-                    .child(tr(zh, "暂无数据", "No data")),
-            );
-        } else {
-            if metrics.is_null() {
-                panel = panel.child(
-                    div()
-                        .text_color(p.muted)
-                        .text_size(crate::ui::text(11.))
-                        .child(format!(
-                            "{} {}",
-                            tr(zh, "最后更新", "Updated"),
-                            time(&config["updatedAt"], zh, true)
-                        )),
-                );
-            }
-            let text = |key: &str| config[key].as_str().unwrap_or_default();
-            let mut os = text("osName").to_string();
-            if os.is_empty() {
-                os = format!("{} {}", text("hostname"), text("kernelVersion"))
-                    .trim()
-                    .to_owned();
-            }
-            if !os.is_empty() && !os.contains(text("architecture")) {
-                os.push_str(&format!(" ({})", text("architecture")));
-            }
-            let mut cpu = text("cpuModel").to_owned();
-            if let Some(n) = config["cpuCores"].as_u64() {
-                cpu.push_str(&format!(" ({n} {})", tr(zh, "核", "cores")));
-            }
-            let mut disk = text("diskSize").to_owned();
-            if !disk.is_empty() && !text("diskUsed").is_empty() {
-                disk = format!("{} / {disk}", text("diskUsed"));
-            }
-            if let Some(n) = config["diskPercent"].as_f64() {
-                disk.push_str(&format!(" · {n:.0}%"));
-            }
-            for (label, value) in [
-                (tr(zh, "系统", "System"), os),
-                (
-                    tr(zh, "运行时间", "Uptime"),
-                    crate::session::uptime(config, zh),
-                ),
-                (tr(zh, "处理器", "Processor"), cpu),
-                (tr(zh, "内存", "Memory"), text("memoryTotal").into()),
-                (tr(zh, "磁盘", "Disk"), disk),
-            ] {
-                panel = panel.child(
-                    line()
-                        .items_start()
-                        .child(
-                            div()
-                                .w(unit(72.))
-                                .flex_none()
-                                .text_color(p.muted)
-                                .child(label),
-                        )
-                        .child(div().flex_1().min_w_0().child(if value.is_empty() {
-                            "—".to_owned()
-                        } else {
-                            value
-                        })),
-                );
-            }
-        }
-        panel = panel.child(heading(tr(zh, "连接历史", "Connection history")));
-        let history = cache.history[row.id]
-            .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        if history.is_empty() {
-            panel = panel.child(div().text_color(p.muted).child(tr(
-                zh,
-                "暂无连接记录",
-                "No connection history yet",
-            )));
-        }
-        for event in history.iter().take(12) {
-            let ok = event["ok"] == true;
-            panel = panel.child(
-                line()
-                    .justify_between()
-                    .text_size(crate::ui::text(12.))
-                    .child(time(&event["at"], zh, false))
-                    .child(
-                        div()
-                            .text_color(if ok { p.success } else { p.danger })
-                            .child(if ok {
-                                tr(zh, "成功", "Success")
-                            } else {
-                                tr(zh, "连接失败", "Connection failed")
-                            }),
-                    ),
-            );
-            if let Some(msg) = event["error"].as_str()
-                && self.store.preferences["maskConnectionAddresses"] != true
-            {
-                panel = panel.child(
-                    div()
-                        .text_color(p.muted)
-                        .text_size(crate::ui::text(11.))
-                        .child(msg.to_owned()),
-                );
-            }
-        }
-        panel
-    }
 }

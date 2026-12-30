@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 #[derive(Default)]
 pub(super) struct Fonts {
+    revision: u64,
     entries: Vec<ImportedFont>,
     busy: bool,
     error: Option<String>,
@@ -21,12 +22,32 @@ fn reset_family(config: &mut Value, family: &str) -> bool {
     }
     changed
 }
+fn removed_family(prefs: &Value, family: &str, remaining: &[ImportedFont]) -> Option<Value> {
+    if remaining.iter().any(|f| f.family == family) {
+        return None;
+    }
+    let mut config = prefs["themeConfig"].clone();
+    let mut changed = reset_family(&mut config, family);
+    let mut saved = prefs["customThemes"].clone();
+    for theme in saved.as_array_mut().into_iter().flatten() {
+        changed |= reset_family(&mut theme["config"], family);
+        for mode in ["dark", "light"] {
+            if theme["variants"][mode].is_object() {
+                changed |= reset_family(&mut theme["variants"][mode], family);
+            }
+        }
+    }
+    changed.then(|| json!({"theme":prefs["theme"],"themeConfig":config,"customThemes":saved}))
+}
+
 impl Workspace {
     pub(crate) fn load_fonts(&mut self, cx: &mut Context<Self>) {
         if self.store.locked || self.settings.fonts.busy {
             return;
         }
         let app = self.store.app.clone();
+        self.settings.fonts.revision += 1;
+        let revision = self.settings.fonts.revision;
         self.settings.fonts.busy = true;
         self.settings.fonts.error = None;
         let old = self
@@ -56,7 +77,10 @@ impl Workspace {
                     match data {
                         Ok(Some(data)) => {
                             if view
-                                .update(cx, |_, cx| {
+                                .update(cx, |ws, cx| {
+                                    if ws.store.locked || ws.settings.fonts.revision != revision {
+                                        return;
+                                    }
                                     if let Err(e) =
                                         cx.text_system().add_fonts(vec![Cow::Owned(data.bytes)])
                                     {
@@ -74,8 +98,14 @@ impl Workspace {
                 }
             }
             let _ = view.update(cx, |ws, cx| {
+                if ws.settings.fonts.revision != revision {
+                    return;
+                }
                 let state = &mut ws.settings.fonts;
                 state.busy = false;
+                if ws.store.locked {
+                    return;
+                }
                 match result {
                     Ok(entries) => {
                         state.entries = entries;
@@ -95,9 +125,14 @@ impl Workspace {
         .detach();
     }
     fn import_font(&mut self, cx: &mut Context<Self>) {
-        if self.store.locked || self.settings.fonts.busy {
+        if self.store.locked
+            || self.settings.tab != "interface"
+            || self.settings.fonts.busy
+            || cfg!(test)
+        {
             return;
         }
+        let generation = self.settings.generation;
         let picker = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -111,7 +146,7 @@ impl Workspace {
             let job = view.update(cx, |ws, cx| {
                 ws.settings.fonts.busy = false;
                 cx.notify();
-                if ws.store.locked {
+                if !ws.settings_current(generation) {
                     return None;
                 }
                 let path = match result {
@@ -137,9 +172,13 @@ impl Workspace {
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = view.update(cx, |ws, cx| {
                 ws.settings.fonts.busy = false;
+                if ws.store.locked {
+                    return;
+                }
                 match result {
                     Ok(_) => ws.load_fonts(cx),
-                    Err(e) => ws.settings.fonts.error = Some(e),
+                    Err(e) if ws.settings_current(generation) => ws.settings.fonts.error = Some(e),
+                    Err(_) => {}
                 }
                 cx.notify();
             });
@@ -149,38 +188,93 @@ impl Workspace {
     fn delete_font(&self, font: ImportedFont, w: &mut Window, cx: &mut Context<Self>) {
         let zh = self.zh;
         let owner = cx.weak_entity();
-        w.open_alert_dialog(cx,move|dialog,_,cx|{
- let owner=owner.clone();let font=font.clone();
- let message=if zh{format!("确定要删除字体“{}”吗？使用该字体的主题将恢复为默认字体。",font.family)}else{format!("Delete {}? Themes using it will return to the default font.",font.family)};
- crate::ui::confirm::action(dialog,cx,tr(zh,"删除字体","Delete font"),Some(message))
- .ok_text(tr(zh,"删除","Delete")).cancel_text(tr(zh,"取消","Cancel")).ok_variant(ButtonVariant::Danger)
- .on_ok(move|_,w,cx|{
- let _=owner.update(cx,|ws,cx|{
- if ws.store.locked||ws.settings.fonts.busy{return}
- let state=&mut ws.settings.fonts;
- match commands::app_delete_imported_font(ws.store.app.clone(),font.id.clone()){
- Ok(true)=>{
- state.entries.retain(|f|f.id!=font.id);
- state.error=None;
- if !state.entries.iter().any(|f|f.family==font.family){
- let mut config=ws.store.preferences["themeConfig"].clone();
- let mut changed=reset_family(&mut config,&font.family);
- let mut saved=ws.store.preferences["customThemes"].clone();
- if let Some(list)=saved.as_array_mut(){for theme in list{
- changed|=reset_family(&mut theme["config"],&font.family);
- for mode in ["dark","light"]{if theme["variants"][mode].is_object(){changed|=reset_family(&mut theme["variants"][mode],&font.family);}}
- }}
- if changed{ws.set_preference(json!({"theme":ws.store.preferences["theme"],"themeConfig":config,"customThemes":saved}),w,cx);}
- }
- },
- Ok(false)=>state.error=Some(tr(zh,"删除字体失败","Could not delete font").into()),
- Err(e)=>state.error=Some(e.to_string()),
- }
- cx.notify();
- });
- true
- })
- });
+        let generation = self.settings.generation;
+        let revision = self.settings.fonts.revision;
+        w.open_alert_dialog(cx, move |dialog, _, cx| {
+            let owner = owner.clone();
+            let font = font.clone();
+            let message = if zh {
+                format!(
+                    "确定要删除字体“{}”吗？删除该字体族的最后一个字重后，相关主题会恢复默认字体。",
+                    font.family
+                )
+            } else {
+                format!(
+                    "Delete {}? Themes return to the default font when the last weight is removed.",
+                    font.family
+                )
+            };
+            crate::ui::confirm::action(dialog, cx, tr(zh, "删除字体", "Delete font"), Some(message))
+                .ok_text(tr(zh, "删除", "Delete"))
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .ok_variant(ButtonVariant::Danger)
+                .on_ok(move |_, w, cx| {
+                    let _ = owner.update(cx, |ws, cx| {
+                        ws.remove_font(&font, generation, revision, w, cx)
+                    });
+                    true
+                })
+        });
+    }
+    fn remove_font(
+        &mut self,
+        font: &ImportedFont,
+        generation: u64,
+        revision: u64,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.settings_current(generation)
+            || self.settings.tab != "interface"
+            || self.settings.fonts.busy
+            || self.settings.fonts.revision != revision
+            || !self
+                .settings
+                .fonts
+                .entries
+                .iter()
+                .any(|f| f.id == font.id && f.content_hash == font.content_hash)
+        {
+            return;
+        }
+        let app = self.store.app.clone();
+        let result = fonts::list(&app).and_then(|items| {
+            if !items
+                .iter()
+                .any(|f| f.id == font.id && f.content_hash == font.content_hash)
+            {
+                return Ok(None);
+            }
+            if !commands::app_delete_imported_font(app.clone(), font.id.clone())? {
+                return Ok(None);
+            }
+            fonts::list(&app).map(Some)
+        });
+        let state = &mut self.settings.fonts;
+        match result {
+            Ok(Some(entries)) => {
+                state.entries = entries;
+                state.revision += 1;
+                state.error = None;
+                if let Some(next) =
+                    removed_family(&self.store.preferences, &font.family, &state.entries)
+                {
+                    self.set_preference(next, w, cx);
+                }
+            }
+            Ok(None) => {
+                state.error = Some(
+                    tr(
+                        self.zh,
+                        "字体已变更，请重新加载。",
+                        "The font has changed. Reload the list.",
+                    )
+                    .into(),
+                )
+            }
+            Err(e) => state.error = Some(e.to_string()),
+        }
+        cx.notify();
     }
     pub(super) fn font_controls(&self, cx: &Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
@@ -225,8 +319,20 @@ impl Workspace {
                     options.push((json!(f.family), f.family.clone()));
                 }
             }
+            if !current.is_null() && !options.iter().any(|(v, _)| v == &current) {
+                let missing = tr(zh, "不可用", "Unavailable");
+                options.push((
+                    current.clone(),
+                    format!("{} · {missing}", current.as_str().unwrap_or("-")),
+                ));
+                unavailable.push(current.clone());
+            }
+            let epoch = self.settings.theme_epoch;
             field_label(p, title).child(
                 select(key, current, options, p, cx, move |ws, value, w, cx| {
+                    if !ws.theme_current(epoch) {
+                        return;
+                    }
                     let mut config = ws.store.preferences["themeConfig"].clone();
                     config["theme"]["fonts"][key] = value;
                     ws.set_preference(
@@ -332,6 +438,55 @@ mod tests {
         assert!(fonts::delete(&store.app, &font.id).unwrap());
         assert!(fonts::read_font(&store.app, &font.id).unwrap().is_none());
         drop(store);
-        std::fs::remove_dir_all(root).unwrap();
+        crate::settings::tests::cleanup(root);
+    }
+
+    #[gpui_kit::test]
+    fn deleting_last_import_requires_current_consent_and_repairs_all_variants(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::{component::WindowExt, test::TestWindowExt};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.run_until_parked();
+        cx.update(|w,cx|{
+            let font=view.update(cx,|ws,cx|{
+                ws.navigate(crate::Page::Settings,cx);
+                let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf");
+                let font=fonts::import_from_path(&ws.store.app,path).unwrap();
+                ws.settings.fonts.entries=vec![font.clone()];
+                ws.settings.fonts.busy=false;
+                let mut config=ws.store.preferences["themeConfig"].clone();
+                config["theme"]["fonts"]["code"]=json!(font.family);
+                let mut light=config.clone();light["variant"]="light".into();
+                let saved=json!([{"id":"custom-test","name":"Fixture","config":config,
+                    "variants":{"dark":config,"light":light}}]);
+                ws.set_preference(json!({"theme":ws.store.preferences["theme"],"themeConfig":config,"customThemes":saved}),w,cx);
+                assert!(super::removed_family(&ws.store.preferences,&font.family,std::slice::from_ref(&font)).is_none());
+                ws.delete_font(font.clone(),w,cx);
+                font
+            });
+            w.render_frame(cx);
+            assert!(w.has_active_dialog(cx));
+            w.click("cancel",cx);
+            view.update(cx,|ws,cx|{
+                let rev=ws.settings.fonts.revision;
+                let generation=ws.settings.generation;
+                ws.remove_font(&font,generation+1,rev,w,cx);
+                ws.remove_font(&font,generation,rev+1,w,cx);
+                ws.settings.fonts.busy=true;
+                ws.remove_font(&font,generation,rev,w,cx);
+                assert_eq!(fonts::list(&ws.store.app).unwrap().len(),1);
+                ws.settings.fonts.busy=false;
+                ws.remove_font(&font,generation,rev,w,cx);
+                assert!(fonts::list(&ws.store.app).unwrap().is_empty());
+                let prefs=json!(fileterm_lib::commands::app_get_ui_preferences(ws.store.app.clone()).unwrap());
+                let saved=&prefs["customThemes"][0];
+                assert_eq!(saved["name"],"Fixture");
+                for config in [&prefs["themeConfig"],&saved["config"],&saved["variants"]["light"],&saved["variants"]["dark"]]{
+                    assert!(config["theme"]["fonts"]["code"].is_null());
+                }
+            });
+        });
+        crate::settings::tests::cleanup(root);
     }
 }

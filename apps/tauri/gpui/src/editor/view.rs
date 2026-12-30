@@ -152,6 +152,10 @@ impl Workspace {
                     .on_click(cx.listener(move |view, _, _, cx| {
                         if let Some(editor) = &mut view.editor {
                             editor.section = key;
+                            if key == "network" {
+                                view.refresh_interfaces(cx);
+                                view.run_route(super::routing::Action::Read, cx);
+                            }
                             cx.notify();
                         }
                     })),
@@ -159,11 +163,13 @@ impl Workspace {
         }
         let mut form = Form {
             editor,
+            rule_index: None,
             palette: p,
             zh,
             mask_addresses: self.store.preferences["maskConnectionAddresses"] == true,
             profiles: &self.store.profiles,
             collapse_transfers: self.store.preferences["transferSidebarCollapsedByDefault"] == true,
+            sidebar_defaults: &self.store.preferences,
             window,
             cx,
         };
@@ -245,13 +251,20 @@ impl Workspace {
             )
             .child(
                 action("editor-test", tr(zh, "测试", "Test"), false)
-                    .disabled(editor.testing || editor.cooldown)
+                    .disabled(
+                        editor.testing
+                            || editor.routing.busy()
+                            || editor.cooldown
+                            || editor.key_import.is_some(),
+                    )
                     .loading(editor.testing)
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(true, cx))),
             )
             .child(
                 action("editor-save", save, true)
-                    .disabled(editor.testing)
+                    .disabled(
+                        editor.testing || editor.routing.busy() || editor.key_import.is_some(),
+                    )
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(false, cx))),
             );
         let header = div()
@@ -347,17 +360,6 @@ impl Workspace {
     }
 }
 
-pub(super) fn choices(items: &[Value], default: &'static str) -> Vec<Choice> {
-    let mut options = vec![Choice(String::new(), default.into())];
-    options.extend(items.iter().filter_map(|item| {
-        Some(Choice(
-            item["id"].as_str()?.into(),
-            item["name"].as_str()?.into(),
-        ))
-    }));
-    options
-}
-
 impl Form<'_, '_> {
     fn general(&mut self, folders: &[Value]) -> Div {
         let zh = self.zh;
@@ -438,16 +440,20 @@ impl Form<'_, '_> {
         if kind == "serial" {
             let none = tr(zh, "无", "None");
             connection = connection
-                .child(self.endpoint_picker())
                 .child(self.input(
                     "devicePath",
                     tr(zh, "设备路径", "Device path"),
                     if cfg!(windows) {
                         "COM3 / COM4"
+                    } else if cfg!(target_os = "macos") {
+                        "/dev/cu.usbserial / /dev/tty.usbserial"
+                    } else if cfg!(target_os = "linux") {
+                        "/dev/ttyUSB0 / /dev/ttyACM0"
                     } else {
-                        "/dev/ttyUSB0"
+                        "COM3 / /dev/ttyUSB0 / /dev/cu.usbserial"
                     },
                 ))
+                .child(self.endpoint_picker())
                 .child(
                     row()
                         .child(self.input("baudRate", tr(zh, "波特率", "Baud rate"), "115200"))
@@ -484,7 +490,8 @@ impl Form<'_, '_> {
                         ("hardware", "RTS/CTS"),
                         ("software", "XON/XOFF"),
                     ],
-                ));
+                ))
+                .child(self.rs485());
         } else if kind != "ssh-config" {
             connection = connection.child(div().pr(unit(176.)).child(self.input(
                 "port",
@@ -515,8 +522,7 @@ impl Form<'_, '_> {
                 let low = self.editor.form["sftpEnabled"] == false
                     && self.editor.form["enableExecChannel"] == false
                     && self.editor.form["enableResourceMonitoring"] == false
-                    && self.editor.form["connectTimeoutSeconds"]
-                        .as_u64()
+                    && super::draft::number(&self.editor.form["connectTimeoutSeconds"])
                         .unwrap_or_default()
                         >= 60;
                 let low_mode = tr(

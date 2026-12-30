@@ -1,7 +1,6 @@
 use super::{
     fields::{Form, group, row},
     protocol,
-    view::choices,
 };
 use crate::tr;
 use crate::ui::unit;
@@ -161,11 +160,18 @@ impl Form<'_, '_> {
             body = body.child(accounts);
         }
         if matches!(kind, "ssh" | "sftp") && form["authType"] == "privateKey" {
-            body = body.child(self.choices(
-                "privateKeyId",
-                tr(zh, "私钥", "Private key"),
-                choices(&self.editor.keys, tr(zh, "选择私钥", "Select a key")),
-            ));
+            if form["privateKeyId"].as_str().is_none_or(str::is_empty)
+                && form["privateKeyPath"]
+                    .as_str()
+                    .is_some_and(|path| !path.trim().is_empty())
+            {
+                body = body.child(self.hint(tr(
+                    zh,
+                    "保留已有私钥文件，选择密钥库条目可替换。",
+                    "The existing key file is kept until you select a library key.",
+                )));
+            }
+            body = body.child(self.private_key());
         }
         match kind {
             "ftp" => body

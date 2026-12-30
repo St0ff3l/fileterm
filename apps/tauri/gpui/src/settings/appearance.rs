@@ -113,6 +113,7 @@ impl Workspace {
     fn theme_cards(&self, cx: &Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
+        let epoch = self.settings.theme_epoch;
         let follows = self.store.preferences["followSystemTheme"] == true;
         let options = [
             ("system", tr(zh, "跟随系统", "System"), follows),
@@ -163,20 +164,17 @@ impl Workspace {
                             .child(label),
                     )
                     .on_click(cx.listener(move |ws, _, w, cx| {
-                        let patch = if mode == "system" {
-                            json!({"followSystemTheme":true})
-                        } else {
-                            let prefs = &ws.store.preferences;
-                            presets::patch(
-                                prefs,
-                                ws.settings
-                                    .editing_theme
-                                    .as_deref()
-                                    .unwrap_or_else(|| presets::selected(prefs)),
-                                mode,
-                            )
-                        };
-                        ws.set_preference(patch, w, cx);
+                        if !ws.theme_current(epoch) {
+                            return;
+                        }
+                        let patch = theme::variant(
+                            &ws.store.preferences,
+                            ws.settings.editing_theme.as_deref(),
+                            mode,
+                        );
+                        if ws.persist_preference(patch, w, cx) {
+                            ws.settings.theme_epoch += 1;
+                        }
                     }));
                 HoverButton::new(button, move |d, t| {
                     d.bg(p.hover.opacity(if selected { 1. } else { t }))
@@ -186,6 +184,7 @@ impl Workspace {
     fn app_icons(&self, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
+        let generation = self.settings.generation;
         let active = self.store.preferences["appIcon"]
             .as_str()
             .unwrap_or("glass-light");
@@ -229,7 +228,9 @@ impl Workspace {
                         })
                         .child(img(image.clone()).size_full())
                         .on_click(cx.listener(move |ws, _, w, cx| {
-                            ws.set_preference(json!({"appIcon":key}), w, cx)
+                            if ws.settings_current(generation) {
+                                ws.set_preference(json!({"appIcon":key}), w, cx)
+                            }
                         }))
                         .test_support(),
                 );
@@ -305,7 +306,10 @@ impl Workspace {
         let family = presets::selected(&self.store.preferences);
         let saved = self.store.preferences["customThemes"]
             .as_array()
-            .and_then(|list| list.iter().find(|v| v["id"] == family));
+            .and_then(|list| {
+                list.iter()
+                    .find(|v| v["id"] == self.settings.editing_theme.as_deref().unwrap_or(family))
+            });
         if let Some(saved) = saved {
             self.settings.editing_theme = saved["id"].as_str().map(str::to_owned);
         }
@@ -315,7 +319,12 @@ impl Workspace {
             .to_owned();
         let editing = self.settings.editing_theme.is_some();
         let field = self.settings_input("theme-name", name, &initial, false, w, cx);
-        let family = presets::selected(&self.store.preferences);
+        let family = self
+            .settings
+            .editing_theme
+            .as_ref()
+            .map(|id| format!("saved:{id}"))
+            .unwrap_or_else(|| presets::selected(&self.store.preferences).to_owned());
         let variants = &self.store.preferences["customThemes"];
         let mut choices = vec![
             (json!("fileterm"), "FileTerm".into()),
@@ -329,32 +338,30 @@ impl Workspace {
         if let Some(saved) = variants.as_array() {
             choices.extend(saved.iter().map(|t| {
                 (
-                    t["id"].clone(),
+                    json!(format!("saved:{}", t["id"].as_str().unwrap_or_default())),
                     t["name"].as_str().unwrap_or_default().to_string(),
                 )
             }));
         }
+        choices.push((json!("custom"), tr(zh, "自定义", "Custom").into()));
         let display = choices
             .iter()
-            .find(|(id, _)| id == family)
+            .find(|(id, _)| id.as_str() == Some(family.as_str()))
             .map(|(_, label)| label.clone())
             .unwrap_or_else(|| family.to_string());
+        let epoch = self.settings.theme_epoch;
         let preset = select(
             "theme-family",
             json!(family),
             choices,
             p,
             cx,
-            |ws, value, w, cx| {
-                let mode = if ws.palette.dark { "dark" } else { "light" };
-                let update = presets::patch(
-                    &ws.store.preferences,
-                    value.as_str().unwrap_or("fileterm"),
-                    mode,
-                );
-                ws.settings.editing_theme = None;
-                ws.settings.fields.remove("theme-name");
-                ws.set_preference(update, w, cx);
+            move |ws, value, w, cx| {
+                if ws.theme_current(epoch)
+                    && let Some(id) = value.as_str()
+                {
+                    ws.choose_preset(id, w, cx)
+                }
             },
         );
         let mut custom=section(p,tr(zh,"主题自定义","Theme customization"))
@@ -363,31 +370,48 @@ impl Workspace {
                 .child(line().flex_wrap().items_end()
                     .child(field_label(p,tr(zh,"主题预设","Theme preset")).min_w(unit(108.)).child(preset))
                     .child(field_label(p,name).min_w(unit(108.)).child(field))
-                    .child(p.action_button("save-theme").primary().h(unit(36.)).child(icon("app-edit",16.,p.on_accent)).label(if editing{tr(zh,"更新主题","Update theme")}else{tr(zh,"保存自定义主题","Save theme")}).on_click(cx.listener(|ws,_,w,cx|ws.save_theme(w,cx))))
-                    .when(editing,|d|d.child(p.icon_button("delete-theme").ghost().size(unit(36.)).tooltip(tr(zh,"删除主题","Delete theme")).child(icon("material-delete",16.,p.danger)).on_click(cx.listener(|ws,_,w,cx|ws.confirm_delete_theme(w,cx))))))
-                .child(line().px(unit(12.)).h(unit(36.)).bg(p.bg).rounded(unit(4.)).border_1().border_color(p.border)
-                    .child(div().size(unit(9.)).rounded_full().bg(p.accent))
-                    .child(div().flex_1().font_weight(FontWeight::BOLD).child(display))
-                    .child(div().text_size(crate::ui::text(11.)).text_color(p.highlight).child(format!("const theme = {family}")))))
+                    .child(p.action_button("save-theme").primary().h(unit(36.)).child(icon("app-edit",16.,p.on_accent)).label(if editing{tr(zh,"更新自定义主题","Update custom theme")}else{tr(zh,"保存自定义主题","Save theme")}).on_click(cx.listener(move |ws,_,w,cx|if ws.theme_current(epoch){ws.save_theme(w,cx)})))
+                    .when(editing,|d|d.child(p.icon_button("delete-theme").ghost().size(unit(36.)).tooltip(tr(zh,"删除自定义主题","Delete custom theme")).child(icon("material-delete",16.,p.danger)).on_click(cx.listener(move |ws,_,w,cx|if ws.theme_current(epoch){ws.confirm_delete_theme(w,cx)})))))
+                .child(self.theme_sample(display,&family)))
             .child(div().id("appearance-advanced").role(Role::Button).tab_index(0).cursor_pointer().flex().gap(unit(6.)).items_center().text_color(p.muted)
                 .child(tr(zh,"高级","Advanced")).child(icon(if self.settings.advanced{"app-chevron-down"}else{"app-chevron-right"},14.,p.muted))
-                .on_click(cx.listener(|ws,_,_,cx|{ws.settings.advanced = !ws.settings.advanced;cx.notify();})).test_support());
+                .on_click(cx.listener(move |ws,_,_,cx|if ws.theme_current(epoch){ws.settings.advanced = !ws.settings.advanced;cx.notify();})).test_support());
         if self.settings.advanced {
             custom = custom
                 .child(self.color_groups(false, cx))
                 .child(self.font_controls(cx))
                 .child(self.color_groups(true, cx));
         }
-        panel().child(section(p,tr(zh,"外观与主题","Appearance and theme")).child(self.theme_cards(cx)).child(self.app_icons(cx)))
+        let panel = panel().child(section(p,tr(zh,"外观与主题","Appearance and theme")).child(self.theme_cards(cx)).child(self.app_icons(cx)))
             .child(custom)
             .child(section(p,tr(zh,"界面与文件区域","Interface and file area"))
             .child(hint(p,tr(zh,"界面缩放会同时放大布局与文字，界面字号会额外放大文字；综合字号上限为 200%。","Interface zoom scales the layout and text. Combined text size is capped at 200%.")))
             .child(self.pref_select("uiZoomPercent",tr(zh,"界面缩放","Interface zoom"),"",(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
-            .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface font size"),"",(80..=150).step_by(5).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
-            .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),"",cx))
+            .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface font size"),"",(80..=150).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
+            .child(hint(p,theme::effective_scale(&self.store.preferences,zh)))
+            .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),tr(zh,"开启后，视图菜单不能更改应用界面大小。终端字号缩放仍由终端设置单独控制。","When enabled, the View menu cannot change the app interface size. Terminal font zoom remains independent."),cx))
             .child(self.pref_check("compactTabBar",tr(zh,"紧凑标签栏","Compact tab bar"),tr(zh,"开启后顶部标签栏高度为 36px；关闭后恢复原来的 48px。","Use a 36px tab bar instead of 48px."),cx))
             .child(self.pref_check("pillButtons",tr(zh,"圆形胶囊按钮","Rounded pill buttons"),tr(zh,"开启后全局按钮使用胶囊大圆角（方形图标按钮使用 12px 圆角）；关闭后恢复经典小圆角。","Use pill corners for action buttons and 12px rounded squares for icon buttons. Turn off for classic corners."),cx))
-            .child(self.pref_check("filePanelRememberRatio",tr(zh,"记住面板比例与表格列宽","Remember panel ratios and column widths"),"",cx))
-            .child(self.pref_check("rememberWindowSize",tr(zh,"记住窗口大小","Remember window size"),"",cx)))
+            .child(self.pref_check("filePanelRememberRatio",tr(zh,"记住面板比例与表格列宽","Remember panel ratio and table column widths"),tr(zh,"拖动结束或隐藏、展开后保存，下次打开同一连接时恢复面板比例及表格列宽。","Save the panel ratio and table column widths after resizing or hiding or showing a panel, then restore them for the same connection."),cx))
+            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Mask connection addresses"),tr(zh,"在服务器总览、系统侧栏、系统信息、网络连接页和拓扑画板遮盖连接地址。悬停或键盘聚焦可查看。","Mask addresses in the server overview, system sidebar, system info, network connections and topology board. Hover or focus to reveal."),cx)));
+        #[cfg(any(target_os = "linux", test))]
+        let panel = self.with_linux_mode(panel, cx);
+        panel.child(
+            section(p, tr(zh, "窗口与应用", "Window & App"))
+                .when(cfg!(target_os = "macos"), |d| {
+                    d.child(self.pref_check(
+                        "showMacosMenuBarIcon",
+                        tr(zh, "显示菜单栏图标", "Show menu bar icon"),
+                        tr(zh, "关闭后可通过 Dock 图标重新打开窗口。", "When hidden, reopen the window from the Dock icon."),
+                        cx,
+                    ))
+                })
+                .child(self.pref_check(
+                    "rememberWindowSize",
+                    tr(zh, "记住窗口大小", "Remember window size"),
+                    tr(zh, "开启后启动时恢复上次关闭前的窗口尺寸和最大化状态。关闭后每次以 1280 × 820 启动。", "When enabled, restore the window size and maximized state from the previous session. When disabled, start at 1280 × 820."),
+                    cx,
+                )),
+        )
     }
 }

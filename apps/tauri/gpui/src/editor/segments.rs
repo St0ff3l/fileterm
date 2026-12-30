@@ -129,6 +129,7 @@ impl Form<'_, '_> {
                             && !selected
                         {
                             editor.change("protocol", value.into());
+                            view.watch_endpoints(cx);
                             cx.notify();
                         }
                     })),
