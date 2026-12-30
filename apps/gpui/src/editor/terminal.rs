@@ -7,6 +7,15 @@ use gpui_kit::{Div, FontWeight, TestSupportExt, div, prelude::*};
 const KEY_LABEL_WIDTH: f32 = 132.;
 const KEY_GAP: f32 = 6.;
 
+// Legacy SSH profiles can store ASCII. Only an explicit Ctrl-H changes the wire byte.
+pub(super) fn ssh_backspace(value: Option<&str>) -> &'static str {
+    if value == Some("Ctrl-H") {
+        "Ctrl-H"
+    } else {
+        "DEL"
+    }
+}
+
 // Only the controls inside .terminal-key-box use the wider grid column.
 pub(super) fn select_field(key: &str, label: &'static str) -> Div {
     if label.is_empty() {
@@ -383,6 +392,14 @@ impl Form<'_, '_> {
 #[cfg(test)]
 mod tests {
     use gpui_kit::{px, size, test::TestWindowExt};
+
+    #[test]
+    fn ssh_backspace_matches_session_input() {
+        for value in [None, Some("ASCII"), Some("DEL")] {
+            assert_eq!(super::ssh_backspace(value), "DEL");
+        }
+        assert_eq!(super::ssh_backspace(Some("Ctrl-H")), "Ctrl-H");
+    }
 
     #[gpui_kit::test]
     fn terminal_key_group_aligns_and_edits_ssh_input(cx: &mut gpui_kit::TestAppContext) {

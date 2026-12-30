@@ -820,6 +820,28 @@ fn native_frames() {
                 child
                     .update(cx, |_, w, cx| {
                         capture("editor", w, cx);
+                    })
+                    .unwrap();
+                for (section, name) in [
+                    ("advanced", "editor-advanced-server"),
+                    ("files", "editor-files"),
+                    ("network", "editor-network-settings"),
+                    ("terminal", "editor-terminal"),
+                    ("reliability", "editor-reliability"),
+                    ("logs", "editor-logs"),
+                ] {
+                    let id = format!("editor-section-{section}");
+                    child.update(cx, |_, w, cx| w.click(id.clone(), cx)).unwrap();
+                    cx.background_executor().timer(settle).await;
+                    child.update(cx, |_, w, cx| {
+                        capture(name, w, cx);
+                        assert_eq!(w.find(id).selected(), Some(true), "{name}");
+                    }).unwrap();
+                }
+                child
+                    .update(cx, |_, w, cx| {
+                        w.click("editor-section-general", cx);
+                        w.render_frame(cx);
                         w.click("editor-target-network-device", cx);
                         w.hover("editor-input-name", cx);
                     })

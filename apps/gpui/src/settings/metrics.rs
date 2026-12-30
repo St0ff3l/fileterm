@@ -212,6 +212,8 @@ impl Cards<'_> {
         w: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Div {
+        let width = crate::ui::design(w.viewport_size().width);
+        let compact = width <= 420.;
         let field = |k: &str| {
             if self.values[k].is_array() {
                 &self.values[k]
@@ -316,27 +318,28 @@ impl Cards<'_> {
             tr(zh, "网络", "Network"),
             vec!["network"],
         ));
-        let mut cards = div().grid().grid_cols(3).gap_x(unit(8.)).gap_y(unit(6.));
+        let mut cards = div()
+            .grid()
+            .grid_cols(if compact {
+                1
+            } else if width <= 900. {
+                2
+            } else {
+                3
+            })
+            .gap_x(unit(8.))
+            .gap_y(unit(if compact { 4. } else { 6. }));
         for key in meters.into_iter().filter(|_| visible) {
             let Some((_, cn, en)) = METRICS.iter().find(|m| m.0 == key) else {
                 continue;
             };
             let title = tr(zh, cn, en);
             let control = checkbox(cx, key, title, vec![key]);
-            let handle = div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(unit(2.))
-                .w(unit(18.))
-                .children((0..3).map(|_| {
-                    line()
-                        .gap(unit(3.))
-                        .children((0..2).map(|_| div().size(unit(1.)).rounded_full().bg(p.faint)))
-                }));
+            let handle = crate::ui::selection::drag_handle(p.faint);
             let card = row()
-                .min_h(unit(38.))
-                .px(unit(8.))
+                .min_h(unit(if compact { 36. } else { 38. }))
+                .px(unit(if compact { 7. } else { 8. }))
+                .py(unit(if compact { 5. } else { 6. }))
                 .gap(unit(8.))
                 .child(handle)
                 .child(control);

@@ -6,6 +6,23 @@ use gpui_kit::{
 };
 use std::time::Duration;
 
+pub(crate) fn drag_handle(color: Hsla) -> Div {
+    div()
+        .size(unit(18.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(unit(2.))
+        .children((0..2).map(|_| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(unit(2.))
+                .children((0..3).map(|_| div().size(unit(3.)).rounded_full().bg(color)))
+        }))
+}
+
 /// FileTerm's circular checkbox. The base control owns keyboard and accessibility semantics.
 pub struct SelectionControl {
     id: ElementId,
@@ -123,24 +140,8 @@ impl<F: Fn(&bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
                         }),
                 )
                 .when(sortable, |card| {
-                    card.rounded(unit(8.)).child(
-                        div()
-                            .size(unit(18.))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .gap(unit(2.))
-                            .children((0..2).map(|_| {
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(unit(2.))
-                                    .children((0..3).map(|_| {
-                                        div().size(unit(2.)).rounded_full().bg(p.faint.opacity(0.8))
-                                    }))
-                            })),
-                    )
+                    card.rounded(unit(8.))
+                        .child(drag_handle(p.faint.opacity(0.8)))
                 });
         }
         if target {

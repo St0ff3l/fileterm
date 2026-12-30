@@ -122,6 +122,14 @@ impl Form<'_, '_> {
         }
     }
 
+    fn advanced_hint(&self, text: &'static str) -> Div {
+        // shortcut: approximate 0.01em tracking for full-width glyphs until GPUI supports letter spacing.
+        self.hint(text)
+            .text_size(crate::ui::text(if self.zh { 12.12 } else { 12. }))
+            .line_height(crate::ui::text(19.2))
+            .min_w_0()
+    }
+
     pub(super) fn advanced_row(
         &self,
         key: &'static str,
@@ -139,11 +147,7 @@ impl Form<'_, '_> {
             .border_b_1()
             .border_color(self.palette.border_default)
             .child(self.checkbox(key, label, default, true))
-            .child(
-                self.hint(hint)
-                    .ml(unit(22.))
-                    .line_height(crate::ui::text(19.2)),
-            )
+            .child(self.advanced_hint(hint).ml(unit(22.)))
     }
 
     fn monitoring_controls(&mut self) -> Div {
@@ -214,8 +218,8 @@ impl Form<'_, '_> {
                 list = list.child(self.advanced_row("useEmptyPassword", tr(zh, "使用空密码认证", "Use empty password authentication"), false, tr(zh, "仅适用于明确允许空密码的可信测试服务器。启用后不会发送或保留已保存密码。", "Only use this with trusted test servers that explicitly allow empty passwords. Enabling it sends and retains no saved password.")));
             }
             if network_device {
-                list = list.child(self.hint(tr(zh, "网络设备模式仅保留 SSH 终端和隧道，不执行服务器探测、后台命令、目录跟随或文件操作。", "Network-device mode keeps only the SSH terminal and tunnels. It skips server probes, background commands, directory following, and file operations."))
-                    .pl(unit(34.)).pr(unit(12.)).py(unit(10.)).line_height(crate::ui::text(19.2))
+                list = list.child(self.advanced_hint(tr(zh, "网络设备模式仅保留 SSH 终端和隧道，不执行服务器探测、后台命令、目录跟随或文件操作。", "Network-device mode keeps only the SSH terminal and tunnels. It skips server probes, background commands, directory following, and file operations."))
+                    .pl(unit(34.)).pr(unit(12.)).py(unit(10.))
                     .border_b_1().border_color(p.border_default));
             } else {
                 list = list.child(self.advanced_row("enableExecChannel", tr(zh, "启用后台命令通道（Exec）", "Enable background command channel (Exec)"), true, tr(zh, "用于读取系统信息、root 文件视图、终端目录跟随和用户状态同步。它会额外建立一条 SSH 命令连接；仅在连接后立即断开时才建议关闭。", "Used for system info, root file access, terminal directory following, and user-state sync. It opens one additional SSH command connection; turn it off only if the login disconnects immediately.")))

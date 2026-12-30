@@ -100,6 +100,16 @@ fn monitoring_editor_only_changes_the_live_ssh_draft(cx: &mut gpui_kit::TestAppC
         });
         w.render_frame(cx);
     });
+    for (width, columns) in [(901., 3usize), (900., 2), (420., 1)] {
+        cx.simulate_resize(gpui_kit::size(gpui_kit::px(width), gpui_kit::px(1200.)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let card = |i: usize| w.find(("resourceMonitoringMetricOrder", i)).bounds();
+            let first = card(0);
+            assert_eq!(first.top(), card(columns - 1).top());
+            assert!(first.bottom() < card(columns).top());
+        });
+    }
     std::fs::remove_dir_all(root).unwrap();
 }
 

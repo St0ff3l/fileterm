@@ -441,6 +441,8 @@ impl Form<'_, '_> {
             self.editor.serial_selection().unwrap_or_default()
         } else if key == "protocol" {
             protocol(&self.editor.form).to_string()
+        } else if key == "backspaceKey" && self.editor.form["type"] == "ssh" {
+            super::terminal::ssh_backspace(self.editor.form[key].as_str()).to_owned()
         } else if key == "rdpMode" {
             rdp_mode(&self.editor.form).to_string()
         } else if key == "proxyMode" {
