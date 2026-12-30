@@ -2,6 +2,7 @@ use super::*;
 use gpui_kit::component::{
     Sizable,
     input::{Input, InputState},
+    scroll::ScrollableElement,
 };
 
 const PRESETS: [&str; 7] = [
@@ -49,10 +50,25 @@ impl Workspace {
             .as_ref()
             .map(|d| d.size)
             .unwrap_or_default();
+        let retina = settings.is_some_and(|o| o.retina);
+        let layout = self
+            .sessions
+            .tabs
+            .iter()
+            .find(|t| t["id"] == id)
+            .and_then(|t| {
+                self.store
+                    .profiles
+                    .iter()
+                    .find(|profile| profile["id"] == t["profileId"])
+            })
+            .and_then(|profile| profile["rdpMonitorLayout"].as_str())
+            .unwrap_or("single")
+            .to_owned();
         let modes = [
             ("fit", tr(zh, "适应窗口", "Fit")),
-            ("actual", tr(zh, "原大小", "Actual size")),
-            ("stretch", tr(zh, "拉伸铺满", "Stretch")),
+            ("actual", tr(zh, "1:1 原始尺寸", "1:1 Actual size")),
+            ("stretch", tr(zh, "拉伸填充", "Stretch")),
         ];
         let selected = modes.iter().position(|(key, _)| *key == mode).unwrap_or(0);
         let adapt = if legacy {
@@ -68,16 +84,10 @@ impl Workspace {
         let view = cx.weak_entity();
         let tab = id.to_string();
         gpui_kit::base::Popover::new("desktop-display-popover")
-            .anchor(Anchor::TopRight)
+            .anchor(Anchor::TopLeft)
             .offset(unit(4.))
-            .trigger_with(move |_, _, _| {
-                p.action_button("desktop-display")
-                    .ghost()
-                    .h(unit(24.))
-                    .px(unit(6.))
-                    .text_size(crate::ui::text(12.))
-                    .child(icon("app-monitor", 14., p.muted))
-                    .label(title)
+            .trigger_with(move |open, _, _| {
+                toolbar_button(p, "desktop-display", "app-monitor", title, open)
                     .disabled(width == 0)
                     .into_any_element()
             })
@@ -94,12 +104,49 @@ impl Workspace {
                 let button = |key: &'static str, label: String, action: Action, active: bool| {
                     let view = view.clone();
                     let tab = tab.clone();
+                    let preset = matches!(action,Action::Resolution(value) if value!="follow");
+                    let glyph = match key {
+                        "follow" => "app-refresh",
+                        "actual" => "app-actual-size",
+                        "stretch" => "app-minimize",
+                        _ => "app-monitor",
+                    };
                     p.action_button(key)
                         .ghost()
-                        .h(unit(26.))
-                        .text_size(crate::ui::text(12.))
-                        .label(label)
-                        .when(active, |b| b.bg(p.accent.opacity(0.16)))
+                        .rounded(unit(4.))
+                        .gap(unit(7.))
+                        .px(unit(6.))
+                        .accessibility_label(label.clone())
+                        .aria_selected(active)
+                        .when(preset, |b| {
+                            b.h(unit(23.))
+                                .border_1()
+                                .border_color(p.border)
+                                .bg(p.input)
+                                .child(
+                                    div()
+                                        .font(crate::ui::mono(cx))
+                                        .text_size(crate::ui::text(11.))
+                                        .child(label.clone()),
+                                )
+                        })
+                        .when(!preset, |b| {
+                            b.h(unit(24.))
+                                .child(icon(glyph, 14., p.muted))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(crate::ui::text(11.))
+                                        .child(label),
+                                )
+                                .when(active, |b| b.child(icon("app-check", 12., p.highlight)))
+                        })
+                        .when(active, |b| {
+                            b.bg(p.highlight.opacity(0.14))
+                                .when(preset, |b| b.border_color(p.highlight.opacity(0.4)))
+                        })
                         .disabled(if matches!(action, Action::Mode(_)) {
                             busy
                         } else {
@@ -110,20 +157,20 @@ impl Workspace {
                                 view.update(cx, |ws, cx| ws.desktop_action(&tab, action, w, cx));
                         })
                 };
+                let divider = || div().flex_none().my(unit(2.)).h(unit(1.)).bg(p.border);
                 let mut panel = div()
-                    .id("desktop-resolution-panel")
-                    .test_support()
                     .flex()
                     .flex_col()
-                    .w(unit(268.))
+                    .w(unit(262.))
+                    .max_h((w.viewport_size().height - unit(120.)).max(unit(110.)))
                     .gap(unit(4.))
-                    .p(unit(10.))
+                    .p(unit(8.))
                     .rounded(unit(8.))
                     .bg(p.context_menu)
                     .border_1()
                     .border_color(p.menu_border)
                     .text_color(p.text)
-                    .text_size(crate::ui::text(12.))
+                    .text_size(crate::ui::text(11.))
                     .child(button(
                         "follow",
                         adapt.into(),
@@ -139,7 +186,7 @@ impl Workspace {
                     ));
                 }
                 let current = format!("{width}x{height}");
-                panel = panel.child(
+                panel = panel.child(divider()).child(
                     div()
                         .flex()
                         .justify_between()
@@ -164,7 +211,7 @@ impl Workspace {
                                 Action::Resolution(key),
                                 resolution == key || (!follow && current == key),
                             )
-                            .w(unit(121.))
+                            .w(unit(120.))
                         })));
                 }
                 let input = |state: &Entity<InputState>, name: &'static str| {
@@ -183,37 +230,94 @@ impl Workspace {
                     .child("×")
                     .child(input(&y, "Height"));
                 let fields = [x.clone(), y.clone()];
+                let toggle_view = view.clone();
+                let toggle_tab = tab.clone();
+                let retina_label = tr(zh, "Retina 高清缩放", "Retina HiDPI scaling");
+                let view = view.clone();
+                let tab = tab.clone();
                 let submit = move |w: &mut Window, cx: &mut App| {
                     if let Some(action) = custom(&x.read(cx).value(), &y.read(cx).value()) {
                         let _ = view.update(cx, |ws, cx| ws.desktop_action(&tab, action, w, cx));
                     }
                 };
                 let enter = submit.clone();
-                panel.child(
-                    row.capture_key_down(move |e, w, cx| {
-                        if !disabled
-                            && e.keystroke.key == "enter"
-                            && fields.iter().any(|input| {
-                                let state = input.read(cx);
-                                state.focus_handle(cx).is_focused(w) && !state.is_composing()
-                            })
-                        {
-                            cx.stop_propagation();
-                            enter(w, cx);
-                        }
-                    })
+                panel = panel
                     .child(
-                        p.action_button("desktop-custom-apply")
-                            .small()
-                            .disabled(disabled)
-                            .label(if legacy {
-                                tr(zh, "重连", "Reconnect")
-                            } else {
-                                tr(zh, "应用", "Apply")
-                            })
-                            .on_click(move |_, w, cx| submit(w, cx)),
-                    ),
-                )
+                        row.capture_key_down(move |e, w, cx| {
+                            if !disabled
+                                && e.keystroke.key == "enter"
+                                && fields.iter().any(|input| {
+                                    let state = input.read(cx);
+                                    state.focus_handle(cx).is_focused(w) && !state.is_composing()
+                                })
+                            {
+                                cx.stop_propagation();
+                                enter(w, cx);
+                            }
+                        })
+                        .child(
+                            p.action_button("desktop-custom-apply")
+                                .small()
+                                .disabled(disabled)
+                                .label(if legacy {
+                                    tr(zh, "重连", "Reconnect")
+                                } else {
+                                    tr(zh, "应用", "Apply")
+                                })
+                                .on_click(move |_, w, cx| submit(w, cx)),
+                        ),
+                    )
+                    .child(divider())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .min_h(unit(22.))
+                            .child(retina_label)
+                            .child(
+                                crate::ui::toggle::Toggle {
+                                    id: "desktop-retina".into(),
+                                    label: retina_label.into(),
+                                    checked: retina,
+                                    disabled: busy,
+                                    p,
+                                }
+                                .on_change(move |_, w, cx| {
+                                    let _ = toggle_view.update(cx, |ws, cx| {
+                                        ws.desktop_action(&toggle_tab, Action::Retina, w, cx)
+                                    });
+                                }),
+                            ),
+                    );
+                if rdp {
+                    panel = panel
+                        .child(divider())
+                        .child(div().text_color(p.muted).child(tr(
+                            zh,
+                            "多显示器布局",
+                            "Multi-monitor layout",
+                        )));
+                    for (key, label) in [
+                        ("single", tr(zh, "单显示器", "Single monitor")),
+                        ("dual", tr(zh, "双屏并排", "Dual side-by-side")),
+                        (
+                            "match-local",
+                            tr(zh, "匹配本机显示器", "Match local displays"),
+                        ),
+                    ] {
+                        panel = panel.child(button(
+                            key,
+                            label.into(),
+                            Action::Layout(key),
+                            layout == key,
+                        ));
+                    }
+                }
+                div()
+                    .id("desktop-resolution-panel")
+                    .test_support()
+                    .child(panel.overflow_y_scrollbar())
             })
     }
 }

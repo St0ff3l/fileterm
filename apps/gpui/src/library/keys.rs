@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         Disableable, IndexPath, Sizable, WindowExt,
         button::ButtonVariants,
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{InputEvent, InputState, Textarea, TextareaState},
         select::SelectState,
     },
     div,
@@ -334,7 +334,7 @@ impl KeyDialog {
 }
 
 impl Render for KeyDialog {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = *cx.global::<crate::ui::Palette>();
         let zh = self.zh;
         let busy = self.saving || self.choosing;
@@ -352,7 +352,7 @@ impl Render for KeyDialog {
                     .child(note),
             )
             .child(
-                Input::new(&self.note)
+                crate::ui::form_input(&self.note, p, w, cx)
                     .aria_label(note)
                     .accessibility_id("key-note")
                     .disabled(busy),

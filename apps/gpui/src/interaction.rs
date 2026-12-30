@@ -538,7 +538,7 @@ impl Workspace {
             } else {
                 fields = fields.child(
                     layout::field(label, login, p).child(
-                        crate::ui::form_input(input, p, window)
+                        crate::ui::form_input(input, p, window, cx)
                             .aria_label(label.clone())
                             .disabled(item.busy),
                     ),

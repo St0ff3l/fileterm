@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         ActiveTheme, Sizable,
         button::{Button, ButtonVariants},
-        input::{Editor, EditorState, Input, InputEvent, InputState},
+        input::{Editor, EditorState, InputEvent, InputState},
     },
     div,
     prelude::*,
@@ -143,7 +143,7 @@ impl CommandForm {
 }
 
 impl Render for CommandForm {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zh = self.zh;
         let name = tr(zh, "名称", "Name");
         let category = tr(zh, "命令分类", "Category");
@@ -244,7 +244,7 @@ impl Render for CommandForm {
                     .gap(unit(10.))
                     .child(
                         field(name).child(
-                            Input::new(&self.name)
+                            crate::ui::form_input(&self.name,p,w,cx)
                                 .aria_label(name)
                                 .when(invalid && self.name.read(cx).value().trim().is_empty(),|field|field.border_color(p.danger))
                                 .min_h(unit(36.))
@@ -255,7 +255,7 @@ impl Render for CommandForm {
             )
             .child(
                 field(note).flex_none().child(
-                    Input::new(&self.note)
+                    crate::ui::form_input(&self.note,p,w,cx)
                         .aria_label(note)
                         .min_h(unit(36.))
                         .max_h(unit(36.)),

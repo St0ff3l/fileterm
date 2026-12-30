@@ -328,7 +328,7 @@ impl Render for Route {
         let input = |label: &'static str, state: &Text| {
             control(
                 label,
-                crate::ui::form_input(state, palette, w)
+                crate::ui::form_input(state, palette, w, cx)
                     .aria_label(label)
                     .disabled(busy),
             )
@@ -466,7 +466,7 @@ impl Render for Route {
             body = body.child(
                 lined().child(control(
                     secret_label,
-                    crate::ui::form_input(&self.secret, palette, w)
+                    crate::ui::form_input(&self.secret, palette, w, cx)
                         .aria_label(secret_label)
                         .disabled(busy || self.clear_secret),
                 )),

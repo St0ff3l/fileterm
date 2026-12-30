@@ -344,33 +344,6 @@ impl Workspace {
                         )),
                 );
             }
-            panel = panel.child(row(
-                "desktop-monitor-layout",
-                tr(zh, "多显示器布局", "Multi-monitor layout"),
-                json!(
-                    profile
-                        .and_then(|p| p["rdpMonitorLayout"].as_str())
-                        .unwrap_or("single")
-                ),
-                vec![
-                    (json!("single"), tr(zh, "单显示器", "Single monitor").into()),
-                    (
-                        json!("dual"),
-                        tr(zh, "双屏并排", "Dual side-by-side").into(),
-                    ),
-                    (
-                        json!("match-local"),
-                        tr(zh, "匹配本机显示器", "Match local displays").into(),
-                    ),
-                ],
-                busy || waiting || !ready || settings.is_some_and(|s| s.read_only),
-                |v| match v.as_str()? {
-                    "single" => Some(Action::Layout("single")),
-                    "dual" => Some(Action::Layout("dual")),
-                    "match-local" => Some(Action::Layout("match-local")),
-                    _ => None,
-                },
-            ));
             let graphics = profile
                 .and_then(|v| v["rdpGraphicsMode"].as_str())
                 .unwrap_or("quality");

@@ -12,6 +12,32 @@ use gpui_kit::component::{
     menu::{DropdownMenu, PopupMenuItem},
 };
 
+fn toolbar_button(
+    p: crate::Palette,
+    id: &'static str,
+    glyph: &'static str,
+    label: &'static str,
+    selected: bool,
+) -> Button {
+    let color = if selected { p.highlight } else { p.muted };
+    p.action_button(id)
+        .rounded(unit(6.))
+        .ghost()
+        .h(unit(24.))
+        .px(unit(8.))
+        .gap(unit(5.))
+        .accessibility_label(label)
+        .text_color(color)
+        .when(selected, |b| b.bg(p.highlight.opacity(0.14)))
+        .child(icon(glyph, 14., color))
+        .child(
+            div()
+                .text_size(crate::ui::text(11.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(label),
+        )
+}
+
 #[derive(Clone, Copy)]
 enum Action {
     Fullscreen,
@@ -247,13 +273,6 @@ impl Workspace {
                 Action::ReadOnly,
             ),
             (
-                "desktop-retina",
-                tr(zh, "Retina 高清缩放", "Retina HiDPI scaling"),
-                settings.is_some_and(|o| o.retina),
-                busy,
-                Action::Retina,
-            ),
-            (
                 "desktop-map",
                 tr(zh, "Cmd 映射为 Ctrl", "Map Cmd to Ctrl"),
                 settings.is_some_and(|o| o.map_cmd),
@@ -263,15 +282,6 @@ impl Workspace {
         ];
         let disconnect = id.to_owned();
         let reconnect = id.to_owned();
-        let text = |id: &'static str, glyph: &'static str, title: &'static str| {
-            p.action_button(id)
-                .ghost()
-                .h(unit(24.))
-                .px(unit(6.))
-                .text_size(crate::ui::text(12.))
-                .child(icon(glyph, 14., p.muted))
-                .label(title)
-        };
         let title = if self.store.preferences["maskConnectionAddresses"] == true {
             if is_rdp { "RDP" } else { "VNC" }
         } else {
@@ -287,7 +297,7 @@ impl Workspace {
             .py(unit(4.))
             .px(unit(10.))
             .gap(unit(4.))
-            .bg(p.panel)
+            .bg(p.sidebar)
             .border_b_1()
             .border_color(p.border)
             .child(icon(
@@ -354,15 +364,28 @@ impl Workspace {
             })
             .child(
                 div()
+                    .mx(unit(4.))
+                    .w(unit(1.))
+                    .h(unit(15.))
+                    .bg(p.border_default),
+            )
+            .child(
+                div()
                     .relative()
                     .child(
-                        text("desktop-capture", "app-keyboard", capture_title)
-                            .disabled(!ready || read_only)
-                            .aria_selected(capture)
-                            .when(capture, |b| b.child(icon("app-lock", 12., p.muted)))
-                            .on_click(cx.listener(move |ws, _, w, cx| {
-                                ws.desktop_action(&capture_id, Action::Capture, w, cx)
-                            })),
+                        toolbar_button(
+                            p,
+                            "desktop-capture",
+                            "app-keyboard",
+                            capture_title,
+                            capture,
+                        )
+                        .disabled(!ready || read_only)
+                        .aria_selected(capture)
+                        .when(capture, |b| b.child(icon("app-lock", 12., p.muted)))
+                        .on_click(cx.listener(move |ws, _, w, cx| {
+                            ws.desktop_action(&capture_id, Action::Capture, w, cx)
+                        })),
                     )
                     .when(
                         capture && d.is_some_and(|d| d.shortcut_hint.is_some()),
@@ -370,10 +393,12 @@ impl Workspace {
                     ),
             )
             .child(menu(
-                text(
+                toolbar_button(
+                    p,
                     "desktop-keys",
                     "app-command",
                     tr(zh, "发送按键", "Send keys"),
+                    false,
                 )
                 .disabled(!ready || read_only),
                 COMBOS
@@ -437,10 +462,12 @@ impl Workspace {
             .when_some(d, |el, desktop| {
                 let field = desktop.entry.field.clone();
                 el.child(
-                    text(
+                    toolbar_button(
+                        p,
                         "desktop-type-text",
                         "app-square-pen",
                         tr(zh, "输入文本", "Type text"),
+                        desktop.entry.open,
                     )
                     .track_focus(&desktop.entry.trigger)
                     .aria_expanded(desktop.entry.open)
@@ -746,6 +773,8 @@ pub(super) mod tests {
             w.render_frame(cx);
             assert!(w.try_find("desktop-resolution-panel").is_some());
             assert!(w.try_find("desktop-custom-apply").is_some());
+            assert!(w.try_find("desktop-retina").is_some());
+            assert!(w.try_find("match-local").is_none());
         });
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -888,6 +917,7 @@ pub(super) mod tests {
                 }
                 w.render_frame(cx);
                 assert!(w.try_find(("tab", 1usize)).is_some());
+                assert!(w.try_find("transfer-queue").is_some());
                 w.click("desktop-fullscreen", cx);
             });
             cx.run_until_parked();
@@ -895,6 +925,7 @@ pub(super) mod tests {
                 w.render_frame(cx);
                 assert!(w.is_fullscreen());
                 assert!(w.try_find(("tab", 1usize)).is_none());
+                assert!(w.try_find("transfer-queue").is_none());
                 assert!(w.try_find("desktop-fullscreen").is_some());
             });
             cx.simulate_keystrokes("shift-escape");
@@ -903,6 +934,7 @@ pub(super) mod tests {
                 w.render_frame(cx);
                 assert_eq!(w.is_fullscreen(), inherited);
                 assert!(w.try_find(("tab", 1usize)).is_some());
+                assert!(w.try_find("transfer-queue").is_some());
                 assert!(!view.read(cx).sessions.desktop_expanded());
                 if inherited {
                     w.toggle_fullscreen();

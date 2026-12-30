@@ -71,6 +71,7 @@ impl Workspace {
         let p = self.palette;
         let zh = self.zh;
         let pending = self.transfer_count();
+        let desktop = session.is_some() && self.sessions.is_desktop();
         let tab = session.and_then(|id| self.sessions.tabs.iter().find(|t| t["id"] == id));
         let source = tab
             .and_then(|t| t["source"].as_str())
@@ -89,14 +90,14 @@ impl Workspace {
             .bg(p.bg)
             .border_t_1()
             .border_color(p.border_default)
-            .pl(unit(if session.is_none() {
+            .pl(unit(if session.is_none() || desktop {
                 12.
             } else if self.server_mode() {
                 self.host_width() + 20.
             } else {
                 self.session_sidebar_width() + 20.
             }))
-            .pr(unit(20.))
+            .pr(unit(if desktop { 12. } else { 20. }))
             .text_size(crate::ui::text(11.))
             .child(
                 div()

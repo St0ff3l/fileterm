@@ -156,14 +156,21 @@ impl Workspace {
         gpui_kit::base::Popover::new("desktop-stats-popover")
             .anchor(Anchor::TopRight)
             .offset(unit(4.))
-            .trigger_with(move |_, _, _| {
+            .trigger_with(move |_, _, cx| {
                 p.action_button("desktop-stats")
                     .ghost()
                     .h(unit(24.))
-                    .px(unit(6.))
-                    .text_size(text(12.))
+                    .px(unit(8.))
+                    .gap(unit(5.))
+                    .rounded(unit(6.))
+                    .text_color(if ready { p.text } else { p.muted })
                     .child(bars(color))
-                    .label(label)
+                    .child(
+                        div()
+                            .font(crate::ui::mono(cx))
+                            .text_size(text(11.))
+                            .child(label),
+                    )
                     .accessibility_label(title)
                     .tooltip(title)
                     .into_any_element()

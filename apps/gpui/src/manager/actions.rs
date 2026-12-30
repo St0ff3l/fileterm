@@ -461,6 +461,7 @@ impl RenderOnce for Drawer {
         .with_transformation(Transformation::rotate(percentage(amount / 8.)));
         div()
             .absolute()
+            .occlude()
             .right(unit(20.))
             .bottom(unit(20.))
             .flex()

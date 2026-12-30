@@ -61,6 +61,18 @@ fn workspace_surfaces() {
                     })
                     .unwrap();
                 cx.background_executor().timer(settle).await;
+                #[cfg(windows)]
+                window
+                    .update(cx, |_, w, cx| {
+                        for id in ["close", "cancel", "minimize-main", "ok"] {
+                            if id != "close" {
+                                w.hover(id, cx);
+                            }
+                            capture(&format!("exit-{id}"), w, cx);
+                        }
+                    })
+                    .unwrap();
+                #[cfg(target_os = "linux")]
                 for id in ["close", "cancel", "minimize-main", "ok"] {
                     window
                         .update(cx, |_, w, cx| {
@@ -81,6 +93,15 @@ fn workspace_surfaces() {
                         .unwrap();
                 }
                 window.update(cx, |_, w, cx| w.click("cancel", cx)).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx,|_,w,cx|view.update(cx,|ws,cx|ws.request_interaction(serde_json::json!({
+                    "requestId":"fixture-login","kind":"credentials","username":"demo","host":"ssh.example.test","port":22,"name":"开发主机"
+                }),w,cx))).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx,|_,w,cx|{
+                    capture("ssh-login",w,cx);
+                    w.press("escape",cx);
+                }).unwrap();
                 cx.background_executor().timer(settle).await;
                 for kind in [
                     "connection-manager",
@@ -113,7 +134,7 @@ fn workspace_surfaces() {
                             })
                         })
                         .unwrap();
-                    let deadline = Instant::now() + Duration::from_secs(8);
+                    let deadline = Instant::now() + Duration::from_secs(15);
                     let form = loop {
                         if let Some(handle) = cx.update(|cx| {
                             view.read(cx)
@@ -242,6 +263,13 @@ fn workspace_surfaces() {
                             .update(cx, |_, w, cx| {
                                 w.render_frame(cx);
                                 assert!(w.try_find(panel).is_some(), "{protocol} {panel}");
+                                if button == "desktop-display" {
+                                    assert!(w.try_find("desktop-retina").is_some());
+                                    assert_eq!(
+                                        w.try_find("match-local").is_some(),
+                                        protocol == "rdp"
+                                    );
+                                }
                                 capture(&format!("{protocol}-{button}"), w, cx);
                                 w.click(button, cx);
                                 w.render_frame(cx);

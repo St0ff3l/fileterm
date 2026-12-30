@@ -467,7 +467,7 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .overflow_hidden()
-            .bg(self.terminal_colors.bg)
+            .bg(p.bg)
             .child(self.desktop_toolbar(id, tab, w, cx));
         let Some(d) = self
             .sessions

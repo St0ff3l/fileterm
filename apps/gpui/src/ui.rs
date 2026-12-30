@@ -62,9 +62,30 @@ pub(crate) fn form_input(
     state: &Entity<component::input::InputState>,
     p: Palette,
     w: &Window,
+    cx: &App,
 ) -> component::input::Input {
+    let focused = state.read(cx).focus_handle(cx).is_focused(w);
     // A custom kit Size also derives the font from the control height.
     Styled::h(component::input::Input::new(state), unit(36.))
+        .focus_bordered(false)
+        .bg(if focused { p.input_focus } else { p.input })
+        .border_color(p.border)
+        .when(focused, |field| {
+            let mut shadows = vec![
+                BoxShadow::new(unit(0.), unit(0.), p.input_focus_inset)
+                    .spread_radius(unit(1.))
+                    .inset(),
+            ];
+            if p.input_focus_outer.a > 0. {
+                shadows.push(
+                    BoxShadow::new(unit(0.), unit(2.), p.input_focus_outer)
+                        .blur_radius(unit(6.))
+                        .spread_radius(unit(1.)),
+                );
+            }
+            field.shadow(shadows)
+        })
+        .font_weight(FontWeight::NORMAL)
         .px(unit(10.))
         .py_0()
         .rounded(unit(4.))

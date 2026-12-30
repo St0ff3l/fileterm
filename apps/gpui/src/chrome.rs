@@ -363,6 +363,7 @@ impl Workspace {
         };
         let selected_index = self.sessions.selected();
         let in_session = self.sessions.active.is_some();
+        let desktop = self.sessions.is_desktop();
         let order = self.sessions.tab_snapshot();
         let tab = |position: usize, index: usize, entry: &Tab| {
             let select = order.clone();
@@ -503,7 +504,7 @@ impl Workspace {
                             self.host_width()
                         }
                     } else if in_session {
-                        if self.session_sidebar_width() == 44. {
+                        if desktop || self.session_sidebar_width() == 44. {
                             220.
                         } else {
                             self.session_sidebar_width().max(44.)
@@ -525,6 +526,7 @@ impl Workspace {
                         !cfg!(target_os = "macos")
                             && (self.server_mode()
                                 || !in_session
+                                || desktop
                                 || self.session_sidebar_width() >= 120.),
                         |d| {
                             d.child(

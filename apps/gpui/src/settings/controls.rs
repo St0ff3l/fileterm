@@ -252,26 +252,13 @@ impl Workspace {
             .detach();
             input
         });
-        div()
-            .min_w_0()
-            .h(unit(36.))
-            .flex()
-            .items_center()
-            .bg(self.palette.input)
-            .border_1()
-            .border_color(self.palette.border)
-            .px(unit(10.))
-            .rounded(unit(4.))
-            .child(
-                Input::new(input)
-                    .disabled(disabled)
-                    .aria_label(title)
-                    .appearance(false)
-                    .px_0()
-                    .text_size(crate::ui::text(13.))
-                    .id(key)
-                    .accessibility_id(key),
-            )
+        div().min_w_0().h(unit(36.)).child(
+            crate::ui::form_input(input, self.palette, w, cx)
+                .disabled(disabled)
+                .aria_label(title)
+                .id(key)
+                .accessibility_id(key),
+        )
     }
 
     pub(super) fn pref_check(

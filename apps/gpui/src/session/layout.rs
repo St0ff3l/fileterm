@@ -116,16 +116,33 @@ impl Workspace {
             .and_then(|t| t["sessionType"].as_str())
             .unwrap_or_default();
         if matches!(kind, "rdp" | "vnc") {
+            let expanded = self.sessions.desktop_expanded();
+            let desktop = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .when(!expanded, |d| d.px(unit(FRAME)))
+                        .child(self.desktop_view(&id, w, cx).opacity(opacity)),
+                )
+                .when(!expanded, |d| {
+                    d.child(self.transfer_strip(Some(&id), w, cx))
+                });
             return div()
                 .flex()
                 .flex_1()
                 .min_h_0()
-                .when(
-                    self.server_mode() && !self.sessions.desktop_expanded(),
-                    |d| d.child(self.sidebar(cx)),
-                )
+                .when(self.server_mode() && !expanded, |d| {
+                    d.child(self.sidebar(cx))
+                })
                 .relative()
-                .child(self.desktop_view(&id, w, cx).opacity(opacity))
+                .child(desktop)
                 .children(self.status_banner(cx));
         }
         let layout = tab.and_then(|t| t["layout"].as_str()).unwrap_or_default();
