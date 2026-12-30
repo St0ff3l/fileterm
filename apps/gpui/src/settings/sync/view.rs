@@ -1,6 +1,17 @@
 use super::*;
 use crate::ui::segmented::Segments;
 
+fn sync_form(p: Palette, zh: bool, title: &'static str) -> Div {
+    let description = tr(
+        zh,
+        "手动上传和下载完整连接配置；新备份会将 FileTerm 密钥库中的 SSH 私钥和已保存口令一起加密。远程备份统一使用“会话安全”中保存的密码。下载会新增或更新备份中的密钥，并保留本机独有的密钥。此前创建的备份仍可导入，但不含 SSH 私钥；重新上传后才会同步密钥。",
+        "Upload and download the complete connection configuration. New backups also encrypt SSH private keys and saved passphrases from the FileTerm key vault with the saved Session Security password. Downloads add or update keys present in the backup while keeping keys that exist only on this device. Existing backups remain importable but do not contain SSH private keys. Upload again to sync them.",
+    );
+    section(p, title)
+        .gap(unit(12.))
+        .child(hint(p, description).max_w(unit(440.)).mb(unit(16.)))
+}
+
 impl Workspace {
     fn s3_fields(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (p, zh, busy) = (self.palette, self.zh, self.settings.pending());
@@ -30,13 +41,17 @@ impl Workspace {
                 }
             },
         );
-        let mut config = section(p, tr(zh, "S3 配置备份", "S3 configuration backup")).child(
-            row(p, tr(zh, "服务商", "Provider"), "").child(if busy {
-                picker.compact(true)
-            } else {
-                picker
-            }),
+        let mut config = sync_form(p, zh, tr(zh, "S3 配置备份", "S3 configuration backup")).child(
+            field_label(p, tr(zh, "服务商", "Provider"))
+                .flex_none()
+                .child(picker.disabled(busy)),
         );
+        let mut locations = div()
+            .flex()
+            .flex_wrap()
+            .gap_x(unit(16.))
+            .gap_y(unit(12.))
+            .min_w_0();
         for (key, title, readonly) in [
             ("endpoint", "Endpoint", bitiful),
             ("region", "Region", !custom),
@@ -51,15 +66,20 @@ impl Workspace {
             .as_str()
             .unwrap_or_default()
             .to_owned();
-            config = config.child(field_label(p, title).flex_none().child(self.field_control(
-                key,
-                title,
-                &initial,
-                false,
-                busy || readonly,
-                w,
-                cx,
-            )));
+            locations = locations.child(
+                field_label(p, title)
+                    .min_w(unit(175.))
+                    .flex_basis(gpui_kit::relative(0.46))
+                    .child(self.field_control(
+                        key,
+                        title,
+                        &initial,
+                        false,
+                        busy || readonly,
+                        w,
+                        cx,
+                    )),
+            );
         }
         let secret = if has {
             tr(
@@ -71,8 +91,10 @@ impl Workspace {
             "Secret Access Key"
         };
         config = config
+            .child(locations)
             .child(
                 line()
+                    .gap(unit(16.))
                     .flex_wrap()
                     .child(
                         self.draft_field("accessKeyId", "Access Key ID", false, w, cx)
@@ -85,6 +107,11 @@ impl Workspace {
                             .min_w(unit(175.)),
                     ),
             )
+            .child(self.draft_checkbox(
+                "enabled",
+                tr(zh, "启用 S3 配置备份", "Enable S3 backup"),
+                cx,
+            ))
             .child(self.draft_checkbox_disabled(
                 "pathStyleAccessEnabled",
                 tr(zh, "路径式访问", "Path style access"),
@@ -116,42 +143,49 @@ impl Workspace {
     }
     fn dav_fields(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
-        section(p, tr(zh, "WebDAV 配置同步", "WebDAV configuration sync"))
-            .child(self.draft_field("url", tr(zh, "WebDAV 地址", "WebDAV URL"), false, w, cx))
-            .child(self.draft_field(
-                "remotePath",
-                tr(zh, "远端文件", "Remote file"),
-                false,
-                w,
+        let mut config = sync_form(
+            p,
+            zh,
+            tr(zh, "WebDAV 配置同步", "WebDAV configuration sync"),
+        );
+        for pair in [
+            [
+                ("url", tr(zh, "WebDAV 地址", "WebDAV URL")),
+                ("remotePath", tr(zh, "远端文件", "Remote file")),
+            ],
+            [
+                ("username", tr(zh, "用户名", "Username")),
+                (
+                    "password",
+                    tr(zh, "WebDAV 登录密码", "WebDAV login password"),
+                ),
+            ],
+        ] {
+            let mut fields = line().flex_wrap().gap_x(unit(16.));
+            for (key, label) in pair {
+                fields = fields.child(
+                    self.draft_field(key, label, key == "password", w, cx)
+                        .flex_1()
+                        .min_w(unit(175.))
+                        .id(format!("dav-{key}"))
+                        .test_support(),
+                );
+            }
+            config = config.child(fields);
+        }
+        config
+            .child(self.draft_checkbox(
+                "enabled",
+                tr(zh, "启用 WebDAV 配置同步", "Enable WebDAV config sync"),
                 cx,
             ))
-            .child(
-                line()
-                    .flex_wrap()
-                    .child(
-                        self.draft_field("username", tr(zh, "用户名", "Username"), false, w, cx)
-                            .flex_1()
-                            .min_w(unit(175.)),
-                    )
-                    .child(
-                        self.draft_field(
-                            "password",
-                            tr(
-                                zh,
-                                "密码（留空保留原密码）",
-                                "Password (blank keeps saved password)",
-                            ),
-                            true,
-                            w,
-                            cx,
-                        )
-                        .flex_1()
-                        .min_w(unit(175.)),
-                    ),
-            )
             .child(self.draft_checkbox(
                 "allowInsecureTls",
-                tr(zh, "允许不安全的 HTTP 连接", "Allow insecure HTTP"),
+                tr(
+                    zh,
+                    "允许不安全的 HTTP（高风险）",
+                    "Allow insecure HTTP (high risk)",
+                ),
                 cx,
             ))
             .when(self.settings.draft["allowInsecureTls"] == true, |d| {
@@ -173,19 +207,23 @@ impl Workspace {
         let (p, zh, busy) = (self.palette, self.zh, self.settings.pending());
         let generation = self.settings.generation;
         let s3 = self.settings.sync.s3;
+        let mut palette = p;
+        palette.bg = p.section;
+        palette.section = p.card;
         let buttons = Segments {
             key: "sync-tabs",
             selected: usize::from(s3),
-            neutral: false,
+            neutral: true,
             titles: ["WebDAV", "S3"],
             font: 13.,
-            palette: p,
+            palette,
             disabled: [busy; 2],
         }
-        .control(
+        .layout_control(
             tr(zh, "配置同步", "Sync"),
             ["WebDAV", "S3"],
-            232.,
+            (Some(192.), 26., 4., 4.),
+            Some(["app-cloud", "app-database"]),
             cx,
             move |ws, i, cx| {
                 if ws.sync_active(generation, s3) && s3 != (i == 1) {
@@ -196,7 +234,7 @@ impl Workspace {
                 }
             },
         );
-        let layout = panel().child(buttons);
+        let layout = panel().child(buttons.rounded(unit(10.)).mb(unit(16.)));
         if self.settings.draft.is_null() && !self.read_sync_config() {
             return layout
                 .child(hint(
@@ -214,10 +252,14 @@ impl Workspace {
         } else {
             self.dav_fields(w, cx)
         };
-        config =
-            config.child(self.draft_checkbox("enabled", tr(zh, "启用配置同步", "Enable sync"), cx));
         let pending = self.settings.pending.get("sync").map(|t| t.action);
-        let mut controls = line().flex_wrap();
+        let mut controls = line()
+            .flex_wrap()
+            .gap(unit(10.))
+            .border_t_1()
+            .border_color(p.border)
+            .pt(unit(14.))
+            .mt(unit(4.));
         for (operation, label) in [
             (Operation::Save, tr(zh, "保存", "Save")),
             (Operation::Test, tr(zh, "测试连接", "Test connection")),
@@ -227,7 +269,17 @@ impl Workspace {
                     .when(operation == Operation::Save, |b| b.primary())
                     .disabled(busy)
                     .loading(pending == Some(operation.key()))
-                    .label(label)
+                    .h(unit(32.))
+                    .rounded(unit(4.))
+                    .min_w(unit(82.))
+                    .when(!busy, |b| {
+                        b.child(if operation == Operation::Save {
+                            icon("app-save", 14., p.on_accent)
+                        } else {
+                            icon("app-flash", 14., p.text)
+                        })
+                    })
+                    .child(label)
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         if ws.sync_active(generation, s3) {
                             ws.start_sync(operation, w, cx)
@@ -235,19 +287,21 @@ impl Workspace {
                     })),
             );
         }
-        controls = controls.child(
-            p.action_button("cancel-sync")
-                .label(tr(zh, "取消更改", "Cancel changes"))
-                .disabled(busy)
-                .on_click(cx.listener(move |ws, _, _, cx| {
-                    if ws.sync_active(generation, s3) {
-                        ws.forget_sync_inputs();
-                        ws.settings.draft = ws.settings.sync.saved.clone();
-                        ws.settings.feedback = None;
-                        cx.notify();
-                    }
-                })),
-        );
+        controls = controls.when(self.sync_changed(cx), |d| {
+            d.child(
+                p.action_button("cancel-sync")
+                    .label(tr(zh, "取消更改", "Cancel changes"))
+                    .disabled(busy)
+                    .on_click(cx.listener(move |ws, _, _, cx| {
+                        if ws.sync_active(generation, s3) {
+                            ws.forget_sync_inputs();
+                            ws.settings.draft = ws.settings.sync.saved.clone();
+                            ws.settings.feedback = None;
+                            cx.notify();
+                        }
+                    })),
+            )
+        });
         config = config.child(controls);
         if let Some(raw) = self.settings.draft["lastSyncedAt"].as_str()
             && let Ok(t) = chrono::DateTime::parse_from_rfc3339(raw)
@@ -262,7 +316,8 @@ impl Workspace {
             ));
         }
         let ready = self.sync_ready(cx);
-        let mut manual=section(p,tr(zh,"手动数据同步","Manual backup"))
+        let mut manual=panel().flex_none().gap(unit(8.)).rounded(unit(8.)).border_1().border_color(p.border).bg(p.card).px(unit(16.)).py(unit(14.))
+            .child(line().gap(unit(8.)).font_weight(FontWeight::SEMIBOLD).child(icon("app-refresh",14.,p.text)).child(tr(zh,"手动数据同步","Manual backup")))
             .child(hint(p,tr(zh,"备份包含 SSH 密钥库和已保存口令，由远程备份密码加密。上传和恢复前请先启用并保存配置。","Your SSH keys and saved credentials are encrypted using the backup password. Enable and save settings before uploading or restoring.")))
             .child(p.action_button("sync-security").label(tr(zh,"设置备份密码","Set backup password")).disabled(busy)
                 .on_click(cx.listener(move|ws,_,w,cx|if ws.sync_active(generation,s3){ws.open_backup_security(w,cx)})));

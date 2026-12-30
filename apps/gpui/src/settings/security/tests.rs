@@ -148,3 +148,39 @@ fn preview_cancel_dedup_and_late_password_replies(cx: &mut gpui_kit::TestAppCont
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);
 }
+
+#[gpui_kit::test]
+fn startup_lock_follows_unsaved_master_password(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{px, size};
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(900.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.settings.select("security");
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let timeout = w.find("idle-lock").bounds();
+        assert_eq!(timeout.size.width, px(180.));
+        assert_eq!(
+            w.find("save-security").bounds().top(),
+            w.find("preview-security").bounds().top()
+        );
+        w.click("lockEnabled", cx);
+        assert_eq!(view.read(cx).settings.draft["lockEnabled"], false);
+        let input = view.read(cx).settings.fields["lockPassword"].clone();
+        input.update(cx, |s, cx| s.set_value("fixture", w, cx));
+        w.render_frame(cx);
+        w.click("lockEnabled", cx);
+        assert_eq!(view.read(cx).settings.draft["lockEnabled"], true);
+        input.update(cx, |s, cx| s.set_value("", w, cx));
+        w.render_frame(cx);
+        w.click("cancel-lock", cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).settings.draft["lockEnabled"], false);
+        assert!(!view.read(cx).store.has_lock_password);
+    });
+    cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
+}

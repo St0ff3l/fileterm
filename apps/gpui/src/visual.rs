@@ -748,6 +748,11 @@ fn native_frames() {
                     window.update(cx, |_, w, cx| w.render_frame(cx)).unwrap();
                     cx.background_executor().timer(entrance).await;
                     window.update(cx, |_, w, cx| {
+                        if id == "settings-updates" {
+                            view.update(cx,|ws,cx|ws.load_update_fixture(cx));
+                            capture("settings-updates-release",w,cx);
+                            view.update(cx,|ws,cx| assert!(ws.update_status_changed(json!({"state":"idle","updateMode":"in-app"}),cx)));
+                        }
                         if id == "settings-ai" {
                             view.update(cx, |ws, cx| ws.load_empty_provider_fixture(cx));
                         }

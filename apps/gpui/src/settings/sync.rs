@@ -27,11 +27,16 @@ impl Workspace {
             && !self.settings.pending()
     }
 
+    fn sync_changed(&self, cx: &App) -> bool {
+        let sync = &self.settings.sync;
+        self.sync_input(cx) != input(sync.s3, &sync.saved, |_| None)
+    }
+
     fn sync_ready(&self, cx: &App) -> bool {
         let sync = &self.settings.sync;
         self.settings.draft["enabled"] == true
             && sync.saved["enabled"] == true
-            && self.sync_input(cx) == input(sync.s3, &sync.saved, |_| None)
+            && !self.sync_changed(cx)
     }
 
     fn read_sync_config(&mut self) -> bool {

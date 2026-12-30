@@ -54,6 +54,7 @@ fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
     cx: &mut gpui_kit::TestAppContext,
 ) {
     let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1280.), gpui_kit::px(900.)));
     cx.update(|w,cx|{
         view.update(cx,|ws,cx|{
             ws.page=Page::Settings;
@@ -65,6 +66,12 @@ fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
             cx.notify();
         });
         w.render_frame(cx);
+        let url=w.find("dav-url").bounds();
+        let path=w.find("dav-remotePath").bounds();
+        assert_eq!(url.top(),path.top());
+        assert_eq!(url.left(),w.find("dav-username").bounds().left());
+        assert_eq!(path.left(),w.find("dav-password").bounds().left());
+        assert!(w.try_find("cancel-sync").is_none());
         assert!(view.read(cx).sync_ready(cx));
         view.update(cx,|ws,cx|ws.sync_confirm(Operation::ReplaceCloud,w,cx));
         w.render_frame(cx);

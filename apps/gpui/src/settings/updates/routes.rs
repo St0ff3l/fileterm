@@ -146,7 +146,7 @@ impl Workspace {
     pub(super) fn update_routes(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
         let generation = self.settings.generation;
-        let mut section = section(p, tr(zh, "更新线路", "Update routes"));
+        let mut section = update_card(p);
         let Some(prefs) = self.route_preferences() else {
             return section.child(hint(
                 p,
@@ -165,8 +165,17 @@ impl Workspace {
             &prefs.selected,
             &self.store.preferences["updateChannel"],
         );
-        let mut choices = vec![(json!("auto"), tr(zh, "自动选择", "Automatic").into())];
-        choices.extend(routes.iter().map(|r| (json!(r), route_title(r))));
+        let mut choices = vec![(json!("auto"), tr(zh, "自动择优", "Automatic").into())];
+        choices.extend(routes.iter().map(|r| {
+            (
+                json!(r),
+                if r == "github" {
+                    tr(zh, "仅 GitHub", "GitHub only").into()
+                } else {
+                    route_title(r)
+                },
+            )
+        }));
         let select = select(
             "route-selected",
             json!(prefs.selected),
@@ -184,17 +193,54 @@ impl Workspace {
                 }
             },
         );
-        section = section.child(
-            row(p, tr(zh, "下载来源", "Download source"), "").child(if locked {
-                select.compact(true)
-            } else {
-                select
-            }),
+        let detail = tr(
+            zh,
+            "默认仅连接 GitHub。自动择优会并行检测列表中的线路，指定代理只使用该代理下载。第三方可看到你的 IP 和请求路径。",
+            "GitHub is the default. Automatic tests listed routes in parallel. A selected proxy handles downloads exclusively. Third parties can see your IP and request path.",
         );
+        section = section.child(update_preference(
+            p,
+            tr(zh, "下载线路", "Download routes"),
+            detail,
+            select.disabled(locked),
+        ));
+        let mut table = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .min_w_0()
+            .bg(p.input)
+            .border_1()
+            .border_color(p.border)
+            .rounded(unit(6.));
         for (i, route) in routes.into_iter().enumerate() {
             let detail = metric(report, &route, &prefs.selected, zh);
             let before = prefs.clone();
-            let mut item = row(p, route_title(&route), detail);
+            let selected = report
+                .and_then(|r| r["selected"].as_str())
+                .unwrap_or(&prefs.selected)
+                == route;
+            let mut item = line()
+                .px(unit(12.))
+                .gap(unit(8.))
+                .min_h(unit(38.))
+                .when(i > 0, |d| d.border_t_1().border_color(p.border))
+                .child(
+                    div()
+                        .flex_none()
+                        .rounded_full()
+                        .size(unit(6.))
+                        .bg(if selected { p.success } else { p.faint }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(crate::ui::text(12.))
+                        .child(route_title(&route)),
+                )
+                .child(hint(p, detail));
             if route != "github" {
                 item=item.child(p.action_button(format!("remove-route-{i}")).disabled(locked)
                     .label(tr(zh,"移除","Remove")).on_click(cx.listener(move|ws,_,w,cx|{
@@ -206,8 +252,9 @@ impl Workspace {
                         });
                     })));
             }
-            section = section.child(item);
+            table = table.child(item);
         }
+        section = section.child(table);
         if !can_probe {
             section = section.child(hint(
                 p,

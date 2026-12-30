@@ -119,6 +119,46 @@ fn status_label(status: &Value, zh: bool, auto: bool) -> String {
     .into()
 }
 
+fn update_card(p: Palette) -> Div {
+    panel()
+        .flex_none()
+        .gap(unit(12.))
+        .px(unit(16.))
+        .py(unit(14.))
+        .rounded(unit(8.))
+        .border_1()
+        .border_color(p.border)
+        .bg(p.card)
+}
+
+fn update_preference(
+    p: Palette,
+    title: &'static str,
+    detail: &'static str,
+    picker: crate::ui::select::Dropdown,
+) -> Div {
+    line()
+        .flex_wrap()
+        .gap(unit(16.))
+        .child(
+            div()
+                .flex_1()
+                .flex_basis(unit(240.))
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(unit(4.))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(crate::ui::text(15.6))
+                        .child(title),
+                )
+                .child(hint(p, detail).line_height(crate::ui::text(18.))),
+        )
+        .child(div().w(unit(240.)).max_w_full().ml_auto().child(picker))
+}
+
 impl Workspace {
     fn update_active(&self, generation: u64) -> bool {
         self.settings_current(generation) && self.settings.tab == "updates"
@@ -299,32 +339,64 @@ impl Workspace {
                 }
             },
         );
-        let channel = if busy || state == "downloaded" {
-            channel.compact(true)
-        } else {
-            channel
-        };
-        let prefs = section(p, tr(zh, "应用更新", "App updates"))
-            .child(
-                row(p, tr(zh, "当前版本", "Current version"), "")
-                    .child(format!("v{}", self.store.version())),
-            )
-            .child(self.pref_check(
-                "autoCheckUpdates",
-                tr(zh, "启动时自动检查", "Automatically check on startup"),
-                tr(
-                    zh,
-                    "支持自动更新的发行版会在启动后检查。",
-                    "Supported distributions check after startup.",
+        let auto = self.store.preferences["autoCheckUpdates"] == true;
+        let checks = select(
+            "autoCheckUpdates",
+            json!(auto),
+            vec![
+                (
+                    json!(true),
+                    tr(zh, "启动时自动检查", "Check automatically at startup").into(),
                 ),
-                cx,
-            ))
-            .child(row(p, tr(zh, "更新通道", "Update channel"), "").child(channel));
-        let mut feedback = section(p, tr(zh, "更新状态", "Update status")).child(status_label(
-            &status,
-            zh,
-            self.store.preferences["autoCheckUpdates"] == true,
-        ));
+                (
+                    json!(false),
+                    tr(zh, "不自动更新", "Do not update automatically").into(),
+                ),
+            ],
+            p,
+            cx,
+            move |ws, v, w, cx| {
+                if ws.update_active(generation)
+                    && !ws.update_busy()
+                    && v.is_boolean()
+                    && (ws.store.preferences["autoCheckUpdates"] == true) == auto
+                {
+                    ws.set_preference(json!({"autoCheckUpdates":v}), w, cx);
+                }
+            },
+        )
+        .disabled(busy);
+        let check_card = update_preference(
+            p,
+            tr(zh, "更新检查", "Update checks"),
+            tr(
+                zh,
+                "关闭后不会在启动时检查更新，仍可随时手动检查。",
+                "When off, FileTerm skips startup checks. You can still check manually.",
+            ),
+            checks,
+        );
+        let channel_card = update_preference(
+            p,
+            tr(zh, "更新通道", "Update channel"),
+            tr(
+                zh,
+                "稳定版适合日常使用；最新版本会从正式版和 Alpha、Beta、RC 测试版中自动选择版本号最新的一版。",
+                "Stable is recommended for daily use. Latest includes stable releases and Alpha, Beta and RC builds.",
+            ),
+            channel.disabled(busy || state == "downloaded"),
+        );
+        let prefs = section(p, tr(zh, "应用更新", "App updates"))
+            .child(update_card(p).child(check_card))
+            .child(update_card(p).child(channel_card));
+        let mut feedback = update_card(p).child(
+            row(
+                p,
+                tr(zh, "当前版本", "Current version"),
+                status_label(&status, zh, auto),
+            )
+            .child(format!("v{}", self.store.version())),
+        );
         if state == "downloading" {
             feedback = feedback.child(
                 div().h(unit(5.)).rounded_full().bg(p.border).child(
@@ -427,7 +499,7 @@ impl Workspace {
                     })),
             );
         }
-        let mut body = panel().child(prefs);
+        let mut body = prefs;
         if status["updateMode"] == "in-app" || status["routeReport"].is_object() {
             body = body.child(self.update_routes(w, cx))
         }

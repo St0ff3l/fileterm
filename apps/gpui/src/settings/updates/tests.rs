@@ -131,3 +131,57 @@ fn snapshots_never_install_and_selection_rejects_obsolete_replies(
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);
 }
+
+impl crate::Workspace {
+    pub(crate) fn load_update_fixture(&mut self, cx: &mut gpui_kit::Context<Self>) {
+        let ticket = self.settings.pending["updates"];
+        self.update_reply(
+            ticket,
+            Action::Status,
+            Ok(json!({"state":"idle","updateMode":"release-page"})),
+            cx,
+        );
+        assert!(!self.update_busy());
+    }
+}
+
+#[gpui_kit::test]
+fn update_controls_keep_their_width_and_respect_distribution(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{px, size, test::TestWindowExt};
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(860.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = crate::Page::Settings;
+            ws.settings.select("updates");
+            ws.store.preferences["autoCheckUpdates"] = true.into();
+            ws.store.preferences["updateRoutes"] = json!(RoutePreferences::default());
+            cx.notify();
+        });
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| ws.load_update_fixture(cx));
+        for mode in ["in-app", "release-page"] {
+            view.update(cx, |ws, cx| {
+                assert!(ws.update_status_changed(json!({"state":"idle","updateMode":mode}), cx))
+            });
+            w.render_frame(cx);
+            let checks = w.find("autoCheckUpdates").bounds();
+            assert_eq!(checks.size.width, px(240.));
+            assert_eq!(w.find("updateChannel").bounds().left(), checks.left());
+            if mode == "in-app" {
+                assert_eq!(w.find("route-selected").bounds().left(), checks.left());
+            } else {
+                assert!(w.try_find("route-selected").is_none());
+            }
+        }
+        w.click("autoCheckUpdates", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+    });
+    cx.simulate_keystrokes("end enter");
+    cx.update(|_, cx| {
+        assert_eq!(view.read(cx).store.preferences["autoCheckUpdates"], false);
+    });
+    cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
+}
