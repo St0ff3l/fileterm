@@ -1,5 +1,11 @@
+mod focus;
+mod history;
 mod panels;
-use super::{Workspace, icon, tr};
+use super::{
+    Workspace, icon,
+    terminal::connection::{Source, reconnecting},
+    tr,
+};
 use crate::ui::unit;
 use fileterm_lib::commands::{self, TerminalCommandHistoryEntry as Entry};
 use gpui_kit::{
@@ -12,7 +18,7 @@ use gpui_kit::{
     *,
 };
 use serde_json::Value;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Panel {
@@ -31,16 +37,39 @@ enum Scope {
 pub(super) struct Dock {
     zh: bool,
     profile: String,
-    input: Entity<TextareaState>,
+    pub(super) input: Entity<TextareaState>,
     filter: Entity<InputState>,
     history: Vec<Entry>,
+    row: usize,
+    token: usize,
+    scroll: ScrollHandle,
     panel: Option<Panel>,
     clear: bool,
     remember: bool,
     scope: Scope,
     selection: Vec<String>,
     busy: bool,
-    modifier: Option<Instant>,
+    pub(super) feedback: Option<Task<()>>,
+    showing_feedback: bool,
+    modifier: focus::ModifierTap,
+}
+
+impl Dock {
+    pub(super) fn retain_targets(&mut self, tabs: &[Value], snapshot: &Value) {
+        self.selection.retain(|id| {
+            snapshot["sessions"][id]["connected"] == true
+                && tabs
+                    .iter()
+                    .any(|tab| tab["id"] == *id && tab["sessionType"] == "ssh")
+        });
+    }
+
+    fn set_scope(&mut self, scope: Scope) {
+        self.scope = scope;
+        if scope != Scope::Selected {
+            self.selection.clear();
+        }
+    }
 }
 
 fn placeholder(zh: bool) -> &'static str {
@@ -75,22 +104,7 @@ impl Workspace {
         self.sessions.docks.get_mut(&id)
     }
 
-    fn connection_button(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
-            return;
-        };
-        if !self.can_navigate() {
-            return;
-        }
-        let app = self.store.app.clone();
-        if self.sessions.snapshot["sessions"][&id]["connected"] == true {
-            self.snapshot_task(commands::app_disconnect_tab(app, id), false, w, cx);
-        } else {
-            self.snapshot_task(commands::app_reconnect_tab(app, id), false, w, cx);
-        }
-    }
-
-    fn submit_command(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    fn submit_command(&mut self, recalled: Option<&str>, w: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;
         };
@@ -103,15 +117,25 @@ impl Workspace {
         let Some(tab) = self.sessions.session_tabs().find(|t| t["id"] == id) else {
             return;
         };
-        if dock.busy || tab["sessionType"] != "ssh" || tab["status"] == "connecting" {
+        if dock.busy
+            || self
+                .sessions
+                .screens
+                .get(&id)
+                .is_some_and(|s| s.connection_pending)
+            || tab["sessionType"] != "ssh"
+            || tab["status"] == "connecting"
+        {
             return;
         }
         if self.sessions.snapshot["sessions"][&id]["connected"] != true {
-            self.connection_button(w, cx);
+            if recalled.is_none() {
+                self.change_connection(Source::Dock, cx);
+            }
             return;
         }
         let value = dock.input.read(cx).value().to_string();
-        let command = value.trim().to_string();
+        let command = recalled.unwrap_or(&value).trim().to_string();
         if command.is_empty() {
             return;
         }
@@ -173,8 +197,7 @@ impl Workspace {
         dock.busy = true;
         dock.panel = None;
         if !dock.remember {
-            dock.scope = Scope::Current;
-            dock.selection.clear();
+            dock.set_scope(Scope::Current);
         }
         cx.spawn_in(w, async move |ws, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|r| r);
@@ -191,8 +214,9 @@ impl Workspace {
                     dock.input
                         .update(cx, |state, cx| state.set_value("", w, cx));
                 }
-                dock.history.retain(|entry| entry.command != command);
-                dock.history.insert(
+                let mut history = dock.history.clone();
+                history.retain(|entry| entry.command != command);
+                history.insert(
                     0,
                     Entry {
                         command,
@@ -202,15 +226,9 @@ impl Workspace {
                             .as_millis() as u64,
                     },
                 );
-                dock.history.truncate(40);
-                if let Err(e) = commands::app_set_terminal_command_history(
-                    ws.store.app.clone(),
-                    dock.profile.clone(),
-                    dock.history.clone(),
-                ) {
-                    ws.show_error(e.to_string(), cx);
-                }
-                cx.notify();
+                history.truncate(40);
+                let profile = dock.profile.clone();
+                ws.save_history(profile, history, cx);
             });
         })
         .detach();
@@ -221,6 +239,7 @@ impl Workspace {
         if let Some(dock) = self.dock_mut() {
             dock.panel = (dock.panel != Some(panel)).then_some(panel);
             if dock.panel == Some(Panel::History) {
+                dock.select_history(0);
                 dock.filter.update(cx, |s, cx| {
                     s.set_value("", w, cx);
                     s.focus(w, cx)
@@ -242,13 +261,27 @@ impl Workspace {
         let zh = self.zh;
         let tab = self.sessions.session_tabs().find(|t| t["id"] == id);
         let disabled = tab.is_none_or(|t| t["sessionType"] != "ssh");
+        let pending = self
+            .sessions
+            .screens
+            .get(id)
+            .is_some_and(|s| s.connection_pending);
         let connecting = tab.is_some_and(|t| t["status"] == "connecting");
         let session = &self.sessions.snapshot["sessions"][id];
         let connected = session["connected"] == true;
         let profile = session["profileId"]
             .as_str()
+            .or_else(|| tab.and_then(|t| t["profileId"].as_str()))
             .unwrap_or_default()
-            .to_string();
+            .to_owned();
+        if self
+            .sessions
+            .docks
+            .get(id)
+            .is_some_and(|dock| dock.profile != profile)
+        {
+            self.sessions.docks.remove(id);
+        }
         let dock = self
             .sessions
             .docks
@@ -274,11 +307,21 @@ impl Workspace {
                         "Search command history...",
                     ))
                 });
-                cx.subscribe(&filter, |_, _, _: &InputEvent, cx| cx.notify())
-                    .detach();
+                cx.subscribe(&filter, |ws, field, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Change)
+                        && let Some(dock) = ws.dock_mut()
+                        && dock.filter == field
+                    {
+                        let last = dock.matches(cx).len().saturating_sub(1);
+                        dock.select_history(dock.row.min(last));
+                    }
+                    cx.notify()
+                })
+                .detach();
                 let input = cx.new(|cx| {
                     TextareaState::new(w, cx)
                         .rows(1)
+                        .soft_wrap(false)
                         .placeholder(placeholder(zh))
                 });
                 cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
@@ -291,6 +334,9 @@ impl Workspace {
                     zh,
                     profile,
                     history,
+                    row: 0,
+                    token: 0,
+                    scroll: ScrollHandle::new(),
                     filter,
                     input,
                     panel: None,
@@ -299,12 +345,25 @@ impl Workspace {
                     scope: Scope::Current,
                     selection: Vec::new(),
                     busy: false,
-                    modifier: None,
+                    feedback: None,
+                    showing_feedback: false,
+                    modifier: Default::default(),
                 }
             });
-        if dock.zh != zh {
-            dock.input
-                .update(cx, |s, cx| s.set_placeholder(placeholder(zh), w, cx));
+        let feedback = connecting || dock.feedback.is_some();
+        if dock.zh != zh || feedback != dock.showing_feedback {
+            dock.showing_feedback = feedback;
+            dock.input.update(cx, |s, cx| {
+                s.set_placeholder(
+                    if feedback {
+                        reconnecting(zh)
+                    } else {
+                        placeholder(zh)
+                    },
+                    w,
+                    cx,
+                )
+            });
             dock.filter.update(cx, |s, cx| {
                 s.set_placeholder(
                     tr(zh, "搜索历史命令...", "Search command history..."),
@@ -316,11 +375,19 @@ impl Workspace {
         }
         let input = dock.input.clone();
         let panel = dock.panel;
-        let scope = match dock.scope {
-            Scope::Current => tr(zh, "当前会话", "Current Session"),
-            Scope::All => tr(zh, "全部会话", "All Sessions"),
-            Scope::Selected => tr(zh, "指定会话", "Selected Sessions"),
-        };
+        let dock = &self.sessions.docks[id];
+        let scope = self.dock_summary(dock);
+        let (areas, popup) = panel
+            .map(|panel| {
+                let areas = panels::PanelBounds::default();
+                let popup = match panel {
+                    Panel::History => self.history_panel(dock, w, cx),
+                    Panel::Options => self.options_panel(dock, areas.clone(), w, cx),
+                };
+                let popup = areas.track(popup, false);
+                (areas, popup)
+            })
+            .unzip();
         let icon_button = |name: &'static str, title: &'static str, size: f32, color: Hsla| {
             Button::new(name)
                 .custom(
@@ -354,72 +421,38 @@ impl Workspace {
                 .when(active, |b| {
                     b.bg(p.active).border_1().border_color(p.border_default)
                 })
-                .child(div().text_size(crate::ui::text(11.)).child(title))
+                .accessibility_label(title.clone())
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(crate::ui::text(11.))
+                        .child(title),
+                )
                 .on_click(cx.listener(move |ws, _, w, cx| ws.toggle_dock(which, w, cx)))
         };
-        let dock = &self.sessions.docks[id];
-        let popup = match panel {
-            Some(Panel::History) => Some(self.history_panel(dock, cx)),
-            Some(Panel::Options) => Some(self.options_panel(dock, cx)),
-            None => None,
-        };
         let mut row = div()
+            .when_some(areas, |row, areas| {
+                let owner = id.to_owned();
+                row.on_mouse_down_out(cx.listener(move |ws, event: &MouseDownEvent, _, cx| {
+                    if !areas.contains(event.position)
+                        && let Some(dock) = ws.sessions.docks.get_mut(&owner)
+                        && dock.panel.take().is_some()
+                    {
+                        cx.notify();
+                    }
+                }))
+            })
             .absolute()
             .left(unit(44.))
             .right(unit(20.))
             .bottom(unit(10.))
-            .h(unit(30.))
+            .min_h(unit(30.))
             .flex()
             .items_center()
             .gap(unit(8.))
             .text_size(crate::ui::text(11.))
             .line_height(crate::ui::text(14.))
-            .on_modifiers_changed(cx.listener(|ws, event: &ModifiersChangedEvent, w, cx| {
-                let pressed = if cfg!(target_os = "macos") {
-                    event.modifiers.platform
-                } else {
-                    event.modifiers.control
-                };
-                if !pressed || !ws.can_navigate() {
-                    return;
-                }
-                if let Some(dock) = ws.dock_mut() {
-                    let now = Instant::now();
-                    if dock
-                        .modifier
-                        .replace(now)
-                        .is_some_and(|then| now.duration_since(then).as_millis() < 300)
-                    {
-                        dock.modifier = None;
-                        if dock.input.read(cx).focus_handle(cx).is_focused(w) {
-                            ws.sessions.focus.focus(w, cx);
-                        } else {
-                            dock.input.update(cx, |s, cx| s.focus(w, cx));
-                        }
-                    }
-                }
-            }))
-            .capture_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
-                let Some(dock) = ws.dock_mut() else { return };
-                if dock.input.read(cx).is_composing() {
-                    return;
-                }
-                if e.keystroke.key == "escape" {
-                    if dock.panel.take().is_none() {
-                        dock.input.update(cx, |s, cx| s.set_value("", w, cx));
-                    }
-                    cx.notify();
-                } else if e.keystroke.key == "enter"
-                    && !e.keystroke.modifiers.shift
-                    && dock.input.read(cx).focus_handle(cx).is_focused(w)
-                {
-                    ws.submit_command(w, cx);
-                } else {
-                    return;
-                }
-                w.prevent_default();
-                cx.stop_propagation();
-            }))
             .child(
                 div()
                     .relative()
@@ -427,19 +460,27 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .items_center()
-                    .h_full()
+                    .min_h(unit(30.))
+                    .flex_wrap()
+                    .py(unit(2.))
                     .rounded(unit(10.))
                     .bg(p.panel)
                     .border_1()
                     .border_color(p.border)
                     .pl(unit(10.))
                     .pr(unit(2.))
-                    .gap(unit(4.))
+                    .gap_x(unit(8.))
+                    .gap_y(unit(4.))
                     .child(
                         div()
-                            .flex_1()
+                            .id("dock-field")
+                            .test_support()
+                            .flex_grow(1.)
+                            .flex_shrink_0()
+                            .w(unit(144.))
+                            .max_w_full()
                             .min_w_0()
-                            .h(unit(16.))
+                            .h(unit(24.))
                             .overflow_hidden()
                             .when(input.read(cx).value().is_empty(), |d| d.opacity(0.65))
                             .child(
@@ -448,68 +489,73 @@ impl Workspace {
                                     .appearance(false)
                                     .bordered(false)
                                     .disabled(disabled || connecting)
-                                    .h(unit(16.))
-                                    .p_0()
+                                    .h(unit(24.))
+                                    .p(unit(4.))
                                     .text_size(crate::ui::text(11.))
                                     .line_height(crate::ui::text(14.))
-                                    .font_family(if cfg!(target_os = "windows") {
-                                        "Consolas"
-                                    } else {
-                                        "JetBrains Mono"
-                                    })
+                                    .font(crate::ui::mono(cx))
                                     .aria_label(placeholder(zh))
                                     .accessibility_id("dock-input"),
                             ),
                     )
-                    .child(label_button(
-                        "dock-history",
-                        tr(zh, "历史", "History").into(),
-                        Panel::History,
-                    ))
-                    .child(label_button(
-                        "dock-options",
-                        format!("{} · {scope}", tr(zh, "选项", "Options")),
-                        Panel::Options,
-                    ))
                     .child(
-                        icon_button(
-                            "app-flash",
-                            if connected {
-                                tr(zh, "断开连接", "Disconnect")
-                            } else {
-                                tr(zh, "重新连接", "Reconnect")
-                            },
-                            16.,
-                            if connected {
-                                p.success
-                            } else if connecting {
-                                p.warning
-                            } else {
-                                p.danger
-                            },
-                        )
-                        .disabled(connecting)
-                        .on_click(cx.listener(|ws, _, w, cx| ws.connection_button(w, cx))),
-                    )
-                    .child(
-                        icon_button("app-copy", tr(zh, "复制", "Copy"), 15., p.faint).on_click(
-                            cx.listener(|ws, _, w, cx| {
-                                ws.sessions.focus.focus(w, cx);
-                                ws.terminal_copy(cx);
-                            }),
-                        ),
-                    )
-                    .child(
-                        icon_button("app-paste", tr(zh, "粘贴", "Paste"), 15., p.faint).on_click(
-                            cx.listener(|ws, _, w, cx| {
-                                ws.sessions.focus.focus(w, cx);
-                                ws.terminal_paste(w, cx);
-                            }),
-                        ),
-                    )
-                    .child(
-                        icon_button("app-search", tr(zh, "查找", "Find"), 16., p.faint)
-                            .on_click(cx.listener(|ws, _, w, cx| ws.terminal_find(w, cx))),
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .ml_auto()
+                            .max_w_full()
+                            .gap(unit(4.))
+                            .child(label_button(
+                                "dock-history",
+                                tr(zh, "历史", "History").into(),
+                                Panel::History,
+                            ))
+                            .child(label_button(
+                                "dock-options",
+                                format!("{} · {scope}", tr(zh, "选项", "Options")),
+                                Panel::Options,
+                            ))
+                            .child(
+                                icon_button(
+                                    "app-flash",
+                                    if connected {
+                                        tr(zh, "断开连接", "Disconnect")
+                                    } else {
+                                        tr(zh, "重新连接", "Reconnect")
+                                    },
+                                    16.,
+                                    if connected {
+                                        p.success
+                                    } else if connecting {
+                                        p.warning
+                                    } else {
+                                        p.danger
+                                    },
+                                )
+                                .disabled(connecting || pending)
+                                .on_click(cx.listener(
+                                    |ws, _, _, cx| ws.change_connection(Source::Button, cx),
+                                )),
+                            )
+                            .child(
+                                icon_button("app-copy", tr(zh, "复制", "Copy"), 15., p.faint)
+                                    .on_click(cx.listener(|ws, _, w, cx| {
+                                        ws.sessions.focus.focus(w, cx);
+                                        ws.terminal_copy(cx);
+                                    })),
+                            )
+                            .child(
+                                icon_button("app-paste", tr(zh, "粘贴", "Paste"), 15., p.faint)
+                                    .on_click(cx.listener(|ws, _, w, cx| {
+                                        ws.sessions.focus.focus(w, cx);
+                                        ws.terminal_paste(w, cx);
+                                    })),
+                            )
+                            .child(
+                                icon_button("app-search", tr(zh, "查找", "Find"), 16., p.faint)
+                                    .on_click(cx.listener(|ws, _, w, cx| ws.terminal_find(w, cx))),
+                            ),
                     )
                     .children(popup),
             );
@@ -560,5 +606,27 @@ mod tests {
             encode("  echo one\r\necho two\npwd\r  "),
             "echo one\recho two\rpwd\r"
         );
+    }
+    #[gpui_kit::test]
+    fn narrow_dock_wraps_actions_below_input(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::{px, size, test::TestWindowExt};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(&view, w, cx);
+            let field = w.find("dock-field").bounds();
+            assert_eq!(field.size.height, px(24.));
+            assert!(field.right() <= w.find("dock-history").bounds().left());
+        });
+        cx.simulate_resize(size(px(680.), px(640.)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let field = w.find("dock-field").bounds();
+            let actions = w.find("dock-history").bounds();
+            assert!(field.bottom() <= actions.top(), "{field:?} {actions:?}");
+            w.click("dock-history", cx);
+            w.render_frame(cx);
+            assert!(w.find("clear-history").bounds().bottom() <= field.top());
+        });
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

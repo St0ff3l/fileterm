@@ -1,7 +1,7 @@
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { PermissionChangeOptions } from '@fileterm/core'
-import { AppIcon } from '../common/app-icon'
+import { FileIcon } from './file-icon'
 import { CloseButton } from '../common/close-button'
 import { SelectionControl } from '../common/selection-control'
 import { Button } from '../../components/common/button/button'
@@ -83,7 +83,7 @@ export function FilePermissionModal({
           <div className="file-permission-dialog__scroll">
             <div className="ssh-fieldset file-permission-dialog__hero">
               <div className="file-permission-dialog__hero-icon" aria-hidden="true">
-                <AppIcon name={fileType === 'folder' ? 'folder' : 'file'} size={24} />
+                <FileIcon name={fileName} folder={fileType === 'folder'} size={24} />
               </div>
               <div className="file-permission-dialog__hero-copy">
                 <div className="file-permission-dialog__file-name">{fileName}</div>

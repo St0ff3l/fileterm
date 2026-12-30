@@ -2,14 +2,162 @@ use super::{Palette, text};
 use crate::ui::unit;
 use gpui_kit::{component::dialog::AlertDialog, prelude::*, *};
 
-// Keep the native alert footer so Escape, focus trapping and initial Cancel
-// focus for destructive actions stay under the same dialog host.
+use gpui_kit::component::{
+    button::{ButtonVariant, ButtonVariants},
+    dialog::{Cancel, Confirm},
+};
+
+pub struct Confirmation {
+    dialog: AlertDialog,
+    footer: Actions,
+}
+
+#[derive(IntoElement)]
+struct Actions {
+    ok: SharedString,
+    cancel: SharedString,
+    variant: ButtonVariant,
+    extra: Option<AnyElement>,
+}
+
+impl FluentBuilder for Confirmation {}
+
+fn compact(width: Pixels) -> bool {
+    super::design(width) <= 640.
+}
+
+impl Confirmation {
+    pub fn in_window(mut self, w: &Window) -> Self {
+        if compact(w.viewport_size().width) {
+            self.dialog = self
+                .dialog
+                .width(unit(360.))
+                .rounded(unit(16.))
+                .px(unit(20.))
+                .pt(unit(20.));
+        }
+        self
+    }
+
+    pub fn ok_text(mut self, label: impl Into<SharedString>) -> Self {
+        self.footer.ok = label.into();
+        self
+    }
+    pub fn cancel_text(mut self, label: impl Into<SharedString>) -> Self {
+        self.footer.cancel = label.into();
+        self
+    }
+    pub fn extra(mut self, button: impl IntoElement) -> Self {
+        self.footer.extra = Some(button.into_any_element());
+        self
+    }
+
+    pub fn ok_variant(mut self, variant: ButtonVariant) -> Self {
+        self.footer.variant = variant;
+        self
+    }
+    pub fn on_ok(
+        self,
+        callback: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
+    ) -> AlertDialog {
+        self.dialog.footer(self.footer).on_ok(callback)
+    }
+}
+
+impl RenderOnce for Actions {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = *cx.global::<Palette>();
+        let zh = self.cancel == "取消";
+        let narrow = compact(w.viewport_size().width);
+        let mut button =
+            |id: &'static str, label: SharedString, variant, action: Box<dyn Action>| {
+                let focus = w
+                    .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
+                    .read(cx)
+                    .clone();
+                let color = match variant {
+                    ButtonVariant::Danger => p.on_danger,
+                    ButtonVariant::Primary => p.on_accent,
+                    ButtonVariant::Secondary => p.secondary_colors()[3],
+                    _ => p.text,
+                };
+                p.panel_button(id, zh, w)
+                    .with_variant(variant)
+                    .text_color(color)
+                    .min_w(unit(68.))
+                    .px(unit(14.))
+                    .when(narrow, |b| b.w_full())
+                    .track_focus(&focus)
+                    .label(label)
+                    .capture_key_down(|e, w, _| {
+                        if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                            w.prevent_default();
+                        }
+                    })
+                    .on_click(move |_, w, cx| focus.dispatch_action(&*action, w, cx))
+            };
+        div()
+            .flex()
+            .w_full()
+            .justify_end()
+            .items_center()
+            .gap(unit(10.))
+            .pt(unit(16.))
+            .border_t_1()
+            .border_color(p.border)
+            .when(narrow, |s| s.flex_col_reverse())
+            .child(button(
+                "cancel",
+                self.cancel,
+                ButtonVariant::Secondary,
+                Box::new(Cancel),
+            ))
+            .children(self.extra)
+            .child(button(
+                "ok",
+                self.ok,
+                self.variant,
+                Box::new(Confirm { secondary: false }),
+            ))
+    }
+}
+
+// Focus the heading so Enter cannot toggle an option or submit before the user chooses an action.
+pub(crate) fn open_without_default(
+    title: &'static str,
+    w: &mut Window,
+    cx: &mut App,
+    build: impl Fn(AlertDialog, AnyElement, &mut Window, &mut App) -> AlertDialog + 'static,
+) {
+    use gpui_kit::component::WindowExt;
+    let focus = cx.focus_handle();
+    let heading = focus.clone();
+    w.open_alert_dialog(cx, move |dialog, w, cx| {
+        let title = div()
+            .id("confirmation-title")
+            .role(Role::Heading)
+            .aria_level(2)
+            .aria_label(title)
+            .test_support()
+            .track_focus(&heading)
+            .capture_key_down(|e, w, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+            .child(title);
+        build(dialog, title.into_any_element(), w, cx)
+    });
+    focus.focus(w, cx);
+}
+
 pub fn action(
     dialog: AlertDialog,
     cx: &App,
     title: impl IntoElement,
     description: Option<impl IntoElement>,
-) -> AlertDialog {
+) -> Confirmation {
     let p = cx.global::<Palette>();
     let header = div()
         .flex()
@@ -33,8 +181,14 @@ pub fn action(
                 .line_height(text(23.1))
                 .child(body)
         }));
-    dialog
+    let dialog = dialog
         .confirm()
+        .shadow(vec![
+            BoxShadow::new(unit(0.), unit(24.), black().opacity(0.28))
+                .blur_radius(unit(48.))
+                .spread_radius(unit(-12.)),
+            BoxShadow::new(unit(0.), unit(0.), black().opacity(0.1)).spread_radius(unit(1.)),
+        ])
         .centered()
         .width(unit(540.))
         .max_w_full()
@@ -47,5 +201,55 @@ pub fn action(
         .pt(unit(24.))
         .pb(unit(12.))
         .gap(unit(12.))
-        .title(header)
+        .title(header);
+    Confirmation {
+        dialog,
+        footer: Actions {
+            ok: "OK".into(),
+            cancel: "Cancel".into(),
+            variant: ButtonVariant::Primary,
+            extra: None,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{component::WindowExt, test::TestWindowExt};
+    #[test]
+    fn compact_boundary_uses_design_pixels() {
+        assert!(super::compact(super::unit(640.)));
+        assert!(!super::compact(super::unit(641.)));
+    }
+
+    #[gpui_kit::test]
+    fn cancel_is_first_and_primary_requires_explicit_selection(cx: &mut gpui_kit::TestAppContext) {
+        let (_ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            w.open_alert_dialog(cx, |d, _, cx| {
+                super::action(d, cx, "Title", Some("Message"))
+                    .ok_text("OK")
+                    .cancel_text("Cancel")
+                    .on_ok(|_, _, _| panic!("unexpected confirmation"))
+            });
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let cancel = w.find("cancel").bounds();
+            let ok = w.find("ok").bounds();
+            assert_eq!(ok.size.height, super::unit(32.));
+            assert!(ok.size.width >= super::unit(68.));
+            assert_eq!(ok.origin.x - cancel.right(), super::unit(10.));
+        });
+        cx.update(|w, cx| w.press("enter", cx));
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            assert!(!w.has_active_dialog(cx));
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

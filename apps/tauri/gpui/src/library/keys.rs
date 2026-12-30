@@ -14,12 +14,15 @@ use gpui_kit::{
 use serde_json::{Value, json};
 
 use super::field;
-use crate::{Page, Palette, Workspace, tr, ui::select::Choice};
+use crate::{
+    Page, Palette, Workspace, tr,
+    ui::select::{Choice, MenuItems},
+};
 
-const UI_KEY: &str = "ssh-key-manager-ui";
+pub(super) const UI_KEY: &str = "ssh-key-manager-ui";
 const MAX_KEY_BYTES: usize = 1024 * 1024;
 
-fn read_state(app: AppHandle) -> Result<Value, AppError> {
+pub(super) fn read_state(app: AppHandle) -> Result<Value, AppError> {
     match commands::app_get_ui_state_item(app, UI_KEY.into())? {
         None => Ok(json!({"folders":[],"assignments":{}})),
         Some(raw) => serde_json::from_str::<Value>(&raw)
@@ -38,7 +41,7 @@ fn read_state(app: AppHandle) -> Result<Value, AppError> {
     }
 }
 
-fn folders(state: &Value) -> impl Iterator<Item = (&str, &str)> {
+pub(super) fn folders(state: &Value) -> impl Iterator<Item = (&str, &str)> {
     state["folders"]
         .as_array()
         .into_iter()
@@ -66,38 +69,9 @@ fn assign(app: AppHandle, key: &str, folder: &str) -> Result<(), AppError> {
 }
 
 pub(super) fn list(app: AppHandle) -> Result<super::Loaded, AppError> {
-    let mut keys = commands::app_list_ssh_keys(app.clone())?;
+    let keys = commands::app_list_ssh_keys(app.clone())?;
     let state = read_state(app)?;
-    for key in &mut keys {
-        let group = field(&state["assignments"], field(key, "id"));
-        if let Some((_, name)) = folders(&state).find(|(id, _)| *id == group) {
-            key["folderName"] = name.into();
-            key["folderId"] = group.into();
-        }
-    }
-    let groups = folders(&state)
-        .map(|(id, name)| (id.to_owned(), name.to_owned()))
-        .collect();
-    Ok(super::Loaded::Keys(keys, groups))
-}
-
-fn add_folder(app: AppHandle, name: &str, zh: bool) -> Result<String, AppError> {
-    let mut state = read_state(app.clone())?;
-    if name.is_empty() || folders(&state).any(|(_, existing)| existing == name) {
-        return Err(AppError::Command(
-            tr(zh, "请填写未使用的文件夹名称", "Enter a unique folder name").into(),
-        ));
-    }
-    if state["folders"].is_null() {
-        state["folders"] = json!([])
-    }
-    let id = fileterm_lib::storage::new_id("ssh-folder");
-    let groups = state["folders"]
-        .as_array_mut()
-        .ok_or_else(|| AppError::Serialization("Invalid folder list".into()))?;
-    groups.push(json!({"id":id,"name":name}));
-    commands::app_set_ui_state_item(app, UI_KEY.into(), state.to_string())?;
-    Ok(id)
+    Ok(super::Loaded::Keys(keys, state))
 }
 
 pub(super) fn delete(app: AppHandle, id: String) -> Result<(), AppError> {
@@ -120,7 +94,7 @@ struct KeyDialog {
     zh: bool,
     palette: Palette,
     note: Entity<InputState>,
-    folder: Option<Entity<SelectState<Vec<Choice>>>>,
+    folder: Option<Entity<SelectState<MenuItems>>>,
     source: Source,
     error: Option<String>,
     choosing: bool,
@@ -153,8 +127,11 @@ impl KeyDialog {
             .iter()
             .position(|choice| choice.0 == group)
             .unwrap_or_default();
-        let folder = (choices.len() > 1)
-            .then(|| cx.new(|cx| SelectState::new(choices, Some(IndexPath::new(index)), w, cx)));
+        let folder = (choices.len() > 1).then(|| {
+            cx.new(|cx| {
+                SelectState::new(MenuItems::from(choices), Some(IndexPath::new(index)), w, cx)
+            })
+        });
         let source = match key {
             Some(key) => Source::Edit(field(key, "id").into()),
             None => Source::File(None),
@@ -321,7 +298,7 @@ impl KeyDialog {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = view.update(cx, |ws, cx| {
-                if ws.page == Page::Keys && !ws.store.locked {
+                if ws.page == Page::Keys {
                     ws.load_library(cx);
                 }
             });
@@ -362,11 +339,13 @@ impl Render for KeyDialog {
                     .disabled(busy),
             )
             .when_some(self.folder.as_ref(), |body, choice| {
-                body.child(folder).child(
-                    crate::ui::select::field(choice, self.palette)
-                        .accessibility_label(folder)
-                        .disabled(busy),
-                )
+                body.child(folder).child(crate::ui::select::form_field(
+                    choice,
+                    self.palette,
+                    folder,
+                    "",
+                    busy,
+                ))
             });
         if !matches!(self.source, Source::Edit(_)) {
             let text = matches!(self.source, Source::Text(_));
@@ -491,43 +470,6 @@ impl Render for KeyDialog {
 }
 
 impl Workspace {
-    pub(super) fn key_folder_dialog(&self, w: &mut Window, cx: &mut Context<Self>) {
-        let zh = self.zh;
-        let name = tr(zh, "文件夹名称", "Folder name");
-        let field = cx.new(|cx| InputState::new(w, cx).placeholder(name));
-        let view = cx.weak_entity();
-        w.open_alert_dialog(cx, move |dialog, _, _| {
-            let field = field.clone();
-            let view = view.clone();
-            dialog
-                .confirm()
-                .title(tr(zh, "新建文件夹", "New folder"))
-                .child(Input::new(&field).aria_label(name))
-                .ok_text(tr(zh, "创建", "Create"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_ok(move |_, _, cx| {
-                    let name = field.read(cx).value();
-                    view.update(cx, |ws, cx| {
-                        if ws.store.locked || ws.page != Page::Keys {
-                            return false;
-                        }
-                        match add_folder(ws.store.app.clone(), name.trim(), zh) {
-                            Ok(id) => {
-                                ws.library.active = id;
-                                ws.load_library(cx);
-                                true
-                            }
-                            Err(e) => {
-                                ws.show_error(e.to_string(), cx);
-                                false
-                            }
-                        }
-                    })
-                    .unwrap_or(false)
-                })
-        });
-    }
-
     pub(super) fn key_dialog(
         &mut self,
         key_id: Option<&str>,

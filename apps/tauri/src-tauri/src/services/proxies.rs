@@ -100,6 +100,13 @@ impl ProxyPaths {
     }
 }
 
+pub(crate) fn names(app: &AppHandle) -> Result<HashMap<String, String>, AppError> {
+    Ok(read_proxies(&ProxyPaths::for_app(app)?)?
+        .into_iter()
+        .map(|proxy| (proxy.id, proxy.name))
+        .collect())
+}
+
 pub fn list(app: &AppHandle) -> Result<Vec<Value>, AppError> {
     let paths = ProxyPaths::for_app(app)?;
     let proxies = read_proxies(&paths)?;

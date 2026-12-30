@@ -1,3 +1,4 @@
+mod detail;
 use super::{actions::Action, field};
 use crate::ui::unit;
 use crate::{Workspace, chrome::HoverButton, tr};
@@ -6,29 +7,50 @@ use gpui_kit::{
 };
 use serde_json::Value;
 
+impl super::Library {
+    pub(super) fn accept_records(
+        &mut self,
+        items: Vec<Value>,
+        next: Option<String>,
+        total: usize,
+        append: bool,
+    ) {
+        if append {
+            self.items.extend(items);
+        } else {
+            self.scroll.set_offset(Default::default());
+            self.items = items;
+        }
+        self.total = total;
+        self.cursor = next.filter(|cursor| !cursor.is_empty());
+        self.records_loaded = true;
+        self.records_error = None;
+    }
+}
+
 fn approval(value: &str, zh: bool) -> &'static str {
     match value {
         "user" => tr(zh, "人工批准", "Approved"),
         "blocked-by-policy" => tr(zh, "策略拦截", "Blocked"),
         "not-required" => tr(zh, "免审批", "Auto"),
-        "pending" => tr(zh, "等待审批", "Pending"),
+        "pending" => tr(zh, "等待审批", "Awaiting approval"),
         "rejected" => tr(zh, "已拒绝", "Rejected"),
         "dismissed" => tr(zh, "已取消", "Dismissed"),
-        "timed-out" => tr(zh, "审批超时", "Timed out"),
-        "delegated-to-terminal" => tr(zh, "转交终端", "Delegated to terminal"),
-        "approval-error" => tr(zh, "审批失败", "Approval error"),
+        "timed-out" => tr(zh, "审批超时", "Approval timed out"),
+        "delegated-to-terminal" => tr(zh, "转交终端", "Handed to terminal"),
+        "approval-error" => tr(zh, "审批失败", "Approval failed"),
         _ => tr(zh, "未知（旧记录）", "Unknown (legacy)"),
     }
 }
 
 fn result(value: &str, zh: bool) -> &'static str {
     match value {
-        "started" => tr(zh, "处理中", "Processing"),
+        "started" => tr(zh, "处理中", "In progress"),
         "accepted" => tr(zh, "已受理", "Accepted"),
         "outcome-uncertain" => tr(zh, "结果不确定", "Outcome uncertain"),
         "command-succeeded" => tr(zh, "命令成功", "Command succeeded"),
         "command-failed" => tr(zh, "命令失败", "Command failed"),
-        "call-succeeded" => tr(zh, "调用成功", "Succeeded"),
+        "call-succeeded" => tr(zh, "调用成功", "Call succeeded"),
         "call-failed" => tr(zh, "失败", "Failed"),
         _ => tr(zh, "未知（旧记录）", "Unknown (legacy)"),
     }
@@ -68,6 +90,28 @@ fn summary(data: &Value, masked: bool) -> String {
         .join(" · ")
 }
 
+fn local_time(ts: &str, full: bool) -> String {
+    chrono::DateTime::parse_from_rfc3339(ts)
+        .map(|t| {
+            t.with_timezone(&chrono::Local)
+                .format(if full {
+                    "%Y-%m-%d %H:%M:%S"
+                } else {
+                    "%m-%d %H:%M:%S"
+                })
+                .to_string()
+        })
+        .unwrap_or_else(|_| ts.to_owned())
+}
+
+fn result_hint(data: &Value, zh: bool, masked: bool) -> String {
+    data["error"]
+        .as_str()
+        .filter(|e| !masked && !e.is_empty())
+        .unwrap_or_else(|| result(field(data, "status"), zh))
+        .to_owned()
+}
+
 fn line(short: bool) -> Div {
     div()
         .flex()
@@ -89,17 +133,17 @@ fn cell(i: usize, short: bool) -> Div {
     if width[i] > 0. {
         block.flex_shrink_0().w(unit(width[i]))
     } else {
-        block.flex_basis(unit(0.)).flex_grow(-width[i])
+        let min = if short {
+            [0., 80., 0., 60., 0.]
+        } else {
+            [0., 140., 0., 100., 110.]
+        };
+        block
+            .min_w(unit(min[i]))
+            .flex_basis(unit(0.))
+            .flex_grow(-width[i])
     }
 }
-pub(super) fn mono() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "Consolas"
-    } else {
-        "JetBrains Mono"
-    }
-}
-
 impl Workspace {
     pub(super) fn records_header(&self, short: bool) -> Div {
         let p = self.palette;
@@ -115,7 +159,7 @@ impl Workspace {
                     tr(zh, "时间", "Time"),
                     tr(zh, "动作", "Action"),
                     tr(zh, "审批方式", "Approval"),
-                    tr(zh, "内容", "Content"),
+                    tr(zh, "内容", "Detail"),
                     tr(zh, "结果", "Result"),
                 ]
                 .into_iter()
@@ -133,13 +177,8 @@ impl Workspace {
         let p = self.palette;
         let zh = self.zh;
         let ts = field(data, "ts");
-        let time = chrono::DateTime::parse_from_rfc3339(ts)
-            .map(|t| {
-                t.with_timezone(&chrono::Local)
-                    .format("%m-%d %H:%M:%S")
-                    .to_string()
-            })
-            .unwrap_or_else(|_| ts.to_owned());
+        let time = local_time(ts, false);
+        let full_time = local_time(ts, true);
         let id = field(data, "id").to_owned();
         let source = field(data, "source");
         let src_color = match source {
@@ -156,10 +195,10 @@ impl Workspace {
         };
         let label = result(status, zh);
         let approval = approval(field(data, "approval"), zh);
-        let detail = summary(
-            data,
-            self.store.preferences["maskConnectionAddresses"] == true,
-        );
+        let masked = self.store.preferences["maskConnectionAddresses"] == true;
+        let detail = summary(data, masked);
+        let hint = result_hint(data, zh, masked);
+        let action_hint = action.clone();
         let duration = data["durationMs"]
             .as_u64()
             .map(|ms| format!("{ms} ms"))
@@ -168,7 +207,9 @@ impl Workspace {
             .id(format!("record-{idx}"))
             .role(Role::Button)
             .tab_index(0)
-            .aria_label(format!("{time} {action} {approval} {detail} {label}"))
+            .aria_label(format!(
+                "{full_time} {source} {action} {approval} {detail} {label} {duration}"
+            ))
             .cursor_pointer()
             .h(unit(36.))
             .text_size(crate::ui::text(13.))
@@ -176,13 +217,17 @@ impl Workspace {
             .focus_visible(|s| s.border_1().border_color(p.focus_ring))
             .child(
                 cell(0, short)
-                    .font_family(mono())
+                    .id(("record-time", idx))
+                    .tooltip(move |w, cx| Tooltip::new(full_time.clone()).build(w, cx))
+                    .font(crate::ui::mono(cx))
                     .text_size(crate::ui::text(11.))
                     .text_color(p.faint)
                     .child(time),
             )
             .child(
                 cell(1, short)
+                    .id(("record-action", idx))
+                    .tooltip(move |w, cx| Tooltip::new(action_hint.clone()).build(w, cx))
                     .flex()
                     .items_center()
                     .gap(unit(6.))
@@ -191,14 +236,19 @@ impl Workspace {
                         div()
                             .h(unit(20.))
                             .min_w(unit(36.))
+                            .px(unit(6.))
                             .flex_shrink_0()
                             .flex()
                             .justify_center()
                             .items_center()
                             .rounded_full()
                             .border_1()
-                            .border_color(src_color.opacity(0.42))
-                            .font_family(mono())
+                            .border_color(if matches!(source, "cli" | "mcp") {
+                                p.border.blend(src_color.opacity(0.42))
+                            } else {
+                                p.border
+                            })
+                            .font(crate::ui::mono(cx))
                             .text_size(crate::ui::text(10.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(src_color)
@@ -206,24 +256,28 @@ impl Workspace {
                     ),
             )
             .child(
-                cell(2, short).flex().child(
-                    div()
-                        .truncate()
-                        .h(unit(22.))
-                        .line_height(crate::ui::text(20.))
-                        .px(unit(6.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(p.border)
-                        .text_color(p.muted)
-                        .text_size(crate::ui::text(11.))
-                        .child(approval),
-                ),
+                cell(2, short)
+                    .id(("record-approval", idx))
+                    .tooltip(move |w, cx| Tooltip::new(approval).build(w, cx))
+                    .flex()
+                    .child(
+                        div()
+                            .truncate()
+                            .h(unit(22.))
+                            .line_height(crate::ui::text(20.))
+                            .px(unit(6.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(p.border)
+                            .text_color(p.muted)
+                            .text_size(crate::ui::text(11.))
+                            .child(approval),
+                    ),
             )
             .child(
                 cell(3, short)
                     .id(format!("record-info-{idx}"))
-                    .font_family(mono())
+                    .font(crate::ui::mono(cx))
                     .text_size(crate::ui::text(11.))
                     .text_color(p.faint)
                     .child(detail.clone())
@@ -231,6 +285,8 @@ impl Workspace {
             )
             .child(
                 cell(4, short)
+                    .id(("record-result", idx))
+                    .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
                     .flex()
                     .flex_col()
                     .items_end()
@@ -247,7 +303,7 @@ impl Workspace {
                             .text_size(crate::ui::text(10.))
                             .line_height(crate::ui::text(12.))
                             .text_color(p.faint)
-                            .font_family(mono())
+                            .font(crate::ui::mono(cx))
                             .child(duration),
                     ),
             )
@@ -261,6 +317,19 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn record_hints_respect_mask_and_legacy_fields() {
+        let data =
+            serde_json::json!({"status":"call-failed","error":"demo.example.test unavailable"});
+        assert_eq!(
+            result_hint(&data, false, false),
+            "demo.example.test unavailable"
+        );
+        assert_eq!(result_hint(&data, false, true), "Failed");
+        assert_eq!(result_hint(&Value::Null, false, false), "Unknown (legacy)");
+        assert_eq!(approval("timed-out", false), "Approval timed out");
+        assert_eq!(local_time("legacy", true), "legacy");
+    }
     #[test]
     fn summary_uses_metadata_and_respects_masking() {
         let data = serde_json::json!({"target":{"host":"demo.example.test","port":22},"params":{"remote_path":"/home/demo","body":"ignored"}});

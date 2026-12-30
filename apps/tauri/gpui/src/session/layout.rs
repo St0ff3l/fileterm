@@ -1,11 +1,7 @@
-use super::{Sessions, Workspace, sidebar, tr};
-use crate::Page;
+mod preferences;
+use super::{Sessions, Workspace, sidebar};
 use crate::ui::unit;
-use gpui_kit::{
-    component::button::{Button, ButtonCustomVariant, ButtonVariants},
-    prelude::*,
-    *,
-};
+use gpui_kit::{prelude::*, *};
 
 const STRIP: f32 = 24.;
 const FRAME: f32 = 12.;
@@ -13,7 +9,7 @@ const FRAME: f32 = 12.;
 #[derive(Clone, Copy)]
 pub(super) enum Divider {
     Side,
-    Files,
+    Files { moved: bool },
 }
 #[derive(Default, Clone, Copy)]
 pub(super) struct PanelSize {
@@ -44,12 +40,16 @@ impl PanelSize {
                 })
             })
             .flatten();
-        self.ratio = Some((desired / height).clamp(0., 0.7));
+        let actual = self
+            .anchor
+            .map(|index| sidebar::snap_heights(height)[index])
+            .unwrap_or_else(|| desired.clamp(25., (height - 120.).max(25.)));
+        self.ratio = Some((actual / height).clamp(0., 0.7));
     }
 }
 
 impl Sessions {
-    pub(super) fn is_local(&self) -> bool {
+    pub(crate) fn is_local(&self) -> bool {
         self.active.as_ref().is_some_and(|id| {
             self.tabs
                 .iter()
@@ -59,18 +59,27 @@ impl Sessions {
 }
 
 impl Workspace {
+    pub(crate) fn finish_workspace_resize(&mut self, w: &Window, cx: &mut Context<Self>) {
+        self.resizing = false;
+        self.finish_divider(cx);
+        self.finish_pane_resize(w, cx);
+        self.finish_wing_resize(cx);
+    }
+
     pub(super) fn toggle_files(&mut self, cx: &mut Context<Self>) {
         if !self.can_navigate() {
             return;
         }
         if let Some(id) = self.sessions.active.clone() {
-            let split = self.sessions.panels.entry(id).or_default();
+            self.panel_size(&id);
+            let split = self.sessions.panels.get_mut(&id).unwrap();
             if self.focus_mode {
                 self.focus_mode = false;
                 split.collapsed = false;
             } else {
                 split.collapsed = !split.collapsed;
             }
+            self.commit_panel(&id, cx);
             cx.notify();
         }
     }
@@ -92,6 +101,16 @@ impl Workspace {
     ) -> impl IntoElement + use<> {
         let p = self.palette;
         let id = self.sessions.active.clone().unwrap();
+        let opacity = if self.sessions.inspector.is_some() {
+            1.
+        } else {
+            self.sessions
+                .entrance
+                .opacity(&id, cx.reduce_motion(), std::time::Instant::now())
+        };
+        if opacity < 1. {
+            w.request_animation_frame();
+        }
         let tab = self.sessions.tabs.iter().find(|t| t["id"] == id);
         let kind = tab
             .and_then(|t| t["sessionType"].as_str())
@@ -101,8 +120,13 @@ impl Workspace {
                 .flex()
                 .flex_1()
                 .min_h_0()
-                .when(self.server_mode(), |d| d.child(self.sidebar(cx)))
-                .child(self.desktop_view(&id, w, cx));
+                .when(
+                    self.server_mode() && !self.sessions.desktop_expanded(),
+                    |d| d.child(self.sidebar(cx)),
+                )
+                .relative()
+                .child(self.desktop_view(&id, w, cx).opacity(opacity))
+                .children(self.status_banner(cx));
         }
         let layout = tab.and_then(|t| t["layout"].as_str()).unwrap_or_default();
         let local = self.sessions.is_local();
@@ -135,7 +159,11 @@ impl Workspace {
         let height =
             (crate::ui::design(w.viewport_size().height) - top - if local { 0. } else { STRIP })
                 .max(1.);
-        let split = *self.sessions.panels.entry(id.clone()).or_default();
+        let split = if can_files && terminal {
+            self.panel_size(&id)
+        } else {
+            PanelSize::default()
+        };
         let files_height = if !can_files {
             0.
         } else if !terminal {
@@ -170,6 +198,7 @@ impl Workspace {
             );
             let mut upper = div()
                 .id("terminal-area")
+                .when(local, |d| d.opacity(opacity))
                 .test_support()
                 .relative()
                 .flex()
@@ -182,8 +211,10 @@ impl Workspace {
                 .child(self.terminal_tree(&id, area, w, cx));
             if dock {
                 let pane = self.sessions.pane_id().unwrap_or(&id).to_owned();
-                upper =
-                    upper.child(self.terminal_dock(&pane, can_files, files_height == 0., w, cx));
+                upper = upper
+                    .on_modifiers_changed(cx.listener(Self::dock_modifiers))
+                    .capture_key_down(cx.listener(Self::dock_key))
+                    .child(self.terminal_dock(&pane, can_files, files_height == 0., w, cx));
             }
             center = center.child(upper.child(self.terminal_frame()));
         }
@@ -202,12 +233,13 @@ impl Workspace {
                     MouseButton::Left,
                     cx.listener(|ws, e: &MouseDownEvent, _, cx| {
                         if e.click_count == 2 {
-                            if let Some(id) = &ws.sessions.active {
-                                ws.sessions.panels.remove(id);
+                            if let Some(id) = ws.sessions.active.clone() {
+                                ws.sessions.panels.insert(id.clone(), PanelSize::default());
+                                ws.commit_panel(&id, cx);
                             }
                             cx.notify();
                         } else {
-                            ws.sessions.dragging = Some(Divider::Files);
+                            ws.sessions.dragging = Some(Divider::Files { moved: false });
                             cx.notify();
                         }
                         cx.stop_propagation();
@@ -217,10 +249,13 @@ impl Workspace {
                 crate::chrome::HoverButton::new(handle, move |d, t| {
                     d.child(div().h(unit(1. + t)).w_full().bg(p.outline.opacity(t)))
                 })
-                .sidebar(matches!(self.sessions.dragging, Some(Divider::Files))),
+                .sidebar(matches!(
+                    self.sessions.dragging,
+                    Some(Divider::Files { .. })
+                )),
             );
         }
-        let strip = (!local).then(|| self.transfer_strip(&id, cx));
+        let strip = (!local).then(|| self.transfer_strip(Some(&id), w, cx));
         div()
             .relative()
             .flex()
@@ -238,7 +273,7 @@ impl Workspace {
                     .overflow_hidden()
                     .when(server, |d| d.child(self.sidebar(cx)))
                     .when(!server, |d| d.children(sidebar.take()))
-                    .child(center)
+                    .child(center.children(self.status_banner(cx)))
                     .when(server, |d| d.children(sidebar))
                     .when(!local && !server && !self.sessions.copilot_open, |d| {
                         d.child(
@@ -286,22 +321,14 @@ impl Workspace {
                         )
                     }),
             )
+            .when(!local, |d| d.opacity(opacity))
             .children(strip)
             .on_mouse_move(cx.listener(move |ws, e: &MouseMoveEvent, w, cx| {
-                if let Some(drag) = &mut ws.sessions.pane_drag {
-                    if e.dragging() {
-                        drag.update(e.position);
-                    } else {
-                        ws.sessions.pane_drag = None;
-                    }
-                    cx.notify();
-                    return;
-                }
                 let Some(target) = ws.sessions.dragging else {
                     return;
                 };
                 if !e.dragging() {
-                    ws.sessions.dragging = None;
+                    ws.finish_divider(cx);
                     return;
                 }
                 match target {
@@ -311,9 +338,10 @@ impl Workspace {
                         } else {
                             crate::ui::design(e.position.x)
                         };
-                        ws.sessions.sidebar_width = if x < 230. { 220. } else { x.min(360.) };
+                        ws.sessions.sidebar_width = if x <= 230. { 220. } else { x.min(360.) };
                     }
-                    Divider::Files => {
+                    Divider::Files { .. } => {
+                        ws.sessions.dragging = Some(Divider::Files { moved: true });
                         let desired =
                             crate::ui::design(w.viewport_size().height - e.position.y) - STRIP;
                         ws.sessions
@@ -327,15 +355,21 @@ impl Workspace {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|ws, _, w, cx| {
-                    ws.sessions.dragging = None;
-                    ws.finish_pane_resize(w, cx);
+                cx.listener(|ws, _, _, cx| {
+                    ws.finish_divider(cx);
                 }),
             )
     }
 
     pub(crate) fn connected_view(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let id = self.sessions.active.clone().unwrap();
+        if self.sessions.desktop_expanded() {
+            return div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .child(self.session_view(w, cx));
+        }
         let row = div().flex().flex_1().min_h_0().w_full().child(
             div()
                 .flex()
@@ -347,100 +381,6 @@ impl Workspace {
                 .child(self.session_view(w, cx)),
         );
         self.with_wings(row, &id, w, cx)
-    }
-
-    fn transfer_strip(&self, id: &str, cx: &Context<Self>) -> Div {
-        let p = self.palette;
-        let zh = self.zh;
-        let pending = self.sessions.snapshot["transfers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|item| {
-                matches!(
-                    item["status"].as_str(),
-                    Some("queued" | "running" | "verifying" | "finalizing")
-                )
-            })
-            .count();
-        let connected = self.sessions.snapshot["sessions"][id]["connected"] == true;
-        div()
-            .flex()
-            .items_center()
-            .gap(unit(10.))
-            .w_full()
-            .flex_none()
-            .h(unit(STRIP))
-            .bg(p.bg)
-            .border_t_1()
-            .border_color(p.border_default)
-            .pl(unit(
-                if self.server_mode() {
-                    self.host_width()
-                } else {
-                    self.session_sidebar_width()
-                } + 12.,
-            ))
-            .pr(unit(10.))
-            .text_size(crate::ui::text(11.))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr(zh, "传输任务", "Transfers")),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(unit(6.))
-                    .min_w_0()
-                    .overflow_hidden()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(p.border)
-                    .bg(p.panel)
-                    .h(unit(18.))
-                    .px(unit(8.))
-                    .child(div().size(unit(5.)).rounded_full().bg(if connected {
-                        p.success
-                    } else {
-                        p.warning
-                    }))
-                    .child(
-                        div()
-                            .text_color(p.muted)
-                            .text_size(crate::ui::text(10.))
-                            .child(tr(zh, "会话 ID", "Session ID")),
-                    )
-                    .child(
-                        div()
-                            .font_family("JetBrains Mono")
-                            .text_size(crate::ui::text(10.))
-                            .truncate()
-                            .child(id.to_owned()),
-                    ),
-            )
-            .child(div().flex_1())
-            .child(
-                Button::new("session-transfers")
-                    .custom(
-                        ButtonCustomVariant::new(cx)
-                            .foreground(p.faint)
-                            .hover(p.hover)
-                            .hover_foreground(p.text),
-                    )
-                    .h(unit(22.))
-                    .px(unit(8.))
-                    .child(div().text_size(crate::ui::text(12.)).child(if zh {
-                        format!("{pending} 个任务运行中")
-                    } else {
-                        format!("{pending} running")
-                    }))
-                    .on_click(cx.listener(|ws, _, _, cx| {
-                        ws.navigate(Page::Transfers, cx);
-                        ws.sessions.transfer_queue = true;
-                    })),
-            )
     }
 }
 
@@ -460,6 +400,7 @@ mod tests {
         split.resize(height, 800., false);
         assert_eq!(split.height(height, false), 490.);
         split.resize(height, 0., false);
-        assert_eq!(split.height(height, false), 25.);
+        assert!((split.height(height, false) - 25.).abs() < 0.001);
+        assert_eq!(split.encode()["ratio"], 3.57);
     }
 }

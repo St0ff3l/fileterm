@@ -410,6 +410,7 @@ pub(super) async fn negotiate(
     gpu_pipeline: Option<(SharedGpuQueue, Arc<Notify>)>,
     audio_pipeline: Option<(SharedAudioQueue, Arc<Notify>)>,
     shared_folders: Vec<RdpSharedFolder>,
+    latency: Option<&crate::sessions::desktop::latency::Latency>,
 ) -> Result<NegotiatedRdp, String> {
     let pin: String = field(profile, "rdpFingerprint")
         .chars()
@@ -423,7 +424,8 @@ pub(super) async fn negotiate(
         if !pin.is_empty() || !profile["rdpTlsOnly"].is_null() {
             return Err("RDP standard security conflicts with TLS or a pinned certificate".into());
         }
-        let stream = crate::sessions::desktop::connect(app, profile, tab_id, window_label).await?;
+        let stream =
+            crate::sessions::desktop::connect(app, profile, tab_id, window_label, latency).await?;
         return timeout(
             Duration::from_secs(30),
             standard::negotiate(stream, profile),
@@ -439,9 +441,10 @@ pub(super) async fn negotiate(
         let audio_pipeline = audio_pipeline.clone();
         let shared_folders = shared_folders.clone();
         async move {
-            let stream = crate::sessions::desktop::connect(app, profile, tab_id, window_label)
-                .await
-                .map_err(WireError::Other)?;
+            let stream =
+                crate::sessions::desktop::connect(app, profile, tab_id, window_label, latency)
+                    .await
+                    .map_err(WireError::Other)?;
             timeout(
                 Duration::from_secs(30),
                 open_wire(
@@ -572,6 +575,7 @@ pub(crate) async fn probe(
         None,
         None,
         Vec::new(),
+        None,
     )
     .await
     .map(|_| ())

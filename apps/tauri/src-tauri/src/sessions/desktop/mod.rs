@@ -25,18 +25,19 @@ use crate::{
 use super::{reconnect::port_from_profile, terminal::set_terminal_state};
 
 mod clipboard;
+pub use clipboard::RemoteClipboardFile;
 mod frame;
 mod gpu_queue;
+mod latency;
 mod rdp;
 mod vnc;
 
 pub(crate) use frame::Frame;
-pub(crate) use gpu_queue::{lock_gpu_queue, GpuQueue, SharedGpuQueue};
 #[cfg(feature = "desktop")]
 pub(crate) use gpu_queue::{compress_gpu_packet_with_result, MIN_COMPRESS_BODY_BYTES};
+pub(crate) use gpu_queue::{lock_gpu_queue, GpuQueue, SharedGpuQueue};
+pub use rdp::LocalMonitorSpec;
 pub(crate) use rdp::{lock_audio_queue, RdpShareStatus};
-#[cfg(feature = "desktop")]
-pub(crate) use rdp::LocalMonitorSpec;
 
 type SharedRdpShares = Arc<Mutex<Option<rdp::RdpdrHandle>>>;
 
@@ -49,6 +50,7 @@ pub(crate) fn lock_frame(surface: &Surface) -> MutexGuard<'_, Frame> {
 #[derive(Clone)]
 pub(crate) struct DesktopHandle {
     pub frame: Surface,
+    pub latency: latency::Latency,
     pub gpu_queue: SharedGpuQueue,
     pub audio: rdp::SharedAudioQueue,
     pub frame_ready: Arc<Notify>,
@@ -120,6 +122,7 @@ pub enum DesktopInput {
     },
     #[serde(skip)]
     DownloadClipboardFile {
+        version: u64,
         index: u32,
         target_path: std::path::PathBuf,
         completion: tokio::sync::oneshot::Sender<Result<String, String>>,
@@ -169,6 +172,7 @@ async fn connect(
     profile: &Value,
     tab_id: &str,
     window_label: String,
+    latency: Option<&latency::Latency>,
 ) -> Result<DesktopStream, String> {
     let protocol = field(profile, "type");
     let host = field(profile, "host").trim();
@@ -197,7 +201,10 @@ async fn connect(
         return Ok(DesktopStream::Ssh(Box::new(stream)));
     }
     let stream = super::telnet::connect_network_stream(profile, host, port).await?;
-    Ok(DesktopStream::Tcp(stream))
+    Ok(DesktopStream::Tcp(
+        stream,
+        latency.and_then(|value| value.track(profile)),
+    ))
 }
 
 pub(crate) async fn test(
@@ -209,7 +216,7 @@ pub(crate) async fn test(
     if field(profile, "type") == "rdp" {
         return rdp::probe(app, profile, tab_id, window_label).await;
     }
-    let stream = connect(app, profile, tab_id, window_label).await?;
+    let stream = connect(app, profile, tab_id, window_label, None).await?;
     timeout(Duration::from_secs(30), vnc::probe(stream))
         .await
         .map_err(|_| "Remote desktop connection test timed out".to_string())?
@@ -226,6 +233,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         let gpu_queue = Arc::new(Mutex::new(GpuQueue::default()));
         let audio = rdp::SharedAudioQueue::default();
         let frame_ready = Arc::new(Notify::new());
+        let latency = latency::Latency::default();
         let gpu_drained = Arc::new(Notify::new());
         let audio_ready = Arc::new(Notify::new());
         let closed = Arc::new(AtomicBool::new(false));
@@ -253,6 +261,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
                 tab_id.clone(),
                 DesktopHandle {
                     frame: frame.clone(),
+                    latency: latency.clone(),
                     gpu_queue: gpu_queue.clone(),
                     audio: audio.clone(),
                     frame_ready: frame_ready.clone(),
@@ -275,6 +284,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
             tab_id: &tab_id,
             profile: &profile,
             frame: &frame,
+            latency: &latency,
             gpu_queue: &gpu_queue,
             audio: &audio,
             frame_ready: &frame_ready,
@@ -289,7 +299,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
                 if field(&profile, "type") == "rdp" {
                     rdp::run(session, webcodecs_h264, &mut commands).await
                 } else {
-                    let stream = connect(&app, &profile, &tab_id, "main".into()).await?;
+                    let stream = connect(&app, &profile, &tab_id, "main".into(),Some(&latency)).await?;
                     vnc::run(session, stream, &mut commands).await
                 }
             } => Some(result),
@@ -358,6 +368,7 @@ struct Session<'a> {
     tab_id: &'a str,
     profile: &'a Value,
     frame: &'a Surface,
+    latency: &'a latency::Latency,
     gpu_queue: &'a SharedGpuQueue,
     audio: &'a rdp::SharedAudioQueue,
     frame_ready: &'a Arc<Notify>,

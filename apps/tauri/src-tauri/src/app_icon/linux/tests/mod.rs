@@ -394,7 +394,7 @@ fn desktop_exec_uses_both_escape_layers() {
     );
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 #[test]
 fn generated_entries_round_trip_through_native_gio_with_special_path_characters() {
     use gtk::gio::prelude::{AppInfoExt, IconExt};

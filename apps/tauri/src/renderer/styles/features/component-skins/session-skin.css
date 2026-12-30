@@ -189,12 +189,6 @@
   box-shadow: var(--shadow-lg);
 }
 
-:root:not([data-theme]) .file-drag-preview-icon,
-:root:not([data-theme*='light']) .file-drag-preview-icon,
-:root[data-theme='default'] .file-drag-preview-icon {
-  color: var(--accent-text);
-}
-
 :root:not([data-theme]) .transfer-strip,
 :root:not([data-theme*='light']) .transfer-strip,
 :root[data-theme='default'] .transfer-strip {

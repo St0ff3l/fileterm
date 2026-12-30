@@ -1,4 +1,4 @@
-use super::Tab;
+use super::{Tab, close_revisions, order::TabSnapshot};
 use crate::{Page, Workspace, tr};
 use fileterm_lib::commands;
 use gpui_kit::{
@@ -38,13 +38,13 @@ impl Workspace {
     pub(super) fn tab_menu(
         &self,
         index: usize,
-        order: Rc<Vec<Tab>>,
+        order: Rc<TabSnapshot>,
         label: String,
         cx: &Context<Self>,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + use<> {
         let owner = cx.weak_entity();
         let zh = self.zh;
-        let session = match &order[index] {
+        let session = match &order.tabs[index] {
             Tab::Session(id) => self.sessions.tabs.iter().find(|t| t["id"] == *id),
             _ => None,
         };
@@ -56,7 +56,9 @@ impl Workspace {
         let status = session
             .and_then(|t| t["status"].as_str())
             .map(str::to_owned);
-        let connect_all = session.is_some() && self.sessions.tabs.iter().any(reconnectable);
+        let connect_all = !self.sessions.opening
+            && session.is_some()
+            && self.sessions.tabs.iter().any(reconnectable);
         let log = session.is_some_and(|t| t["sessionType"] != "ftp");
         move |menu, _, _| {
             let item = |title, action, enabled: bool| {
@@ -67,7 +69,7 @@ impl Workspace {
                     .disabled(!enabled)
                     .on_click(move |_, w, cx| {
                         let _ = view.update(cx, |ws, cx| {
-                            if !enabled || !ws.can_navigate() || ws.sessions.order != *order {
+                            if !enabled || !ws.can_navigate() || !order.matches(&mut ws.sessions) {
                                 return;
                             }
                             ws.tab_menu_action(index, action, &label, w, cx);
@@ -107,15 +109,13 @@ impl Workspace {
                 .item(item(
                     tr(zh, "关闭", "Close"),
                     Action::Close,
-                    order[index] == Tab::Home(crate::Page::Transfers)
-                        || session_present(&order[index])
-                        || order.len() > 1,
+                    session_present(&order.tabs[index]) || order.tabs.len() > 1,
                 ))
                 .separator()
                 .item(item(
                     tr(zh, "关闭其他", "Close Others"),
                     Action::Others,
-                    order.len() > 1,
+                    order.tabs.len() > 1,
                 ))
                 .item(item(tr(zh, "关闭全部", "Close All"), Action::All, true))
         }
@@ -175,46 +175,74 @@ impl Workspace {
         }
     }
 
-    fn confirm_tab_batch(&self, keep: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
+    fn confirm_tab_batch(&mut self, keep: Option<usize>, w: &mut Window, cx: &mut Context<Self>) {
         let zh = self.zh;
-        let order = self.sessions.order.clone();
+        let order = self.sessions.tab_snapshot();
         let owner = cx.weak_entity();
         let title = if keep.is_some() {
             tr(zh, "关闭其他", "Close Others")
         } else {
             tr(zh, "关闭全部", "Close All")
         };
-        let count = order.len() - usize::from(keep.is_some());
-        let note = if zh {
+        let grouped = self.server_mode();
+        let (ids, local) = closing(&order.tabs, keep, grouped);
+        let revisions = Rc::new(
+            ids.iter()
+                .map(|id| close_revisions(&self.sessions, id))
+                .collect::<Vec<_>>(),
+        );
+        let count = ids.len() + local.len();
+        if count == 0 {
+            return;
+        }
+        let note = if ids.is_empty() {
+            if zh {
+                format!("将关闭 {count} 个标签页。")
+            } else {
+                format!("Close {count} tabs?")
+            }
+        } else if zh {
             format!("将关闭 {count} 个标签页并断开其中的连接。")
         } else {
             format!("Close {count} tabs and disconnect their sessions?")
         };
-        w.open_alert_dialog(cx, move |dialog, _, cx| {
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
             let view = owner.clone();
             let order = order.clone();
+            let ids = ids.clone();
+            let local = local.clone();
+            let revisions = revisions.clone();
             crate::ui::confirm::action(dialog, cx, title, Some(note.clone()))
+                .in_window(w)
                 .ok_text(title)
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .ok_variant(ButtonVariant::Danger)
                 .on_ok(move |_, w, cx| {
                     let _ = view.update(cx, |ws, cx| {
-                        if !ws.can_navigate() || ws.sessions.order != order {
+                        if !ws.can_navigate()
+                            || !order.matches(&mut ws.sessions)
+                            || ws.server_mode() != grouped
+                            || ids.iter().zip(revisions.iter()).any(|(id, previous)| {
+                                close_revisions(&ws.sessions, id) != *previous
+                            })
+                        {
                             return;
                         }
-                        let ids = closing(&order, keep);
-                        if let Some(i) = keep {
+                        if let Some(i) = keep
+                            && i != ws.sessions.selected()
+                        {
                             ws.switch_tab(i, w, cx);
                         }
-                        for i in (0..order.len()).rev() {
-                            if Some(i) != keep && !session_present(&order[i]) {
-                                ws.close_tab(i, w, cx);
-                            }
+                        for &i in local.iter().rev() {
+                            ws.remove_local_tab(i);
                         }
                         if keep.is_none() {
                             ws.navigate(Page::Overview, cx);
+                        } else {
+                            ws.reveal_tab(ws.sessions.selected());
+                            cx.notify();
                         }
-                        ws.tab_batch(ids, false, w, cx);
+                        ws.tab_batch(ids.clone(), false, w, cx);
                     });
                     true
                 })
@@ -222,25 +250,41 @@ impl Workspace {
     }
 
     fn tab_batch(&mut self, ids: Vec<String>, reconnect: bool, w: &Window, cx: &mut Context<Self>) {
-        if ids.is_empty() {
+        if ids.is_empty() || self.store.locked || (reconnect && self.sessions.opening) {
             return;
         }
+        if reconnect {
+            self.sessions.opening = true;
+            cx.notify();
+        }
+        let targets = ids
+            .into_iter()
+            .map(|id| {
+                let expected = (!reconnect).then(|| close_revisions(&self.sessions, &id));
+                (id, expected)
+            })
+            .collect::<Vec<_>>();
         cx.spawn_in(w, async move |view, cx| {
-            for id in ids {
+            let mut active = None;
+            for (id, expected) in targets {
                 let Ok(Some(job)) = view.read_with(cx, |ws, _| {
                     if ws.store.locked {
                         return None;
                     }
                     let tab = ws.sessions.tabs.iter().find(|t| t["id"] == id)?;
-                    if reconnect && !reconnectable(tab) {
+                    if expected
+                        .as_ref()
+                        .is_some_and(|v| *v != close_revisions(&ws.sessions, &id))
+                        || (reconnect && !reconnectable(tab))
+                    {
                         return None;
                     }
                     let app = ws.store.app.clone();
                     Some(ws.store.runtime.spawn(async move {
-                        if reconnect {
-                            commands::app_reconnect_tab(app, id).await
+                        if let Some(expected) = expected {
+                            commands::app_close_confirmed_tab(app, id, expected).await
                         } else {
-                            commands::app_close_tab(app, id).await
+                            commands::app_reconnect_tab(app, id).await
                         }
                     }))
                 }) else {
@@ -257,6 +301,9 @@ impl Workspace {
                         }
                         match result {
                             Ok(snapshot) => {
+                                if reconnect {
+                                    active = snapshot["activeTabId"].as_str().map(str::to_owned);
+                                }
                                 ws.sessions.apply(snapshot, cx);
                                 true
                             }
@@ -268,8 +315,18 @@ impl Workspace {
                     }),
                     Ok(true)
                 ) {
+                    active = None;
                     break;
                 }
+            }
+            if reconnect {
+                let _ = view.update_in(cx, |ws, w, cx| {
+                    ws.sessions.opening = false;
+                    if active.is_some() {
+                        ws.finish_open(active, w, cx);
+                    }
+                    cx.notify();
+                });
             }
         })
         .detach();
@@ -279,18 +336,26 @@ impl Workspace {
 fn session_present(tab: &Tab) -> bool {
     matches!(tab, Tab::Session(_))
 }
-fn closing(order: &[Tab], keep: Option<usize>) -> Vec<String> {
+fn closing(order: &[Tab], keep: Option<usize>, grouped: bool) -> (Vec<String>, Vec<usize>) {
     let protected = keep.and_then(|i| match order.get(i) {
         Some(Tab::Session(id) | Tab::Monitor(id, _)) => Some(id),
         _ => None,
     });
-    order
-        .iter()
-        .filter_map(|tab| match tab {
-            Tab::Session(id) if Some(id) != protected => Some(id.clone()),
-            _ => None,
-        })
-        .collect()
+    let mut ids = Vec::new();
+    let mut local = Vec::new();
+    for (i, tab) in order.iter().enumerate() {
+        match tab {
+            Tab::Session(id) => {
+                if Some(id) != protected {
+                    ids.push(id.clone());
+                }
+            }
+            Tab::Home(page) if grouped && *page != Page::Transfers => {}
+            _ if Some(i) != keep => local.push(i),
+            _ => {}
+        }
+    }
+    (ids, local)
 }
 
 #[cfg(test)]
@@ -300,6 +365,41 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use serde_json::json;
 
+    #[gpui_kit::test]
+    fn reconnect_batch_does_not_overlap_or_steal_focus_when_skipped(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(&view, w, cx);
+            view.update(cx, |ws, cx| {
+                ws.sessions.active = None;
+                ws.tab_batch(vec!["terminal-demo".into()], true, w, cx);
+                assert!(ws.sessions.opening);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                assert!(!ws.sessions.opening);
+                assert!(ws.sessions.active.is_none());
+                ws.finish_open(Some("terminal-demo".into()), w, cx);
+                assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
+                assert!(ws.sessions.focus.is_focused(w));
+                let other = cx.focus_handle();
+                other.focus(w, cx);
+                ws.finish_open(Some("closed".into()), w, cx);
+                assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
+                assert!(other.is_focused(w));
+                ws.sessions.opening = true;
+                ws.tab_batch(vec!["missing".into()], true, w, cx);
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(view.read(cx).sessions.opening));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn keeping_monitor_protects_its_session_and_only_idle_saved_ssh_can_reconnect() {
         let tabs = [
@@ -308,8 +408,16 @@ mod tests {
             Tab::Monitor("a".into(), MonitorPage::System),
             Tab::Session("b".into()),
         ];
-        assert_eq!(closing(&tabs, Some(2)), ["b"]);
-        assert_eq!(closing(&tabs, None), ["a", "b"]);
+        assert_eq!(closing(&tabs, Some(2), false), (vec!["b".into()], vec![0]));
+        assert_eq!(closing(&tabs, Some(2), true), (vec!["b".into()], vec![]));
+        assert_eq!(
+            closing(&tabs, None, true),
+            (vec!["a".into(), "b".into()], vec![2])
+        );
+        assert_eq!(
+            closing(&tabs, None, false),
+            (vec!["a".into(), "b".into()], vec![0, 2])
+        );
         let mut tab = json!({"id":"a","sessionType":"ssh","status":"idle"});
         assert!(reconnectable(&tab));
         tab["status"] = json!("connected");
@@ -317,6 +425,132 @@ mod tests {
         tab["id"] = json!("temporary-ssh-x");
         tab["status"] = json!("error");
         assert!(!reconnectable(&tab));
+    }
+
+    #[gpui_kit::test]
+    fn batch_checks_home_identity_and_preserves_the_chosen_layout(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.new_home(cx);
+                ws.new_home(cx);
+                ws.confirm_tab_batch(Some(1), w, cx);
+            });
+            w.render_frame(cx);
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, _| ws.sessions.reorder(1, 0));
+            w.click("ok", cx);
+            assert_eq!(view.read(cx).sessions.order.len(), 3);
+        });
+        cx.run_until_parked();
+        let chosen = cx.update(|w, cx| {
+            let key = view.update(cx, |ws, cx| {
+                ws.switch_tab(1, w, cx);
+                ws.confirm_tab_batch(Some(1), w, cx);
+                ws.sessions.layout_key().unwrap().to_owned()
+            });
+            w.render_frame(cx);
+            key
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.click("ok", cx);
+            view.update(cx, |ws, _| {
+                assert_eq!(ws.sessions.order.len(), 1);
+                assert_eq!(ws.sessions.selected(), 0);
+                assert_eq!(ws.sessions.layout_key(), Some(chosen.as_str()));
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn backend_rejects_stale_close_before_worker_cleanup() {
+        let (store, root) = crate::visual::fixture();
+        store.runtime.block_on(async {
+            let state = store.app.state::<fileterm_lib::services::WorkspaceState>();
+            let fixture: serde_json::Value =
+                serde_json::from_str(include_str!("../session/fixture.json")).unwrap();
+            let id = "terminal-demo";
+            state
+                .tabs
+                .write()
+                .await
+                .push(serde_json::from_value(fixture["tabs"][0].clone()).unwrap());
+            let session = json!({
+                "profileId":"id0","aiSessionRevision":"0","accessHost":"demo","summary":"",
+                "terminalTranscript":"","remotePath":"/","followShellCwd":false,"remoteFilesLoading":false,
+                "remoteFiles":[],"fileAccessMode":"user","hasReusableSudoAuth":false,"connected":true,
+                "capabilities":fileterm_lib::services::workspace::ConnectionCapabilities::for_session_type("ssh")
+            });
+            state
+                .sessions
+                .write()
+                .await
+                .insert(id.into(), serde_json::from_value(session).unwrap());
+            state.touch_ai_session_revision(id).await;
+            let close = |rev: &str| {
+                fileterm_lib::commands::app_close_confirmed_tab(
+                    store.app.clone(),
+                    id.into(),
+                    std::collections::BTreeMap::from([(id.into(), Some(rev.to_owned()))]),
+                )
+            };
+            close("0").await.unwrap();
+            assert_eq!(state.tabs.read().await.len(), 1);
+            assert!(state.sessions.read().await.contains_key(id));
+            close("1").await.unwrap();
+            assert!(state.tabs.read().await.is_empty());
+            assert!(state.sessions.read().await.is_empty());
+        });
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn close_confirmation_rejects_replaced_sessions_and_new_panes(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| crate::visual::connected_workspace(&view, w, cx));
+        for batch in [false, true] {
+            cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    if batch {
+                        ws.confirm_tab_batch(None, w, cx);
+                    } else {
+                        ws.close_session_tab("terminal-demo".into(), false, w, cx);
+                    }
+                })
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                view.update(cx, |ws, _| {
+                    let snapshot = &mut ws.sessions.snapshot;
+                    if batch {
+                        snapshot["tabs"]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(json!({"id":"child","paneRootTabId":"terminal-demo"}));
+                    } else {
+                        snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] =
+                            "replacement".into();
+                    }
+                });
+                w.click("ok", cx);
+                assert_eq!(
+                    view.read(cx).sessions.active.as_deref(),
+                    Some("terminal-demo")
+                );
+            });
+            cx.run_until_parked();
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[gpui_kit::test]

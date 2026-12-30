@@ -69,6 +69,7 @@ pub(super) async fn run(
         webcodecs_h264.then(|| (session.gpu_queue.clone(), session.frame_ready.clone())),
         Some((session.audio.clone(), session.audio_ready.clone())),
         initial_folders,
+        Some(session.latency),
     )
     .await?;
     let resize_on_reconnect = standard
@@ -376,12 +377,13 @@ pub(super) async fn run(
                         Vec::new()
                     }
                     Some(DesktopInput::DownloadClipboardFile {
+                        version,
                         index,
                         target_path,
                         completion,
                     }) => {
                         match &clipboard {
-                            Some(clipboard) => clipboard.start_download(index, target_path, completion),
+                            Some(clipboard) => clipboard.start_download(version, index, target_path, completion),
                             None => {
                                 let _ = completion.send(Err("Remote clipboard is unavailable".into()));
                             }

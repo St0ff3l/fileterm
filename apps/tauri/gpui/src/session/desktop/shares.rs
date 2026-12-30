@@ -170,7 +170,7 @@ impl Workspace {
                 });
             })
             .content(move |_, w, cx| {
-                let font = component::Theme::global(cx).mono_font_family.clone();
+                let font = crate::ui::mono(cx);
                 ShareCard {
                     owner,
                     profile,
@@ -198,7 +198,7 @@ struct ShareCard {
     title: &'static str,
 }
 impl ShareCard {
-    fn render_card(self, w: &Window, font: SharedString) -> Div {
+    fn render_card(self, w: &Window, font: gpui_kit::Font) -> Div {
         let Self {
             owner,
             profile,
@@ -288,7 +288,7 @@ impl ShareCard {
                             div()
                                 .id(("share-detail", i))
                                 .truncate()
-                                .font_family(font.clone())
+                                .font(font.clone())
                                 .child(text)
                                 .tooltip(move |w, cx| {
                                     component::tooltip::Tooltip::new(hint.clone()).build(w, cx)
@@ -333,7 +333,7 @@ impl ShareCard {
                         let view = view.clone();
                         let key = key.clone();
                         let folder = folder.clone();
-                        w.open_alert_dialog(cx, move |dialog, _, cx| {
+                        w.open_alert_dialog(cx, move |dialog, w, cx| {
                             let view = view.clone();
                             let key = key.clone();
                             let id = folder.id.clone();
@@ -344,6 +344,7 @@ impl ShareCard {
                                 Some(folder.path.clone()),
                             )
                             .cancel_text(tr(zh, "取消", "Cancel"))
+                            .in_window(w)
                             .ok_text(remove)
                             .ok_variant(ButtonVariant::Danger)
                             .on_ok(move |_, _, cx| {

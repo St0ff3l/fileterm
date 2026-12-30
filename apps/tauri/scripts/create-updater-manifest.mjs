@@ -63,24 +63,23 @@ for (const directory of bundleDirectories) {
     continue
   }
 
-  const installers = artifacts.filter((artifact) => artifact.endsWith('-setup.exe'))
-  if (installers.length !== 1) {
-    throw new Error(`Expected exactly one NSIS installer in ${bundleDirectory}, found ${installers.length}.`)
+  const windows = artifacts.filter((file) => /-(setup|portable)\.exe$/.test(file))
+  const installers = windows.filter((file) => file.endsWith('-setup.exe'))
+  const portable = windows.filter((file) => file.endsWith('-portable.exe') && !file.endsWith('-gpui-portable.exe'))
+  if (!windows.length || installers.length !== portable.length || installers.length > 1) {
+    throw new Error(`Expected a Windows installer and matching portable pair or a GPUI portable in ${bundleDirectory}`)
   }
-
-  const installer = installers[0]
-  const architecture =
-    installer.includes('windows-arm64-') || bundleDirectory.includes('aarch64-pc-windows-msvc') ? 'arm64' : 'x64'
-  const platform = architecture === 'arm64' ? 'windows-aarch64' : 'windows-x86_64'
-  const portableExecutables = artifacts.filter((artifact) => artifact.endsWith('-portable.exe'))
-  if (portableExecutables.length !== 1) {
-    throw new Error(
-      `Expected exactly one portable executable in ${bundleDirectory}, found ${portableExecutables.length}.`
-    )
+  let architecture
+  for (const file of windows) {
+    const name = path.basename(file)
+    const match = /-windows-(x64|arm64)-(setup|portable|gpui-portable)\.exe$/.exec(name)
+    if (!match || name !== `FileTerm-${version}${match[0]}` || (architecture && architecture !== match[1])) {
+      throw new Error(`Unexpected Windows update version, architecture or runtime: ${name}`)
+    }
+    architecture = match[1]
+    const platform = architecture === 'arm64' ? 'windows-aarch64' : 'windows-x86_64'
+    await addPlatform(match[2] === 'setup' ? platform : `${platform}-${match[2]}`, file)
   }
-  const portable = portableExecutables[0]
-  await addPlatform(platform, installer)
-  await addPlatform(`${platform}-portable`, portable)
 }
 
 const manifest = {

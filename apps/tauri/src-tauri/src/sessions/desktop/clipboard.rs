@@ -28,7 +28,7 @@ const TEXT: ClipboardFormatId = ClipboardFormatId::CF_UNICODETEXT;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RemoteClipboardFile {
+pub struct RemoteClipboardFile {
     pub index: u32,
     pub name: String,
     pub size: u64,
@@ -57,7 +57,7 @@ struct ActiveDownload {
     file_index: u32,
     clip_data_id: Option<u32>,
     target_path: PathBuf,
-    file: Option<File>,
+    file: Option<tempfile::NamedTempFile>,
     total_size: Option<u64>,
     offset: u64,
     completion: Option<oneshot::Sender<Result<String, String>>>,
@@ -167,14 +167,33 @@ impl Clipboard {
 
     pub(super) fn start_download(
         &self,
+        version: u64,
         index: u32,
         target_path: PathBuf,
         completion: oneshot::Sender<Result<String, String>>,
     ) {
+        if !self.remote.lock().is_ok_and(|snapshot| {
+            snapshot.version == version
+                && snapshot
+                    .files
+                    .iter()
+                    .any(|f| f.index == index && !f.is_directory)
+        }) {
+            let _ = completion.send(Err("Remote clipboard file list changed".into()));
+            return;
+        }
         let Ok(mut state) = self.state.lock() else {
             let _ = completion.send(Err("Clipboard state unavailable".into()));
             return;
         };
+        if state
+            .active_download
+            .as_ref()
+            .and_then(|a| a.completion.as_ref())
+            .is_some_and(oneshot::Sender::is_closed)
+        {
+            state.active_download = None;
+        }
         if state.active_download.is_some() {
             let _ = completion.send(Err(
                 "Another clipboard file download is already active".into()
@@ -289,13 +308,18 @@ fn sanitize_remote_file_name(name: &str) -> String {
 
 fn finish_download(download: &mut Option<ActiveDownload>, result: Result<String, String>) {
     if let Some(mut active) = download.take() {
-        if let Some(mut file) = active.file.take() {
-            let _ = file.flush();
-        }
-        if result.is_err() {
-            let _ = std::fs::remove_file(&active.target_path);
-        }
         if let Some(tx) = active.completion.take() {
+            if tx.is_closed() {
+                return;
+            }
+            let result = result.and_then(|path| {
+                let mut file = active.file.take().ok_or("Missing clipboard download")?;
+                file.flush()
+                    .map_err(|e| format!("Failed to flush downloaded file: {e}"))?;
+                file.persist(&active.target_path)
+                    .map_err(|e| format!("Failed to save downloaded file: {}", e.error))?;
+                Ok(path)
+            });
             let _ = tx.send(result);
         }
     }
@@ -460,6 +484,14 @@ impl CliprdrBackend for Clipboard {
         if active.stream_id != response.stream_id() {
             return;
         }
+        if active
+            .completion
+            .as_ref()
+            .is_some_and(oneshot::Sender::is_closed)
+        {
+            state.active_download = None;
+            return;
+        }
         if response.is_error() {
             finish_download(
                 &mut state.active_download,
@@ -482,7 +514,8 @@ impl CliprdrBackend for Clipboard {
                 );
                 return;
             }
-            match File::create(&active.target_path) {
+            let parent = active.target_path.parent().unwrap_or(Path::new("."));
+            match tempfile::NamedTempFile::new_in(parent) {
                 Ok(file) => active.file = Some(file),
                 Err(error) => {
                     finish_download(
@@ -519,20 +552,25 @@ impl CliprdrBackend for Clipboard {
         }
 
         let data = response.data();
-        if !data.is_empty() {
-            if let Some(file) = active.file.as_mut() {
-                if let Err(error) = file.write_all(data) {
-                    finish_download(
-                        &mut state.active_download,
-                        Err(format!("Failed to write downloaded file: {error}")),
-                    );
-                    return;
-                }
-            }
-            active.offset = active.offset.saturating_add(data.len() as u64);
-        }
         let total = active.total_size.unwrap_or(0);
-        if active.offset >= total || data.is_empty() {
+        if data.is_empty() || data.len() as u64 > total.saturating_sub(active.offset) {
+            finish_download(
+                &mut state.active_download,
+                Err("Invalid clipboard file length".into()),
+            );
+            return;
+        }
+        if let Some(file) = active.file.as_mut() {
+            if let Err(error) = file.write_all(data) {
+                finish_download(
+                    &mut state.active_download,
+                    Err(format!("Failed to write downloaded file: {error}")),
+                );
+                return;
+            }
+        }
+        active.offset += data.len() as u64;
+        if active.offset == total {
             let path = active.target_path.to_string_lossy().into_owned();
             finish_download(&mut state.active_download, Ok(path));
             return;
@@ -606,6 +644,57 @@ mod tests {
     }
 
     #[test]
+    fn failed_or_cancelled_download_preserves_existing_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("existing.txt");
+        std::fs::write(&dest, b"original").unwrap();
+        for case in ["error", "short", "long", "cancel"] {
+            let mut clip = Clipboard::new(RemoteClipboard::default());
+            let (tx, mut rx) = oneshot::channel();
+            clip.on_remote_file_list(&[FileDescriptor::new("report.txt")], Some(1));
+            clip.start_download(1, 0, dest.clone(), tx);
+            let stream = || {
+                clip.state
+                    .lock()
+                    .unwrap()
+                    .active_download
+                    .as_ref()
+                    .unwrap()
+                    .stream_id
+            };
+            let id = stream();
+            if case == "error" {
+                clip.on_file_contents_response(FileContentsResponse::new_error(id));
+            } else {
+                clip.on_file_contents_response(FileContentsResponse::new_size_response(id, 3));
+                assert_eq!(std::fs::read(&dest).unwrap(), b"original");
+                let id = clip
+                    .state
+                    .lock()
+                    .unwrap()
+                    .active_download
+                    .as_ref()
+                    .unwrap()
+                    .stream_id;
+                if case == "cancel" {
+                    rx.close();
+                }
+                let data: &[u8] = match case {
+                    "short" => b"",
+                    "long" => b"abcd",
+                    _ => b"abc",
+                };
+                clip.on_file_contents_response(FileContentsResponse::new_data_response(id, data));
+            }
+            if case != "cancel" {
+                assert!(rx.try_recv().unwrap().is_err());
+            }
+            assert_eq!(std::fs::read(&dest).unwrap(), b"original");
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
     fn downloads_remote_clipboard_file_via_size_and_range() {
         let dir = std::env::temp_dir().join(format!("fileterm-clipdl-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -620,7 +709,10 @@ mod tests {
         assert_eq!(remote.lock().unwrap().files[0].name, "report.pdf");
 
         let (tx, mut rx) = oneshot::channel();
-        clip.start_download(0, out_path.clone(), tx);
+        clip.start_download(0, 0, out_path.clone(), tx);
+        assert!(rx.try_recv().unwrap().is_err());
+        let (tx, mut rx) = oneshot::channel();
+        clip.start_download(1, 0, out_path.clone(), tx);
         let size_req = clip
             .state
             .lock()

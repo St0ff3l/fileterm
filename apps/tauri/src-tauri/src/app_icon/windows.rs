@@ -8,11 +8,22 @@ use std::{
         Mutex, OnceLock,
     },
 };
+#[cfg(feature = "desktop")]
 use tauri::{AppHandle, Manager, WebviewWindow};
+#[cfg(feature = "desktop")]
 use windows::{
-    core::{Interface, Owned, HSTRING},
+    core::Owned,
     Win32::{
         Foundation::{HWND, LPARAM, WPARAM},
+        UI::WindowsAndMessaging::{
+            CreateIconFromResourceEx, SendMessageW, SetClassLongPtrW, GCLP_HICON, GCLP_HICONSM,
+            HICON, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR, WM_SETICON,
+        },
+    },
+};
+use windows::{
+    core::{Interface, HSTRING},
+    Win32::{
         System::Com::{
             CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
             COINIT_APARTMENTTHREADED, STGM_READWRITE,
@@ -21,24 +32,23 @@ use windows::{
             IShellLinkW, SHChangeNotify, ShellLink, SHCNE_UPDATEITEM, SHCNF_FLUSHNOWAIT,
             SHCNF_PATHW, SLGP_RAWPATH,
         },
-        UI::WindowsAndMessaging::{
-            CreateIconFromResourceEx, SendMessageW, SetClassLongPtrW, GCLP_HICON, GCLP_HICONSM,
-            HICON, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR, WM_SETICON,
-        },
     },
 };
 
 static SHORTCUT_ICON_REFRESH_REQUEST: AtomicU64 = AtomicU64::new(0);
 static SHORTCUT_ICON_REFRESH_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
+#[cfg(feature = "desktop")]
 type WindowIcons = [Owned<HICON>; 2];
 
+#[cfg(feature = "desktop")]
 thread_local! {
     // WM_SETICON borrows both handles. Keep each selected pair on the UI thread.
     static ICONS: [std::cell::OnceCell<Result<WindowIcons, String>>; crate::commands::APP_ICON_VARIANTS.len()] =
         const { [const { std::cell::OnceCell::new() }; crate::commands::APP_ICON_VARIANTS.len()] };
 }
 
+#[cfg(feature = "desktop")]
 fn load_icons(variant: &str) -> Result<WindowIcons, String> {
     let bytes = super::icon_bytes(variant);
     let load = || {
@@ -51,6 +61,7 @@ fn load_icons(variant: &str) -> Result<WindowIcons, String> {
     Ok([load()?, load()?])
 }
 
+#[cfg(feature = "desktop")]
 fn apply_window_icon(hwnd: HWND, variant: &str) -> Result<(), String> {
     let variants = crate::commands::APP_ICON_VARIANTS;
     let index = variants
@@ -85,8 +96,46 @@ fn apply_window_icon(hwnd: HWND, variant: &str) -> Result<(), String> {
     })
 }
 
+#[cfg(feature = "desktop")]
 pub(super) fn refresh_shortcut_icons(app: &AppHandle, variant: &str) {
-    let app = app.clone();
+    let Ok(cache) = app.path().app_cache_dir() else {
+        crate::services::logging::warn(
+            &crate::runtime_app(app),
+            "app-icon",
+            "Windows icon cache unavailable",
+        );
+        return;
+    };
+    queue_refresh(
+        crate::runtime_app(app),
+        variant,
+        cache,
+        app.path().desktop_dir().ok(),
+    );
+}
+
+#[cfg(feature = "windows-shortcuts")]
+pub fn refresh_windows_shortcuts(app: &crate::runtime::AppHandle, variant: &str) {
+    if cfg!(debug_assertions) || env::var_os("FILETERM_DATA_DIR").is_some_and(|dir| !dir.is_empty())
+    {
+        return;
+    }
+    if let Some(cache) = dirs::cache_dir() {
+        queue_refresh(
+            app.clone(),
+            variant,
+            cache.join("com.fileterm.desktop"),
+            dirs::desktop_dir(),
+        );
+    }
+}
+
+fn queue_refresh(
+    app: crate::runtime::AppHandle,
+    variant: &str,
+    cache: PathBuf,
+    desktop: Option<PathBuf>,
+) {
     let requested_variant = variant.to_string();
     let request = SHORTCUT_ICON_REFRESH_REQUEST.fetch_add(1, Ordering::AcqRel) + 1;
 
@@ -102,12 +151,12 @@ pub(super) fn refresh_shortcut_icons(app: &AppHandle, variant: &str) {
         // A user can change the selection more than once while a refresh is
         // queued. Resolve the persisted value after serializing the workers so
         // the most recent choice wins.
-        let variant = crate::commands::app_get_ui_preferences(crate::runtime_app(&app))
+        let variant = crate::commands::app_get_ui_preferences(app.clone())
             .map(|preferences| preferences.app_icon)
             .unwrap_or(requested_variant);
-        if let Err(error) = refresh_shortcut_icons_now(&app, &variant) {
+        if let Err(error) = refresh_shortcut_icons_now(&app, &variant, cache, desktop) {
             crate::services::logging::warn(
-                &crate::runtime_app(&app),
+                &app,
                 "app-icon",
                 format!("failed to refresh Windows shortcut icons: {error}"),
             );
@@ -115,13 +164,17 @@ pub(super) fn refresh_shortcut_icons(app: &AppHandle, variant: &str) {
     });
 }
 
-fn refresh_shortcut_icons_now(app: &AppHandle, variant: &str) -> Result<(), String> {
+fn refresh_shortcut_icons_now(
+    app: &crate::runtime::AppHandle,
+    variant: &str,
+    cache: PathBuf,
+    desktop: Option<PathBuf>,
+) -> Result<(), String> {
     let executable = env::current_exe().map_err(|error| error.to_string())?;
-    let icon_directory = app
-        .path()
-        .app_cache_dir()
-        .map_err(|error| error.to_string())?
-        .join("windows-icons");
+    if !crate::commands::APP_ICON_VARIANTS.contains(&variant) {
+        return Err("Invalid icon variant".into());
+    }
+    let icon_directory = cache.join("windows-icons");
     fs::create_dir_all(&icon_directory).map_err(|error| error.to_string())?;
 
     let icon_bytes = shell_icon_bytes(variant);
@@ -131,14 +184,14 @@ fn refresh_shortcut_icons_now(app: &AppHandle, variant: &str) -> Result<(), Stri
         .take(8)
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>();
-    let version = app.package_info().version.to_string();
+    let version = env!("CARGO_PKG_VERSION");
     let icon_path = icon_directory.join(format!("fileterm-{version}-{variant}-{digest}.ico"));
     let icon_matches = fs::read(&icon_path).is_ok_and(|current| current == icon_bytes);
     if !icon_matches {
         fs::write(&icon_path, &icon_bytes).map_err(|error| error.to_string())?;
     }
 
-    let shortcut_directories = shortcut_directories(app);
+    let shortcut_directories = shortcut_directories(desktop);
     let updated = refresh_shortcuts_in_directories(
         app,
         &executable,
@@ -148,7 +201,7 @@ fn refresh_shortcut_icons_now(app: &AppHandle, variant: &str) -> Result<(), Stri
     )?;
     if updated > 0 {
         crate::services::logging::info(
-            &crate::runtime_app(app),
+            app,
             "app-icon",
             format!("refreshed {updated} Windows FileTerm shortcut icon(s)"),
         );
@@ -161,9 +214,9 @@ fn shell_icon_bytes(variant: &str) -> Vec<u8> {
     super::windows_icon_bytes(variant).to_vec()
 }
 
-fn shortcut_directories(app: &AppHandle) -> Vec<PathBuf> {
+fn shortcut_directories(desktop: Option<PathBuf>) -> Vec<PathBuf> {
     let mut directories = Vec::new();
-    if let Ok(desktop) = app.path().desktop_dir() {
+    if let Some(desktop) = desktop {
         directories.push(desktop);
     }
     if let Some(app_data) = env::var_os("APPDATA").map(PathBuf::from) {
@@ -178,7 +231,7 @@ fn shortcut_directories(app: &AppHandle) -> Vec<PathBuf> {
 }
 
 fn refresh_shortcuts_in_directories(
-    app: &AppHandle,
+    app: &crate::runtime::AppHandle,
     executable: &Path,
     icon_directory: &Path,
     icon_path: &Path,
@@ -212,7 +265,7 @@ fn refresh_shortcuts_in_directories(
                         .is_some_and(|name| name.eq_ignore_ascii_case("FileTerm")) =>
                 {
                     crate::services::logging::warn(
-                        &crate::runtime_app(app),
+                        app,
                         "app-icon",
                         format!("failed to refresh shortcut {}: {error}", path.display()),
                     );
@@ -330,6 +383,7 @@ impl Drop for ComApartment {
     }
 }
 
+#[cfg(feature = "desktop")]
 pub(super) fn set_window_icon(window: &WebviewWindow, variant: &str) -> Result<(), String> {
     let target = window.clone();
     let variant = variant.to_string();
@@ -350,5 +404,5 @@ pub(super) fn set_window_icon(window: &WebviewWindow, variant: &str) -> Result<(
         .map_err(|error| error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "desktop"))]
 mod tests;

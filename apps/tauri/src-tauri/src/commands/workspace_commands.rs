@@ -132,14 +132,20 @@ pub async fn app_get_connection_library(app: AppHandle) -> Result<serde_json::Va
         .library_mutation
         .clone();
     let _guard = library_mutation.lock().await;
-    let (profiles_with_secrets, folders) =
-        crate::services::profile_ops::read_and_heal_profiles(&app)?;
-    let profiles = profiles_with_secrets
-        .iter()
-        .map(crate::services::profile_ops::strip_secret_fields_public)
-        .collect::<Vec<_>>();
+    let (profiles, folders) = read_public_connection_library(&app)?;
     Ok(serde_json::json!({
         "profiles": profiles,
         "folders": folders,
     }))
+}
+
+// The caller holds the workspace library lock.
+fn read_public_connection_library(app: &AppHandle) -> Result<(Vec<Value>, Vec<Value>), AppError> {
+    let (profiles_with_secrets, folders) =
+        crate::services::profile_ops::read_and_heal_profiles(app)?;
+    let profiles = profiles_with_secrets
+        .iter()
+        .map(crate::services::profile_ops::strip_secret_fields_public)
+        .collect::<Vec<_>>();
+    Ok((profiles, folders))
 }

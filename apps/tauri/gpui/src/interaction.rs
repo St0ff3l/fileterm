@@ -1,15 +1,19 @@
+use crate::ui::selection::SelectionControl;
+mod layout;
+mod queue;
+mod verification;
 use crate::ui::unit;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fileterm_lib::commands;
 use gpui_kit::{
-    App, ClickEvent, Entity, FocusHandle, FontWeight, KeyDownEvent, Role, SharedString, Window,
+    App, ClickEvent, Entity, FocusHandle, FontWeight, KeyDownEvent, Role, SharedString,
+    TestSupportExt, Window,
     base::FocusTrapElement,
     component::{
-        Disableable, IndexPath, Sizable,
-        button::{Button, ButtonVariants},
-        checkbox::Checkbox,
-        input::{Input, InputEvent, InputState},
+        Disableable, IndexPath,
+        button::ButtonVariants,
+        input::{InputEvent, InputState},
         scroll::ScrollableElement,
         select::{SelectEvent, SelectState},
     },
@@ -18,13 +22,17 @@ use gpui_kit::{
 };
 use serde_json::{Value, json};
 
-use crate::{Workspace, icon, tr, ui::select::Choice};
+use crate::{
+    Workspace, tr,
+    ui::select::{Choice, MenuItems},
+};
 
 pub(crate) struct Interaction {
+    pub(crate) owner: gpui_kit::AnyWindowHandle,
     request: Value,
     fields: Vec<(String, Entity<InputState>)>,
-    method: Option<Entity<SelectState<Vec<Choice>>>>,
-    keys: Option<Entity<SelectState<Vec<Choice>>>>,
+    method: Option<Entity<SelectState<MenuItems>>>,
+    keys: Option<Entity<SelectState<MenuItems>>>,
     remember: bool,
     busy: bool,
     error: Option<String>,
@@ -150,6 +158,25 @@ fn response(
 }
 
 impl Interaction {
+    fn awaiting_input(&self, cx: &App) -> bool {
+        match text(&self.request, "kind") {
+            "key-passphrase" => self
+                .fields
+                .first()
+                .is_none_or(|(_, state)| state.read(cx).value().is_empty()),
+            "keyboard-interactive" => self.request["prompts"].as_array().is_none_or(|prompts| {
+                prompts.len() != self.fields.len()
+                    || prompts
+                        .iter()
+                        .zip(&self.fields)
+                        .any(|(prompt, (_, state))| {
+                            prompt["echo"] != true && state.read(cx).value().is_empty()
+                        })
+            }),
+            _ => false,
+        }
+    }
+
     fn wants_key(&self, cx: &App) -> bool {
         self.method
             .as_ref()
@@ -214,6 +241,8 @@ impl Workspace {
                 move |view, _, event: &InputEvent, window, cx| {
                     if matches!(event, InputEvent::PressEnter { .. }) {
                         view.answer_interaction(&id, Decision::Submit, window, cx);
+                    } else if matches!(event, InputEvent::Change) {
+                        cx.notify();
                     }
                 },
             )
@@ -236,12 +265,18 @@ impl Workspace {
                         Choice("password".into(), tr(zh, "密码", "Password").into()),
                         Choice("privateKey".into(), tr(zh, "私钥", "Private Key").into()),
                     ];
-                    let select =
-                        cx.new(|cx| SelectState::new(items, Some(IndexPath::new(0)), window, cx));
+                    let select = cx.new(|cx| {
+                        SelectState::new(
+                            MenuItems::from(items),
+                            Some(IndexPath::new(0)),
+                            window,
+                            cx,
+                        )
+                    });
                     cx.subscribe_in(
                         &select,
                         window,
-                        |view, select, _: &SelectEvent<Vec<Choice>>, window, cx| {
+                        |view, select, _: &SelectEvent<MenuItems>, window, cx| {
                             let Some(item) = view.interactions.front_mut() else {
                                 return;
                             };
@@ -265,10 +300,14 @@ impl Workspace {
                                                 )
                                             })
                                             .collect();
-                                        item.keys =
-                                            Some(cx.new(|cx| {
-                                                SelectState::new(keys, None, window, cx)
-                                            }));
+                                        item.keys = Some(cx.new(|cx| {
+                                            SelectState::new(
+                                                MenuItems::from(keys),
+                                                None,
+                                                window,
+                                                cx,
+                                            )
+                                        }));
                                     }
                                     Err(e) => item.error = Some(e.to_string()),
                                 }
@@ -304,6 +343,7 @@ impl Workspace {
         }
         let first = self.interactions.is_empty();
         let item = Interaction {
+            owner: window.window_handle(),
             request,
             fields,
             method,
@@ -312,44 +352,17 @@ impl Workspace {
             busy: false,
             error: None,
             focus: cx.focus_handle(),
-            previous: if first { window.focused(cx) } else { None },
+            previous: if first && !self.store.locked {
+                window.focused(cx)
+            } else {
+                None
+            },
         };
         if first && !self.store.locked {
             item.focus(window, cx);
         }
         self.interactions.push_back(item);
         cx.notify();
-    }
-
-    pub(crate) fn end_interaction_flow(
-        &mut self,
-        flow: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.remove_interactions(|i| i.request["flowId"] == flow, window, cx);
-    }
-
-    fn remove_interactions(
-        &mut self,
-        remove: impl Fn(&Interaction) -> bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let active = self.interactions.front().is_some_and(&remove);
-        let previous = self.interactions.front().and_then(|i| i.previous.clone());
-        self.interactions.retain(|i| !remove(i));
-        if active && !self.store.locked {
-            if let Some(next) = self.interactions.front_mut() {
-                next.previous = previous;
-                next.focus(window, cx);
-            } else if let Some(focus) = previous {
-                window.focus(&focus, cx);
-            }
-        }
-        if active {
-            cx.notify();
-        }
     }
 
     fn answer_interaction(
@@ -362,7 +375,11 @@ impl Workspace {
         let Some(item) = self.interactions.front_mut() else {
             return;
         };
-        if self.store.locked || item.busy || item.request["requestId"] != id {
+        if self.store.locked
+            || item.busy
+            || item.request["requestId"] != id
+            || (choice == Decision::Submit && item.awaiting_input(cx))
+        {
             return;
         }
         let key = item.wants_key(cx).then(|| {
@@ -472,10 +489,7 @@ impl Workspace {
                 "The saved passphrase could not unlock this private key. Enter it again.",
             ).into(),
             "key-passphrase" => tr(zh,"该私钥已加密，请输入口令。","This private key is encrypted. Enter its passphrase.").into(),
-            "keyboard-interactive" => format!(
-                "{} {}\n{}\n{}", tr(zh,"验证轮次","Challenge round"), request["round"],
-                text(request,"name"), text(request,"instructions")
-            ).trim().to_owned(),
+            "keyboard-interactive" => String::new(),
             _ if rdp => tr(
                 zh, "系统无法验证这台 RDP 服务器的证书。请核对下方 SHA-256 指纹，确认服务器身份后再继续。",
                 "The system could not verify the RDP server certificate. Check the SHA-256 fingerprint below to confirm the server’s identity before continuing.",
@@ -485,109 +499,56 @@ impl Workspace {
                 "This host key is not trusted yet. Confirm the fingerprint before continuing.",
             ).into(),
         };
-        let meta = |label: &'static str, value: String| {
+        let login = kind == "credentials";
+        let mut body = div().flex().flex_col().w_full().gap(unit(12.)).p(unit(16.));
+        let mut fields = if host {
+            body = verification::body(request, description, caption, p, zh, cx);
             div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .min_w_0()
-                .gap(unit(4.))
-                .border_1()
-                .border_color(p.border)
-                .rounded(unit(4.))
-                .px(unit(10.))
-                .py(unit(8.))
-                .child(
-                    div()
-                        .text_color(p.faint)
-                        .text_size(crate::ui::text(12.))
-                        .child(label),
-                )
-                .child(div().font_family("JetBrains Mono").child(value))
-        };
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .w_full()
-            .gap(unit(10.))
-            .p(unit(16.))
-            .child(
-                div()
-                    .text_size(crate::ui::text(12.))
-                    .line_height(crate::ui::text(19.))
-                    .text_color(p.muted)
-                    .child(description),
-            )
-            .child(meta(
-                tr(zh, "认证连接", "Authentication connection"),
-                caption,
-            ));
-        if kind == "key-passphrase" {
-            body = body.child(meta(
-                tr(zh, "密钥", "Key"),
-                text(request, "keyName").to_owned(),
-            ));
+        } else if login {
+            body = body
+                .px(unit(14.))
+                .pt(unit(10.))
+                .pb(unit(12.))
+                .gap(unit(8.))
+                .child(layout::general(request, description, caption, p, zh).gap(unit(6.)));
+            layout::group(p, tr(zh, "认证", "Authentication")).px(unit(18.))
         } else {
-            body = body.child(meta(
-                tr(zh, "主机", "Host"),
-                format!("{}:{}", text(request, "host"), request["port"]),
-            ));
-        }
-        if host {
-            let current = if rdp {
-                tr(zh, "证书 SHA-256 指纹", "Certificate SHA-256 fingerprint")
-            } else {
-                tr(zh, "主机公钥指纹", "Host Key Fingerprint")
-            };
-            let known = text(request, "knownFingerprint");
-            if !known.is_empty() {
-                body=body.child(div().text_color(p.danger).child(tr(
-                    zh, "检测到该主机保存过的指纹与当前返回值不一致，请谨慎确认。",
-                    "The saved fingerprint for this host does not match the current value. Please verify carefully.",
-                )));
-            }
-            body = body.child(meta(current, text(request, "fingerprint").to_owned()));
-            if !known.is_empty() {
-                body = body.child(meta(
-                    tr(zh, "已保存指纹", "Saved Fingerprint"),
-                    known.to_owned(),
-                ));
-            }
-        }
+            layout::challenge(request, description, caption, p, zh, cx)
+        };
         if let Some(method) = &item.method {
-            let label = tr(zh, "认证方式", "Method");
-            body = body.child(label).child(
-                crate::ui::select::field(method, p)
-                    .accessibility_label(label)
-                    .disabled(item.busy)
-                    .with_size(unit(36.)),
-            );
+            let label = tr(zh, "方法", "Method");
+            fields = fields.child(layout::field(label, login, p).child(
+                crate::ui::select::form_field(method, p, label, "", item.busy),
+            ));
         }
         for (index, (label, input)) in item.fields.iter().enumerate() {
             if index == 1 && item.wants_key(cx) {
                 if let Some(keys) = &item.keys {
                     let label = tr(zh, "私钥", "Private Key");
-                    body = body.child(label).child(
-                        crate::ui::select::field(keys, p)
-                            .accessibility_label(label)
-                            .placeholder(tr(zh, "请选择已导入的密钥", "Choose an imported key"))
-                            .with_size(unit(36.))
-                            .disabled(item.busy),
-                    );
+                    fields = fields.child(layout::field(label, login, p).child(
+                        crate::ui::select::form_field(
+                            keys,
+                            p,
+                            label,
+                            tr(zh, "请选择已导入的密钥", "Choose an imported key"),
+                            item.busy,
+                        ),
+                    ));
                 }
             } else {
-                body = body.child(label.clone()).child(
-                    Input::new(input)
-                        .aria_label(label.clone())
-                        .with_size(unit(36.))
-                        .disabled(item.busy),
+                fields = fields.child(
+                    layout::field(label, login, p).child(
+                        crate::ui::form_input(input, p, window)
+                            .aria_label(label.clone())
+                            .disabled(item.busy),
+                    ),
                 );
             }
         }
         if kind == "key-passphrase" {
             let id = id.to_owned();
-            body = body.child(
-                Checkbox::new("remember-phrase")
+            fields = fields.child(
+                SelectionControl::new("remember-phrase")
                     .label(tr(
                         zh,
                         "保存此密钥口令，后续自动使用",
@@ -595,7 +556,7 @@ impl Workspace {
                     ))
                     .checked(item.remember)
                     .disabled(item.busy)
-                    .on_click(cx.listener(move |view, v: &bool, _, cx| {
+                    .on_change(cx.listener(move |view, v: &bool, _, cx| {
                         if let Some(item) = view.interactions.front_mut()
                             && item.request["requestId"] == id
                         {
@@ -604,6 +565,9 @@ impl Workspace {
                         }
                     })),
             );
+        }
+        if !host {
+            body = body.child(fields);
         }
         if let Some(error) = &item.error {
             body = body.child(div().text_color(p.danger).child(error.clone()));
@@ -616,10 +580,13 @@ impl Workspace {
         };
         let cancel = tr(zh, "取消", "Cancel");
         let action = |label: &'static str, choice| {
-            p.action_button(label)
+            p.panel_button(label, zh, window)
+                .secondary()
+                .text_color(p.text)
                 .label(label)
-                .min_w(unit(84.))
-                .with_size(unit(32.))
+                .min_w(unit(68.))
+                .px(unit(14.))
+                .accessibility_id(label)
                 .disabled(item.busy)
                 .on_click(respond(choice))
         };
@@ -629,24 +596,30 @@ impl Workspace {
             .flex_none()
             .justify_end()
             .gap(unit(10.))
-            .px(unit(16.))
-            .py(unit(10.))
+            .px(unit(if login { 14. } else { 16. }))
+            .pt(unit(8.))
+            .pb(unit(10.))
             .border_t_1()
             .border_color(p.border)
             .child(action(cancel, Decision::Cancel));
         if host {
             let once = action(tr(zh, "只接受本次", "Accept Once"), Decision::Once);
             actions = if temporary(request) {
-                actions.child(once.primary())
+                actions.child(once.primary().text_color(p.on_accent))
             } else {
                 actions.child(once).child(
-                    action(tr(zh, "接受并保存", "Accept and Save"), Decision::Trust).primary(),
+                    action(tr(zh, "接受并保存", "Accept and Save"), Decision::Trust)
+                        .primary()
+                        .text_color(p.on_accent)
+                        .loading(item.busy),
                 )
             };
         } else {
             actions = actions.child(
                 action(tr(zh, "继续连接", "Continue"), Decision::Submit)
+                    .disabled(item.busy || item.awaiting_input(cx))
                     .primary()
+                    .text_color(p.on_accent)
                     .loading(item.busy),
             );
         }
@@ -665,16 +638,20 @@ impl Workspace {
             .aria_label(title)
             .a11y_synthetic_children(|b| b.parent_node().set_modal())
             .on_key_down(cx.listener(move |view, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
-                    view.answer_interaction(&esc_id, Decision::Cancel, window, cx);
+                if event.keystroke.key == "escape" && !window.default_prevented() {
+                    window.prevent_default();
                     cx.stop_propagation();
+                    if !event.is_held {
+                        view.answer_interaction(&esc_id, Decision::Cancel, window, cx);
+                    }
                 }
             }))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .w(unit(500.))
+                    .id("interaction-card")
+                    .w(unit(if login { 620. } else { 500. }))
                     .max_w(window.viewport_size().width - unit(32.))
                     .max_h(window.viewport_size().height - unit(48.))
                     .rounded(unit(10.))
@@ -692,21 +669,29 @@ impl Workspace {
                             .items_center()
                             .justify_between()
                             .flex_none()
-                            .h(unit(44.))
-                            .pl(unit(16.))
-                            .pr(unit(8.))
+                            .min_h(unit(44.))
+                            .px(unit(if login { 14. } else { 16. }))
+                            .gap(unit(12.))
                             .bg(p.sidebar)
                             .border_b_1()
                             .border_color(p.border)
                             .font_weight(FontWeight::MEDIUM)
-                            .text_size(crate::ui::text(14.))
-                            .child(title)
+                            .text_size(crate::ui::text(if login { 13. } else { 14. }))
                             .child(
-                                Button::new("close-interaction")
+                                div()
+                                    .flex()
+                                    .min_w_0()
+                                    .items_center()
+                                    .gap(unit(8.))
+                                    .when(login, |d| {
+                                        d.child(crate::ui::icon("app-server", 16., p.muted))
+                                    })
+                                    .child(title),
+                            )
+                            .child(
+                                p.close_button("close-interaction", false, cx)
                                     .accessibility_label(cancel)
-                                    .ghost()
-                                    .with_size(unit(28.))
-                                    .child(icon("app-close", 14., p.muted))
+                                    .flex_none()
                                     .disabled(item.busy)
                                     .on_click(respond(Decision::Cancel)),
                             ),
@@ -714,11 +699,13 @@ impl Workspace {
                     .child(
                         div()
                             .min_h_0()
+                            .when(login, |d| d.max_h(window.viewport_size().height * 0.65))
                             .child(body)
                             .overflow_y_scrollbar()
                             .id(id.to_owned()),
                     )
-                    .child(actions),
+                    .child(actions)
+                    .test_support(),
             )
     }
 }
@@ -727,6 +714,60 @@ impl Workspace {
 mod tests {
     use super::{Decision::*, response};
     use serde_json::json;
+
+    #[gpui_kit::test]
+    fn escape_in_method_list_preserves_prompt(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (workspace, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            workspace.update(cx, |ws, cx| {
+                ws.request_interaction(
+                    json!({
+                        "requestId":"method-list", "kind":"credentials", "username":"fixture"
+                    }),
+                    w,
+                    cx,
+                );
+            });
+            w.render_frame(cx);
+            assert_eq!(
+                w.find("interaction-card").bounds().size.width,
+                gpui_kit::px(620.)
+            );
+            assert!(w.find("常规").bounds().bottom() < w.find("认证").bounds().top());
+            assert!(
+                w.find("interaction-card").bounds().size.height
+                    <= w.viewport_size().height * 0.65 + gpui_kit::px(98.)
+            );
+            assert_eq!(
+                w.find((
+                    "input",
+                    workspace.read(cx).interactions.front().unwrap().fields[0]
+                        .1
+                        .entity_id()
+                ))
+                .bounds()
+                .size
+                .height,
+                gpui_kit::px(36.)
+            );
+            w.click("dropdown-chevron", cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+            assert!(w.try_find("dropdown-checked").is_some());
+        });
+        cx.simulate_keystrokes("down escape");
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("dropdown-checked").is_none());
+            crate::visual::repeat_escape(w, cx);
+            let item = workspace.read(cx).interactions.front().unwrap();
+            assert!(!item.busy && item.error.is_none());
+            assert!(!item.wants_key(cx));
+            assert_eq!(item.fields[0].1.read(cx).value().as_str(), "fixture");
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn trust_is_explicit_and_temporary_tabs_never_save() {

@@ -1,3 +1,4 @@
+use crate::ui::selection::SelectionControl;
 use crate::ui::unit;
 use fileterm_lib::{
     commands,
@@ -12,8 +13,7 @@ use gpui_kit::{
     component::{
         ActiveTheme, Disableable, IndexPath, Sizable,
         button::{Button, ButtonVariants},
-        checkbox::Checkbox,
-        input::{Input, InputState},
+        input::InputState,
         scroll::ScrollableElement,
         select::{SelectEvent, SelectState},
     },
@@ -23,10 +23,13 @@ use gpui_kit::{
 use serde_json::{Value, json};
 
 use super::field;
-use crate::{Page, Workspace, icon, tr, ui::select::Choice};
+use crate::{
+    Workspace, icon, tr,
+    ui::select::{Choice, MenuItems},
+};
 
 type Text = Entity<InputState>;
-type Picker = Entity<SelectState<Vec<Choice>>>;
+type Picker = Entity<SelectState<MenuItems>>;
 
 struct Rule {
     id: String,
@@ -39,8 +42,11 @@ struct Rule {
     auto: bool,
 }
 
+mod locale;
+mod saved;
+pub(super) use saved::Saved;
 struct Route {
-    palette: crate::Palette,
+    ssh_only: bool,
     zh: bool,
     id: Option<String>,
     tunnel: bool,
@@ -88,11 +94,10 @@ fn picker(items: Vec<Choice>, value: &str, w: &mut Window, cx: &mut Context<Rout
         .iter()
         .position(|item| item.0 == value)
         .unwrap_or_default();
-    let control = cx.new(|cx| SelectState::new(items, Some(IndexPath::new(pos)), w, cx));
-    cx.subscribe(&control, |_, _, _: &SelectEvent<Vec<Choice>>, cx| {
-        cx.notify()
-    })
-    .detach();
+    let control =
+        cx.new(|cx| SelectState::new(MenuItems::from(items), Some(IndexPath::new(pos)), w, cx));
+    cx.subscribe(&control, |_, _, _: &SelectEvent<MenuItems>, cx| cx.notify())
+        .detach();
     control
 }
 
@@ -138,18 +143,13 @@ fn control(label: &'static str, input: impl IntoElement) -> Div {
 
 impl Rule {
     fn new(source: &Value, zh: bool, w: &mut Window, cx: &mut Context<Route>) -> Self {
-        let kinds = choices(&[
-            ("local", tr(zh, "本地转发", "Local")),
-            ("remote", tr(zh, "远程转发", "Remote")),
-            ("dynamic", tr(zh, "动态转发", "Dynamic")),
-        ]);
         Self {
             id: source["id"]
                 .as_str()
                 .map(str::to_owned)
                 .unwrap_or_else(|| storage::new_id("forward")),
             name: text(source, "name", "", w, cx),
-            kind: picker(kinds, field(source, "kind"), w, cx),
+            kind: picker(locale::rules(zh), field(source, "kind"), w, cx),
             bind_host: text(source, "bindHost", "127.0.0.1", w, cx),
             bind_port: text(source, "bindPort", "8080", w, cx),
             target_host: text(source, "targetHost", "127.0.0.1", w, cx),
@@ -186,31 +186,10 @@ impl Route {
         cx: &mut Context<Self>,
     ) -> Self {
         let zh = ws.zh;
-        let kinds = if tunnel && source["type"] == "ssh" && source["id"].is_null() {
-            choices(&[("ssh", tr(zh, "SSH 隧道", "SSH tunnel"))])
-        } else if tunnel {
-            choices(&[
-                ("ssh", tr(zh, "SSH 隧道", "SSH tunnel")),
-                ("http", tr(zh, "HTTP 隧道", "HTTP tunnel")),
-            ])
-        } else {
-            choices(&[("socks5", "SOCKS5"), ("http", "HTTP CONNECT")])
-        };
         let current = field(&source["standalone"], "connectionId");
-        let mut hosts = choices(&[("", tr(zh, "跟随连接", "On connection"))]);
-        hosts.extend(
-            ws.store
-                .profiles
-                .iter()
-                .filter(|p| p["type"] == "ssh")
-                .map(|p| Choice(field(p, "id").to_owned(), field(p, "name").to_owned())),
-        );
-        if !hosts.iter().any(|item| item.0 == current) {
-            hosts.push(Choice(
-                current.to_string(),
-                tr(zh, "连接不存在", "Missing connection").into(),
-            ));
-        }
+        let ssh_only = tunnel && source["type"] == "ssh" && source["id"].is_null();
+        let kinds = locale::kinds(tunnel, ssh_only, zh);
+        let hosts = locale::hosts(ws, current);
         let mut rules = vec![];
         if tunnel {
             rules.extend(
@@ -231,7 +210,7 @@ impl Route {
             ""
         };
         Self {
-            palette: ws.palette,
+            ssh_only,
             zh,
             tunnel,
             id: source["id"].as_str().map(str::to_owned),
@@ -341,25 +320,23 @@ impl Route {
 }
 
 impl Render for Route {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zh = self.zh;
+        let palette = *cx.global::<crate::Palette>();
         let p = cx.theme();
         let busy = self.saving;
         let input = |label: &'static str, state: &Text| {
             control(
                 label,
-                Input::new(state)
+                crate::ui::form_input(state, palette, w)
                     .aria_label(label)
-                    .disabled(busy)
-                    .with_size(unit(36.)),
+                    .disabled(busy),
             )
         };
         let select = |label: &'static str, state: &Picker, disabled: bool| {
             control(
                 label,
-                crate::ui::select::field(state, self.palette)
-                    .accessibility_label(label)
-                    .disabled(busy || disabled),
+                crate::ui::select::form_field(state, palette, label, "", busy || disabled),
             )
         };
         let mut body = div()
@@ -388,7 +365,7 @@ impl Render for Route {
                     ))
                     .when(!selected(&self.connection, cx).is_empty(), |d| {
                         d.child(
-                            Checkbox::new("route-standalone-auto")
+                            SelectionControl::new("route-standalone-auto")
                                 .label(tr(zh, "随应用启动", "Start with app"))
                                 .checked(self.auto)
                                 .disabled(busy)
@@ -431,7 +408,7 @@ impl Render for Route {
                         lined()
                             .justify_between()
                             .child(
-                                Checkbox::new(format!("auto-{}", r.id))
+                                SelectionControl::new(format!("auto-{}", r.id))
                                     .label(tr(zh, "连接时自动启动", "Start on connect"))
                                     .checked(r.auto)
                                     .disabled(busy)
@@ -489,15 +466,14 @@ impl Render for Route {
             body = body.child(
                 lined().child(control(
                     secret_label,
-                    Input::new(&self.secret)
+                    crate::ui::form_input(&self.secret, palette, w)
                         .aria_label(secret_label)
-                        .disabled(busy || self.clear_secret)
-                        .with_size(unit(34.)),
+                        .disabled(busy || self.clear_secret),
                 )),
             );
             if self.saved {
                 body = body.child(
-                    Checkbox::new("route-clear-secret")
+                    SelectionControl::new("route-clear-secret")
                         .checked(self.clear_secret)
                         .label(tr(zh, "清除已保存的凭据", "Clear saved credential"))
                         .disabled(busy)
@@ -577,12 +553,12 @@ impl Workspace {
         if self.store.locked {
             return;
         }
-        let zh = self.zh;
+        use crate::form_window::FormTitle::Localized;
         let title = match (tunnel, source["id"].is_string()) {
-            (true, true) => tr(zh, "编辑隧道", "Edit tunnel"),
-            (true, false) => tr(zh, "新建隧道", "New tunnel"),
-            (false, true) => tr(zh, "编辑代理", "Edit proxy"),
-            (false, false) => tr(zh, "新建代理", "New proxy"),
+            (true, true) => Localized("编辑隧道", "Edit tunnel"),
+            (true, false) => Localized("新建隧道", "New tunnel"),
+            (false, true) => Localized("编辑代理", "Edit proxy"),
+            (false, false) => Localized("新建代理", "New proxy"),
         };
         let kind = if tunnel { "tunnel-form" } else { "proxy-form" };
         let target = source["id"]
@@ -590,14 +566,30 @@ impl Workspace {
             .map(str::to_owned)
             .or_else(|| editor_revision.clone());
         let source = source.clone();
+        let owner = cx.weak_entity();
         self.open_form(
             kind,
             target,
-            title.into(),
+            title,
             w,
             cx,
             Box::new(move |ws, w, cx| {
-                let form = cx.new(|cx| Route::new(ws, tunnel, &source, w, cx));
+                let form = cx.new(|cx| {
+                    if let Some(owner) = owner.upgrade() {
+                        cx.observe_in(&owner, w, |route: &mut Route, owner, w, cx| {
+                            let (zh, hosts) = {
+                                let ws = owner.read(cx);
+                                if ws.zh == route.zh || ws.store.locked {
+                                    return;
+                                }
+                                (ws.zh, locale::hosts(ws, selected(&route.connection, cx)))
+                            };
+                            route.refresh_locale(zh, hosts, w, cx);
+                        })
+                        .detach();
+                    }
+                    Route::new(ws, tunnel, &source, w, cx)
+                });
                 let busy = form.clone();
                 crate::form_window::Content::Form {
                     body: form.clone().into(),
@@ -646,24 +638,15 @@ impl Workspace {
                                     cx.notify();
                                 });
                                 match result {
-                                    Ok(saved) => {
-                                        ws.close_form(w, cx);
-                                        if ws.store.locked {
-                                            return;
-                                        }
-                                        if ws.page == Page::Proxies {
-                                            ws.load_library(cx);
-                                        }
-                                        if let Some(revision) = editor_revision.as_deref()
-                                            && ws
-                                                .editor
-                                                .as_ref()
-                                                .and_then(|editor| editor.network_revision())
-                                                == Some(revision)
-                                        {
-                                            ws.refresh_editor_routes(Some((tunnel, &saved)), cx);
-                                        }
-                                    }
+                                    Ok(saved) => ws.finish_route_save(
+                                        Saved {
+                                            tunnel,
+                                            id: field(&saved, "id").to_owned(),
+                                            editor_revision,
+                                        },
+                                        w,
+                                        cx,
+                                    ),
                                     Err(e) => {
                                         let _ = form.update(cx, |form, cx| {
                                             form.error = Some(e);
@@ -684,6 +667,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Page;
     use gpui_kit::test::TestWindowExt;
 
     #[gpui_kit::test]
@@ -735,6 +719,22 @@ mod tests {
                 panic!("tunnel expected");
             };
             let rules = saved.forwards.unwrap();
+            let mut hosts = locale::hosts(workspace.read(cx), "missing");
+            hosts[0].1 = "On connection".into();
+            form.update(cx, |route, cx| {
+                route
+                    .name
+                    .update(cx, |input, cx| input.set_value("未保存", w, cx));
+                route.refresh_locale(false, hosts, w, cx);
+                assert_eq!(selected(&route.kind, cx), "ssh");
+                assert_eq!(selected(&route.connection, cx), "missing");
+                assert_eq!(selected(&route.rules[1].kind, cx), "dynamic");
+                assert_eq!(value(&route.name, cx), "未保存");
+                let Draft::Tunnel(after) = route.draft(cx).unwrap() else {
+                    panic!("expected tunnel")
+                };
+                assert_eq!(after.forwards.unwrap(), rules);
+            });
             assert_eq!(saved.standalone.flatten().unwrap().connection_id, "missing");
             assert_eq!(rules.len(), 2);
             assert_eq!(rules[0]["id"], "a");
@@ -750,6 +750,15 @@ mod tests {
             w.click("新建隧道", cx);
             w.render_frame(cx);
             assert_eq!(workspace.read(cx).forms[0].kind, "tunnel-form");
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let child = workspace.read(cx).forms[0].handle.unwrap();
+            child.update(cx, |_, w, cx| w.render_frame(cx)).unwrap();
+            workspace.update(cx, |ws, cx| {
+                ws.zh = false;
+                cx.notify();
+            });
         });
         cx.run_until_parked();
         cx.update(|_, cx| {

@@ -59,7 +59,7 @@ pub async fn app_update_profile(
     get_workspace_snapshot_and_emit(&app).await
 }
 
-pub(crate) async fn app_assign_ssh_proxy(
+pub async fn app_assign_ssh_proxy(
     app: AppHandle,
     input: crate::services::profile_ops::SshProxyAssignmentInput,
 ) -> Result<bool, AppError> {

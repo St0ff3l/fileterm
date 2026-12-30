@@ -1,10 +1,11 @@
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { t } from '../../i18n'
-import type { AppIconName } from '../common/app-icon'
 
 type FileRow = Pick<LocalFileItem | RemoteFileItem, 'name' | 'type'>
 
+const compoundExtensions = ['tar.gz', 'tar.xz', 'tar.bz2', 'tar.zst']
 const archiveExtensions = new Set([
+  ...compoundExtensions,
   '7z',
   'bz2',
   'cab',
@@ -21,21 +22,7 @@ const archiveExtensions = new Set([
   'zst'
 ])
 
-const videoExtensions = new Set([
-  'avi',
-  'flv',
-  'm4v',
-  'mkv',
-  'mov',
-  'mp4',
-  'mpeg',
-  'mpg',
-  'rm',
-  'rmvb',
-  'ts',
-  'webm',
-  'wmv'
-])
+const videoExtensions = new Set(['avi', 'flv', 'm4v', 'mkv', 'mov', 'mp4', 'mpeg', 'mpg', 'rm', 'rmvb', 'webm', 'wmv'])
 
 const audioExtensions = new Set([
   'aac',
@@ -94,9 +81,11 @@ const presentationExtensions = new Set(['key', 'odp', 'potx', 'pps', 'ppsx', 'pp
 const codeExtensions = new Set([
   'c',
   'cc',
+  'cjs',
   'cpp',
   'cs',
   'css',
+  'cts',
   'go',
   'h',
   'hpp',
@@ -111,6 +100,7 @@ const codeExtensions = new Set([
   'log',
   'lua',
   'mjs',
+  'mts',
   'php',
   'pl',
   'py',
@@ -152,7 +142,6 @@ const scriptExtensions = new Set(['bash', 'bat', 'cmd', 'command', 'fish', 'ps1'
 
 const executableExtensions = new Set(['bin', 'com', 'exe', 'run', 'scr', 'wasm'])
 
-const compoundExtensions = ['tar.gz', 'tar.xz', 'tar.bz2', 'tar.zst']
 const codeFileNames = new Set(['cmakelists.txt', 'dockerfile', 'jenkinsfile', 'makefile', 'rakefile'])
 
 function getNormalizedExtension(fileName: string) {
@@ -241,46 +230,29 @@ export function getDisplayFileTypeSortKey(row: FileRow) {
   return `1:${category}:${label}`
 }
 
-export function getDisplayFileIconName(row: FileRow): AppIconName {
-  if (row.type === 'folder') {
-    return 'folder'
-  }
-
-  const extension = getNormalizedExtension(row.name)
-  const category = getFileKindCategory(row.name, extension)
-
-  switch (category) {
+export function monochromeFileIcon(name: string) {
+  const extension = getNormalizedExtension(name)
+  if (scriptExtensions.has(extension)) return 'FileCode'
+  switch (getFileKindCategory(name, extension)) {
     case 'archive':
-      return 'archive'
+      return 'FileZip'
     case 'video':
-      return 'video'
+      return 'FileVideo'
     case 'audio':
-      return 'audio'
+      return 'FileAudio'
     case 'image':
-      return 'image'
-    case 'document':
-      return 'document'
-    case 'sheet':
-      return 'spreadsheet'
-    case 'slides':
-      return 'presentation'
-    case 'config':
-      return 'config-file'
-    case 'database':
-      return 'database'
-    case 'font':
-      return 'font-file'
-    case 'package':
-      return 'package'
+      return 'FileImage'
     case 'pdf':
-      return 'pdf'
+    case 'document':
+      return 'FileDocument'
+    case 'sheet':
+      return 'FileSpreadsheet'
+    case 'slides':
+      return 'FilePresentation'
+    case 'config':
     case 'code':
-      return 'code'
-    case 'disk':
-      return 'disk'
-    case 'executable':
-      return 'terminal-file'
+      return 'FileCode'
     default:
-      return 'file'
+      return 'File'
   }
 }

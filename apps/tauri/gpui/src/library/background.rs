@@ -111,11 +111,15 @@ impl Workspace {
             .find(|p| p["id"] == tab["profileId"])
     }
     pub(super) fn background_matches(&self, row: &Row, query: &str) -> bool {
-        row.id.to_lowercase().contains(query)
-            || source(row.data).to_lowercase().contains(query)
-            || field(row.data, "sessionType")
-                .to_lowercase()
-                .contains(query)
+        [
+            &row.cells[0][..],
+            &row.id,
+            field(row.data, "source"),
+            field(row.data, "sessionType"),
+            &row.cells[1],
+        ]
+        .iter()
+        .any(|value| value.to_lowercase().contains(query))
             || (self.store.preferences["maskConnectionAddresses"] != true
                 && self
                     .background_profile(row.data)
@@ -302,7 +306,7 @@ impl Workspace {
             )
             .child(
                 col(5)
-                    .font_family(component::Theme::global(cx).mono_font_family.clone())
+                    .font(crate::ui::mono(cx))
                     .text_size(text(11.))
                     .text_color(p.faint)
                     .child(clipped(5, row.id)),

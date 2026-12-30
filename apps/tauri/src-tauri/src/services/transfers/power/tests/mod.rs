@@ -135,7 +135,7 @@ async fn slow_native_creation_times_out_and_releases_when_it_finishes() {
     assert_eq!(owner, released_on);
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "transfer-power"))]
 #[test]
 fn windows_native_request_keeps_system_awake_and_releases_without_holding_display() {
     const CONTINUOUS: u32 = 0x8000_0000;

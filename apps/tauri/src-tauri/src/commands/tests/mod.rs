@@ -451,6 +451,26 @@ mod split_pane_close_tests {
     }
 
     #[test]
+    fn failed_promotion_preserves_the_root_and_unrelated_tabs() {
+        let tree = PaneNode::Split {
+            direction: SplitDirection::Row,
+            children: ["root", "child"]
+                .map(|id| PaneNode::Leaf { tab_id: id.into() })
+                .to_vec(),
+            weights: vec![0.5, 0.5],
+        };
+        let mut tabs = vec![tab("root", Some(tree), None)];
+        for missing in [true, false] {
+            if !missing {
+                tabs.push(tab("child", None, Some("other")));
+            }
+            let before = serde_json::to_value(&tabs).unwrap();
+            assert!(remove_split_pane_from_tabs(&mut tabs, "root", "root").is_err());
+            assert_eq!(serde_json::to_value(&tabs).unwrap(), before);
+        }
+    }
+
+    #[test]
     fn closing_the_original_root_leaf_promotes_a_surviving_pane() {
         let mut tabs = vec![
             tab(
@@ -797,6 +817,9 @@ mod ui_preferences_tests {
         let defaults = read(raw.clone());
         assert!(!defaults.follow_system_theme);
         assert_eq!(defaults.app_icon, "glass-light");
+        assert_eq!(defaults.file_icon_theme, super::FileIconTheme::FileTerm);
+        raw["fileIconTheme"] = "unknown".into();
+        assert_eq!(read(raw.clone()).file_icon_theme, super::FileIconTheme::FileTerm);
         raw["followSystemTheme"] = true.into();
         raw["appIconDefaultsVersion"] = 1.into();
         for variant in crate::commands::APP_ICON_VARIANTS {
@@ -1065,6 +1088,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1129,6 +1153,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1184,6 +1209,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1309,6 +1335,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1384,6 +1411,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1460,6 +1488,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1526,6 +1555,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1690,6 +1720,30 @@ mod ui_preferences_tests {
     }
 
     #[test]
+    fn file_icon_theme_is_persisted_and_broadcast_to_all_windows() {
+        use crate::runtime::{AppHandle, WebRuntime};
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let runtime = WebRuntime::new(root.clone(), root.clone(), root.clone());
+        let mut events = runtime.subscribe_events();
+        let app = AppHandle::from_web(runtime);
+        let save = |patch| {
+            super::app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap()).unwrap()
+        };
+        assert_eq!(super::app_get_ui_preferences(app.clone()).unwrap().file_icon_theme, super::FileIconTheme::FileTerm);
+        save(serde_json::json!({"fileIconTheme":"jetbrains"}));
+        let event = events.try_recv().unwrap();
+        assert_eq!(event.event, "app:ui-preferences-changed");
+        assert!(event.target_window.is_none());
+        assert_eq!(event.payload["fileIconTheme"], "jetbrains");
+        save(serde_json::json!({"theme":"fileterm-light"}));
+        let restored = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let reloaded = super::app_get_ui_preferences(restored).unwrap();
+        assert_eq!(reloaded.file_icon_theme, super::FileIconTheme::JetBrains);
+        assert_eq!(save(serde_json::json!({"fileIconTheme":"fileterm"})).file_icon_theme, super::FileIconTheme::FileTerm);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn terminal_interaction_survives_unrelated_preference_updates() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let app = crate::runtime::AppHandle::from_web(crate::runtime::WebRuntime::new(
@@ -1806,6 +1860,7 @@ mod ui_preferences_tests {
             topology_service_probe_interval_seconds: 60,
             compact_tab_bar: true,
             pill_buttons: false,
+            file_icon_theme: Default::default(),
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -2075,6 +2130,18 @@ mod background_session_tests {
             next_visible_top_level_tab_id(&tabs, "external"),
             Some("visible".to_string())
         );
+    }
+
+    #[test]
+    fn fallback_skips_hidden_tabs_and_split_children() {
+        let mut child = tab("child", false);
+        child.pane_root_tab_id = Some("visible".into());
+        let tabs = vec![tab("visible", false), child, tab("hidden", true)];
+        assert_eq!(
+            next_visible_top_level_tab_id(&tabs, "closed").as_deref(),
+            Some("visible")
+        );
+        assert_eq!(next_visible_top_level_tab_id(&tabs, "visible"), None);
     }
 
     #[test]

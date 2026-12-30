@@ -1,3 +1,17 @@
+pub struct ProxyAssignmentLibrary {
+    pub profiles: Vec<Value>,
+    pub names: std::collections::HashMap<String, String>,
+}
+
+pub async fn app_get_proxy_assignment_library(
+    app: AppHandle,
+) -> Result<ProxyAssignmentLibrary, AppError> {
+    let _guard = lock_library_after_transfer_hydration(&app).await?;
+    let (profiles, _) = read_public_connection_library(&app)?;
+    let names = crate::services::proxies::names(&app)?;
+    Ok(ProxyAssignmentLibrary { profiles, names })
+}
+
 pub async fn app_list_proxy_profiles(app: AppHandle) -> Result<Vec<serde_json::Value>, AppError> {
     let _guard = lock_library_after_transfer_hydration(&app).await?;
     crate::services::proxies::list(&app)

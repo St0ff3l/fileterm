@@ -2520,6 +2520,8 @@ export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = 'standard'
 export const DEFAULT_COMPACT_TAB_BAR = false
 /** Rounded pill/squircle button shape across controls; classic stays the default. */
 export const DEFAULT_PILL_BUTTONS = false
+export type FileIconTheme = 'fileterm' | 'jetbrains'
+export const DEFAULT_FILE_ICON_THEME: FileIconTheme = 'fileterm'
 /**
  * Obscure the private IP and access address in the connection summary. The
  * values stay readable on screen but are blurred, so they cannot be captured
@@ -2566,6 +2568,7 @@ export interface UiPreferences {
   topologyServiceProbeIntervalSeconds: TopologyServiceProbeIntervalSeconds
   compactTabBar: boolean
   pillButtons: boolean
+  fileIconTheme: FileIconTheme
   maskConnectionAddresses: boolean
   showLocalTerminalCommands: boolean
   localTerminalShells: LocalTerminalShellPreferences
@@ -2610,6 +2613,7 @@ export interface UiPreferencesInput {
   topologyServiceProbeIntervalSeconds?: TopologyServiceProbeIntervalSeconds
   compactTabBar?: boolean
   pillButtons?: boolean
+  fileIconTheme?: FileIconTheme
   maskConnectionAddresses?: boolean
   showLocalTerminalCommands?: boolean
   localTerminalShells?: Partial<LocalTerminalShellPreferences>

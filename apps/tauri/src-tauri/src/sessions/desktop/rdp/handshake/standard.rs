@@ -241,6 +241,7 @@ mod tests {
                     None,
                     None,
                     vec![],
+                    None,
                 )
                 .await?;
                 // The fixture closes after the encrypted Client Info, before licensing.

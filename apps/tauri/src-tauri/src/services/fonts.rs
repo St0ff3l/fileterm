@@ -31,6 +31,43 @@ struct ImportedFontIndex {
     fonts: Vec<ImportedFont>,
 }
 
+#[cfg(any(feature = "remote-desktop", test))]
+fn bold_weights(fonts: &[ImportedFont]) -> std::collections::HashMap<String, u16> {
+    let mut weights = std::collections::HashMap::<String, u16>::new();
+    for font in fonts
+        .iter()
+        .filter(|font| (600..=1000).contains(&font.font_weight))
+    {
+        let weight = weights
+            .entry(font.family.clone())
+            .or_insert(font.font_weight);
+        if font.font_weight.abs_diff(700) < weight.abs_diff(700) {
+            *weight = font.font_weight;
+        }
+    }
+    weights
+}
+
+#[cfg(feature = "remote-desktop")]
+fn update_bold_weights(app: &AppHandle, index: &ImportedFontIndex) {
+    if let Some(runtime) = app.web_runtime() {
+        *runtime
+            .font_bold_weights
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = bold_weights(&index.fonts);
+    }
+}
+
+#[cfg(feature = "remote-desktop")]
+pub fn imported_bold_weight(app: &AppHandle, family: &str) -> Option<u16> {
+    app.web_runtime()?
+        .font_bold_weights
+        .lock()
+        .ok()?
+        .get(family)
+        .copied()
+}
+
 struct FontPaths {
     index_path: PathBuf,
     fonts_dir: PathBuf,
@@ -129,6 +166,8 @@ pub fn list(app: &AppHandle) -> Result<Vec<ImportedFont>, AppError> {
             before.saturating_sub(index.fonts.len())
         ),
     );
+    #[cfg(feature = "remote-desktop")]
+    update_bold_weights(app, &index);
     Ok(index.fonts)
 }
 
@@ -389,6 +428,8 @@ pub fn import_from_path(app: &AppHandle, source_path: PathBuf) -> Result<Importe
             font_path.display()
         ),
     );
+    #[cfg(feature = "remote-desktop")]
+    update_bold_weights(app, &index);
     Ok(font)
 }
 
@@ -566,6 +607,8 @@ pub fn delete(app: &AppHandle, font_id: &str) -> Result<bool, AppError> {
             );
         }
     }
+    #[cfg(feature = "remote-desktop")]
+    update_bold_weights(app, &index);
     crate::services::logging::info(app, "fonts", format!("font deleted id={font_id}"));
     Ok(true)
 }

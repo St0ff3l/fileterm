@@ -6,7 +6,7 @@ use crate::{
 };
 use std::sync::atomic::Ordering;
 
-pub use crate::sessions::desktop::DesktopInput;
+pub use crate::sessions::desktop::{DesktopInput, LocalMonitorSpec, RemoteClipboardFile};
 pub const TILE_SIZE: u16 = 256;
 
 pub struct Tile {
@@ -95,6 +95,10 @@ pub async fn attach(app: AppHandle, tab_id: String) -> Option<Surface> {
 }
 
 impl Surface {
+    pub fn latency_ms(&self) -> Option<u32> {
+        self.0.latency.ms()
+    }
+
     pub fn generation(&self) -> u32 {
         self.0.generation
     }
@@ -115,13 +119,36 @@ impl Surface {
         if self.closed() || !crate::sessions::desktop::valid_rdp_scale(scale) {
             return false;
         }
+        self.apply_display(|completion| DesktopInput::ApplyRdpScale { scale, completion })
+            .await
+    }
+
+    pub async fn apply_rdp_monitor_layout(
+        &self,
+        mode: &str,
+        monitors: Vec<LocalMonitorSpec>,
+        width: u16,
+        height: u16,
+    ) -> bool {
+        if !matches!(mode, "single" | "dual" | "match-local") || width == 0 || height == 0 {
+            return false;
+        }
+        self.apply_display(|completion| DesktopInput::SetMonitorLayout {
+            mode: mode.to_owned(),
+            monitors,
+            width,
+            height,
+            completion,
+        })
+        .await
+    }
+
+    async fn apply_display(
+        &self,
+        command: impl FnOnce(tokio::sync::oneshot::Sender<bool>) -> DesktopInput,
+    ) -> bool {
         let (completion, applied) = tokio::sync::oneshot::channel();
-        if self
-            .0
-            .input
-            .try_send(DesktopInput::ApplyRdpScale { scale, completion })
-            .is_err()
-        {
+        if self.closed() || self.0.input.try_send(command(completion)).is_err() {
             return false;
         }
         matches!(
@@ -143,7 +170,7 @@ impl Surface {
         })
     }
 
-    pub async fn next_frame(&self, full: bool) -> Option<FrameUpdate> {
+    pub async fn next_frame(&self, full: bool) -> Option<(FrameUpdate, std::time::Duration)> {
         loop {
             let notified = self.0.frame_ready.notified();
             tokio::pin!(notified);
@@ -152,14 +179,18 @@ impl Surface {
                 return None;
             }
             {
+                let start = std::time::Instant::now();
                 let mut frame = lock_frame(&self.0.frame);
                 if frame.has_pending_packet(full) {
                     let (width, height) = frame.dimensions();
-                    return Some(FrameUpdate {
-                        width,
-                        height,
-                        tiles: frame.take_tiles(full),
-                    });
+                    return Some((
+                        FrameUpdate {
+                            width,
+                            height,
+                            tiles: frame.take_tiles(full),
+                        },
+                        start.elapsed(),
+                    ));
                 }
             }
             notified.await;
@@ -206,7 +237,63 @@ pub async fn set_display(
 }
 
 impl Surface {
-    pub fn clipboard_text(&self) -> Result<Option<String>, &'static str> {
+    pub async fn offer_clipboard_files(
+        &self,
+        paths: Vec<std::path::PathBuf>,
+    ) -> Result<usize, String> {
+        if self.closed() || self.0.clipboard.is_none() {
+            return Err("Remote clipboard unavailable".into());
+        }
+        let (completion, result) = tokio::sync::oneshot::channel();
+        self.0
+            .input
+            .try_send(DesktopInput::OfferClipboardFiles { paths, completion })
+            .map_err(|_| "Remote desktop input unavailable")?;
+        tokio::time::timeout(std::time::Duration::from_secs(10), result)
+            .await
+            .map_err(|_| "Clipboard file offer timed out")?
+            .map_err(|_| "Remote desktop disconnected")?
+    }
+
+    pub fn clipboard_files(&self) -> (u64, usize, Vec<RemoteClipboardFile>) {
+        self.0
+            .clipboard
+            .as_ref()
+            .and_then(|data| {
+                data.lock()
+                    .ok()
+                    .map(|s| (s.version, s.offered_local_files, s.files.clone()))
+            })
+            .unwrap_or_default()
+    }
+
+    pub async fn download_clipboard_file(
+        &self,
+        version: u64,
+        index: u32,
+        target_path: std::path::PathBuf,
+    ) -> Result<(), String> {
+        if self.closed() {
+            return Err("Remote desktop disconnected".into());
+        }
+        let (completion, result) = tokio::sync::oneshot::channel();
+        self.0
+            .input
+            .try_send(DesktopInput::DownloadClipboardFile {
+                version,
+                index,
+                target_path,
+                completion,
+            })
+            .map_err(|_| "Remote desktop input unavailable")?;
+        tokio::time::timeout(std::time::Duration::from_secs(120), result)
+            .await
+            .map_err(|_| "Clipboard file download timed out")?
+            .map_err(|_| "Remote desktop disconnected")??;
+        Ok(())
+    }
+
+    pub fn clipboard_snapshot(&self) -> Result<(u64, Option<String>), &'static str> {
         if self.closed() {
             return Err("Remote desktop disconnected");
         }
@@ -218,7 +305,7 @@ impl Surface {
         let data = clipboard
             .lock()
             .map_err(|_| "Remote clipboard unavailable")?;
-        Ok(data.text.clone())
+        Ok((data.version, data.text.clone()))
     }
 }
 

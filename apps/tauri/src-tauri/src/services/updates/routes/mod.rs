@@ -20,18 +20,15 @@ pub(super) fn routed(route: &str, url: &str) -> String {
 }
 
 fn verify(data: &[u8], signature: &[u8], key: &str) -> bool {
+    verified_comment(data, signature, key).is_some()
+}
+
+pub(super) fn verified_comment(data: &[u8], signature: &[u8], key: &str) -> Option<String> {
     let decode = |bytes: &[u8]| String::from_utf8(STANDARD.decode(bytes).ok()?).ok();
-    let Some(key) =
-        decode(key.trim().as_bytes()).and_then(|s| minisign_verify::PublicKey::decode(&s).ok())
-    else {
-        return false;
-    };
-    let Some(sig) =
-        decode(signature.trim_ascii()).and_then(|s| minisign_verify::Signature::decode(&s).ok())
-    else {
-        return false;
-    };
-    key.verify(data, &sig, true).is_ok()
+    let key = minisign_verify::PublicKey::decode(&decode(key.trim().as_bytes())?).ok()?;
+    let sig = minisign_verify::Signature::decode(&decode(signature.trim_ascii())?).ok()?;
+    key.verify(data, &sig, true).ok()?;
+    Some(sig.trusted_comment().to_owned())
 }
 
 struct Manifest {
@@ -227,6 +224,9 @@ pub(super) async fn measure(
     prefs: &RoutePreferences,
     channel: &str,
 ) -> Result<Report, String> {
+    #[cfg(not(feature = "desktop"))]
+    let key = super::native::public_key(app)?;
+    #[cfg(feature = "desktop")]
     let key = app
         .tauri()
         .and_then(|a| a.config().plugins.0.get("updater"))

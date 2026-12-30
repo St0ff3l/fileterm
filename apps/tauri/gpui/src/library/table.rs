@@ -1,11 +1,11 @@
-use super::{actions::Action, field, records::mono, rows::Row};
+use super::{actions::Action, field, rows::Row};
 use crate::ui::unit;
 use crate::{Page, Workspace, chrome::HoverButton, icon, tr};
 use gpui_kit::{
     AnyElement, Context, Div, Role, TestSupportExt, component::tooltip::Tooltip, div, prelude::*,
 };
 
-fn line(keys: bool) -> Div {
+pub(super) fn line(keys: bool) -> Div {
     div()
         .flex()
         .w_full()
@@ -16,7 +16,7 @@ fn line(keys: bool) -> Div {
         .gap(unit(if keys { 12. } else { 10. }))
 }
 
-fn cell(keys: bool, i: usize) -> Div {
+pub(super) fn cell(keys: bool, i: usize) -> Div {
     let d = div().truncate().min_w_0();
     let column = if keys {
         [-1.35, -1.35, -1., -1., 48., 72.][i]
@@ -110,6 +110,10 @@ impl Workspace {
         let data = row.data;
         let name = field(data, "name").to_owned();
         let primary = div()
+            .when(
+                keys && self.library.active.is_empty() && data["folderId"].is_string(),
+                |d| d.pl(unit(18.)),
+            )
             .flex()
             .items_center()
             .gap(unit(7.))
@@ -185,7 +189,7 @@ impl Workspace {
                                 .line_height(crate::ui::text(17.5))
                                 .child(field(data, "algorithm").to_owned()),
                         )
-                        .child(sub().font_family(mono()).child(fingerprint(&fp)))
+                        .child(sub().font(crate::ui::mono(cx)).child(fingerprint(&fp)))
                         .tooltip(move |w, cx| Tooltip::new(format!("{copy}\n{fp}")).build(w, cx))
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             ws.library_action(Action::CopyFingerprint, &id, w, cx)
@@ -251,12 +255,12 @@ impl Workspace {
                 );
         }
         let refs = if keys { 4 } else { 5 };
+        let standalone = data["standalone"]["connectionId"].is_string();
         let mut actions = cell(keys, refs + 1)
             .flex()
             .items_center()
             .justify_end()
-            .gap(unit(4.));
-        let standalone = data["standalone"]["connectionId"].is_string();
+            .gap(unit(if keys || standalone { 4. } else { 6. }));
         let mut buttons = row.actions;
         if keys && !buttons.contains(&Action::DeleteKey) {
             buttons.push(Action::DeleteKey)
@@ -265,10 +269,16 @@ impl Workspace {
             .into_iter()
             .filter(|a| *a != Action::CopyFingerprint)
         {
+            if action == Action::TestProxy {
+                actions = actions.child(self.proxy_test_button(idx, &row.id, cx));
+                continue;
+            }
             let (label, symbol) = action.info(zh);
             let id = row.id.clone();
-            let disabled =
-                action == Action::DeleteKey && data["usageCount"].as_u64().unwrap_or_default() > 0;
+            let disabled = (action == Action::DeleteKey
+                && data["usageCount"].as_u64().unwrap_or_default() > 0)
+                || (matches!(action, Action::EditRoute | Action::DeleteTunnel)
+                    && super::route_menu::active(data));
             let glyph = match symbol {
                 "app-trash" => "manager-app-trash",
                 "app-edit" => "manager-app-edit",
@@ -291,6 +301,9 @@ impl Workspace {
                     .rounded(unit(6.))
                     .border_1()
                     .border_color(p.border)
+                    .when(standalone && disabled, |d| {
+                        d.opacity(0.35).cursor_not_allowed()
+                    })
                     .when(!standalone, |d| {
                         d.opacity(0.).group_hover("library-row", |s| {
                             s.opacity(if disabled { 0.35 } else { 0.62 })
@@ -313,9 +326,19 @@ impl Workspace {
                     .test_support(),
             );
         }
-        let button = line
-            .child(cell(keys, refs).child(row.cells[3].clone()))
-            .child(actions);
+        let usage = if !keys && data["host"].is_string() {
+            cell(keys, refs).child(self.assignment_link(
+                idx,
+                &row.id,
+                &name,
+                row.cells[3].clone(),
+                cx,
+            ))
+        } else {
+            cell(keys, refs).child(row.cells[3].clone())
+        };
+        let button = line.child(usage).child(actions);
+        let button = button.when(keys, |b| self.key_drag(b, &row.id, &name, false, cx));
         let button = button.when(!keys && self.library.sort.column == "custom", |b| {
             self.proxy_drag(b, data, cx)
         });

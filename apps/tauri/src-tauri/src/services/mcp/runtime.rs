@@ -3,11 +3,6 @@
 /// owner-readable descriptor. The descriptor deliberately contains no
 /// connection profile information or credentials.
 pub fn start_runtime(app: &AppHandle) -> Result<(), AppError> {
-    let path = crate::storage::workspace_file(app, MCP_RUNTIME_FILE)?;
-    if path.exists() {
-        fs::remove_file(&path).map_err(|error| AppError::Storage(error.to_string()))?;
-    }
-
     let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|error| {
         AppError::Command(format!("Unable to start FileTerm MCP bridge: {error}"))
     })?;
@@ -28,7 +23,16 @@ pub fn start_runtime(app: &AppHandle) -> Result<(), AppError> {
     };
     let content = serde_json::to_vec(&descriptor)
         .map_err(|error| AppError::Serialization(error.to_string()))?;
-    crate::storage::write_restricted_file(&path, &content)?;
+    {
+        use sha2::{Digest, Sha256};
+        let path = crate::storage::workspace_file(app, MCP_RUNTIME_FILE)?;
+        let _guard = crate::storage::lock_store(&path.with_extension("lock"))?;
+        let staged = path.with_file_name(format!(".mcp-runtime-{}.tmp", uuid::Uuid::new_v4()));
+        crate::storage::write_restricted_file(&staged, &content)?;
+        crate::storage::replace_file_atomically(&staged, &path)?;
+        let state = app.state::<crate::services::WorkspaceState>();
+        *state.mcp_descriptor_digest.lock().unwrap() = Some(Sha256::digest(&content).into());
+    }
 
     let app_handle = app.clone();
     let connection_limiter = Arc::new(Semaphore::new(MCP_MAX_CONCURRENT_CLIENTS));
@@ -64,14 +68,36 @@ pub fn start_runtime(app: &AppHandle) -> Result<(), AppError> {
 /// removing it gives CLI clients an immediate and clear "app is not running"
 /// result after a normal quit.
 pub fn remove_runtime_descriptor(app: &AppHandle) {
-    let Ok(path) = crate::storage::workspace_file(app, MCP_RUNTIME_FILE) else {
-        return;
-    };
-    if let Err(error) = fs::remove_file(path) {
-        if error.kind() != io::ErrorKind::NotFound {
-            crate::services::logging::warn(app, "mcp", "unable to remove local MCP descriptor");
-        }
+    if remove_owned_descriptor(app).is_err() {
+        crate::services::logging::warn(app, "mcp", "unable to remove local MCP descriptor");
     }
+}
+
+fn remove_owned_descriptor(app: &AppHandle) -> Result<(), AppError> {
+    use sha2::{Digest, Sha256};
+    let path = crate::storage::workspace_file(app, MCP_RUNTIME_FILE)?;
+    let _guard = crate::storage::lock_store(&path.with_extension("lock"))?;
+    let state = app.state::<crate::services::WorkspaceState>();
+    let Some(expected) = state.mcp_descriptor_digest.lock().unwrap().take() else {
+        return Ok(());
+    };
+    // A newer instance can publish in the same profile before this one exits.
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if !meta.is_file() || meta.len() > 4096 => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(AppError::Storage(error.to_string())),
+    };
+    let mut bytes = Vec::new();
+    fs::File::open(&path)
+        .map_err(|error| AppError::Storage(error.to_string()))?
+        .take(4097)
+        .read_to_end(&mut bytes)
+        .map_err(|error| AppError::Storage(error.to_string()))?;
+    if <[u8; 32]>::from(Sha256::digest(&bytes)) == expected {
+        fs::remove_file(path).map_err(|error| AppError::Storage(error.to_string()))?;
+    }
+    Ok(())
 }
 
 async fn run_runtime_listener(

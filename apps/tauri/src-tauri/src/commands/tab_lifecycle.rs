@@ -21,7 +21,13 @@ pub async fn app_reconnect_tab(
                 return get_workspace_snapshot(app).await;
             }
 
-            crate::services::logging::session(&app, "INFO", "app:connection", &tab_id, "reconnect started");
+            crate::services::logging::session(
+                &app,
+                "INFO",
+                "app:connection",
+                &tab_id,
+                "reconnect started",
+            );
             stop_session_worker(&state, &tab_id).await;
             {
                 let mut sessions = state.sessions.write().await;
@@ -85,8 +91,12 @@ pub async fn app_reconnect_tab(
         {
             let resolved_profile = resolve_profile_for_session(&app, profile, true)?;
             let profile = &resolved_profile;
-            if matches!(profile["type"].as_str(), Some("rdp" | "vnc")) && !app.supports_remote_desktop() {
-                return Err(AppError::Command("Remote desktop requires FileTerm desktop".into()));
+            if matches!(profile["type"].as_str(), Some("rdp" | "vnc"))
+                && !app.supports_remote_desktop()
+            {
+                return Err(AppError::Command(
+                    "Remote desktop requires FileTerm desktop".into(),
+                ));
             }
             // Claim the reconnect before awaiting worker shutdown. Tauri can
             // dispatch Enter/button/auto-reconnect commands concurrently; a
@@ -107,7 +117,13 @@ pub async fn app_reconnect_tab(
             }
 
             // Terminate existing worker
-            crate::services::logging::session(&app, "INFO", "app:connection", &tab_id, "reconnect started");
+            crate::services::logging::session(
+                &app,
+                "INFO",
+                "app:connection",
+                &tab_id,
+                "reconnect started",
+            );
             stop_session_worker(&state, &tab_id).await;
 
             // Set connecting status. Preserve the existing transcript so the
@@ -314,8 +330,53 @@ pub async fn app_disconnect_tab(
     get_workspace_snapshot(app).await
 }
 
+/// Claim a failed standalone tab under the same lock as reconnect. A delayed
+/// UI notification must never close a replacement session or a new split.
+pub async fn app_close_failed_tab(
+    app: AppHandle,
+    tab_id: String,
+    revision: u64,
+) -> Result<Option<serde_json::Value>, AppError> {
+    let state = app.state::<crate::services::workspace::WorkspaceState>();
+    let (index, tab) = {
+        let mut tabs = state.tabs.write().await;
+        let Some(index) = tabs.iter().position(|tab| {
+            tab.id == tab_id
+                && tab.status == crate::services::WorkspaceTabStatus::Error
+                && !tab.is_background
+                && tab.source.is_none()
+                && tab.pane_root.is_none()
+                && tab.pane_root_tab_id.is_none()
+        }) else {
+            return Ok(None);
+        };
+        let sessions = state.sessions.read().await;
+        if !sessions.get(&tab_id).is_some_and(|session| {
+            !session.connected && session.reconnect_mode.as_deref() != Some("auto")
+        }) || state.ai_session_revision(&tab_id).await != revision
+        {
+            return Ok(None);
+        }
+        (index, tabs.remove(index))
+    };
+    match app_close_tab(app.clone(), tab_id.clone()).await {
+        Ok(snapshot) => Ok(Some(snapshot)),
+        Err(error) => {
+            // A transfer pause can fail before the session has been removed.
+            let mut tabs = state.tabs.write().await;
+            if !tabs.iter().any(|t| t.id == tab_id)
+                && state.sessions.read().await.contains_key(&tab_id)
+            {
+                let at = index.min(tabs.len());
+                tabs.insert(at, tab);
+            }
+            Err(error)
+        }
+    }
+}
+
 pub async fn app_close_tab(app: AppHandle, tab_id: String) -> Result<serde_json::Value, AppError> {
-    close_tab(app, tab_id, None).await
+    close_tab(app, tab_id, None, None).await
 }
 
 #[cfg(feature = "remote-desktop")]
@@ -324,13 +385,72 @@ pub(crate) async fn close_ended_rdp_tab(
     tab_id: String,
     cancel: &CancellationToken,
 ) -> Result<serde_json::Value, AppError> {
-    close_tab(app, tab_id, Some(cancel)).await
+    close_tab(app, tab_id, Some(cancel), None).await
+}
+
+/// GPUI confirms the visible root and its panes, not a later session using the same ID.
+pub async fn app_close_confirmed_tab(
+    app: AppHandle,
+    tab_id: String,
+    expected: BTreeMap<String, Option<String>>,
+) -> Result<Value, AppError> {
+    close_tab(app, tab_id, None, Some(&expected)).await
+}
+
+async fn pause_before_tab_close(app: &AppHandle, id: &str) -> Result<(), AppError> {
+    crate::services::transfers::pause_for_tab(app, id, "标签关闭后已暂停，可在重连后继续传输").await
+}
+
+async fn check_close_target(
+    state: &crate::services::workspace::WorkspaceState,
+    root: &str,
+    ids: &[String],
+    expected: &BTreeMap<String, Option<String>>,
+    claim: bool,
+) -> bool {
+    let mut tabs = state.tabs.write().await;
+    let Some(tab) = tabs
+        .iter()
+        .find(|t| t.id == root && !t.is_background && t.pane_root_tab_id.is_none())
+    else {
+        return false;
+    };
+    let current = tab
+        .pane_root
+        .as_ref()
+        .map(|p| p.leaf_tab_ids())
+        .unwrap_or_else(|| vec![root.to_owned()]);
+    if current != ids || ids.len() != expected.len() || !expected.contains_key(root) {
+        return false;
+    }
+    let sessions = state.sessions.read().await;
+    let revisions = state.ai_session_revisions.read().await;
+    for id in ids {
+        let revision = sessions
+            .contains_key(id)
+            .then(|| revisions.get(id).copied().unwrap_or_default().to_string());
+        if expected.get(id) != Some(&revision) {
+            return false;
+        }
+    }
+    if claim {
+        drop(revisions);
+        drop(sessions);
+        tabs.retain(|t| !expected.contains_key(&t.id));
+        let mut active = state.active_tab_id.write().await;
+        if active.as_ref().is_some_and(|id| expected.contains_key(id)) {
+            *active = next_visible_top_level_tab_id(&tabs, root);
+        }
+        state.active_pane_tab_id_by_root.write().await.remove(root);
+    }
+    true
 }
 
 async fn close_tab(
     app: AppHandle,
     tab_id: String,
     ended_rdp: Option<&CancellationToken>,
+    expected: Option<&BTreeMap<String, Option<String>>>,
 ) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
 
@@ -359,61 +479,11 @@ async fn close_tab(
         None
     };
 
+    if expected.is_some() && containing_root_id.is_some() {
+        return get_workspace_snapshot(app).await;
+    }
     if let Some(root_id) = containing_root_id {
-        // tab_id 是某个 root 的 leaf，等价于 close_pane
-        // 暂停传输
-        let _ = crate::services::transfers::pause_for_tab(
-            &app,
-            &tab_id,
-            "Pane 关闭后已暂停，可在重连后继续传输",
-        )
-        .await;
-        stop_session_worker(&state, &tab_id).await;
-        crate::services::session_logs::stop_for_tab(&state, &tab_id).await;
-        state
-            .serial_reconnect_attempts
-            .write()
-            .await
-            .remove(&tab_id);
-        {
-            let mut tabs = state.tabs.write().await;
-            let root_idx = tabs
-                .iter()
-                .position(|t| t.id == root_id)
-                .ok_or_else(|| AppError::Storage(format!("Root tab not found: {}", root_id)))?;
-            {
-                let root_tab = &mut tabs[root_idx];
-                if let Some(ref mut pane_root) = root_tab.pane_root {
-                    pane_root.remove_leaf(&tab_id);
-                    if let crate::services::PaneNode::Leaf { .. } = pane_root {
-                        root_tab.pane_root = None;
-                    }
-                }
-            }
-            tabs.retain(|t| t.id != tab_id);
-            let mut sessions = state.sessions.write().await;
-            sessions.remove(&tab_id);
-            state.local_terminal_launches.write().await.remove(&tab_id);
-            let mut active_panes = state.active_pane_tab_id_by_root.write().await;
-            if let Some(root_tab) = tabs.get(root_idx) {
-                if root_tab.pane_root.is_none() {
-                    active_panes.remove(&root_id);
-                } else if let Some(ref pane_root) = root_tab.pane_root {
-                    let leaves = pane_root.leaf_tab_ids();
-                    if active_panes
-                        .get(&root_id)
-                        .map(|id| id == &tab_id || !leaves.contains(id))
-                        .unwrap_or(true)
-                    {
-                        if let Some(first) = leaves.first() {
-                            active_panes.insert(root_id.clone(), first.clone());
-                        }
-                    }
-                }
-            }
-        }
-        state.remove_ai_session_revision(&tab_id).await;
-        state.forget_terminal_output_tab(&tab_id);
+        return app_close_pane(app, root_id, tab_id).await;
     } else {
         // 普通关闭（可能是独立 tab 或分屏 root）
         let all_ids_to_close = if pane_leaf_ids.is_empty() {
@@ -422,13 +492,21 @@ async fn close_tab(
             pane_leaf_ids
         };
 
+        if let Some(expected) = expected {
+            if !check_close_target(&state, &tab_id, &all_ids_to_close, expected, false).await {
+                return get_workspace_snapshot(app).await;
+            }
+            for id in &all_ids_to_close {
+                pause_before_tab_close(&app, id).await?;
+            }
+            if !check_close_target(&state, &tab_id, &all_ids_to_close, expected, true).await {
+                return get_workspace_snapshot(app).await;
+            }
+        }
         for id in &all_ids_to_close {
-            crate::services::transfers::pause_for_tab(
-                &app,
-                id,
-                "标签关闭后已暂停，可在重连后继续传输",
-            )
-            .await?;
+            if expected.is_none() {
+                pause_before_tab_close(&app, id).await?;
+            }
             if let Some(cancel) = ended_rdp {
                 // Claim the ended tab before worker cleanup so a reconnect cannot claim it too.
                 let mut tabs = state.tabs.write().await;
@@ -451,8 +529,8 @@ async fn close_tab(
             tabs.retain(|t| !all_ids_to_close.contains(&t.id));
 
             let mut active = state.active_tab_id.write().await;
-            if *active == Some(tab_id.clone()) {
-                *active = tabs.last().map(|t| t.id.clone());
+            if active.as_ref().is_some_and(|id| all_ids_to_close.contains(id)) {
+                *active = next_visible_top_level_tab_id(&tabs, &tab_id);
             }
 
             let mut sessions = state.sessions.write().await;

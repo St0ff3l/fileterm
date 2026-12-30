@@ -1,19 +1,24 @@
 mod actions;
+mod assignments;
 mod background;
 #[cfg(test)]
 mod fixtures;
+mod key_folders;
 mod keys;
 mod managed;
 mod proxy_order;
 mod records;
 mod route;
+mod route_menu;
 mod rows;
 mod table;
+mod transfers;
+pub(crate) use transfers::reconcile_transfers;
 
 use crate::ui::unit;
 use fileterm_lib::{AppError, commands};
 use gpui_kit::{
-    Context, Entity, ScrollHandle, TestSupportExt, Window,
+    Context, Entity, Role, ScrollHandle, TestSupportExt, Window,
     component::{
         Disableable,
         button::{Button, ButtonVariants},
@@ -28,24 +33,32 @@ use serde_json::Value;
 use crate::{Page, Workspace, tr};
 
 pub(crate) struct Library {
+    transfers: transfers::Center,
     searches: Vec<(Page, Entity<InputState>)>,
     page: Option<Page>,
     items: Vec<Value>,
     scroll: ScrollHandle,
     revision: u64,
+    deferred: Option<(Page, Option<String>)>,
     loading: bool,
     cursor: Option<String>,
     total: usize,
+    records_error: Option<String>,
+    records_loaded: bool,
+    key_tree: key_folders::Tree,
     groups: Vec<(String, String)>,
     active: String,
     sort: crate::manager::Sort,
     proxy_order: Vec<String>,
+    proxy_tests: std::collections::HashMap<String, route_menu::TestState>,
     pub(crate) drawer: bool,
     routes: bool,
+    saved_routes: Vec<route::Saved>,
 }
 
 fn placeholder(page: Page, zh: bool) -> &'static str {
     match page {
+        Page::Background => tr(zh, "筛选后台会话...", "Filter background sessions..."),
         Page::Keys => tr(zh, "筛选密钥...", "Filter keys..."),
         Page::Proxies => tr(zh, "筛选代理与隧道...", "Filter proxies and tunnels..."),
         _ => tr(zh, "搜索…", "Search…"),
@@ -57,11 +70,22 @@ impl Library {
         self.sort = choice;
         self.scroll.set_offset(Default::default());
     }
+    fn defer_load(&mut self, page: Page, cursor: Option<String>) {
+        // A mutation supersedes any older in-flight page, including an append.
+        self.revision += 1;
+        self.loading = false;
+        self.deferred = Some((page, cursor));
+    }
+
     fn reset(&mut self, page: Page) {
         self.items.clear();
+        self.proxy_tests.clear();
         self.scroll.set_offset(Default::default());
         self.total = 0;
+        self.records_error = None;
+        self.records_loaded = false;
         self.groups.clear();
+        self.key_tree = Default::default();
         self.active.clear();
         self.sort = Default::default();
         self.routes = false;
@@ -105,27 +129,34 @@ impl Library {
         })
         .collect();
         Self {
+            transfers: Default::default(),
             searches,
             page: None,
             items: vec![],
             scroll: ScrollHandle::new(),
             revision: 0,
+            deferred: None,
             loading: false,
             cursor: None,
             total: 0,
+            records_error: None,
+            records_loaded: false,
+            key_tree: Default::default(),
             groups: vec![],
             active: String::new(),
             sort: Default::default(),
             proxy_order: vec![],
+            proxy_tests: Default::default(),
             drawer: false,
             routes: false,
+            saved_routes: Vec::new(),
         }
     }
 }
 
 enum Loaded {
     Proxies(Vec<Value>),
-    Keys(Vec<Value>, Vec<(String, String)>),
+    Keys(Vec<Value>, Value),
     Records(Vec<Value>, Option<String>, usize),
     Snapshot(Value),
 }
@@ -134,33 +165,67 @@ fn field<'a>(item: &'a Value, key: &str) -> &'a str {
     item[key].as_str().unwrap_or_default()
 }
 
-fn merge_transfer(snapshot: &mut Value, task: Value) -> bool {
+fn merge_transfer(snapshot: &mut Value, task: Value) -> Option<(&mut Vec<Value>, usize)> {
     let id = field(&task, "id");
     if id.is_empty() {
-        return false;
+        return None;
     }
-    let Some(items) = snapshot["transfers"].as_array_mut() else {
-        return false;
-    };
-    if let Some(item) = items.iter_mut().find(|item| item["id"] == id) {
-        if item["updatedAt"].as_u64() > task["updatedAt"].as_u64() {
-            return false;
+    if snapshot["transfers"].is_null() {
+        snapshot["transfers"] = serde_json::json!([]);
+    }
+    let items = snapshot["transfers"].as_array_mut()?;
+    let index = if let Some(index) = items.iter().position(|item| item["id"] == id) {
+        if transfers::newer(&items[index], &task) {
+            return None;
         }
-        *item = task;
+        items[index] = task;
+        index
     } else {
-        items.insert(0, task);
-    }
-    true
+        items.push(task);
+        items.len() - 1
+    };
+    Some((items, index))
 }
 
 impl Workspace {
     pub(crate) fn update_transfer(&mut self, task: Value, cx: &mut Context<Self>) {
-        if merge_transfer(&mut self.sessions.snapshot, task)
-            && (self.page == Page::Transfers || self.sessions.active.is_some())
-            && !self.store.locked
-        {
+        let Some((items, index)) = merge_transfer(&mut self.sessions.snapshot, task) else {
+            return;
+        };
+        let notice = self.sessions.upload_notices.event(&items[index], self.zh);
+        let completed =
+            (items[index]["status"] == "done" && !self.store.locked).then(|| items[index].clone());
+        let count = items.len();
+        transfers::retain_history(items);
+        if count != items.len() {
+            self.sessions.upload_notices.retain(items);
+        }
+        if self.store.locked {
+            return;
+        }
+        if let Some(task) = completed {
+            self.refresh_transfer_destination(&task, cx);
+        }
+        if let Some(message) = notice {
+            self.show_error(message, cx);
+        } else if self.page == Page::Transfers || self.sessions.active.is_some() {
             cx.notify();
         }
+    }
+
+    pub(crate) fn resume_library(&mut self, cx: &mut Context<Self>) {
+        if self.store.locked {
+            return;
+        }
+        let deferred = self.library.deferred.take();
+        if self.page == Page::Proxies && !self.library.saved_routes.is_empty() {
+            self.load_library(cx);
+        } else if let Some((page, cursor)) = deferred
+            && page == self.page
+        {
+            self.fetch_library(cursor, cx);
+        }
+        self.apply_saved_routes(cx);
     }
 
     pub(crate) fn load_library(&mut self, cx: &mut Context<Self>) {
@@ -169,9 +234,18 @@ impl Workspace {
 
     fn fetch_library(&mut self, cursor: Option<String>, cx: &mut Context<Self>) {
         let page = self.page;
-        if self.store.locked || !self.library.searches.iter().any(|(p, _)| *p == page) {
+        if !self.library.searches.iter().any(|(p, _)| *p == page) {
             return;
         }
+        if self.store.locked {
+            self.library.defer_load(page, cursor);
+            return;
+        }
+        if page == Page::Records && self.library.page == Some(page) && self.library.loading {
+            return;
+        }
+        self.library.records_error = None;
+        self.library.deferred = None;
         if self.library.page != Some(page) {
             self.library.reset(page);
             if page == Page::Proxies {
@@ -201,7 +275,7 @@ impl Workspace {
                 }
             }
         }
-        let append = cursor.is_some();
+        let request_cursor = cursor.clone();
         self.library.revision += 1;
         self.library.loading = true;
         let revision = self.library.revision;
@@ -224,7 +298,8 @@ impl Workspace {
                 }
                 Page::Keys => keys::list(app)?,
                 Page::Records => {
-                    let data = commands::app_read_mcp_call_log(app, Some(60), None, cursor).await?;
+                    let data = commands::app_read_mcp_call_log(app, Some(60), None, request_cursor)
+                        .await?;
                     Loaded::Records(
                         data.items,
                         data.next_cursor.filter(|_| data.has_more),
@@ -245,28 +320,25 @@ impl Workspace {
                     return;
                 }
                 ws.library.loading = false;
-                if ws.page != page || ws.store.locked {
+                if ws.page != page {
+                    return;
+                }
+                if ws.store.locked {
+                    ws.library.defer_load(page, cursor);
                     return;
                 }
                 match result {
                     Ok(Loaded::Snapshot(snapshot)) => ws.sessions.apply(snapshot, cx),
-                    Ok(Loaded::Proxies(items)) => ws.library.items = items,
-                    Ok(Loaded::Keys(items, groups)) => {
-                        if !groups.iter().any(|(id, _)| id == &ws.library.active) {
-                            ws.library.active.clear();
-                        }
-                        ws.library.groups = groups;
+                    Ok(Loaded::Proxies(items)) => ws.library.replace_routes(items),
+                    Ok(Loaded::Keys(items, state)) => {
                         ws.library.items = items;
+                        ws.library.apply_key_tree(state);
                     }
                     Ok(Loaded::Records(items, next, total)) => {
-                        ws.library.total = total;
-                        if append {
-                            ws.library.items.extend(items);
-                        } else {
-                            ws.library.items = items;
-                        }
-                        ws.library.cursor = next;
+                        ws.library
+                            .accept_records(items, next, total, cursor.is_some());
                     }
+                    Err(error) if page == Page::Records => ws.library.records_error = Some(error),
                     Err(error) => ws.show_error(error, cx),
                 }
                 cx.notify();
@@ -284,8 +356,8 @@ impl Workspace {
         let p = self.palette;
         let page = self.page;
         let lib = &self.library;
-        let sidebar = if self.focus_mode {
-            0.
+        let sidebar = if self.server_mode() {
+            self.host_width()
         } else if self.collapsed {
             44.
         } else {
@@ -321,6 +393,14 @@ impl Workspace {
             card = card.child(self.library_groups(side_width, cx));
         }
         let short = records && (viewport_width <= 980. || table_width < 640.);
+        let rendered = if page == Page::Keys {
+            self.key_rows(rows, &filter, compact, cx)
+        } else {
+            rows.into_iter()
+                .enumerate()
+                .map(|(idx, row)| self.library_row(idx, row, compact, short, cx))
+                .collect()
+        };
         let list = div()
             .id(format!("library-{page:?}"))
             .min_h_0()
@@ -328,19 +408,16 @@ impl Workspace {
             .overflow_y_scroll()
             .track_scroll(&lib.scroll)
             .when(managed || records, |d| d.pb(unit(144.)))
-            .when(rows.is_empty(), |list| {
+            .when(rendered.is_empty() && lib.records_error.is_none(), |list| {
                 list.child(self.library_empty(!filter.is_empty()))
             })
-            .children(
-                rows.into_iter()
-                    .enumerate()
-                    .map(|(idx, row)| self.library_row(idx, row, compact, short, cx)),
-            )
+            .children(rendered)
             .when_some(lib.cursor.clone(), |list, cursor| {
                 list.child(
                     div().flex().justify_center().py(unit(12.)).child(
                         Button::new("records-more")
                             .ghost()
+                            .loading(lib.loading)
                             .disabled(lib.loading)
                             .label(tr(zh, "加载更多", "Load more"))
                             .on_click(cx.listener(move |ws, _, _, cx| {
@@ -352,7 +429,8 @@ impl Workspace {
         let min = match page {
             Page::Keys if !compact => 740.,
             Page::Proxies if !compact => 620.,
-            Page::Records => 446.,
+            Page::Records if short => 474.,
+            Page::Records => 630.,
             Page::Background => 858.,
             _ => 0.,
         };
@@ -393,6 +471,18 @@ impl Workspace {
             .text_color(p.text)
             .text_size(crate::ui::text(13.))
             .child(self.entrance.section(0, title))
+            .when_some(lib.records_error.clone(), |d, message| {
+                d.child(
+                    div()
+                        .id("records-error")
+                        .role(Role::Alert)
+                        .text_color(p.danger)
+                        .text_size(crate::ui::text(12.))
+                        .mb(unit(10.))
+                        .child(message)
+                        .test_support(),
+                )
+            })
             .child(self.entrance.section(1, card).test_support())
     }
 }
@@ -405,12 +495,70 @@ mod tests {
     use serde_json::json;
 
     #[gpui_kit::test]
+    fn records_retry_preserves_rows_and_refresh_resets_scroll(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.set_library_fixture(Page::Records);
+                let lib = &mut ws.library;
+                lib.records_error = Some("Read failed".into());
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert!(w.find("records-error").bounds().size.height > px(0.));
+            assert!(w.find("record-0").bounds().size.height > px(0.));
+            view.update(cx, |ws, _| {
+                let lib = &mut ws.library;
+                let offset = gpui_kit::point(px(0.), px(-24.));
+                lib.scroll.set_offset(offset);
+                lib.accept_records(vec![json!({"id":"r3"})], Some("next".into()), 7, true);
+                assert_eq!(lib.items.len(), 4);
+                assert_eq!(lib.scroll.offset(), offset);
+                assert!(lib.records_error.is_none());
+                lib.accept_records(vec![], Some(String::new()), 0, false);
+                assert!(lib.items.is_empty() && lib.cursor.is_none() && lib.records_loaded);
+                assert_eq!(lib.scroll.offset(), Default::default());
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn locked_library_defers_pagination_and_drops_stale_requests(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                ws.page = Page::Records;
+                ws.store.locked = true;
+                ws.fetch_library(Some("next".to_owned()), cx);
+                ws.resume_library(cx);
+                assert!(!ws.library.loading);
+                assert_eq!(
+                    ws.library.deferred.as_ref().unwrap().1.as_deref(),
+                    Some("next")
+                );
+                ws.load_library(cx);
+                assert!(ws.library.deferred.as_ref().unwrap().1.is_none());
+                let revision = ws.library.revision;
+                ws.page = Page::Keys;
+                ws.store.locked = false;
+                ws.resume_library(cx);
+                assert_eq!(ws.library.revision, revision);
+                assert!(ws.library.deferred.is_none());
+            })
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn language_switch_preserves_query_and_loaded_proxies(cx: &mut gpui_kit::TestAppContext) {
         let (workspace, cx, root) = crate::visual::open_workspace(cx);
-        cx.simulate_resize(size(px(800.), px(650.)));
+        cx.simulate_resize(size(px(630.), px(650.)));
         cx.update(|w, cx| {
             workspace.update(cx, |ws, cx| {
-                ws.sidebar_width = 360.;
+                ws.set_navigation(360.);
                 ws.page = Page::Proxies;
                 ws.library.page = Some(Page::Proxies);
                 ws.library.items = vec![
@@ -441,10 +589,11 @@ mod tests {
                 cx.notify();
             });
             w.render_frame(cx);
+            assert_eq!(workspace.read(cx).sidebar_width, 190.);
             assert!(w.find("library-0-cell-0").bounds().size.width > px(100.));
             assert!(w.try_find("library-0-cell-1").is_none());
             w.click("manager-actions", cx);
-            assert!(w.find("New proxy").bounds().right() < px(800.));
+            assert!(w.find("New proxy").bounds().right() < px(630.));
         });
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -452,21 +601,25 @@ mod tests {
     #[test]
     fn ignores_stale_progress_and_updates_in_place() {
         let mut snapshot = json!({"transfers":[{"id":"x","updatedAt":10,"progress":54}]});
-        assert!(!merge_transfer(
-            &mut snapshot,
-            json!({"id":"x","updatedAt":8})
-        ));
+        assert!(merge_transfer(&mut snapshot, json!({"id":"x","updatedAt":8})).is_none());
         assert_eq!(snapshot["transfers"][0]["progress"], 54);
-        assert!(merge_transfer(
-            &mut snapshot,
-            json!({"id":"x","updatedAt":12,"progress":72})
-        ));
-        assert!(merge_transfer(
-            &mut snapshot,
-            json!({"id":"b","updatedAt":13})
-        ));
+        assert_eq!(
+            merge_transfer(
+                &mut snapshot,
+                json!({"id":"x","updatedAt":12,"progress":72})
+            )
+            .unwrap()
+            .1,
+            0
+        );
+        assert_eq!(
+            merge_transfer(&mut snapshot, json!({"id":"b","updatedAt":13}))
+                .unwrap()
+                .1,
+            1
+        );
         assert_eq!(snapshot["transfers"].as_array().unwrap().len(), 2);
-        assert_eq!(snapshot["transfers"][1]["progress"], 72);
-        assert!(!merge_transfer(&mut snapshot, json!({})));
+        assert_eq!(snapshot["transfers"][0]["progress"], 72);
+        assert!(merge_transfer(&mut snapshot, json!({})).is_none());
     }
 }

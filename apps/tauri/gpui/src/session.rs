@@ -6,12 +6,14 @@ mod host_tools;
 pub(crate) mod insights;
 mod layout;
 mod panes;
+mod serial;
 mod sidebar;
 pub(crate) use sidebar::MonitorPage;
 #[cfg(test)]
 pub(crate) use sidebar::monitor_fixture;
 pub(crate) use sidebar::{monitor_source, uptime};
 mod terminal;
+mod transfer_strip;
 mod wings;
 
 use crate::{Page, Store, Workspace, icon, tabs::Tab, tr};
@@ -25,8 +27,10 @@ use std::collections::HashMap;
 use tokio::sync::{broadcast::error::RecvError, mpsc};
 
 pub struct Sessions {
+    pub(crate) entrance: crate::motion::SessionEntrance,
     wings: wings::Wings,
     desktop: Option<desktop::Desktop>,
+    desktop_fullscreen: desktop::Fullscreen,
     desktop_settings: HashMap<String, desktop::Options>,
     open_shares: Option<(
         String,
@@ -34,19 +38,27 @@ pub struct Sessions {
     )>,
     pub(crate) insights: insights::Insights,
     pub order: Vec<Tab>,
+    pub(crate) home_ids: crate::tabs::state::HomeIds,
     pub home: usize,
     pub tab_scroll: ScrollHandle,
     transfer: Option<Entity<files::transfer::Board>>,
     pub transfer_queue: bool,
+    pub(crate) upload_notices: crate::status::UploadNotices,
     pub transfer_source: Option<String>,
     pub tabs: Vec<Value>,
+    pub(crate) failed_close: std::collections::HashMap<String, u64>,
     pub active: Option<String>,
     pub(crate) inspector: Option<sidebar::Inspector>,
     pub snapshot: Value,
     screens: HashMap<String, terminal::Terminal>,
+    pub(crate) line_paste: Option<terminal::paste::Pending>,
+    serial: HashMap<String, serial::Panel>,
+    ime_target: Option<(String, Option<String>)>,
+    font_sizes: terminal::zoom::FontSizes,
     history_limit: usize,
     docks: HashMap<String, dock::Dock>,
     panels: HashMap<String, layout::PanelSize>,
+    panel_preferences: Option<serde_json::Map<String, serde_json::Value>>,
     pending_panes: HashMap<String, String>,
     pane_drag: Option<panes::Resize>,
     dragging: Option<layout::Divider>,
@@ -57,12 +69,18 @@ pub struct Sessions {
     chat: Option<Entity<copilot::Chat>>,
     pub(crate) focus: FocusHandle,
     input: mpsc::Sender<terminal::Write>,
-    opening: bool,
+    pub(crate) opening: bool,
 }
 
 impl Sessions {
     pub(crate) fn refresh_history_limit(&mut self, preferences: &Value) {
-        self.history_limit = terminal::history_limit(preferences);
+        let limit = terminal::history_limit(preferences);
+        if limit != self.history_limit {
+            self.history_limit = limit;
+            for term in self.screens.values_mut() {
+                term.set_history_limit(limit);
+            }
+        }
     }
 
     pub fn new(store: &Store, window: &Window, cx: &mut Context<Workspace>) -> Self {
@@ -75,6 +93,7 @@ impl Sessions {
                     Err(RecvError::Closed) => break,
                     Err(RecvError::Lagged(_)) => {
                         let _ = this.update_in(cx, |this, w, cx| {
+                            this.refresh_update_status(cx);
                             this.snapshot_task(
                                 commands::app_get_snapshot(this.store.app.clone()),
                                 false,
@@ -91,9 +110,7 @@ impl Sessions {
                 ) {
                     // Inputs and their Enter handlers must belong to the window showing the prompt.
                     let Some(view) = this.upgrade() else { break };
-                    let owner = view
-                        .read_with(cx, |ws, _| ws.editor_window)
-                        .unwrap_or(cx.window_handle());
+                    let owner = view.read_with(cx, |ws, _| ws.interaction_owner(&event.payload));
                     let _ = owner.update(cx, |_, w, cx| {
                         view.update(cx, |ws, cx| {
                             if event.event == "ssh:interaction" {
@@ -106,34 +123,24 @@ impl Sessions {
                     continue;
                 }
                 if this
-                    .update_in(cx, |this, _, cx| {
+                    .update_in(cx, |this, w, cx| {
                         let data = event.payload;
                         match event.event.as_str() {
+                            "action:approval-request" => this.queue_approval(data, w, cx),
+                            "app:update-status" => {
+                                this.update_status = data;
+                                cx.notify();
+                            }
                             "workspace:snapshot" => this.sessions.apply(data, cx),
                             "workspace:sessionMetrics" => this.apply_session_metrics(data, cx),
-                            "transfer:update" => {
-                                this.refresh_transfer_destination(&data, cx);
-                                this.update_transfer(data, cx);
-                            }
+                            "transfer:update" => this.update_transfer(data, cx),
                             "tunnels:changed"
                                 if this.page == crate::Page::Proxies && !this.store.locked =>
                             {
                                 this.load_library(cx)
                             }
-                            "terminal:state" => {
-                                if let Some(id) = data["tabId"].as_str() {
-                                    let item = &mut this.sessions.snapshot["sessions"][id];
-                                    item["summary"] = data["summary"].clone();
-                                    item["connected"] = data["connected"].clone();
-                                    if let Some(status) = data["status"].as_str()
-                                        && let Some(tab) =
-                                            this.sessions.tabs.iter_mut().find(|t| t["id"] == id)
-                                    {
-                                        tab["status"] = status.into();
-                                    }
-                                    cx.notify();
-                                }
-                            }
+                            "serial:transfer-progress" => this.serial_progress(data, cx),
+                            "terminal:state" => this.terminal_state(&data, cx),
                             _ => (),
                         }
                     })
@@ -157,6 +164,9 @@ impl Sessions {
             while let Some(msg) = rx.recv().await {
                 if this
                     .update(cx, |this, cx| {
+                        if let Some(paste) = &mut this.sessions.line_paste {
+                            paste.observe(&msg.tab_id, &msg.chunk, msg.skipped_bytes_before != 0);
+                        }
                         let screen = this
                             .sessions
                             .screens
@@ -205,26 +215,36 @@ impl Sessions {
         })
         .detach();
         Self {
+            entrance: Default::default(),
             wings: wings::Wings::new(store),
             desktop: None,
+            desktop_fullscreen: Default::default(),
             desktop_settings: HashMap::new(),
             open_shares: None,
             insights: insights::Insights::new(&store.app),
             order: vec![Tab::Home(Page::Overview)],
+            home_ids: Default::default(),
             home: 0,
             tab_scroll: ScrollHandle::new(),
             transfer: None,
             transfer_queue: false,
+            upload_notices: Default::default(),
             transfer_source: None,
             tabs: vec![],
+            failed_close: Default::default(),
             active: None,
             inspector: None,
             snapshot: Value::Null,
             screens: HashMap::new(),
+            ime_target: None,
+            line_paste: None,
+            serial: Default::default(),
+            font_sizes: terminal::zoom::FontSizes::load(store),
             history_limit: terminal::history_limit(&store.preferences),
             sidebar_width: 220.,
             docks: HashMap::new(),
             panels: HashMap::new(),
+            panel_preferences: None,
             pending_panes: HashMap::new(),
             pane_drag: None,
             dragging: None,
@@ -260,8 +280,13 @@ impl Sessions {
             self.active = None;
             self.inspector = None;
         }
-        self.docks
-            .retain(|id, _| !snapshot["sessions"][id].is_null());
+        self.docks.retain(|id, dock| {
+            if snapshot["sessions"][id].is_null() {
+                return false;
+            }
+            dock.retain_targets(&self.tabs, &snapshot);
+            true
+        });
         self.panels
             .retain(|id, _| !snapshot["sessions"][id].is_null());
         self.screens
@@ -286,12 +311,76 @@ impl Sessions {
         snapshot["profiles"].take();
         snapshot["folders"].take();
         self.insights.observe(&self.snapshot, &snapshot, cx);
+        self.serial.retain(|id, panel| {
+            let session = &snapshot["sessions"][id];
+            if session["connected"] != true {
+                panel.stop_quick();
+            }
+            !session.is_null() && panel.revision == session["aiSessionRevision"]
+        });
+        if let Some(tasks) = snapshot["transfers"].as_array_mut() {
+            crate::library::reconcile_transfers(&self.snapshot["transfers"], tasks);
+        }
+        self.upload_notices.retain(
+            snapshot["transfers"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+        );
         self.snapshot = snapshot;
+        self.stop_stale_paste();
         cx.notify();
     }
 }
 
 impl Workspace {
+    pub(crate) fn interaction_owner(
+        &self,
+        payload: &serde_json::Value,
+    ) -> gpui_kit::AnyWindowHandle {
+        // A queue shares focus restoration and window-bound input subscriptions.
+        if let Some(current) = self.interactions.front() {
+            return current.owner;
+        }
+        if payload["tabId"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("connection-test-"))
+            && let Some(child) = self.editor_window
+        {
+            return child;
+        }
+        self.main_window
+    }
+
+    pub(crate) fn finish_open(
+        &mut self,
+        active: Option<String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.store.locked {
+            if let Err(e) = self.store.reload() {
+                self.show_error(e, cx);
+            }
+            if active
+                .as_ref()
+                .is_some_and(|id| !self.sessions.tabs.iter().any(|t| t["id"] == *id))
+            {
+                return;
+            }
+            self.sessions.active = active;
+            self.sessions.stop_stale_paste();
+            if let Some(id) = self.sessions.active.clone() {
+                self.remember_host(&id);
+            }
+            self.sessions.inspector = None;
+            self.reveal_tab(self.sessions.selected());
+            if self.can_navigate() {
+                self.sessions.focus.focus(w, cx);
+            }
+        }
+    }
+
     pub(crate) fn snapshot_task(
         &mut self,
         task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
@@ -321,20 +410,8 @@ impl Workspace {
                     Ok(snapshot) => {
                         let active = snapshot["activeTabId"].as_str().map(str::to_owned);
                         this.sessions.apply(snapshot, cx);
-                        if open && !this.store.locked {
-                            if let Err(e) = this.store.reload() {
-                                this.show_error(e, cx);
-                            }
-                            this.sessions.active = active
-                                .filter(|id| this.sessions.tabs.iter().any(|t| t["id"] == *id));
-                            if let Some(id) = this.sessions.active.clone() {
-                                this.remember_host(&id);
-                            }
-                            this.sessions.inspector = None;
-                            this.reveal_tab(this.sessions.selected());
-                            if this.interactions.is_empty() && this.editor.is_none() {
-                                this.sessions.focus.focus(w, cx);
-                            }
+                        if open {
+                            this.finish_open(active, w, cx);
                         }
                         cx.notify();
                     }
@@ -357,6 +434,9 @@ impl Workspace {
             let view = cx.weak_entity();
             cx.defer(move |cx| {
                 let _ = main.update(cx, |_, w, cx| {
+                    #[cfg(any(windows, target_os = "linux"))]
+                    crate::tray::restore(w, cx);
+                    #[cfg(not(any(windows, target_os = "linux")))]
                     w.activate_window();
                     let _ = view.update(cx, |ws, cx| ws.open_profile(id, w, cx));
                 });
@@ -382,6 +462,7 @@ impl Workspace {
         self.sessions.inspector = None;
         self.remember_host(&id);
         self.sessions.active = Some(id.clone());
+        self.sessions.stop_stale_paste();
         self.sessions.focus.focus(w, cx);
         self.snapshot_task(
             commands::app_activate_tab(self.store.app.clone(), id),

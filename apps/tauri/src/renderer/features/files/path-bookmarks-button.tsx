@@ -5,6 +5,7 @@ import { t } from '../../i18n'
 import { Button } from '../../components/common/button/button'
 import { Dialog } from '../../components/common/dialog/dialog'
 import { AppIcon } from '../common/app-icon'
+import { FileIcon } from './file-icon'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { VerticalScrollbar } from '../common/vertical-scrollbar'
 import { StableButtonLabel } from '../common/stable-button-content'
@@ -213,13 +214,7 @@ export function PathBookmarksButton({
                           onOpen({ path: item.path, name: item.name, type: item.type, size: '', modified: '' })
                           setOpen(false)
                         }}
-                        icon={
-                          <AppIcon
-                            name={item.type === 'folder' ? 'folder' : 'file'}
-                            size={16}
-                            className="path-bookmarks-row-icon"
-                          />
-                        }
+                        icon={<FileIcon name={item.path} folder={item.type === 'folder'} size={15} />}
                       >
                         <span className="path-bookmarks-open-content">
                           <span className="path-bookmarks-open-name">{item.name}</span>

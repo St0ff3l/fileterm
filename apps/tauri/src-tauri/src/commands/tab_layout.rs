@@ -358,17 +358,20 @@ fn remove_split_pane_from_tabs(
         .cloned()
         .ok_or_else(|| AppError::Storage("No surviving pane to promote as root tab".to_string()))?;
 
-    let _root_tab = tabs.remove(root_idx);
     let promoted_idx = tabs
         .iter()
-        .position(|tab| tab.id == promoted_root_tab_id)
+        .position(|tab| {
+            tab.id == promoted_root_tab_id
+                && tab.pane_root_tab_id.as_deref() == Some(actual_root_tab_id.as_str())
+        })
         .ok_or_else(|| {
             AppError::Storage(format!(
                 "Promoted pane tab not found: {promoted_root_tab_id}"
             ))
         })?;
 
-    let mut promoted_tab = tabs.remove(promoted_idx);
+    tabs.remove(root_idx);
+    let mut promoted_tab = tabs.remove(promoted_idx - usize::from(promoted_idx > root_idx));
     promoted_tab.pane_root_tab_id = None;
     promoted_tab.pane_root = keeps_split.then_some(next_pane_root);
 
@@ -430,20 +433,39 @@ pub async fn app_close_pane(
         root_tab.id.clone()
     };
 
-    let previous_active_pane = state
-        .active_pane_tab_id_by_root
-        .read()
-        .await
-        .get(&resolved_root_tab_id)
-        .cloned();
-
-    // 暂停该 pane 关联的传输，并清理对应 worker。
-    let _ = crate::services::transfers::pause_for_tab(
+    crate::services::transfers::pause_for_tab(
         &app,
         &pane_tab_id,
         "Pane 关闭后已暂停，可在重连后继续传输",
     )
-    .await;
+    .await?;
+
+    // Claim the pane before stopping its worker. A stale layout must leave it running.
+    {
+        let mut tabs = state.tabs.write().await;
+        let outcome = remove_split_pane_from_tabs(&mut tabs, &resolved_root_tab_id, &pane_tab_id)?;
+        {
+            let mut active_tab = state.active_tab_id.write().await;
+            if active_tab.as_deref() == Some(resolved_root_tab_id.as_str()) {
+                *active_tab = Some(outcome.root_tab_id.clone());
+            }
+        }
+
+        {
+            let mut active_panes = state.active_pane_tab_id_by_root.write().await;
+            let previous_active_pane = active_panes.remove(&resolved_root_tab_id);
+            if outcome.keeps_split {
+                let next_active_pane = previous_active_pane
+                    .filter(|id| id != &pane_tab_id && outcome.remaining_pane_tab_ids.contains(id))
+                    .unwrap_or_else(|| outcome.remaining_pane_tab_ids[0].clone());
+                active_panes.insert(outcome.root_tab_id, next_active_pane);
+            }
+        }
+        for remaining_tab_id in &outcome.remaining_pane_tab_ids {
+            state.touch_ai_session_revision(remaining_tab_id).await;
+        }
+    }
+
     stop_session_worker(&state, &pane_tab_id).await;
     crate::services::session_logs::stop_for_tab(&state, &pane_tab_id).await;
     state
@@ -452,35 +474,11 @@ pub async fn app_close_pane(
         .await
         .remove(&pane_tab_id);
 
-    let outcome = {
-        let mut tabs = state.tabs.write().await;
-        remove_split_pane_from_tabs(&mut tabs, &resolved_root_tab_id, &pane_tab_id)?
-    };
-
     state.sessions.write().await.remove(&pane_tab_id);
     state.remove_ai_session_revision(&pane_tab_id).await;
     state.forget_terminal_output_tab(&pane_tab_id);
 
-    {
-        let mut active_tab = state.active_tab_id.write().await;
-        if active_tab.as_deref() == Some(root_tab_id.as_str()) {
-            *active_tab = Some(outcome.root_tab_id.clone());
-        }
-    }
-
-    {
-        let mut active_panes = state.active_pane_tab_id_by_root.write().await;
-        active_panes.remove(&root_tab_id);
-        if outcome.keeps_split {
-            let next_active_pane = previous_active_pane
-                .filter(|id| id != &pane_tab_id && outcome.remaining_pane_tab_ids.contains(id))
-                .unwrap_or_else(|| outcome.remaining_pane_tab_ids[0].clone());
-            active_panes.insert(outcome.root_tab_id, next_active_pane);
-        }
-    }
-    for remaining_tab_id in &outcome.remaining_pane_tab_ids {
-        state.touch_ai_session_revision(remaining_tab_id).await;
-    }
+    state.local_terminal_launches.write().await.remove(&pane_tab_id);
 
     get_workspace_snapshot_and_emit(&app).await
 }
@@ -492,19 +490,31 @@ pub async fn app_set_active_pane(
     pane_tab_id: String,
 ) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let previous_pane_tab_id = {
-        let active_panes = state.active_pane_tab_id_by_root.read().await;
-        active_panes.get(&root_tab_id).cloned()
-    };
     {
-        let mut active_panes = state.active_pane_tab_id_by_root.write().await;
-        active_panes.insert(root_tab_id, pane_tab_id.clone());
-    }
-    if previous_pane_tab_id.as_deref() != Some(pane_tab_id.as_str()) {
-        if let Some(previous_pane_tab_id) = previous_pane_tab_id {
-            state.touch_ai_session_revision(&previous_pane_tab_id).await;
+        // Keep the layout stable through focus and revision changes. An old click
+        // must not recreate an entry after a split collapses or changes root.
+        let tabs = state.tabs.read().await;
+        let valid = tabs
+            .iter()
+            .find(|tab| tab.id == root_tab_id && tab.pane_root_tab_id.is_none())
+            .and_then(|tab| tab.pane_root.as_ref())
+            .is_some_and(|tree| tree.leaf_tab_ids().contains(&pane_tab_id))
+            && tabs.iter().any(|tab| {
+                tab.id == pane_tab_id
+                    && (tab.id == root_tab_id
+                        || tab.pane_root_tab_id.as_deref() == Some(root_tab_id.as_str()))
+            });
+        if !valid {
+            return Err(AppError::Storage(format!("Pane not found: {pane_tab_id}")));
         }
-        state.touch_ai_session_revision(&pane_tab_id).await;
+        let mut active_panes = state.active_pane_tab_id_by_root.write().await;
+        let previous = active_panes.insert(root_tab_id, pane_tab_id.clone());
+        if previous.as_deref() != Some(pane_tab_id.as_str()) {
+            if let Some(previous) = previous {
+                state.touch_ai_session_revision(&previous).await;
+            }
+            state.touch_ai_session_revision(&pane_tab_id).await;
+        }
     }
     get_workspace_snapshot(app).await
 }
@@ -516,6 +526,16 @@ pub async fn app_set_pane_weights(
     pane_path: Vec<usize>,
     weights: Vec<f32>,
 ) -> Result<serde_json::Value, AppError> {
+    app_set_pane_weights_if_current(app, root_tab_id, pane_path, weights, None).await
+}
+
+pub async fn app_set_pane_weights_if_current(
+    app: AppHandle,
+    root_tab_id: String,
+    pane_path: Vec<usize>,
+    weights: Vec<f32>,
+    expected: Option<crate::services::PaneNode>,
+) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     {
         let mut tabs = state.tabs.write().await;
@@ -524,6 +544,11 @@ pub async fn app_set_pane_weights(
             .position(|t| t.id == root_tab_id)
             .ok_or_else(|| AppError::Storage(format!("Root tab not found: {}", root_tab_id)))?;
         let root_tab = &mut tabs[root_idx];
+        // A new split can reuse the same path while a divider is being dragged.
+        if expected.is_some() && expected != root_tab.pane_root {
+            drop(tabs);
+            return get_workspace_snapshot(app).await;
+        }
         if let Some(ref mut pane_root) = root_tab.pane_root {
             if !pane_root.set_split_weights_at_path(&pane_path, &weights) {
                 return Err(AppError::Storage(
@@ -544,19 +569,22 @@ pub async fn app_activate_tab(
     tab_id: String,
 ) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    // A pane leaf owns a session but never owns a top-level tab. Normalizing
-    // here makes the invariant hold even for stale UI events.
-    let top_level_tab_id = state
-        .tabs
-        .read()
-        .await
-        .iter()
-        .find(|tab| tab.id == tab_id)
-        .and_then(|tab| tab.pane_root_tab_id.clone())
-        .unwrap_or(tab_id);
     {
-        let mut active = state.active_tab_id.write().await;
-        *active = Some(top_level_tab_id);
+        // Resolve and activate under the same tabs guard as hide and close.
+        let tabs = state.tabs.read().await;
+        let root_id = tabs
+            .iter()
+            .find(|tab| tab.id == tab_id)
+            .map(|tab| tab.pane_root_tab_id.as_deref().unwrap_or(&tab.id));
+        if let Some(root) = tabs.iter().find(|tab| {
+            Some(tab.id.as_str()) == root_id && !tab.is_background && tab.pane_root_tab_id.is_none()
+        }) {
+            if root.id == tab_id
+                || root.pane_root.as_ref().is_some_and(|tree| tree.leaf_tab_ids().contains(&tab_id))
+            {
+                *state.active_tab_id.write().await = Some(root.id.clone());
+            }
+        }
     }
     get_workspace_snapshot(app).await
 }
@@ -616,8 +644,7 @@ pub async fn app_hide_session_to_background(
     tab_id: String,
 ) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let active_tab_id = state.active_tab_id.read().await.clone();
-    let (top_level_tab_id, next_active_tab_id) = {
+    {
         let mut tabs = state.tabs.write().await;
         let top_level_tab_id = tabs
             .iter()
@@ -639,15 +666,10 @@ pub async fn app_hide_session_to_background(
             return Err(AppError::Storage("Remote desktop tabs cannot be hidden in the background".into()));
         }
         tab.is_background = true;
-        let next_active_tab_id = (active_tab_id.as_deref() == Some(top_level_tab_id.as_str()))
-            .then(|| next_visible_top_level_tab_id(&tabs, &top_level_tab_id))
-            .flatten();
-        (top_level_tab_id, next_active_tab_id)
-    };
-
-    if active_tab_id.as_deref() == Some(top_level_tab_id.as_str()) {
         let mut active = state.active_tab_id.write().await;
-        *active = next_active_tab_id;
+        if active.as_deref() == Some(&top_level_tab_id) {
+            *active = next_visible_top_level_tab_id(&tabs, &top_level_tab_id);
+        }
     }
 
     get_workspace_snapshot_and_emit(&app).await
@@ -671,14 +693,10 @@ pub async fn app_attach_background_session(
     tab_id: String,
 ) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let top_level_tab_id = {
-        let mut tabs = state.tabs.write().await;
-        attach_background_session_in_tabs(&mut tabs, &tab_id)?
-    };
-
     {
-        let mut active = state.active_tab_id.write().await;
-        *active = Some(top_level_tab_id);
+        let mut tabs = state.tabs.write().await;
+        let root = attach_background_session_in_tabs(&mut tabs, &tab_id)?;
+        *state.active_tab_id.write().await = Some(root);
     }
 
     get_workspace_snapshot_and_emit(&app).await
@@ -692,19 +710,13 @@ pub async fn app_detach_session_to_background(
     tab_id: String,
 ) -> Result<serde_json::Value, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
-    let active_tab_id = state.active_tab_id.read().await.clone();
-    let (top_level_tab_id, next_active_tab_id) = {
+    {
         let mut tabs = state.tabs.write().await;
         let top_level_tab_id = detach_session_to_background_in_tabs(&mut tabs, &tab_id)?;
-        let next_active_tab_id = (active_tab_id.as_deref() == Some(top_level_tab_id.as_str()))
-            .then(|| next_visible_top_level_tab_id(&tabs, &top_level_tab_id))
-            .flatten();
-        (top_level_tab_id, next_active_tab_id)
-    };
-
-    if active_tab_id.as_deref() == Some(top_level_tab_id.as_str()) {
         let mut active = state.active_tab_id.write().await;
-        *active = next_active_tab_id;
+        if active.as_deref() == Some(&top_level_tab_id) {
+            *active = next_visible_top_level_tab_id(&tabs, &top_level_tab_id);
+        }
     }
 
     get_workspace_snapshot_and_emit(&app).await

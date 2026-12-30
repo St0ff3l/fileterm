@@ -4,6 +4,27 @@ const NEXT_VERSION: &str = "2.3.4-beta.26";
 const OLD_NAME: &str = "FileTerm-2.3.4-beta.25-windows-x64-portable.exe";
 const NEXT_NAME: &str = "FileTerm-2.3.4-beta.26-windows-x64-portable.exe";
 
+#[test]
+fn gpui_successors_preserve_runtime_and_architecture() {
+    for arch in ["x64", "arm64"] {
+        let source = format!("FileTerm-1.0.0-windows-{arch}-gpui-portable.exe");
+        let target = format!("FileTerm-2.0.0-windows-{arch}-gpui-portable.exe");
+        assert_eq!(
+            versioned::updated_name(&source, "2.0.0").unwrap(),
+            Some(target.clone())
+        );
+        assert!(versioned::is_successor(&source, &target));
+        assert!(!versioned::is_successor(
+            &source,
+            &target.replace("-gpui", "")
+        ));
+        assert!(!versioned::is_successor(
+            &source.replace("-gpui", ""),
+            &target
+        ));
+    }
+}
+
 struct Fixture(std::path::PathBuf);
 impl Fixture {
     fn new() -> Self {

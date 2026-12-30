@@ -274,7 +274,18 @@ mod tests {
             ],
         };
 
-        assert!(pane_root.set_split_weights_at_path(&[1], &[0.25, 0.75]));
+        let before = serde_json::to_value(&pane_root).unwrap();
+        for invalid in [
+            [-1.0, 2.0],
+            [0.0, 1.0],
+            [f32::NAN, 1.0],
+            [f32::MAX, f32::MAX],
+            [f32::MIN_POSITIVE, f32::MAX],
+        ] {
+            assert!(!pane_root.set_split_weights_at_path(&[1], &invalid));
+            assert_eq!(serde_json::to_value(&pane_root).unwrap(), before);
+        }
+        assert!(pane_root.set_split_weights_at_path(&[1], &[1.0, 3.0]));
 
         let PaneNode::Split {
             weights, children, ..

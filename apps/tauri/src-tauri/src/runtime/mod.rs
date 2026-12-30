@@ -161,6 +161,10 @@ impl AppHandle {
     }
 
     pub(crate) fn supports_remote_desktop(&self) -> bool {
+        self.is_native_desktop()
+    }
+
+    pub(crate) fn is_native_desktop(&self) -> bool {
         self.native_desktop
     }
 

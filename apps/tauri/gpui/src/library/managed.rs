@@ -115,7 +115,7 @@ impl Workspace {
             return;
         }
         match self.page {
-            Page::Keys if secondary => self.key_folder_dialog(w, cx),
+            Page::Keys if secondary => self.edit_key_folder(None, w, cx),
             Page::Keys => self.key_dialog(None, w, cx),
             Page::Proxies => self.edit_route(secondary, &Value::Null, w, cx),
             _ => {}
@@ -174,6 +174,9 @@ impl Workspace {
                         .text_color(p.faint)
                         .child(count.to_string()),
                 )
+                .when(page == Page::Keys, |link| {
+                    self.key_sidebar_drop(link, &id, cx)
+                })
                 .on_click(cx.listener(move |ws, _, _, cx| {
                     ws.library.active = id.clone();
                     ws.library.scroll.set_offset(Default::default());
@@ -308,18 +311,21 @@ impl Workspace {
                     .when(page != Page::Records && !self.library.routes, |d| {
                         d.child(self.manager_search(search, width, placeholder(page, zh), w, cx))
                     })
-                    .when(!matches!(page, Page::Keys | Page::Proxies), |d| {
-                        d.child(
-                            Button::new("library-refresh")
-                                .ghost()
-                                .size(unit(36.))
-                                .accessibility_label(refresh)
-                                .tooltip(refresh)
-                                .child(icon("manager-app-refresh", 16., p.faint.opacity(0.62)))
-                                .disabled(self.library.loading)
-                                .on_click(cx.listener(|ws, _, _, cx| ws.load_library(cx))),
-                        )
-                    }),
+                    .when(
+                        !matches!(page, Page::Keys | Page::Proxies | Page::Background),
+                        |d| {
+                            d.child(
+                                Button::new("library-refresh")
+                                    .ghost()
+                                    .size(unit(36.))
+                                    .accessibility_label(refresh)
+                                    .tooltip(refresh)
+                                    .child(icon("manager-app-refresh", 16., p.faint.opacity(0.62)))
+                                    .disabled(self.library.loading)
+                                    .on_click(cx.listener(|ws, _, _, cx| ws.load_library(cx))),
+                            )
+                        },
+                    ),
             )
     }
 
@@ -328,9 +334,13 @@ impl Workspace {
         let p = self.palette;
         let keys = self.page == Page::Keys;
         let records = self.page == Page::Records;
-        let detailed = (keys || records) && !filtered && !self.library.loading;
-        let label = if self.library.loading {
+        let initial = self.library.loading && !(records && self.library.records_loaded);
+        let background = self.page == Page::Background;
+        let detailed = (background || ((keys || records) && !filtered)) && !initial;
+        let label = if initial {
             tr(zh, "正在加载…", "Loading…")
+        } else if background && filtered {
+            tr(zh, "没有匹配的后台会话", "No matching background sessions")
         } else if filtered {
             tr(zh, "没有匹配的结果", "No matching results")
         } else {
@@ -342,7 +352,13 @@ impl Workspace {
                 _ => tr(zh, "暂无传输任务", "No transfers"),
             }
         };
-        let hint = if keys {
+        let hint = if background {
+            tr(
+                zh,
+                "通过 CLI 或 MCP 打开的后台连接会显示在这里。",
+                "Connections opened through CLI or MCP appear here.",
+            )
+        } else if keys {
             tr(
                 zh,
                 "新建密钥后即可在 SSH 连接中复用。",
@@ -352,7 +368,7 @@ impl Workspace {
             tr(
                 zh,
                 "外部客户端通过 MCP 或 CLI 调用 FileTerm 时，操作记录会显示在这里。",
-                "Calls made by external MCP or CLI clients appear here.",
+                "Operations from external clients using FileTerm through MCP or CLI appear here.",
             )
         };
         div()
@@ -372,7 +388,9 @@ impl Workspace {
                 180.
             }))
             .when(detailed, |d| {
-                d.child(if keys {
+                d.child(if background {
+                    icon("app-history", 24., p.highlight)
+                } else if keys {
                     icon("material-key_off", 34., p.faint)
                 } else {
                     icon("material-description", 24., p.highlight)

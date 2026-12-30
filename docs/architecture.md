@@ -17,7 +17,7 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### GPUI 迁移分支
 
-根目录的 `npm run dev` 和 `npm run build` 在 `apps/tauri/gpui` 中构建原生窗口。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 只提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。窗口依赖随二进制嵌入的本地图标、字体和主题色。
+根目录的 `npm run dev` 和 `npm run build` 在 `apps/tauri/gpui` 中构建原生窗口。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
 
 GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能。只有显式构建的原生宿主可打开 RDP/VNC。GPUI 通过 `commands::native_desktop::Surface` 绑定会话实例，消费脏区域图块和 PCM 队列，使用现有会话输入通道。Tauri 保留原有 IPC 窗口校验和帧编码。GPUI 的 rodio 播放依赖在 Linux 上编译时需要 ALSA 开发包（Debian 系列为 `libasound2-dev`）。
 

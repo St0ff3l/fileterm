@@ -83,7 +83,7 @@ pub enum SplitDirection {
 }
 
 /// 分屏树节点。leaf 引用一个真实 tab id；split 递归持有子节点。
-#[derive(Clone, Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PaneNode {
     Leaf {
@@ -190,11 +190,18 @@ impl PaneNode {
         };
 
         if pane_path.is_empty() {
-            if weights.len() != next_weights.len() {
+            let sum: f32 = next_weights.iter().sum();
+            if children.len() != next_weights.len()
+                || weights.len() != next_weights.len()
+                || !sum.is_finite()
+                || sum <= 0.0
+                || next_weights.iter().any(|weight| weight / sum <= 0.0)
+            {
                 return false;
             }
-            weights.clone_from_slice(next_weights);
-            normalize_weights(weights);
+            for (weight, next) in weights.iter_mut().zip(next_weights) {
+                *weight = next / sum;
+            }
             return true;
         }
 

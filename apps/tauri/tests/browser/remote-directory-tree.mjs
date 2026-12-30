@@ -23,6 +23,7 @@ import React, { useState } from 'react'
 import { createCodexThemeConfig, createDefaultThemeConfig, normalizeThemeConfig } from '${root}packages/core/src/index'
 import { createRoot } from 'react-dom/client'
 import { FileManager } from '${root}apps/tauri/src/renderer/features/files/file-manager'
+import { FileIconThemeProvider } from '${root}apps/tauri/src/renderer/app/file-icon-theme'
 import { useSettingsModalState } from '${root}apps/tauri/src/renderer/features/settings/settings-modal/controller/state'
 import { useThemeSettingsController } from '${root}apps/tauri/src/renderer/features/settings/settings-modal/controller/theme'
 import { applyThemeVariables, deriveThemeVariant, getThemeConfigFromTokenPreset } from '${root}apps/tauri/src/renderer/app/theme-config'
@@ -56,11 +57,15 @@ window.fixtureSurfaceColors = (mode) => {
  applyThemeVariables(mode, normalizeThemeConfig(config))
 }
 applyThemeVariables('fileterm-dark')
-const folder = (path) => ({path,name:path.split('/').at(-1)||'/',type:'folder',size:'-',modified:''})
-const file = (path) => ({...folder(path),type:'file',size:'1 KB'})
+const folder = (path) => ({path,name:path.split('/').at(-1)||'/',type:'folder',size:'-',modified:'2026-12-29 09:30',permission:'drwxr-xr-x',ownerGroup:'user:staff'})
+const file = (path) => ({...folder(path),type:'file',size:'1 KB',permission:'-rw-r--r--'})
 const catalog = {
   '/':[folder('/etc'),folder('/home'),folder('/restricted')],
-  '/home':[folder('/home/user')], '/home/user':[folder('/home/user/logs'),file('/home/user/note.txt')],
+  '/home':[folder('/home/user')],
+  '/home/user':[
+    ...['docs','logs','src','tests'].map(name=>folder('/home/user/'+name)),
+    ...['note.txt','request.ts','App.tsx','Login.vue','server.go','main.rs','build.py','Dockerfile','config.yaml','README.md','logo.png','release.zip'].map(name=>file('/home/user/'+name))
+  ],
   '/home/user/logs':[], '/etc':[folder('/etc/ssh')], '/etc/ssh':[], '/restricted':[]
 }
 window.fixtureTransfers = []
@@ -82,6 +87,8 @@ function Fixture() {
   window.fixtureActivate = setActive
   const [access,setAccess] = useState('user')
   const [view,setView] = useState('file')
+  const [iconTheme,setIconTheme] = useState('fileterm')
+  window.fixtureFileIcons = setIconTheme
   const [refreshing,setRefreshing] = useState(false)
   window.fixtureRefresh = setRefreshing
   const [paneMode,setPaneMode] = useState(() => sessionStorage.getItem('fixture-pane-mode') || 'local')
@@ -93,7 +100,7 @@ function Fixture() {
   window.fixtureStartPresetSync = () => setShowPresetSync(true)
   const noop = () => {}
   if (!active) return null
-  return <><main style={{height:'calc(100vh - 32px)',margin:16,display:'grid',gridTemplateRows:'minmax(0,1fr)'}}><FileManager
+  return <FileIconThemeProvider value={iconTheme}><main style={{height:'calc(100vh - 32px)',margin:16,display:'grid',gridTemplateRows:'minmax(0,1fr)'}}><FileManager
     activeSession={session} activeTab={{id:'preview-tab',profileId:'preview',sessionType:'ssh'}} activeView={view}
     localPath="/Users/demo" localPanePath="/Users/demo" localItems={[folder('/Users/demo/Documents'),file('/Users/demo/local.txt')]}
     filePaneMode={paneMode} onSetProfileFilePaneMode={async (_,mode)=>{sessionStorage.setItem('fixture-pane-mode',mode);setPaneMode(mode)}}
@@ -107,7 +114,7 @@ function Fixture() {
     onPasteIntoPane={noop} onRefresh={()=>setSession(current=>({...current,remoteFiles:[...catalog[current.remotePath]]}))}
     onUploadFiles={items=>window.fixtureTransfers.push({direction:'upload',paths:items.map(item=>item.path)})} onChooseUploadFiles={noop} onDownloadFiles={(items,target)=>window.fixtureTransfers.push({direction:'download',paths:items.map(item=>item.path),target})} onDownloadLocalNetworkFiles={noop} onDropUpload={noop}
     onRequestChangePermissions={noop} onRequestDelete={noop} onRequestNewFile={noop} onRequestNewFolder={noop} onRequestQuickDelete={noop} onRequestRename={noop}
-    onToggleFollowShellCwd={noop} onToggleRemoteFileAccessMode={noop}/></main>{showPresetSync ? <PresetSyncProbe/> : null}</>
+    onToggleFollowShellCwd={noop} onToggleRemoteFileAccessMode={noop}/></main>{showPresetSync ? <PresetSyncProbe/> : null}</FileIconThemeProvider>
 }
 function PresetSyncProbe() {
  const [themeConfig,setThemeConfig] = useState(() => {
@@ -456,7 +463,7 @@ try {
     await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
     await page.mouse.down()
     await page.mouse.move(start.x + start.width / 2 + 15, start.y + start.height / 2)
-    await page.locator('.file-drag-preview').waitFor()
+    await page.locator('.file-drag-preview-source > svg.ft-file-icon').waitFor()
     await page.evaluate(() => window.dispatchEvent(new window.PointerEvent('pointercancel', { pointerId: 1 })))
     await page.locator('.file-drag-preview').waitFor({ state: 'hidden' })
     await page.mouse.up()
@@ -691,14 +698,50 @@ try {
       )
       await page.evaluate(() => window.fixtureThemeAttributeObserver.disconnect())
     }
-    await page.evaluate(() => document.documentElement.style.setProperty('--folder-accent', 'rgb(160, 80, 210)'))
-    assert.equal(
-      await page
-        .locator('.remote-directory-row > .app-icon')
-        .first()
-        .evaluate((node) => window.getComputedStyle(node).color),
-      'rgb(160, 80, 210)'
-    )
+    await page.setViewportSize({ width: 1100, height: 560 })
+    await page.mouse.move(0, 0)
+    const treeIcon = page.locator('.remote-directory-row > .ft-file-icon').first()
+    const typeScript = page.locator('.remote-pane .file-name-cell').filter({ hasText: 'request.ts' })
+    for (const variant of ['light', 'dark']) {
+      await page.evaluate((variant) => {
+        window.fixtureTheme('fileterm-' + variant)
+        window.fixtureFileIcons('fileterm')
+      }, variant)
+      await typeScript.locator('svg.ft-file-icon').waitFor()
+      const [treeColor, listColor] = await page.evaluate(() => {
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--text-secondary)'
+        document.body.append(probe)
+        const color = window.getComputedStyle(probe).color
+        probe.style.color = 'var(--folder-accent)'
+        const accent = window.getComputedStyle(probe).color
+        probe.remove()
+        return [color, accent]
+      })
+      for (const icon of [treeIcon, typeScript.locator('.ft-file-icon'), remoteName.locator('.ft-file-icon')]) {
+        assert.deepEqual(
+          await icon.evaluate((node) => [
+            node.localName,
+            window.getComputedStyle(node).color,
+            node.getBoundingClientRect().width
+          ]),
+          ['svg', icon === treeIcon ? treeColor : listColor, 14]
+        )
+      }
+      if (platform === 'darwin')
+        await page.screenshot({ path: '/tmp/file-icons-manager-fileterm-' + variant + '.png', animations: 'disabled' })
+      await page.evaluate((variant) => window.fixtureFileIcons('jetbrains-' + variant), variant)
+      const typeScriptIcon = typeScript.locator('img.ft-file-icon')
+      await typeScriptIcon.waitFor()
+      await page.locator('img.ft-file-icon').evaluateAll((nodes) => Promise.all(nodes.map((node) => node.decode())))
+      assert.match(await treeIcon.getAttribute('src'), variant === 'dark' ? /\/folder_dark-/ : /\/folder_light-/)
+      assert.match(
+        await typeScriptIcon.getAttribute('src'),
+        variant === 'dark' ? /\/typeScript_dark-/ : /\/typeScript-/
+      )
+      if (platform === 'darwin')
+        await page.screenshot({ path: '/tmp/file-icons-manager-jetbrains-' + variant + '.png', animations: 'disabled' })
+    }
     await mode('local')
     await page.locator('.local-pane').waitFor()
   }

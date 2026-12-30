@@ -2,8 +2,9 @@ use crate::ui::unit;
 use gpui_kit::{
     AnyElement, Context, Div, Hsla, TestSupportExt,
     component::{
-        Sizable,
+        Disableable, Sizable,
         button::{Button, ButtonVariants},
+        menu::ContextMenuExt,
         tooltip::Tooltip,
     },
     div,
@@ -23,30 +24,58 @@ pub(super) struct Row<'a> {
     pub(super) actions: Vec<Action>,
 }
 
-fn transfer_actions(task: &Value) -> Vec<Action> {
+pub(super) fn transfer_actions(task: &Value) -> Vec<Action> {
     use Action::*;
     let resumable = task["resumable"] == true;
+    let discard = if task["cleanupPending"] == true {
+        ForceDiscard
+    } else {
+        Discard
+    };
     match field(task, "status") {
-        "queued" | "running" if resumable => vec![Pause, Discard],
-        "queued" | "running" => vec![Discard],
-        "paused" | "interrupted" | "failed" if resumable => vec![Resume, Discard],
+        "queued" | "running" if resumable => vec![Pause],
+        "queued" | "running" => vec![discard],
+        "paused" | "interrupted" | "failed" if resumable => vec![Resume, discard],
+        _ if task["cleanupPending"] == true => vec![ForceDiscard],
+        "failed" if !field(task, "partialPath").is_empty() => vec![Discard],
         "paused" | "interrupted" => vec![Discard],
         "done" | "canceled" | "failed" if task["cleanupPending"] != true => vec![Clear],
         _ => vec![],
     }
 }
 
-fn transfer_status(status: &str, zh: bool) -> &'static str {
-    match status {
-        "queued" => tr(zh, "等待中", "Queued"),
-        "running" => tr(zh, "传输中", "Running"),
-        "verifying" => tr(zh, "校验中", "Verifying"),
-        "finalizing" => tr(zh, "正在完成", "Finalizing"),
-        "paused" => tr(zh, "已暂停", "Paused"),
-        "interrupted" => tr(zh, "已中断", "Interrupted"),
-        "failed" => tr(zh, "失败", "Failed"),
-        "done" => tr(zh, "已完成", "Completed"),
-        "canceled" => tr(zh, "已取消", "Canceled"),
+pub(super) fn transfer_status(task: &Value, zh: bool) -> &'static str {
+    let direction = field(task, "direction");
+    match field(task, "status") {
+        "queued" => match direction {
+            "copy" => tr(zh, "等待复制", "Waiting to copy"),
+            "upload" => tr(zh, "等待上传", "Waiting to Upload"),
+            _ => tr(zh, "等待下载", "Waiting to Download"),
+        },
+        "running" => match direction {
+            "copy" => tr(zh, "复制中", "Copying"),
+            "upload" => tr(zh, "上传中", "Uploading"),
+            _ => tr(zh, "下载中", "Downloading"),
+        },
+        "done" => match direction {
+            "copy" => tr(zh, "复制完成", "Copy completed"),
+            "upload" => tr(zh, "上传完成", "Upload Done"),
+            _ => tr(zh, "下载完成", "Download Done"),
+        },
+        "canceled" => match direction {
+            "copy" => tr(zh, "复制已取消", "Copy canceled"),
+            "upload" => tr(zh, "上传已终止", "Upload Canceled"),
+            _ => tr(zh, "下载已终止", "Download Canceled"),
+        },
+        "failed" => match direction {
+            "copy" => tr(zh, "复制失败", "Copy failed"),
+            "upload" => tr(zh, "上传失败", "Upload Failed"),
+            _ => tr(zh, "下载失败", "Download Failed"),
+        },
+        "paused" => tr(zh, "已暂停，可继续", "Paused, ready to resume"),
+        "interrupted" => tr(zh, "传输中断，可继续", "Interrupted, ready to resume"),
+        "verifying" => tr(zh, "正在校验", "Verifying"),
+        "finalizing" => tr(zh, "正在替换目标文件", "Replacing target file"),
         _ => "—",
     }
 }
@@ -149,8 +178,16 @@ impl Workspace {
             })
             .filter_map(|entry| self.library_entry(entry))
             .filter(|row| {
+                if self.page == Page::Keys {
+                    return filter.is_empty()
+                        || ["name", "note", "algorithm", "fingerprint"]
+                            .iter()
+                            .any(|key| field(row.data, key).to_lowercase().contains(filter));
+                }
+                if self.page == Page::Background {
+                    return self.background_matches(row, filter);
+                }
                 filter.is_empty()
-                    || (self.page == Page::Background && self.background_matches(row, filter))
                     || row
                         .cells
                         .iter()
@@ -158,7 +195,13 @@ impl Workspace {
             })
             .collect::<Vec<_>>();
         let sort = self.library.sort;
-        if sort.column == "custom" {
+        if self.page == Page::Keys && sort.manual() {
+            rows.sort_by_key(|r| {
+                self.library
+                    .key_tree
+                    .order(&r.id, r.data["importedAt"].as_i64().unwrap_or_default())
+            });
+        } else if sort.column == "custom" {
             super::proxy_order::arrange(&mut rows, &self.library.proxy_order, |r| r.data);
         } else if !sort.manual() {
             rows.sort_by(|a, b| {
@@ -225,7 +268,7 @@ impl Workspace {
                 )
             }
             Page::Proxies if data["host"].is_string() => {
-                actions.push(EditRoute);
+                actions.extend([TestProxy, EditRoute]);
                 let kind = if data["type"] == "socks5" {
                     "SOCKS5"
                 } else {
@@ -280,11 +323,9 @@ impl Workspace {
                 } else {
                     field(data, "scriptUrl").into()
                 };
-                if !matches!(status, "running" | "starting" | "stopping") {
-                    actions.push(EditRoute);
-                    if usage == 0 {
-                        actions.push(DeleteTunnel);
-                    }
+                actions.push(EditRoute);
+                if usage == 0 {
+                    actions.push(DeleteTunnel);
                 }
                 let kind = if ssh {
                     tr(zh, "SSH 隧道", "SSH Tunnel")
@@ -326,7 +367,7 @@ impl Workspace {
                 (
                     [
                         name.into(),
-                        transfer_status(status, zh).into(),
+                        transfer_status(data, zh).into(),
                         path.into(),
                         format!("{progress:.0}%  {speed}"),
                     ],
@@ -361,11 +402,34 @@ impl Workspace {
             return self.record_row(index, row.data, short, cx);
         }
         if !compact && matches!(self.page, Page::Keys | Page::Proxies) {
-            return self.managed_row(index, row, cx);
+            if self.page == Page::Keys {
+                let menu = self.key_menu(&row.id, false, cx);
+                return div()
+                    .flex_none()
+                    .w_full()
+                    .child(self.managed_row(index, row, cx))
+                    .context_menu(menu)
+                    .into_any_element();
+            }
+            let menu = self.route_menu(row.data, cx);
+            return div()
+                .flex_none()
+                .w_full()
+                .child(self.managed_row(index, row, cx))
+                .context_menu(menu)
+                .into_any_element();
         }
         let p = self.palette;
-        let mut actions = cell(4).flex().justify_end().items_center().gap(unit(3.));
+        let mut actions = cell(4)
+            .flex()
+            .justify_end()
+            .items_center()
+            .gap(unit(if self.page == Page::Proxies { 6. } else { 3. }));
         for action in row.actions {
+            if action == Action::TestProxy {
+                actions = actions.child(self.proxy_test_button(index, &row.id, cx));
+                continue;
+            }
             let id = row.id.clone();
             let (label, symbol) = action.info(self.zh);
             let tint = if action.destructive() {
@@ -377,7 +441,12 @@ impl Workspace {
                 Button::new(format!("library-{index}-{action:?}"))
                     .ghost()
                     .small()
+                    .when(self.page == Page::Proxies, |b| b.size(unit(28.)).p_0())
                     .accessibility_label(label)
+                    .disabled(
+                        matches!(action, Action::EditRoute | Action::DeleteTunnel)
+                            && super::route_menu::active(row.data),
+                    )
                     .tooltip(label)
                     .when(symbol.is_empty(), |b| b.label(label))
                     .when(!symbol.is_empty(), |b| b.child(icon(symbol, 15., tint)))
@@ -387,7 +456,8 @@ impl Workspace {
             actions = actions.child(button);
         }
         let detail = compact.then(|| row.cells[1..=2].join(" · "));
-        line()
+        let rendered = line()
+            .group("library-row")
             .h(unit(if compact { 62. } else { 46. }))
             .text_color(p.muted)
             .border_color(p.border)
@@ -435,7 +505,20 @@ impl Workspace {
                                         }),
                                 )
                         } else {
-                            cell(idx).child(label)
+                            if idx == 3
+                                && self.page == Page::Proxies
+                                && row.data["host"].is_string()
+                            {
+                                cell(idx).child(self.assignment_link(
+                                    index,
+                                    &row.id,
+                                    super::field(row.data, "name"),
+                                    label,
+                                    cx,
+                                ))
+                            } else {
+                                cell(idx).child(label)
+                            }
                         };
                         block
                             .id(format!("library-{index}-cell-{idx}"))
@@ -443,8 +526,24 @@ impl Workspace {
                             .test_support()
                     }),
             )
-            .child(actions)
+            .child(actions);
+        if self.page == Page::Keys {
+            self.key_drag(
+                rendered.id(format!("library-row-{index}")),
+                &row.id,
+                field(row.data, "name"),
+                false,
+                cx,
+            )
+            .context_menu(self.key_menu(&row.id, false, cx))
             .into_any_element()
+        } else if self.page == Page::Proxies {
+            rendered
+                .context_menu(self.route_menu(row.data, cx))
+                .into_any_element()
+        } else {
+            rendered.into_any_element()
+        }
     }
 }
 
@@ -458,13 +557,16 @@ mod tests {
         use Action::*;
         assert_eq!(
             transfer_actions(&json!({"status":"running","resumable":true})),
-            [Pause, Discard]
+            [Pause]
         );
         assert_eq!(
             transfer_actions(&json!({"status":"failed","resumable":true})),
             [Resume, Discard]
         );
-        assert!(transfer_actions(&json!({"status":"canceled","cleanupPending":true})).is_empty());
+        assert_eq!(
+            transfer_actions(&json!({"status":"canceled","cleanupPending":true})),
+            [ForceDiscard]
+        );
         assert!(transfer_actions(&json!({"status":"finalizing"})).is_empty());
         assert_eq!(transfer_actions(&json!({"status":"done"})), [Clear]);
     }

@@ -11,13 +11,6 @@ use serde_json::Value;
 use std::cmp::Reverse;
 
 const COLUMN_GAP: f32 = 34.;
-const MONO_FONT: &str = if cfg!(target_os = "windows") {
-    "Consolas"
-} else if cfg!(target_os = "macos") {
-    "Menlo"
-} else {
-    "JetBrains Mono"
-};
 
 fn grid_columns(width: f32, minimum: f32) -> u16 {
     ((width + COLUMN_GAP) / (minimum + COLUMN_GAP)).max(1.) as u16
@@ -36,27 +29,32 @@ fn recent_profiles(profiles: &[Value]) -> Vec<&Value> {
 // GPUI has no letter-spacing property. Shape these short, static labels as one
 // line to retain kerning and avoid rounding each advance at fractional scales.
 #[derive(IntoElement)]
-struct TrackedLabel(SharedString, f32);
+struct TrackedLabel(SharedString, f32, Option<Pixels>);
 
 impl RenderOnce for TrackedLabel {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self(text, spacing) = self;
+        let Self(text, em, limit) = self;
         let style = window.text_style();
         let run = style.to_run(text.len());
         let size = style.font_size.to_pixels(window.rem_size());
+        let spacing = size * em;
         let line = window
             .text_system()
             .shape_line(text.clone(), size, &[run], None);
+        let width = line.width() + spacing * text.chars().count() as f32;
+        if limit.is_some_and(|available| width > available) {
+            return div().w_full().child(text);
+        }
         div()
             .relative()
             .flex_none()
             .text_left()
-            .w(line.width() + unit(spacing * text.chars().count() as f32))
+            .w(width)
             .h(style.line_height_in_pixels(window.rem_size()))
             .children(text.char_indices().enumerate().map(|(index, (byte, c))| {
                 div()
                     .absolute()
-                    .left(line.x_for_index(byte) + unit(spacing * index as f32))
+                    .left(line.x_for_index(byte) + spacing * index as f32)
                     .child(c.to_string())
             }))
     }
@@ -65,6 +63,7 @@ impl RenderOnce for TrackedLabel {
 fn section(
     title: &'static str,
     columns: u16,
+    width: f32,
     border: Hsla,
     cards: impl IntoIterator<Item = HoverButton>,
 ) -> Div {
@@ -85,7 +84,7 @@ fn section(
                 .border_b_1()
                 .border_color(border)
                 .font_weight(FontWeight::NORMAL)
-                .child(TrackedLabel(title.into(), -0.3)),
+                .child(TrackedLabel(title.into(), -0.015, Some(unit(width)))),
         )
         .child(
             div()
@@ -168,7 +167,7 @@ impl Workspace {
                         this.stats(crate::ui::design(window.viewport_size().width))
                     }
                     "quickActions" if prefs["overviewShowQuickActions"] == true => {
-                        this.quick_actions(grid_columns(inner, 240.), cx)
+                        this.quick_actions(inner, cx)
                     }
                     "recent" | "allConnections" => {
                         let (title, items) = match id {
@@ -188,6 +187,7 @@ impl Workspace {
                         section(
                             title,
                             grid_columns(inner, 280.),
+                            inner,
                             p.border,
                             items
                                 .into_iter()
@@ -213,9 +213,9 @@ impl Workspace {
         let title = tr(zh, "欢迎使用 FileTerm", "Welcome to FileTerm");
         // DirectWrite's Latin advances are wider in the mixed-script title.
         let tracking = if zh && cfg!(target_os = "windows") {
-            -1.1
+            -1.1 / 32.
         } else {
-            -0.64
+            -0.02
         };
         let action = |id: &'static str,
                       name,
@@ -276,19 +276,13 @@ impl Workspace {
                     .aria_level(1)
                     .aria_label(title)
                     .w_full()
-                    // Keep the SC face for the Chinese title. DirectWrite's fallback
-                    // face is wider and joins adjacent glyphs at negative tracking.
-                    .when(!zh && !cfg!(target_os = "macos"), |d| d.font_family("HarmonyOS Sans"))
                     .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
                     .text_size(crate::ui::text(32.))
                     .font_weight(FontWeight::NORMAL)
                     .line_height(crate::ui::text(38.))
                     .text_center()
                     .mb(unit(12.))
-                    .when_else(width < 320.,
-                        |d| d.child(title),
-                        |d| d.flex().justify_center().child(TrackedLabel(title.into(), tracking)),
-                    )
+                    .flex().justify_center().child(TrackedLabel(title.into(), tracking, Some(unit(width))))
                     .test_support(),
             )
             .child(
@@ -438,7 +432,7 @@ impl Workspace {
             )
     }
 
-    fn quick_actions(&self, columns: u16, cx: &Context<Self>) -> Div {
+    fn quick_actions(&self, width: f32, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let tile = |id: &'static str, name, label: &'static str, description: &'static str| {
@@ -472,7 +466,8 @@ impl Workspace {
         };
         section(
             tr(zh, "快速操作", "Quick Actions"),
-            columns,
+            grid_columns(width, 240.),
+            width,
             p.border,
             [
                 tile(
@@ -514,7 +509,7 @@ impl Workspace {
                     tr(zh, "查看文档", "Documentation"),
                     tr(zh, "获取使用帮助和指南", "Read usage guides and help docs."),
                 )
-                .on_click(|_, _, cx| cx.open_url("https://github.com/St0ff3l/fileterm")),
+                .on_click(cx.listener(|ws, _, _, cx| ws.open_docs(cx))),
             ]
             .map(|button| {
                 HoverButton::new(button, move |d, amount| {
@@ -583,7 +578,7 @@ impl Workspace {
                     .justify_between()
                     .text_size(crate::ui::text(10.))
                     .line_height(crate::ui::text(12.))
-                    .font_family(MONO_FONT)
+                    .font(crate::ui::mono(cx))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
                     .mb(unit(8.))
@@ -599,7 +594,7 @@ impl Workspace {
                                 color,
                             )),
                     )
-                    .child(TrackedLabel(kind.to_ascii_uppercase().into(), 0.5)),
+                    .child(TrackedLabel(kind.to_ascii_uppercase().into(), 0.05, None)),
             )
             .child(
                 div()
@@ -616,7 +611,7 @@ impl Workspace {
                     .id("connection-address")
                     .pr(unit(30.))
                     .truncate()
-                    .font_family(MONO_FONT)
+                    .font(crate::ui::mono(cx))
                     .text_size(crate::ui::text(12.))
                     .line_height(crate::ui::text(14.))
                     .text_color(p.faint)
@@ -739,6 +734,31 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn welcome_wraps_at_measured_font_width(cx: &mut gpui_kit::TestAppContext) {
+        let (workspace, cx, root) = crate::visual::open_workspace(cx);
+        cx.simulate_resize(size(px(724.), px(1300.)));
+        cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
+            for font in [100, 150, 100] {
+                workspace.update(cx, |ws, cx| {
+                    ws.set_preference(
+                        json!({"uiZoomPercent":100,"uiFontScalePercent":font}),
+                        w,
+                        cx,
+                    );
+                    ws.zh = false;
+                });
+                w.render_frame(cx);
+                let title = w.find("overview-welcome").bounds();
+                assert_eq!(w.rem_size(), px(16. * font as f32 / 100.));
+                assert_eq!(title.size.height > px(76.), font == 150, "{title:?}");
+                assert!(title.bottom() < w.find("overview-new").bounds().top());
+            }
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn overview_buttons_and_cards_match_reference_spacing(cx: &mut gpui_kit::TestAppContext) {
         let (workspace, cx, root) = crate::visual::open_workspace(cx);
         cx.simulate_resize(size(px(1522.), px(797.)));
@@ -781,11 +801,11 @@ mod tests {
     #[gpui_kit::test]
     fn empty_overview_keeps_quick_actions_in_narrow_window(cx: &mut gpui_kit::TestAppContext) {
         let (workspace, cx, root) = crate::visual::open_workspace(cx);
-        cx.simulate_resize(size(px(800.), px(1080.)));
+        cx.simulate_resize(size(px(630.), px(1080.)));
         cx.update(|w, cx| {
             workspace.update(cx, |ws, cx| {
                 ws.zh = false;
-                ws.sidebar_width = 360.;
+                ws.set_navigation(360.);
                 ws.store.preferences["overviewShowStats"] = false.into();
                 ws.store.preferences["overviewShowQuickActions"] = true.into();
                 ws.store.preferences["maskConnectionAddresses"] = true.into();
@@ -794,13 +814,14 @@ mod tests {
                 cx.notify();
             });
             w.render_frame(cx);
+            assert_eq!(workspace.read(cx).sidebar_width, 190.);
             let id = workspace.read(cx).store.profiles[0]["id"]
                 .as_str()
                 .unwrap()
                 .to_owned();
             let recent = w.find(format!("recent-{id}"));
             let manager = w.find("overview-connections").bounds();
-            assert!(manager.left() >= px(360.) && manager.right() <= px(800.));
+            assert!(manager.left() >= px(190.) && manager.right() <= px(630.));
             assert!(!recent.label().unwrap_or_default().contains("example.test"));
             assert!(recent.bounds().bottom() <= w.find("quick-terminal").bounds().top());
             workspace.update(cx, |ws, cx| {
@@ -813,7 +834,7 @@ mod tests {
             let first = w.find("quick-terminal").bounds();
             let second = w.find("quick-commands").bounds();
             assert!(first.bottom() <= second.top());
-            assert!(first.left() >= px(360.) && first.right() <= px(800.));
+            assert!(first.left() >= px(190.) && first.right() <= px(630.));
             w.click("quick-commands", cx);
             assert_eq!(workspace.read(cx).page, Page::Commands);
         });

@@ -8,8 +8,27 @@ const DATA: &[u8] = br#"{"filetermManifestVersion":1,"version":"2.4.0","platform
 #[test]
 fn tauri_manifest_signature_covers_exact_bytes() {
     assert!(verify(DATA, SIGNATURE, KEY));
+    assert!(verified_comment(DATA, SIGNATURE, KEY)
+        .unwrap()
+        .split('\t')
+        .any(|field| field == "version:2.4.0"));
     assert!(!verify(b"{}", SIGNATURE, KEY));
     assert!(!verify(DATA, b"broken", KEY));
+}
+
+#[cfg(all(windows, not(feature = "desktop")))]
+#[test]
+fn native_download_binds_the_signed_version_and_bytes() {
+    let mut update = super::super::native::Update {
+        download_url: String::new(),
+        signature: String::from_utf8(SIGNATURE.to_vec()).unwrap(),
+        key: KEY.to_owned(),
+        version: "2.4.0".into(),
+    };
+    assert!(update.verify(DATA).is_ok());
+    assert!(update.verify(b"changed").is_err());
+    update.version = "2.4.1".into();
+    assert!(update.verify(DATA).is_err());
 }
 
 #[tokio::test]

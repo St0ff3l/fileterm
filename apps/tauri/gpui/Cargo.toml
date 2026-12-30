@@ -6,23 +6,51 @@ publish = false
 [dependencies]
 chrono = "0.4.46"
 gpui-kit = "1.2.0"
-fileterm_lib = { package = "fileterm", path = "../src-tauri", default-features = false, features = ["remote-desktop"] }
+fileterm_lib = { package = "fileterm", path = "../src-tauri", default-features = false, features = ["windows-shortcuts", "macos-dock", "linux-launcher", "remote-desktop", "browser-launcher", "portable-updater", "transfer-power"] }
 image = {version = "0.25.10", default-features = false}
 dirs = "7.0.0"
 regex = "1.13.2"
 rodio = { version = "0.21.1", default-features = false, features = ["playback"] }
 serde_json = "1.0.157"
 tokio = { version = "1.55.1", features = ["rt-multi-thread"] }
-vt100 = "0.18.1"
+vt100 = { path = "../../../vendor/vt100" }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.27.0", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "settings"] }
+futures-lite = "2.7"
+gpui_platform_linux = { version = "=0.3.0", default-features = false }
+ksni = "0.4.0"
+x11rb = "0.13.2"
+raw-window-handle = "0.6.2"
 
 [target.'cfg(windows)'.dependencies]
+gpui_platform_windows = { version = "=0.3.0", default-features = false }
 raw-window-handle = "0.6.2"
-windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+block2 = { version = "0.6.2", default-features = false, features = ["alloc"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSNotification", "NSOperation", "block2"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSEvent"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGEventSource", "CGEventTypes", "CGRemoteOperation"] }
 
 [dev-dependencies]
 gpui-kit = { version = "1.2.0", features = ["test-support"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_renderer_wgpu = "=0.3.0"
+
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = { version = "=0.3.0", default-features = false, features = ["test-support"] }
+
 [patch.crates-io]
+gpui_platform_linux = { path = "../../../vendor/gpui_platform_linux" }
+gpui_renderer_wgpu = { path = "../../../vendor/gpui_renderer_wgpu" }
+gpui_platform_windows = { path = "../../../vendor/gpui_platform_windows" }
 vnc-rs = { path = "../../../vendor/vnc-rs" }
 russh = { path = "../../../vendor/russh" }
 russh-sftp = { path = "../../../vendor/russh-sftp" }

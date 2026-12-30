@@ -1,5 +1,8 @@
 use super::{Terminal, Workspace, tr};
-use gpui_kit::{ClipboardItem, Context, EntityInputHandler, Window, component::WindowExt};
+use gpui_kit::{
+    Context, WeakEntity, Window,
+    component::{WindowExt, menu::PopupMenuItem},
+};
 
 impl Terminal {
     pub(super) fn clear_display(&mut self) {
@@ -25,12 +28,59 @@ impl Terminal {
     }
 }
 
-impl Workspace {
-    pub(super) fn paste_selection(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = self.active_terminal_mut().and_then(Terminal::selected_text) {
-            self.paste(ClipboardItem::new_string(text), w, cx);
+#[derive(Clone)]
+pub(super) struct MenuTarget {
+    id: String,
+    revision: Option<String>,
+    pub(super) can_copy: bool,
+    pub(super) selected: Option<std::rc::Rc<str>>,
+}
+
+impl MenuTarget {
+    pub(super) fn capture(ws: &mut Workspace, id: &str) -> Option<Self> {
+        if !ws.terminal_allowed() || ws.sessions.pane_id() != Some(id) {
+            return None;
         }
+        let term = ws.active_terminal_mut()?;
+        let selected = term.selected_text();
+        let can_copy = selected.is_some() || super::vim::selection(term.screen()).is_some();
+        Some(Self {
+            can_copy,
+            id: id.to_owned(),
+            revision: ws.sessions.snapshot["sessions"][id]["aiSessionRevision"]
+                .as_str()
+                .map(str::to_owned),
+            selected: selected.map(Into::into),
+        })
     }
+
+    pub(super) fn current(&self, ws: &Workspace) -> bool {
+        ws.terminal_allowed()
+            && ws.sessions.pane_id() == Some(self.id.as_str())
+            && ws.sessions.snapshot["sessions"][&self.id]["aiSessionRevision"].as_str()
+                == self.revision.as_deref()
+    }
+
+    pub(super) fn item(
+        &self,
+        view: WeakEntity<Workspace>,
+        label: &'static str,
+        shortcut: String,
+        callback: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+    ) -> PopupMenuItem {
+        let target = self.clone();
+        crate::ui::menu_item(label, shortcut).on_click(move |_, w, cx| {
+            let _ = view.update(cx, |ws, cx| {
+                if target.current(ws) {
+                    ws.sessions.focus.focus(w, cx);
+                    callback(ws, w, cx);
+                }
+            });
+        })
+    }
+}
+
+impl Workspace {
     pub(super) fn save_session_log(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;

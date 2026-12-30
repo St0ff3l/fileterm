@@ -1,12 +1,16 @@
 mod actions;
+pub(super) mod connection;
 mod highlight;
 mod input;
 mod mouse;
 mod paint;
+pub(super) mod paste;
 #[cfg(all(test, windows))]
 mod pty;
 mod search;
 mod selection;
+mod vim;
+pub(super) mod zoom;
 
 use crate::{Workspace, tr};
 use fileterm_lib::commands;
@@ -21,8 +25,6 @@ use std::{cell::Cell, num::NonZeroU16, rc::Rc, time::Duration};
 use paint::Grid;
 use selection::Selection;
 
-const FONT_SIZES_KEY: &str = "ui.terminal-font-sizes.v1";
-const DEFAULT_FONT_SIZE: f32 = 12.;
 const BLINK: Duration = Duration::from_millis(600);
 
 fn nonzero(v: u16) -> NonZeroU16 {
@@ -39,25 +41,37 @@ pub(super) fn history_limit(preferences: &Value) -> usize {
 }
 
 pub(super) struct Terminal {
-    parser: vt100::Parser,
+    parser: vt100::Parser<selection::Trim>,
     pending_output: Option<Vec<u8>>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     grid: Grid,
     selection: Option<Selection>,
     drag: Option<mouse::Drag>,
-    last_mouse: Option<(u16, u16)>,
+    last_mouse: Option<((u16, u16), u8, Modifiers)>,
     wheel: f32,
-    profile: String,
-    font_size: Option<f32>,
+    remote_scroll: f32,
+    zoom_delta: f32,
+    pinch_delta: f32,
     cursor_visible: bool,
     pending_blink: bool,
+    pub(super) connection_pending: bool,
+    hint_shown: bool,
+    sync_size: bool,
     composition: String,
+    composition_selection: std::ops::Range<usize>,
     search: Option<search::Search>,
+    find_case: bool,
+    find_regex: bool,
 }
 
 pub(super) fn parser(limit: usize) -> Terminal {
     Terminal {
-        parser: vt100::Parser::new(nonzero(24), nonzero(80), limit),
+        parser: vt100::Parser::new_with_callbacks(
+            nonzero(24),
+            nonzero(80),
+            limit,
+            selection::Trim::default(),
+        ),
         pending_output: Some(Vec::new()),
         bounds: Rc::default(),
         grid: Grid::default(),
@@ -65,12 +79,19 @@ pub(super) fn parser(limit: usize) -> Terminal {
         drag: None,
         last_mouse: None,
         wheel: 0.,
-        profile: String::new(),
-        font_size: None,
+        remote_scroll: 0.,
+        zoom_delta: 0.,
+        pinch_delta: 0.,
         cursor_visible: true,
         pending_blink: false,
+        connection_pending: false,
+        hint_shown: false,
+        sync_size: false,
         composition: String::new(),
+        composition_selection: 0..0,
         search: None,
+        find_case: false,
+        find_regex: false,
     }
 }
 
@@ -88,8 +109,17 @@ impl Terminal {
         }
         let alt = self.screen().alternate_screen();
         self.parser.process(bytes);
+        let removed = std::mem::take(self.parser.callbacks_mut());
+        self.trim_selection(removed);
+        if let Some(search) = &mut self.search {
+            search.dirty = true;
+        }
         self.cursor_visible = true;
         if alt != self.screen().alternate_screen() {
+            if let Some(search) = &mut self.search {
+                search.results.clear();
+                search.current = 0;
+            }
             self.selection = None;
             self.drag = None;
         }
@@ -97,7 +127,7 @@ impl Terminal {
 
     fn flush_output(&mut self) {
         if let Some(pending) = self.pending_output.take() {
-            self.parser.process(&pending);
+            self.process(&pending);
         }
     }
 
@@ -106,6 +136,9 @@ impl Terminal {
             return false;
         }
         self.parser.screen_mut().set_size(rows, cols);
+        if let Some(search) = &mut self.search {
+            search.dirty = true;
+        }
         self.flush_output();
         self.selection = None;
         self.drag = None;
@@ -139,10 +172,40 @@ impl Terminal {
 }
 
 pub(super) struct Write {
+    receipt: Option<tokio::sync::oneshot::Sender<()>>,
     id: String,
     data: String,
     ime: bool,
     revision: Option<String>,
+}
+
+impl super::Sessions {
+    // A full or closed queue drops the sender, failing the receipt.
+    pub(super) fn queue_checked_write(
+        &self,
+        id: &str,
+        revision: &str,
+        data: String,
+    ) -> tokio::sync::oneshot::Receiver<()> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        drop(self.input.try_send(Write {
+            receipt: Some(tx),
+            id: id.into(),
+            data,
+            ime: false,
+            revision: Some(revision.into()),
+        }));
+        rx
+    }
+}
+
+#[cfg(test)]
+impl Write {
+    pub(crate) fn acknowledge_serial(self, expected: &str) {
+        assert_eq!(self.data, expected);
+        assert_eq!(self.revision.as_deref(), Some("first"));
+        self.receipt.unwrap().send(()).unwrap();
+    }
 }
 
 impl Write {
@@ -157,6 +220,7 @@ impl Write {
             _ => return None,
         };
         Some(Self {
+            receipt: None,
             id: tab["id"].as_str()?.to_owned(),
             data,
             ime,
@@ -167,16 +231,22 @@ impl Write {
         self,
         app: fileterm_lib::runtime::AppHandle,
     ) -> Result<(), fileterm_lib::AppError> {
-        commands::app_write_terminal(app, self.id, self.data, Some(self.ime), self.revision).await
+        // A canceled paste can still be waiting behind earlier keystrokes.
+        if self.receipt.as_ref().is_some_and(|tx| tx.is_closed()) {
+            return Ok(());
+        }
+        commands::app_write_terminal(app, self.id, self.data, Some(self.ime), self.revision)
+            .await?;
+        if let Some(tx) = self.receipt {
+            let _ = tx.send(());
+        }
+        Ok(())
     }
 }
 
 impl Workspace {
     fn terminal_allowed(&self) -> bool {
-        !self.store.locked
-            && self.editor.is_none()
-            && self.interactions.is_empty()
-            && self.sessions.active.is_some()
+        self.can_navigate() && self.sessions.active.is_some()
     }
 
     fn active_terminal(&self) -> Option<&Terminal> {
@@ -215,7 +285,10 @@ impl Workspace {
         ime: bool,
         cx: &mut Context<Self>,
     ) {
-        if !self.terminal_allowed() || !self.sessions.visible_pane(id) {
+        if !self.terminal_allowed()
+            || !self.sessions.visible_pane(id)
+            || self.sessions.serial_busy(id)
+        {
             return;
         }
         let Some(tab) = self.sessions.session_tabs().find(|tab| tab["id"] == id) else {
@@ -238,58 +311,6 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn terminal_zoom(&mut self, step: i32, cx: &mut Context<Self>) {
-        if let Some(id) = self.sessions.pane_id().map(str::to_owned) {
-            self.zoom_pane(&id, step, cx);
-        }
-    }
-
-    fn zoom_pane(&mut self, id: &str, step: i32, cx: &mut Context<Self>) {
-        if !self.terminal_allowed() || self.store.preferences["terminalZoomLocked"] == true {
-            return;
-        }
-        let Some(term) = self.sessions.screens.get_mut(id) else {
-            return;
-        };
-        let current = term.font_size.unwrap_or(DEFAULT_FONT_SIZE);
-        let next = if step == 0 {
-            DEFAULT_FONT_SIZE
-        } else {
-            (current + step as f32).clamp(8., 28.)
-        };
-        if current == next {
-            return;
-        }
-        term.font_size = Some(next);
-        let profile = term.profile.clone();
-        if !profile.is_empty() {
-            for screen in self
-                .sessions
-                .screens
-                .values_mut()
-                .filter(|screen| screen.profile == profile)
-            {
-                screen.font_size = Some(next);
-            }
-            let app = self.store.app.clone();
-            if let Ok(data) = commands::app_get_ui_state_item(app.clone(), FONT_SIZES_KEY.into()) {
-                let mut sizes: serde_json::Map<String, Value> = data
-                    .as_deref()
-                    .and_then(|s| serde_json::from_str(s).ok())
-                    .unwrap_or_default();
-                sizes.insert(profile, Value::from(next as u32));
-                if let Err(error) = commands::app_set_ui_state_item(
-                    app,
-                    FONT_SIZES_KEY.into(),
-                    Value::Object(sizes).to_string(),
-                ) {
-                    self.show_error(error.to_string(), cx);
-                }
-            }
-        }
-        cx.notify();
-    }
-
     pub(super) fn terminal(
         &mut self,
         id: &str,
@@ -297,41 +318,41 @@ impl Workspace {
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        let serial = self.serial_panel(id, area.height, cx);
+        let area = size(
+            area.width,
+            area.height - serial.as_ref().map_or(px(0.), |(_, h)| *h),
+        );
         let active = self.sessions.pane_id() == Some(id);
         let closeable = self.has_split();
         let splittable = self.sessions.splittable(id);
         let limit = self.sessions.history_limit;
-        let session = &self.sessions.snapshot["sessions"][id];
-        let profile = session["profileId"].as_str().unwrap_or_default();
+        let font_size = self
+            .sessions
+            .font_sizes
+            .get(self.sessions.zoom_profile(id).unwrap_or_default());
         let term = self
             .sessions
             .screens
             .entry(id.to_owned())
             .or_insert_with(|| parser(limit));
-        if term.font_size.is_none() || term.profile != profile {
-            term.profile = profile.to_owned();
-            let sizes: Option<Value> = (!profile.is_empty())
-                .then(|| {
-                    commands::app_get_ui_state_item(self.store.app.clone(), FONT_SIZES_KEY.into())
-                        .ok()
-                        .flatten()
-                })
-                .flatten()
-                .and_then(|s| serde_json::from_str(&s).ok());
-            let font = sizes
-                .and_then(|sizes| sizes[profile].as_f64())
-                .map(|n| n as f32)
-                .unwrap_or(DEFAULT_FONT_SIZE);
-            term.font_size = Some(font.clamp(8., 28.));
-        }
-        let grid = Grid::new(
+        let mut face = crate::ui::code_font(crate::ui::code_family(&self.store.preferences));
+        let mut grid = Grid::new(
             area,
-            term.font_size.unwrap_or(DEFAULT_FONT_SIZE),
+            font_size as f32,
             &self.store.preferences,
+            &mut face,
             w,
         );
+        if let Some(weight) = fileterm_lib::services::fonts::imported_bold_weight(
+            &self.store.app,
+            face.family.as_ref(),
+        ) {
+            grid.bold_weight = FontWeight(f32::from(weight));
+        }
         term.grid = grid;
-        if term.resize(grid.rows, grid.cols) && !cfg!(test) {
+        let sync_size = std::mem::take(&mut term.sync_size);
+        if (term.resize(grid.rows, grid.cols) || sync_size) && !cfg!(test) {
             self.store.runtime.spawn(commands::app_resize_terminal(
                 self.store.app.clone(),
                 id.to_owned(),
@@ -342,6 +363,9 @@ impl Workspace {
             ));
         }
 
+        if let Some(search) = &mut term.search {
+            search.schedule_refresh(id, cx);
+        }
         let focused = active && self.sessions.focus.is_focused(w);
         let blinking = focused && term.blink() && !cx.reduce_motion();
         if blinking && !term.pending_blink {
@@ -362,14 +386,13 @@ impl Workspace {
             })
             .detach();
         }
-        let search = term
-            .search
-            .as_ref()
-            .filter(|_| active)
-            .map(|search| search.bar(self.palette, self.zh, cx));
+        let search =
+            term.search.as_ref().filter(|_| active).map(|search| {
+                search.bar(self.palette, self.zh, term.find_case, term.find_regex, cx)
+            });
         let surface = paint::surface(
             term,
-            self.palette,
+            face,
             self.terminal_colors,
             focused,
             blinking,
@@ -378,7 +401,6 @@ impl Workspace {
         );
         let view = cx.weak_entity();
         let zh = self.zh;
-        let can_copy = term.selection.is_some_and(|s| s.range().is_some());
         let id = id.to_string();
         let down = |button: MouseButton, d: Stateful<Div>| {
             let id = id.clone();
@@ -392,6 +414,7 @@ impl Workspace {
             )
         };
         let wheel = id.clone();
+        let pinch = id.clone();
         let viewport = div()
             .id("terminal-viewport")
             .size_full()
@@ -400,6 +423,10 @@ impl Workspace {
             .cursor_text()
             .on_key_down(cx.listener(Self::terminal_key))
             .child(surface)
+            .on_pinch(cx.listener(move |ws, e, _, cx| {
+                cx.stop_propagation();
+                ws.terminal_pinch(&pinch, e, cx);
+            }))
             .on_scroll(cx.listener(move |ws, e, _, cx| ws.terminal_wheel(&wheel, e, cx)));
         let viewport = down(
             MouseButton::Right,
@@ -410,6 +437,7 @@ impl Workspace {
                 .on_mouse_up(MouseButton::Left, cx.listener(Self::terminal_up))
                 .on_mouse_up(MouseButton::Middle, cx.listener(Self::terminal_up))
                 .on_mouse_up_out(MouseButton::Left, cx.listener(Self::terminal_up))
+                .on_mouse_up_out(MouseButton::Middle, cx.listener(Self::terminal_up))
         })
         .test_support();
         let keys = [
@@ -424,39 +452,51 @@ impl Workspace {
         let interactive = div()
             .size_full()
             .child(viewport)
-            .context_menu(move |menu, _, _| {
+            .context_menu(move |menu, _, cx| {
+                let Ok(Some(target)) =
+                    view.update(cx, |ws, _| actions::MenuTarget::capture(ws, &id))
+                else {
+                    return menu;
+                };
+                let can_paste_selection = target.selected.is_some();
                 let action =
                     |key: usize,
                      label,
                      callback: fn(&mut Self, &mut Window, &mut Context<Self>)| {
-                        let view = view.clone();
-                        let id = id.clone();
-                        crate::ui::menu_item(label, keys.get(key).cloned().unwrap_or_default())
-                            .on_click(move |_, w, cx| {
-                                let _ = view.update(cx, |ws, cx| {
-                                    if ws.sessions.pane_id() == Some(id.as_str())
-                                        && ws.terminal_allowed()
-                                    {
-                                        ws.sessions.focus.focus(w, cx);
-                                        callback(ws, w, cx);
-                                    }
-                                });
-                            })
+                        target.item(
+                            view.clone(),
+                            label,
+                            keys.get(key).cloned().unwrap_or_default(),
+                            callback,
+                        )
                     };
                 menu.item(
                     action(0, tr(zh, "复制", "Copy"), |ws, _, cx| {
                         ws.terminal_copy(cx)
                     })
-                    .disabled(!can_copy),
+                    .disabled(!target.can_copy),
                 )
                 .item(action(1, tr(zh, "粘贴", "Paste"), Self::terminal_paste))
                 .item(
-                    action(
-                        6,
-                        tr(zh, "粘贴选定的文本", "Paste Selected Text"),
-                        Self::paste_selection,
-                    )
-                    .disabled(!can_copy),
+                    target
+                        .item(
+                            view.clone(),
+                            tr(zh, "粘贴选定的文本", "Paste Selected Text"),
+                            String::new(),
+                            {
+                                let selected = target.selected.clone();
+                                move |ws, w, cx| {
+                                    if let Some(text) = &selected {
+                                        ws.paste(
+                                            ClipboardItem::new_string(text.to_string()),
+                                            w,
+                                            cx,
+                                        );
+                                    }
+                                }
+                            },
+                        )
+                        .disabled(!can_paste_selection),
                 )
                 .when(splittable, |menu| {
                     menu.separator()
@@ -493,7 +533,7 @@ impl Workspace {
                     }
                 }))
             });
-        div()
+        let body = div()
             .relative()
             .w_full()
             .h(area.height)
@@ -503,7 +543,17 @@ impl Workspace {
             .overflow_hidden()
             .bg(self.terminal_colors.bg)
             .child(interactive)
-            .children(search)
+            .children(search);
+        match serial {
+            Some((panel, _)) => div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .min_h_0()
+                .child(panel)
+                .child(body),
+            None => body,
+        }
     }
 
     fn terminal_has_focus(&self, window: &mut Window, cx: &mut App) -> bool {
@@ -517,6 +567,30 @@ impl Workspace {
 mod tests {
     use super::{nonzero, parser};
     use gpui_kit::{EntityInputHandler, test::TestWindowExt};
+
+    #[gpui_kit::test]
+    fn composing_terminal_defers_tab_shortcuts(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(&view, w, cx);
+            view.update(cx, |ws, cx| {
+                ws.shortcuts.model = ws.shortcuts.model.change("newTab", "F7".into()).unwrap();
+                ws.replace_and_mark_text_in_range(None, "zhong", None, w, cx);
+                assert_eq!(ws.marked_text_range(w, cx), Some(0..5));
+            });
+        });
+        cx.simulate_keystrokes("f7");
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
+                assert_eq!(ws.marked_text_range(w, cx), Some(0..5));
+                ws.unmark_text(w, cx);
+            });
+        });
+        cx.simulate_keystrokes("f7");
+        cx.update(|_, cx| assert!(view.read(cx).sessions.active.is_none()));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[gpui_kit::test]
     fn composition_and_clipboard_respect_focus_revision_and_lock(
@@ -539,8 +613,43 @@ mod tests {
             w.click("terminal-viewport", cx);
             view.update(cx, |ws, cx| {
                 assert!(ws.terminal_has_focus(w, cx));
+                let dead_key = gpui_kit::KeyDownEvent {
+                    keystroke: gpui_kit::Keystroke::parse("alt-e").unwrap(),
+                    is_held: false,
+                    prefer_character_input: true,
+                };
+                ws.terminal_key(&dead_key, w, cx);
+                assert!(rx.try_recv().is_err());
+                ws.replace_and_mark_text_in_range(None, "A\u{1f600}wen", None, w, cx);
+                ws.replace_and_mark_text_in_range(Some(3..6), "文", Some(0..1), w, cx);
+                assert_eq!(ws.selected_text_range(false, w, cx).unwrap().range, 3..4);
+                ws.replace_and_mark_text_in_range(Some(1..2), "", None, w, cx);
+                assert_eq!(
+                    ws.text_for_range(0..4, &mut None, w, cx).unwrap(),
+                    "A\u{1f600}文"
+                );
+                let viewport = ws.active_terminal().unwrap().bounds.get();
+                let after_emoji = ws.bounds_for_range(3..3, viewport, w, cx).unwrap();
+                assert_eq!(
+                    ws.character_index_for_point(after_emoji.center(), w, cx),
+                    Some(3)
+                );
                 ws.replace_and_mark_text_in_range(None, "zhong", None, w, cx);
                 assert_eq!(ws.marked_text_range(w, cx), Some(0..5));
+                let bounds = ws.active_terminal().unwrap().bounds.get();
+                let first = ws.bounds_for_range(0..0, bounds, w, cx).unwrap();
+                let last = ws.bounds_for_range(5..5, bounds, w, cx).unwrap();
+                assert!(last.left() > first.left());
+                assert!(last.right() <= bounds.right());
+                assert_eq!(ws.character_index_for_point(first.center(), w, cx), Some(0));
+                assert_eq!(ws.character_index_for_point(bounds.origin, w, cx), None);
+                let mut narrow = bounds;
+                narrow.size.width = crate::ui::unit(55.);
+                let edge = ws.bounds_for_range(5..5, narrow, w, cx).unwrap();
+                let clipped = ws.bounds_for_range(0..1, narrow, w, cx).unwrap();
+                assert_eq!(clipped.size.width, gpui_kit::px(1.));
+                assert!(edge.left() >= narrow.left() + crate::ui::unit(14.));
+                assert!(edge.right() <= narrow.right() - crate::ui::unit(28.));
                 assert!(rx.try_recv().is_err());
                 ws.replace_text_in_range(None, "中", w, cx);
                 assert_eq!(ws.marked_text_range(w, cx), None);
@@ -553,11 +662,34 @@ mod tests {
                 let term = ws.active_terminal_mut().unwrap();
                 term.process(b"\x1b[?2004h");
                 term.select_word(0, 1);
+                let menu = super::actions::MenuTarget::capture(ws, "terminal-demo").unwrap();
+                assert!(menu.current(ws));
+                assert!(super::actions::MenuTarget::capture(ws, "other").is_none());
                 ws.terminal_copy(cx);
                 ws.terminal_paste(w, cx);
                 assert_eq!(rx.try_recv().unwrap().data, "\x1b[200~Welcome\x1b[201~");
 
-                ws.store.locked = true;
+                assert_eq!(menu.selected.as_deref(), Some("Welcome"));
+                let term = ws.active_terminal_mut().unwrap();
+                term.process(
+                    "\x1b[?1049h\x1b[?1002h\x1b[H界\x1b[4;1H-- VISUAL --\x1b[H".as_bytes(),
+                );
+                let visual = super::actions::MenuTarget::capture(ws, "terminal-demo").unwrap();
+                assert!(visual.can_copy);
+                assert!(visual.selected.is_none());
+                ws.terminal_copy(cx);
+                assert_eq!(
+                    cx.read_from_clipboard().unwrap().text().as_deref(),
+                    Some("界")
+                );
+                ws.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] =
+                    "new".into();
+                assert!(!menu.current(ws));
+                ws.replace_and_mark_text_in_range(None, "pin", None, w, cx);
+                ws.store.has_lock_password = true;
+                ws.lock(w, cx);
+                assert!(ws.sessions.ime_target.is_none());
+                assert!(ws.active_terminal().unwrap().composition.is_empty());
                 ws.replace_text_in_range(None, "blocked", w, cx);
                 ws.terminal_paste(w, cx);
                 ws.terminal_input("blocked".into(), false, cx);
@@ -608,6 +740,23 @@ mod tests {
                 assert_eq!(write.id, "child");
                 assert_eq!(write.revision.as_deref(), Some("child-revision"));
                 assert!(!ws.activate_pane("foreign", cx));
+                ws.sessions.focus.focus(w, cx);
+                ws.replace_and_mark_text_in_range(None, "zhong", None, w, cx);
+                assert_eq!(ws.marked_text_range(w, cx), Some(0..5));
+                assert!(ws.activate_pane("terminal-demo", cx));
+                ws.replace_text_in_range(None, "中", w, cx);
+                assert!(rx.try_recv().is_err());
+                assert!(ws.sessions.screens["child"].composition.is_empty());
+                ws.replace_and_mark_text_in_range(None, "wen", None, w, cx);
+                ws.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] =
+                    "reconnected".into();
+                ws.replace_text_in_range(None, "文", w, cx);
+                assert!(rx.try_recv().is_err());
+                ws.replace_and_mark_text_in_range(None, "pin", None, w, cx);
+                assert!(ws.activate_pane("child", cx));
+                ws.replace_and_mark_text_in_range(None, "", None, w, cx);
+                assert!(ws.sessions.ime_target.is_none());
+                assert!(ws.sessions.screens["terminal-demo"].composition.is_empty());
                 assert!(ws.activate_pane("terminal-demo", cx));
                 let mut stale = ws.sessions.snapshot.clone();
                 stale["workspaceRevision"] = 201.into();
@@ -623,12 +772,15 @@ mod tests {
                 ws.terminal_wheel(
                     "child",
                     &gpui_kit::ScrollEvent {
-                        delta: gpui_kit::ScrollDelta::Lines(gpui_kit::point(0., 1.)),
+                        delta: gpui_kit::ScrollDelta::Lines(gpui_kit::point(0., 3.)),
                         ..Default::default()
                     },
                     cx,
                 );
-                assert_eq!(rx.try_recv().unwrap().id, "child");
+                let scroll = rx.try_recv().unwrap();
+                assert_eq!(scroll.id, "child");
+                assert_eq!(scroll.data, "\x1b[A");
+                assert!(rx.try_recv().is_err());
                 assert_eq!(ws.sessions.pane_id(), Some("terminal-demo"));
                 ws.sessions.input = original;
             });

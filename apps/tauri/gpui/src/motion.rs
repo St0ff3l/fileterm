@@ -1,3 +1,7 @@
+#[cfg(target_os = "linux")]
+pub(crate) mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 use crate::Page;
 use crate::ui::unit;
 use gpui_kit::{
@@ -8,6 +12,7 @@ use gpui_kit::{
 use std::time::{Duration, Instant};
 
 // styles/tokens/foundations.css
+const STAGE_MS: f32 = 240.;
 pub const MOVE_MS: u64 = 180;
 pub fn ease_out(progress: f32) -> f32 {
     cubic_bezier(0., 0., 0.58, 1.)(progress)
@@ -22,6 +27,36 @@ pub fn movement() -> Transition {
     Transition::new(Duration::from_millis(MOVE_MS)).ease(ease_in_out)
 }
 
+#[cfg(target_os = "macos")]
+pub fn respect_system_settings(cx: &mut App) {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let observer = macos::observe(move |reduced| {
+        let _ = tx.send(reduced);
+    });
+    let mut observer = Some(observer);
+    cx.on_app_quit(move |_| {
+        drop(observer.take());
+        std::future::ready(())
+    })
+    .detach();
+    apply_motion_changes(cx, macos::reduced(), rx);
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn apply_motion_changes(
+    cx: &mut App,
+    initial: bool,
+    mut rx: tokio::sync::mpsc::UnboundedReceiver<bool>,
+) {
+    cx.set_reduce_motion(initial);
+    cx.spawn(async move |cx| {
+        while let Some(reduced) = rx.recv().await {
+            cx.update(|cx| cx.set_reduce_motion(reduced));
+        }
+    })
+    .detach();
+}
+
 #[cfg(windows)]
 pub fn respect_system_settings(cx: &mut App) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -34,6 +69,48 @@ pub fn respect_system_settings(cx: &mut App) {
     };
     if ok != 0 {
         cx.set_reduce_motion(enabled == 0);
+    }
+}
+
+// A rapid switch back to a kept-alive session must cancel even an unfinished fade.
+#[derive(Default)]
+pub(crate) struct SessionEntrance {
+    visited: std::collections::HashSet<String>,
+    running: Option<(String, Instant)>,
+}
+
+impl SessionEntrance {
+    pub fn forget(&mut self, id: &str) {
+        self.visited.remove(id);
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|(current, _)| current == id)
+        {
+            self.running = None;
+        }
+    }
+
+    pub fn interrupt(&mut self) {
+        self.running = None;
+    }
+
+    pub fn opacity(&mut self, id: &str, reduced: bool, now: Instant) -> f32 {
+        if !self.visited.contains(id) {
+            self.visited.insert(id.to_owned());
+            self.running = Some((id.to_owned(), now));
+        }
+        if let Some((current, start)) = &self.running
+            && current == id
+            && !reduced
+        {
+            let progress = now.duration_since(*start).as_secs_f32() * 1000. / STAGE_MS;
+            if progress < 1. {
+                return ease_out(progress);
+            }
+        }
+        self.interrupt();
+        1.
     }
 }
 
@@ -98,7 +175,7 @@ impl Entrance {
         }
         let t = self.progress(index);
         let fade = if self.new_tab {
-            ease_out((self.elapsed / 240.).min(1.))
+            ease_out((self.elapsed / STAGE_MS).min(1.))
         } else {
             1.
         };
@@ -112,6 +189,92 @@ impl Entrance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui_kit::test]
+    fn motion_notifications_apply_initial_state_and_latest_change(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        cx.update(|cx| {
+            apply_motion_changes(cx, true, rx);
+            assert!(cx.reduce_motion());
+        });
+        for value in [false, true, false] {
+            tx.send(value).unwrap();
+            cx.run_until_parked();
+            cx.update(|cx| assert_eq!(cx.reduce_motion(), value));
+        }
+        drop(tx);
+        cx.run_until_parked();
+        cx.update(|cx| assert!(!cx.reduce_motion()));
+    }
+
+    #[gpui_kit::test]
+    fn reduced_motion_finishes_active_page_without_replaying_it(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            for (reduced, page, direction) in [
+                (false, Some(Page::Settings), 1.),
+                (true, None, 0.),
+                (true, Some(Page::Overview), 0.),
+                (false, None, 0.),
+                (false, Some(Page::Settings), 1.),
+            ] {
+                cx.set_reduce_motion(reduced);
+                if let Some(page) = page {
+                    view.update(cx, |ws, cx| ws.navigate(page, cx));
+                }
+                w.render_frame(cx);
+                assert_eq!(view.read(cx).entrance.direction, direction);
+            }
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn returning_from_transfers_uses_the_destination_home_page(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.navigate(Page::Settings, cx);
+                assert_eq!(ws.entrance.direction, 1.);
+                ws.navigate(Page::Transfers, cx);
+                assert_eq!(ws.entrance.direction, 0.);
+                ws.navigate(Page::Settings, cx);
+                assert_eq!(ws.entrance.direction, 0.);
+                ws.navigate(Page::Overview, cx);
+                ws.navigate(Page::Transfers, cx);
+                ws.navigate(Page::Connections, cx);
+                assert_eq!(ws.entrance.direction, 1.);
+                ws.new_home(cx);
+                assert!(ws.entrance.new_tab);
+                ws.switch_tab(0, w, cx);
+                assert_eq!(ws.entrance.direction, 0.);
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn session_fade_is_once_per_open_tab_and_obeys_reduced_motion() {
+        let mut fade = SessionEntrance::default();
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        assert_eq!(fade.opacity("a", false, now), 0.);
+        assert_eq!(fade.opacity("a", false, at(120)), ease_out(0.5));
+        assert_eq!(fade.opacity("b", false, at(130)), 0.);
+        assert_eq!(fade.opacity("a", false, at(140)), 1.);
+        assert_eq!(fade.opacity("b", false, at(150)), 1.);
+        assert_eq!(fade.opacity("c", true, at(160)), 1.);
+        assert_eq!(fade.opacity("c", false, at(170)), 1.);
+        fade.forget("a");
+        assert_eq!(fade.opacity("a", false, at(200)), 0.);
+        assert_eq!(fade.opacity("a", false, at(440)), 1.);
+        assert_eq!(fade.opacity("d", false, at(450)), 0.);
+        fade.interrupt();
+        assert_eq!(fade.opacity("d", false, at(455)), 1.);
+    }
 
     #[test]
     fn css_section_order_direction_and_delays() {

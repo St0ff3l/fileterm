@@ -1,14 +1,22 @@
-#[cfg(all(
-    feature = "desktop",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
+#[cfg(any(
+    all(feature = "windows-shortcuts", windows),
+    all(feature = "linux-launcher", target_os = "linux"),
+    all(feature = "macos-dock", target_os = "macos"),
+    all(feature = "desktop", any(target_os = "linux", target_os = "macos", target_os = "windows"))
 ))]
 mod app_icon;
+#[cfg(all(feature = "windows-shortcuts", windows))]
+pub use app_icon::windows::refresh_windows_shortcuts;
+#[cfg(all(feature = "linux-launcher", target_os = "linux"))]
+pub use app_icon::linux::refresh_packaged_launcher;
 pub mod commands;
 #[cfg(all(feature = "desktop", any(target_os = "linux", test)))]
 #[path = "lib/linux_rendering.rs"]
 pub mod linux_rendering;
-#[cfg(all(feature = "desktop", target_os = "macos"))]
+#[cfg(all(feature = "macos-dock", target_os = "macos"))]
 mod macos_icon;
+#[cfg(all(feature = "macos-dock", target_os = "macos"))]
+pub use macos_icon::{apply_dock_icon, show_dock_about};
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 #[path = "lib/rdp_keyboard.rs"]
 mod rdp_keyboard;

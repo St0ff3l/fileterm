@@ -3,6 +3,42 @@ use fileterm_lib::commands;
 use gpui_kit::{Context, FocusHandle, KeyDownEvent, Window};
 use std::collections::BTreeMap;
 
+// GPUI can report "+" on key-down and "=" on key-up if Shift is released first.
+const SHIFTED: &str = r#"~!@#$%^&*()_+{}|:"<>?"#;
+const BASE: &str = r#"`1234567890-=[]\;',./"#;
+const _: () = assert!(SHIFTED.len() == BASE.len());
+pub(crate) fn physical_key(name: &str) -> &str {
+    if name.len() == 1
+        && let Some(i) = SHIFTED.find(name)
+    {
+        &BASE[i..i + 1]
+    } else {
+        name
+    }
+}
+
+// GPUI on Windows folds Shift into printable punctuation. Restore it for
+// shortcut matching only, leaving text input and remote key delivery intact.
+pub(crate) fn shortcut_event(
+    event: &KeyDownEvent,
+    shift_down: bool,
+) -> std::borrow::Cow<'_, KeyDownEvent> {
+    let k = &event.keystroke;
+    let base = physical_key(&k.key);
+    if base == k.key || !(k.modifiers.shift || shift_down) {
+        return std::borrow::Cow::Borrowed(event);
+    }
+    let mut normalized = event.clone();
+    normalized.keystroke.key = base.to_owned();
+    normalized.keystroke.modifiers.shift = true;
+    std::borrow::Cow::Owned(normalized)
+}
+
+pub(crate) fn shifted_ascii(key: u8) -> u8 {
+    BASE.find(char::from(key))
+        .map_or_else(|| key.to_ascii_uppercase(), |i| SHIFTED.as_bytes()[i])
+}
+
 const KEY: &str = "fileterm.shortcuts";
 const RANGE: &str = "1–9";
 const MAC: bool = cfg!(target_os = "macos");
@@ -228,6 +264,16 @@ pub struct Bindings {
     owners: BTreeMap<String, &'static str>,
 }
 impl Bindings {
+    pub(crate) fn load(store: &Store) -> Result<Self, String> {
+        let data = commands::app_get_ui_state_item(store.app.clone(), KEY.into())
+            .map_err(|e| e.to_string())?
+            .map(|s| serde_json::from_str(&s))
+            .transpose()
+            .map_err(|e| e.to_string())?
+            .unwrap_or_default();
+        Ok(Self::new(data))
+    }
+
     fn new(mut overrides: BTreeMap<String, String>) -> Self {
         overrides.retain(|a, b| valid(a, b) && b != default_key(a));
         let mut model = Self {
@@ -287,11 +333,6 @@ pub struct Shortcuts {
 }
 impl Shortcuts {
     pub fn new(store: &Store, w: &mut Window, cx: &mut Context<Workspace>) -> Self {
-        let data = commands::app_get_ui_state_item(store.app.clone(), KEY.into())
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
         let focus = cx.focus_handle();
         cx.on_blur(&focus, w, |ws, _, cx| {
             ws.shortcuts.recording = None;
@@ -299,7 +340,7 @@ impl Shortcuts {
         })
         .detach();
         Self {
-            model: Bindings::new(data),
+            model: Bindings::load(store).unwrap_or_else(|_| Bindings::new(BTreeMap::new())),
             recording: None,
             focus,
         }
@@ -336,4 +377,85 @@ fn preserves_reserved_keys_and_checks_expanded_conflicts() {
     assert!(!cleared.owners.contains_key("F7"));
     assert_eq!(format_key("Shift+Meta+Comma"), "⌘<");
     assert_eq!(format_key("Ctrl+Shift+Equal"), "Ctrl+Shift++");
+}
+
+#[test]
+fn shifted_symbols_match_physical_shortcuts_without_changing_text_input() {
+    let bindings = Bindings::new(BTreeMap::new());
+    let event = |key: &str| {
+        let mut keystroke = gpui_kit::Keystroke::parse("ctrl-a").unwrap();
+        keystroke.key = key.to_owned();
+        KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        }
+    };
+    for (symbol, key) in [
+        ("+", "Equal"),
+        ("_", "Minus"),
+        ("?", "Slash"),
+        ("{", "BracketLeft"),
+        ("!", "1"),
+        ("(", "9"),
+    ] {
+        let raw = event(symbol);
+        let normalized = shortcut_event(&raw, true);
+        assert_eq!(chord(&normalized, false), Some(format!("Ctrl+Shift+{key}")));
+        assert_eq!(raw.keystroke.key, symbol);
+        assert!(!raw.keystroke.modifiers.shift);
+    }
+    let raw = event("+");
+    assert_eq!(
+        chord(&shortcut_event(&raw, false), false).as_deref(),
+        Some("Ctrl+Equal")
+    );
+    assert_eq!(
+        chord(&shortcut_event(&event("("), true), true).as_deref(),
+        Some("Ctrl+Shift+1–9")
+    );
+    if !MAC {
+        assert_eq!(bindings.action(&shortcut_event(&raw, true)), Some("zoomIn"));
+        let mut split = event("_");
+        split.keystroke.modifiers = gpui_kit::Modifiers::alt();
+        assert_eq!(
+            bindings.action(&shortcut_event(&split, true)),
+            Some("splitHorizontal")
+        );
+        split.prefer_character_input = true;
+        assert_eq!(bindings.action(&shortcut_event(&split, true)), None);
+    }
+}
+
+#[cfg(windows)]
+#[gpui_kit::test]
+fn folded_number_shortcuts_select_first_and_last_tab(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{Keystroke, Modifiers, test::TestWindowExt};
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.shortcuts.model = ws
+                .shortcuts
+                .model
+                .change("numbers", format!("Ctrl+Shift+{RANGE}"))
+                .unwrap();
+            ws.new_home(cx);
+            ws.new_home(cx);
+            ws.focus.focus(w, cx);
+        });
+        w.render_frame(cx);
+    });
+    cx.simulate_modifiers_change(Modifiers::control_shift());
+    for (symbol, expected) in [("!", 0), ("(", 2), ("@", 1)] {
+        let mut keystroke = Keystroke::parse("ctrl-a").unwrap();
+        keystroke.key = symbol.to_owned();
+        cx.simulate_event(KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        });
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.home, expected));
+    }
+    std::fs::remove_dir_all(root).unwrap();
 }

@@ -10,19 +10,19 @@ use std::time::Duration;
 use crate::runtime::AppHandle;
 use tokio::sync::watch;
 
-#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#[cfg_attr(not(feature = "transfer-power"), allow(dead_code))]
 #[derive(Default)]
 struct Manager {
     current: Mutex<Weak<Lease>>,
 }
 
-#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#[cfg_attr(not(feature = "transfer-power"), allow(dead_code))]
 pub(super) struct Lease {
     _release: mpsc::Sender<()>,
     ready: watch::Receiver<bool>,
 }
 
-#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#[cfg_attr(not(feature = "transfer-power"), allow(dead_code))]
 impl Lease {
     async fn wait_ready(&self, limit: Duration) -> bool {
         let mut ready = self.ready.clone();
@@ -32,7 +32,7 @@ impl Lease {
     }
 }
 
-#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#[cfg_attr(not(feature = "transfer-power"), allow(dead_code))]
 impl Manager {
     fn acquire_with<F, G>(&self, create: F) -> std::io::Result<Arc<Lease>>
     where
@@ -67,21 +67,21 @@ impl Manager {
     }
 }
 
-#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#[cfg_attr(not(feature = "transfer-power"), allow(dead_code))]
 static MANAGER: Manager = Manager {
     current: Mutex::new(Weak::new()),
 };
 
-#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#[cfg_attr(not(feature = "transfer-power"), allow(dead_code))]
 struct NativeGuard {
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "transfer-power")]
     native: Option<keepawake::KeepAwake>,
     app: AppHandle,
 }
 
 impl Drop for NativeGuard {
     fn drop(&mut self) {
-        #[cfg(feature = "desktop")]
+        #[cfg(feature = "transfer-power")]
         if let Some(native) = self.native.take() {
             drop(native);
             crate::services::logging::info(
@@ -90,7 +90,7 @@ impl Drop for NativeGuard {
                 "idle sleep inhibition released; all transfer leases ended",
             );
         }
-        #[cfg(not(feature = "desktop"))]
+        #[cfg(not(feature = "transfer-power"))]
         {
             let _ = &self.app;
         }
@@ -98,14 +98,14 @@ impl Drop for NativeGuard {
 }
 
 pub(super) async fn acquire(app: AppHandle) -> Option<Arc<Lease>> {
-    if app.is_web() {
+    if !app.is_native_desktop() {
         return None;
     }
-    #[cfg(not(feature = "desktop"))]
+    #[cfg(not(feature = "transfer-power"))]
     {
         return None;
     }
-    #[cfg(feature = "desktop")]
+    #[cfg(feature = "transfer-power")]
     {
         let power_app = app.clone();
         let lease = match MANAGER.acquire_with(move || {

@@ -1,7 +1,7 @@
 use super::{Palette, unit};
 use gpui_kit::base::A11yDisabledExt;
 use gpui_kit::{
-    base::{Transition, animation::Lerp, transition},
+    base::{Transition, transition},
     prelude::*,
     *,
 };
@@ -60,8 +60,8 @@ impl<F: Fn(bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
             .h(unit(18.))
             .rounded_full()
             .border(unit(1.))
-            .border_color(p.border.lerp(&p.accent, amount))
-            .bg(p.chip.lerp(&p.accent, amount))
+            .border_color(super::theme::mix(p.border, p.accent, amount))
+            .bg(super::theme::mix(p.chip, p.accent, amount))
             .when(disabled, |d| d.opacity(0.45).cursor_not_allowed())
             .when(!disabled, |d| {
                 d.focusable()

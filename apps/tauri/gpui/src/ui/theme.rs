@@ -146,6 +146,8 @@ impl Palette {
             "--ref-surface-titlebar" => titlebar,
             "--ref-surface-input" => input,
             "--ref-surface-input-focus" => input_focus,
+            "--ref-input-focus-inset" => input_focus_inset,
+            "--ref-input-focus-outer" => input_focus_outer,
             "--ref-surface-hover" => hover,
             "--ref-surface-active" => active,
             "--ref-text-primary" => text,
@@ -156,6 +158,7 @@ impl Palette {
             "--ref-border-subtle" => border,
             "--ref-border-default" => border_default,
             "--ref-accent-secondary" => highlight,
+            "--ref-accent-muted" => accent_muted,
             "--ref-accent-focus" => focus_ring,
             "--ref-focus-outline" => outline,
             "--ref-action-primary-bg" => accent,
@@ -178,10 +181,39 @@ impl Palette {
             "--ref-surface-elevated" => elevated,
             "--ref-text-disabled" => disabled_text,
             "--ref-status-danger" => danger,
+            "--ref-status-danger-bg" => danger_surface,
+            "--ref-window-control-danger-bg" => window_danger,
+            "--ref-window-control-danger-text" => window_danger_text,
             "--ref-status-warning" => warning,
+            "--ref-status-warning-text" => warning_text,
+            "--ref-status-warning-bg" => warning_surface,
             "--ref-status-info" => info,
             "--ref-status-success" => success,
         }
+        // Explicit semantic colors take precedence over their reference tokens.
+        for (key, slot) in [
+            ("--action-primary-bg", &mut self.accent),
+            ("--action-primary-hover", &mut self.accent_hover),
+            ("--action-primary-active", &mut self.accent_active),
+            ("--action-primary-text", &mut self.on_accent),
+            ("--action-danger-bg", &mut self.danger_action),
+            ("--action-danger-hover", &mut self.danger_hover),
+            ("--action-danger-active", &mut self.danger_active),
+            ("--action-danger-text", &mut self.on_danger),
+        ] {
+            if let Some(value) = color(&overrides[key]) {
+                *slot = value;
+            }
+        }
+        let mut secondary = self.secondary_colors();
+        for (slot, state) in secondary.iter_mut().zip(["bg", "hover", "active", "text"]) {
+            if let Some(value) = color(&overrides[format!("--action-secondary-{state}")])
+                .or_else(|| color(&overrides[format!("--ref-action-secondary-{state}")]))
+            {
+                *slot = value;
+            }
+        }
+        self.secondary_button = Some(secondary);
     }
 
     fn apply_compact(&mut self, config: &Value) {
@@ -222,6 +254,9 @@ impl Palette {
             };
             self.text = color(&theme["ink"]).unwrap_or(self.text);
             self.menu_text = self.text;
+            if let Some(button) = &mut self.secondary_button {
+                button[3] = self.text;
+            }
             self.muted = color(&s["textSecondary"]).unwrap_or(self.muted);
             self.faint = mix(surface, self.muted, if self.dark { 0.68 } else { 0.72 });
             self.disabled_text = mix(surface, self.muted, if self.dark { 0.42 } else { 0.46 });
@@ -249,6 +284,7 @@ impl Palette {
                 (false, false) => rgb(0xf5f5f7).into(),
             };
             self.highlight = color(&s["secondary"]).unwrap_or(self.highlight);
+            self.accent_muted = accent.opacity(if self.dark { 0.15 } else { 0.12 });
             self.outline = self.highlight;
             self.focus_ring = self.highlight.opacity(if self.dark { 0.28 } else { 0.24 });
             if !codex {
@@ -285,6 +321,13 @@ impl Palette {
                     *dst = c;
                 }
             }
+            self.warning_text = if self.dark && self.warning == Hsla::from(rgb(0xffcc00)) {
+                rgb(0xe7c65b).into()
+            } else {
+                self.warning
+            };
+            self.warning_surface = self.warning.opacity(if self.dark { 0.08 } else { 0.10 });
+            self.danger_surface = self.danger.opacity(if self.dark { 0.12 } else { 0.10 });
         }
     }
 }
@@ -303,13 +346,59 @@ fn button_and_status_colors_are_independent() {
 }
 
 #[test]
+fn focus_inset_and_outer_shadow_can_be_overridden_independently() {
+    let mut p = Palette::new("fileterm-dark");
+    assert_eq!(p.input_focus_inset.a, 0.38);
+    assert_eq!(p.input_focus_outer.a, 0.);
+    let border = p.border;
+    p.apply_config(&serde_json::json!({"variant":"dark","theme":{"overrides":{
+        "--ref-input-focus-inset":"#abcdef",
+        "--ref-input-focus-outer":"rgba(20,40,60,0.25)"
+    }}}));
+    assert_eq!(p.input_focus_inset, Hsla::from(rgb(0xabcdef)));
+    assert_eq!(p.input_focus_outer.a, 0.25);
+    assert_eq!(p.border, border);
+}
+
+#[test]
+fn action_overrides_preserve_unrelated_states() {
+    for variant in ["light", "dark"] {
+        let mut p = Palette::new(&format!("fileterm-{variant}"));
+        let original = p.secondary_colors();
+        p.apply_config(
+            &serde_json::json!({"variant":variant, "theme":{"overrides":{
+                "--ref-action-primary-bg":"#111111",
+                "--action-primary-bg":"#eeeeee",
+                "--action-primary-text":"#121212",
+                "--ref-action-secondary-hover":"#333333",
+                "--action-secondary-active":"#444444",
+                "--action-danger-text":"#555555"
+            }}}),
+        );
+        assert_eq!(p.accent, Hsla::from(rgb(0xeeeeee)));
+        assert_eq!(p.on_accent, Hsla::from(rgb(0x121212)));
+        assert_eq!(p.on_danger, Hsla::from(rgb(0x555555)));
+        assert_eq!(
+            p.secondary_colors(),
+            [
+                original[0],
+                rgb(0x333333).into(),
+                rgb(0x444444).into(),
+                original[3]
+            ]
+        );
+    }
+}
+
+#[test]
 fn custom_surface_and_action_contrast() {
     let mut p = Palette::new("fileterm-dark");
-    let config = serde_json::json!({"variant":"dark","codeThemeId":"custom","theme":{"surface":"#123456","accent":"#fff","ink":"#abcdef","semanticColors":{"networkRx":"#fedcba"}}});
+    let config = serde_json::json!({"variant":"dark","codeThemeId":"custom","theme":{"surface":"#123456","accent":"#fff","ink":"#abcdef","semanticColors":{"networkRx":"#fedcba","error":"#ed3456"}}});
     p.apply_config(&config);
     assert_eq!(p.bg, Hsla::from(rgb(0x123456)));
     assert_eq!(p.on_accent, Hsla::from(rgb(0x1a1c1f)));
     assert_eq!(p.network_rx, Hsla::from(rgb(0xfedcba)));
+    assert_eq!(p.danger_surface, Hsla::from(rgb(0xed3456)).opacity(0.12));
     assert_eq!(p.border.a, 0.06);
     p.apply_config(&serde_json::json!({"variant":"dark","theme":{"overrides":{"--ref-surface-canvas":"#1234","--ref-status-info":"oops"}}}));
     assert_eq!(p.bg, Hsla::from(gpui_kit::rgba(0x11223344)));

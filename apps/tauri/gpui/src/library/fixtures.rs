@@ -90,6 +90,10 @@ fn background_sort_and_masked_filter(cx: &mut gpui_kit::TestAppContext) {
             ws.store.preferences["maskConnectionAddresses"]=false.into();
             assert_eq!(ws.library_rows("demo-user").len(),2);
             assert_eq!(ws.library_rows("second").len(),1);
+            assert_eq!(ws.library_rows("node").len(),2);
+            assert_eq!(ws.library_rows("example.test").len(),2);
+            assert_eq!(ws.library_rows("cli").len(),1);
+            assert!(ws.library_rows("connected").is_empty());
             ws.store.preferences["maskConnectionAddresses"]=true.into();
             assert!(ws.library_rows("demo-user").is_empty());
             assert!(ws.library_rows("example.test").is_empty());

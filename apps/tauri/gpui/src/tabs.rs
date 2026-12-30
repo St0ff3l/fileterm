@@ -1,16 +1,53 @@
+mod failed;
+mod layout;
 mod menu;
 mod order;
+pub(crate) mod state;
 use crate::{Page, Sessions, Workspace, session::MonitorPage, tr};
 use gpui_kit::{
-    Context, KeyDownEvent, Window,
+    Context, EntityInputHandler, KeyDownEvent, Window,
     component::{WindowExt, button::ButtonVariant},
 };
+
+// A reconnect or split can replace the sessions behind an unchanged tab ID.
+fn close_revisions(
+    sessions: &Sessions,
+    root: &str,
+) -> std::collections::BTreeMap<String, Option<String>> {
+    let snapshot = &sessions.snapshot;
+    snapshot["tabs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| t["id"] == root || t["paneRootTabId"] == root)
+        .filter_map(|t| {
+            let id = t["id"].as_str()?;
+            Some((
+                id.to_owned(),
+                snapshot["sessions"][id]["aiSessionRevision"]
+                    .as_str()
+                    .map(str::to_owned),
+            ))
+        })
+        .collect()
+}
 
 #[derive(Clone, PartialEq)]
 pub enum Tab {
     Home(Page),
     Session(String),
     Monitor(String, MonitorPage),
+}
+
+pub(crate) fn session_title(tab: Option<&serde_json::Value>, zh: bool) -> &str {
+    let title = tab.and_then(|t| t["title"].as_str()).unwrap_or_default();
+    if tab.is_some_and(|t| t["sessionType"] == "local") && matches!(title, "" | "Local Terminal") {
+        tr(zh, "本地终端", "Local Terminal")
+    } else if title.is_empty() {
+        tr(zh, "新建标签", "New Tab")
+    } else {
+        title
+    }
 }
 
 fn same_host(a: &serde_json::Value, b: &serde_json::Value) -> bool {
@@ -29,7 +66,9 @@ impl Sessions {
         self.order.get(self.home) == Some(&Tab::Home(Page::Transfers))
     }
 
-    pub(crate) fn select_local(&mut self, page: Page) {
+    // Return the previous page of the destination home tab. Transfers live in a separate tab.
+    pub(crate) fn select_local(&mut self, page: Page) -> Page {
+        let mut previous = page;
         let tab = Tab::Home(page);
         if page == Page::Transfers {
             self.home = self
@@ -53,11 +92,16 @@ impl Sessions {
             if self.home == self.order.len() {
                 self.order.push(tab);
             } else {
+                if let Tab::Home(current) = self.order[self.home] {
+                    previous = current;
+                }
                 self.order[self.home] = tab;
             }
         }
+        self.line_paste = None;
         self.active = None;
         self.inspector = None;
+        previous
     }
 
     pub(crate) fn visible_tabs(&self, server: bool) -> Vec<usize> {
@@ -135,6 +179,9 @@ impl Sessions {
                 Tab::Home(_) => true,
                 Tab::Session(id) | Tab::Monitor(id, _) => self.tabs.iter().any(|t| t["id"] == *id),
             };
+            if !keep && let Tab::Session(id) = tab {
+                self.entrance.forget(id);
+            }
             if !keep && next < self.home {
                 home -= 1;
             }
@@ -241,162 +288,350 @@ impl Workspace {
         let Some(tab) = self.sessions.order.get(index) else {
             return;
         };
-        if matches!(tab, Tab::Monitor(..)) {
-            let selected = self.sessions.selected() == index;
-            self.sessions.order.remove(index);
-            if self.sessions.home > index {
-                self.sessions.home -= 1;
-            }
-            if selected {
-                self.sessions.inspector = None;
-                self.sessions.focus.focus(w, cx);
-                self.reveal_tab(self.sessions.selected());
-            }
-            cx.notify();
-            return;
-        }
         let Tab::Session(id) = tab else {
-            if *tab == Tab::Home(Page::Transfers) {
-                self.clear_transfer_board();
-            }
-            let order = &mut self.sessions.order;
-            let selected = self.sessions.home == index;
-            order.remove(index);
-            if order.is_empty() {
-                self.navigate(Page::Overview, cx);
+            if self.server_mode() && matches!(tab, Tab::Home(page) if *page != Page::Transfers) {
                 return;
             }
+            // Resolve the host group before removing the transfer source or inspector.
+            let selected = self.sessions.selected() == index;
+            let next = if selected {
+                self.sessions
+                    .neighbor(self.server_mode(), None)
+                    .map(|i| if i > index { i - 1 } else { i })
+            } else {
+                None
+            };
+            self.remove_local_tab(index);
             if selected {
-                let home = order
-                    .iter()
-                    .skip(index)
-                    .position(|t| matches!(t, Tab::Home(_)))
-                    .map(|n| index + n)
-                    .or_else(|| order.iter().rposition(|t| matches!(t, Tab::Home(_))))
-                    .unwrap_or(order.len());
-                self.sessions.home = home;
-                self.page = match order.get(home) {
-                    Some(Tab::Home(page)) => *page,
-                    _ => Page::Overview,
-                };
-                if self.sessions.active.is_none() {
-                    self.switch_tab(index.min(self.sessions.order.len() - 1), w, cx);
+                self.sessions.inspector = None;
+                if let Some(next) = next {
+                    if matches!(&self.sessions.order[next], Tab::Session(id) if self.sessions.active.as_ref() == Some(id))
+                    {
+                        self.sessions.focus.focus(w, cx);
+                        self.reveal_tab(next);
+                    } else {
+                        self.switch_tab(next, w, cx);
+                    }
+                } else {
+                    self.navigate(Page::Overview, cx);
                 }
-            } else if self.sessions.home > index {
-                self.sessions.home -= 1;
             }
             cx.notify();
             return;
         };
-        let id = id.clone();
+        self.close_session_tab(id.clone(), false, w, cx);
+    }
+
+    // Batch closes select their destination once, without activating intermediate tabs.
+    fn remove_local_tab(&mut self, index: usize) {
+        debug_assert!(!matches!(self.sessions.order[index], Tab::Session(_)));
+        if self.sessions.order[index] == Tab::Home(Page::Transfers) {
+            self.clear_transfer_board();
+        }
+        self.sessions.home_ids.remove(&self.sessions.order, index);
+        let order = &mut self.sessions.order;
+        order.remove(index);
+        if self.sessions.home == index {
+            let home = order
+                .iter()
+                .enumerate()
+                .skip(index)
+                .find(|(_, t)| matches!(t, Tab::Home(_)))
+                .map(|(i, _)| i)
+                .or_else(|| order.iter().rposition(|t| matches!(t, Tab::Home(_))))
+                .unwrap_or(order.len());
+            self.sessions.home = home;
+            if self.page == Page::Settings {
+                self.settings.clear_secrets();
+            }
+            self.page = match order.get(home) {
+                Some(Tab::Home(page)) => *page,
+                _ => Page::Overview,
+            };
+        } else if self.sessions.home > index {
+            self.sessions.home -= 1;
+        }
+    }
+
+    fn close_session_tab(
+        &mut self,
+        id: String,
+        last_shortcut: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let tab = self.sessions.tabs.iter().find(|t| t["id"] == id);
         let status = tab.and_then(|t| t["status"].as_str());
-        if self.hide_managed(&id) || !matches!(status, Some("connecting" | "connected")) {
+        if !matches!(status, Some("connecting" | "connected")) {
             return self.close_visible_session(id, w, cx);
         }
         let zh = self.zh;
         let view = cx.weak_entity();
-        let name = tab.and_then(|t| t["title"].as_str()).unwrap_or_default();
-        let description = if zh {
-            format!("关闭标签页会断开「{name}」的连接，确定关闭吗？")
+        let revisions = std::rc::Rc::new(close_revisions(&self.sessions, &id));
+        let name = session_title(tab, zh);
+        let (title, description) = if status == Some("connecting") {
+            (
+                tr(zh, "连接尚未完成", "Connection Still Starting"),
+                if zh {
+                    format!("“{name}” 仍在连接中。现在关闭会中断这次连接，确定继续吗？")
+                } else {
+                    format!(
+                        r#""{name}" is still connecting. Closing it now will interrupt that connection. Continue?"#
+                    )
+                },
+            )
+        } else if last_shortcut {
+            (
+                tr(zh, "关闭当前连接", "Close Current Connection"),
+                if zh {
+                    format!(
+                        "“{name}” 是当前最后一个活跃连接。关闭后会先退回首页新标签页，确定继续吗？"
+                    )
+                } else {
+                    format!(
+                        r#""{name}" is the last active connection. Closing it will return you to a new home tab first. Continue?"#
+                    )
+                },
+            )
         } else {
-            format!("Closing this tab will disconnect “{name}”. Close it?")
+            (
+                tr(zh, "关闭活跃连接", "Close Active Connection"),
+                if zh {
+                    format!("“{name}” 当前仍处于活跃状态。现在关闭会中断这次连接，确定继续吗？")
+                } else {
+                    format!(
+                        r#""{name}" is still active. Closing it now will interrupt that connection. Continue?"#
+                    )
+                },
+            )
         };
-        w.open_alert_dialog(cx, move |dialog, _, cx| {
+        crate::ui::confirm::open_without_default(title, w, cx, move |dialog, title, w, cx| {
             let view = view.clone();
             let id = id.clone();
-            crate::ui::confirm::action(
-                dialog,
-                cx,
-                tr(zh, "关闭标签页", "Close Tab"),
-                Some(description.clone()),
-            )
-            .ok_text(tr(zh, "关闭", "Close"))
-            .cancel_text(tr(zh, "取消", "Cancel"))
-            .ok_variant(ButtonVariant::Danger)
-            .on_ok(move |_, w, cx| {
-                let _ = view.update(cx, |this, cx| {
-                    if this.can_navigate() {
-                        this.close_visible_session(id.clone(), w, cx);
-                    }
-                });
-                true
-            })
+            let revisions = revisions.clone();
+            crate::ui::confirm::action(dialog, cx, title, Some(description.clone()))
+                .in_window(w)
+                .ok_text(tr(zh, "关闭标签页", "Close Tab"))
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .ok_variant(ButtonVariant::Danger)
+                .on_ok(move |_, w, cx| {
+                    let _ = view.update(cx, |this, cx| {
+                        if this.can_navigate() && *revisions == close_revisions(&this.sessions, &id)
+                        {
+                            this.close_visible_session(id.clone(), w, cx);
+                        }
+                    });
+                    true
+                })
         });
     }
 
     pub fn tab_shortcut(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_navigate() || w.has_active_dialog(cx) {
+        if w.default_prevented() || !self.can_navigate() || w.has_active_dialog(cx) {
             return;
         }
         let Some(action) = self.shortcuts.model.action(event) else {
             return;
         };
-        if event.is_held && matches!(action, "close" | "quit" | "newTab") {
-            cx.stop_propagation();
+        // Window capture runs before terminal_key can defer to the IME.
+        if self.marked_text_range(w, cx).is_some() {
             return;
+        }
+        if matches!(action, "close" | "quit" | "newTab") {
+            w.prevent_default();
+            cx.stop_propagation();
+            if event.is_held {
+                return;
+            }
         }
         if action == "newTab" {
             self.add_tab(w, cx);
-            cx.stop_propagation();
             return;
         }
         if action == "quit" {
-            let zh = self.zh;
-            let view = cx.weak_entity();
-            w.open_alert_dialog(cx, move |dialog, _, cx| {
-                let view = view.clone();
-                crate::ui::confirm::action(
-                    dialog,
-                    cx,
-                    tr(zh, "退出应用", "Exit App"),
-                    Some(tr(
-                        zh,
-                        "确定要退出 FileTerm 吗？",
-                        "Are you sure you want to quit FileTerm?",
-                    )),
-                )
-                .ok_text(tr(zh, "退出", "Exit"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .ok_variant(ButtonVariant::Danger)
-                .on_ok(move |_, w, cx| {
-                    let _ = view.update(cx, |ws, cx| {
-                        if ws.allow_main_close(cx) {
-                            w.remove_window();
-                        }
-                    });
-                    true
-                })
-            });
-            cx.stop_propagation();
+            self.request_close(true, w, cx);
             return;
         }
         let index = self.sessions.selected();
         let visible = self.sessions.visible_tabs(self.server_mode());
-        let Some(pos) = visible.iter().position(|&i| i == index) else {
-            return;
-        };
-        let count = visible.len();
-        match action {
-            "close" if self.has_split() => self.close_current_pane(w, cx),
-            "close" => self.close_tab(index, w, cx),
-            "next" | "cycleNext" | "angleNext" => {
-                self.switch_tab(visible[(pos + 1) % count], w, cx)
-            }
-            "previous" | "cyclePrevious" | "anglePrevious" => {
-                self.switch_tab(visible[(pos + count - 1) % count], w, cx)
-            }
-            "numbers" => {
-                let Ok(n) = event.keystroke.key.parse::<usize>() else {
-                    return;
-                };
-                if let Some(&target) = visible.get(if n == 9 { count - 1 } else { n - 1 }) {
-                    self.switch_tab(target, w, cx);
+        if action == "close" {
+            match self.sessions.order.get(index) {
+                Some(Tab::Monitor(..) | Tab::Home(Page::Transfers)) => self.close_tab(index, w, cx),
+                Some(Tab::Home(_)) if self.server_mode() || visible.len() <= 1 => {
+                    self.request_close(false, w, cx)
                 }
+                Some(Tab::Home(_)) => self.close_tab(index, w, cx),
+                Some(Tab::Session(_)) if self.has_split() => self.close_current_pane(w, cx),
+                Some(Tab::Session(id)) => {
+                    let last = self.sessions.tabs.len() == 1;
+                    self.close_session_tab(id.clone(), last, w, cx);
+                }
+                None => self.request_close(!self.server_mode(), w, cx),
             }
-            _ => return,
+            return;
         }
+        let count = visible.len();
+        if count == 0 {
+            return;
+        }
+        let pos = visible.iter().position(|&i| i == index);
+        let target = match action {
+            "next" | "cycleNext" | "angleNext" => pos.map_or(0, |p| (p + 1) % count),
+            "previous" | "cyclePrevious" | "anglePrevious" => {
+                pos.map_or(count - 1, |p| (p + count - 1) % count)
+            }
+            "numbers" => match event.keystroke.key.parse::<usize>() {
+                Ok(9) => count - 1,
+                Ok(n @ 1..=8) => n - 1,
+                _ => return,
+            },
+            _ => return,
+        };
+        w.prevent_default();
         cx.stop_propagation();
+        if let Some(&target) = visible.get(target)
+            && target != index
+        {
+            self.switch_tab(target, w, cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod close_tests {
+    use gpui_kit::{component::WindowExt, test::TestWindowExt};
+
+    #[gpui_kit::test]
+    fn cycling_one_tab_preserves_page_state(cx: &mut gpui_kit::TestAppContext) {
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            ws.update(cx, |ws, _| {
+                ws.store.preferences["workspaceMode"] = "standard".into();
+                ws.error = Some("pending".into());
+            });
+            w.render_frame(cx);
+            w.press("ctrl-tab", cx);
+            w.press("ctrl-tab", cx);
+            assert_eq!(ws.read(cx).error.as_deref(), Some("pending"));
+            ws.update(cx, |ws, _| {
+                ws.sessions
+                    .order
+                    .push(super::Tab::Home(super::Page::Transfers));
+            });
+            w.press("ctrl-tab", cx);
+            assert_eq!(ws.read(cx).sessions.selected(), 1);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    const CLOSE: &str = if cfg!(target_os = "macos") {
+        "cmd-w"
+    } else {
+        "ctrl-shift-w"
+    };
+
+    #[cfg(not(target_os = "macos"))]
+    #[gpui_kit::test]
+    fn close_last_home_requests_window_close_in_both_modes(cx: &mut gpui_kit::TestAppContext) {
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        for mode in ["standard", "server-management"] {
+            cx.update(|w, cx| {
+                ws.update(cx, |ws, _| {
+                    ws.store.preferences["workspaceMode"] = mode.into()
+                });
+                w.render_frame(cx);
+                w.press(CLOSE, cx);
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert_eq!(w.find("confirmation-title").label(), Some("退出确认"));
+                w.press("escape", cx);
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                assert!(!w.has_active_dialog(cx));
+                assert_eq!(ws.read(cx).sessions.order.len(), 1);
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn closing_local_tabs_keeps_the_visible_neighbor(cx: &mut gpui_kit::TestAppContext) {
+        use super::{MonitorPage, Page, Tab};
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(&ws, w, cx);
+            ws.update(cx, |ws, cx| {
+                ws.show_monitor(MonitorPage::System, None, w, cx);
+                ws.show_monitor(MonitorPage::Network, None, w, cx);
+                ws.switch_tab(2, w, cx);
+                ws.close_tab(2, w, cx);
+                assert!(matches!(
+                    ws.sessions.order[ws.sessions.selected()],
+                    Tab::Monitor(_, MonitorPage::Network)
+                ));
+                ws.close_tab(2, w, cx);
+                assert_eq!(ws.sessions.selected(), 1);
+                ws.store.preferences["workspaceMode"] = "server-management".into();
+                ws.sessions.select_local(Page::Transfers);
+                ws.sessions
+                    .tabs
+                    .push(serde_json::json!({"id":"other","profileId":"other"}));
+                ws.sessions.order.push(Tab::Session("other".into()));
+                ws.close_tab(2, w, cx);
+                assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
+                ws.close_tab(0, w, cx);
+                assert!(matches!(ws.sessions.order[0], Tab::Home(Page::Overview)));
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn active_tab_close_distinguishes_starting_last_and_mouse(cx: &mut gpui_kit::TestAppContext) {
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| crate::visual::connected_workspace(&ws, w, cx));
+        for (status, mouse, title) in [
+            ("connecting", false, "连接尚未完成"),
+            ("connected", false, "关闭当前连接"),
+            ("connected", true, "关闭活跃连接"),
+        ] {
+            cx.update(|w, cx| {
+                ws.update(cx, |ws, _| {
+                    ws.store.preferences["workspaceMode"] = "server-management".into();
+                    ws.sessions.tabs[0]["status"] = status.into();
+                });
+                w.render_frame(cx);
+                if mouse {
+                    w.click(("close", 1usize), cx);
+                } else {
+                    w.press(CLOSE, cx);
+                }
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert_eq!(w.find("confirmation-title").label(), Some(title));
+                w.press("enter", cx);
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert!(w.has_active_dialog(cx));
+                w.click("cancel", cx);
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                assert!(!w.has_active_dialog(cx));
+                assert_eq!(
+                    ws.read(cx).sessions.active.as_deref(),
+                    Some("terminal-demo")
+                );
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
 

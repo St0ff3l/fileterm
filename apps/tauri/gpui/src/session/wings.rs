@@ -121,9 +121,24 @@ impl Wings {
 }
 
 impl Workspace {
+    pub(super) fn finish_wing_resize(&mut self, cx: &mut Context<Self>) {
+        if let Some(d) = self.sessions.wings.drag.take() {
+            if d.tools
+                && let Err(e) = commands::app_set_ui_state_item(
+                    self.store.app.clone(),
+                    KEY.into(),
+                    self.sessions.wings.tools.round().to_string(),
+                )
+            {
+                self.show_error(e.to_string(), cx);
+            }
+            cx.notify();
+        }
+    }
+
     pub(crate) fn fit_session_panes(&mut self, width: f32) {
         let s = &self.sessions;
-        let show_tools = s.host_tools_open && !s.is_local() && !s.is_desktop();
+        let show_tools = s.host_tools_open && !s.is_desktop();
         let dimensions = Widths {
             host: self.preferred_host_width(),
             monitor: self.preferred_monitor(),
@@ -209,7 +224,7 @@ impl Workspace {
                         crate::ui::design(w.viewport_size().width),
                     );
                 } else {
-                    ws.sessions.wings.drag = None;
+                    ws.finish_wing_resize(cx);
                 }
                 cx.notify();
             }
@@ -217,18 +232,7 @@ impl Workspace {
         .on_mouse_up(
             MouseButton::Left,
             cx.listener(|ws, _, _, cx| {
-                if let Some(d) = ws.sessions.wings.drag.take() {
-                    if d.tools
-                        && let Err(e) = commands::app_set_ui_state_item(
-                            ws.store.app.clone(),
-                            KEY.into(),
-                            ws.sessions.wings.tools.round().to_string(),
-                        )
-                    {
-                        ws.show_error(e.to_string(), cx);
-                    }
-                    cx.notify();
-                }
+                ws.finish_wing_resize(cx);
             }),
         )
     }

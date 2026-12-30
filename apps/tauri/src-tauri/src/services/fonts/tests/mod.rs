@@ -161,3 +161,32 @@ fn repairs_missing_or_corrupted_duplicate_font_files() {
 
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn imported_bold_prefers_nearest_weight_and_retains_first_tie() {
+    let face = |family: &str, font_weight| ImportedFont {
+        family: family.into(),
+        font_weight,
+        id: String::new(),
+        format: "ttf".into(),
+        file_name: String::new(),
+        content_hash: String::new(),
+        imported_at: 0,
+    };
+    let weights = super::bold_weights(&[
+        face("Regular", 400),
+        face("Regular", 500),
+        face("Tie", 800),
+        face("Tie", 600),
+        face("Variable", 625),
+        face("Variable", 675),
+        face("Variable", 900),
+        face("Exact", 600),
+        face("Exact", 700),
+        face("Exact", 800),
+    ]);
+    assert!(!weights.contains_key("Regular"));
+    assert_eq!(weights["Tie"], 800);
+    assert_eq!(weights["Variable"], 675);
+    assert_eq!(weights["Exact"], 700);
+}

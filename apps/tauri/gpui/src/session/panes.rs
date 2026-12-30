@@ -5,12 +5,13 @@ use gpui_kit::component::{Sizable, button::ButtonVariants};
 #[cfg(test)]
 use gpui_kit::point;
 use gpui_kit::{
-    Context, Div, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Size, Window, div,
-    prelude::*, px,
+    BoxShadow, Context, Div, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Size,
+    Window, div, prelude::*, px,
 };
 
 pub(super) struct Resize {
     root: String,
+    layout: PaneNode,
     path: Vec<usize>,
     row: bool,
     length: f32,
@@ -68,6 +69,7 @@ impl Workspace {
             return false;
         }
         if self.sessions.pane_id() != Some(id) {
+            self.sessions.line_paste = None;
             let root = self.sessions.active.clone().unwrap();
             // Keep only the latest intent while one activation per root is in flight.
             let previous = self.sessions.pending_panes.insert(root.clone(), id.into());
@@ -163,6 +165,23 @@ impl Workspace {
         );
     }
 
+    pub(crate) fn track_pane_resize(
+        &mut self,
+        event: &gpui_kit::MouseMoveEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(drag) = &mut self.sessions.pane_drag else {
+            return false;
+        };
+        if event.dragging() {
+            drag.update(event.position);
+        } else {
+            self.sessions.pane_drag = None;
+        }
+        cx.notify();
+        true
+    }
+
     pub(super) fn finish_pane_resize(&mut self, w: &Window, cx: &mut Context<Self>) {
         let Some(d) = self.sessions.pane_drag.take() else {
             return;
@@ -171,11 +190,12 @@ impl Workspace {
             return;
         }
         self.snapshot_task(
-            commands::app_set_pane_weights(
+            commands::app_set_pane_weights_if_current(
                 self.store.app.clone(),
                 d.root,
                 d.path,
                 vec![d.ratio, 1. - d.ratio],
+                Some(d.layout),
             ),
             false,
             w,
@@ -196,6 +216,14 @@ impl Workspace {
             .iter()
             .find(|t| t["id"] == id)
             .and_then(|t| serde_json::from_value(t["paneRoot"].clone()).ok());
+        if self
+            .sessions
+            .pane_drag
+            .as_ref()
+            .is_some_and(|d| d.root != id || tree.as_ref() != Some(&d.layout))
+        {
+            self.sessions.pane_drag = None;
+        }
         match tree {
             Some(node) => self.render_pane(&node, area, vec![], w, cx),
             None => self.terminal(id, area, w, cx),
@@ -309,6 +337,12 @@ impl Workspace {
                     }
                     let key = path.clone();
                     let parent = root.clone();
+                    let halo = move || {
+                        vec![
+                            BoxShadow::new(unit(0.), unit(0.), p.outline.opacity(0.28))
+                                .spread_radius(unit(1.)),
+                        ]
+                    };
                     let divider = div()
                         .id(SharedString::from(format!("pane-divider-{path:?}-{i}")))
                         .group("divider")
@@ -322,14 +356,27 @@ impl Workspace {
                             div()
                                 .when(row, |d| d.w(unit(1.)).h_full())
                                 .when(!row, |d| d.h(unit(1.)).w_full())
-                                .bg(if drag.is_some() { p.outline } else { p.border })
-                                .group_hover("divider", move |s| s.bg(p.outline)),
+                                .bg(p.border)
+                                .when(drag.is_some(), |d| d.bg(p.outline).shadow(halo()))
+                                .group_hover("divider", move |s| s.bg(p.outline).shadow(halo())),
                         )
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |ws, e: &MouseDownEvent, _, cx| {
                                 if count == 2 {
+                                    let Some(layout) = ws
+                                        .sessions
+                                        .tabs
+                                        .iter()
+                                        .find(|t| t["id"] == parent)
+                                        .and_then(|t| {
+                                            serde_json::from_value(t["paneRoot"].clone()).ok()
+                                        })
+                                    else {
+                                        return;
+                                    };
                                     ws.sessions.pane_drag = Some(Resize {
+                                        layout,
                                         root: parent.clone(),
                                         path: key.clone(),
                                         row,
@@ -355,6 +402,7 @@ impl Workspace {
 fn divider_clamps_on_its_own_axis() {
     let mut d = Resize {
         root: "r".into(),
+        layout: PaneNode::Leaf { tab_id: "r".into() },
         path: vec![1],
         row: true,
         length: 400.,
@@ -369,4 +417,123 @@ fn divider_clamps_on_its_own_axis() {
     assert_eq!(d.ratio, 0.9);
     d.update(point(px(200.), px(-800.)));
     assert_eq!(d.ratio, 0.1);
+}
+
+#[test]
+fn stale_tab_focus_and_resize_preserve_current_workspace() {
+    use fileterm_lib::services::WorkspaceState;
+    use serde_json::json;
+    let (store, root) = crate::visual::fixture();
+    store.runtime.block_on(async {
+        let state = store.app.state::<WorkspaceState>();
+        let mut tab: Value =
+            serde_json::from_str::<Value>(include_str!("fixture.json")).unwrap()["tabs"][0].clone();
+        tab["id"] = "a".into();
+        tab["paneRoot"] = json!({"kind":"split","direction":"row","weights":[0.5,0.5],
+            "children":[{"kind":"leaf","tabId":"a"},{"kind":"leaf","tabId":"b"}]});
+        let mut child = tab.clone();
+        child["id"] = "b".into();
+        child["paneRoot"] = Value::Null;
+        child["paneRootTabId"] = "other".into();
+        *state.tabs.write().await = serde_json::from_value(json!([tab, child])).unwrap();
+        let activate = |id: &str| commands::app_activate_tab(store.app.clone(), id.into());
+        *state.active_tab_id.write().await = None;
+        activate("removed").await.unwrap();
+        activate("b").await.unwrap();
+        assert!(state.active_tab_id.read().await.is_none());
+        let focus =
+            |id: &str| commands::app_set_active_pane(store.app.clone(), "a".into(), id.into());
+        assert!(focus("b").await.is_err());
+        assert_eq!(state.ai_session_revision("b").await, 0);
+        state.tabs.write().await[1].pane_root_tab_id = Some("a".into());
+        activate("b").await.unwrap();
+        assert_eq!(state.active_tab_id.read().await.as_deref(), Some("a"));
+        commands::app_hide_session_to_background(store.app.clone(), "b".into())
+            .await
+            .unwrap();
+        activate("a").await.unwrap();
+        activate("b").await.unwrap();
+        assert!(state.active_tab_id.read().await.is_none());
+        commands::app_attach_background_session(store.app.clone(), "b".into())
+            .await
+            .unwrap();
+        assert_eq!(state.active_tab_id.read().await.as_deref(), Some("a"));
+        focus("b").await.unwrap();
+        focus("b").await.unwrap();
+        assert_eq!(state.ai_session_revision("b").await, 1);
+        focus("a").await.unwrap();
+        assert_eq!(state.ai_session_revision("b").await, 2);
+        let initial = state.tabs.read().await[0].pane_root.clone().unwrap();
+        let resize = |layout| {
+            commands::app_set_pane_weights_if_current(
+                store.app.clone(),
+                "a".into(),
+                vec![],
+                vec![0.3, 0.7],
+                Some(layout),
+            )
+        };
+        resize(initial.clone()).await.unwrap();
+        let updated = state.tabs.read().await[0].pane_root.clone().unwrap();
+        assert_ne!(updated, initial);
+        state.tabs.write().await[0].pane_root = Some(initial.clone());
+        resize(updated).await.unwrap();
+        assert_eq!(
+            state.tabs.read().await[0].pane_root.as_ref(),
+            Some(&initial)
+        );
+        commands::app_close_tab(store.app.clone(), "b".into())
+            .await
+            .unwrap();
+        {
+            let tabs = state.tabs.read().await;
+            assert_eq!(tabs.len(), 1);
+            assert_eq!(tabs[0].id, "a");
+            assert!(tabs[0].pane_root.is_none());
+        }
+        assert_eq!(state.active_tab_id.read().await.as_deref(), Some("a"));
+        assert!(focus("b").await.is_err());
+        assert!(state.active_pane_tab_id_by_root.read().await.is_empty());
+        assert_eq!(state.ai_session_revision("b").await, 0);
+    });
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn pane_drag_ends_over_navigation(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{size, test::TestWindowExt};
+    let (view, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1450.), px(900.)));
+    let pos = cx.update(|w, cx| {
+        w.activate_window();
+        w.render_frame(cx);
+        let pos = w.find("navigation-resizer").bounds().center();
+        view.update(cx, |ws, _| {
+            ws.sessions.pane_drag = Some(Resize {
+                root: "inactive".into(),
+                layout: PaneNode::Leaf {
+                    tab_id: "inactive".into(),
+                },
+                path: vec![],
+                row: true,
+                length: 400.,
+                start: pos,
+                initial: 0.5,
+                ratio: 0.5,
+            });
+        });
+        pos
+    });
+    let end = point(pos.x - px(60.), pos.y);
+    cx.simulate_mouse_move(end, MouseButton::Left, Default::default());
+    cx.update(|_, cx| {
+        assert_eq!(
+            view.read(cx).sessions.pane_drag.as_ref().unwrap().ratio,
+            0.35
+        )
+    });
+    cx.simulate_mouse_up(end, MouseButton::Left, Default::default());
+    cx.update(|_, cx| assert!(view.read(cx).sessions.pane_drag.is_none()));
+    std::fs::remove_dir_all(root).unwrap();
 }

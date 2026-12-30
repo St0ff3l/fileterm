@@ -14,7 +14,7 @@ const DESKTOP_ENTRIES: [(&str, &str); 2] = [
     ),
 ];
 
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 pub(super) fn set_launcher_icon(app: &tauri::AppHandle, variant: &str) -> Result<(), String> {
     use tauri::Manager;
 
@@ -38,6 +38,23 @@ pub(super) fn set_launcher_icon(app: &tauri::AppHandle, variant: &str) -> Result
         &data_dir.join("icons"),
         desktop_dir.as_deref(),
         &executable,
+        variant,
+    )
+}
+
+#[cfg(all(feature = "linux-launcher", target_os = "linux"))]
+pub fn refresh_packaged_launcher(
+    data_dir: &Path,
+    desktop_dir: Option<&Path>,
+    executable: &Path,
+    variant: &str,
+) -> Result<(), String> {
+    update_launcher_icons(
+        &data_dir.join("applications"),
+        &data_dir.join("com.fileterm.desktop/app-icons"),
+        &data_dir.join("icons"),
+        desktop_dir,
+        &packaged_launcher(executable),
         variant,
     )
 }

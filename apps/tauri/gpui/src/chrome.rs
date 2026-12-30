@@ -1,9 +1,11 @@
+mod links;
+pub(crate) use links::Links;
 mod menubar;
 use crate::motion;
 use crate::ui::unit;
 use crate::{Page, Workspace, icon, tabs::Tab, tr};
 use gpui_kit::{
-    base::transition,
+    base::{animation::Lerp, transition},
     component::{
         Sizable, TitleBar,
         button::{Button, ButtonVariants},
@@ -127,7 +129,7 @@ impl Workspace {
                 .items_center()
                 .flex_shrink_0()
                 .w_full()
-                .h(unit(if server {
+                .min_h(unit(if server {
                     36.
                 } else if collapsed {
                     44.
@@ -137,11 +139,17 @@ impl Workspace {
                 .gap(unit(12.))
                 .text_size(crate::ui::text(13.5))
                 .line_height(crate::ui::text(18.9))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(if server && active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
                 .cursor_pointer()
                 .when(collapsed, |d| d.justify_center())
                 .when(!collapsed, |d| {
-                    d.rounded(unit(8.)).px(unit(if server { 9. } else { 14. }))
+                    d.rounded(unit(8.))
+                        .px(unit(if server { 9. } else { 14. }))
+                        .py(unit(if server { 6. } else { 8. }))
                 })
                 .when(active && collapsed, |d| {
                     d.border_l_2().border_color(p.text).rounded_r(unit(7.))
@@ -161,7 +169,7 @@ impl Workspace {
                         }
                         this.navigate(page, cx)
                     }
-                    None => cx.open_url("https://github.com/St0ff3l/fileterm"),
+                    None => this.open_docs(cx),
                 }));
             HoverButton::new(button, move |d, amount| {
                 let color = if soften {
@@ -172,7 +180,15 @@ impl Workspace {
                 d.bg(p.selected.opacity(amount))
                     .text_color(color)
                     .child(icon(name, if collapsed { 19. } else { 18. }, color))
-                    .when(!collapsed, |d| d.child(div().truncate().child(label)))
+                    .when(!collapsed, |d| {
+                        d.child(
+                            div()
+                                .min_w_0()
+                                .when(!server, |d| d.py(unit(2.)))
+                                .truncate()
+                                .child(label),
+                        )
+                    })
             })
             .sidebar(active)
         };
@@ -251,31 +267,45 @@ impl Workspace {
                             }),
                     ),
             )
-            .when(server, |d| d.child(self.host_tree(collapsed, cx)))
+            .when(server, |d| {
+                d.child(self.host_tree(collapsed, cx))
+                    .children(self.update_hint(collapsed, cx))
+                    .children(self.link_feedback(true))
+            })
             .when(!server, |d| {
                 d.child(
                     div()
                         .border_t_1()
                         .border_color(p.border)
                         .pt(unit(if collapsed { 8. } else { 16. }))
-                        // Include the original gap before the update hint.
-                        .pb(unit(if collapsed { 14. } else { 12. }))
-                        .child(item("material-star", "GitHub", None)),
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .gap(unit(if collapsed { 8. } else { 4. }))
+                        .pb(unit(if collapsed { 6. } else { 8. }))
+                        .child(item("material-star", "GitHub", None))
+                        .children(self.update_hint(collapsed, cx))
+                        .children(self.link_feedback(true))
+                        .children(self.link_feedback(false)),
                 )
             })
             .when(!server || !collapsed, |d| {
                 d.child(
                     div()
                         .id("navigation-resizer")
+                        .role(Role::Splitter)
+                        .aria_label(tr(self.zh, "调整侧栏宽度", "Resize sidebar"))
+                        .test_support()
                         .focusable()
                         .tab_stop(true)
                         .on_key_down(cx.listener(|ws, e: &KeyDownEvent, _, cx| {
-                            ws.sidebar_width = match e.keystroke.key.as_str() {
+                            let width = match e.keystroke.key.as_str() {
                                 "left" => (ws.sidebar_width - 10.).max(190.),
                                 "right" => (ws.sidebar_width + 10.).min(360.),
                                 "home" => 220.,
                                 _ => return,
                             };
+                            ws.set_navigation(width);
                             cx.stop_propagation();
                             cx.notify();
                         }))
@@ -289,7 +319,7 @@ impl Workspace {
                             MouseButton::Left,
                             cx.listener(|this, e: &MouseDownEvent, _, cx| {
                                 if e.click_count == 2 {
-                                    this.sidebar_width = 220.;
+                                    this.set_navigation(220.);
                                     cx.notify()
                                 } else {
                                     this.resizing = true
@@ -300,33 +330,43 @@ impl Workspace {
             })
     }
 
-    pub fn tabs(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    pub fn tabs(&mut self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let p = self.palette;
         let zh = self.zh;
         let compact = self.store.preferences["compactTabBar"] == true;
         let height = if compact { 36. } else { 48. };
+        let ai_open = self.sessions.copilot_open;
         let tool = |name: &'static str, label: &'static str| {
             Button::new(name)
                 .ghost()
                 .small()
-                .size(unit(if name == "app-plus" { 28. } else { 30. }))
+                .size(unit(30.))
                 .p_0()
                 .flex_shrink_0()
-                .rounded(unit(if name == "app-plus" { 6. } else { 4. }))
-                .when(name == "app-plus", |d| d.ml(unit(6.)))
+                .rounded(unit(4.))
                 .when(name == "close_fullscreen", |d| d.bg(p.hover))
                 .accessibility_label(label)
                 .tooltip(label)
                 .child(icon(
-                    name,
+                    if name == "material-settings" {
+                        "settings"
+                    } else {
+                        name
+                    },
                     15.,
-                    if name == "app-plus" { p.faint } else { p.muted },
+                    match name {
+                        "close_fullscreen" => p.text,
+                        "material-auto_awesome" if ai_open => p.highlight,
+                        _ => p.muted,
+                    },
                 ))
         };
         let selected_index = self.sessions.selected();
         let in_session = self.sessions.active.is_some();
-        let order = std::rc::Rc::new(self.sessions.order.clone());
+        let order = self.sessions.tab_snapshot();
         let tab = |position: usize, index: usize, entry: &Tab| {
+            let select = order.clone();
+            let close = order.clone();
             let selected = selected_index == index;
             let label = match entry {
                 Tab::Home(Page::Transfers) => Page::Transfers.title(zh).to_owned(),
@@ -343,17 +383,7 @@ impl Workspace {
                 }
                 Tab::Session(id) => {
                     let tab = self.sessions.tabs.iter().find(|tab| tab["id"] == *id);
-                    let title = tab.and_then(|t| t["title"].as_str()).unwrap_or_default();
-                    if tab.is_some_and(|t| t["sessionType"] == "local")
-                        && matches!(title, "" | "Local Terminal")
-                    {
-                        tr(zh, "本地终端", "Local Terminal")
-                    } else if title.is_empty() {
-                        tr(zh, "新建标签", "New Tab")
-                    } else {
-                        title
-                    }
-                    .to_owned()
+                    crate::tabs::session_title(tab, zh).to_owned()
                 }
             };
             let label_copy = label.clone();
@@ -392,7 +422,9 @@ impl Workspace {
                     })
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.switch_tab(index, window, cx);
+                    if select.matches(&mut this.sessions) {
+                        this.switch_tab(index, window, cx);
+                    }
                 }))
                 .child(
                     div()
@@ -418,21 +450,41 @@ impl Workspace {
                         d.child(p.status_indicator(tab["status"].as_str().unwrap_or_default(), 1.))
                     },
                 )
-                .child(
-                    Button::new(("close", index))
-                        .ghost()
-                        .small()
+                .child(HoverButton::new(
+                    div()
+                        .id(("close", index))
+                        .role(Role::Button)
+                        .aria_label(format!("{} {}", tr(zh, "关闭", "Close"), label_copy))
+                        .focusable()
+                        .tab_stop(true)
+                        .focus_visible(move |s| {
+                            s.shadow(vec![
+                                BoxShadow::new(unit(0.), unit(0.), p.danger)
+                                    .spread_radius(unit(2.)),
+                            ])
+                        })
+                        .flex()
+                        .items_center()
+                        .justify_center()
                         .size(unit(18.))
-                        .p_0()
-                        .flex_shrink_0()
+                        .flex_none()
                         .rounded(unit(4.))
-                        .accessibility_label(format!("{} {}", tr(zh, "关闭", "Close"), label_copy))
-                        .child(icon("app-close", 10., p.faint))
+                        .cursor_pointer()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
-                            this.close_tab(index, window, cx);
+                            if close.matches(&mut this.sessions) {
+                                this.close_tab(index, window, cx);
+                            }
                         })),
-                );
+                    move |d, t| {
+                        d.bg(p.danger_surface.opacity(t)).child(icon(
+                            "tab-app-close",
+                            12.,
+                            p.faint.lerp(&p.danger, t),
+                        ))
+                    },
+                ));
             self.tab_events(button, index, order.clone(), label_copy, cx)
         };
         let row = div()
@@ -443,6 +495,7 @@ impl Workspace {
             .child(
                 div()
                     .h_full()
+                    .window_control_area(WindowControlArea::Drag)
                     .w(unit(if self.server_mode() {
                         if self.host_width() == 44. {
                             220.
@@ -450,7 +503,11 @@ impl Workspace {
                             self.host_width()
                         }
                     } else if in_session {
-                        self.session_sidebar_width().max(44.)
+                        if self.session_sidebar_width() == 44. {
+                            220.
+                        } else {
+                            self.session_sidebar_width().max(44.)
+                        }
                     } else if self.collapsed {
                         220.
                     } else {
@@ -486,12 +543,13 @@ impl Workspace {
                                         div()
                                             .text_color(p.text.opacity(0.68))
                                             .text_size(crate::ui::text(11.))
+                                            .font(crate::ui::mono(cx))
                                             .font_weight(FontWeight::MEDIUM)
-                                            .font_family(if cfg!(target_os = "windows") {
-                                                "Consolas"
-                                            } else {
-                                                "JetBrains Mono"
+                                            .when(cfg!(target_os = "linux"), |d| {
+                                                d.line_height(crate::ui::text(12.1))
                                             })
+                                            .min_w_0()
+                                            .truncate()
                                             .child(format!("v{}", self.store.version())),
                                     )
                                 },
@@ -533,10 +591,33 @@ impl Workspace {
                             .map(|(pos, i)| tab(pos, i, &self.sessions.order[i])),
                     )
                     .when(!self.server_mode() || in_session, |d| {
-                        d.child(
-                            tool("app-plus", tr(zh, "新建标签", "New Tab"))
-                                .on_click(cx.listener(|this, _, w, cx| this.add_tab(w, cx))),
-                        )
+                        let label = tr(zh, "新标签页", "New Tab");
+                        let plus = div()
+                            .id("app-plus")
+                            .role(Role::Button)
+                            .aria_label(label)
+                            .focusable()
+                            .tab_stop(true)
+                            .size(unit(28.))
+                            .ml(unit(6.))
+                            .rounded(unit(6.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .focus_visible(move |s| s.border_1().border_color(p.focus_ring))
+                            .tooltip(move |w, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(label).build(w, cx)
+                            })
+                            .on_click(cx.listener(|this, _, w, cx| this.add_tab(w, cx)));
+                        d.child(HoverButton::new(plus, move |d, t| {
+                            d.bg(p.hover.opacity(t)).child(icon(
+                                "app-plus",
+                                16.,
+                                p.faint.lerp(&p.text, t),
+                            ))
+                        }))
                     })
                     .child(
                         div()
@@ -553,10 +634,10 @@ impl Workspace {
                     .gap(unit(2.))
                     .pl(unit(4.))
                     .pr(unit(12.))
-                    .when(in_session && self.session_sidebar_width() > 0., |d| {
+                    .when(in_session && !self.sessions.is_desktop(), |d| {
                         d.child(
                             tool("app-server", tr(zh, "主机工具", "Host tools"))
-                                .aria_selected(self.sessions.host_tools_open)
+                                .aria_expanded(self.sessions.host_tools_open)
                                 .when(self.sessions.host_tools_open, |b| b.bg(p.hover))
                                 .on_click(cx.listener(|ws, _, _, cx| {
                                     ws.sessions.host_tools_open = !ws.sessions.host_tools_open;
@@ -571,31 +652,43 @@ impl Workspace {
                             } else {
                                 "open_in_full"
                             },
-                            tr(zh, "专注模式", "Focus mode"),
+                            if self.focus_mode {
+                                tr(zh, "缩小工作区", "Shrink workspace")
+                            } else {
+                                tr(zh, "放大工作区", "Expand workspace")
+                            },
                         )
+                        .toggled(self.focus_mode)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.focus_mode = !this.focus_mode;
+                            this.toggle_workspace_focus();
                             cx.notify();
                         })),
                     )
                     .when(in_session, |d| {
                         d.child(
-                            tool("material-auto_awesome", tr(zh, "AI 助手", "AI Copilot"))
-                                .aria_selected(self.sessions.copilot_open)
-                                .when(self.sessions.copilot_open, |b| b.bg(p.hover))
-                                .on_click(cx.listener(|ws, _, _, cx| {
-                                    if ws.sessions.copilot_open {
-                                        ws.sessions.clear_copilot();
-                                    } else {
-                                        ws.sessions.copilot_open = true;
-                                    }
-                                    cx.notify();
-                                })),
+                            tool(
+                                "material-auto_awesome",
+                                if ai_open {
+                                    tr(zh, "关闭 AI Copilot", "Close AI Copilot")
+                                } else {
+                                    tr(zh, "打开 AI Copilot", "Open AI Copilot")
+                                },
+                            )
+                            .toggled(ai_open)
+                            .when(ai_open, |b| b.bg(p.accent_muted))
+                            .on_click(cx.listener(|ws, _, _, cx| {
+                                if ws.sessions.copilot_open {
+                                    ws.sessions.clear_copilot();
+                                } else {
+                                    ws.sessions.copilot_open = true;
+                                }
+                                cx.notify();
+                            })),
                         )
                     })
                     .when(self.store.has_lock_password, |d| {
                         d.child(
-                            tool("material-lock", tr(zh, "立即锁定", "Lock now"))
+                            tool("material-lock", tr(zh, "立即锁屏", "Lock now"))
                                 .on_click(cx.listener(|this, _, window, cx| this.lock(window, cx))),
                         )
                     })
@@ -619,7 +712,7 @@ impl Workspace {
         }
     }
 
-    pub fn footer(&self) -> Div {
+    pub fn footer(&self, cx: &App) -> Div {
         let p = self.palette;
         let mut label = String::from("© 2026 FileTerm Team. MIT Licensed.");
         if let Some(suffix) = self.library_footer() {
@@ -662,11 +755,7 @@ impl Workspace {
             .border_t_1()
             .border_color(p.border)
             .px_3()
-            .font_family(if cfg!(target_os = "windows") {
-                "Consolas"
-            } else {
-                "JetBrains Mono"
-            })
+            .font(crate::ui::mono(cx))
             .text_size(crate::ui::text(11.))
             .text_color(p.faint)
             .child(div().truncate().child(label))

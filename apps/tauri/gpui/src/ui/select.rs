@@ -3,7 +3,7 @@ use crate::ui::unit;
 use gpui_kit::{
     component::{
         IndexPath,
-        select::{Select, SelectEvent, SelectItem, SelectState},
+        select::{Select, SelectDelegate, SelectEvent, SelectItem, SelectState},
     },
     prelude::*,
     *,
@@ -25,7 +25,7 @@ impl SelectItem for Choice {
 }
 
 #[derive(Clone)]
-struct OptionItem(Choice, bool, Option<String>);
+pub(crate) struct OptionItem(Choice, bool, Option<String>);
 impl SelectItem for OptionItem {
     type Value = String;
     fn title(&self) -> SharedString {
@@ -43,12 +43,84 @@ impl SelectItem for OptionItem {
         self.1
     }
 }
-type Picker = SelectState<Vec<OptionItem>>;
+pub(crate) struct MenuItems {
+    options: Vec<OptionItem>,
+    font: Option<f32>,
+}
 
-pub(crate) fn field<T: SelectItem + Clone + 'static>(
-    state: &Entity<SelectState<Vec<T>>>,
-    p: Palette,
-) -> Select<Vec<T>> {
+impl From<Vec<Choice>> for MenuItems {
+    fn from(items: Vec<Choice>) -> Self {
+        Self {
+            options: items
+                .into_iter()
+                .map(|choice| OptionItem(choice, false, None))
+                .collect(),
+            font: None,
+        }
+    }
+}
+
+impl SelectDelegate for MenuItems {
+    type Item = OptionItem;
+
+    fn items_count(&self, section: usize) -> usize {
+        self.options.items_count(section)
+    }
+
+    fn item(&self, ix: IndexPath) -> Option<&Self::Item> {
+        self.options.item(ix)
+    }
+
+    fn position<V: PartialEq>(&self, value: &V) -> Option<IndexPath>
+    where
+        Self::Item: SelectItem<Value = V>,
+    {
+        self.options.position(value)
+    }
+
+    fn render_item(
+        &self,
+        _: IndexPath,
+        item: &OptionItem,
+        checked: bool,
+        w: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let p = *cx.global::<Palette>();
+        let color = if checked { p.accent } else { p.menu_text };
+        Some(
+            div()
+                .flex()
+                .w_full()
+                .min_w_0()
+                .items_center()
+                .gap(unit(8.))
+                .text_size(super::text(
+                    self.font.unwrap_or_else(|| super::field_font_size(p, w)),
+                ))
+                .text_color(color)
+                .when(checked, |row| {
+                    row.bg(p.active).font_weight(FontWeight::MEDIUM)
+                })
+                .when(item.disabled(), |row| row.opacity(0.45))
+                .child(div().size(unit(14.)).flex_none().when(checked, |slot| {
+                    slot.child(
+                        div()
+                            .id("dropdown-checked")
+                            .size_full()
+                            .child(super::icon("app-check", 14., color))
+                            .test_support(),
+                    )
+                }))
+                .child(div().flex_1().min_w_0().truncate().child(item.title()))
+                .into_any_element(),
+        )
+    }
+}
+
+type Picker = SelectState<MenuItems>;
+
+pub(crate) fn field<D: SelectDelegate>(state: &Entity<SelectState<D>>, p: Palette) -> Select<D> {
     Select::new(state)
         .appearance(false)
         .menu_max_h(unit(280.))
@@ -61,13 +133,16 @@ pub(crate) fn field<T: SelectItem + Clone + 'static>(
         .rounded(unit(4.))
         .px(unit(10.))
         .h(unit(36.))
-        .text_size(crate::ui::text(13.5))
+        .text_size(crate::ui::text(13.))
 }
 
 type Change = Rc<dyn Fn(Value, &mut Window, &mut App)>;
 struct Model {
     picker: Entity<Picker>,
+    disabled: bool,
+    header: Option<String>,
     items: Vec<(Value, String)>,
+    font: Option<f32>,
     unavailable: Vec<Value>,
     change: Change,
 }
@@ -111,8 +186,15 @@ impl RenderOnce for Dropdown {
         let title = index
             .map(|i| self.options[i.row].1.clone())
             .unwrap_or_else(|| self.current.as_str().unwrap_or("—").to_owned());
-        let items = || {
-            self.options
+        let font = if self.header.is_some() {
+            Some(11.)
+        } else {
+            self.compact.then_some(12.)
+        };
+        let items = || MenuItems {
+            font,
+            options: self
+                .options
                 .iter()
                 .map(|(v, label)| {
                     OptionItem(
@@ -127,15 +209,16 @@ impl RenderOnce for Dropdown {
                         }),
                     )
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>(),
         };
         let model = w.use_keyed_state(self.id, cx, |w, cx: &mut Context<Model>| {
             let picker = cx.new(|cx| SelectState::new(items(), index, w, cx));
             cx.subscribe_in(
                 &picker,
                 w,
-                |model, _, event: &SelectEvent<Vec<OptionItem>>, w, cx| {
+                |model, _, event: &SelectEvent<MenuItems>, w, cx| {
                     if let SelectEvent::Confirm(Some(key)) = event
+                        && !model.disabled
                         && let Ok(value) = serde_json::from_str::<Value>(key)
                         && !model.unavailable.contains(&value)
                         && model.items.iter().any(|(v, _)| v == &value)
@@ -147,14 +230,22 @@ impl RenderOnce for Dropdown {
             .detach();
             Model {
                 picker,
+                disabled: self.disabled,
+                header: self.header.as_ref().map(|(name, _)| name.clone()),
                 items: self.options.clone(),
+                font,
                 unavailable: self.unavailable.clone(),
                 change: self.change.clone(),
             }
         });
         let picker = model.update(cx, |model, cx| {
             model.change = self.change;
-            let changed = model.items != self.options || model.unavailable != self.unavailable;
+            model.disabled = self.disabled;
+            let header = self.header.as_ref().map(|(name, _)| name);
+            let changed = model.font != font
+                || model.items != self.options
+                || model.unavailable != self.unavailable
+                || model.header.as_ref() != header;
             if changed
                 || model.picker.read(cx).selected_value().map(String::as_str)
                     != index.map(|i| self.options[i.row].0.to_string()).as_deref()
@@ -165,23 +256,132 @@ impl RenderOnce for Dropdown {
                     }
                     picker.set_selected_index(index, w, cx);
                 });
+                model.header = header.cloned();
+                model.font = font;
                 model.items = self.options.clone();
                 model.unavailable = self.unavailable.clone();
             }
             model.picker.clone()
         });
+        let aria = self
+            .header
+            .as_ref()
+            .map_or_else(|| title.clone(), |(_, aria)| format!("{aria} · {title}"));
+        Trigger {
+            font,
+            id: self.id.into(),
+            picker,
+            palette: self.palette,
+            header: self.header,
+            compact: self.compact,
+            disabled: self.disabled,
+            title: title.into(),
+            aria: aria.into(),
+        }
+    }
+}
+
+#[derive(IntoElement)]
+struct Trigger {
+    font: Option<f32>,
+    id: SharedString,
+    picker: Entity<Picker>,
+    palette: Palette,
+    header: Option<(String, String)>,
+    compact: bool,
+    disabled: bool,
+    title: SharedString,
+    aria: SharedString,
+}
+
+pub(crate) fn form_field(
+    picker: &Entity<Picker>,
+    palette: Palette,
+    label: &'static str,
+    placeholder: &'static str,
+    disabled: bool,
+) -> impl IntoElement + use<> {
+    Trigger {
+        font: None,
+        id: format!("form-select-{}", picker.entity_id()).into(),
+        picker: picker.clone(),
+        palette,
+        header: None,
+        compact: false,
+        disabled,
+        title: placeholder.into(),
+        aria: label.into(),
+    }
+}
+
+impl RenderOnce for Trigger {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let picker = self.picker;
+        // SelectState exposes the list focus handle only while its popup is open.
+        let focus = picker.read(cx).focus_handle(cx);
+        let state = w.use_keyed_state(("dropdown-focus", picker.entity_id()), cx, |_, _| {
+            (focus.clone(), false)
+        });
+        let open = state.update(cx, |(trigger, previous), cx| {
+            let open = focus != *trigger;
+            if open && !*previous && !self.disabled {
+                w.defer(cx, move |w, cx| {
+                    if focus.contains_focused(w, cx) {
+                        focus.dispatch_action(&gpui_kit::base::actions::SelectFirst, w, cx);
+                    }
+                });
+            }
+            *previous = open;
+            open
+        });
         let header = self.header.as_ref();
-        let aria = header.map_or_else(|| title.clone(), |(_, aria)| format!("{aria} · {title}"));
+        let standard = header.is_none() && !self.compact;
+        let p = self.palette;
+        let (height, inset, arrow) = if standard {
+            (36., 10., 16.)
+        } else if self.compact {
+            (27., 4., 12.)
+        } else {
+            (22., 5., 12.)
+        };
+        let angle = w.with_element_namespace(self.id.clone(), |w| {
+            base::transition(
+                "dropdown-arrow",
+                if open { 0.5f32 } else { 0. },
+                base::Transition::new(std::time::Duration::from_millis(150))
+                    .ease(crate::motion::ease_out),
+                w,
+                cx,
+            )
+        });
+        let focused = standard
+            && !self.disabled
+            && (open
+                || (w.last_input_was_keyboard()
+                    && picker.read(cx).focus_handle(cx).contains_focused(w, cx)));
+        let font = self.font.unwrap_or_else(|| super::field_font_size(p, w));
         div()
-            .id(self.id)
-            .h(unit(if self.compact { 27. } else { 36. }))
+            .id(self.id.clone())
+            .relative()
+            .h(unit(height))
             .min_w(unit(if self.compact { 0. } else { 100. }))
+            .when(standard, |d| {
+                d.rounded(unit(4.))
+                    .border(unit(1.))
+                    .border_color(p.border)
+                    .bg(p.input)
+                    .when(!self.disabled, |d| {
+                        d.hover(move |s| s.border_color(p.border_default))
+                    })
+                    .when(focused, |d| {
+                        p.focused_field(d.bg(p.input_focus), "dropdown-focus-inset")
+                    })
+            })
             .when(self.compact, |d| d.flex_1())
             .when_some(header, |d, (label, _)| {
                 d.ml(unit(-4.))
                     .min_w_0()
                     .w(unit(40. + label.chars().count() as f32 * 11.))
-                    .h(unit(22.))
                     .rounded(unit(4.))
                     .hover(|s| s.bg(self.palette.hover))
             })
@@ -190,11 +390,19 @@ impl RenderOnce for Dropdown {
             .child(
                 field(&picker, self.palette)
                     .accessibility_id(self.id)
-                    .accessibility_label(aria)
-                    .placeholder(title)
+                    .accessibility_label(self.aria)
+                    .placeholder(self.title)
                     .disabled(self.disabled)
+                    // Select forces an XSmall muted icon. Reserve its slot and paint FileTerm's arrow above it.
+                    .icon(
+                        component::Icon::new(component::IconName::ChevronDown)
+                            .invisible()
+                            .min_w(unit(arrow + if standard { 4. } else { 0. })),
+                    )
+                    .text_size(super::text(font))
+                    .when(standard, |s| s.border_0().h_full().bg(transparent_black()))
                     .when(header.is_some(), |s| {
-                        s.h(unit(22.))
+                        s.h(unit(height))
                             .min_w_0()
                             .px(unit(4.))
                             .py(unit(2.))
@@ -202,19 +410,31 @@ impl RenderOnce for Dropdown {
                             .bg(transparent_black())
                             .border_color(transparent_black())
                             .text_color(self.palette.faint)
-                            .text_size(crate::ui::text(11.))
                             .menu_width(unit(190.))
                     })
                     .when(self.compact, |s| {
-                        s.h(unit(27.))
+                        s.h(unit(height))
                             .min_w_0()
                             .px(unit(3.))
                             .bg(transparent_black())
                             .border_color(transparent_black())
                             .text_color(self.palette.muted)
-                            .text_size(crate::ui::text(12.))
                             .menu_width(unit(190.))
                     }),
+            )
+            .child(
+                div()
+                    .id("dropdown-chevron")
+                    .absolute()
+                    .right(unit(inset))
+                    .top(unit((height - arrow) / 2. - if standard { 1. } else { 0. }))
+                    .size(unit(arrow))
+                    .when(self.disabled, |d| d.opacity(0.55))
+                    .child(
+                        super::icon("app-chevron-down", arrow, p.muted)
+                            .with_transformation(Transformation::rotate(percentage(angle))),
+                    )
+                    .test_support(),
             )
     }
 }
@@ -240,5 +460,129 @@ pub(crate) fn select<T: 'static, F: Fn(&mut T, Value, &mut Window, &mut Context<
         change: Rc::new(move |value, w, cx| {
             let _ = view.update(cx, |ws, cx| handler(ws, value, w, cx));
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Palette, select};
+    use gpui_kit::{Window, div, prelude::*, px, test::TestWindowExt};
+    use serde_json::Value;
+
+    #[gpui_kit::test]
+    fn form_selection_preserves_raw_ids_on_cancel_and_relabel(cx: &mut gpui_kit::TestAppContext) {
+        use super::{Choice, MenuItems, Picker, form_field};
+        use gpui_kit::{Entity, component::IndexPath};
+        struct Form(Entity<Picker>);
+        impl Render for Form {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                form_field(&self.0, *cx.global::<Palette>(), "Type", "", false)
+            }
+        }
+        let items = |label: &str| {
+            MenuItems::from(vec![
+                Choice("ssh".into(), "SSH".into()),
+                Choice("http".into(), label.into()),
+            ])
+        };
+        cx.update(gpui_kit::init);
+        cx.update(|cx| cx.set_global(Palette::new("fileterm-light")));
+        let (form, cx) = cx.add_window_view(|w, cx| {
+            Form(cx.new(|cx| Picker::new(items("HTTP 隧道"), Some(IndexPath::new(1)), w, cx)))
+        });
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("dropdown-chevron", cx);
+            w.render_frame(cx);
+        });
+        cx.simulate_keystrokes("home escape");
+        cx.update(|w, cx| {
+            let picker = form.read(cx).0.clone();
+            assert_eq!(picker.read(cx).selected_value().unwrap(), "http");
+            picker.update(cx, |state, cx| {
+                state.set_items(items("HTTP tunnel"), w, cx);
+                state.set_selected_value(&"http".to_owned(), w, cx);
+            });
+            w.render_frame(cx);
+            assert_eq!(picker.read(cx).selected_value().unwrap(), "http");
+            w.click("dropdown-chevron", cx);
+            w.render_frame(cx);
+        });
+        cx.simulate_keystrokes("enter");
+        cx.update(|_, cx| assert_eq!(form.read(cx).0.read(cx).selected_value().unwrap(), "ssh"));
+    }
+
+    struct Sample(Value);
+    impl Render for Sample {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(200.)).child(
+                select(
+                    "sample-select",
+                    self.0.clone(),
+                    vec![
+                        (0.into(), "Disabled".into()),
+                        (1.into(), "One".into()),
+                        (2.into(), "Two".into()),
+                    ],
+                    Palette::new("fileterm-light"),
+                    cx,
+                    |owner, value, _, cx| {
+                        owner.0 = value;
+                        cx.notify();
+                    },
+                )
+                .unavailable(vec![0.into()]),
+            )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn opening_keeps_trigger_size_and_keyboard_selection(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(gpui_kit::init);
+        cx.update(|cx| cx.set_global(Palette::new("fileterm-light")));
+        let (view, cx) = cx.add_window_view(|_, _| Sample(1.into()));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let bounds = w.find("sample-select").bounds();
+            assert_eq!(bounds.size.height, px(36.));
+            let arrow = w.find("dropdown-chevron").bounds();
+            assert_eq!(arrow.size.width, px(16.));
+            assert_eq!(arrow.center().y, bounds.center().y);
+            assert_eq!(bounds.right() - arrow.right(), px(11.));
+            assert!(w.try_find("dropdown-focus-inset").is_none());
+            w.click("dropdown-chevron", cx);
+            w.render_frame(cx);
+            assert_eq!(w.find("sample-select").bounds(), bounds);
+            let inset = w.find("dropdown-focus-inset").bounds();
+            assert_eq!(inset.center(), bounds.center());
+            assert_eq!(inset.size.width, bounds.size.width - px(2.));
+            assert_eq!(inset.size.height, bounds.size.height - px(2.));
+            assert_eq!(w.find("dropdown-chevron").bounds(), arrow);
+            w.render_frame(cx);
+            let check = w.find("dropdown-checked").bounds();
+            assert_eq!(check.size.width, px(14.));
+            assert!(check.right() < bounds.center().x);
+        });
+        cx.simulate_keystrokes("down enter");
+        cx.update(|_, cx| assert_eq!(view.read(cx).0, 2));
+        for (keys, expected) in [
+            ("escape", 2),
+            ("down up escape", 2),
+            ("enter", 1),
+            ("end enter", 2),
+            ("home enter", 1),
+            ("up enter", 2),
+            ("end down enter", 1),
+            ("down space", 2),
+        ] {
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                w.click("sample-select", cx);
+                w.render_frame(cx);
+                w.render_frame(cx);
+            });
+            cx.simulate_keystrokes(keys);
+            cx.update(|_, cx| assert_eq!(view.read(cx).0, expected, "{keys}"));
+        }
     }
 }

@@ -180,7 +180,7 @@ fn start(app: &AppHandle, tunnel: StoredTunnelProfile, unattended: bool) -> Resu
     Ok(())
 }
 
-pub(crate) fn start_configured(app: &AppHandle) {
+pub fn start_configured(app: &AppHandle) {
     let app = app.clone();
     crate::runtime::spawn(async move {
         let workspace = app.state::<WorkspaceState>();

@@ -230,6 +230,7 @@ pub struct WorkspaceState {
     /// short MCP loopback request.
     pub background_remote_commands:
         Arc<crate::services::mcp::BackgroundRemoteCommandRegistry>,
+    pub(crate) mcp_descriptor_digest: StdMutex<Option<[u8; 32]>>,
     pub(crate) standalone_tunnels: crate::services::tunnels::standalone::StandaloneTunnels,
     pub remote_forwards: Arc<RwLock<HashMap<String, Vec<RemoteForwardTarget>>>>,
     /// Transfer snapshots are durable domain state. Run handles are
@@ -293,12 +294,12 @@ pub struct WorkspaceState {
     /// Supported desktop packages keep the verified updater payload in memory until the user
     /// confirms the restart. It is intentionally never persisted to user data.
     #[cfg(all(
-        feature = "desktop",
+        any(feature = "desktop", all(windows, feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     pub update_plan: Arc<Mutex<Option<crate::services::updates::DownloadPlan>>>,
     #[cfg(all(
-        feature = "desktop",
+        any(feature = "desktop", all(windows, feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     pub downloaded_update:

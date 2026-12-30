@@ -1,4 +1,8 @@
+mod capture;
+mod clipboard;
+mod clipboard_menu;
 mod display;
+mod resolution;
 pub(super) mod volume;
 use super::*;
 use crate::ui::unit;
@@ -10,6 +14,7 @@ use gpui_kit::component::{
 
 #[derive(Clone, Copy)]
 enum Action {
+    Fullscreen,
     Combo(&'static [&'static str]),
     Capture,
     ReadOnly,
@@ -17,14 +22,17 @@ enum Action {
     Rate(u32),
     Scale(u32),
     Graphics(&'static str),
+    Layout(&'static str),
     Volume(u8),
     Mute,
     Resolution(&'static str),
+    Custom(u16, u16),
     Retina,
     Screenshot(bool),
     Type,
     Send,
     Receive,
+    SyncClipboard,
     Map,
 }
 
@@ -56,8 +64,10 @@ impl Workspace {
                 | Action::Map
                 | Action::Rate(_)
                 | Action::Scale(_)
+                | Action::Layout(_)
                 | Action::Graphics(_)
                 | Action::Resolution(_)
+                | Action::Custom(_, _)
                 | Action::Retina
         ) {
             self.save_display(id, action, w, cx);
@@ -85,8 +95,16 @@ impl Workspace {
                         control.sync(o, w, cx);
                     }
                 }
+                Action::Fullscreen => {
+                    d.release();
+                    let fullscreen = &mut self.sessions.desktop_fullscreen;
+                    if fullscreen.expanded || d.size.0 > 0 {
+                        fullscreen.set(!fullscreen.expanded, w);
+                    }
+                }
                 Action::ReadOnly => {
                     d.release();
+                    d.entry.open = false;
                     o.read_only = !o.read_only;
                     o.capture = false;
                 }
@@ -95,13 +113,25 @@ impl Workspace {
                 | Action::Map
                 | Action::Rate(_)
                 | Action::Scale(_)
+                | Action::Layout(_)
                 | Action::Graphics(_)
                 | Action::Resolution(_)
+                | Action::Custom(_, _)
                 | Action::Retina => unreachable!(),
-                _ if o.read_only => return Ok(()),
+                _ if o.read_only && !matches!(action, Action::Receive | Action::SyncClipboard) => {
+                    return Ok(());
+                }
                 Action::Capture => {
                     d.release();
                     o.capture = !o.capture;
+                    d.shortcut_hint = o.capture.then(|| {
+                        cx.spawn(async move |view, cx| {
+                            cx.background_executor()
+                                .timer(Duration::from_millis(4500))
+                                .await;
+                            let _ = view.update(cx, |ws, cx| ws.dismiss_shortcut_hint(cx));
+                        })
+                    });
                 }
                 Action::Combo(names) => {
                     d.release();
@@ -112,36 +142,11 @@ impl Workspace {
                         d.press(name, None, false);
                     }
                 }
-                Action::Type | Action::Send => {
-                    let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) else {
-                        return Ok(());
-                    };
-                    if matches!(action, Action::Send) {
-                        d.send(DesktopInput::Clipboard { text })?;
-                    } else {
-                        let mut chunk = String::new();
-                        for c in text.chars() {
-                            if chunk.len() + c.len_utf8() > 256 {
-                                d.send(DesktopInput::Text {
-                                    text: std::mem::take(&mut chunk),
-                                })?;
-                            }
-                            chunk.push(c);
-                        }
-                        if !chunk.is_empty() {
-                            d.send(DesktopInput::Text { text: chunk })?;
-                        }
-                    }
+                Action::SyncClipboard => {
+                    o.sync_clipboard = !o.sync_clipboard;
                 }
-                Action::Receive => {
-                    if let Some(text) = d
-                        .surface
-                        .as_ref()
-                        .ok_or("Remote desktop disconnected")?
-                        .clipboard_text()?
-                    {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
-                    }
+                Action::Type | Action::Send | Action::Receive => {
+                    clipboard::apply(d, action, self.zh, cx)?;
                 }
             }
             Ok(())
@@ -171,15 +176,17 @@ impl Workspace {
             .profiles
             .iter()
             .find(|v| v["id"] == tab["profileId"]);
+
         let standard = is_rdp
             && self.sessions.snapshot["sessions"][id]["rdpStandardSecurity"]
                 .as_bool()
                 .unwrap_or_else(|| profile.is_some_and(|v| v["rdpStandardSecurity"] == true));
-        let ready = d.is_some_and(|d| d.size.0 > 0);
+        let connected = self.sessions.snapshot["sessions"][id]["connected"] == true;
+        let ready = connected && d.is_some_and(|d| d.id == id && d.size.0 > 0);
         let settings = self.sessions.desktop_settings.get(id);
         let read_only = settings.is_some_and(|o| o.read_only);
         let capture = settings.is_some_and(|o| o.capture);
-        let mode = settings.map(|o| o.view_mode.as_str()).unwrap_or("fit");
+
         let tool = |key: &'static str, glyph: &'static str, label: &'static str| {
             p.icon_button(key)
                 .ghost()
@@ -189,6 +196,7 @@ impl Workspace {
                 .tooltip(label)
                 .child(icon(glyph, 14., p.muted))
         };
+        let generation = d.and_then(|d| d.surface.as_ref()).map(Surface::generation);
         let menu = |button: Button, items: Vec<(&'static str, Action, bool)>| {
             let view = cx.weak_entity();
             let id = id.to_owned();
@@ -198,17 +206,32 @@ impl Workspace {
                     let id = id.clone();
                     m = m.item(PopupMenuItem::new(label).checked(checked).on_click(
                         move |_, w, cx| {
-                            let _ = view.update(cx, |ws, cx| ws.desktop_action(&id, action, w, cx));
+                            let _ = view.update(cx, |ws, cx| {
+                                if ws.sessions.snapshot["sessions"][&id]["connected"] != true
+                                    || !ws.sessions.desktop.as_ref().is_some_and(|d| {
+                                        d.id == id
+                                            && d.size.0 > 0
+                                            && d.surface.as_ref().is_some_and(|s| {
+                                                !s.closed() && Some(s.generation()) == generation
+                                            })
+                                    })
+                                {
+                                    return;
+                                }
+                                ws.desktop_action(&id, action, w, cx)
+                            });
                         },
                     ));
                 }
                 m
             })
         };
+        let expanded = self.sessions.desktop_expanded();
+        let fullscreen_id = id.to_owned();
         let capture_title = if capture {
-            tr(zh, "快捷键：远端", "Shortcuts remote")
+            tr(zh, "快捷键：远端", "Shortcuts: Remote")
         } else {
-            tr(zh, "快捷键：本地", "Shortcuts local")
+            tr(zh, "快捷键：本地", "Shortcuts: Local")
         };
         let capture_id = id.to_owned();
         let owner = cx.weak_entity();
@@ -240,16 +263,6 @@ impl Workspace {
         ];
         let disconnect = id.to_owned();
         let reconnect = id.to_owned();
-        let display = [
-            ("fit", tr(zh, "适应窗口", "Fit")),
-            ("actual", tr(zh, "原大小", "Actual size")),
-            ("stretch", tr(zh, "拉伸铺满", "Stretch")),
-        ];
-        let display_name = display
-            .iter()
-            .find(|(key, _)| *key == mode)
-            .map(|x| x.1)
-            .unwrap_or(display[0].1);
         let text = |id: &'static str, glyph: &'static str, title: &'static str| {
             p.action_button(id)
                 .ghost()
@@ -259,7 +272,12 @@ impl Workspace {
                 .child(icon(glyph, 14., p.muted))
                 .label(title)
         };
-        let connected = self.sessions.snapshot["sessions"][id]["connected"] == true;
+        let title = if self.store.preferences["maskConnectionAddresses"] == true {
+            if is_rdp { "RDP" } else { "VNC" }
+        } else {
+            tab["title"].as_str().unwrap_or_default()
+        }
+        .to_owned();
         div()
             .flex()
             .flex_none()
@@ -272,29 +290,84 @@ impl Workspace {
             .bg(p.panel)
             .border_b_1()
             .border_color(p.border)
-            .child(icon("app-monitor", 14., p.muted))
+            .child(icon(
+                if is_rdp { "app-rdp" } else { "app-vnc" },
+                14.,
+                p.muted,
+            ))
             .child(
                 div()
                     .max_w(unit(150.))
                     .truncate()
                     .text_size(crate::ui::text(12.))
-                    .child(tab["title"].as_str().unwrap_or_default().to_owned()),
+                    .child(if is_rdp { "RDP" } else { "VNC" })
+                    .id("desktop-protocol")
+                    .tooltip(move |w, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(title.clone()).build(w, cx)
+                    }),
             )
-            .when_some(d.filter(|_| ready), |el, d| {
+            .when(is_rdp && !standard, |el| {
                 el.child(
                     div()
+                        .id("desktop-tls")
+                        .test_support()
+                        .child(icon(
+                            "app-lock",
+                            12.,
+                            if connected { p.success } else { p.muted },
+                        ))
+                        .tooltip(move |w, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(tr(
+                                zh,
+                                "TLS 加密连接",
+                                "TLS encrypted",
+                            ))
+                            .build(w, cx)
+                        }),
+                )
+            })
+            .when_some(d.filter(|_| ready), |el, d| {
+                let (width, height) = d.size;
+                let mut label = format!("{width}×{height}");
+                let mut hint = label.clone();
+                if let Some(scale) = settings.and_then(|o| d.scale_label(o, w)) {
+                    label.push_str(&format!(" · {scale}"));
+                    hint = if zh {
+                        format!("远端 {width} × {height} · 窗口缩放 {scale}")
+                    } else {
+                        format!("Remote {width} × {height} · Window zoom {scale}")
+                    };
+                }
+                el.child(
+                    div()
+                        .id("desktop-resolution-status")
+                        .test_support()
+                        .font(crate::ui::mono(cx))
+                        .whitespace_nowrap()
                         .text_size(crate::ui::text(11.))
                         .text_color(p.muted)
-                        .child(format!("{} × {}", d.size.0, d.size.1)),
+                        .tooltip(move |w, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(hint.clone()).build(w, cx)
+                        })
+                        .child(label),
                 )
             })
             .child(
-                text("desktop-capture", "app-keyboard", capture_title)
-                    .disabled(!ready || read_only)
-                    .aria_selected(capture)
-                    .on_click(cx.listener(move |ws, _, w, cx| {
-                        ws.desktop_action(&capture_id, Action::Capture, w, cx)
-                    })),
+                div()
+                    .relative()
+                    .child(
+                        text("desktop-capture", "app-keyboard", capture_title)
+                            .disabled(!ready || read_only)
+                            .aria_selected(capture)
+                            .when(capture, |b| b.child(icon("app-lock", 12., p.muted)))
+                            .on_click(cx.listener(move |ws, _, w, cx| {
+                                ws.desktop_action(&capture_id, Action::Capture, w, cx)
+                            })),
+                    )
+                    .when(
+                        capture && d.is_some_and(|d| d.shortcut_hint.is_some()),
+                        |el| el.child(deferred(self.shortcut_hint(capture_title, cx))),
+                    ),
             )
             .child(menu(
                 text(
@@ -306,42 +379,81 @@ impl Workspace {
                 COMBOS
                     .into_iter()
                     .map(|(label, keys)| (label, Action::Combo(keys), false))
-                    .collect(),
-            ))
-            .child(menu(
-                text("desktop-display", "app-monitor", display_name).disabled(!ready),
-                display
-                    .into_iter()
-                    .map(|(k, title)| (title, Action::Mode(k), mode == k))
-                    .chain(
-                        [
-                            ("keep", tr(zh, "保持远端分辨率", "Keep remote resolution")),
-                            ("follow", tr(zh, "跟随窗口", "Follow window")),
-                            ("2560x1440", "2560 × 1440"),
-                            ("1920x1080", "1920 × 1080"),
-                            ("1600x900", "1600 × 900"),
-                            ("1440x900", "1440 × 900"),
-                            ("1366x768", "1366 × 768"),
-                            ("1280x800", "1280 × 800"),
-                            ("1280x720", "1280 × 720"),
-                        ]
-                        .into_iter()
-                        .map(|(k, title)| {
-                            (
-                                title,
-                                Action::Resolution(k),
-                                settings.is_some_and(|o| o.resolution == k),
-                            )
-                        }),
-                    )
                     .chain([(
-                        tr(zh, "高清屏缩放", "Retina scaling"),
-                        Action::Retina,
-                        settings.is_some_and(|o| o.retina),
+                        tr(zh, "将剪贴板按键输入", "Type clipboard as keystrokes"),
+                        Action::Type,
+                        false,
                     )])
                     .collect(),
             ))
+            .child(self.resolution_menu(id, busy, is_rdp, cx))
+            .when(
+                is_rdp
+                    && settings.is_some_and(|o| {
+                        o.dual(
+                            d.and_then(|d| d.surface.as_ref()).map(Surface::generation),
+                            profile.is_some_and(|p| p["rdpMonitorLayout"] == "dual"),
+                        )
+                    }),
+                |el| {
+                    let selected = d.map(|d| d.monitor).unwrap_or_default();
+                    let tab_id = id.to_owned();
+                    el.child(
+                        crate::ui::segmented::Segments {
+                            key: "desktop-monitors",
+                            selected: selected as usize,
+                            neutral: true,
+                            titles: [tr(zh, "全部", "All"), "1", "2"],
+                            font: 11.,
+                            palette: p,
+                            disabled: [!ready; 3],
+                        }
+                        .layout_control(
+                            tr(zh, "显示器视图", "Monitor view"),
+                            [
+                                "desktop-monitor-all",
+                                "desktop-monitor-1",
+                                "desktop-monitor-2",
+                            ],
+                            120.,
+                            (18., 2., 2.),
+                            cx,
+                            move |ws, index, cx| {
+                                if !ws.store.locked
+                                    && ws.sessions.active.as_ref() == Some(&tab_id)
+                                    && let Some(d) =
+                                        ws.sessions.desktop.as_mut().filter(|d| d.id == tab_id)
+                                {
+                                    d.release();
+                                    d.monitor =
+                                        [Monitor::All, Monitor::First, Monitor::Second][index];
+                                    cx.notify();
+                                }
+                            },
+                        ),
+                    )
+                },
+            )
+            .when_some(d, |el, desktop| {
+                let field = desktop.entry.field.clone();
+                el.child(
+                    text(
+                        "desktop-type-text",
+                        "app-square-pen",
+                        tr(zh, "输入文本", "Type text"),
+                    )
+                    .track_focus(&desktop.entry.trigger)
+                    .aria_expanded(desktop.entry.open)
+                    .disabled(!ready || read_only)
+                    .on_click(
+                        cx.listener(move |ws, _, w, cx| {
+                            ws.desktop_text_action(&field, false, w, cx)
+                        }),
+                    ),
+                )
+            })
             .child(div().flex_1())
+            .child(self.desktop_stats(id, is_rdp, standard, ready, w, cx))
             .when(is_rdp && !standard && profile.is_some(), |d| {
                 d.child(self.desktop_shares(tab, read_only, cx))
             })
@@ -359,27 +471,7 @@ impl Workspace {
                 }
             })
             .when(!standard, |d| {
-                d.child(menu(
-                    tool(
-                        "desktop-clipboard",
-                        "app-clipboard",
-                        tr(zh, "剪贴板", "Clipboard"),
-                    )
-                    .disabled(!ready || read_only),
-                    vec![
-                        (
-                            tr(zh, "键入剪贴板文本", "Type clipboard text"),
-                            Action::Type,
-                            false,
-                        ),
-                        (tr(zh, "发送剪贴板", "Send clipboard"), Action::Send, false),
-                        (
-                            tr(zh, "接收剪贴板", "Receive clipboard"),
-                            Action::Receive,
-                            false,
-                        ),
-                    ],
-                ))
+                d.child(self.desktop_clipboard_menu(id, is_rdp, ready, cx))
             })
             .child(
                 gpui_kit::base::Popover::new("desktop-settings-popover")
@@ -461,14 +553,21 @@ impl Workspace {
             .child(
                 tool(
                     "desktop-fullscreen",
-                    if w.is_fullscreen() {
+                    if expanded {
                         "app-minimize"
                     } else {
                         "app-actual-size"
                     },
-                    tr(zh, "全屏", "Fullscreen"),
+                    if expanded {
+                        tr(zh, "退出全屏", "Exit fullscreen")
+                    } else {
+                        tr(zh, "全屏", "Fullscreen")
+                    },
                 )
-                .on_click(|_, w, _| w.toggle_fullscreen()),
+                .disabled(!ready && !expanded)
+                .on_click(cx.listener(move |ws, _, w, cx| {
+                    ws.desktop_action(&fullscreen_id, Action::Fullscreen, w, cx)
+                })),
             )
             .child(
                 tool(
@@ -502,5 +601,348 @@ impl Workspace {
                     })),
                 )
             })
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    pub(in crate::session::desktop) fn ready_desktop(
+        view: &gpui_kit::Entity<crate::Workspace>,
+        cx: &mut gpui_kit::VisualTestContext,
+    ) {
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(view, w, cx);
+            view.update(cx, |ws, cx| {
+                ws.sessions
+                    .tabs
+                    .iter_mut()
+                    .find(|t| t["id"] == "terminal-demo")
+                    .unwrap()["sessionType"] = "vnc".into();
+                ws.sync_desktop(w, cx);
+                ws.sessions.desktop.as_mut().unwrap().size = (800, 600);
+                cx.notify();
+            });
+        });
+    }
+
+    #[gpui_kit::test]
+    fn shortcut_hint_dismissal_does_not_release_capture(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        use std::time::Duration;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        ready_desktop(&view, cx);
+        for manual in [true, false] {
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                w.click("desktop-capture", cx);
+                w.render_frame(cx);
+                assert!(w.try_find("desktop-shortcut-hint").is_some());
+                if manual {
+                    w.click("desktop-shortcut-dismiss", cx);
+                }
+            });
+            cx.run_until_parked();
+            cx.executor().advance_clock(Duration::from_millis(4499));
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert_eq!(w.try_find("desktop-shortcut-hint").is_some(), !manual);
+            });
+            cx.executor().advance_clock(Duration::from_millis(1));
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert!(w.try_find("desktop-shortcut-hint").is_none());
+                assert!(view.read(cx).desktop_captures(w));
+                w.click("desktop-capture", cx);
+                w.render_frame(cx);
+                assert!(!view.read(cx).desktop_captures(w));
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn resize_feedback_times_out_and_clears_on_new_frame(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        use std::time::Duration;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        ready_desktop(&view, cx);
+        let start = |cx: &mut gpui_kit::VisualTestContext| {
+            cx.update(|_, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.sessions
+                        .desktop
+                        .as_mut()
+                        .unwrap()
+                        .resize
+                        .show_feedback(true, cx)
+                })
+            });
+            cx.run_until_parked();
+        };
+        start(cx);
+        for (seconds, expected) in [
+            (9, Some("等待远端调整分辨率…")),
+            (1, Some("远端分辨率未变化")),
+            (4, None),
+        ] {
+            cx.executor().advance_clock(Duration::from_secs(seconds));
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert_eq!(
+                    view.read(cx)
+                        .sessions
+                        .desktop
+                        .as_ref()
+                        .unwrap()
+                        .resize
+                        .message(true),
+                    expected
+                );
+                assert_eq!(
+                    w.try_find("desktop-resize-feedback").is_some(),
+                    expected.is_some()
+                );
+            });
+        }
+        start(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |ws, _| {
+                ws.sessions
+                    .desktop
+                    .as_mut()
+                    .unwrap()
+                    .resize
+                    .clear_feedback()
+            })
+        });
+        cx.executor().advance_clock(Duration::from_secs(11));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(
+                view.read(cx)
+                    .sessions
+                    .desktop
+                    .as_ref()
+                    .unwrap()
+                    .resize
+                    .message(true),
+                None
+            )
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn desktop_resolution_menu_opens_with_custom_size(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        ready_desktop(&view, cx);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("desktop-display", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-resolution-panel").is_some());
+            assert!(w.try_find("desktop-custom-apply").is_some());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn tls_indicator_tracks_protocol_and_standard_security(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        ready_desktop(&view, cx);
+        cx.update(|w, cx| {
+            for (protocol, standard, visible) in [
+                ("vnc", false, false),
+                ("rdp", false, true),
+                ("rdp", true, false),
+            ] {
+                view.update(cx, |ws, cx| {
+                    ws.sessions.tabs[0]["sessionType"] = protocol.into();
+                    ws.sessions.snapshot["sessions"]["terminal-demo"]["rdpStandardSecurity"] =
+                        standard.into();
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                assert_eq!(w.try_find("desktop-tls").is_some(), visible);
+            }
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn desktop_monitor_selection_tracks_layout(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        ready_desktop(&view, cx);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-monitor-all").is_none());
+            view.update(cx, |ws, cx| {
+                ws.sessions.tabs[0]["sessionType"] = "rdp".into();
+                ws.store.profiles[0]["rdpMonitorLayout"] = "dual".into();
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert_eq!(
+                w.find("desktop-monitor-all").bounds().size.height,
+                gpui_kit::px(18.)
+            );
+            assert_eq!(w.find("desktop-monitor-all").selected(), Some(true));
+            for (id, offset) in [("desktop-monitor-1", 0), ("desktop-monitor-2", 400)] {
+                w.click(id, cx);
+                w.render_frame(cx);
+                assert_eq!(w.find(id).selected(), Some(true));
+                let d = view.read(cx).sessions.desktop.as_ref().unwrap();
+                assert_eq!(d.monitor.region(d.size), (offset, (400, 600)));
+            }
+            for (key, id) in [
+                ("right", "desktop-monitor-all"),
+                ("left", "desktop-monitor-2"),
+            ] {
+                w.press(key, cx);
+                w.render_frame(cx);
+                assert_eq!(w.find(id).selected(), Some(true));
+                assert_eq!(w.find(id).focused(), Some(true));
+            }
+            view.update(cx, |ws, cx| {
+                ws.store.profiles[0]["rdpMonitorLayout"] = "single".into();
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-monitor-all").is_none());
+            let d = view.read(cx).sessions.desktop.as_ref().unwrap();
+            assert_eq!(d.monitor.region(d.size), (0, (800, 600)));
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn desktop_text_entry_keeps_unsent_unicode(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::{Focusable, test::TestWindowExt};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        ready_desktop(&view, cx);
+        let field = cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("desktop-type-text", cx);
+            view.read(cx)
+                .sessions
+                .desktop
+                .as_ref()
+                .unwrap()
+                .entry
+                .field
+                .clone()
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(field.read(cx).focus_handle(cx).is_focused(w));
+            field.update(cx, |input, cx| input.set_value("中".repeat(86), w, cx));
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-text-limit").is_some());
+            w.press("enter", cx);
+            assert!(view.read(cx).error.is_none());
+        });
+        cx.simulate_keystrokes("escape");
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-text-panel").is_none());
+            w.click("desktop-type-text", cx);
+            assert_eq!(field.read(cx).value().len(), 258);
+            field.update(cx, |input, cx| {
+                input.set_value(format!("{}a", "中".repeat(85)), w, cx)
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("desktop-text-limit").is_none());
+            w.click("desktop-text-send", cx);
+            assert_eq!(
+                view.read(cx).error.as_deref(),
+                Some("Remote desktop disconnected")
+            );
+            assert_eq!(field.read(cx).value().len(), 256);
+            assert!(view.read(cx).sessions.desktop.as_ref().unwrap().entry.open);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn desktop_fullscreen_restores_window_and_tabs(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        ready_desktop(&view, cx);
+        for inherited in [true, false] {
+            cx.update(|w, cx| {
+                if inherited {
+                    w.toggle_fullscreen();
+                }
+                w.render_frame(cx);
+                assert!(w.try_find(("tab", 1usize)).is_some());
+                w.click("desktop-fullscreen", cx);
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert!(w.is_fullscreen());
+                assert!(w.try_find(("tab", 1usize)).is_none());
+                assert!(w.try_find("desktop-fullscreen").is_some());
+            });
+            cx.simulate_keystrokes("shift-escape");
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                w.render_frame(cx);
+                assert_eq!(w.is_fullscreen(), inherited);
+                assert!(w.try_find(("tab", 1usize)).is_some());
+                assert!(!view.read(cx).sessions.desktop_expanded());
+                if inherited {
+                    w.toggle_fullscreen();
+                }
+            });
+        }
+        for disconnect in [false, true] {
+            cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.sessions.active = Some("terminal-demo".into());
+                    ws.sync_desktop(w, cx);
+                    ws.sessions.desktop.as_mut().unwrap().size = (800, 600);
+                    ws.sessions
+                        .desktop_settings
+                        .get_mut("terminal-demo")
+                        .unwrap()
+                        .capture = true;
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                w.click("desktop-fullscreen", cx);
+            });
+            cx.run_until_parked();
+            cx.update(|w, cx| {
+                assert!(w.is_fullscreen());
+                view.update(cx, |ws, cx| {
+                    if disconnect {
+                        ws.sessions.snapshot["sessions"]["terminal-demo"]["connected"] =
+                            false.into();
+                    } else {
+                        ws.sessions.active = None;
+                    }
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                assert!(!w.is_fullscreen());
+                assert!(!view.read(cx).sessions.desktop_settings["terminal-demo"].capture);
+                assert!(!view.read(cx).sessions.desktop_expanded());
+            });
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,11 +1,14 @@
+#[cfg(not(feature = "desktop"))]
+pub(super) use super::native::Update;
 use super::{
     current_version, get_status, is_newer, is_portable_build, routes, set_status, status_error,
-    status_not_available, updater_for_release, AppError, AppHandle, DownloadedUpdate,
-    RoutePreferences, ALL_RELEASES_PAGE, IN_APP_UPDATE_MODE, RELEASE_PAGE_UPDATE_MODE,
+    status_not_available, AppError, AppHandle, DownloadedUpdate, RoutePreferences,
+    ALL_RELEASES_PAGE, IN_APP_UPDATE_MODE, RELEASE_PAGE_UPDATE_MODE,
 };
 use crate::services::workspace::WorkspaceState;
 use serde_json::{json, Value};
-use tauri_plugin_updater::{Error, Update};
+#[cfg(feature = "desktop")]
+pub(super) use tauri_plugin_updater::Update;
 
 pub(super) const MAX_PACKAGE_BYTES: u64 = 512 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,25 +83,36 @@ pub(super) async fn prepare(
         return status_not_available(app, IN_APP_UPDATE_MODE, channel);
     }
     let tag = format!("v{version}");
-    let updater = match updater_for_release(app, &tag) {
-        Ok(updater) => updater,
-        Err(_) => return release_page(&tag, version),
-    };
-    // Signed manifests are already authenticated. Restore directly, with
-    // Tauri enforcing version-bound package signatures. Legacy packages
-    // require an online check against GitHub itself, never a proxy.
     let signed = manifest.get("filetermManifestVersion").is_some();
-    let resolved = if signed {
-        updater.restore_update(manifest.clone())
-    } else {
-        updater.check().await
+    #[cfg(not(feature = "desktop"))]
+    let update = match Update::select(app, manifest, version) {
+        Ok(Some(update)) => update,
+        Ok(None) => return release_page(&tag, version),
+        Err(error) => return fail(error),
     };
-    let update = match resolved {
-        Ok(Some(update)) if update.raw_json == *manifest => update,
-        Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => {
-            return release_page(&tag, version)
+    #[cfg(feature = "desktop")]
+    let update = {
+        use super::updater_for_release;
+        use tauri_plugin_updater::Error;
+        let updater = match updater_for_release(app, &tag) {
+            Ok(updater) => updater,
+            Err(_) => return release_page(&tag, version),
+        };
+        // Signed manifests are already authenticated. Restore directly, with
+        // Tauri enforcing version-bound package signatures. Legacy packages
+        // require an online check against GitHub itself, never a proxy.
+        let resolved = if signed {
+            updater.restore_update(manifest.clone())
+        } else {
+            updater.check().await
+        };
+        match resolved {
+            Ok(Some(update)) if update.raw_json == *manifest => update,
+            Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => {
+                return release_page(&tag, version)
+            }
+            _ => return fail("无法确认更新清单，请重新检查。"),
         }
-        _ => return fail("无法确认更新清单，请重新检查。"),
     };
     let size = manifest["platforms"]
         .as_object()

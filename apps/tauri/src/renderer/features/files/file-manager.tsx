@@ -44,7 +44,7 @@ import { FileManagerToolbar } from './file-manager-toolbar'
 import { useFileManagerStateSync } from './use-file-manager-state-sync'
 import type { RemoteFileSortState } from './file-tables'
 import { matchesFileFilter, type FileFilterConfig } from './file-filter'
-import { getDragPreviewIcon, sortRemoteFiles } from './file-manager-utils'
+import { sortRemoteFiles } from './file-manager-utils'
 import type { FileContextMenuState, FilePane, InternalFileDrag, InternalFileDragPreview } from './file-manager-types'
 import type { FileDropTarget } from './file-drop-target'
 
@@ -443,8 +443,7 @@ export function FileManager({
           ? (target.pane === 'remote' ? t.dragUploadToFolder : t.dragDownloadToFolder).replace('{name}', target.name)
           : null
       setInternalFileDragPreview({
-        names: drag.items.map((item) => item.name),
-        icon: getDragPreviewIcon(drag.items),
+        items: drag.items,
         x: event.clientX,
         y: event.clientY,
         target,

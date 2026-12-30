@@ -1,7 +1,9 @@
 pub mod confirm;
+mod file_icon;
 pub mod presets;
 pub mod segmented;
 pub mod select;
+pub mod selection;
 mod terminal;
 mod theme;
 pub mod toggle;
@@ -38,6 +40,27 @@ pub fn menu_item(label: &'static str, shortcut: String) -> component::menu::Popu
             })
     })
     .accessibility_label(label)
+}
+
+fn field_font_size(p: Palette, w: &Window) -> f32 {
+    if p.zh && !cfg!(target_os = "macos") && control_dpr(w.scale_factor()) == 1. {
+        13.5
+    } else {
+        13.
+    }
+}
+
+pub(crate) fn form_input(
+    state: &Entity<component::input::InputState>,
+    p: Palette,
+    w: &Window,
+) -> component::input::Input {
+    // A custom kit Size also derives the font from the control height.
+    Styled::h(component::input::Input::new(state), unit(36.))
+        .px(unit(10.))
+        .py_0()
+        .rounded(unit(4.))
+        .text_size(text(field_font_size(p, w)))
 }
 
 pub fn ui_font(prefs: &Value) -> Font {
@@ -92,6 +115,10 @@ pub fn code_font(family: SharedString) -> Font {
     }
 }
 
+pub fn mono(cx: &App) -> Font {
+    code_font(Theme::global(cx).mono_font_family.clone())
+}
+
 pub fn code_family(prefs: &Value) -> SharedString {
     match prefs["themeConfig"]["theme"]["fonts"]["code"].as_str() {
         Some(name) if !name.is_empty() => name.to_owned().into(),
@@ -102,18 +129,19 @@ pub fn code_family(prefs: &Value) -> SharedString {
 }
 
 mod scale;
+pub(crate) use scale::control_dpr;
 pub use scale::{design, layout, unit};
 pub fn text(size: f32) -> Rems {
     rems(size / 16.)
 }
 
 pub fn icon(name: &'static str, size: f32, color: Hsla) -> Svg {
+    inherited_icon(name, size).text_color(color)
+}
+
+pub(crate) fn inherited_icon(name: &'static str, size: f32) -> Svg {
     let data: &str = include!(concat!(env!("OUT_DIR"), "/icons.rs"));
-    svg()
-        .data(data.as_bytes())
-        .size(unit(size))
-        .flex_shrink_0()
-        .text_color(color)
+    svg().data(data.as_bytes()).size(unit(size)).flex_shrink_0()
 }
 
 pub fn tr(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
@@ -147,6 +175,8 @@ pub fn summary(profile: &Value, masked: bool) -> String {
 pub struct Palette {
     pub dark: bool,
     pill_buttons: bool,
+    zh: bool,
+    secondary_button: Option<[Hsla; 4]>,
     pub tab_active: Hsla,
     pub border_strong: Hsla,
     pub bg: Hsla,
@@ -167,6 +197,8 @@ pub struct Palette {
     pub network_tx: Hsla,
     pub input: Hsla,
     pub input_focus: Hsla,
+    input_focus_inset: Hsla,
+    input_focus_outer: Hsla,
     pub overlay: Hsla,
     pub border_default: Hsla,
     pub accent_hover: Hsla,
@@ -174,6 +206,7 @@ pub struct Palette {
     pub active: Hsla,
     pub focus_ring: Hsla,
     pub highlight: Hsla,
+    pub accent_muted: Hsla,
     pub folder: Hsla,
     pub hover: Hsla,
     pub selected: Hsla,
@@ -192,16 +225,47 @@ pub struct Palette {
     pub elevated: Hsla,
     pub disabled_text: Hsla,
     pub danger: Hsla,
+    pub danger_surface: Hsla,
+    window_danger: Hsla,
+    window_danger_text: Hsla,
     pub success: Hsla,
     pub warning: Hsla,
+    pub warning_text: Hsla,
+    pub warning_surface: Hsla,
     pub purple: Hsla,
     pub cyan: Hsla,
 }
 
 impl Global for Palette {}
 impl Palette {
+    pub(crate) fn focused_field(self, field: Stateful<Div>, id: &'static str) -> Stateful<Div> {
+        field
+            .child(
+                div()
+                    .id(id)
+                    .absolute()
+                    .inset_0()
+                    .rounded(unit(3.))
+                    .border(unit(1.))
+                    .border_color(self.input_focus_inset)
+                    .test_support(),
+            )
+            .when(self.input_focus_outer.a > 0., |d| {
+                d.shadow(vec![
+                    BoxShadow::new(unit(0.), unit(2.), self.input_focus_outer)
+                        .blur_radius(unit(6.))
+                        .spread_radius(unit(1.)),
+                ])
+            })
+    }
+
+    pub(crate) fn field_hover_border(self) -> Hsla {
+        theme::mix(self.border, self.text, 0.35)
+    }
+
     pub fn with_preferences(mut self, prefs: &Value, config: &Value) -> Self {
         self.apply_config(config);
+        self.zh = prefs["locale"] != "enUS";
         self.pill_buttons = prefs["pillButtons"] == true;
         self.tab_active = if config["baseThemeId"] == "codex"
             || config["codeThemeId"]
@@ -219,12 +283,39 @@ impl Palette {
         self
     }
 
+    pub fn caption_colors(self, linux: bool, close: bool, hover: f32) -> (Hsla, Hsla) {
+        let (bg, fg) = match (linux, close) {
+            (true, true) => (self.window_danger, self.window_danger_text),
+            (false, true) => (self.danger_surface, self.danger),
+            (_, false) => (self.hover, self.text),
+        };
+        let idle = if linux {
+            (self.elevated, self.muted)
+        } else {
+            (transparent_black(), self.text)
+        };
+        match hover {
+            0. => idle,
+            1. => (bg, fg),
+            _ => (theme::mix(idle.0, bg, hover), theme::mix(idle.1, fg, hover)),
+        }
+    }
+
     fn button_radius(self, square: bool) -> Pixels {
         match (self.pill_buttons, square) {
             (false, _) => unit(4.),
             (true, true) => unit(12.),
             (true, false) => unit(9999.),
         }
+    }
+
+    fn secondary_colors(self) -> [Hsla; 4] {
+        self.secondary_button.unwrap_or([
+            Rgba::default().into(),
+            self.hover,
+            self.active,
+            self.text,
+        ])
     }
 
     pub fn action_button(self, id: impl Into<ElementId>) -> component::button::Button {
@@ -238,7 +329,10 @@ impl Palette {
         w: &Window,
     ) -> component::button::Button {
         use component::button::ButtonVariants;
-        let size = match (zh && !cfg!(target_os = "macos"), w.scale_factor()) {
+        let size = match (
+            zh && !cfg!(target_os = "macos"),
+            control_dpr(w.scale_factor()),
+        ) {
             (true, 1.) => 13.,
             (true, 1.25 | 1.5) => 12.5,
             _ => 12.,
@@ -285,6 +379,33 @@ impl Palette {
         component::button::Button::new(id).rounded(self.button_radius(true))
     }
 
+    pub fn close_button(
+        self,
+        id: &'static str,
+        compact: bool,
+        cx: &App,
+    ) -> component::button::Button {
+        use component::button::{Button, ButtonCustomVariant, ButtonVariants};
+        let (side, radius, glyph) = if compact {
+            (24., 4., 14.)
+        } else {
+            (28., 6., 16.)
+        };
+        Button::new(id)
+            .custom(
+                ButtonCustomVariant::new(cx)
+                    .foreground(self.faint)
+                    .hover(self.danger_surface)
+                    .hover_foreground(self.danger)
+                    .active(self.danger_surface),
+            )
+            .border_0()
+            .rounded(unit(radius))
+            .size(unit(side))
+            .p_0()
+            .child(inherited_icon("tab-app-close", glyph))
+    }
+
     pub fn new(name: &str) -> Self {
         let css = match name {
             "fileterm-light" | "default-light" => {
@@ -300,9 +421,31 @@ impl Palette {
 
     fn from_tokens(css: &str, dark: bool, sidebar_title: bool) -> Self {
         let color = |key| theme::token(css, key);
+        // iTerm2 skins inherit FileTerm's focus and window control colors.
+        let inherited = if dark {
+            include_str!("../../src/renderer/styles/tokens/fileterm-dark.css")
+        } else {
+            include_str!("../../src/renderer/styles/tokens/fileterm-light.css")
+        };
+        let control = |key| {
+            if css.contains(&format!("--ref-{key}:")) {
+                color(key)
+            } else {
+                theme::token(inherited, key)
+            }
+        };
         Self {
             dark,
             pill_buttons: false,
+            zh: false,
+            secondary_button: css.contains("--ref-action-secondary-bg:").then(|| {
+                [
+                    color("action-secondary-bg"),
+                    color("action-secondary-hover"),
+                    color("action-secondary-active"),
+                    color("action-secondary-text"),
+                ]
+            }),
             tab_active: color(if dark {
                 "surface-panel"
             } else {
@@ -331,6 +474,8 @@ impl Palette {
             network_tx: color("color-network-tx"),
             input: color("surface-input"),
             input_focus: color("surface-input-focus"),
+            input_focus_inset: control("input-focus-inset"),
+            input_focus_outer: control("input-focus-outer"),
             overlay: color("surface-overlay"),
             border_default: color("border-default"),
             accent_hover: color("action-primary-hover"),
@@ -338,6 +483,7 @@ impl Palette {
             active: color("surface-active"),
             focus_ring: color("accent-focus"),
             highlight: color("accent-secondary"),
+            accent_muted: color("accent-muted"),
             folder: color("color-folder"),
             hover: color("surface-hover"),
             selected: color(if css.contains("--ref-sidebar-navigation-highlight:") {
@@ -364,8 +510,13 @@ impl Palette {
             elevated: color("surface-elevated"),
             disabled_text: color("text-disabled"),
             danger: color("status-danger"),
+            danger_surface: color("status-danger-bg"),
+            window_danger: control("window-control-danger-bg"),
+            window_danger_text: control("window-control-danger-text"),
             success: color("status-success"),
             warning: color("status-warning"),
+            warning_text: color("status-warning-text"),
+            warning_surface: color("status-warning-bg"),
             purple: color("color-ftp"),
             cyan: color("color-telnet"),
         }
@@ -390,6 +541,23 @@ impl Palette {
             t.colors.background = self.bg;
             t.colors.foreground = self.text;
             t.colors.muted_foreground = self.faint;
+            let [bg, hover, active, text] = self.secondary_colors();
+            t.colors.button = bg;
+            t.colors.button_hover = hover;
+            t.colors.button_active = active;
+            t.colors.button_foreground = text;
+            t.colors.button_secondary = bg;
+            t.colors.button_secondary_hover = hover;
+            t.colors.button_secondary_active = active;
+            t.colors.button_secondary_foreground = text;
+            t.colors.button_danger = self.danger_action;
+            t.colors.button_danger_hover = self.danger_hover;
+            t.colors.button_danger_active = self.danger_active;
+            t.colors.button_danger_foreground = self.on_danger;
+            t.colors.button_primary = self.accent;
+            t.colors.button_primary_hover = self.accent_hover;
+            t.colors.button_primary_active = self.accent_active;
+            t.colors.button_primary_foreground = self.on_accent;
             t.colors.primary = self.accent;
             t.colors.primary_hover = self.accent_hover;
             t.colors.primary_active = self.accent_active;
@@ -429,7 +597,93 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::{Palette, summary};
+
+    #[gpui_kit::test]
+    fn action_buttons_track_theme_changes(cx: &mut gpui_kit::TestAppContext) {
+        let (_view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            for name in ["fileterm-dark", "fileterm-light", "codex-dark"] {
+                let p = Palette::new(name);
+                p.install(&serde_json::json!({}), cx);
+                let theme = gpui_kit::component::Theme::global(cx);
+                assert_eq!(theme.tokens.button_primary.background, p.accent.into());
+                assert_eq!(
+                    theme.tokens.button_primary_hover.background,
+                    p.accent_hover.into()
+                );
+                assert_eq!(
+                    theme.tokens.button_primary_active.background,
+                    p.accent_active.into()
+                );
+                assert_eq!(theme.button_primary_foreground, p.on_accent);
+                assert_eq!(
+                    theme.tokens.button_danger.background,
+                    p.danger_action.into()
+                );
+                assert_eq!(theme.button_danger_foreground, p.on_danger);
+                assert_eq!(
+                    theme.tokens.button.background,
+                    theme.tokens.button_secondary.background
+                );
+                if name == "fileterm-light" {
+                    assert_eq!(theme.button_secondary, gpui_kit::rgb(0xf1f2f4).into());
+                } else {
+                    assert_eq!(theme.button_secondary.a, 0.);
+                    assert_eq!(theme.button_secondary_hover, p.hover);
+                }
+            }
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
     use serde_json::json;
+    #[gpui_kit::test]
+    fn mono_tracks_code_preferences(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(gpui_kit::init);
+        cx.update(|cx| {
+            let palette = Palette::new("codex-dark");
+            for (name, index) in [("Custom, Mono", 1), ("JetBrains Mono", 0)] {
+                let prefs = serde_json::json!({"themeConfig":{"theme":{"fonts":{"code":name}}}});
+                palette.install(&prefs, cx);
+                let font = super::mono(cx);
+                assert_eq!(font.family.as_ref(), name);
+                assert_eq!(
+                    font.fallbacks.unwrap().fallback_list()[index],
+                    "Noto Sans SC"
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn ui_font_keeps_custom_families_and_covers_windows_cjk() {
+        let prefs = |name: &str| json!({"themeConfig":{"theme":{"fonts":{"ui":name}}}});
+        assert_eq!(
+            super::ui_font(&prefs("Custom UI")).family.as_ref(),
+            "Custom UI"
+        );
+        if !cfg!(target_os = "macos") {
+            for p in [json!({}), prefs(""), prefs("HarmonyOS Sans")] {
+                let font = super::ui_font(&p);
+                assert_eq!(font.family.as_ref(), "HarmonyOS Sans");
+                assert_eq!(
+                    font.fallbacks.unwrap().fallback_list()[0],
+                    "HarmonyOS Sans SC"
+                );
+            }
+        }
+        if cfg!(windows) {
+            let system = super::ui_font(&prefs("FileTerm.SystemUI."));
+            assert_eq!(
+                system.fallbacks.unwrap().fallback_list()[0],
+                "Microsoft YaHei UI"
+            );
+            let custom = super::ui_font(&prefs("Custom UI"));
+            assert_eq!(
+                custom.fallbacks.unwrap().fallback_list(),
+                &["Inter", "Noto Sans SC", "Segoe UI"]
+            );
+        }
+    }
     #[test]
     fn button_shape_follows_preferences() {
         let p = Palette::new("codex-dark");
@@ -457,6 +711,18 @@ mod tests {
             "codex-light",
         ] {
             let p = Palette::new(name);
+            assert_eq!(
+                p.caption_colors(false, true, 1.),
+                (p.danger_surface, p.danger)
+            );
+            assert_eq!(
+                p.caption_colors(true, true, 1.),
+                (gpui_kit::rgb(0xc42b1c).into(), gpui_kit::white())
+            );
+            assert_eq!(
+                p.caption_colors(false, true, 0.5).0.a,
+                p.danger_surface.a * 0.5
+            );
             assert_ne!(p.bg, p.text);
             assert_ne!(p.accent, p.on_accent);
             assert!(p.border.a > 0.);

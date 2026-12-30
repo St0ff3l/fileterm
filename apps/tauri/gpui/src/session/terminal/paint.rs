@@ -18,7 +18,7 @@ pub(super) struct Grid {
     pub width: f32,
     pub height: f32,
     font_size: f32,
-    weight: FontWeight,
+    pub(super) bold_weight: FontWeight,
 }
 
 impl Default for Grid {
@@ -29,24 +29,32 @@ impl Default for Grid {
             width: 6.6,
             height: 14.4,
             font_size: 12.,
-            weight: FontWeight::NORMAL,
+            bold_weight: FontWeight::BOLD,
         }
     }
 }
 
+pub(super) fn font_weight(preferences: &Value) -> FontWeight {
+    match preferences["terminalFontWeight"].as_u64() {
+        Some(500) => FontWeight::MEDIUM,
+        Some(600) => FontWeight::SEMIBOLD,
+        _ => FontWeight::NORMAL,
+    }
+}
+
 impl Grid {
-    pub(super) fn new(area: Size<Pixels>, font_size: f32, preferences: &Value, w: &Window) -> Self {
-        let weight = match preferences["terminalFontWeight"].as_u64() {
-            Some(500) => FontWeight::MEDIUM,
-            Some(600) => FontWeight::SEMIBOLD,
-            _ => FontWeight::NORMAL,
-        };
-        let font_size = f32::from(unit(font_size));
-        let mut face = crate::ui::code_font(crate::ui::code_family(preferences));
-        face.weight = weight;
+    pub(super) fn new(
+        area: Size<Pixels>,
+        font_size: f32,
+        preferences: &Value,
+        face: &mut Font,
+        w: &Window,
+    ) -> Self {
+        face.weight = font_weight(preferences);
+        // The renderer cancels UI zoom for terminal text. Only the insets use unit().
         let fonts = w.text_system();
         let width = fonts
-            .ch_advance(fonts.resolve_font(&face), px(font_size))
+            .ch_advance(fonts.resolve_font(face), px(font_size))
             .map(f32::from)
             .unwrap_or(font_size * 0.6)
             .max(1.);
@@ -65,8 +73,36 @@ impl Grid {
             width,
             height,
             font_size,
-            weight,
+            bold_weight: FontWeight::BOLD,
         }
+    }
+
+    fn match_rects(
+        self,
+        bounds: Bounds<Pixels>,
+        top: usize,
+        hit: super::Selection,
+    ) -> impl Iterator<Item = Bounds<Pixels>> {
+        let first = top.max(hit.anchor.0);
+        let end = (top + usize::from(self.rows.get())).min(hit.head.0 + 1);
+        (first..end).filter_map(move |line| {
+            let left = if line == hit.anchor.0 {
+                hit.anchor.1
+            } else {
+                0
+            };
+            let right = if line == hit.head.0 {
+                hit.head.1.min(self.cols.get())
+            } else {
+                self.cols.get()
+            };
+            if right <= left {
+                return None;
+            }
+            let mut rect = self.cell_bounds(bounds, (line - top) as u16, left);
+            rect.size.width = px(self.width * f32::from(right - left));
+            Some(rect)
+        })
     }
 
     pub(super) fn cell_bounds(
@@ -122,17 +158,21 @@ fn runs(term: &Terminal, p: &TerminalColors, cursor: Option<(u16, u16)>) -> Vec<
     let mut runs: Vec<Run> = Vec::new();
     let screen = term.screen();
     let (rows, cols) = screen.size();
-    let selected = term.selection.and_then(|s| s.range());
+
     let top = term.viewport();
     let results = term
         .search
         .as_ref()
         .map(|s| s.results.as_slice())
         .unwrap_or_default();
-    let mut hit = results.partition_point(|s| s.anchor.0 < top);
+    let mut hit = results.partition_point(|s| s.head.0 < top);
     let current = term.search.as_ref().map(|s| s.current);
     let mut lines = screen.rows(0, cols.get());
     for row in 0..rows.get() {
+        let selected = term
+            .selection
+            .map(|s| s.columns(top + usize::from(row), cols.get()))
+            .unwrap_or_default();
         let highlights = if screen.alternate_screen() {
             Vec::new()
         } else {
@@ -179,7 +219,7 @@ fn runs(term: &Terminal, p: &TerminalColors, cursor: Option<(u16, u16)>) -> Vec<
                 } else {
                     bg = bg.blend(p.match_bg);
                 }
-            } else if selected.as_ref().is_some_and(|s| s.contains(&pos)) {
+            } else if selected.contains(&col) {
                 bg = bg.blend(p.selection);
                 fg = p.selected_text;
             }
@@ -232,11 +272,9 @@ fn runs(term: &Terminal, p: &TerminalColors, cursor: Option<(u16, u16)>) -> Vec<
 
 fn text_line(text: String, style: Style, grid: Grid, family: &Font, w: &Window) -> ShapedLine {
     let mut face = family.clone();
-    face.weight = if style.bold {
-        FontWeight::BOLD
-    } else {
-        grid.weight
-    };
+    if style.bold {
+        face.weight = grid.bold_weight;
+    }
     if style.italic {
         face.style = FontStyle::Italic;
     }
@@ -248,20 +286,102 @@ fn text_line(text: String, style: Style, grid: Grid, family: &Font, w: &Window) 
         underline: None,
         strikethrough: None,
     };
-    // DirectWrite's Consolas has a shorter ink box than Chromium's xterm
-    // atlas. Keep the unscaled cell advance for input, selection and wrapping.
-    let font_size = if cfg!(target_os = "windows") && family.family.as_ref() == "Consolas" {
-        grid.font_size * 1.125
-    } else {
-        grid.font_size
-    };
-    w.text_system()
-        .shape_line(text.into(), px(font_size), &[run], Some(px(grid.width)))
+    w.text_system().shape_line(
+        text.into(),
+        px(grid.font_size),
+        &[run],
+        Some(px(grid.width)),
+    )
+}
+
+pub(super) struct Preedit {
+    line: ShapedLine,
+    rect: Bounds<Pixels>,
+    clip: Bounds<Pixels>,
+}
+
+impl Preedit {
+    fn x(line: &ShapedLine, offset: usize) -> Pixels {
+        let mut units = 0;
+        for (index, ch) in line.text.char_indices() {
+            if units >= offset {
+                return line.x_for_index(index);
+            }
+            units += ch.len_utf16();
+        }
+        line.width()
+    }
+
+    pub(super) fn range_bounds(&self, range: std::ops::Range<usize>) -> Bounds<Pixels> {
+        let x = |offset| self.rect.left() + Self::x(&self.line, offset);
+        let left = self.clip.left();
+        let right = self.clip.right().max(left + px(1.));
+        let anchor = x(range.start).clamp(left, right - px(1.));
+        Bounds::new(
+            point(anchor, self.rect.top()),
+            size(
+                (x(range.end).min(right) - anchor).max(px(1.)),
+                self.rect.size.height,
+            ),
+        )
+    }
+
+    pub(super) fn index_at(&self, point: Point<Pixels>) -> Option<usize> {
+        if !self.rect.contains(&point) || !self.clip.contains(&point) {
+            return None;
+        }
+        let index = self.line.index_for_x(point.x - self.rect.left())?;
+        Some(self.line.text.get(..index)?.encode_utf16().count())
+    }
+}
+
+impl Grid {
+    pub(super) fn preedit(
+        self,
+        text: String,
+        (family, color): (&Font, Hsla),
+        caret: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
+        selection_end: usize,
+        w: &Window,
+    ) -> Preedit {
+        let run = TextRun {
+            len: text.len(),
+            font: family.clone(),
+            color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = w
+            .text_system()
+            .shape_line(text.into(), px(self.font_size), &[run], None);
+        // Only the actual IME selection scrolls the line, never a range query.
+        let end = Preedit::x(&line, selection_end);
+        let left = bounds.left() + unit(LEFT);
+        let right = (bounds.right() - unit(LEFT + SCROLLBAR)).max(left + px(1.));
+        let origin = caret
+            .left()
+            .min((right - line.width()).max(left))
+            .min(right - end - px(1.));
+        let rect = Bounds::new(
+            point(origin, caret.top()),
+            size(line.width(), caret.size.height),
+        );
+        let clip = Bounds::new(
+            bounds.origin + point(unit(LEFT), px(0.)),
+            size(
+                (bounds.size.width - unit(LEFT * 2. + SCROLLBAR)).max(px(0.)),
+                bounds.size.height,
+            ),
+        );
+        Preedit { line, rect, clip }
+    }
 }
 
 pub(super) fn surface(
     term: &Terminal,
-    p: Palette,
+    family: Font,
     colors: TerminalColors,
     focused: bool,
     blinking: bool,
@@ -269,11 +389,7 @@ pub(super) fn surface(
     cx: &Context<Workspace>,
 ) -> impl IntoElement + use<> {
     let grid = term.grid;
-    let family = crate::ui::code_font(
-        gpui_kit::component::Theme::global(cx)
-            .mono_font_family
-            .clone(),
-    );
+    let p = *cx.global::<Palette>();
     let screen = term.screen();
     let cursor =
         (!screen.hide_cursor() && screen.scrollback() == 0 && (!blinking || term.cursor_visible))
@@ -300,12 +416,23 @@ pub(super) fn surface(
             }
         }
     }
+    let selecting = matches!(term.drag, Some(super::mouse::Drag::Selection { .. }));
     let composition = term.composition.clone();
+    let selection = term.composition_selection.clone();
     let (row, col) = screen.cursor_position();
     canvas(
         move |bounds, _, _| bounds_cell.set(bounds),
         move |bounds, _, w, cx| {
             if focused {
+                if selecting {
+                    let owner = view.downgrade();
+                    w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                        if phase.capture() && e.dragging() && !bounds.contains(&e.position) {
+                            let _ = owner.update(cx, |ws, cx| ws.terminal_move(e, w, cx));
+                            cx.stop_propagation();
+                        }
+                    });
+                }
                 w.handle_input(&focus, ElementInputHandler::new(bounds, view), cx);
             }
             for span in spans {
@@ -323,11 +450,7 @@ pub(super) fn surface(
                 }
                 if !span.text.trim().is_empty() {
                     let line = text_line(span.text, span.style, grid, &family, w);
-                    let mut origin = cell.origin;
-                    if cfg!(target_os = "windows") {
-                        origin.y += px(grid.height / 12.);
-                    }
-                    let _ = line.paint(origin, cell.size.height, TextAlign::Left, None, w, cx);
+                    let _ = line.paint(cell.origin, cell.size.height, TextAlign::Left, None, w, cx);
                 }
             }
             let row_count = history + usize::from(grid.rows.get());
@@ -347,14 +470,7 @@ pub(super) fn surface(
             }
             if let Some(hit) = active {
                 w.paint_quad(fill(marker(hit.anchor.0), colors.active_ruler));
-                if let Some(row) = hit
-                    .anchor
-                    .0
-                    .checked_sub(top)
-                    .filter(|r| *r < usize::from(grid.rows.get()))
-                {
-                    let mut rect = grid.cell_bounds(bounds, row as u16, hit.anchor.1);
-                    rect.size.width = px(grid.width * f32::from(hit.head.1 - hit.anchor.1));
+                for rect in grid.match_rects(bounds, top, hit) {
                     w.paint_quad(outline(rect, colors.active_border, BorderStyle::Solid));
                 }
             }
@@ -381,24 +497,28 @@ pub(super) fn surface(
                 }
             }
             if focused && !composition.is_empty() {
-                let composing = Style {
-                    fg: p.text,
-                    bg: p.panel,
-                    bold: false,
-                    italic: false,
-                    underline: false,
-                };
-                let line = text_line(composition, composing, grid, &family, w);
-                let rect = Bounds::new(caret.origin, size(line.width(), caret.size.height));
-                w.paint_quad(fill(rect, p.panel));
-                let _ = line.paint(rect.origin, rect.size.height, TextAlign::Left, None, w, cx);
-                w.paint_quad(fill(
-                    Bounds::new(
-                        point(rect.left(), rect.bottom() - px(1.)),
-                        size(rect.size.width, px(1.)),
-                    ),
-                    p.accent,
-                ));
+                let preedit = grid.preedit(
+                    composition,
+                    (&family, p.text),
+                    caret,
+                    bounds,
+                    selection.end,
+                    w,
+                );
+                let selected = preedit.range_bounds(selection);
+                let Preedit { line, rect, clip } = preedit;
+                w.with_content_mask(Some(ContentMask { bounds: clip }), |w| {
+                    w.paint_quad(fill(rect, p.panel));
+                    w.paint_quad(fill(selected, p.accent.opacity(0.35)));
+                    let _ = line.paint(rect.origin, rect.size.height, TextAlign::Left, None, w, cx);
+                    w.paint_quad(fill(
+                        Bounds::new(
+                            point(rect.left(), rect.bottom() - px(1.)),
+                            size(rect.size.width, px(1.)),
+                        ),
+                        p.accent,
+                    ));
+                });
             }
             if history > 0 && (scroll > 0 || bounds.contains(&w.mouse_position())) {
                 let thumb = super::mouse::thumb(bounds, grid.rows.get(), history, scroll);
@@ -466,6 +586,59 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{Color, TerminalColors, color, rgb, runs};
+
+    #[test]
+    fn wrapped_match_outlines_clip_to_visible_rows() {
+        use super::{Bounds, Grid, nonzero, px};
+        let grid = Grid {
+            rows: nonzero(2),
+            cols: nonzero(10),
+            width: 7.,
+            ..Default::default()
+        };
+        let hit = super::super::Selection {
+            column: false,
+            anchor: (5, 8),
+            head: (7, 3),
+        };
+        let widths = |top| {
+            grid.match_rects(Bounds::default(), top, hit)
+                .map(|r| r.size.width)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(widths(5), vec![px(14.), px(70.)]);
+        assert_eq!(widths(6), vec![px(70.), px(21.)]);
+        assert_eq!(widths(7), vec![px(21.)]);
+        assert!(widths(8).is_empty());
+    }
+
+    #[gpui_kit::test]
+    fn terminal_cells_ignore_ui_zoom_but_follow_device_pixels(cx: &mut gpui_kit::TestAppContext) {
+        use super::{Grid, px, size};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            let palette = view.read(cx).palette;
+            let mut prefs = view.read(cx).store.preferences.clone();
+            for dpi in [1., 1.25, 1.5] {
+                w.set_scale_factor(dpi);
+                let mut baseline = None;
+                for zoom in [100, 125, 200] {
+                    prefs["uiZoomPercent"] = zoom.into();
+                    palette.install(&prefs, cx);
+                    let mut face = crate::ui::code_font(crate::ui::code_family(&prefs));
+                    let grid = Grid::new(size(px(800.), px(600.)), 12., &prefs, &mut face, w);
+                    assert_eq!(grid.font_size, 12.);
+                    assert_eq!(grid.height * dpi, (grid.height * dpi).round());
+                    assert_eq!(
+                        *baseline.get_or_insert((grid.width, grid.height)),
+                        (grid.width, grid.height)
+                    );
+                }
+            }
+            palette.install(&view.read(cx).store.preferences.clone(), cx);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn semantic_highlights_follow_wide_characters_and_skip_tui() {

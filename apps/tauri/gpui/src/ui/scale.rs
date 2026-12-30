@@ -37,3 +37,20 @@ pub fn unit(size: f32) -> Pixels {
 pub fn design(size: Pixels) -> f32 {
     f32::from(size) / ZOOM.get()
 }
+
+// WebView zoom changes devicePixelRatio; the independent text scale does not.
+pub(crate) fn control_dpr(display_scale: f32) -> f32 {
+    display_scale * ZOOM.get()
+}
+
+#[test]
+fn control_dpr_combines_window_scale_and_zoom_only() {
+    use serde_json::json;
+    let previous = (ZOOM.get(), GROWTH.get());
+    for (display, zoom, expected) in [(1.25, 80, 1.), (1., 125, 1.25), (1.25, 120, 1.5)] {
+        install(&json!({"uiZoomPercent":zoom, "uiFontScalePercent":150}));
+        assert_eq!(control_dpr(display), expected);
+    }
+    ZOOM.set(previous.0);
+    GROWTH.set(previous.1);
+}

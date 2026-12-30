@@ -876,6 +876,12 @@ fn runtime_descriptor_path() -> Result<PathBuf, String> {
         return Ok(portable_directory.join(MCP_RUNTIME_FILE));
     }
 
+    // The standalone GPUI runtime may use an explicitly isolated data root.
+    #[cfg(all(feature = "remote-desktop", not(feature = "desktop")))]
+    if let Some(root) = env::var_os("FILETERM_DATA_DIR").filter(|root| !root.is_empty()) {
+        return Ok(PathBuf::from(root).join(MCP_RUNTIME_FILE));
+    }
+
     #[cfg(target_os = "macos")]
     let path = {
         let home = env::var_os("HOME")

@@ -6,8 +6,19 @@ use gpui_kit::{prelude::*, *};
 use serde_json::Value;
 use std::rc::Rc;
 
+pub(crate) struct TabSnapshot {
+    pub(super) tabs: Vec<Tab>,
+    homes: Vec<String>,
+}
+
+impl TabSnapshot {
+    pub(crate) fn matches(&self, sessions: &mut Sessions) -> bool {
+        self.tabs == sessions.order && sessions.home_ids.order(&self.tabs) == self.homes
+    }
+}
+
 struct Drag {
-    order: Rc<Vec<Tab>>,
+    order: Rc<TabSnapshot>,
     index: usize,
 }
 
@@ -27,10 +38,18 @@ fn hide_managed(tabs: &[Value], id: &str) -> bool {
 }
 
 impl Sessions {
-    fn reorder(&mut self, from: usize, to: usize) {
+    pub(crate) fn tab_snapshot(&mut self) -> Rc<TabSnapshot> {
+        Rc::new(TabSnapshot {
+            tabs: self.order.clone(),
+            homes: self.home_ids.order(&self.order).to_vec(),
+        })
+    }
+
+    pub(super) fn reorder(&mut self, from: usize, to: usize) {
         if from == to || from >= self.order.len() || to >= self.order.len() {
             return;
         }
+        self.home_ids.move_tab(&self.order, from, to);
         let tab = self.order.remove(from);
         self.order.insert(to, tab);
         if self.home == from {
@@ -42,7 +61,7 @@ impl Sessions {
         }
     }
 
-    fn neighbor(&self, grouped: bool, id: &str) -> Option<usize> {
+    pub(super) fn neighbor(&self, grouped: bool, removed_session: Option<&str>) -> Option<usize> {
         let visible = self.visible_tabs(grouped);
         let at = visible.iter().position(|&i| i == self.selected())?;
         visible[at + 1..]
@@ -50,7 +69,7 @@ impl Sessions {
             .chain(visible[..at].iter().rev())
             .copied()
             .find(|&i| match &self.order[i] {
-                Tab::Session(key) | Tab::Monitor(key, _) => key != id,
+                Tab::Session(key) | Tab::Monitor(key, _) => Some(key.as_str()) != removed_session,
                 Tab::Home(_) => true,
             })
     }
@@ -71,20 +90,36 @@ impl Workspace {
         &self,
         button: Stateful<Div>,
         index: usize,
-        order: Rc<Vec<Tab>>,
+        order: Rc<TabSnapshot>,
         label: String,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let p = self.palette;
         let menu = self.tab_menu(index, order.clone(), label.clone(), cx);
+        let right = order.clone();
+        let middle = order.clone();
         button
             .on_mouse_down(
-                MouseButton::Middle,
+                MouseButton::Right,
                 cx.listener(move |ws, _, w, cx| {
-                    cx.stop_propagation();
-                    ws.close_tab(index, w, cx);
+                    // The parent context menu opens after this event bubbles.
+                    if !right.matches(&mut ws.sessions) {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if ws.sessions.selected() != index {
+                        ws.switch_tab(index, w, cx);
+                    }
                 }),
             )
+            .on_aux_click(cx.listener(move |ws, event: &ClickEvent, w, cx| {
+                if event.is_middle_click() {
+                    cx.stop_propagation();
+                    if middle.matches(&mut ws.sessions) {
+                        ws.close_tab(index, w, cx);
+                    }
+                }
+            }))
             .on_drag(Drag { index, order }, move |_, _, _, cx| {
                 cx.new(|_| Preview(label.clone(), p))
             })
@@ -99,7 +134,7 @@ impl Workspace {
                 .border_color(p.highlight)
             })
             .on_drop(cx.listener(move |ws, drag: &Drag, _, cx| {
-                if !ws.can_navigate() || ws.sessions.order != *drag.order {
+                if !ws.can_navigate() || !drag.order.matches(&mut ws.sessions) {
                     return;
                 }
                 let visible = ws.sessions.visible_tabs(ws.server_mode());
@@ -126,14 +161,44 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let hide = self.hide_managed(&id);
+        self.leave_visible_session(id, hide, w, cx);
+    }
+
+    pub(crate) fn hide_external_session(
+        &mut self,
+        id: String,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.store.locked
+            || id.starts_with("temporary-ssh-")
+            || !self
+                .sessions
+                .tabs
+                .iter()
+                .any(|t| t["id"] == id && matches!(t["source"].as_str(), Some("cli" | "mcp")))
+        {
+            return;
+        }
+        self.leave_visible_session(id, true, w, cx);
+    }
+
+    fn leave_visible_session(
+        &mut self,
+        id: String,
+        hide: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.sessions.tabs.iter().any(|t| t["id"] == id) {
             return;
         }
-        let hide = self.hide_managed(&id);
         let app = self.store.app.clone();
+        let expected = super::close_revisions(&self.sessions, &id);
         let mut activate = None;
         if self.sessions.active.as_ref() == Some(&id) {
-            if let Some(index) = self.sessions.neighbor(self.server_mode(), &id) {
+            if let Some(index) = self.sessions.neighbor(self.server_mode(), Some(&id)) {
                 if let Tab::Session(key) = &self.sessions.order[index] {
                     let key = key.clone();
                     self.remember_host(&key);
@@ -157,7 +222,7 @@ impl Workspace {
                 if hide {
                     commands::app_hide_session_to_background(app, id).await
                 } else {
-                    commands::app_close_tab(app, id).await
+                    commands::app_close_confirmed_tab(app, id, expected).await
                 }
             },
             false,
@@ -200,6 +265,34 @@ mod tests {
         }
     }
     #[gpui_kit::test]
+    fn context_selects_tab_and_middle_click_waits_for_release(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::MouseButton;
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let (first, second) = cx.update(|w, cx| {
+            view.update(cx, |ws, cx| ws.new_home(cx));
+            w.render_frame(cx);
+            (
+                w.find(("tab", 0usize)).bounds().center(),
+                w.find(("tab", 1usize)).bounds().center(),
+            )
+        });
+        cx.simulate_mouse_down(first, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(first, MouseButton::Right, Default::default());
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.selected(), 0));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.update(|w, cx| w.render_frame(cx));
+        cx.simulate_mouse_down(second, MouseButton::Middle, Default::default());
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.order.len(), 2));
+        cx.simulate_mouse_up(first, MouseButton::Middle, Default::default());
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.order.len(), 2));
+        cx.simulate_mouse_down(second, MouseButton::Middle, Default::default());
+        cx.simulate_mouse_up(second, MouseButton::Middle, Default::default());
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.order.len(), 1));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn drag_preserves_active_home_even_for_duplicate_titles(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {
@@ -208,10 +301,13 @@ mod tests {
                 ws.new_home(cx);
             });
             w.render_frame(cx);
+            let before = view.update(cx, |ws, _| ws.sessions.tab_snapshot());
             w.drag_to(("tab", 2usize), ("tab", 0usize), cx);
             assert_eq!(view.read(cx).sessions.home, 0);
             view.update(cx, |ws, _| {
                 let s = &mut ws.sessions;
+                assert!(before.tabs == s.order);
+                assert!(!before.matches(s));
                 s.order = vec![
                     Tab::Home(Page::Overview),
                     Tab::Session("a".into()),
@@ -224,11 +320,11 @@ mod tests {
                     json!({"id":"b","profileId":"y"}),
                     json!({"id":"c","profileId":"x"}),
                 ];
-                assert_eq!(s.neighbor(true, "a"), Some(3));
-                assert_eq!(s.neighbor(false, "a"), Some(2));
+                assert_eq!(s.neighbor(true, Some("a")), Some(3));
+                assert_eq!(s.neighbor(false, Some("a")), Some(2));
                 s.reorder(3, 0);
                 assert_eq!(s.home, 1);
-                assert_eq!(s.neighbor(true, "a"), Some(0));
+                assert_eq!(s.neighbor(true, Some("a")), Some(0));
             });
         });
         std::fs::remove_dir_all(root).unwrap();

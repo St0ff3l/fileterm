@@ -1,0 +1,386 @@
+use super::{MonitorPage, Page, Sessions, Tab, Workspace, tr};
+use fileterm_lib::commands::{app_get_ui_state_item, app_set_ui_state_item};
+use gpui_kit::Context;
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+
+const KEY: &str = "main.tab-ui";
+const TRANSFER: &str = "file-transfers";
+
+// Only ordinary home tabs lack a stable identity in Tab. Their relative order
+// survives backend session refreshes and monitor insertions.
+#[derive(Default)]
+pub(crate) struct HomeIds {
+    ids: Vec<String>,
+    next: u64,
+    dirty: bool,
+}
+
+fn ordinary(tab: &Tab) -> bool {
+    matches!(tab,Tab::Home(page) if *page!=Page::Transfers)
+}
+
+impl Sessions {
+    pub(super) fn layout_key(&mut self) -> Option<&str> {
+        if let Some(id) = &self.active {
+            return Some(id);
+        }
+        self.home_ids.sync(&self.order);
+        if self.transfer_selected() {
+            return Some(TRANSFER);
+        }
+        let index = self
+            .order
+            .get(..self.home)?
+            .iter()
+            .filter(|t| ordinary(t))
+            .count();
+        self.home_ids.ids.get(index).map(String::as_str)
+    }
+
+    pub(super) fn layout_open(&self, id: &str) -> bool {
+        self.home_ids.ids.iter().any(|key| key == id)
+            || self.order.iter().any(|tab| match tab {
+                Tab::Session(key) => key == id,
+                Tab::Home(Page::Transfers) => id == TRANSFER,
+                _ => false,
+            })
+    }
+}
+
+impl HomeIds {
+    fn sync(&mut self, order: &[Tab]) {
+        let count = order.iter().filter(|t| ordinary(t)).count();
+        self.ids.truncate(count);
+        self.next = self.next.max(1);
+        while self.ids.len() < count {
+            let id = format!("home-{}", self.next);
+            self.next += 1;
+            self.ids.push(id);
+        }
+    }
+    pub(super) fn order(&mut self, tabs: &[Tab]) -> &[String] {
+        self.sync(tabs);
+        &self.ids
+    }
+    pub(super) fn remove(&mut self, order: &[Tab], index: usize) {
+        if ordinary(&order[index]) {
+            self.sync(order);
+            self.ids
+                .remove(order[..index].iter().filter(|t| ordinary(t)).count());
+            self.dirty = true;
+        }
+    }
+    pub(super) fn move_tab(&mut self, order: &[Tab], from: usize, to: usize) {
+        if !ordinary(&order[from]) {
+            return;
+        }
+        self.sync(order);
+        let before = |n| order[..n].iter().filter(|t| ordinary(t)).count();
+        let id = self.ids.remove(before(from));
+        self.ids.insert(
+            if from < to {
+                before(to + 1) - 1
+            } else {
+                before(to)
+            },
+            id,
+        );
+        self.dirty = true;
+    }
+}
+
+impl Sessions {
+    fn restore_local(&mut self, state: &Value) -> Page {
+        let mut seen = HashSet::new();
+        let mut ids = Vec::new();
+        let mut next = state["nextHomeTabNumber"]
+            .as_u64()
+            .filter(|n| *n <= u32::MAX as u64)
+            .unwrap_or(1)
+            .max(1);
+        for tab in state["localTabs"].as_array().into_iter().flatten() {
+            let Some(id) = tab["id"].as_str() else {
+                continue;
+            };
+            if !tab["title"].is_string() {
+                continue;
+            }
+            match tab["kind"].as_str() {
+                Some("home") => {
+                    let Some(n) = id.strip_prefix("home-").and_then(|n| n.parse::<u32>().ok())
+                    else {
+                        continue;
+                    };
+                    next = next.max(u64::from(n) + 1);
+                }
+                Some("transfers") if id == TRANSFER => {}
+                _ => continue,
+            }
+            if seen.insert(id) {
+                ids.push(id);
+            }
+        }
+        if ids.is_empty() {
+            return Page::Overview;
+        }
+        let mut sorted = Vec::new();
+        for key in state["tabOrder"].as_array().into_iter().flatten() {
+            if let Some(id) = key.as_str().and_then(|k| k.strip_prefix("home:"))
+                && seen.remove(id)
+            {
+                sorted.push(id);
+            }
+        }
+        sorted.extend(ids.into_iter().filter(|id| seen.remove(id)));
+        self.home = sorted
+            .iter()
+            .position(|id| Some(*id) == state["activeLocalTabId"].as_str())
+            .or_else(|| sorted.iter().rposition(|id| *id != TRANSFER))
+            .unwrap_or(0);
+        self.home_ids.ids = sorted
+            .iter()
+            .filter(|id| **id != TRANSFER)
+            .map(|id| id.to_string())
+            .collect();
+        self.home_ids.next = next;
+        self.order = sorted
+            .into_iter()
+            .map(|id| {
+                Tab::Home(if id == TRANSFER {
+                    Page::Transfers
+                } else {
+                    Page::Overview
+                })
+            })
+            .collect();
+        if self.transfer_selected() {
+            Page::Transfers
+        } else {
+            Page::Overview
+        }
+    }
+
+    fn tab_state(&mut self, zh: bool, collapsed: &HashMap<String, bool>) -> Value {
+        self.home_ids.sync(&self.order);
+        let mut ids = self.home_ids.ids.iter();
+        let mut local = Vec::new();
+        let mut order = Vec::new();
+        let mut active = None;
+        let selected = self.selected();
+        for (index, tab) in self.order.iter().enumerate() {
+            let entry = match tab {
+                Tab::Session(id) => {
+                    order.push(format!("session:{id}"));
+                    continue;
+                }
+                Tab::Home(Page::Transfers) => {
+                    json!({"id":TRANSFER,"kind":"transfers","title":Page::Transfers.title(zh)})
+                }
+                Tab::Home(_) => {
+                    json!({"id":ids.next().unwrap(),"kind":"home","title":tr(zh,"新建标签","New Tab")})
+                }
+                Tab::Monitor(id, page) => {
+                    let source = self
+                        .tabs
+                        .iter()
+                        .find(|t| t["id"] == *id)
+                        .and_then(|t| t["title"].as_str())
+                        .unwrap_or_default();
+                    let view = match page {
+                        MonitorPage::System => "system",
+                        MonitorPage::Processes => "processes",
+                        MonitorPage::Network => "network",
+                    };
+                    let mut data = json!({"id":format!("{view}-{id}"),"kind":"system","title":format!("{} · {source}",page.title(zh)),"sessionTabId":id,"sourceTabTitle":source});
+                    if view != "system" {
+                        data["view"] = view.into();
+                    }
+                    data
+                }
+            };
+            let id = entry["id"].as_str().unwrap();
+            order.push(format!("home:{id}"));
+            if selected == index {
+                active = Some(id.to_owned());
+            }
+            local.push(entry);
+        }
+        json!({
+            "localTabs":local,
+            "activeLocalTabId":active,
+            "nextHomeTabNumber":self.home_ids.next,
+            "tabOrder":order,
+            "systemSidebarCollapsedByTabId":collapsed
+        })
+    }
+}
+
+fn sidebar_default(store: &crate::Store, tab: &Value) -> bool {
+    match tab["sessionType"].as_str() {
+        Some("rdp" | "vnc") => true,
+        Some(kind @ ("ssh" | "sftp" | "ftp")) => store
+            .profiles
+            .iter()
+            .find(|profile| profile["id"] == tab["profileId"])
+            .and_then(|profile| profile["transferSidebarCollapsedByDefault"].as_bool())
+            .unwrap_or_else(|| {
+                kind != "ssh" && store.preferences["transferSidebarCollapsedByDefault"] == true
+            }),
+        _ => false,
+    }
+}
+
+impl Workspace {
+    pub(crate) fn restore_tab_state(&mut self, cx: &mut Context<Self>) {
+        let raw = match app_get_ui_state_item(self.store.app.clone(), KEY.into()) {
+            Ok(raw) => raw,
+            Err(e) => {
+                eprintln!("FileTerm tab state: {e}");
+                return;
+            }
+        };
+        let mut collapsed = HashMap::new();
+        if let Some(state) = raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
+            if let Some(map) = state["systemSidebarCollapsedByTabId"].as_object() {
+                collapsed.extend(
+                    map.iter()
+                        .filter_map(|(id, v)| Some((id.clone(), v.as_bool()?))),
+                );
+            }
+            self.page = self.sessions.restore_local(&state);
+            self.reveal_tab(self.sessions.home);
+            if self.page == Page::Transfers {
+                self.load_library(cx);
+            }
+        }
+        self.sessions.home_ids.sync(&self.sessions.order);
+        let mut last = self.sessions.order.clone();
+        let mut selected = self.sessions.selected();
+        let mut zh = self.zh;
+        let mut previous = None;
+        let mut previous_collapsed = false;
+        cx.observe_self(move |ws, _| {
+            let s = &mut ws.sessions;
+            if ws.store.locked {
+                return;
+            }
+            let changed = s.active != previous;
+            let toggled = !changed && s.sidebar_collapsed != previous_collapsed;
+            if changed {
+                s.sidebar_collapsed = s.active.as_ref().is_some_and(|id| {
+                    collapsed.get(id).copied().unwrap_or_else(|| {
+                        s.tabs
+                            .iter()
+                            .find(|t| t["id"] == *id)
+                            .is_some_and(|tab| sidebar_default(&ws.store, tab))
+                    })
+                });
+                previous.clone_from(&s.active);
+            } else if toggled && let Some(id) = s.active.as_ref() {
+                collapsed.insert(id.clone(), s.sidebar_collapsed);
+            }
+            previous_collapsed = s.sidebar_collapsed;
+            if !changed
+                && !toggled
+                && !s.home_ids.dirty
+                && selected == s.selected()
+                && zh == ws.zh
+                && last == s.order
+            {
+                return;
+            }
+            collapsed.retain(|id, _| s.tabs.iter().any(|t| t["id"] == *id));
+            let state = s.tab_state(ws.zh, &collapsed);
+            if let Err(e) =
+                app_set_ui_state_item(ws.store.app.clone(), KEY.into(), state.to_string())
+            {
+                eprintln!("FileTerm tab state: {e}");
+            }
+            s.home_ids.dirty = false;
+            last.clone_from(&s.order);
+            selected = s.selected();
+            zh = ws.zh;
+        })
+        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui_kit::test]
+    fn renderer_state_restores_only_live_local_tabs(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w,cx|view.update(cx,|ws,cx|{
+            let state=json!({
+                "localTabs":[
+                    {"kind":"home","id":"home-9","title":"New Tab"},
+                    {"kind":"home","id":"home-2","title":"New Tab"},
+                    {"kind":"transfers","id":"file-transfers","title":"File transfer","initialTabId":"expired"},
+                    {"kind":"system","id":"system-expired","title":"Old host","sessionTabId":"expired"}
+                ],
+                "activeLocalTabId":"file-transfers",
+                "nextHomeTabNumber":3,
+                "tabOrder":["session:expired","home:home-2","home:file-transfers","home:home-2","home:system-expired"]
+            });
+            let s=&mut ws.sessions;
+            assert!(s.restore_local(&state)==Page::Transfers);
+            assert_eq!(s.home,1);
+            assert!(s.active.is_none() && s.transfer_source.is_none());
+            assert_eq!(s.order.len(),3);
+            s.reorder(2,0);
+            assert_eq!(s.home,2);
+            ws.close_tab(1,w,cx);
+            ws.new_home(cx);
+            let saved=ws.sessions.tab_state(false,&HashMap::new());
+            assert_eq!(saved["tabOrder"],json!(["home:home-9","home:file-transfers","home:home-10"]));
+            assert_eq!(saved["activeLocalTabId"],"home-10");
+            assert_eq!(saved["nextHomeTabNumber"],11);
+        }));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn sidebar_choice_follows_session_across_switches(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let change = |id: &str, toggle: bool, cx: &mut gpui_kit::App| {
+            view.update(cx, |ws, cx| {
+                let s = &mut ws.sessions;
+                s.tabs = vec![
+                    json!({"id":"a","sessionType":"ssh"}),
+                    json!({"id":"b","sessionType":"rdp"}),
+                ];
+                s.sync_tabs();
+                s.active = Some(id.into());
+                if toggle {
+                    s.sidebar_collapsed = !s.sidebar_collapsed;
+                }
+                cx.notify();
+            });
+        };
+        cx.update(|_, cx| change("a", false, cx));
+        cx.update(|_, cx| change("a", true, cx));
+        cx.update(|_, cx| change("b", false, cx));
+        cx.update(|_, cx| {
+            assert!(view.read(cx).sessions.sidebar_collapsed);
+            change("b", true, cx);
+        });
+        cx.update(|_, cx| change("a", false, cx));
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert!(ws.sessions.sidebar_collapsed);
+            let raw = app_get_ui_state_item(ws.store.app.clone(), KEY.into())
+                .unwrap()
+                .unwrap();
+            let saved: Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(
+                saved["systemSidebarCollapsedByTabId"],
+                json!({"a":true,"b":false})
+            );
+            assert!(saved["activeLocalTabId"].is_null());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

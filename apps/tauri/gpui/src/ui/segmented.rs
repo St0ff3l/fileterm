@@ -2,6 +2,7 @@ use super::Palette;
 use crate::Workspace;
 use crate::ui::unit;
 use gpui_kit::{prelude::*, *};
+use std::{cell::Cell, rc::Rc};
 fn interpolate(from: f32, to: f32, seconds: f32) -> f32 {
     let elapsed = (seconds * 1000. / crate::motion::MOVE_MS as f32).clamp(0., 1.);
     from + (to - from) * crate::motion::ease_in_out(elapsed)
@@ -29,14 +30,6 @@ pub(crate) fn position(key: &'static str, target: f32, w: &mut Window, cx: &mut 
     position
 }
 
-fn label(title: &'static str, font: f32) -> Div {
-    div()
-        .text_size(super::text(font))
-        .font_weight(FontWeight::MEDIUM)
-        .child(title)
-}
-
-#[derive(IntoElement)]
 pub struct Segments<const N: usize> {
     pub key: &'static str,
     pub selected: usize,
@@ -47,7 +40,93 @@ pub struct Segments<const N: usize> {
     pub disabled: [bool; N],
 }
 
+type SelectOption = Box<dyn Fn(&usize, &mut Window, &mut App)>;
+
+#[derive(IntoElement)]
+struct Options<const N: usize> {
+    row: Div,
+    buttons: Vec<Stateful<Div>>,
+    ids: [&'static str; N],
+    disabled: [bool; N],
+    selected: usize,
+    select: SelectOption,
+}
+
+fn next_enabled(disabled: &[bool], current: usize, forward: bool) -> Option<usize> {
+    let count = disabled.len();
+    (1..count)
+        .map(|i| (current + if forward { i } else { count - i }) % count)
+        .find(|&i| !disabled[i])
+}
+
+impl<const N: usize> RenderOnce for Options<N> {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            mut row,
+            buttons,
+            ids,
+            disabled,
+            selected,
+            select,
+        } = self;
+        let tab_stop = if disabled[selected] {
+            disabled.iter().position(|v| !*v)
+        } else {
+            Some(selected)
+        };
+        let handles = ids.map(|id| {
+            w.use_keyed_state(id, cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
+        for (i, button) in buttons.into_iter().enumerate() {
+            row = row.child(button.test_support().when(!disabled[i], |d| {
+                d.track_focus(&handles[i].clone().tab_stop(tab_stop == Some(i)))
+            }));
+        }
+        row.on_key_down(move |e, w, cx| {
+            if w.default_prevented() || e.keystroke.modifiers != Modifiers::default() {
+                return;
+            }
+            let forward = match e.keystroke.key.as_str() {
+                "up" | "left" => false,
+                "right" | "down" => true,
+                _ => return,
+            };
+            let Some(current) = handles.iter().position(|h| h.is_focused(w)) else {
+                return;
+            };
+            w.prevent_default();
+            cx.stop_propagation();
+            if let Some(next) = next_enabled(&disabled, current, forward) {
+                handles[next].focus(w, cx);
+                select(&next, w, cx);
+            }
+        })
+    }
+}
+
+#[derive(IntoElement)]
+struct Indicator<const N: usize> {
+    segments: Segments<N>,
+    cells: Rc<Cell<Vec<Bounds<Pixels>>>>,
+}
+
 impl<const N: usize> Segments<N> {
+    fn label(&self, i: usize) -> Div {
+        div()
+            .text_size(super::text(self.font))
+            .line_height(super::text(self.font * 1.3))
+            .font_weight(if self.neutral {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::MEDIUM
+            })
+            .min_w_0()
+            .truncate()
+            .child(self.titles[i])
+    }
+
     pub fn control(
         self,
         title: &'static str,
@@ -56,13 +135,38 @@ impl<const N: usize> Segments<N> {
         cx: &Context<Workspace>,
         change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
     ) -> Stateful<Div> {
+        self.sized_control(title, ids, width, 28., cx, change)
+    }
+
+    pub fn sized_control(
+        self,
+        title: &'static str,
+        ids: [&'static str; N],
+        width: f32,
+        height: f32,
+        cx: &Context<Workspace>,
+        change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
+    ) -> Stateful<Div> {
+        let gap = if self.neutral { 4. } else { 2. };
+        self.layout_control(title, ids, width, (height, 3., gap), cx, change)
+    }
+
+    pub fn layout_control(
+        self,
+        title: &'static str,
+        ids: [&'static str; N],
+        width: f32,
+        (height, inset, gap): (f32, f32, f32),
+        cx: &Context<Workspace>,
+        change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
+    ) -> Stateful<Div> {
         let disabled = self.disabled;
         let p = self.palette;
         let current = self.selected;
         let neutral = self.neutral;
-        let change = std::rc::Rc::new(change);
+        let change = Rc::new(change);
         let keyboard = change.clone();
-        let mut group = div()
+        let group = div()
             .id(self.key)
             .role(Role::RadioGroup)
             .aria_label(title)
@@ -76,25 +180,17 @@ impl<const N: usize> Segments<N> {
             .border_1()
             .border_color(p.border)
             .rounded(unit(4.))
-            .p(unit(3.))
-            .gap(unit(if neutral { 4. } else { 2. }))
-            .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, _, cx| {
-                if e.keystroke.modifiers != Modifiers::default() {
-                    return;
-                }
-                let step = match e.keystroke.key.as_str() {
-                    "up" | "left" => N - 1,
-                    "right" | "down" => 1,
-                    _ => return,
-                };
-                if let Some(next) = (1..N)
-                    .map(|i| (current + i * step) % N)
-                    .find(|&i| !disabled[i])
-                {
-                    keyboard(ws, next, cx);
-                }
-                cx.stop_propagation();
-            }));
+            .p(unit(inset));
+        // Reuse GPUI's device-snapped button bounds, including uneven column widths.
+        let cells = Rc::new(Cell::new(Vec::new()));
+        let measured = cells.clone();
+        let mut buttons = Vec::with_capacity(N);
+        let row = div()
+            .flex()
+            .w_full()
+            .min_w_0()
+            .gap(unit(gap))
+            .on_children_prepainted(move |bounds, _, _| measured.set(bounds));
         for (i, id) in ids.into_iter().enumerate() {
             let selected = current == i;
             let change = change.clone();
@@ -106,7 +202,7 @@ impl<const N: usize> Segments<N> {
                 .flex()
                 .flex_1()
                 .min_w_0()
-                .h(unit(28.))
+                .h(unit(height))
                 .px(unit(2.))
                 .rounded(unit(2.))
                 .justify_center()
@@ -114,13 +210,7 @@ impl<const N: usize> Segments<N> {
                 .text_color(if disabled[i] { p.faint } else { p.muted })
                 .when(disabled[i], |d| d.opacity(0.5).cursor_not_allowed())
                 .when(!disabled[i], |d| {
-                    d.focusable()
-                        .tab_stop(
-                            selected
-                                || (disabled[current]
-                                    && disabled.iter().position(|v| !*v) == Some(i)),
-                        )
-                        .cursor_pointer()
+                    d.cursor_pointer()
                         .focus_visible(move |s| {
                             s.shadow(vec![
                                 BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
@@ -139,42 +229,55 @@ impl<const N: usize> Segments<N> {
                             }
                         }))
                 })
-                .child(
-                    label(self.titles[i], self.font)
-                        .when(neutral, |d| d.font_weight(FontWeight::SEMIBOLD)),
-                )
-                .test_support();
-            group = group.child(button);
+                .child(self.label(i));
+            buttons.push(button);
         }
-        group.child(self)
+        let options = Options {
+            row,
+            buttons,
+            ids,
+            disabled,
+            selected: current,
+            select: Box::new(cx.listener(move |ws, i: &usize, _, cx| keyboard(ws, *i, cx))),
+        };
+        group.child(options).child(Indicator {
+            segments: self,
+            cells,
+        })
     }
 }
 
-fn slot(mut bounds: Bounds<Pixels>, count: usize, position: f32, gap: f32) -> Bounds<Pixels> {
-    let step = (bounds.size.width + unit(gap)) / count as f32;
-    bounds.origin.x += step * position;
-    bounds.size.width = step - unit(gap);
-    bounds
+fn slot(cells: &[Bounds<Pixels>], position: f32) -> Bounds<Pixels> {
+    let from = cells[position.floor() as usize];
+    let to = cells[position.ceil() as usize];
+    let t = position.fract();
+    let mut result = from;
+    result.origin.x += (to.origin.x - from.origin.x) * t;
+    result.size.width += (to.size.width - from.size.width) * t;
+    result
 }
 
-impl<const N: usize> RenderOnce for Segments<N> {
+impl<const N: usize> RenderOnce for Indicator<N> {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = self.palette;
-        let neutral = self.neutral;
-        let gap = if neutral { 4. } else { 2. };
-        let target = self.selected as f32;
-        let x = position(self.key, target, w, cx);
-        let enabled = !self.disabled[self.selected];
+        let Indicator { segments, cells } = self;
+        let p = segments.palette;
+        let neutral = segments.neutral;
+        let target = segments.selected as f32;
+        let x = position(segments.key, target, w, cx);
+        let enabled = !segments.disabled[segments.selected];
         // Paint a second copy of each intersecting label through the moving clip.
         canvas(
-            move |bounds, w, cx| {
+            move |_, w, cx| {
+                let cells = cells.take();
+                if cells.len() != N {
+                    return None;
+                }
                 let clip = ContentMask {
-                    bounds: slot(bounds, N, x, gap),
+                    bounds: slot(&cells, x),
                 };
                 let mut labels = Vec::with_capacity(2);
                 w.with_content_mask(Some(clip), |w| {
-                    for (i, title) in self.titles.into_iter().enumerate() {
-                        let cell = slot(bounds, N, i as f32, gap);
+                    for (i, cell) in cells.iter().copied().enumerate() {
                         if !cell.intersects(&clip.bounds) {
                             continue;
                         }
@@ -184,21 +287,23 @@ impl<const N: usize> RenderOnce for Segments<N> {
                             .justify_center()
                             .w(cell.size.width)
                             .h(cell.size.height)
+                            .px(unit(2.))
                             .text_color(if neutral { p.text } else { p.on_accent })
-                            .child(
-                                label(title, self.font)
-                                    .when(neutral, |d| d.font_weight(FontWeight::SEMIBOLD)),
-                            )
+                            .when(segments.disabled[i], |d| d.text_color(p.faint).opacity(0.5))
+                            .child(segments.label(i))
                             .into_any_element();
                         element.layout_as_root(cell.size.map(AvailableSpace::Definite), w, cx);
                         element.prepaint_at(cell.origin, w, cx);
                         labels.push(element);
                     }
                 });
-                (clip, labels)
+                Some((clip, labels, cells[segments.selected]))
             },
-            move |bounds, (clip, mut labels), w, cx| {
-                let hover = enabled && slot(bounds, N, target, gap).contains(&w.mouse_position());
+            move |_, state, w, cx| {
+                let Some((clip, mut labels, target_cell)) = state else {
+                    return;
+                };
+                let hover = enabled && target_cell.contains(&w.mouse_position());
                 let color = if neutral {
                     p.section
                 } else if hover {
@@ -221,13 +326,24 @@ impl<const N: usize> RenderOnce for Segments<N> {
             },
         )
         .absolute()
-        .inset(unit(3.))
+        .inset_0()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::interpolate;
+    #[test]
+    fn arrows_skip_disabled_options_and_wrap() {
+        use super::next_enabled;
+        let disabled = [false, true, false, true];
+        for forward in [false, true] {
+            assert_eq!(next_enabled(&disabled, 0, forward), Some(2));
+            assert_eq!(next_enabled(&disabled, 2, forward), Some(0));
+            assert_eq!(next_enabled(&[true, false, true], 1, forward), None);
+        }
+    }
+
     #[test]
     fn interrupted_selection_restarts_at_visible_position() {
         let midway = interpolate(0., 4., 0.09);
@@ -238,12 +354,18 @@ mod tests {
     #[test]
     fn clip_straddles_adjacent_labels_during_move() {
         use super::*;
-        let bounds = Bounds::new(point(px(4.), px(4.)), size(px(256.), px(28.)));
-        let clip = slot(bounds, 3, 0.5, 2.);
-        assert_eq!(clip.left(), px(47.));
+        let cells = [
+            Bounds::new(point(px(4.), px(4.)), size(px(83.), px(28.))),
+            Bounds::new(point(px(91.), px(4.)), size(px(84.), px(28.))),
+            Bounds::new(point(px(179.), px(4.)), size(px(83.), px(28.))),
+        ];
+        assert_eq!(slot(&cells, 1.), cells[1]);
+        assert_eq!(slot(&cells, 2.), cells[2]);
+        let clip = slot(&cells, 0.5);
+        assert_eq!(clip.left(), px(47.5));
         assert_eq!(clip.right(), px(131.));
-        assert!(clip.intersects(&slot(bounds, 3, 0., 2.)));
-        assert!(clip.intersects(&slot(bounds, 3, 1., 2.)));
-        assert!(!clip.intersects(&slot(bounds, 3, 2., 2.)));
+        assert!(clip.intersects(&cells[0]));
+        assert!(clip.intersects(&cells[1]));
+        assert!(!clip.intersects(&cells[2]));
     }
 }

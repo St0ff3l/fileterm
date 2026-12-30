@@ -86,6 +86,8 @@ mod tests {
         // Logging and profile locking happen before portable migration.
         fs::create_dir_all(current.join("logs")).unwrap();
         fs::write(current.join(".profiles.lock"), b"").unwrap();
+        fs::write(current.join("mcp-runtime.lock"), b"").unwrap();
+        fs::write(current.join(".mcp-runtime-abandoned.tmp"), b"").unwrap();
         fs::write(source.join("profiles.json"), b"profiles").unwrap();
         let live = rusqlite::Connection::open(source.join(super::TRANSFER_DATABASE)).unwrap();
         live.execute_batch(

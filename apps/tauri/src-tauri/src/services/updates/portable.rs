@@ -213,6 +213,29 @@ pub async fn install(bytes: &[u8], version: &str) -> Result<PreparedUpdate, Stri
     Err("便携版更新程序未就绪，请重试".to_string())
 }
 
+/// Run before opening a workspace, including CLI and MCP invocations.
+#[cfg(target_os = "windows")]
+pub fn startup_exit_code() -> Result<Option<i32>, String> {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--fileterm-portable-update")
+    {
+        return run_helper().map(|()| Some(0));
+    }
+    if let Some(code) = forwarded_exit_code()? {
+        return Ok(Some(code));
+    }
+    cleanup_completed();
+    if std::env::args_os().nth(1).is_none() {
+        match activate_current_version() {
+            Ok(true) => return Ok(Some(0)),
+            Ok(false) => {}
+            Err(error) => eprintln!("FileTerm Portable: {error}"),
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(target_os = "windows")]
 pub fn forwarded_exit_code() -> Result<Option<i32>, String> {
     let source = std::env::current_exe().map_err(|error| error.to_string())?;

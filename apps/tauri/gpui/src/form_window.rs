@@ -1,5 +1,5 @@
 use crate::ui::unit;
-use crate::{Page, Workspace, editor_window::form_options, icon, scroll, tr};
+use crate::{Page, Workspace, editor_window::form_options, scroll, tr};
 use gpui_kit::{
     component::{
         Disableable, WindowExt,
@@ -26,7 +26,7 @@ pub(crate) struct FormWindow {
     pub handle: Option<AnyWindowHandle>,
     pub kind: &'static str,
     target: Option<String>,
-    title: SharedString,
+    title: FormTitle,
     build: Option<Build>,
     content: Option<Content>,
 }
@@ -48,28 +48,63 @@ impl FormWindow {
     }
 }
 
+pub(crate) enum FormTitle {
+    Fixed(SharedString),
+    Localized(&'static str, &'static str),
+}
+
+impl From<String> for FormTitle {
+    fn from(title: String) -> Self {
+        Self::Fixed(title.into())
+    }
+}
+
+impl FormTitle {
+    fn label(&self, zh: bool) -> SharedString {
+        match self {
+            Self::Fixed(title) => title.clone(),
+            Self::Localized(cn, en) => tr(zh, cn, en).into(),
+        }
+    }
+}
+
 impl Workspace {
+    pub(super) fn sync_child_title(&self, index: Option<usize>, w: &mut Window, cx: &mut App) {
+        let title: SharedString = if self.store.locked {
+            "FileTerm".into()
+        } else if let Some(i) = index {
+            self.forms[i].title.label(self.zh)
+        } else {
+            tr(self.zh, "连接", "Connection").into()
+        };
+        let previous = w.use_state(cx, |_, _| SharedString::default());
+        if previous.read(cx) != &title {
+            w.set_window_title(&title);
+            previous.update(cx, |last, _| *last = title);
+        }
+    }
+
     pub(crate) fn open_manager_window(&mut self, page: Page, w: &Window, cx: &mut Context<Self>) {
         let (kind, title) = match page {
             Page::Connections => (
                 "connection-manager",
-                tr(self.zh, "连接管理器", "Connection Manager"),
+                FormTitle::Localized("连接管理器", "Connection Manager"),
             ),
             Page::Commands => (
                 "command-manager",
-                tr(self.zh, "命令管理器", "Command Manager"),
+                FormTitle::Localized("命令管理器", "Command Manager"),
             ),
             _ => return,
         };
         self.load_manager(page, cx);
-        self.open_child(kind, None, title.into(), w, cx, None);
+        self.open_child(kind, None, title, w, cx, None);
     }
 
     pub(crate) fn open_form(
         &mut self,
         kind: &'static str,
         target: Option<String>,
-        title: SharedString,
+        title: FormTitle,
         parent: &Window,
         cx: &mut Context<Self>,
         build: Build,
@@ -81,7 +116,7 @@ impl Workspace {
         &mut self,
         kind: &'static str,
         target: Option<String>,
-        title: SharedString,
+        title: FormTitle,
         parent: &Window,
         cx: &mut Context<Self>,
         build: Option<Build>,
@@ -95,7 +130,7 @@ impl Workspace {
         let mut next = FormWindow {
             kind,
             target,
-            title: title.clone(),
+            title,
             handle: None,
             build,
             content: None,
@@ -107,12 +142,24 @@ impl Workspace {
                 cx.notify();
             }
             if let Some(child) = old.handle {
-                let _ = child.update(cx, |_, w, _| w.activate_window());
+                #[cfg(windows)]
+                let placement =
+                    crate::editor_window::placement::anchor(self.main_window, parent, cx);
+                let _ = child.update(cx, |_, w, _cx| {
+                    #[cfg(any(windows, target_os = "linux"))]
+                    crate::tray::reveal_child(w, _cx);
+                    #[cfg(windows)]
+                    if let Some(anchor) = placement {
+                        anchor.restore(w);
+                    }
+                    w.activate_window();
+                });
             }
             return;
         }
+        let title = next.title.label(self.zh);
         self.forms.push(next);
-        let options = form_options(parent, title, kind, cx);
+        let options = form_options(self.main_window, parent, title, kind, cx);
         let opening_key = same.clone();
         let view = cx.entity();
         cx.spawn(async move |this, cx| {
@@ -120,6 +167,11 @@ impl Workspace {
                 gpui_kit::open_window(options, cx, move |w, cx| {
                     let handle = w.window_handle();
                     view.update(cx, |ws, cx| {
+                        crate::window_geometry::watch_display(
+                            w,
+                            crate::editor_window::form_minimum(kind),
+                            cx,
+                        );
                         if let Some(form) = ws.forms.iter_mut().find(|f| opening_key(f)) {
                             form.handle = Some(handle);
                         }
@@ -143,16 +195,22 @@ impl Workspace {
         .detach();
     }
 
-    pub(crate) fn allow_main_close(&self, cx: &mut Context<Self>) -> bool {
-        if let Some(form) = self
-            .forms
+    pub(crate) fn blocking_form(&self, cx: &App) -> Option<&FormWindow> {
+        self.forms
             .iter()
             .find(|f| f.busy(cx) || f.document().is_some_and(|doc| doc.read(cx).dirty(cx)))
-        {
+    }
+
+    pub(crate) fn allow_main_close(&self, cx: &mut Context<Self>) -> bool {
+        if let Some(form) = self.blocking_form(cx) {
             if !self.store.locked
                 && let Some(child) = form.handle
             {
-                let _ = child.update(cx, |_, w, _| w.activate_window());
+                let _ = child.update(cx, |_, w, _cx| {
+                    #[cfg(any(windows, target_os = "linux"))]
+                    crate::tray::reveal_child(w, _cx);
+                    w.activate_window();
+                });
             }
             return false;
         }
@@ -167,50 +225,58 @@ impl Workspace {
         else {
             return;
         };
+        if self.store.locked {
+            return self.return_to_unlock(cx);
+        }
         if self.forms[index].busy(cx) {
             return;
         }
         if let Some(doc) = self.forms[index].document()
             && doc.read(cx).dirty(cx)
         {
-            if self.store.locked || w.has_active_dialog(cx) {
+            if w.has_active_dialog(cx) {
                 return;
             }
             let zh = self.zh;
             let view = cx.weak_entity();
-            w.open_alert_dialog(cx, move |dialog, _, cx| {
+            let title = tr(zh, "放弃未保存的更改？", "Discard unsaved changes?");
+            crate::ui::confirm::open_without_default(title, w, cx, move |dialog, title, w, cx| {
                 let view = view.clone();
-                crate::ui::confirm::action(
-                    dialog,
-                    cx,
-                    tr(zh, "放弃未保存的更改？", "Discard unsaved changes?"),
-                    None::<Div>,
-                )
-                .ok_variant(ButtonVariant::Danger)
-                .ok_text(tr(zh, "放弃更改", "Discard changes"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_ok(move |_, w, cx| {
-                    let _ = view.update(cx, |ws, cx| {
-                        if !ws.store.locked
-                            && let Some(i) = ws
-                                .forms
-                                .iter()
-                                .position(|f| f.handle == Some(w.window_handle()))
-                            && !ws.forms[i].busy(cx)
-                        {
-                            ws.forms.remove(i);
-                            w.remove_window();
-                            cx.notify();
-                        }
-                    });
-                    true
-                })
+                crate::ui::confirm::action(dialog, cx, title, None::<Div>)
+                    .ok_variant(ButtonVariant::Danger)
+                    .in_window(w)
+                    .ok_text(tr(zh, "放弃更改", "Discard changes"))
+                    .cancel_text(tr(zh, "取消", "Cancel"))
+                    .on_ok(move |_, w, cx| {
+                        let _ = view.update(cx, |ws, cx| {
+                            if !ws.store.locked
+                                && let Some(i) = ws
+                                    .forms
+                                    .iter()
+                                    .position(|f| f.handle == Some(w.window_handle()))
+                                && !ws.forms[i].busy(cx)
+                            {
+                                ws.forms.remove(i);
+                                w.remove_window();
+                                cx.notify();
+                            }
+                        });
+                        true
+                    })
             });
             return;
         }
         self.forms.remove(index);
         w.remove_window();
         cx.notify();
+    }
+
+    // A reused window may already have switched targets before its next paint.
+    fn current_form(&self, handle: AnyWindowHandle, id: EntityId) -> bool {
+        self.forms.iter().any(|form| {
+            form.handle == Some(handle)
+                && matches!(&form.content,Some(Content::Form{body,..}) if body.entity_id()==id)
+        })
     }
 
     pub(crate) fn form_panel(
@@ -220,7 +286,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         if let Some(build) = self.forms[index].build.take() {
-            w.set_window_title(&self.forms[index].title);
             self.forms[index].content = Some(build(self, w, cx));
         }
         let form = &self.forms[index];
@@ -240,15 +305,30 @@ impl Workspace {
         let busy = form.busy(cx);
         let p = self.palette;
 
-        let cancel = cx.listener(|ws, _: &ClickEvent, w, cx| ws.close_form(w, cx));
+        let id = body.entity_id();
+        let cancel = move |ws: &mut Workspace,
+                           _: &ClickEvent,
+                           w: &mut Window,
+                           cx: &mut Context<Workspace>| {
+            if ws.current_form(w.window_handle(), id) {
+                ws.close_form(w, cx);
+            }
+        };
         let shell = div()
             .size_full()
             .flex()
             .flex_col()
             .bg(p.panel)
-            .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
-                if e.keystroke.key == "escape" {
-                    ws.close_form(w, cx)
+            .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.key == "escape"
+                    && !w.default_prevented()
+                    && ws.current_form(w.window_handle(), id)
+                {
+                    w.prevent_default();
+                    cx.stop_propagation();
+                    if !e.is_held {
+                        ws.close_form(w, cx);
+                    }
                 }
             }))
             .child(
@@ -270,22 +350,18 @@ impl Workspace {
                             .min_w_0()
                             .window_control_area(WindowControlArea::Drag)
                             .font_weight(FontWeight::MEDIUM)
-                            .child(form.title.clone()),
+                            .child(form.title.label(self.zh)),
                     )
                     .child(
-                        p.icon_button("form-close")
-                            .ghost()
-                            .size(unit(28.))
-                            .p_0()
+                        p.close_button("form-close", false, cx)
                             .accessibility_label(tr(self.zh, "关闭", "Close"))
-                            .child(icon("material-close", 16., p.faint))
                             .disabled(busy)
-                            .on_click(cx.listener(|ws, _, w, cx| ws.close_form(w, cx))),
+                            .on_click(cx.listener(cancel)),
                     ),
             );
         shell
             .child(div().flex_1().min_h_0().child(scroll::pane(
-                form.kind.into(),
+                format!("{}-{id}", form.kind),
                 div().p(unit(24.)).child(body.clone()),
                 p,
             )))
@@ -305,7 +381,7 @@ impl Workspace {
                             .min_w(unit(68.))
                             .label(tr(self.zh, "取消", "Cancel"))
                             .disabled(busy)
-                            .on_click(cancel),
+                            .on_click(cx.listener(cancel)),
                     )
                     .child(
                         p.action_button("form-save")
@@ -315,11 +391,117 @@ impl Workspace {
                             .label(tr(self.zh, "保存", "Save"))
                             .disabled(busy)
                             .on_click(cx.listener(move |ws, _, w, cx| {
-                                if !ws.store.locked {
+                                if !ws.store.locked && ws.current_form(w.window_handle(), id) {
                                     save(ws, w, cx)
                                 }
                             })),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::test::TestWindowExt;
+
+    #[gpui_kit::test]
+    fn reused_form_keeps_same_target_and_rejects_previous_instance(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use super::{Content, FormTitle};
+        use gpui_kit::{AppContext, Context, IntoElement, Render, Window, div};
+        struct Draft;
+        impl Render for Draft {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        let mut initial = None;
+        for (target, same) in [("a", true), ("a", true), ("b", false), ("a", false)] {
+            cx.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.open_form(
+                        "proxy-form",
+                        Some(target.into()),
+                        FormTitle::Localized("代理", "Proxy"),
+                        w,
+                        cx,
+                        Box::new(|_, _, cx| {
+                            let body = cx.new(|_| Draft);
+                            Content::Form {
+                                body: body.into(),
+                                busy: Box::new(|_| false),
+                                save: std::rc::Rc::new(|_, _, _| {}),
+                            }
+                        }),
+                    );
+                })
+            });
+            cx.run_until_parked();
+            cx.update(|_, cx| {
+                let child = view.read(cx).forms[0].handle.unwrap();
+                child
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        let side = gpui_kit::px(28.);
+                        assert_eq!(
+                            w.find("form-close").bounds().size,
+                            gpui_kit::size(side, side)
+                        );
+                    })
+                    .unwrap();
+                let ws = view.read(cx);
+                assert_eq!(ws.forms.len(), 1);
+                let Some(Content::Form { body, .. }) = &ws.forms[0].content else {
+                    panic!()
+                };
+                assert!(ws.current_form(child, body.entity_id()));
+                let (handle, first) = *initial.get_or_insert((child, body.entity_id()));
+                assert_eq!(child, handle);
+                assert_eq!(ws.current_form(child, first), same);
+            });
+        }
+        cx.update(|_, cx| {
+            let child = view.read(cx).forms[0].handle.unwrap();
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.focus_next(cx);
+                    w.render_frame(cx);
+                    crate::visual::repeat_escape(w, cx);
+                    assert_eq!(view.read(cx).forms.len(), 1);
+                    w.press("escape", cx);
+                })
+                .unwrap();
+            assert!(view.read(cx).forms.is_empty());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn child_caption_tracks_language_and_lock(cx: &mut gpui_kit::TestAppContext) {
+        let (view, _, root) = crate::visual::open_workspace(cx);
+        let (_, child) = cx.add_window_view(|w, cx| {
+            view.update(cx, |ws, _| ws.editor_window = Some(w.window_handle()));
+            gpui_kit::base::Root::new(view.clone(), w, cx)
+        });
+        for (zh, locked, expected) in [
+            (false, false, "Connection"),
+            (true, false, "连接"),
+            (true, true, "FileTerm"),
+            (false, false, "Connection"),
+        ] {
+            child.update(|w, cx| {
+                view.update(cx, |ws, cx| {
+                    ws.zh = zh;
+                    ws.store.locked = locked;
+                    cx.notify();
+                });
+                w.render_frame(cx);
+            });
+            assert_eq!(child.window_title().as_deref(), Some(expected));
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

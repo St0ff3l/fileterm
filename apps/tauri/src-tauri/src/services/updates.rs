@@ -13,24 +13,29 @@ use serde::Deserialize;
 use crate::AppError;
 
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 mod download;
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 mod routes;
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 pub use download::DownloadPlan;
+#[cfg(all(windows, feature = "portable-updater", not(feature = "desktop")))]
+mod native;
+#[cfg(all(windows, feature = "portable-updater", not(feature = "desktop")))]
+pub use native::prepare_install;
+
 mod preferences;
 pub use preferences::RoutePreferences;
 
-#[cfg(all(feature = "desktop", any(test, target_os = "windows")))]
+#[cfg(all(feature = "portable-updater", any(test, target_os = "windows")))]
 pub mod portable;
 
 #[cfg(all(feature = "desktop", target_os = "macos"))]
@@ -43,14 +48,14 @@ const RELEASES_API: &str = "https://api.github.com/repos/St0ff3l/fileterm/releas
 const LATEST_RELEASE_PAGE: &str = "https://github.com/St0ff3l/fileterm/releases/latest";
 const ALL_RELEASES_PAGE: &str = "https://github.com/St0ff3l/fileterm/releases";
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 const RELEASE_DOWNLOAD_BASE: &str = "https://github.com/St0ff3l/fileterm/releases/download";
 const DEFAULT_UPDATE_CHANNEL: &str = "beta";
 const RELEASE_PAGE_UPDATE_MODE: &str = "release-page";
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 const IN_APP_UPDATE_MODE: &str = "in-app";
@@ -74,18 +79,12 @@ struct SelectedRelease {
     html_url: String,
 }
 
-#[derive(Clone, Debug)]
-struct UpdateSelection {
-    channel: String,
-    release: SelectedRelease,
-}
-
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 pub struct DownloadedUpdate {
-    update: tauri_plugin_updater::Update,
+    update: download::Update,
     bytes: Vec<u8>,
 }
 
@@ -104,6 +103,19 @@ fn update_channel(app: &AppHandle) -> String {
     crate::commands::app_get_ui_preferences(app.clone())
         .map(|preferences| normalize_update_channel(&preferences.update_channel).to_string())
         .unwrap_or_else(|_| DEFAULT_UPDATE_CHANNEL.to_string())
+}
+
+#[cfg(feature = "portable-updater")]
+pub fn gpui_portable_filename(version: &str, arch: &str) -> Option<String> {
+    let version = Version::parse(version).ok()?;
+    let asset = match arch {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        _ => return None,
+    };
+    Some(format!(
+        "FileTerm-{version}-windows-{asset}-gpui-portable.exe"
+    ))
 }
 
 #[cfg(any(test, target_os = "windows"))]
@@ -132,10 +144,15 @@ const fn is_portable_build() -> bool {
 }
 
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 fn primary_update_mode(app: &AppHandle) -> &'static str {
+    #[cfg(not(feature = "desktop"))]
+    if !app.is_native_desktop() || !is_portable_build() {
+        return RELEASE_PAGE_UPDATE_MODE;
+    }
+    #[cfg(feature = "desktop")]
     if app.is_web() {
         return RELEASE_PAGE_UPDATE_MODE;
     }
@@ -149,7 +166,7 @@ fn primary_update_mode(app: &AppHandle) -> &'static str {
 }
 
 #[cfg(not(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 )))]
 const fn primary_update_mode(_: &AppHandle) -> &'static str {
@@ -157,7 +174,7 @@ const fn primary_update_mode(_: &AppHandle) -> &'static str {
 }
 
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 fn current_update_mode(status: &serde_json::Value) -> &str {
@@ -185,7 +202,7 @@ fn initial_status(app: &AppHandle) -> serde_json::Value {
     }
     let update_mode = primary_update_mode(app);
 
-    #[cfg(all(feature = "desktop", target_os = "windows"))]
+    #[cfg(all(feature = "portable-updater", target_os = "windows"))]
     if is_portable_build() {
         if let Some(error) = portable::previous_error() {
             return status_error(app, update_mode, &channel, error);
@@ -283,8 +300,7 @@ fn select_release(releases: Vec<GithubRelease>, channel: &str) -> Option<Selecte
         })
 }
 
-async fn fetch_release_selection(app: &AppHandle) -> Result<UpdateSelection, String> {
-    let channel = update_channel(app);
+async fn fetch_release_selection(channel: &str) -> Result<SelectedRelease, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .user_agent("FileTerm-Tauri")
@@ -303,33 +319,29 @@ async fn fetch_release_selection(app: &AppHandle) -> Result<UpdateSelection, Str
         .json()
         .await
         .map_err(|error| format!("更新元数据无效: {error}"))?;
-    let release = select_release(releases, &channel)
-        .ok_or_else(|| format!("没有找到符合“{channel}”更新通道的 Release"))?;
-    Ok(UpdateSelection { channel, release })
+    select_release(releases, channel)
+        .ok_or_else(|| format!("没有找到符合“{channel}”更新通道的 Release"))
 }
 
-async fn check_release_page_update(app: &AppHandle) -> serde_json::Value {
-    let selection = match fetch_release_selection(app).await {
-        Ok(selection) => selection,
-        Err(error) => {
-            let channel = update_channel(app);
-            return status_error(app, "release-page", &channel, error);
-        }
+async fn check_release_page_update(app: &AppHandle, channel: &str) -> serde_json::Value {
+    let release = match fetch_release_selection(channel).await {
+        Ok(release) => release,
+        Err(error) => return status_error(app, RELEASE_PAGE_UPDATE_MODE, channel, error),
     };
     let current = current_version(app);
-    let version = selection.release.version.to_string();
+    let version = release.version.to_string();
     if !is_newer(&version, &current) {
-        return status_not_available(app, "release-page", &selection.channel);
+        return status_not_available(app, "release-page", channel);
     }
     serde_json::json!({
         "state": "available",
         "currentVersion": current,
         "updateMode": RELEASE_PAGE_UPDATE_MODE,
         "isPortable": is_portable_build(),
-        "updateChannel": selection.channel,
+        "updateChannel": channel,
         "availableVersion": version,
-        "releaseTag": selection.release.tag_name,
-        "releaseUrl": selection.release.html_url,
+        "releaseTag": release.tag_name,
+        "releaseUrl": release.html_url,
     })
 }
 
@@ -389,7 +401,7 @@ fn updater_for_release(
 }
 
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 pub async fn probe_routes(app: &AppHandle) -> Result<serde_json::Value, AppError> {
@@ -404,7 +416,7 @@ pub async fn probe_routes(app: &AppHandle) -> Result<serde_json::Value, AppError
 }
 
 #[cfg(all(
-    feature = "desktop",
+    any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
 async fn check_signed_update(app: &AppHandle, channel: &str) -> serde_json::Value {
@@ -472,19 +484,19 @@ pub async fn check(app: &AppHandle) -> Result<serde_json::Value, AppError> {
     .await;
 
     #[cfg(all(
-        feature = "desktop",
+        any(feature = "desktop", all(windows, feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     let status = if primary_update_mode(app) == IN_APP_UPDATE_MODE {
         check_signed_update(app, &channel).await
     } else {
-        check_release_page_update(app).await
+        check_release_page_update(app, &channel).await
     };
     #[cfg(not(all(
-        feature = "desktop",
+        any(feature = "desktop", all(windows, feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     )))]
-    let status = check_release_page_update(app).await;
+    let status = check_release_page_update(app, &channel).await;
 
     let state = status
         .get("state")
@@ -583,18 +595,18 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
 }
 
 pub async fn download(app: &AppHandle) -> Result<(), AppError> {
-    if STORE_BUILD || app.is_web() {
+    if STORE_BUILD || !app.is_native_desktop() {
         return open_release_page(app).await;
     }
     #[cfg(all(
-        feature = "desktop",
+        any(feature = "desktop", all(windows, feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     ))]
     {
         return download::run(app).await;
     }
     #[cfg(not(all(
-        feature = "desktop",
+        any(feature = "desktop", all(windows, feature = "portable-updater")),
         any(target_os = "windows", target_os = "macos", target_os = "linux")
     )))]
     {

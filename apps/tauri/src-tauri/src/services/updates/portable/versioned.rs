@@ -8,34 +8,34 @@ use std::{
 pub(super) const REDIRECT: &str = "next-executable";
 
 fn release_name(name: &str) -> Option<(Version, &str)> {
-    let (version, arch) = name
+    let (version, variant) = name
         .strip_prefix("FileTerm-")?
         .strip_suffix("-portable.exe")?
         .rsplit_once("-windows-")?;
-    if !matches!(arch, "x64" | "arm64") {
+    if !matches!(variant, "x64" | "arm64" | "x64-gpui" | "arm64-gpui") {
         return None;
     }
-    Some((Version::parse(version).ok()?, arch))
+    Some((Version::parse(version).ok()?, variant))
 }
 
 pub(super) fn is_successor(source: &str, target: &str) -> bool {
     match (release_name(source), release_name(target)) {
-        (Some((old, old_arch)), Some((new, new_arch))) => {
-            old_arch == new_arch && new.cmp_precedence(&old).is_gt()
+        (Some((old, old_variant)), Some((new, new_variant))) => {
+            old_variant == new_variant && new.cmp_precedence(&old).is_gt()
         }
         _ => false,
     }
 }
 
 pub(super) fn updated_name(source: &str, version: &str) -> Result<Option<String>, String> {
-    let Some((old_version, arch)) = release_name(source) else {
+    let Some((old_version, variant)) = release_name(source) else {
         return Ok(None);
     };
     let version = Version::parse(version).map_err(|error| format!("更新版本号无效: {error}"))?;
     Ok(version
         .cmp_precedence(&old_version)
         .is_gt()
-        .then(|| format!("FileTerm-{version}-windows-{arch}-portable.exe")))
+        .then(|| format!("FileTerm-{version}-windows-{variant}-portable.exe")))
 }
 
 fn redirect_path(executable: &Path) -> PathBuf {

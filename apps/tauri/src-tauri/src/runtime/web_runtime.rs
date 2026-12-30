@@ -59,6 +59,8 @@ struct ConnectedWebClient {
 
 pub struct WebRuntime {
     pub workspace: WorkspaceState,
+    #[cfg(feature = "remote-desktop")]
+    pub(crate) font_bold_weights: StdMutex<HashMap<String, u16>>,
     events_tx: broadcast::Sender<RuntimeEvent>,
     clients: StdMutex<HashMap<String, ConnectedWebClient>>,
     pending_downloads: Mutex<HashMap<String, StagedDownload>>,
@@ -72,6 +74,8 @@ impl WebRuntime {
         let (events_tx, _) = broadcast::channel(EVENT_BROADCAST_CAPACITY);
         Arc::new(Self {
             workspace: WorkspaceState::default(),
+            #[cfg(feature = "remote-desktop")]
+            font_bold_weights: StdMutex::default(),
             events_tx,
             clients: StdMutex::new(HashMap::new()),
             pending_downloads: Mutex::new(HashMap::new()),

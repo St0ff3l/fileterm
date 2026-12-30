@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::AppError;
 
 pub(crate) mod standalone;
+pub use standalone::start_configured;
 
 const MAX_SCRIPT_URL_LENGTH: usize = 2048;
 const MIN_HTTP_TUNNEL_TIMEOUT_SECONDS: u64 = 1;

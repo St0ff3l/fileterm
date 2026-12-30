@@ -1,4 +1,6 @@
+mod approval;
 mod chrome;
+mod close;
 mod commands;
 mod editor;
 mod editor_window;
@@ -6,6 +8,7 @@ mod file_editor;
 mod form_window;
 mod interaction;
 mod library;
+mod lock_screen;
 mod manager;
 mod motion;
 mod overview;
@@ -13,21 +16,25 @@ mod scroll;
 mod session;
 mod settings;
 mod shortcuts;
+mod status;
 mod store;
 mod tabs;
 mod topology;
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+mod tray;
 mod ui;
+mod updates;
 #[cfg(test)]
 mod visual;
-#[cfg(windows)]
+mod window_geometry;
+#[cfg(any(windows, target_os = "linux"))]
 mod window_icon;
 
 use editor::Editor;
 use gpui_kit::{
     component::{
         TitleBar, WindowExt,
-        button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
     },
     prelude::*,
     *,
@@ -44,101 +51,117 @@ use std::{
 use store::Store;
 use ui::{Palette, icon, summary, tr};
 
+fn run_command(arguments: &[String]) -> Result<(), String> {
+    match arguments {
+        [command, rest @ ..] if command == "mcp" => fileterm_lib::run_mcp_stdio(rest)
+            .map_err(|error| format!("FileTerm MCP failed: {error}")),
+        #[cfg(windows)]
+        [command, ..] if command == "--fileterm-scheduler-diagnostic" => {
+            fileterm_lib::services::logging::run_scheduler_helper();
+            Ok(())
+        }
+        _ => fileterm_lib::run_cli(arguments)
+            .map_err(|error| format!("FileTerm CLI failed: {error}")),
+    }
+}
+
 fn main() -> Result<(), String> {
+    #[cfg(windows)]
+    if !std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--fileterm-scheduler-diagnostic")
+        && let Some(code) = fileterm_lib::services::updates::portable::startup_exit_code()?
+    {
+        std::process::exit(code);
+    }
+    let arguments = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string().map_err(|_| "Invalid FileTerm argument"))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !arguments.is_empty() {
+        if let Err(error) = run_command(&arguments) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let store = Store::open()?;
-    gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
-        .run(move |cx| {
-            let options = initialize(cx, &store);
-            let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| Workspace::new(store, window, cx))
-            });
-            cx.spawn(async move |cx| match opening.await {
-                Ok((main, view)) => cx.update(|cx| {
-                    cx.on_window_closed(move |cx, id| {
-                        if id == main.window_id() {
-                            let store = &view.read(cx).store;
-                            store.runtime.block_on(async {
-                                if let Err(e) =
-                                    fileterm_lib::services::transfers::shutdown(&store.app).await
-                                {
-                                    eprintln!("FileTerm transfer shutdown: {e}");
-                                }
-                                fileterm_lib::commands::shutdown_session_workers(&store.app).await;
-                            });
-                            cx.quit();
-                        }
-                    })
-                    .detach();
-                }),
-                Err(err) => {
-                    eprintln!("FileTerm GPUI: {err:#}");
-                    cx.update(|cx| cx.quit());
-                }
-            })
-            .detach();
-            cx.activate(true);
+    let app = gpui_kit::application().with_assets(gpui_kit::assets::Assets);
+    #[cfg(target_os = "macos")]
+    app.on_reopen(tray::reopen);
+    app.run(move |cx| {
+        #[cfg(target_os = "linux")]
+        motion::linux::watch(cx);
+        #[cfg(target_os = "macos")]
+        motion::respect_system_settings(cx);
+        let options = initialize(cx, &store);
+        let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+            cx.new(|cx| Workspace::new(store, window, cx))
         });
+        cx.spawn(async move |cx| match opening.await {
+            Ok((main, view)) => cx.update(|cx| {
+                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+                tray::install(&view, cx);
+                #[cfg(target_os = "macos")]
+                view.update(cx, Workspace::install_native_menus);
+                let bridge_started = match view.read(cx).store.start_services() {
+                    Ok(()) => true,
+                    Err(error) => {
+                        eprintln!("FileTerm MCP: {error}");
+                        view.update(cx, |ws, cx| ws.show_error(error.to_string(), cx));
+                        false
+                    }
+                };
+                view.update(cx, updates::on_startup);
+                cx.on_window_closed(move |cx, id| {
+                    if id == main.window_id() {
+                        let store = &view.read(cx).store;
+                        if bridge_started {
+                            fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
+                        }
+                        store.runtime.block_on(async {
+                            if let Err(e) =
+                                fileterm_lib::services::transfers::shutdown(&store.app).await
+                            {
+                                eprintln!("FileTerm transfer shutdown: {e}");
+                            }
+                            fileterm_lib::commands::shutdown_session_workers(&store.app).await;
+                        });
+                        cx.quit();
+                    }
+                })
+                .detach();
+            }),
+            Err(err) => {
+                eprintln!("FileTerm GPUI: {err:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
     Ok(())
 }
 
 fn initialize(cx: &mut App, store: &Store) -> WindowOptions {
+    #[cfg(target_os = "linux")]
+    cx.set_app_identity("com.fileterm.desktop", "FileTerm");
     gpui_kit::init(cx);
     #[cfg(windows)]
     {
-        cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
+        // Avoid RGB fringes on dark surfaces regardless of the display's subpixel order.
+        cx.set_text_rendering_mode(gpui_kit::TextRenderingMode::Grayscale);
         motion::respect_system_settings(cx);
     }
     cx.text_system()
-        .add_fonts(vec![
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/harmonyos-sans/HarmonyOS_Sans.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/harmonyos-sans/HarmonyOS_Sans_SC.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-500.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-600.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-700.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/inter/Inter-normal-400.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/inter/Inter-normal-500.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/inter/Inter-normal-600.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/inter/Inter-normal-700.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/noto-sans-sc/NotoSansSC-Variable.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/cascadia-code/CascadiaCode.ttf"
-            )),
-            Cow::Borrowed(include_bytes!(
-                "../../src/renderer/assets/fonts/text/outfit/Outfit-700.ttf"
-            )),
-        ])
+        .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
         .expect("FileTerm fonts");
+    let (bounds, minimum) = window_geometry::initial(store, cx);
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            size(px(1280.), px(820.)),
-            cx,
-        ))),
-        window_min_size: Some(size(px(800.), px(540.))),
+        #[cfg(target_os = "linux")]
+        app_id: Some(window_icon::app_id(cx.compositor_name()).into()),
+        window_bounds: Some(bounds),
+        window_min_size: Some(minimum),
         titlebar: Some(TitlebarOptions {
             title: Some(format!("FileTerm GPUI v{}", store.version()).into()),
             ..TitleBar::title_bar_options()
@@ -163,6 +186,11 @@ enum Page {
 
 struct Workspace {
     main_window: AnyWindowHandle,
+    geometry_save: Option<Task<()>>,
+    update_status: Value,
+    #[cfg(windows)]
+    preparing_update: bool,
+    links: chrome::Links,
     terminal_colors: ui::TerminalColors,
     focus: FocusHandle,
     store: Store,
@@ -180,6 +208,7 @@ struct Workspace {
     editor_opening: bool,
     #[cfg(test)]
     embedded_editor: bool,
+    approvals: VecDeque<approval::Pending>,
     interactions: VecDeque<Interaction>,
     sessions: Sessions,
     zh: bool,
@@ -187,12 +216,16 @@ struct Workspace {
     page: Page,
     entrance: motion::Entrance,
     sidebar_width: f32,
+    home_width: f32,
+    rail_width: f32,
     collapsed: bool,
     resizing: bool,
     focus_mode: bool,
     error: Option<String>,
+    notices: status::Notices,
     last_input: Instant,
     password: Entity<InputState>,
+    lock_ui: lock_screen::LockUi,
 }
 
 fn palette_for(prefs: &Value, window: &Window) -> (Palette, ui::TerminalColors) {
@@ -220,16 +253,21 @@ impl Workspace {
     }
 
     fn new(store: Store, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        window_geometry::watch_display(window, window_geometry::main_minimum(), cx);
+        cx.observe_window_bounds(window, Self::schedule_geometry_save)
+            .detach();
         let owner = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
+        window.on_window_should_close(cx, move |w, cx| {
             owner
-                .update(cx, |ws, cx| ws.allow_main_close(cx))
-                .unwrap_or(true)
+                .update(cx, |ws, cx| ws.request_close(false, w, cx))
+                .is_err()
         });
         let zh = store.preferences["locale"] != "enUS";
         let (palette, terminal_colors) = palette_for(&store.preferences, window);
         palette.install(&store.preferences, cx);
         cx.observe_window_appearance(window, |this, window, cx| {
+            #[cfg(windows)]
+            motion::respect_system_settings(cx);
             this.refresh_palette(window, cx);
             cx.notify();
         })
@@ -237,16 +275,23 @@ impl Workspace {
         let password = cx.new(|cx| {
             InputState::new(window, cx).masked(true).placeholder(tr(
                 zh,
-                "锁屏密码",
-                "Lock password",
+                "输入密码以解锁",
+                "Enter password to unlock",
             ))
         });
         cx.subscribe_in(
             &password,
             window,
             |this, _, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) && this.store.locked {
-                    this.unlock(window, cx);
+                if this.store.locked {
+                    match event {
+                        InputEvent::PressEnter { .. } => this.unlock(window, cx),
+                        InputEvent::Change => {
+                            this.lock_ui.clear_error();
+                            cx.notify();
+                        }
+                        _ => {}
+                    }
                 }
             },
         )
@@ -291,15 +336,22 @@ impl Workspace {
             ws.release_desktop_input()
         })
         .detach();
-        cx.observe_window_activation(window, |ws, w, _| {
+        cx.observe_window_activation(window, |ws, w, cx| {
             if !w.is_window_active() {
+                ws.finish_workspace_resize(w, cx);
                 ws.release_desktop_input()
             }
+            cx.notify();
         })
         .detach();
         let mut view = Self {
             focus,
             main_window: window.window_handle(),
+            geometry_save: None,
+            update_status: Value::Null,
+            #[cfg(windows)]
+            preparing_update: false,
+            links: Default::default(),
             terminal_colors,
             shortcuts: shortcuts::Shortcuts::new(&store, window, cx),
             store,
@@ -316,6 +368,7 @@ impl Workspace {
             editor_opening: false,
             #[cfg(test)]
             embedded_editor: false,
+            approvals: VecDeque::new(),
             interactions: VecDeque::new(),
             sessions,
             zh,
@@ -323,23 +376,49 @@ impl Workspace {
             page: Page::Overview,
             entrance: motion::Entrance::home(),
             sidebar_width: 220.,
+            home_width: 220.,
+            rail_width: 220.,
             collapsed: false,
             resizing: false,
             focus_mode: false,
             error: None,
+            notices: Default::default(),
             last_input: Instant::now(),
             password,
+            lock_ui: Default::default(),
         };
         view.load_fonts(cx);
         view.load_manager(Page::Connections, cx);
+        view.restore_tab_state(cx);
+        view.observe_layout(cx);
+        view.restore_panel_preferences(cx);
+        cx.observe_self(Self::observe_notices).detach();
+        cx.observe_self(Self::close_hidden_failure).detach();
         view
     }
 
     fn lock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.store.has_lock_password || self.store.locked {
+            return;
+        }
+        self.lock_ui.clear_error();
+        self.password.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.set_placeholder(
+                tr(self.zh, "输入密码以解锁", "Enter password to unlock"),
+                window,
+                cx,
+            );
+        });
         self.settings.clear_secrets();
         self.sessions.clear_copilot();
         self.clear_transfer_board();
+        self.sessions.line_paste = None;
+        self.clear_terminal_composition();
         self.store.lock();
+        for item in &mut self.approvals {
+            item.acknowledged = false;
+        }
         window.close_all_dialogs(cx);
         for child in self.forms.iter().filter_map(|form| form.handle) {
             let _ = child.update(cx, |_, w, cx| w.close_all_dialogs(cx));
@@ -353,25 +432,6 @@ impl Workspace {
         cx.notify();
     }
 
-    fn unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let password = self.password.read(cx).value().to_string();
-        self.password
-            .update(cx, |input, cx| input.set_value("", window, cx));
-        self.error = self.store.unlock(password).err();
-        self.load_fonts(cx);
-        if !self.store.locked
-            && let Some(i) = self.interactions.front()
-        {
-            if let Some(child) = self.editor_window {
-                let _ = child.update(cx, |_, w, cx| i.focus(w, cx));
-            } else {
-                i.focus(window, cx);
-            }
-        }
-        self.last_input = Instant::now();
-        cx.notify();
-    }
-
     fn show_error(&mut self, error: String, cx: &mut Context<Self>) {
         if !self.store.locked {
             self.error = Some(error);
@@ -380,7 +440,10 @@ impl Workspace {
     }
 
     fn can_navigate(&self) -> bool {
-        !self.store.locked && self.editor.is_none() && self.interactions.is_empty()
+        !self.store.locked
+            && (self.editor.is_none() || self.editor_window.is_some())
+            && self.interactions.is_empty()
+            && self.approvals.is_empty()
     }
 
     fn change_ui_zoom(&mut self, step: i32, w: &mut Window, cx: &mut Context<Self>) {
@@ -405,13 +468,17 @@ impl Workspace {
         if page == Page::Transfers {
             self.sessions.transfer_queue = false;
         }
-        self.sessions.select_local(page);
+        let previous = self.sessions.select_local(page);
         self.reveal_tab(self.sessions.home);
         if self.page != page {
             if self.page == Page::Settings {
                 self.settings.clear_secrets();
             }
-            self.entrance = motion::Entrance::between(self.page, page);
+            self.entrance = if previous == page {
+                Default::default()
+            } else {
+                motion::Entrance::between(previous, page)
+            };
         }
         self.page = page;
         self.error = None;
@@ -429,31 +496,38 @@ impl Workspace {
         }
         cx.notify();
     }
-
-    fn lock_screen(&self, cx: &mut Context<Self>) -> Div {
-        div().flex().flex_1().items_center().justify_center().child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .w(crate::ui::unit(310.))
-                .child(div().text_size(crate::ui::text(22.)).child("FileTerm"))
-                .child(Input::new(&self.password))
-                .child(
-                    Button::new("unlock")
-                        .primary()
-                        .label(tr(self.zh, "解锁", "Unlock"))
-                        .on_click(cx.listener(|this, _, w, cx| this.unlock(w, cx))),
-                ),
-        )
-    }
 }
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         window_icon::sync(&self.store.preferences["appIcon"], window, cx);
-        self.fit_session_panes(crate::ui::design(window.viewport_size().width));
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        tray::sync(self.zh, &self.store.preferences, cx);
+        if window.window_handle() == self.main_window {
+            #[cfg(target_os = "linux")]
+            window_icon::sync_launcher(&self.store.preferences["appIcon"], window, cx);
+            #[cfg(all(any(windows, target_os = "macos"), not(test)))]
+            {
+                let variant = self.store.preferences["appIcon"]
+                    .as_str()
+                    .unwrap_or("glass-light");
+                let icon = window.use_state(cx, |_, _| String::new());
+                if icon.read(cx) != variant {
+                    icon.update(cx, |current, _| variant.clone_into(current));
+                    #[cfg(windows)]
+                    fileterm_lib::refresh_windows_shortcuts(&self.store.app, variant);
+                    #[cfg(target_os = "macos")]
+                    if let Err(error) = fileterm_lib::apply_dock_icon(&self.store.app, variant) {
+                        fileterm_lib::services::logging::warn(&self.store.app, "app-icon", error);
+                    }
+                }
+            }
+            self.stop_hidden_serial_writes();
+            let viewport = crate::ui::design(window.viewport_size().width);
+            self.fit_navigation(viewport);
+            self.fit_session_panes(viewport);
+        }
         let p = self.palette;
         let mut root = div()
             .track_focus(&self.focus)
@@ -469,76 +543,111 @@ impl Render for Workspace {
             .overflow_hidden()
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, w, cx| {
                 this.last_input = Instant::now();
-                if this.desktop_captures(w) {
+                if w.window_handle() != this.main_window {
                     return;
                 }
-                if !this
-                    .forms
-                    .iter()
-                    .any(|form| form.handle == Some(w.window_handle()))
-                    && !this.record_shortcut(event, w, cx)
+                this.sessions.line_paste = None;
+                if !event.is_held {
+                    this.interrupt_dock_tap();
+                }
+                let shortcut =
+                    shortcuts::shortcut_event(event, cfg!(windows) && w.modifiers().shift);
+                if this.store.locked {
+                    if !w.has_active_dialog(cx)
+                        && !event.is_held
+                        && this.shortcuts.model.action(&shortcut) == Some("quit")
+                    {
+                        this.request_close(true, w, cx);
+                        cx.stop_propagation();
+                    }
+                    return;
+                }
+                if this.sessions.desktop_expanded()
+                    && event.keystroke.key == "escape"
+                    && event.keystroke.modifiers.shift
+                    && !w.has_active_dialog(cx)
+                    && this.can_navigate()
                 {
-                    this.tab_shortcut(event, w, cx);
+                    this.leave_desktop_view(w, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                if !this.approvals.is_empty() || this.desktop_captures(w) {
+                    return;
+                }
+                if !this.record_shortcut(&shortcut, w, cx) {
+                    this.tab_shortcut(&shortcut, w, cx);
                 }
             }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| this.last_input = Instant::now()),
-            )
+            .capture_any_mouse_down(cx.listener(|this, _, _, _| this.last_input = Instant::now()))
             .on_scroll(cx.listener(|this, _, _, _| this.last_input = Instant::now()))
-            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                 this.last_input = Instant::now();
-                if this.resizing && event.dragging() {
+                if window.window_handle() == this.main_window && this.track_pane_resize(event, cx) {
+                    return;
+                }
+                if !event.dragging() {
+                    this.resizing = false;
+                } else if this.resizing {
                     let width = crate::ui::design(event.position.x);
-                    if !this.server_mode() {
-                        this.collapsed = width < 120.;
-                    }
-                    this.sidebar_width = width.clamp(190., 360.);
+                    this.resize_navigation(width, crate::ui::design(window.viewport_size().width));
                     cx.notify();
                 }
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.resizing = false),
+                cx.listener(|this, _, w, cx| {
+                    if w.window_handle() == this.main_window {
+                        this.finish_workspace_resize(w, cx);
+                    }
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|ws, _, w, cx| ws.finish_workspace_resize(w, cx)),
             );
         if let Some(index) = self
             .forms
             .iter()
             .position(|form| form.handle == Some(window.window_handle()))
         {
+            self.sync_child_title(Some(index), window, cx);
             if self.store.locked {
-                return root.items_center().justify_center().child(tr(
-                    self.zh,
-                    "请先解锁 FileTerm",
-                    "Unlock FileTerm first",
-                ));
+                return root.child(self.locked_child(window, cx));
             }
             return root.child(self.form_panel(index, window, cx));
         }
         if self.editor_window == Some(window.window_handle()) {
+            self.sync_child_title(None, window, cx);
             if self.store.locked {
-                return root.items_center().justify_center().child(tr(
-                    self.zh,
-                    "请先解锁 FileTerm",
-                    "Unlock FileTerm first",
-                ));
+                return root.child(self.locked_child(window, cx));
             }
             if self.editor.is_some() {
                 root = root.child(self.editor_panel(window, cx));
             }
-            if !self.interactions.is_empty() {
+            if self
+                .interactions
+                .front()
+                .is_some_and(|i| i.owner == window.window_handle())
+            {
                 root = root.child(self.interaction(window, cx));
             }
             return root;
         }
-        if !cfg!(target_os = "macos") {
+        self.sync_desktop(window, cx);
+        if !cfg!(target_os = "macos") && !self.sessions.desktop_expanded() {
             root = root.child(self.menubar(window, cx));
         }
-        self.sync_desktop(window, cx);
+        self.sync_transfer_center();
+        if self.store.locked || self.sessions.active.is_none() || self.sessions.inspector.is_some()
+        {
+            self.sessions.entrance.interrupt();
+        }
         if self.store.locked {
-            root = root.child(self.lock_screen(cx));
+            root = root.child(self.lock_screen(window, cx));
         } else {
             if self.sessions.active.is_some() {
+                self.entrance = Default::default();
                 root = root.child(self.connected_view(window, cx));
             } else {
                 root = root.child(self.tabs(cx));
@@ -560,9 +669,7 @@ impl Render for Workspace {
                         .flex()
                         .flex_1()
                         .min_h_0()
-                        .when(!self.focus_mode || self.server_mode(), |d| {
-                            d.child(self.sidebar(cx))
-                        })
+                        .child(self.sidebar(cx))
                         .child(
                             div()
                                 .flex()
@@ -575,49 +682,33 @@ impl Render for Workspace {
                                         .flex_1()
                                         .min_h_0()
                                         .overflow_hidden()
-                                        .child(body),
+                                        .child(body)
+                                        .children(self.status_banner(cx)),
                                 )
-                                .when(!self.server_mode(), |d| d.child(self.footer())),
+                                .when(self.page == Page::Transfers, |d| {
+                                    d.child(self.transfer_strip(None, window, cx))
+                                })
+                                .when(self.page != Page::Transfers && !self.server_mode(), |d| {
+                                    d.child(self.footer(cx))
+                                }),
                         ),
                 );
+            }
+            if let Some(center) = self.transfer_center(window, cx) {
+                root = root.child(center);
             }
             if self.editor.is_some() && self.editor_window.is_none() && !self.editor_opening {
                 root = root.child(self.editor(window, cx));
             }
-            if !self.interactions.is_empty() && self.editor_window.is_none() {
+            if self
+                .interactions
+                .front()
+                .is_some_and(|i| i.owner == window.window_handle())
+            {
                 root = root.child(self.interaction(window, cx));
+            } else if !self.approvals.is_empty() && !window.has_active_dialog(cx) {
+                root = root.child(self.approval(window, cx));
             }
-        }
-        if let Some(err) = &self.error {
-            root = root.child(
-                div()
-                    .absolute()
-                    .bottom_8()
-                    .right_6()
-                    .max_w(crate::ui::unit(490.))
-                    .bg(p.card)
-                    .rounded_lg()
-                    .shadow_lg()
-                    .border_1()
-                    .border_color(p.border)
-                    .pl_4()
-                    .py_2()
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .text_color(p.danger)
-                    .child(div().flex_1().child(err.clone()))
-                    .child(
-                        Button::new("dismiss-error")
-                            .ghost()
-                            .accessibility_label(tr(self.zh, "关闭", "Close"))
-                            .child(icon("app-close", 14., p.text))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.error = None;
-                                cx.notify()
-                            })),
-                    ),
-            );
         }
         root
     }

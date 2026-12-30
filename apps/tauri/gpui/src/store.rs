@@ -6,10 +6,13 @@ use std::{
 use fileterm_lib::{
     AppError, commands,
     runtime::{AppHandle, WebRuntime},
+    services::logging,
     storage,
 };
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
+
+pub(crate) struct VerifiedLibrary(Value);
 
 pub struct Store {
     pub app: AppHandle,
@@ -26,6 +29,7 @@ impl Store {
     pub fn open() -> Result<Self, String> {
         let home = dirs::home_dir().ok_or("无法定位用户目录")?;
         let data = std::env::var_os("FILETERM_DATA_DIR").filter(|dir| !dir.is_empty());
+        let custom_directory = data.is_some();
         let (data, config) = if let Some(dir) = data {
             if storage::portable_config_directory().is_some() {
                 return Err("便携模式无法覆盖数据目录".into());
@@ -41,18 +45,45 @@ impl Store {
         };
         // The in-process runtime owns paths, workspace state and events. No web server is started.
         let app = AppHandle::from_gpui(WebRuntime::new(data, config, home));
+        logging::init(&app);
+        let migration = Self::prepare_storage(&app, custom_directory);
+        logging::install_panic_hook();
+        if let Err(error) = migration {
+            logging::error(
+                &app,
+                "storage",
+                format!("startup migration failed: {error}"),
+            );
+            return Err(error.to_string());
+        }
         Self::from_app(app)
+    }
+
+    fn prepare_storage(app: &AppHandle, custom_directory: bool) -> Result<(), AppError> {
+        // An explicit data root must never import an unrelated sibling FileTerm directory.
+        if custom_directory {
+            return Ok(());
+        }
+        storage::migrate_legacy_data_once(app)?;
+        // Creating this before migration would suppress the first portable import.
+        if let Err(error) = storage::ensure_portable_marker() {
+            logging::warn(
+                app,
+                "storage",
+                format!("unable to persist portable marker: {error}"),
+            );
+        }
+        Ok(())
     }
 
     pub(crate) fn from_app(app: AppHandle) -> Result<Self, String> {
         let security =
             commands::app_get_security_settings(app.clone()).map_err(|e| e.to_string())?;
-        let preferences =
-            commands::app_get_ui_preferences(app.clone()).map_err(|e| e.to_string())?;
+        let preferences = Self::read_preferences(&app)?;
         let mut store = Self {
             app,
             runtime: Runtime::new().map_err(|e| e.to_string())?,
-            preferences: serde_json::to_value(preferences).map_err(|e| e.to_string())?,
+            preferences,
             profiles: Vec::new(),
             folders: Vec::new(),
             locked: security.lock_enabled && security.has_lock_password,
@@ -70,6 +101,12 @@ impl Store {
         Ok(store)
     }
 
+    pub(crate) fn start_services(&self) -> Result<(), AppError> {
+        let _runtime = self.runtime.enter();
+        fileterm_lib::services::tunnels::start_configured(&self.app);
+        fileterm_lib::services::mcp::start_runtime(&self.app)
+    }
+
     pub fn version(&self) -> String {
         self.app.package_info().version.to_string()
     }
@@ -82,17 +119,24 @@ impl Store {
         }
     }
 
-    pub fn unlock(&mut self, password: String) -> Result<(), String> {
-        if !commands::app_verify_security_password(self.app.clone(), password)
-            .map_err(|e| e.to_string())?
-        {
-            return Err("密码不正确，请重试。".into());
-        }
+    pub(crate) fn verify_unlock(
+        &self,
+        password: String,
+    ) -> tokio::task::JoinHandle<Result<Option<VerifiedLibrary>, AppError>> {
+        let app = self.app.clone();
+        self.runtime.spawn_blocking(move || {
+            if !commands::app_verify_security_password(app.clone(), password)? {
+                return Ok(None);
+            }
+            let library = tokio::runtime::Handle::current()
+                .block_on(commands::app_get_connection_library(app))?;
+            Ok(Some(VerifiedLibrary(library)))
+        })
+    }
+
+    pub(crate) fn unlock(&mut self, library: VerifiedLibrary) -> Result<(), String> {
+        self.accept_library(library.0)?;
         self.locked = false;
-        if let Err(error) = self.reload() {
-            self.lock();
-            return Err(error);
-        }
         Ok(())
     }
 
@@ -110,7 +154,11 @@ impl Store {
         if self.locked {
             return Err("请先解锁 FileTerm".into());
         }
-        let mut snapshot = self.runtime.block_on(command).map_err(|e| e.to_string())?;
+        let snapshot = self.runtime.block_on(command).map_err(|e| e.to_string())?;
+        self.accept_library(snapshot)
+    }
+
+    fn accept_library(&mut self, mut snapshot: Value) -> Result<Option<String>, String> {
         let (profiles, folders) = (snapshot["profiles"].take(), snapshot["folders"].take());
         let (Value::Array(profiles), Value::Array(folders)) = (profiles, folders) else {
             return Err("连接数据格式无效".into());
@@ -118,6 +166,15 @@ impl Store {
         self.profiles = profiles;
         self.folders = folders;
         Ok(snapshot["createdProfileId"].as_str().map(str::to_owned))
+    }
+
+    pub(crate) fn read_preferences(app: &AppHandle) -> Result<Value, String> {
+        let prefs = commands::app_get_ui_preferences(app.clone()).map_err(|e| e.to_string())?;
+        logging::set_preferences(
+            prefs.basic_logging_enabled,
+            prefs.diagnostic_log_categories.clone(),
+        );
+        serde_json::to_value(prefs).map_err(|e| e.to_string())
     }
 
     pub fn reload(&mut self) -> Result<(), String> {
@@ -344,6 +401,136 @@ mod tests {
     use super::*;
 
     #[test]
+    fn startup_uses_isolated_runtime_for_tunnels_and_local_bridge() {
+        assert!(storage::portable_config_directory().is_none());
+        let root = std::env::temp_dir().join(storage::new_id("fileterm-tunnel-startup"));
+        let app = AppHandle::from_gpui(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let store = Store::from_app(app).unwrap();
+        let mut events = store.app.web_runtime().unwrap().subscribe_events();
+        store.start_services().unwrap();
+        let descriptor = root.join("mcp-runtime.json");
+        assert!(descriptor.is_file());
+        store.runtime.block_on(async {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(5), events.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(event.event, "tunnels:changed");
+            commands::shutdown_session_workers(&store.app).await;
+        });
+        fileterm_lib::services::mcp::remove_runtime_descriptor(&store.app);
+        assert!(!descriptor.exists());
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn older_workspace_cannot_remove_newer_bridge() {
+        assert!(storage::portable_config_directory().is_none());
+        let root = std::env::temp_dir().join(storage::new_id("fileterm-bridge-pair"));
+        let open = || {
+            let app =
+                AppHandle::from_gpui(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+            let store = Store::from_app(app).unwrap();
+            let _runtime = store.runtime.enter();
+            fileterm_lib::services::mcp::start_runtime(&store.app).unwrap();
+            drop(_runtime);
+            store
+        };
+        let first = open();
+        let second = open();
+        let path = root.join("mcp-runtime.json");
+        fileterm_lib::services::mcp::remove_runtime_descriptor(&first.app);
+        assert!(path.is_file());
+        fileterm_lib::services::mcp::remove_runtime_descriptor(&second.app);
+        assert!(!path.exists());
+        drop((first, second));
+        let third = open();
+        std::fs::write(&path, b"replacement").unwrap();
+        fileterm_lib::services::mcp::remove_runtime_descriptor(&third.app);
+        assert_eq!(std::fs::read(&path).unwrap(), b"replacement");
+        drop(third);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bridge_startup_reports_an_unwritable_descriptor() {
+        assert!(storage::portable_config_directory().is_none());
+        let root = std::env::temp_dir().join(storage::new_id("fileterm-bridge-error"));
+        let path = root.join("mcp-runtime.json");
+        std::fs::create_dir_all(&path).unwrap();
+        let app = AppHandle::from_gpui(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let store = Store::from_app(app).unwrap();
+        assert!(store.start_services().is_err());
+        assert!(path.is_dir());
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn command_help_does_not_require_a_workspace() {
+        for args in [
+            vec!["mcp", "--help"],
+            vec!["cli", "--jsonl", "--help"],
+            vec!["help"],
+        ] {
+            crate::run_command(&args.into_iter().map(String::from).collect::<Vec<_>>()).unwrap();
+        }
+    }
+
+    #[test]
+    fn startup_imports_legacy_folders_once_only_for_default_storage() {
+        assert!(storage::portable_config_directory().is_none());
+        let root = std::env::temp_dir().join(storage::new_id("fileterm-startup"));
+        let source = root.join("FileTerm");
+        std::fs::create_dir_all(&source).unwrap();
+        let folders = json!([{"id":"folder-1","name":"测试"}]);
+        std::fs::write(source.join("folders.json"), folders.to_string()).unwrap();
+        let open = |name: &str, custom| {
+            let dir = root.join(name);
+            let app = AppHandle::from_gpui(WebRuntime::new(dir.clone(), dir.clone(), root.clone()));
+            Store::prepare_storage(&app, custom).unwrap();
+            dir.join("folders.json")
+        };
+        assert!(!open("isolated", true).exists());
+        let path = open("com.fileterm.desktop", false);
+        let read = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(read(), folders);
+        std::fs::write(&path, "[]").unwrap();
+        open("com.fileterm.desktop", false);
+        assert_eq!(read(), json!([]));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn telnet_name_round_trips_unicode_after_reopen() {
+        let (mut store, root) = crate::visual::fixture();
+        let name = "otp测试设备 · TELNET 𠮷";
+        let id = store
+            .save_profile(
+                None,
+                json!({
+                    "type":"telnet","name":name,"group":"默认","host":"127.0.0.1","port":23,
+                    "username":"demo","remotePath":"/","authType":"password"
+                }),
+            )
+            .unwrap();
+        drop(store);
+        let reopened = Store::from_app(AppHandle::from_gpui(WebRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        )))
+        .unwrap();
+        assert_eq!(
+            reopened.profiles.iter().find(|p| p["id"] == id).unwrap()["name"],
+            name
+        );
+        drop(reopened);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn validates_host_and_normalizes_ipv6() {
         assert_eq!(normalize_host(" [fe80::1%eth0] ").unwrap(), "fe80::1%eth0");
         for host in [
@@ -445,8 +632,23 @@ mod tests {
         assert!(store.locked && store.profiles.is_empty());
         assert_eq!(store.idle_lock_minutes, 3);
         assert!(store.delete_profile(&id).is_err());
-        assert!(store.unlock("wrong".into()).is_err());
-        store.unlock("fixture".into()).unwrap();
+        assert!(
+            store
+                .runtime
+                .block_on(store.verify_unlock("wrong".into()))
+                .unwrap()
+                .unwrap()
+                .is_none()
+        );
+        assert!(store.locked && store.profiles.is_empty());
+        let verified = store
+            .runtime
+            .block_on(store.verify_unlock("fixture".into()))
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(store.locked && store.profiles.is_empty());
+        store.unlock(verified).unwrap();
         assert_eq!(store.profiles.len(), 2);
         store.delete_profile(&id).unwrap();
         assert_eq!(store.profiles.len(), 1);

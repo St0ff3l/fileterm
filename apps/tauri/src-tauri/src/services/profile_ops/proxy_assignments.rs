@@ -5,25 +5,25 @@ use super::*;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SshProxyAssignmentInput {
-    proxy_id: String,
-    changes: Vec<ProxyAssignment>,
+    pub proxy_id: String,
+    pub changes: Vec<ProxyAssignment>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ProxyAssignment {
-    profile_id: String,
-    assigned: bool,
-    expected: ProxySource,
+pub struct ProxyAssignment {
+    pub profile_id: String,
+    pub assigned: bool,
+    pub expected: ProxySource,
 }
 
-#[derive(Deserialize, PartialEq, Eq)]
+#[derive(Clone, Deserialize, PartialEq, Eq)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-enum ProxySource {
+pub enum ProxySource {
     Direct,
     Saved {
         proxy_id: String,
@@ -38,7 +38,7 @@ enum ProxySource {
 }
 
 impl ProxySource {
-    fn from_profile(profile: &Value) -> Self {
+    pub fn from_profile(profile: &Value) -> Self {
         if let Some(proxy_id) = saved_proxy_id(profile) {
             return Self::Saved {
                 proxy_id: proxy_id.to_owned(),

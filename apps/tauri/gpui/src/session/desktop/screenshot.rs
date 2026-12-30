@@ -46,6 +46,7 @@ impl Workspace {
             return;
         }
         let id = d.id.clone();
+        let generation = d.surface.as_ref().map(Surface::generation);
         let size = d.size;
         let tiles = d
             .images
@@ -74,8 +75,16 @@ impl Workspace {
             } else {
                 None
             };
-            let active =
-                |ws: &Workspace| !ws.store.locked && ws.sessions.active.as_ref() == Some(&id);
+            let active = |ws: &Workspace| {
+                !ws.store.locked
+                    && ws.sessions.active.as_ref() == Some(&id)
+                    && ws.sessions.desktop.as_ref().is_some_and(|d| {
+                        d.id == id
+                            && d.surface
+                                .as_ref()
+                                .is_some_and(|s| !s.closed() && Some(s.generation()) == generation)
+                    })
+            };
             if !view.read_with(cx, |ws, _| active(ws)).unwrap_or(false) {
                 return;
             }
@@ -93,12 +102,23 @@ impl Workspace {
                 .await;
             let _ = view.update(cx, |ws, cx| {
                 if active(ws) {
-                    match result {
-                        Ok(Some(png)) => cx.write_to_clipboard(ClipboardItem::new_image(
-                            &Image::from_bytes(ImageFormat::Png, png),
-                        )),
-                        Ok(None) => {}
-                        Err(err) => ws.show_error(err, cx),
+                    let message = match result {
+                        Ok(Some(png)) => {
+                            cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(
+                                ImageFormat::Png,
+                                png,
+                            )));
+                            tr(
+                                ws.zh,
+                                "已复制截图到剪贴板",
+                                "Screenshot copied to clipboard",
+                            )
+                        }
+                        Ok(None) => tr(ws.zh, "截图已保存", "Screenshot saved"),
+                        Err(err) => return ws.show_error(err, cx),
+                    };
+                    if let Some(d) = ws.sessions.desktop.as_mut() {
+                        d.show_toast(message.into(), cx);
                     }
                 }
             });

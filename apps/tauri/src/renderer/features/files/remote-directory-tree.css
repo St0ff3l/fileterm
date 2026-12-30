@@ -63,10 +63,6 @@
   outline: 1px solid var(--focus-outline);
   outline-offset: -1px;
 }
-.remote-directory-row > .app-icon {
-  color: var(--folder-accent);
-  flex-shrink: 0;
-}
 .remote-directory-name {
   white-space: nowrap;
   overflow: hidden;

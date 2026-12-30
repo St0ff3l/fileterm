@@ -9,7 +9,8 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { formatMessage, t } from '../../i18n'
 import { AppIcon } from '../common/app-icon'
-import { getDisplayFileIconName, getDisplayFileTypeLabel } from './file-kind'
+import { FileIcon } from './file-icon'
+import { getDisplayFileTypeLabel } from './file-kind'
 import { formatFileModified } from './file-time'
 
 import type { FileFilterConfig } from './file-filter'
@@ -336,7 +337,6 @@ export function FileTable({
               {virtualItems.map((virtualRow) => {
                 const row = rows[virtualRow.index]
                 const typeLabel = getDisplayFileTypeLabel(row)
-                const iconName = getDisplayFileIconName(row)
 
                 return (
                   <tr
@@ -358,7 +358,6 @@ export function FileTable({
                   >
                     <td>
                       <FileNameCell
-                        iconName={iconName}
                         item={row}
                         draggable={row.name !== '..'}
                         onPointerDown={row.name !== '..' ? (event) => onPointerDragStart?.(event, row) : undefined}
@@ -465,7 +464,6 @@ export function LocalFileTable({
         )}
         {virtualItems.map((virtualRow) => {
           const row = rows[virtualRow.index]
-          const iconName = getDisplayFileIconName(row)
 
           return (
             <tr
@@ -487,7 +485,6 @@ export function LocalFileTable({
             >
               <td>
                 <FileNameCell
-                  iconName={iconName}
                   item={row}
                   draggable={row.name !== '..'}
                   onPointerDown={(event) => onPointerDragStart(event, row)}
@@ -508,12 +505,10 @@ export function LocalFileTable({
 
 function FileNameCell({
   draggable,
-  iconName,
   item,
   onPointerDown
 }: {
   draggable: boolean
-  iconName: ReturnType<typeof getDisplayFileIconName>
   item: LocalFileItem | RemoteFileItem
   onPointerDown?(event: PointerEvent<HTMLElement>): void
 }) {
@@ -528,7 +523,7 @@ function FileNameCell({
       onMouseDown={draggable ? (event) => event.stopPropagation() : undefined}
     >
       <span className="file-icon">
-        <AppIcon name={iconName} />
+        <FileIcon name={item.name} folder={item.type === 'folder'} size={14} />
       </span>
       <span className="file-row-text">
         <span className="file-row-main">{item.name}</span>

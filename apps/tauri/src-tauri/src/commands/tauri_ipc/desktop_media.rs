@@ -233,17 +233,17 @@ pub async fn app_download_desktop_clipboard_file(
         .filter(|entry| entry.generation == generation)
         .cloned()
         .ok_or_else(|| AppError::Command("Remote desktop disconnected".into()))?;
-    let default_name = session
+    let (version, default_name) = session
         .clipboard
         .as_ref()
         .and_then(|clip| clip.lock().ok())
         .and_then(|snap| {
             snap.files
                 .iter()
-                .find(|file| file.index == index)
-                .map(|file| file.name.clone())
+                .find(|file| file.index == index && !file.is_directory)
+                .map(|file| (snap.version, file.name.clone()))
         })
-        .unwrap_or_else(|| "remote-file".to_string());
+        .ok_or_else(|| AppError::Command("Remote clipboard file list changed".into()))?;
     let Some(target) = rfd::AsyncFileDialog::new()
         .set_file_name(&default_name)
         .save_file()
@@ -255,6 +255,7 @@ pub async fn app_download_desktop_clipboard_file(
     session
         .input
         .send(DesktopInput::DownloadClipboardFile {
+            version,
             index,
             target_path: target.path().to_path_buf(),
             completion: tx,

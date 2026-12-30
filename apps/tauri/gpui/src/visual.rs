@@ -1,4 +1,6 @@
-use crate::{Page, Store, Workspace, initialize};
+#[cfg(target_os = "linux")]
+mod linux_fonts;
+use crate::{Page, Store, Workspace};
 use fileterm_lib::{
     runtime::{AppHandle, WebRuntime},
     storage,
@@ -6,6 +8,17 @@ use fileterm_lib::{
 use gpui_kit::{App, AppContext, Window, px, size, test::TestWindowExt};
 use serde_json::json;
 use std::path::PathBuf;
+
+pub(crate) fn repeat_escape(w: &mut Window, cx: &mut App) {
+    w.dispatch_event(
+        gpui_kit::PlatformInput::KeyDown(gpui_kit::KeyDownEvent {
+            keystroke: gpui_kit::Keystroke::parse("escape").unwrap(),
+            is_held: true,
+            prefer_character_input: false,
+        }),
+        cx,
+    );
+}
 
 pub(crate) fn fixture() -> (Store, PathBuf) {
     assert!(storage::portable_config_directory().is_none());
@@ -67,7 +80,11 @@ pub(crate) fn open_workspace(
     (workspace.unwrap(), cx, root)
 }
 
-fn connected_workspace(view: &gpui_kit::Entity<Workspace>, w: &mut Window, cx: &mut App) {
+pub(crate) fn connected_workspace(
+    view: &gpui_kit::Entity<Workspace>,
+    w: &mut Window,
+    cx: &mut App,
+) {
     view.update(cx, |ws, cx| {
         let snapshot: serde_json::Value =
             serde_json::from_str(include_str!("session/fixture.json")).unwrap();
@@ -77,6 +94,274 @@ fn connected_workspace(view: &gpui_kit::Entity<Workspace>, w: &mut Window, cx: &
         ws.sessions.focus.focus(w, cx);
     });
     w.render_frame(cx);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_chinese_glyphs_preserve_intermediate_coverage() {
+    use gpui_kit::{FontRun, FontWeight, PlatformTextSystem, RenderGlyphParams};
+    use std::borrow::Cow;
+    let system = gpui_platform_windows::isolated_text_system().unwrap();
+    system
+        .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
+        .unwrap();
+    let corrected = [[230; 3], [136; 3], [26; 3]].map(gpui_platform_windows::grayscale_alpha_table);
+    for (sample, size, weight, density_range) in [
+        (
+            "外观与布局锁定界面缩放",
+            13.,
+            FontWeight::MEDIUM,
+            0.32..0.40,
+        ),
+        ("外观与布局", 11. * 0.8, FontWeight::MEDIUM, 0.32..0.40),
+        ("外观与布局", 13. * 0.8, FontWeight::MEDIUM, 0.32..0.40),
+        ("外观与布局", 11., FontWeight::MEDIUM, 0.32..0.40),
+        ("外观与布局", 12., FontWeight::MEDIUM, 0.32..0.40),
+        ("外观与布局", 13.5, FontWeight::MEDIUM, 0.32..0.40),
+        ("终端字重回看行数", 13., FontWeight::NORMAL, 0.29..0.36),
+        ("回看与鼠标操作", 13., FontWeight::SEMIBOLD, 0.38..0.45),
+        ("锁定界面缩放", 13., FontWeight::BOLD, 0.44..0.51),
+    ] {
+        let mut font = crate::ui::ui_font(&json!({}));
+        if weight == FontWeight::NORMAL {
+            font.fallbacks = None;
+        }
+        font.weight = weight;
+        let font_id = system.font_id(&font).unwrap();
+        // Exercise the same mixed-script shaping path as a real settings row.
+        let line = format!("FileTerm {sample} 100%");
+        let layout = system.layout_line(
+            &line,
+            px(size),
+            &[FontRun {
+                font_id,
+                len: line.len(),
+            }],
+        );
+        let mut sc = font.clone();
+        sc.family = "HarmonyOS Sans SC".into();
+        sc.fallbacks = None;
+        let sc_id = system.font_id(&sc).unwrap();
+        assert_eq!(layout.runs[0].font_id, font_id);
+        let glyphs: Vec<_> = layout
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(move |g| (run.font_id, g)))
+            .filter(|(_, g)| line.as_bytes()[g.index] != b' ')
+            .collect();
+        assert_eq!(glyphs.len(), sample.chars().count() + "FileTerm100%".len());
+        for scale_factor in [1., 1.2, 1.25, 1.5, 1.75, 2.] {
+            for x in 0..4 {
+                let mut coverage = 0u32;
+                let mut hard_edges = 0;
+                let mut edges = 0;
+                let mut ink = 0;
+                let mut intermediate = 0;
+                let mut shaded = [0usize; 3];
+                let mut latin_ink = 0;
+                let mut latin_midtones = 0;
+                for ((actual, glyph), ch) in glyphs.iter().zip(line.chars().filter(|c| *c != ' ')) {
+                    let expected = if ch.is_ascii() { font_id } else { sc_id };
+                    assert_eq!(glyph.id, system.glyph_for_char(expected, ch).unwrap());
+                    assert_eq!(*actual == font_id, ch.is_ascii());
+                    let params = RenderGlyphParams {
+                        font_id: *actual,
+                        glyph_id: glyph.id,
+                        font_size: px(size),
+                        subpixel_variant: gpui_kit::point(x, 0),
+                        scale_factor,
+                        is_emoji: false,
+                        subpixel_rendering: false,
+                        dilation: 0,
+                    };
+                    let bounds = system.glyph_raster_bounds(&params).unwrap();
+                    let (_, mask) = system.rasterize_glyph(&params, bounds).unwrap();
+                    if ch.is_ascii() {
+                        for alpha in mask {
+                            latin_ink += usize::from(alpha > 10);
+                            latin_midtones += usize::from((36..220).contains(&alpha));
+                        }
+                        continue;
+                    }
+                    let width = bounds.size.width.0 as usize;
+                    for (i, alpha) in mask.iter().enumerate() {
+                        let delta = alpha.abs_diff(if i < width { 0 } else { mask[i - width] });
+                        edges += usize::from(delta > 36);
+                        hard_edges += usize::from(delta > 215);
+                    }
+                    for alpha in mask {
+                        for (n, table) in shaded.iter_mut().zip(&corrected) {
+                            *n += usize::from((36..220).contains(&table[alpha as usize]));
+                        }
+                        coverage += u32::from(alpha);
+                        ink += usize::from(alpha > 10);
+                        intermediate += usize::from((36..220).contains(&alpha));
+                    }
+                }
+                assert!(
+                    latin_midtones * 5 > latin_ink,
+                    "size={size}, scale={scale_factor}, x={x}, Latin={latin_midtones}/{latin_ink}"
+                );
+                for n in shaded {
+                    assert!(n * 5 > ink, "{sample} {scale_factor} shaded={n}/{ink}");
+                }
+                // Density should stay stable for each weight as device scale changes.
+                let density = coverage as f32
+                    / (255. * sample.chars().count() as f32 * (size * scale_factor).powi(2));
+                assert!(
+                    density_range.contains(&density),
+                    "sample={sample}, scale={scale_factor}, x={x}, density={density}"
+                );
+                // Measure vertical edges independently of the solid interior of bold glyphs.
+                assert!(
+                    hard_edges * 5 < edges,
+                    "sample={sample}, scale={scale_factor}, x={x}, hard={hard_edges}/{edges}"
+                );
+                // At 125% the default one-axis masks have ~33% midtones vs ~60% symmetric.
+                assert!(
+                    weight != FontWeight::MEDIUM
+                        || scale_factor > 1.5
+                        || intermediate * 100 > ink * 45,
+                    "size={size}, scale={scale_factor}, x={x}, intermediate={intermediate}/{ink}"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_harmony_localized_family_preserves_antialiasing() {
+    use gpui_kit::{PlatformTextSystem, RenderGlyphParams};
+    use std::borrow::Cow;
+    let system = gpui_platform_windows::isolated_text_system().unwrap();
+    system
+        .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
+        .unwrap();
+    for ch in "外观与布局".chars() {
+        for scale_factor in [1., 1.25, 1.5, 2.] {
+            let raster = |family| {
+                let font_id = system.font_id(&gpui_kit::font(family)).unwrap();
+                let params = RenderGlyphParams {
+                    font_id,
+                    glyph_id: system.glyph_for_char(font_id, ch).unwrap(),
+                    font_size: px(13.),
+                    subpixel_variant: Default::default(),
+                    scale_factor,
+                    is_emoji: false,
+                    subpixel_rendering: false,
+                    dilation: 0,
+                };
+                let bounds = system.glyph_raster_bounds(&params).unwrap();
+                (bounds, system.rasterize_glyph(&params, bounds).unwrap().1)
+            };
+            assert!(
+                raster("HarmonyOS Sans SC") == raster("鸿蒙黑体"),
+                "{ch} at {scale_factor}"
+            );
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_mixed_font_fallbacks_follow_each_run() {
+    use gpui_kit::{FontRun, PlatformTextSystem};
+    use std::borrow::Cow;
+    let system = gpui_platform_windows::isolated_text_system().unwrap();
+    system
+        .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
+        .unwrap();
+    let ui = system.font_id(&crate::ui::ui_font(&json!({}))).unwrap();
+    let code = system
+        .font_id(&crate::ui::code_font("JetBrains Mono".into()))
+        .unwrap();
+    let expected = ["HarmonyOS Sans SC", "Noto Sans SC"].map(|name| {
+        let id = system.font_id(&gpui_kit::font(name)).unwrap();
+        system.glyph_for_char(id, '界').unwrap()
+    });
+    assert_ne!(expected[0], expected[1]);
+    for (ids, want) in [
+        ([ui, code], expected),
+        ([code, ui], [expected[1], expected[0]]),
+    ] {
+        let runs = ids.map(|font_id| FontRun {
+            font_id,
+            len: "a界".len(),
+        });
+        let layout = system.layout_line("a界a界", px(13.), &runs);
+        let actual: Vec<_> = layout
+            .runs
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .filter(|glyph| glyph.index % "a界".len() != 0)
+            .map(|glyph| glyph.id)
+            .collect();
+        assert_eq!(actual, want);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_respects_explicit_chinese_fallback() {
+    use gpui_kit::{FontRun, PlatformTextSystem};
+    use std::borrow::Cow;
+    let system = gpui_platform_windows::isolated_text_system().unwrap();
+    system
+        .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
+        .unwrap();
+    let mut ui = gpui_kit::font("Segoe UI");
+    ui.fallbacks = Some(gpui_kit::FontFallbacks::from_fonts(vec![
+        "HarmonyOS Sans SC".into(),
+    ]));
+    let mut localized = ui.clone();
+    localized.fallbacks = Some(gpui_kit::FontFallbacks::from_fonts(vec!["鸿蒙黑体".into()]));
+    for (font, expected) in [
+        (localized, "HarmonyOS Sans SC"),
+        (ui, "HarmonyOS Sans SC"),
+        (
+            crate::ui::code_font("JetBrains Mono".into()),
+            "Noto Sans SC",
+        ),
+        (crate::ui::code_font("Consolas".into()), "Noto Sans SC"),
+    ] {
+        let primary = &font.family;
+        let sc = system.font_id(&gpui_kit::font(expected)).unwrap();
+        let font_id = system.font_id(&font).unwrap();
+        let text = "a终端字重";
+        let layout = system.layout_line(
+            text,
+            px(13.),
+            &[FontRun {
+                font_id,
+                len: text.len(),
+            }],
+        );
+        let glyphs: Vec<_> = layout.runs.iter().flat_map(|run| &run.glyphs).collect();
+        assert_eq!(glyphs.len(), text.chars().count());
+        for (glyph, ch) in glyphs.iter().zip(text.chars()).skip(1) {
+            assert_eq!(
+                glyph.id,
+                system.glyph_for_char(sc, ch).unwrap(),
+                "{primary} {ch}"
+            );
+        }
+    }
+}
+
+#[cfg(windows)]
+#[gpui_kit::test]
+fn windows_startup_uses_grayscale_text(cx: &mut gpui_kit::TestAppContext) {
+    let (store, root) = fixture();
+    cx.update(|cx| {
+        crate::initialize(cx, &store);
+        assert_eq!(
+            cx.text_rendering_mode(),
+            gpui_kit::TextRenderingMode::Grayscale
+        );
+    });
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[gpui_kit::test]
@@ -104,6 +389,27 @@ fn connected_workspace_restores_files_and_preserves_the_active_tab(
             view.read(cx).sessions.active.as_deref(),
             Some("terminal-demo")
         );
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn sidebar_rows_grow_with_text(cx: &mut gpui_kit::TestAppContext) {
+    let (workspace, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        for (percent, height) in [(150, 48.), (100, 40.), (80, 40.)] {
+            workspace.update(cx, |s, cx| {
+                s.store.preferences["uiFontScalePercent"] = percent.into();
+                s.refresh_palette(w, cx);
+                cx.notify();
+            });
+            w.render_frame(cx);
+            let row = w.find("sidebar-material-dashboard").bounds();
+            assert!(
+                (row.size.height - px(height)).abs() <= px(1.),
+                "{percent}: {row:?}"
+            );
+        }
     });
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -137,10 +443,57 @@ fn navigate_to_connections(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn workspace_tool_labels_follow_their_actions(cx: &mut gpui_kit::TestAppContext) {
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find("open_in_full").label(), Some("放大工作区"));
+        w.click("open_in_full", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("close_fullscreen").label(), Some("缩小工作区"));
+        w.click("close_fullscreen", cx);
+        connected_workspace(&ws, w, cx);
+        assert_eq!(
+            w.find("material-auto_awesome").label(),
+            Some("打开 AI Copilot")
+        );
+        w.click("material-auto_awesome", cx);
+        w.render_frame(cx);
+        assert_eq!(
+            w.find("material-auto_awesome").label(),
+            Some("关闭 AI Copilot")
+        );
+        w.click("material-auto_awesome", cx);
+        assert!(!ws.read(cx).sessions.copilot_open);
+        ws.update(cx, |ws, cx| {
+            ws.sessions.tabs[0]["sessionType"] = "local".into();
+            ws.sessions.snapshot["tabs"][0]["sessionType"] = "local".into();
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert_eq!(ws.read(cx).session_sidebar_width(), 0.);
+        w.click("app-server", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("host-tools-handle").is_some());
+        w.click("host-tools-handle", cx);
+        assert!(!ws.read(cx).sessions.host_tools_open);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn independent_home_tabs(cx: &mut gpui_kit::TestAppContext) {
     let (workspace, cx, root) = open_workspace(cx);
     cx.update(|w, cx| {
         w.click("overview-connections", cx);
+        w.render_frame(cx);
+        let plus = w.find("app-plus");
+        assert_eq!(plus.label(), Some("新标签页"));
+        assert_eq!(plus.bounds().size, size(px(28.), px(28.)));
+        assert_eq!(
+            plus.bounds().left() - w.find(("tab", 0usize)).bounds().right(),
+            px(6.)
+        );
         w.click("app-plus", cx);
         assert_eq!(workspace.read(cx).page, Page::Overview);
         assert_eq!(workspace.read(cx).sessions.order.len(), 2);
@@ -158,9 +511,49 @@ fn independent_home_tabs(cx: &mut gpui_kit::TestAppContext) {
         );
         assert_eq!(workspace.read(cx).page, Page::Connections);
         assert_eq!(workspace.read(cx).sessions.order.len(), 1);
+        w.render_frame(cx);
+        let close = w.find(("close", 0usize)).bounds();
+        assert_eq!(close.size, size(px(18.), px(18.)));
+        assert_eq!(
+            close.center().y,
+            w.find(("tab", 0usize)).bounds().center().y
+        );
         w.click(("close", 0usize), cx);
         assert_eq!(workspace.read(cx).page, Page::Overview);
         assert_eq!(workspace.read(cx).sessions.order.len(), 1);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn theme_switch_preserves_file_icons_and_separate_ui_and_code_fonts(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (workspace, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        for mode in ["dark", "light"] {
+            workspace.update(cx, |ws, cx| {
+                let mut patch = crate::ui::presets::patch(&ws.store.preferences, "fileterm", mode);
+                if mode == "dark" {
+                    assert_eq!(ws.store.preferences["fileIconTheme"], "fileterm");
+                    patch["fileIconTheme"] = json!("jetbrains");
+                    patch["themeConfig"]["theme"]["fonts"] =
+                        json!({"ui": "HarmonyOS Sans", "code": "JetBrains Mono"});
+                }
+                ws.set_preference(patch, w, cx);
+            });
+            assert_home(w, cx);
+            assert_eq!(workspace.read(cx).palette.dark, mode == "dark");
+            assert_eq!(
+                workspace.read(cx).store.preferences["fileIconTheme"],
+                "jetbrains"
+            );
+            assert_eq!(
+                gpui_kit::component::Theme::global(cx).font_family.as_ref(),
+                "HarmonyOS Sans"
+            );
+            assert_eq!(crate::ui::mono(cx).family.as_ref(), "JetBrains Mono");
+        }
     });
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -210,7 +603,7 @@ fn native_frames() {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
-            let mut options = initialize(cx, &store);
+            let mut options = crate::initialize(cx, &store);
             options.show = false;
             options.focus = false;
             let opening = gpui_kit::open_window(options, cx, move |w, cx| {

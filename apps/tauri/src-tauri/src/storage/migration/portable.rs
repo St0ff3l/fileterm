@@ -138,7 +138,8 @@ fn directory_has_entries(directory: &Path) -> Result<bool, AppError> {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name == PORTABLE_MIGRATION_MARKER
             || matches!(name.as_str(), ".profiles.lock" | ".secret-store.lock" | "logs")
-            || name == "mcp-runtime.json"
+            || matches!(name.as_str(), "mcp-runtime.json" | "mcp-runtime.lock")
+            || (name.starts_with(".mcp-runtime-") && name.ends_with(".tmp"))
             || name.starts_with(".portable-migration-")
             || name.starts_with(".portable-migration.json.")
         {

@@ -34,6 +34,7 @@ impl Default for WorkspaceState {
             background_remote_commands: Arc::new(
                 crate::services::mcp::BackgroundRemoteCommandRegistry::default(),
             ),
+            mcp_descriptor_digest: Default::default(),
             standalone_tunnels: Default::default(),
             remote_forwards: Arc::new(RwLock::new(HashMap::new())),
             transfers: Arc::new(RwLock::new(Vec::new())),
@@ -58,12 +59,12 @@ impl Default for WorkspaceState {
             active_pane_tab_id_by_root: Arc::new(RwLock::new(HashMap::new())),
             ai_session_revisions: Arc::new(RwLock::new(HashMap::new())),
             #[cfg(all(
-                feature = "desktop",
+                any(feature = "desktop", all(windows, feature = "portable-updater")),
                 any(target_os = "windows", target_os = "macos", target_os = "linux")
             ))]
             update_plan: Default::default(),
             #[cfg(all(
-                feature = "desktop",
+                any(feature = "desktop", all(windows, feature = "portable-updater")),
                 any(target_os = "windows", target_os = "macos", target_os = "linux")
             ))]
             downloaded_update: Arc::new(Mutex::new(None)),
