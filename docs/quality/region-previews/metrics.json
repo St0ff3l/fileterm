@@ -6142,5 +6142,565 @@
       "width": 1280,
       "height": 720
     }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
   }
 ]

@@ -83,7 +83,7 @@ function Copilot({ activeSession }) {
 }
 
 export function WorkspacePreview({ id }) {
-  const [height, setHeight] = React.useState(216)
+  const [height, setHeight] = React.useState(id === 'workspace-sftp' ? 320 : 216)
   const connecting = id === 'workspace-connecting'
   const compact = id === 'workspace-compact'
   const expanded = id === 'workspace-ai'
@@ -96,6 +96,19 @@ export function WorkspacePreview({ id }) {
   const current = {
     ...session.sessions[tab.id],
     aiSessionRevision: target.revision,
+    ...(id === 'workspace-sftp'
+      ? { remoteCapabilities: { ...session.sessions[tab.id].remoteCapabilities, ...regions.sftp } }
+      : {}),
+    ...(id === 'workspace-process-tip'
+      ? {
+          systemMetrics: {
+            ...session.sessions[tab.id].systemMetrics,
+            topProcesses: session.sessions[tab.id].systemMetrics.topProcesses.map((process, i) =>
+              i ? process : { ...process, command: regions.longCommand }
+            )
+          }
+        }
+      : {}),
     ...(connecting
       ? { connected: false, remoteFiles: [], systemMetrics: undefined, terminalTranscript: '连接主机...\r\n' }
       : {})
@@ -164,11 +177,11 @@ export function WorkspacePreview({ id }) {
           activeSession={current}
           terminalActiveSession={panes[active.id]}
           isWorkspaceRefreshing={connecting}
-          activeView="file"
+          activeView={id.startsWith('workspace-send-') ? 'command' : 'file'}
           filePaneMode="local"
           filePanelHeight={height}
-          filePanelRatio={30}
-          filePanelSnapTarget="disk-header"
+          filePanelRatio={id === 'workspace-sftp' ? (320 / 720) * 100 : 30}
+          filePanelSnapTarget={id === 'workspace-sftp' ? null : 'disk-header'}
           onFilePanelHeightChange={setHeight}
           localItems={withParentRow(session.localPath, session.localFiles)}
           localPath={session.localPath}
@@ -182,7 +195,7 @@ export function WorkspacePreview({ id }) {
           onCommandPaneWidthChange={noop}
           terminalDockSendScope="current"
           terminalDockSelectedTabIds={[]}
-          sendTargets={[{ tabId: tab.id, index: 2, title: tab.title }]}
+          sendTargets={[{ tabId: tab.id, index: 2, title: tab.title, isCurrent: true }]}
         />
       </div>
       {expanded && (

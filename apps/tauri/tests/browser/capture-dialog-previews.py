@@ -176,6 +176,24 @@ with sync_playwright() as playwright:
                             state="visible" if case_id == "workspace-connecting" else "hidden"
                         )
                         page.wait_for_timeout(350)
+                        if case_id == "workspace-path-focus":
+                            page.locator(".local-pane .pane-path-bar input").first.focus()
+                        elif case_id == "workspace-filter-focus":
+                            page.locator(".remote-pane .pane-filter-input").first.focus()
+                        elif case_id == "workspace-file-menu":
+                            page.locator(".remote-pane tbody tr", has_text="backup").first.click(button="right")
+                            page.locator(".file-context-menu").wait_for()
+                        elif case_id == "workspace-sftp":
+                            page.locator(".remote-capability-panel summary").click()
+                            page.locator(".remote-capability-panel__body").wait_for()
+                        elif case_id.startswith("workspace-send-"):
+                            page.locator(".command-folder-tab-temporary").click()
+                            page.locator(".session-send-target-picker .custom-select-trigger").click()
+                            page.locator(".custom-select-dropdown").wait_for()
+                            if case_id == "workspace-send-selected":
+                                page.locator(".custom-select-dropdown .custom-select-option").nth(2).click()
+                                page.locator(".session-send-target-item").first.click()
+                                page.locator(".session-send-target-item.is-checked").wait_for()
                     if case_id.startswith("copilot-") or case_id == "workspace-ai":
                         page.locator(".ai-copilot-conversation-back").click()
                         if case_id == "copilot-delete":
@@ -184,6 +202,9 @@ with sync_playwright() as playwright:
                             page.locator(".ai-copilot-conversation-list-item-open").click()
                             page.locator(".ai-copilot-panel pre").first.wait_for()
                     page.mouse.move(800, 0)
+                    if case_id == "workspace-process-tip":
+                        page.locator(".process-hover-detail").first.hover()
+                        page.locator(".metric-hover-detail-tooltip").wait_for()
                 elif case_id.startswith("session-"):
                     page.locator(".workspace-loading-state").first.wait_for(state="hidden")
                     if case_id == "session-command-list":

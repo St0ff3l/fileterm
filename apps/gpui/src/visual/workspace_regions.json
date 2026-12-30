@@ -1,4 +1,10 @@
 {
+  "longCommand": "/usr/bin/python3 -m calendar --config /srv/apps/calendar/config/server.conf",
+  "sftp": {
+    "extensions": ["statvfs@openssh.com", "hardlink@openssh.com"],
+    "checksumAlgorithms": ["SHA-256 (SSH exec)"],
+    "serverCopy": true
+  },
   "tools": {
     "services": "nginx.service loaded active running Web server\nsshd.service loaded active running OpenSSH server\nbackup.service loaded inactive dead Nightly backup",
     "containers": "{\"ID\":\"1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef\",\"Names\":\"web\",\"Image\":\"nginx:alpine\",\"Status\":\"Up 3 hours\",\"Ports\":\"127.0.0.1:8080->80/tcp\",\"State\":\"running\"}\n{\"ID\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"Names\":\"storage\",\"Image\":\"redis:7\",\"Status\":\"Up 5 days\",\"State\":\"running\"}",

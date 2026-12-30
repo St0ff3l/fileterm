@@ -48,7 +48,7 @@ const inventory = [
       ])
   )
 ].sort()
-assert.equal(inventory.length, 77, `Expected 77 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 84, `Expected 84 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
