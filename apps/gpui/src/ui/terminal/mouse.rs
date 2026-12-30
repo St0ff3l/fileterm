@@ -1,3 +1,4 @@
+#[path = "mouse/wheel.rs"]
 mod wheel;
 use super::engine::{MouseProtocolEncoding as Encoding, MouseProtocolMode as Mode};
 use super::{

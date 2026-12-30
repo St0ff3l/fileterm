@@ -1,19 +1,24 @@
 mod actions;
 pub(super) mod connection;
-mod engine;
+use crate::services::terminal as engine;
+#[path = "../ui/terminal/highlight.rs"]
 mod highlight;
+#[path = "../ui/terminal/input.rs"]
 mod input;
+#[path = "../ui/terminal/mouse.rs"]
 mod mouse;
+#[path = "../ui/terminal/paint.rs"]
 mod paint;
 pub(super) mod paste;
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "linux")))]
 mod pty;
 #[cfg(test)]
 mod replay;
 mod replies;
+#[path = "../ui/terminal/search.rs"]
 mod search;
 mod selection;
-mod vim;
+use engine::vim;
 pub(super) mod zoom;
 
 use crate::{Workspace, tr};
@@ -31,10 +36,7 @@ use selection::Selection;
 
 const BLINK: Duration = Duration::from_millis(600);
 
-fn nonzero(v: u16) -> NonZeroU16 {
-    NonZeroU16::new(v).unwrap_or(NonZeroU16::MIN)
-}
-
+use engine::nonzero;
 pub(super) fn history_limit(preferences: &Value) -> usize {
     let interaction = &preferences["terminalInteraction"];
     if interaction["unlimitedScrollback"] == true {

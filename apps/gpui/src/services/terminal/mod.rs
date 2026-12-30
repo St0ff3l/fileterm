@@ -1,3 +1,12 @@
+mod search;
+mod selection;
+pub(crate) mod vim;
+pub(crate) use search::{HIGHLIGHT_LIMIT, Seek};
+pub(crate) use selection::{Position, Selection};
+pub(crate) fn nonzero(v: u16) -> NonZeroU16 {
+    NonZeroU16::new(v).unwrap_or(NonZeroU16::MIN)
+}
+
 use alacritty_terminal::{
     Term,
     event::{Event, EventListener},
@@ -56,7 +65,7 @@ impl Dimensions for Size {
 }
 
 #[derive(Default)]
-pub(super) struct Events {
+struct Events {
     pub replies: Vec<Event>,
     pub title: Option<String>,
     pub bell: bool,
@@ -88,7 +97,7 @@ impl EventListener for Listener {
         }
     }
 }
-pub(super) struct Screen {
+pub(crate) struct Screen {
     term: Term<Listener>,
     parser: ansi::Processor,
     modes: vte::Parser,
@@ -172,8 +181,8 @@ impl Screen {
     }
     pub fn size(&self) -> (NonZeroU16, NonZeroU16) {
         (
-            super::nonzero(self.term.screen_lines() as u16),
-            super::nonzero(self.term.columns() as u16),
+            nonzero(self.term.screen_lines() as u16),
+            nonzero(self.term.columns() as u16),
         )
     }
     pub fn set_size(&mut self, rows: NonZeroU16, cols: NonZeroU16) {
@@ -430,5 +439,27 @@ impl Cell<'_> {
     }
     pub fn bgcolor(&self) -> Color {
         self.raw.bg.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pane_events_and_synchronized_output() {
+        let mut screen = Screen::new(8);
+        screen.process(b"\x1b]2;test\x07\x07\x1b]52;c;?\x07\x1b[6n");
+        assert_eq!(screen.events.0.borrow().title.as_deref(), Some("test"));
+        assert!(screen.events.0.borrow().bell);
+        assert!(
+            matches!(screen.replies().as_slice(),[Event::PtyWrite(reply)] if reply=="\x1b[1;1R")
+        );
+        assert!(screen.replies().is_empty());
+        screen.process(b"\x1b[?2026hhidden");
+        assert!(screen.deadline().is_some());
+        assert_eq!(screen.contents(), "");
+        screen.finish_sync();
+        assert_eq!(screen.contents(), "hidden");
+        assert!(screen.deadline().is_none());
     }
 }

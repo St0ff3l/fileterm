@@ -11,8 +11,21 @@ use tokio::{
 };
 
 #[test]
-#[ignore = "starts an isolated Windows console session"]
+#[ignore = "starts an isolated local console session"]
 fn local_pty_roundtrip() {
+    #[cfg(windows)]
+    {
+        roundtrip("cmd.exe", &["/D", "/Q"]);
+        roundtrip("powershell.exe", &["-NoLogo", "-NoProfile"]);
+    }
+    #[cfg(target_os = "linux")]
+    // FileTerm prepends -l for bash, but Bash requires long options before -l.
+    roundtrip(
+        "/usr/bin/env",
+        &["/bin/bash", "--noprofile", "--norc", "-i"],
+    );
+}
+fn roundtrip(shell: &str, args: &[&str]) {
     let (store, root) = fixture();
     let app = store.app.clone();
     store.runtime.block_on(async {
@@ -23,8 +36,8 @@ fn local_pty_roundtrip() {
         let channel = commands::app_subscribe_terminal_data(app.clone(), "main".into(), stream);
         let options = LocalTerminalLaunchOptions {
             cwd: Some(root.to_string_lossy().into_owned()),
-            shell: Some("cmd.exe".into()),
-            args: Some(vec!["/D".into(), "/Q".into()]),
+            shell: Some(shell.into()),
+            args: Some(args.iter().map(|s| s.to_string()).collect()),
             ..Default::default()
         };
         let snapshot = commands::app_open_local_terminal(app.clone(), Some(options))
@@ -93,7 +106,7 @@ fn local_pty_roundtrip() {
             .unwrap();
         assert!(closed["sessions"][&id].is_null());
         commands::shutdown_session_workers(&app).await;
-        assert!(result.expect("No local PTY response"));
+        assert!(result.unwrap_or_else(|_| panic!("No local PTY response from {shell}")));
     });
     drop(store);
     std::fs::remove_dir_all(root).unwrap();

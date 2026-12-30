@@ -13,6 +13,7 @@ mod manager;
 mod motion;
 mod overview;
 mod scroll;
+mod services;
 mod session;
 mod settings;
 mod shortcuts;

@@ -1,4 +1,4 @@
-use super::engine::{Color, MouseProtocolMode, Screen};
+use super::{Color, MouseProtocolMode, Screen};
 
 // Match the localized labels in renderer/xterm-adapters/terminal-vim-selection.ts.
 // Character and line modes both span the full intervening rows.
@@ -119,7 +119,7 @@ fn highlight(s: &Screen, row: u16) -> Option<std::ops::Range<u16>> {
 }
 
 // Vim owns the mouse. Only explicit Copy may use its visible highlighted range.
-pub(super) fn selection(s: &Screen) -> Option<String> {
+pub(crate) fn selection(s: &Screen) -> Option<String> {
     if s.mouse_protocol_mode() == MouseProtocolMode::None {
         return None;
     }
