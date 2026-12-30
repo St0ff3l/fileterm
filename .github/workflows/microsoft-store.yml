@@ -1,7 +1,5 @@
 name: Microsoft Store
 on:
-  pull_request:
-    paths: ['scripts/msix/**', '.github/workflows/microsoft-store.yml']
   workflow_dispatch:
   workflow_call:
     inputs:

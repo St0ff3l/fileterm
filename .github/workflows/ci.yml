@@ -183,250 +183,6 @@ jobs:
         timeout-minutes: 5
         run: cargo test --manifest-path tests/ci/tauri-windows-scheduler/Cargo.toml --locked --features windows-scheduler-fixture -- --test-threads=1
 
-  tauri-package-smoke:
-    name: Tauri unsigned package smoke (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos
-            os: macos-26
-            rust_target: aarch64-apple-darwin
-            build_script: release:mac
-          - platform: macos-intel
-            os: macos-26-intel
-            rust_target: x86_64-apple-darwin
-            build_script: release:mac:x64
-          - platform: windows
-            os: windows-2022
-            rust_target: x86_64-pc-windows-msvc
-            build_script: release:win
-          - platform: windows-arm64
-            os: windows-11-vs2026-arm
-            rust_target: aarch64-pc-windows-msvc
-            build_script: release:win:arm64
-          - platform: linux
-            os: ubuntu-22.04
-            rust_target: x86_64-unknown-linux-gnu
-            build_script: release:linux
-            arch: x86_64
-          - platform: linux-arm64
-            os: ubuntu-22.04-arm
-            rust_target: aarch64-unknown-linux-gnu
-            build_script: release:linux:arm64
-            arch: arm64
-    runs-on: ${{ matrix.os }}
-    env:
-      TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_target }}
-
-      # Cache the release-profile target dir built by the smoke package job.
-      # Only main refreshes it: PR runs restore the default-branch cache
-      # read-only so open pull requests cannot evict the caches that release
-      # tags restore from.
-      - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/tauri/src-tauri -> target
-          shared-key: rust-${{ matrix.rust_target }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install Windows native build dependencies
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          choco install nasm --version=2.16.01 --no-progress --yes
-          if ($LASTEXITCODE -ne 0) {
-            throw "Chocolatey failed to install NASM (exit code $LASTEXITCODE)"
-          }
-
-          $nasmPath = @(
-            (Join-Path $env:ProgramFiles 'NASM\nasm.exe')
-            (Join-Path ${env:ProgramFiles(x86)} 'NASM\nasm.exe')
-            (Join-Path $env:ChocolateyInstall 'bin\nasm.exe')
-          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $nasmPath) {
-            throw 'NASM was installed but its executable could not be located'
-          }
-          Split-Path -Parent $nasmPath | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Verify NASM
-        if: matrix.platform == 'windows'
-        run: nasm -v
-
-      - name: Install Linux Tauri package dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 file squashfs-tools zsync rpm cpio desktop-file-utils appstream
-
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build shared packages and typecheck Tauri
-        run: |
-          npm run build:packages
-          npm run typecheck -w @fileterm/tauri
-
-      - name: Package unsigned application
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_args=(--no-sign --ci)
-          case "$RUNNER_OS" in
-            macOS)
-              package_args+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
-              ;;
-            Windows)
-              package_args+=(--config src-tauri/tauri.ci.windows.conf.json)
-              ;;
-          esac
-          npm run ${{ matrix.build_script }} -w @fileterm/tauri -- "${package_args[@]}"
-
-      - name: Verify macOS package
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          bundle_root="apps/tauri/src-tauri/target/${{ matrix.rust_target }}/release/bundle"
-          test -d "$bundle_root/macos/FileTerm.app"
-          test -n "$(find "$bundle_root/dmg" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
-          app_bundle="$bundle_root/macos/FileTerm.app"
-          dock_plugin="$app_bundle/Contents/PlugIns/FileTermDockTile.docktileplugin"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :NSDockTilePlugIn' "$app_bundle/Contents/Info.plist")" = "FileTermDockTile.docktileplugin"
-          codesign --verify --deep --strict "$dock_plugin"
-          xcrun clang -fobjc-arc -framework AppKit tests/ci/macos-dock-tile/lifecycle.m -o "$RUNNER_TEMP/fileterm-dock-tile-test"
-          "$RUNNER_TEMP/fileterm-dock-tile-test" "$dock_plugin"
-          cmp apps/tauri/src-tauri/icons/app/macos/icon.icns "$app_bundle/Contents/Resources/icon.icns"
-          "$bundle_root/macos/FileTerm.app/Contents/MacOS/fileterm" mcp --help
-          node ./tests/ci/mcp-stdio-smoke.mjs "$bundle_root/macos/FileTerm.app/Contents/MacOS/fileterm"
-
-      - name: Verify macOS DMG Finder layout
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          bundle_root="apps/tauri/src-tauri/target/${{ matrix.rust_target }}/release/bundle"
-          dmg_file="$(find "$bundle_root/dmg" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
-          bash scripts/verify-macos-dmg-finder-layout.sh "$dmg_file"
-
-      - name: Verify Windows package
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $bundleDir = 'apps/tauri/src-tauri/target/${{ matrix.rust_target }}/release/bundle/nsis'
-          $installer = Get-ChildItem -LiteralPath $bundleDir -Filter '*-setup.exe' -File | Select-Object -First 1
-          if (-not $installer) { throw 'Unsigned NSIS installer was not generated.' }
-          if (Get-ChildItem -LiteralPath $bundleDir -Filter '*.sig' -File) {
-            throw 'Unsigned package smoke unexpectedly generated an updater signature.'
-          }
-          $binary = 'apps/tauri/src-tauri/target/${{ matrix.rust_target }}/release/fileterm.exe'
-          if (-not (Test-Path -LiteralPath $binary)) { throw 'Release Windows CLI binary was not generated.' }
-          & $binary mcp --help
-          node ./tests/ci/mcp-stdio-smoke.mjs $binary
-
-      - name: Verify Linux package
-        if: startsWith(matrix.platform, 'linux')
-        shell: bash
-        run: |
-          set -euo pipefail
-          bundle_root="apps/tauri/src-tauri/target/${{ matrix.rust_target }}/release/bundle"
-          deb_file="$(find "$bundle_root/deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
-          rpm_file="$(find "$bundle_root/rpm" -maxdepth 1 -type f -name '*.rpm' -print -quit)"
-          appimage_file="$(find "$bundle_root/appimage" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
-          test -n "$deb_file"
-          test -n "$rpm_file"
-          test -n "$appimage_file"
-          bash scripts/ensure-appimage-executable.sh "$appimage_file"
-          dpkg-deb --info "$deb_file"
-          if [[ "${{ matrix.platform }}" == "linux-arm64" ]]; then
-            expected_deb_arch=arm64
-            expected_rpm_arch=aarch64
-          else
-            expected_deb_arch=amd64
-            expected_rpm_arch=x86_64
-          fi
-          bash apps/tauri/scripts/verify-linux-package-metadata.sh \
-            "$bundle_root" "$expected_deb_arch" "$expected_rpm_arch" "$RUNNER_TEMP"
-          binary="apps/tauri/src-tauri/target/${{ matrix.rust_target }}/release/fileterm"
-          test -x "$binary"
-          "$binary" mcp --help
-          node ./tests/ci/mcp-stdio-smoke.mjs "$binary"
-
-      - name: Stage DEB input for Arch package smoke
-        if: startsWith(matrix.platform, 'linux')
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(node -p 'require("./package.json").version')"
-          bundle_root="apps/tauri/src-tauri/target/${{ matrix.rust_target }}/release/bundle"
-          deb_file="$(find "$bundle_root/deb" -maxdepth 1 -type f -name '*.deb' -print -quit)"
-          test -n "$deb_file"
-          input_dir="${RUNNER_TEMP}/fileterm-arch-inputs/deb"
-          mkdir -p "$input_dir"
-          cp "$deb_file" "$input_dir/FileTerm-${version}-linux-${{ matrix.arch }}.deb"
-
-      - name: Upload DEB input for Arch package smoke
-        if: startsWith(matrix.platform, 'linux')
-        uses: actions/upload-artifact@v6
-        with:
-          name: FileTerm-Linux-${{ matrix.arch }}
-          path: ${{ runner.temp }}/fileterm-arch-inputs/
-          if-no-files-found: error
-          retention-days: 1
-
-  tauri-arch-package-smoke:
-    name: Tauri Arch package smoke
-    needs: tauri-package-smoke
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Download Linux DEB inputs
-        uses: actions/download-artifact@v7
-        with:
-          pattern: FileTerm-Linux-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/fileterm-linux-inputs
-
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
-
-      - name: Build and verify Arch packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(node -p 'require("./package.json").version')"
-          output_dir="${RUNNER_TEMP}/fileterm-arch-output"
-          bash apps/tauri/scripts/build-arch-packages.sh \
-            "$version" \
-            "${RUNNER_TEMP}/fileterm-linux-inputs" \
-            "$output_dir"
-          for asset_arch in x86_64 arm64; do
-            package_file="$output_dir/FileTerm-${version}-linux-${asset_arch}.pkg.tar.zst"
-            test -s "$package_file"
-            echo "Built $package_file"
-          done
-
   tauri-serial-virtual:
     name: Tauri virtual serial (ubuntu-22.04)
     runs-on: ubuntu-22.04
@@ -514,8 +270,6 @@ jobs:
     needs:
       - tauri-renderer-and-shared-quality
       - tauri-socket-lifecycle
-      - tauri-package-smoke
-      - tauri-arch-package-smoke
       - tauri-serial-virtual
       - tauri-real-protocols
       - dependency-audit
@@ -525,8 +279,6 @@ jobs:
         env:
           RENDERER_RESULT: "${{ needs['tauri-renderer-and-shared-quality'].result }}"
           SOCKET_RESULT: "${{ needs['tauri-socket-lifecycle'].result }}"
-          PACKAGE_RESULT: "${{ needs['tauri-package-smoke'].result }}"
-          ARCH_PACKAGE_RESULT: "${{ needs['tauri-arch-package-smoke'].result }}"
           SERIAL_RESULT: "${{ needs['tauri-serial-virtual'].result }}"
           PROTOCOL_RESULT: "${{ needs['tauri-real-protocols'].result }}"
           SECURITY_RESULT: "${{ needs['dependency-audit'].result }}"
@@ -534,16 +286,12 @@ jobs:
           set -euo pipefail
           printf 'tauri-renderer-and-shared-quality: %s\n' "$RENDERER_RESULT"
           printf 'tauri-socket-lifecycle: %s\n' "$SOCKET_RESULT"
-          printf 'tauri-package-smoke: %s\n' "$PACKAGE_RESULT"
-          printf 'tauri-arch-package-smoke: %s\n' "$ARCH_PACKAGE_RESULT"
           printf 'tauri-serial-virtual: %s\n' "$SERIAL_RESULT"
           printf 'tauri-real-protocols: %s\n' "$PROTOCOL_RESULT"
           printf 'dependency-audit: %s\n' "$SECURITY_RESULT"
 
           if [ "$RENDERER_RESULT" != success ] ||
             [ "$SOCKET_RESULT" != success ] ||
-            [ "$PACKAGE_RESULT" != success ] ||
-            [ "$ARCH_PACKAGE_RESULT" != success ] ||
             [ "$SERIAL_RESULT" != success ] ||
             [ "$PROTOCOL_RESULT" != success ] ||
             [ "$SECURITY_RESULT" != success ]; then

@@ -12,10 +12,12 @@ FileTerm 采用标准 GitHub 流程：所有功能、修复和版本号更新先
 ## Release flow
 
 1. 在功能、修复或版本分支完成改动；版本号只修改根 `package.json`，随后运行 `npm run sync:version`。
-2. 提 Pull Request 到 `main`，并确认 CI、类型检查、测试与构建全部通过。
+2. 提 Pull Request 到 `main`，确认类型检查、测试和依赖审计通过。PR 和 main 推送均不自动打包桌面安装包或构建 Docker 镜像。
 3. 合并 Pull Request 后，从最新 `main` 创建并推送 `release/<version>`。
 4. 在该 release 分支对应提交创建 `v<version>` tag 并推送；GitHub Actions 验证 tag 位于 `release/*` 后执行桌面各平台打包，并构建和测试 Linux `amd64` / `arm64` Docker 镜像。通过测试的镜像用相同 tag 发布到 Docker Hub 和 GHCR。
 5. 稳定版本 tag（如 `v1.0.0`）创建正式 GitHub Release；带预发布后缀的 tag（如 `v1.0.1-beta.1`）创建 prerelease。
+
+发布时直接构建正式产物，无需先打无签名测试包。遇到临时故障可用 `gh run rerun <run-id> --failed` 重跑失败任务。若需修改代码，按新版本流程发布，保留已有发布快照和标签。
 
 ### Docker Web 镜像发布
 
@@ -26,8 +28,8 @@ FileTerm 采用标准 GitHub 流程：所有功能、修复和版本号更新先
 
 ### Linux 安装检查重试
 
-- PR 的 Linux package test 分开运行原生包构建和 Ubuntu 22.04 / Debian 11 安装检查。安装检查重跑时会复用已上传的原生包。
-- PR 和 Release 使用同一个安装检查脚本。Ubuntu 优先使用 Azure 镜像，Debian 11 优先使用 Debian 归档。识别到临时 APT 下载错误时切换备用源，其他安装错误立即失败。
+- 手动触发的 Linux package test 分开运行原生包构建和 Ubuntu 22.04 / Debian 11 安装检查。安装检查重跑时会复用已上传的原生包。
+- 手动检查和 Release 使用同一个安装检查脚本。Ubuntu 优先使用 Azure 镜像，Debian 11 优先使用 Debian 归档。识别到临时 APT 下载错误时切换备用源，其他安装错误立即失败。
 - 本仓库分支当前的 Linux package test 第一次运行遇到并标记临时 APT 故障时，默认分支上的 **Retry temporary Linux package failures** 会在同一个提交上重跑对应的失败任务，最多自动重跑一次。仍需手动重试时，可以选 **Re-run failed jobs** 或执行 `gh run rerun <run-id> --failed`，无需重新推提交。
 
 ## Release notes 与贡献者展示
