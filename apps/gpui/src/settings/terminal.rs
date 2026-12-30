@@ -339,7 +339,7 @@ impl Workspace {
             .child(
                 row(p, tr(zh, "检测本机 Shell", "Detect local shells"), status)
                 .border_1().border_color(p.border)
-                .rounded(unit(8.)).px(unit(16.)).py(unit(14.))
+                .rounded(unit(6.)).px(unit(16.)).py(unit(14.))
                 .child(
                     p.action_button("rescan-shell")
                         .disabled(scanning)

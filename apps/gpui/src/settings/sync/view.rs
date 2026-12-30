@@ -223,7 +223,13 @@ impl Workspace {
         .layout_control(
             tr(zh, "配置同步", "Sync"),
             ["WebDAV", "S3"],
-            (Some(192.), 26., 4., 4.),
+            (
+                Some(192.),
+                26.,
+                4.,
+                4.,
+                crate::ui::segmented::SegmentShape::SettingsTabs,
+            ),
             Some(["app-cloud", "app-database"]),
             cx,
             move |ws, i, cx| {
@@ -235,7 +241,7 @@ impl Workspace {
                 }
             },
         );
-        let layout = panel().child(buttons.rounded(unit(10.)).mb(unit(16.)));
+        let layout = panel().child(buttons.mb(unit(16.)));
         if self.settings.draft.is_null() && !self.read_sync_config() {
             return layout
                 .child(hint(
@@ -316,7 +322,7 @@ impl Workspace {
             ));
         }
         let ready = self.sync_ready(cx);
-        let mut manual=panel().flex_none().gap(unit(8.)).rounded(unit(8.)).border_1().border_color(p.border).bg(p.card).px(unit(16.)).py(unit(14.))
+        let mut manual=panel().flex_none().gap(unit(8.)).rounded(unit(10.)).border_1().border_color(p.border).bg(p.card).px(unit(16.)).py(unit(14.))
             .child(line().gap(unit(8.)).font_weight(FontWeight::SEMIBOLD).child(icon("app-refresh",14.,p.text)).child(tr(zh,"手动数据同步","Manual backup")))
             .child(hint(p,tr(zh,"备份包含 SSH 密钥库和已保存口令，由远程备份密码加密。上传和恢复前请先启用并保存配置。","Your SSH keys and saved credentials are encrypted using the backup password. Enable and save settings before uploading or restoring.")))
             .child(p.action_button("sync-security").panel_label(tr(zh,"设置备份密码","Set backup password")).disabled(busy)
@@ -367,7 +373,13 @@ impl Workspace {
             );
             manual = manual.child(
                 row(p, label, op.warning(zh))
-                    .child(if busy { menu.compact(true) } else { menu })
+                    .rounded(unit(8.))
+                    .px(unit(12.))
+                    .py(unit(10.))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.modal)
+                    .child(menu.disabled(busy))
                     .child(
                         p.action_button(format!("sync-{id}"))
                             .panel_label(label)

@@ -192,6 +192,7 @@ impl Panel {
             d.centered()
                 .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(600.)))
                 .bg(cx.global::<crate::Palette>().modal)
+                .rounded(unit(crate::ui::confirm::DIALOG_RADIUS))
                 .pt(unit(0.))
                 .px(unit(16.))
                 .overflow_hidden()

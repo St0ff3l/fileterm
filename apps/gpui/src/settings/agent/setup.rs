@@ -151,10 +151,17 @@ impl Workspace {
             palette: p,
             disabled: [false; 2],
         }
-        .control(
+        .layout_control(
             tr(zh, "接入方式", "Connection method"),
             ["agent-mcp-tab", "agent-cli-tab"],
-            224.,
+            (
+                Some(224.),
+                28.,
+                3.,
+                2.,
+                crate::ui::segmented::SegmentShape::SettingsTabs,
+            ),
+            None,
             cx,
             move |ws, i, cx| {
                 if ws.agent_page(generation) {

@@ -30,6 +30,20 @@ pub(crate) fn position(key: &'static str, target: f32, w: &mut Window, cx: &mut 
     position
 }
 
+pub(crate) enum SegmentShape {
+    Control,
+    SettingsTabs,
+}
+
+impl SegmentShape {
+    fn radii(self) -> (Pixels, Pixels) {
+        match self {
+            Self::Control => (unit(4.), unit(2.)),
+            Self::SettingsTabs => (unit(10.), unit(7.)),
+        }
+    }
+}
+
 pub struct Segments<const N: usize> {
     pub key: &'static str,
     pub selected: usize,
@@ -108,6 +122,7 @@ impl<const N: usize> RenderOnce for Options<N> {
 
 #[derive(IntoElement)]
 struct Indicator<const N: usize> {
+    radius: Pixels,
     segments: Segments<N>,
     icons: Option<[&'static str; N]>,
     cells: Rc<Cell<Vec<Bounds<Pixels>>>>,
@@ -155,18 +170,26 @@ impl<const N: usize> Segments<N> {
         change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
     ) -> Stateful<Div> {
         let gap = if self.neutral { 4. } else { 2. };
-        self.layout_control(title, ids, (Some(width), height, 3., gap), None, cx, change)
+        self.layout_control(
+            title,
+            ids,
+            (Some(width), height, 3., gap, SegmentShape::Control),
+            None,
+            cx,
+            change,
+        )
     }
 
     pub fn layout_control(
         self,
         title: &'static str,
         ids: [&'static str; N],
-        (width, height, inset, gap): (Option<f32>, f32, f32, f32),
+        (width, height, inset, gap, shape): (Option<f32>, f32, f32, f32, SegmentShape),
         icons: Option<[&'static str; N]>,
         cx: &Context<Workspace>,
         change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
     ) -> Stateful<Div> {
+        let (outer, radius) = shape.radii();
         let disabled = self.disabled;
         let p = self.palette;
         let current = self.selected;
@@ -185,7 +208,7 @@ impl<const N: usize> Segments<N> {
             .bg(p.bg)
             .border_1()
             .border_color(p.border)
-            .rounded(unit(4.))
+            .rounded(outer)
             .p(unit(inset));
         // Reuse GPUI's device-snapped button bounds, including uneven column widths.
         let cells = Rc::new(Cell::new(Vec::new()));
@@ -210,7 +233,7 @@ impl<const N: usize> Segments<N> {
                 .min_w_0()
                 .h(unit(height))
                 .px(unit(2.))
-                .rounded(unit(2.))
+                .rounded(radius)
                 .justify_center()
                 .items_center()
                 .text_color(if disabled[i] { p.faint } else { p.muted })
@@ -248,6 +271,7 @@ impl<const N: usize> Segments<N> {
             select: Box::new(cx.listener(move |ws, i: &usize, _, cx| keyboard(ws, *i, cx))),
         };
         group.child(options).child(Indicator {
+            radius,
             segments: self,
             icons,
             cells,
@@ -268,6 +292,7 @@ fn slot(cells: &[Bounds<Pixels>], position: f32) -> Bounds<Pixels> {
 impl<const N: usize> RenderOnce for Indicator<N> {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
         let Indicator {
+            radius,
             segments,
             icons,
             cells,
@@ -329,11 +354,11 @@ impl<const N: usize> RenderOnce for Indicator<N> {
                 };
                 w.paint_drop_shadows(
                     clip.bounds,
-                    unit(2.).into(),
+                    radius.into(),
                     &[BoxShadow::new(unit(0.), unit(1.), rgba(0x0000000d).into())
                         .blur_radius(unit(2.))],
                 );
-                w.paint_quad(fill(clip.bounds, color).corner_radii(unit(2.)));
+                w.paint_quad(fill(clip.bounds, color).corner_radii(radius));
                 w.with_content_mask(Some(clip), |w| {
                     for label in &mut labels {
                         label.paint(w, cx)
@@ -349,6 +374,13 @@ impl<const N: usize> RenderOnce for Indicator<N> {
 #[cfg(test)]
 mod tests {
     use super::interpolate;
+    #[test]
+    fn settings_tabs_keep_their_own_frame_and_indicator_corners() {
+        use super::{SegmentShape, unit};
+        assert_eq!(SegmentShape::Control.radii(), (unit(4.), unit(2.)));
+        assert_eq!(SegmentShape::SettingsTabs.radii(), (unit(10.), unit(7.)));
+    }
+
     #[test]
     fn arrows_skip_disabled_options_and_wrap() {
         use super::next_enabled;

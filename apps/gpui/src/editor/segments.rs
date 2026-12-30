@@ -94,7 +94,13 @@ impl Form<'_, '_> {
                 "editor-protocol-telnet",
                 "editor-protocol-ssh-config",
             ],
-            (None, 28., 3., 4.),
+            (
+                None,
+                28.,
+                3.,
+                4.,
+                crate::ui::segmented::SegmentShape::Control,
+            ),
             Some(protocols.map(|(_, _, symbol)| symbol)),
             self.cx,
             move |view, i, cx| {

@@ -280,7 +280,7 @@ impl Panel {
                     ))
                     .pt(unit(0.))
                     .pb(unit(0.))
-                    .rounded(unit(18.))
+                    .rounded(unit(crate::ui::confirm::FORM_RADIUS))
                     .gap(unit(16.))
                     .px(unit(16.))
                     .overflow_hidden()

@@ -248,7 +248,7 @@ impl Workspace {
                 .gap(unit(14.))
                 .px(unit(16.))
                 .py(unit(14.))
-                .rounded(unit(8.))
+                .rounded(unit(6.))
                 .border_1()
                 .border_color(p.border)
                 .bg(p.card)

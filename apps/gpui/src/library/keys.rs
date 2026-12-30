@@ -447,7 +447,7 @@ impl Render for KeyDialog {
                                 .gap(unit(8.))
                                 .h(unit(36.))
                                 .bg(p.input)
-                                .rounded(unit(6.))
+                                .rounded(unit(8.))
                                 .border_1()
                                 .border_color(p.border)
                                 .px(unit(10.))
@@ -489,6 +489,7 @@ impl Render for KeyDialog {
                         .child(
                             div().size_full().when(hidden, |d| d.opacity(0.)).child(
                                 Textarea::new(state)
+                                    .rounded(unit(4.))
                                     .h(unit(134.))
                                     .disabled(busy)
                                     .aria_label(tr(zh, "私钥文本", "Private key text")),
@@ -501,7 +502,7 @@ impl Render for KeyDialog {
                                     .inset_0()
                                     .border_1()
                                     .border_color(self.palette.border)
-                                    .rounded(unit(6.))
+                                    .rounded(unit(4.))
                                     .p(unit(10.))
                                     .text_color(self.palette.muted)
                                     .child(if filled {
@@ -601,6 +602,7 @@ impl Workspace {
                 540.,
                 draft.saving || draft.choosing,
             )
+            .confirmation_corners(w)
             .ok_disabled(disabled)
             .child(form.clone())
             .ok_text(tr(zh, "保存", "Save"))

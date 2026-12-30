@@ -8,6 +8,11 @@ use gpui_kit::component::{
     dialog::{Cancel, Confirm},
 };
 
+// .modal-card, .ft-dialog and .confirm-action-dialog have distinct silhouettes.
+pub(crate) const FORM_RADIUS: f32 = 16.;
+pub(crate) const DIALOG_RADIUS: f32 = 14.;
+const CONFIRM_RADIUS: f32 = 18.;
+
 pub struct Confirmation {
     dialog: AlertDialog,
     footer: Actions,
@@ -58,6 +63,14 @@ impl Confirmation {
                 .rounded(unit(16.))
                 .px(unit(20.))
                 .pt(unit(20.));
+        }
+        self
+    }
+
+    // Key import uses a form body inside Tauri's confirmation shell.
+    pub fn confirmation_corners(mut self, w: &Window) -> Self {
+        if !compact(w.viewport_size().width) {
+            self.dialog = self.dialog.rounded(unit(CONFIRM_RADIUS));
         }
         self
     }
@@ -149,7 +162,7 @@ pub(crate) fn heading(
         .h(unit(44.))
         .mx(-unit(16.))
         .px(unit(16.))
-        .bg(p.modal)
+        // A square header background paints over the rounded parent in GPUI.
         .border_b_1()
         .border_color(p.border)
         .text_color(p.text)
@@ -177,7 +190,7 @@ pub(crate) fn form(
         .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(width)))
         .pt(unit(0.))
         .px(unit(16.))
-        .rounded(unit(18.))
+        .rounded(unit(FORM_RADIUS))
         .pb(unit(10.))
         .overflow_hidden()
         .close_button(!busy)
@@ -364,7 +377,7 @@ pub fn action(
         .max_w_full()
         .close_button(false)
         .bg(p.modal)
-        .rounded(unit(18.))
+        .rounded(unit(CONFIRM_RADIUS))
         .border_1()
         .border_color(p.border)
         .px(unit(24.))

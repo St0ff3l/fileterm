@@ -210,6 +210,7 @@ impl Workspace {
                 .overflow_hidden()
                 .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(size)))
                 .bg(cx.global::<crate::Palette>().modal)
+                .rounded(unit(crate::ui::confirm::DIALOG_RADIUS))
                 .close_button(!busy)
                 .overlay_closable(!busy)
                 .keyboard(!busy)

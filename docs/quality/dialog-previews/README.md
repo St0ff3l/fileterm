@@ -33,6 +33,12 @@
 
 代理和隧道在深色下初始尺寸为 900 × 680，浅色为 860 × 680。命令编辑器分别为 660 × 502 和 660 × 506。这里使用逻辑像素，Windows GPUI 截图按实际显示缩放保存。历史浅色截图为纯白，当前 FileTerm 浅色主题的弹窗色为 `#fafafa`，自定义主题继续读取主题色。
 
+### 圆角
+
+按 [Tauri 测量记录](metrics.json) 核对弹窗外框。普通表单为 16 逻辑像素，路径收藏和批量命令为 14，确认框和导入私钥为 18，窄屏确认框为 16。独立窗口的系统边框由操作系统绘制，需在对应平台另行核对。
+
+[GPUI 截图测试](../../../apps/gpui/src/visual/dialogs.rs) 检查 SSH 登录、SMB 共享、导入私钥、运行时隧道、路径收藏、批量命令和 MCP 审批的四角，防止标题栏底色盖住外框。设置副标签的外框和选中块分别为 10 和 7，普通分段控件分别为 4 和 2。切换胶囊按钮时，这两组半径保持不变。
+
 ### 按钮文字
 
 对照 [Tauri 字号变量](../../../apps/tauri/src/renderer/styles/tokens/foundations.css)、[文字对齐](../../../apps/tauri/src/renderer/components/common/icon-label/icon-label.tsx)和 [GPUI 按钮](../../../apps/gpui/src/ui/button.rs)。先按系统缩放和界面缩放换算逻辑高度，再核对独立的界面字号。以 Windows 中文 125% 为例，32px 弹窗按钮在原图高 40 个物理像素，默认界面字号下文字为 12.5 逻辑像素。

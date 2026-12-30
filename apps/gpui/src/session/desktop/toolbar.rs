@@ -435,7 +435,13 @@ impl Workspace {
                                 "desktop-monitor-1",
                                 "desktop-monitor-2",
                             ],
-                            (Some(120.), 18., 2., 2.),
+                            (
+                                Some(120.),
+                                18.,
+                                2.,
+                                2.,
+                                crate::ui::segmented::SegmentShape::Control,
+                            ),
                             None,
                             cx,
                             move |ws, index, cx| {

@@ -431,7 +431,7 @@ impl Workspace {
             .child(div().text_size(crate::ui::text(12.)).line_height(crate::ui::text(14.)).font_weight(FontWeight::SEMIBOLD).child(tr(zh,"MCP / CLI 共用执行权限","MCP / CLI execution permissions")))
             .child(hint(p,tr(zh,"MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。","Both clients share this policy. Operations require an authorized connection and protocol support.")).mt(-unit(5.)).text_size(crate::ui::text(10.)).line_height(crate::ui::text(15.)))
             .child(cards)
-            .child(line().gap(unit(8.)).px(unit(9.)).py(unit(7.)).border_1().border_color(p.highlight.opacity(0.3)).rounded(unit(6.)).bg(p.highlight.opacity(0.04))
+            .child(line().gap(unit(8.)).px(unit(9.)).py(unit(7.)).border_1().border_color(p.highlight.opacity(0.3)).rounded(unit(7.)).bg(p.highlight.opacity(0.04))
                 .child(icon("app-shield-check",13.,p.highlight))
                 .child(hint(p,boundary).flex_1().text_size(crate::ui::text(10.)).line_height(crate::ui::text(13.5))))
             .child(div().font_weight(FontWeight::SEMIBOLD).text_size(crate::ui::text(12.)).line_height(crate::ui::text(14.)).child(tr(zh,"权限能力对照","Permission capability matrix")))

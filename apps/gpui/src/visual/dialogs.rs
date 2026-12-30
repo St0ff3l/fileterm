@@ -62,6 +62,17 @@ fn dialog_previews() {
                             pixel(bounds.bottom()).min(img.height()),
                         );
                         assert!(right > x + 240 && bottom > y + 24, "{name} {bounds:?}");
+                        // A filled header can cover just the top corners despite the container radius.
+                        if matches!(name, "ssh-login" | "smb-shares" | "key-import" | "runtime-tunnel" | "bookmarks" | "batch-command" | "mcp-approval") {
+                            let near = pixel(px(2.));
+                            let inside = pixel(px(10.));
+                            for (outer_x, inner_x) in [(x+near, x+inside), (right-1-near, right-1-inside)] {
+                                for (outer_y, inner_y) in [(y+near, y+inside), (bottom-1-near, bottom-1-inside)] {
+                                    assert_ne!(img.get_pixel(outer_x,outer_y),img.get_pixel(inner_x,inner_y),
+                                        "{name} filled corner ({outer_x},{outer_y})");
+                                }
+                            }
+                        }
                         image::imageops::crop_imm(&img, x, y, right - x, bottom - y)
                             .to_image()
                             .save(file)
