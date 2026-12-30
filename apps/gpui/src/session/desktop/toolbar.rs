@@ -415,8 +415,8 @@ impl Workspace {
                                 "desktop-monitor-1",
                                 "desktop-monitor-2",
                             ],
-                            120.,
-                            (18., 2., 2.),
+                            (Some(120.), 18., 2., 2.),
+                            None,
                             cx,
                             move |ws, index, cx| {
                                 if !ws.store.locked

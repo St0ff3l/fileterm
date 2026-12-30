@@ -669,6 +669,18 @@ fn native_frames() {
                         "editor-rdp" => {
                             check("editor-protocol-ssh", [21; 3]);
                             check("editor-protocol-rdp", [36; 3]);
+                            let tab = w.find("editor-protocol-rdp").bounds();
+                            let at = |v| (f32::from(v) * w.scale_factor()).round() as u32;
+                            let y = at(tab.center().y);
+                            // The monitor glyph is left of the centered RDP text.
+                            let x = at(tab.center().x);
+                            assert!((x-at(px(26.))..x-at(px(12.))).any(|i| {
+                                (y-at(px(6.))..y+at(px(6.))).any(|j| image.get_pixel(i,j)[0] > 150)
+                            }), "missing RDP icon");
+                            assert!((at(tab.left()-px(4.))..at(tab.left())).any(|i| {
+                                let pixel = image.get_pixel(i,y);
+                                pixel[2] > 180 && pixel[2] > pixel[0]
+                            }), "missing keyboard focus outline");
                         }
                         "editor-advanced" => {
                             check("editor-section-general", [36; 3]);
@@ -811,8 +823,9 @@ fn native_frames() {
                 child
                     .update(cx, |_, w, cx| {
                         capture("editor-network", w, cx);
-                        w.click("editor-protocol-rdp", cx);
+                        w.click("editor-protocol-ssh", cx);
                         w.hover("editor-input-name", cx);
+                        w.press("right", cx);
                     })
                     .unwrap();
                 cx.background_executor().timer(settle).await;

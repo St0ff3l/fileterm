@@ -116,7 +116,7 @@ impl Workspace {
             .unwrap_or(0);
         nav = nav
             .relative()
-            .child(super::indicator::Indicator::Navigation(selected, p.hover));
+            .child(super::indicator::Indicator(selected, p.hover));
         for (key, title, _) in visible {
             let active = key == editor.section;
             nav = nav.child(

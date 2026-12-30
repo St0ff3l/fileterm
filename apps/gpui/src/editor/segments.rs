@@ -1,19 +1,9 @@
 use super::{
-    fields::{Form, field, row},
-    indicator::Indicator,
+    fields::{Form, field},
     protocol,
 };
-use crate::ui::unit;
-use crate::{icon, tr};
-use gpui_kit::{
-    Div, FontWeight,
-    component::{
-        Disableable,
-        button::{Button, ButtonCustomVariant, ButtonVariants},
-    },
-    div,
-    prelude::*,
-};
+use crate::{tr, ui::unit};
+use gpui_kit::{Div, Stateful, prelude::*};
 
 impl Form<'_, '_> {
     pub(super) fn choice_size(&self) -> f32 {
@@ -68,7 +58,7 @@ impl Form<'_, '_> {
         ))
     }
 
-    pub(super) fn protocol_buttons(&self) -> Div {
+    pub(super) fn protocol_buttons(&self) -> Stateful<Div> {
         let p = self.palette;
         let kind = protocol(&self.editor.form);
         let protocols = [
@@ -86,55 +76,38 @@ impl Form<'_, '_> {
             .iter()
             .position(|(name, _, _)| *name == kind)
             .unwrap_or(4);
-        let mut tabs = row()
-            .relative()
-            .child(Indicator::Protocol(index, p.section))
-            .w_auto()
-            .mx(unit(-2.))
-            .bg(p.bg)
-            .rounded(unit(4.))
-            .border_1()
-            .border_color(p.border)
-            .p(unit(3.))
-            .gap(unit(4.));
-        for (i, (value, title, symbol)) in protocols.into_iter().enumerate() {
-            let selected = i == index;
-            let color = if selected { p.text } else { p.muted };
-            let label = div()
-                .flex()
-                .items_center()
-                .gap(unit(6.))
-                .text_size(crate::ui::text(self.choice_size()))
-                .font_weight(FontWeight::MEDIUM)
-                .child(icon(symbol, 14., color))
-                .child(title);
-            tabs = tabs.child(
-                Button::new(format!("editor-protocol-{value}"))
-                    .custom(
-                        ButtonCustomVariant::new(self.cx)
-                            .foreground(color)
-                            .hover_foreground(p.text),
-                    )
-                    .flex_1()
-                    .min_w_0()
-                    .h(unit(28.))
-                    .px(unit(4.))
-                    .rounded(unit(2.))
-                    .child(label)
-                    .accessibility_label(title)
-                    .aria_selected(selected)
-                    .disabled(self.editor.testing)
-                    .on_click(self.cx.listener(move |view, _, _, cx| {
-                        if let Some(editor) = &mut view.editor
-                            && !selected
-                        {
-                            editor.change("protocol", value.into());
-                            view.watch_endpoints(cx);
-                            cx.notify();
-                        }
-                    })),
-            );
+        crate::ui::segmented::Segments {
+            neutral: true,
+            key: "protocol-indicator",
+            selected: index,
+            titles: protocols.map(|(_, title, _)| title),
+            font: self.choice_size(),
+            palette: p,
+            disabled: [self.editor.testing; 5],
         }
-        tabs
+        .layout_control(
+            tr(self.zh, "协议", "Protocol"),
+            [
+                "editor-protocol-ssh",
+                "editor-protocol-rdp",
+                "editor-protocol-vnc",
+                "editor-protocol-telnet",
+                "editor-protocol-ssh-config",
+            ],
+            (None, 28., 3., 4.),
+            Some(protocols.map(|(_, _, symbol)| symbol)),
+            self.cx,
+            move |view, i, cx| {
+                if let Some(editor) = &mut view.editor
+                    && !editor.testing
+                {
+                    editor.change("protocol", protocols[i].0.into());
+                    view.watch_endpoints(cx);
+                    cx.notify();
+                }
+            },
+        )
+        .w_auto()
+        .mx(unit(-2.))
     }
 }

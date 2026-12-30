@@ -1,6 +1,6 @@
 use crate::ui::unit;
 use gpui_kit::{
-    Context, Div, Focusable, FontWeight, Role, SharedString, Window,
+    Context, Div, Focusable, FontWeight, Role, SharedString, TestSupportExt, Window,
     component::{
         Disableable, IndexPath, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
@@ -93,18 +93,21 @@ pub(super) fn field(label: &'static str) -> Div {
     field_with_label(label, false, true)
 }
 
+const LABEL_WIDTH: f32 = 72.;
+const LABEL_GAP: f32 = 6.;
+
 fn field_with_label(label: &'static str, toggle: bool, colon: bool) -> Div {
     div()
         .flex()
         .flex_grow(1.)
         .min_w_0()
         .items_center()
-        .gap(unit(6.))
+        .gap(unit(LABEL_GAP))
         .when(!label.is_empty(), |d| {
             d.child(
                 div()
                     .flex_shrink_0()
-                    .w(unit(72.))
+                    .w(unit(LABEL_WIDTH))
                     .font_weight(FontWeight::NORMAL)
                     .text_size(crate::ui::text(13.))
                     .line_height(crate::ui::text(if toggle { 20.8 } else { 15.6 }))
@@ -586,27 +589,33 @@ impl Form<'_, '_> {
                 24.
             }))
             .p_0()
-            .gap(unit(if clipboard {
-                64.
-            } else if serial {
-                6.
-            } else {
-                8.
-            }))
-            .child(self.selection_mark(checked))
-            .when(!stacked, |button| {
-                button.child(
-                    div()
-                        .font_weight(if compact {
-                            FontWeight::MEDIUM
-                        } else {
-                            FontWeight::NORMAL
-                        })
-                        .text_size(crate::ui::text(13.))
-                        .line_height(crate::ui::text(15.))
-                        .child(label),
-                )
-            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(unit(if clipboard || serial { LABEL_GAP } else { 8. }))
+                    .child(
+                        div()
+                            .flex()
+                            .when(clipboard, |d| d.w(unit(LABEL_WIDTH)))
+                            .child(self.selection_mark(checked)),
+                    )
+                    .when(!stacked, |d| {
+                        d.child(
+                            div()
+                                .font_weight(if compact {
+                                    FontWeight::MEDIUM
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .text_size(crate::ui::text(13.))
+                                .line_height(crate::ui::text(15.))
+                                .child(label)
+                                .id(format!("editor-label-{}", self.field_id(key)))
+                                .test_support(),
+                        )
+                    }),
+            )
             .accessibility_label(label)
             .toggled(checked)
             .disabled(self.editor.testing || auto_rts)

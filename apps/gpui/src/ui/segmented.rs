@@ -109,21 +109,28 @@ impl<const N: usize> RenderOnce for Options<N> {
 #[derive(IntoElement)]
 struct Indicator<const N: usize> {
     segments: Segments<N>,
+    icons: Option<[&'static str; N]>,
     cells: Rc<Cell<Vec<Bounds<Pixels>>>>,
 }
 
 impl<const N: usize> Segments<N> {
-    fn label(&self, i: usize) -> Div {
+    fn label(&self, i: usize, icon: Option<&'static str>, color: Hsla) -> Div {
         div()
             .text_size(super::text(self.font))
             .line_height(super::text(self.font * 1.3))
-            .font_weight(if self.neutral {
+            .font_weight(if self.neutral && icon.is_none() {
                 FontWeight::SEMIBOLD
             } else {
                 FontWeight::MEDIUM
             })
             .min_w_0()
             .truncate()
+            .when_some(icon, |d, name| {
+                d.flex()
+                    .items_center()
+                    .gap(unit(6.))
+                    .child(crate::icon(name, 14., color))
+            })
             .child(self.titles[i])
     }
 
@@ -148,15 +155,15 @@ impl<const N: usize> Segments<N> {
         change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
     ) -> Stateful<Div> {
         let gap = if self.neutral { 4. } else { 2. };
-        self.layout_control(title, ids, width, (height, 3., gap), cx, change)
+        self.layout_control(title, ids, (Some(width), height, 3., gap), None, cx, change)
     }
 
     pub fn layout_control(
         self,
         title: &'static str,
         ids: [&'static str; N],
-        width: f32,
-        (height, inset, gap): (f32, f32, f32),
+        (width, height, inset, gap): (Option<f32>, f32, f32, f32),
+        icons: Option<[&'static str; N]>,
         cx: &Context<Workspace>,
         change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
     ) -> Stateful<Div> {
@@ -173,9 +180,8 @@ impl<const N: usize> Segments<N> {
             .relative()
             .flex()
             .items_center()
-            .w(unit(width))
+            .when_some(width, |d, width| d.w(unit(width)).max_w_full())
             .min_w_0()
-            .max_w_full()
             .bg(p.bg)
             .border_1()
             .border_color(p.border)
@@ -213,8 +219,9 @@ impl<const N: usize> Segments<N> {
                     d.cursor_pointer()
                         .focus_visible(move |s| {
                             s.shadow(vec![
-                                BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
-                                    .spread_radius(unit(2.)),
+                                BoxShadow::new(unit(0.), unit(0.), p.outline)
+                                    .spread_radius(unit(4.)),
+                                BoxShadow::new(unit(0.), unit(0.), p.bg).spread_radius(unit(2.)),
                             ])
                         })
                         .when(!selected, |d| {
@@ -229,7 +236,7 @@ impl<const N: usize> Segments<N> {
                             }
                         }))
                 })
-                .child(self.label(i));
+                .child(self.label(i, icons.map(|names| names[i]), p.muted));
             buttons.push(button);
         }
         let options = Options {
@@ -242,6 +249,7 @@ impl<const N: usize> Segments<N> {
         };
         group.child(options).child(Indicator {
             segments: self,
+            icons,
             cells,
         })
     }
@@ -259,7 +267,11 @@ fn slot(cells: &[Bounds<Pixels>], position: f32) -> Bounds<Pixels> {
 
 impl<const N: usize> RenderOnce for Indicator<N> {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Indicator { segments, cells } = self;
+        let Indicator {
+            segments,
+            icons,
+            cells,
+        } = self;
         let p = segments.palette;
         let neutral = segments.neutral;
         let target = segments.selected as f32;
@@ -290,7 +302,11 @@ impl<const N: usize> RenderOnce for Indicator<N> {
                             .px(unit(2.))
                             .text_color(if neutral { p.text } else { p.on_accent })
                             .when(segments.disabled[i], |d| d.text_color(p.faint).opacity(0.5))
-                            .child(segments.label(i))
+                            .child(segments.label(
+                                i,
+                                icons.map(|names| names[i]),
+                                if neutral { p.text } else { p.on_accent },
+                            ))
                             .into_any_element();
                         element.layout_as_root(cell.size.map(AvailableSpace::Definite), w, cx);
                         element.prepaint_at(cell.origin, w, cx);

@@ -55,6 +55,18 @@ fn selection_controls_match_connection_window(cx: &mut gpui_kit::TestAppContext)
             view.read(cx).editor.as_ref().unwrap().form["sftpEnabled"],
             false
         );
+        window.click("editor-protocol-rdp", cx);
+        for kind in ["rdp", "vnc"] {
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).editor.as_ref().unwrap().form["type"], kind);
+            let caption = window.find("editor-label-desktopClipboard").bounds();
+            let password = window.find("editor-input-password").bounds();
+            assert!(
+                (caption.left() - password.left()).abs() <= px(1.),
+                "{kind} {caption:?} {password:?}"
+            );
+            window.press("right", cx);
+        }
         window.click("editor-cancel", cx);
     });
     std::fs::remove_dir_all(dir).unwrap();
