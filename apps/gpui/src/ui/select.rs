@@ -147,10 +147,17 @@ struct Model {
     change: Change,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum FieldStyle {
+    Standard,
+    Compact,
+    Toolbar,
+}
+
 #[derive(IntoElement)]
 pub(crate) struct Dropdown {
     header: Option<(String, String)>,
-    compact: bool,
+    style: FieldStyle,
     disabled: bool,
     id: &'static str,
     current: Value,
@@ -170,7 +177,11 @@ impl Dropdown {
         self
     }
     pub(crate) fn compact(mut self, disabled: bool) -> Self {
-        self.compact = true;
+        self.style = FieldStyle::Compact;
+        self.disabled(disabled)
+    }
+    pub(crate) fn toolbar(mut self, disabled: bool) -> Self {
+        self.style = FieldStyle::Toolbar;
         self.disabled(disabled)
     }
     pub(crate) fn disabled(mut self, disabled: bool) -> Self {
@@ -189,10 +200,10 @@ impl RenderOnce for Dropdown {
         let title = index
             .map(|i| self.options[i.row].1.clone())
             .unwrap_or_else(|| self.current.as_str().unwrap_or("—").to_owned());
-        let font = if self.header.is_some() {
+        let font = if self.header.is_some() || self.style == FieldStyle::Toolbar {
             Some(11.)
         } else {
-            self.compact.then_some(12.)
+            (self.style == FieldStyle::Compact).then_some(12.)
         };
         let items = || MenuItems {
             font,
@@ -276,7 +287,7 @@ impl RenderOnce for Dropdown {
             picker,
             palette: self.palette,
             header: self.header,
-            compact: self.compact,
+            style: self.style,
             disabled: self.disabled,
             title: title.into(),
             aria: aria.into(),
@@ -291,7 +302,7 @@ struct Trigger {
     picker: Entity<Picker>,
     palette: Palette,
     header: Option<(String, String)>,
-    compact: bool,
+    style: FieldStyle,
     disabled: bool,
     title: SharedString,
     aria: SharedString,
@@ -310,7 +321,7 @@ pub(crate) fn form_field(
         picker: picker.clone(),
         palette,
         header: None,
-        compact: false,
+        style: FieldStyle::Standard,
         disabled,
         title: placeholder.into(),
         aria: label.into(),
@@ -338,11 +349,15 @@ impl RenderOnce for Trigger {
             open
         });
         let header = self.header.as_ref();
-        let standard = header.is_none() && !self.compact;
+        let compact = self.style == FieldStyle::Compact;
+        let toolbar = self.style == FieldStyle::Toolbar;
+        let standard = header.is_none() && !compact;
         let p = self.palette;
-        let (height, inset, arrow) = if standard {
+        let (height, inset, arrow) = if toolbar {
+            (28., 8., 14.)
+        } else if standard {
             (36., 10., 16.)
-        } else if self.compact {
+        } else if compact {
             (27., 4., 12.)
         } else {
             (22., 5., 12.)
@@ -367,12 +382,12 @@ impl RenderOnce for Trigger {
             .id(self.id.clone())
             .relative()
             .h(unit(height))
-            .min_w(unit(if self.compact { 0. } else { 100. }))
+            .min_w(unit(if compact || toolbar { 0. } else { 100. }))
             .when(standard, |d| {
                 d.rounded(unit(4.))
                     .border(unit(1.))
                     .border_color(p.border)
-                    .bg(p.input)
+                    .bg(if toolbar { p.card } else { p.input })
                     .when(!self.disabled, |d| {
                         d.hover(move |s| s.border_color(p.border_default))
                     })
@@ -380,7 +395,7 @@ impl RenderOnce for Trigger {
                         p.focused_field(d.bg(p.input_focus), "dropdown-focus-inset")
                     })
             })
-            .when(self.compact, |d| d.flex_1())
+            .when(compact || toolbar, |d| d.flex_1())
             .when_some(header, |d, (label, _)| {
                 d.ml(unit(-4.))
                     .min_w_0()
@@ -404,6 +419,9 @@ impl RenderOnce for Trigger {
                     )
                     .text_size(super::text(font))
                     .when(standard, |s| s.border_0().h_full().bg(transparent_black()))
+                    .when(toolbar, |s| {
+                        s.min_w_0().px(unit(8.)).font_weight(FontWeight::SEMIBOLD)
+                    })
                     .when(header.is_some(), |s| {
                         s.h(unit(height))
                             .min_w_0()
@@ -415,7 +433,7 @@ impl RenderOnce for Trigger {
                             .text_color(self.palette.faint)
                             .menu_width(unit(190.))
                     })
-                    .when(self.compact, |s| {
+                    .when(compact, |s| {
                         s.h(unit(height))
                             .min_w_0()
                             .px(unit(3.))
@@ -453,7 +471,7 @@ pub(crate) fn select<T: 'static, F: Fn(&mut T, Value, &mut Window, &mut Context<
     let view = cx.weak_entity();
     Dropdown {
         header: None,
-        compact: false,
+        style: FieldStyle::Standard,
         unavailable: vec![],
         disabled: false,
         id,

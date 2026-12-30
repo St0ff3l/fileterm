@@ -500,12 +500,17 @@ impl Form<'_, '_> {
             )));
         }
         if matches!(kind, "ssh" | "ssh-config") {
-            connection = connection.child(self.target_buttons());
+            let mut device = div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(unit(6.))
+                .child(self.target_buttons());
             if matches!(
                 self.editor.form["deviceMode"].as_str(),
                 Some("network-device" | "auto")
             ) {
-                connection = connection.child(self.select(
+                device = device.child(self.select(
                     "networkDeviceVendor",
                     tr(zh, "厂商族", "Vendor family"),
                     &[
@@ -530,8 +535,13 @@ impl Form<'_, '_> {
                         "Detect servers or network devices automatically. Unknown targets use server mode. The vendor family can help detection.",
                     )
                 };
-                connection = connection.child(self.hint(hint).ml(unit(78.)));
+                device = device.child(
+                    self.hint(hint)
+                        .ml(unit(82.))
+                        .line_height(crate::ui::text(19.2)),
+                );
             }
+            connection = connection.child(device);
             if self.editor.form["deviceMode"] != "network-device" {
                 let low = self.editor.form["sftpEnabled"] == false
                     && self.editor.form["enableExecChannel"] == false

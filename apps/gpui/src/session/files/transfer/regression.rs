@@ -21,6 +21,33 @@ fn open(ws: &Entity<Workspace>, w: &mut Window, cx: &mut App) -> Entity<Board> {
 }
 
 #[gpui_kit::test]
+fn transfer_toolbar_and_columns_stay_aligned_when_wrapped(cx: &mut TestAppContext) {
+    use gpui_kit::{px, size};
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let board = cx.update(|w, cx| open(&ws, w, cx));
+    for width in [1280., 760.] {
+        cx.simulate_resize(size(px(width), px(700.)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let left = w.find("left-source").bounds();
+            let right = w.find("right-source").bounds();
+            assert_eq!(left.size.height, px(28.));
+            assert_eq!(left.origin.y, right.origin.y);
+            assert!(left.right() < right.left());
+            let policy = w.find("copy-policy").bounds();
+            assert_eq!(policy.size.height, px(28.));
+            assert!(policy.size.width >= px(128.));
+            assert!(w.find("transfer-queue").bounds().top() > left.bottom());
+            let old = board.read(cx).ends[0].files.sort;
+            w.click(("transfer-heading", 0usize), cx);
+            w.render_frame(cx);
+            assert_ne!(board.read(cx).ends[0].files.sort, old);
+        });
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn failed_refresh_uses_draft_and_success_keeps_typing(cx: &mut TestAppContext) {
     let (ws, cx, root) = crate::visual::open_workspace(cx);
     let board = cx.update(|w, cx| open(&ws, w, cx));

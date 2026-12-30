@@ -49,7 +49,7 @@ impl Render for Board {
                 }
             },
         )
-        .compact(self.busy);
+        .toolbar(self.busy);
         let header = line()
             .when(narrow, |d| d.flex_wrap())
             .child(
@@ -61,26 +61,21 @@ impl Render for Board {
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(text(14.))
+                            .line_height(text(19.6))
                             .mb(unit(4.))
                             .child(tr(zh, "文件传输", "File transfer")),
                     )
-                    .child(div().text_color(p.muted).text_size(text(11.)).child(tr(
-                        zh,
-                        "服务器间复制通过本机中转，请保持 FileTerm 运行。",
-                        "Server copies pass through this computer. Keep FileTerm running.",
-                    ))),
-            )
-            .child(
-                p.icon_button("transfer-queue")
-                    .ghost()
-                    .tooltip(tr(zh, "传输任务", "Transfers"))
-                    .child(icon("app-transfer", 16., p.muted))
-                    .on_click(cx.listener(|b, _, _, cx| {
-                        let _ = b.owner.update(cx, |ws, cx| {
-                            ws.sessions.transfer_queue = true;
-                            cx.notify();
-                        });
-                    })),
+                    .child(
+                        div()
+                            .text_color(p.muted)
+                            .text_size(text(11.))
+                            .line_height(text(15.4))
+                            .child(tr(
+                                zh,
+                                "服务器间复制通过本机中转，请保持 FileTerm 运行。",
+                                "Server copies pass through this computer. Keep FileTerm running.",
+                            )),
+                    ),
             )
             .child(
                 div()
@@ -93,6 +88,10 @@ impl Render for Board {
                     .primary()
                     .small()
                     .h(unit(28.))
+                    .min_w(unit(90.))
+                    .rounded(unit(4.))
+                    .text_size(text(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .loading(self.busy)
                     .disabled(!ready)
                     .child(copy)
@@ -108,18 +107,58 @@ impl Render for Board {
             .min_h_0()
             .child(self.pane(0, ws, cx))
             .child(self.pane(1, ws, cx));
-        let feedback=line().text_color(p.muted).text_size(text(11.)).children(self.message.clone()).children(self.error.clone().map(|e|div().text_color(p.danger).child(e))).when(self.message.is_none()&&self.error.is_none(),|d|d.child(if self.ends[0].id==self.ends[1].id{tr(zh,"请选择不同的来源和目标","Choose different endpoints")}else{tr(zh,"选中文件后复制到另一侧，也可以拖拽。双击目录进入，路径栏可直接输入。","Select files to copy or drag across. Double-click folders or enter a path.")}));
+        let frame = || {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .w(unit(12.))
+                .bg(p.section)
+                .border_l_1()
+                .border_r_1()
+                .border_color(p.border_default)
+        };
+        let feedback = line()
+            .text_color(p.muted)
+            .text_size(text(11.))
+            .line_height(text(15.4))
+            .children(self.message.clone())
+            .children(
+                self.error
+                    .clone()
+                    .map(|e| div().text_color(p.danger).child(e)),
+            )
+            .when(self.message.is_none() && self.error.is_none(), |d| {
+                let help = tr(
+                    zh,
+                    "选中文件后复制到另一侧，也可以拖拽；双击目录进入，路径栏可直接输入。",
+                    "Select files to copy or drag across. Double-click folders or enter a path.",
+                );
+                let mut message = help.to_owned();
+                if self.ends[0].id == self.ends[1].id {
+                    message.push_str(tr(
+                        zh,
+                        " · 请选择不同的来源和目标",
+                        " · Choose different source and destination connections",
+                    ));
+                }
+                d.child(message)
+            });
         div()
             .size_full()
             .flex()
             .flex_col()
             .min_h_0()
             .gap(unit(8.))
-            .px(unit(12.))
+            .relative()
+            .px(unit(24.))
             .py(unit(if narrow { 8. } else { 12. }))
             .text_color(p.text)
             .text_size(text(12.))
+            .line_height(text(16.8))
             .bg(p.bg)
+            .child(frame().left_0())
+            .child(frame().right_0())
             .child(header)
             .child(panes)
             .child(feedback.min_h(unit(if narrow { 33.6 } else { 16.8 })))
@@ -131,7 +170,7 @@ impl Board {
         let end = &self.ends[i];
         let files = &end.files;
         let mut unavailable = vec![];
-        let mut options = vec![(json!(LOCAL), tr(zh, "本地计算机", "Local computer").into())];
+        let mut options = vec![(json!(LOCAL), tr(zh, "本地", "Local").into())];
         for t in ws.sessions.tabs.iter().filter(|t| supported(t)) {
             let Some(id) = t["id"].as_str() else { continue };
             if !connected(ws, id) {
@@ -167,11 +206,12 @@ impl Board {
             },
         )
         .unavailable(unavailable)
-        .compact(self.busy);
+        .toolbar(self.busy);
         let available = connected(ws, &end.id);
         let heading = line()
             .px(unit(8.))
             .py(unit(6.))
+            .flex_none()
             .bg(p.section)
             .child(
                 div()
@@ -210,6 +250,8 @@ impl Board {
             .px(unit(8.))
             .py(unit(2.))
             .h(unit(28.))
+            .border_b_1()
+            .border_color(p.border)
             .flex_shrink_0()
             .child(div().text_color(p.faint).text_size(text(11.)).child(label))
             .child(
@@ -237,9 +279,10 @@ impl Board {
             .items_center()
             .h(unit(24.))
             .flex_shrink_0()
-            .bg(p.section)
+            .bg(p.bg)
             .text_color(p.muted)
-            .text_size(text(10.));
+            .text_size(text(10.))
+            .line_height(text(14.));
         for (col, label) in super::super::table::labels(zh).into_iter().enumerate() {
             head = head.child(
                 div()
@@ -253,16 +296,19 @@ impl Board {
                     .role(Role::Button)
                     .aria_label(label)
                     .tab_index(0)
-                    .child(label)
-                    .when_some(files.sort.filter(|s| s.0 == col), |d, (_, desc)| {
-                        d.child(if desc { " ↓" } else { " ↑" })
+                    .child(match files.sort {
+                        Some((key, desc)) if key == col => {
+                            format!("{label} {}", if desc { "↓" } else { "↑" })
+                        }
+                        _ => label.to_owned(),
                     })
                     .on_click(cx.listener(move |b, _, _, cx| {
                         let f = &mut b.ends[i].files;
                         f.sort = Some((col, f.sort == Some((col, false))));
                         f.rebuild();
                         cx.notify()
-                    })),
+                    }))
+                    .test_support(),
             );
         }
         let mut body = div().flex_1().min_h_0().relative().overflow_hidden();
@@ -314,6 +360,7 @@ impl Board {
             .px(unit(8.))
             .py(unit(5.))
             .text_size(text(11.))
+            .line_height(text(15.4))
             .text_color(p.muted)
             .truncate()
             .child(format!(

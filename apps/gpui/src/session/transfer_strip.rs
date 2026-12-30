@@ -89,21 +89,33 @@ impl Workspace {
             .bg(p.bg)
             .border_t_1()
             .border_color(p.border_default)
-            .pl(unit(
-                if session.is_none() {
-                    0.
-                } else if self.server_mode() {
-                    self.host_width()
-                } else {
-                    self.session_sidebar_width()
-                } + 20.,
-            ))
+            .pl(unit(if session.is_none() {
+                12.
+            } else if self.server_mode() {
+                self.host_width() + 20.
+            } else {
+                self.session_sidebar_width() + 20.
+            }))
             .pr(unit(20.))
             .text_size(crate::ui::text(11.))
             .child(
                 div()
+                    .id("transfer-queue")
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr(zh, "传输任务", "Transfers")),
+                    .when(session.is_none() && !self.sessions.transfer_queue, |d| {
+                        d.role(Role::Button)
+                            .aria_label(tr(zh, "传输任务", "Transfers"))
+                            .tab_index(0)
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(p.highlight))
+                            .focus_visible(|s| s.text_color(p.highlight))
+                            .on_click(cx.listener(|ws, _, _, cx| {
+                                ws.sessions.transfer_queue = true;
+                                cx.notify();
+                            }))
+                    })
+                    .child(tr(zh, "传输任务", "Transfers"))
+                    .test_support(),
             )
             .when_some(session, |d, id| {
                 d.child(
