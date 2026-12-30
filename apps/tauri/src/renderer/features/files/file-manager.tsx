@@ -1,3 +1,4 @@
+import type { DownloadSelection } from '@fileterm/core'
 import { TableColumnLayoutProvider } from '../common/table-column-layout/table-column-layout'
 import {
   FILE_LOCAL_MIN_WIDTH,
@@ -157,9 +158,9 @@ export function FileManager({
   onOpenRemotePath(path: string): void
   onPasteIntoPane(pane: 'local' | 'remote'): void
   onRefresh(): void
-  onUploadFiles(items: LocalFileItem[], targetDirectory?: string): void
-  onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
+  onUploadFiles(items: LocalFileItem[], targetDirectory?: string, gzip?: boolean): void
+  onChooseUploadFiles(gzip?: boolean): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null, selection?: DownloadSelection): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
   onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   onRequestChangePermissions(pane: 'local' | 'remote', item: LocalFileItem | RemoteFileItem): void
@@ -875,6 +876,14 @@ export function FileManager({
               canCopyContextPath={canCopyContextPath}
               canCreateFromContext={canCreateFromContext}
               canCutContextItems={canCutContextItems}
+              archiveAvailable={Boolean(
+                window.fileterm?.isDesktop &&
+                canUseRemoteFiles &&
+                activeTab?.sessionType === 'ssh' &&
+                activeSession.capabilities?.shellIntegration &&
+                activeSession.fileAccessMode !== 'root' &&
+                (contextMenu.pane !== 'local' || !isLocalNetworkShare)
+              )}
               canDownloadContextItems={canDownloadContextItems}
               canOpenContextItem={canOpenContextItem}
               canPasteIntoContextPane={canPasteIntoContextPane}

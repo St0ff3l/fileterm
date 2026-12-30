@@ -7,6 +7,10 @@ import * as jsxRuntime from 'react/jsx-runtime'
 import ts from 'typescript'
 
 const t = {
+  normalDownload: 'Standard Download',
+  upload: 'Upload',
+  downloadChooseFolder: 'Choose Destination',
+  downloadToSystem: 'Downloads',
   download: 'Download',
   downloadChooseLocalDirectory: 'Choose a folder',
   downloadMore: 'Download...',
@@ -174,12 +178,17 @@ test('the remote file menu retains quick download when the local folder is visib
   }
   const visible = FileContextMenu(FileManagerContextMenuHost({ ...props, localPaneVisible: true }).props).props.items
   visible.find(({ label }) => label === t.previewEditRemoteFile).action()
-  visible.find(({ label }) => label === t.downloadMore).action()
-  visible.find(({ label }) => label === t.downloadToLocalFolder).action()
+  const normal = visible.find(({ label }) => label === t.download).submenu
+  assert.deepEqual(
+    Array.from(normal, (row) => row.label),
+    [t.downloadChooseFolder, t.downloadToLocalFolder, t.downloadToSystem]
+  )
+  normal[0].action()
+  normal[1].action()
   assert.deepEqual(calls, [['preview'], ['download', null], ['download', undefined]])
 
   const hidden = FileContextMenu(FileManagerContextMenuHost({ ...props, localPaneVisible: false }).props).props.items
-  assert.ok(hidden.some(({ label }) => label === t.downloadMore))
+  assert.equal(hidden.find(({ label }) => label === t.download).submenu[1].disabled, true)
   assert.ok(!hidden.some(({ label }) => label === t.downloadToLocalFolder))
 })
 
@@ -194,4 +203,164 @@ test('drop targets use their explicit directory and the browser does not use a n
   const browser = fixture({ isDesktop: false })
   await browser.download()
   assert.deepEqual(browser.calls, [['download', '/test', 'file', '', undefined]])
+})
+
+test('TAR and GZIP menu actions queue the entire selection once and respect the picker', async () => {
+  const calls = []
+  const items = [dotfile, { name: 'dir', path: '/dir', type: 'folder' }]
+  const { handleDownloadFiles, handleUploadFiles, handleChooseUploadFiles } = useFileOperationsTransfers(
+    {
+      desktopApi: {
+        isDesktop: true,
+        selectLocalDirectory: async () => '/chosen',
+        selectLocalFiles: async () => items.map((item) => item.path),
+        uploadFile: async (...args) => calls.push(args),
+        downloadRemotePath: async (...args) => calls.push(args)
+      },
+      activeTab: { id: 'tab' },
+      activeSession: { remotePath: '/target' },
+      localPath: '/local',
+      ensureActiveRemoteSessionConnected: () => true,
+      onBusyChange() {},
+      onApplySnapshot() {},
+      reportStatusError: (_scope, err) => {
+        throw err
+      }
+    },
+    { openLocalDirectory: async () => {} }
+  )
+  for (const pane of ['local', 'remote']) {
+    const menu = (archiveAvailable) =>
+      FileContextMenu(
+        FileManagerContextMenuHost({
+          archiveAvailable,
+          canDownloadContextItems: true,
+          canUploadContextItems: true,
+          onChooseUploadFiles: handleChooseUploadFiles,
+          contextMenu: { pane, x: 0, y: 0 },
+          contextRemoteSelection: items,
+          contextLocalSelection: items,
+          onClose() {},
+          onUploadFiles: handleUploadFiles,
+          onDownloadFiles: handleDownloadFiles
+        }).props
+      )
+        .props.items.find((row) => row.label === (pane === 'local' ? t.upload : t.download))
+        ?.submenu?.filter((item) => item.shortcut?.startsWith('TAR')) ?? []
+    assert.equal(menu(false).length, 0)
+    const actions = menu(true)
+    assert.equal(actions.length, 2)
+    for (const action of actions) {
+      if (pane === 'remote') action.submenu[0].action()
+      else action.action()
+      await new Promise(setImmediate)
+    }
+  }
+  const blank = FileContextMenu(
+    FileManagerContextMenuHost({
+      archiveAvailable: true,
+      canUploadContextItems: true,
+      canDownloadContextItems: false,
+      contextMenu: { pane: 'remote', x: 0, y: 0 },
+      contextLocalSelection: [],
+      contextRemoteSelection: [],
+      onClose() {},
+      onChooseUploadFiles: handleChooseUploadFiles
+    }).props
+  ).props.items
+  assert.equal(blank.find((row) => row.label === t.download).disabled, true)
+  const uploads = blank.find((row) => row.label === t.upload).submenu.filter((row) => !row.separator)
+  assert.equal(uploads.length, 3)
+  for (const row of uploads.slice(1)) {
+    row.action()
+    await new Promise(setImmediate)
+  }
+  handleDownloadFiles([dotfile], undefined, { systemDownloads: true })
+  await new Promise(setImmediate)
+  const options = (gzip) => ({ archive: { gzip, paths: items.map((item) => item.path) } })
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ...[false, true].map((gzip) => ['tab', dotfile.path, '/target', options(gzip)]),
+    ...[false, true].map((gzip) => ['tab', dotfile.path, dotfile.type, '/chosen', options(gzip)]),
+    ...[false, true].map((gzip) => ['tab', dotfile.path, '/target', options(gzip)]),
+    ['tab', dotfile.path, dotfile.type, '', { systemDownloads: true, conflictPolicy: 'skip' }]
+  ])
+})
+
+test('first download action stays ordinary even when archive transfers are available', async () => {
+  const calls = []
+  const selection = [dotfile, { name: 'dir', path: '/dir', type: 'folder' }]
+  const { handleDownloadFiles } = useFileOperationsTransfers(
+    {
+      desktopApi: {
+        isDesktop: true,
+        selectLocalDirectory: async () => '/chosen',
+        downloadRemotePath: async (...args) => calls.push(args)
+      },
+      localPath: '/local',
+      activeTab: { id: 'tab' },
+      ensureActiveRemoteSessionConnected: () => true,
+      onBusyChange() {},
+      onApplySnapshot() {},
+      reportStatusError: (_scope, error) => {
+        throw error
+      }
+    },
+    { openLocalDirectory: async () => {} }
+  )
+  const menu = FileContextMenu(
+    FileManagerContextMenuHost({
+      archiveAvailable: true,
+      canDownloadContextItems: true,
+      contextMenu: { pane: 'remote', x: 0, y: 0 },
+      contextRemoteSelection: selection,
+      contextLocalSelection: [],
+      onClose() {},
+      onDownloadFiles: handleDownloadFiles
+    }).props
+  ).props.items
+  const first = menu.find((row) => row.label === t.download).submenu[0]
+  assert.equal(first.shortcut, undefined)
+  assert.equal(first.label, t.normalDownload)
+  assert.deepEqual(
+    Array.from(first.submenu, (item) => item.label),
+    [t.downloadChooseFolder, t.downloadToLocalFolder, t.downloadToSystem]
+  )
+  first.submenu[0].action()
+  await new Promise(setImmediate)
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(calls)),
+    selection.map((item) => ['tab', item.path, item.type, '/chosen', { conflictPolicy: 'skip' }])
+  )
+})
+
+test('every download method offers the same independent destinations', () => {
+  const calls = []
+  const menu = FileContextMenu(
+    FileManagerContextMenuHost({
+      archiveAvailable: true,
+      canDownloadContextItems: true,
+      contextMenu: { pane: 'remote', x: 0, y: 0 },
+      localPaneVisible: true,
+      localPath: '/here',
+      contextRemoteSelection: [dotfile],
+      contextLocalSelection: [],
+      onClose() {},
+      onDownloadFiles: (_, dir, selection) => calls.push([dir, selection.format, selection.systemDownloads])
+    }).props
+  ).props.items
+  const methods = menu.find((row) => row.label === t.download).submenu.filter((row) => !row.separator)
+  assert.equal(methods.length, 3)
+  for (const method of methods) {
+    assert.equal(method.action, undefined)
+    assert.equal(method.submenu.length, 3)
+    for (const location of method.submenu) location.action()
+  }
+  assert.deepEqual(
+    calls,
+    [undefined, 'tar', 'gzip'].flatMap((format) => [
+      [null, format, undefined],
+      [undefined, format, undefined],
+      [undefined, format, true]
+    ])
+  )
 })

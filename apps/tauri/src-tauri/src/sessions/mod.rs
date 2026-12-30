@@ -62,6 +62,10 @@ pub enum WorkerCmd {
         respond_to: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
     },
     #[cfg(feature = "desktop")]
+    ArchiveChannel(
+        tokio::sync::oneshot::Sender<Result<russh::Channel<russh::client::Msg>, String>>,
+    ),
+    #[cfg(feature = "desktop")]
     VersionControl(version_control::transport::RemoteCommand),
     ExecuteRemoteCommand {
         command: String,

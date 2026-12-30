@@ -201,7 +201,7 @@ export function FileManagerToolbar({
             title={t.upload}
             type="button"
             disabled={!canUseRemoteFiles}
-            onClick={onChooseUploadFiles}
+            onClick={() => onChooseUploadFiles()}
           >
             <AppIcon name="upload" />
           </button>

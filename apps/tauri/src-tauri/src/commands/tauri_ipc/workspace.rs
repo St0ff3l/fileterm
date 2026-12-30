@@ -477,6 +477,19 @@ pub async fn app_upload_file(
     remote_directory: String,
     options: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, AppError> {
+    if let Some(archive) = options.as_ref().and_then(|v| v.get("archive")) {
+        let runtime = crate::runtime_app(&app);
+        crate::services::transfers::archive::queue(
+            &runtime,
+            tab_id,
+            true,
+            local_path,
+            remote_directory,
+            archive.clone(),
+        )
+        .await?;
+        return shared::get_workspace_snapshot(runtime).await;
+    }
     shared::app_upload_file(
         crate::runtime_app(&app),
         tab_id,
@@ -514,6 +527,34 @@ pub async fn app_download_remote_path(
     local_directory: String,
     options: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, AppError> {
+    let local_directory = if options
+        .as_ref()
+        .and_then(|v| v.get("systemDownloads"))
+        .and_then(|v| v.as_bool())
+        == Some(true)
+    {
+        app.path()
+            .download_dir()
+            .map_err(|error| AppError::Command(error.to_string()))?
+            .into_os_string()
+            .into_string()
+            .map_err(|_| AppError::Command("系统下载路径不是 UTF-8".into()))?
+    } else {
+        local_directory
+    };
+    if let Some(archive) = options.as_ref().and_then(|v| v.get("archive")) {
+        let runtime = crate::runtime_app(&app);
+        crate::services::transfers::archive::queue(
+            &runtime,
+            tab_id,
+            false,
+            remote_path,
+            local_directory,
+            archive.clone(),
+        )
+        .await?;
+        return shared::get_workspace_snapshot(runtime).await;
+    }
     shared::app_download_remote_path(
         crate::runtime_app(&app),
         tab_id,

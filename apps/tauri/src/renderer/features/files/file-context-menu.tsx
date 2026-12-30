@@ -1,8 +1,10 @@
-import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
+import type { DownloadSelection, LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { t } from '../../i18n'
 import { ContextMenu, type ContextMenuEntry } from '../common/context-menu'
 
 export function FileContextMenu({
+  onArchiveUpload,
+  downloadMenu,
   transferAction,
   disabled = false,
   downloadLabel = t.download,
@@ -27,7 +29,6 @@ export function FileContextMenu({
   onDelete,
   onDeleteFast,
   onDownload,
-  onDownloadToLocalFolder,
   onNewFile,
   onNewFolder,
   onOpen,
@@ -38,6 +39,12 @@ export function FileContextMenu({
   pane,
   position
 }: {
+  onArchiveUpload?(gzip: boolean): void
+  downloadMenu?: {
+    archives: boolean
+    local: boolean
+    start(directory: null | undefined, selection: DownloadSelection): void
+  }
   transferAction?: ContextMenuEntry
   disabled?: boolean
   downloadLabel?: string
@@ -62,7 +69,6 @@ export function FileContextMenu({
   onDelete(): void
   onDeleteFast(): void
   onDownload(): void
-  onDownloadToLocalFolder?(): void
   onNewFile(): void
   onNewFolder(): void
   onOpen(): void
@@ -73,7 +79,36 @@ export function FileContextMenu({
   pane: 'local' | 'remote'
   position: { x: number; y: number }
 }) {
-  const uploadLabel = t.uploadMore
+  const archiveItems = (label: string, action: (gzip: boolean) => void) => [
+    { separator: true },
+    { label, shortcut: 'TAR', action: () => action(false) },
+    { label, shortcut: 'TAR + GZIP', action: () => action(true) }
+  ]
+  const locations = (format?: DownloadSelection['format']) => [
+    { label: t.downloadChooseFolder, action: () => downloadMenu?.start(null, { format }) },
+    {
+      label: t.downloadToLocalFolder,
+      disabled: !downloadMenu?.local,
+      action: () => downloadMenu?.start(undefined, { format })
+    },
+    { label: t.downloadToSystem, action: () => downloadMenu?.start(undefined, { format, systemDownloads: true }) }
+  ]
+  const downloads = downloadMenu
+    ? downloadMenu.archives
+      ? [
+          { label: t.normalDownload, submenu: locations() },
+          { separator: true },
+          { label: t.archiveDownload, shortcut: 'TAR', submenu: locations('tar') },
+          { label: t.compressedDownload, shortcut: 'TAR + GZIP', submenu: locations('gzip') }
+        ]
+      : locations()
+    : undefined
+  const uploads = onArchiveUpload
+    ? [
+        { label: pane === 'remote' ? t.uploadChooseFiles : t.upload, action: onUpload },
+        ...archiveItems(t.archiveUpload, onArchiveUpload)
+      ]
+    : undefined
   const canMutateItem = Boolean(item && item.name !== '..')
   const items = [
     { label: t.refresh, action: onRefresh },
@@ -96,11 +131,8 @@ export function FileContextMenu({
     { label: t.paste, disabled: !canPaste, action: onPaste },
     { separator: true },
     { label: t.copyPath, disabled: !canCopyPath, action: onCopyPath },
-    { label: downloadLabel, disabled: !canDownload, action: onDownload },
-    ...(onDownloadToLocalFolder
-      ? [{ label: t.downloadToLocalFolder, disabled: !canDownload, action: onDownloadToLocalFolder }]
-      : []),
-    { label: uploadLabel, disabled: !canUpload, action: onUpload },
+    { label: downloads ? t.download : downloadLabel, disabled: !canDownload, action: onDownload, submenu: downloads },
+    { label: uploads ? t.upload : t.uploadMore, disabled: !canUpload, action: onUpload, submenu: uploads },
     { separator: true },
     { label: t.newFolder, disabled: !canCreate, action: onNewFolder },
     { label: t.newFile, disabled: !canCreate, action: onNewFile },

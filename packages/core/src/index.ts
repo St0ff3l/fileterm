@@ -1057,7 +1057,14 @@ export interface TransferProgress {
   message?: string
 }
 
+export interface DownloadSelection {
+  format?: 'tar' | 'gzip'
+  systemDownloads?: boolean
+}
+
 export interface TransferTargetOptions {
+  systemDownloads?: boolean
+  archive?: { paths: string[]; gzip: boolean }
   conflictPolicy?: 'skip' | 'replace'
   targetName?: string
 }

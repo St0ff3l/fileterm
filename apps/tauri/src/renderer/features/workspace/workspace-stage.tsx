@@ -1,3 +1,4 @@
+import type { DownloadSelection } from '@fileterm/core'
 import { RemoteDesktopWorkspace } from './remote-desktop-workspace'
 import { SvnWorkspace } from '../svn/svn-workspace'
 import { t } from '../../i18n'
@@ -259,8 +260,8 @@ function WorkspaceStageContent({
   onOpenFileTransfers(): void
   onOpenLocalVersionControl?(): void
   onOpenRemoteVersionControl?(): void
-  onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
+  onChooseUploadFiles(gzip?: boolean): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null, selection?: DownloadSelection): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
   onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   onOpenLocalItem(item: LocalFileItem): void
@@ -285,7 +286,7 @@ function WorkspaceStageContent({
   remoteFileAccessMode: 'user' | 'root'
   isRemoteDirectoryLoading: boolean
   onRefresh(): void
-  onUploadFiles(items: LocalFileItem[], targetDirectory?: string): void
+  onUploadFiles(items: LocalFileItem[], targetDirectory?: string, gzip?: boolean): void
   onCreateConnection(): void
   onEditConnection(profile: ConnectionProfile): void
   onDeleteConnection(profileId: string): Promise<boolean> | boolean | void

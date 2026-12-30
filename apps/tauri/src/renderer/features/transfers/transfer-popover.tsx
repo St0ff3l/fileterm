@@ -134,7 +134,7 @@ export function TransferPopover({
     if (transferred && total) {
       return `${transferred} / ${total}`
     }
-    return total
+    return total ?? transferred
   }
 
   return (
@@ -304,15 +304,17 @@ export function TransferPopover({
                           : t.download,
                       transferSizeText,
                       transfer.speed,
-                      `${progress}%`
+                      transfer.totalBytes == null ? undefined : `${progress}%`
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
                 </div>
-                <i className="transfer-progress">
-                  <b style={{ width: `${progress}%` }} />
-                </i>
+                {transfer.totalBytes != null && (
+                  <i className="transfer-progress">
+                    <b style={{ width: `${progress}%` }} />
+                  </i>
+                )}
                 {transfer.destinationPath ? (
                   <small className="transfer-row-path" title={transfer.destinationPath}>
                     {t.transferDestination} {transfer.destinationPath}

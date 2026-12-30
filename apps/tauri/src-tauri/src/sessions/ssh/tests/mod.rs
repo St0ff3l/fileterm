@@ -3551,4 +3551,6 @@ mod tests {
     include!("standalone_tunnel.rs");
     #[cfg(all(unix, feature = "desktop"))]
     include!("../../version_control/transport/openssh_tests.rs");
+    #[cfg(all(unix, feature = "desktop"))]
+    include!("archive_transfer.rs");
 }
