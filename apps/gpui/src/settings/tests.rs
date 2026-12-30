@@ -398,3 +398,30 @@ fn theme_toolbar_stacks_at_the_desktop_breakpoint(cx: &mut gpui_kit::TestAppCont
     }
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn settings_scrollbar_space_tracks_content_overflow(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{px, size};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.settings.select("updates");
+            cx.notify();
+        });
+        w.render_frame(cx);
+        view.update(cx, |ws, cx| ws.load_update_fixture(cx));
+    });
+    let mut positions = Vec::new();
+    for height in [1400., 410., 1400.] {
+        cx.simulate_resize(size(px(1280.), px(height)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            positions.push(w.find("updateChannel").bounds().right());
+        });
+    }
+    assert_eq!(positions[0] - positions[1], px(8.), "{positions:?}");
+    assert_eq!(positions[0], positions[2]);
+    cleanup(root);
+}

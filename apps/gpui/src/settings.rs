@@ -454,7 +454,15 @@ impl Workspace {
         };
         let outer = if narrow { 12. } else { 24. };
         let inner = if narrow { 14. } else { 24. };
-        let content_width = width - side_width - 2. * (outer + inner + 1.);
+        // The renderer uses overflow-y: auto with an 8px scrollbar in settings.
+        let id = format!("settings-body-{}", self.settings.tab);
+        let handle = w
+            .use_keyed_state(id.clone(), cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        let overflowing = handle.max_offset().y > px(0.);
+        let gutter = if overflowing { 8. } else { 0. };
+        let content_width = width - side_width - 2. * (outer + inner + 1.) - gutter;
         let sidebar = self.manager_side(side_width).p_0().child(scroll::pane(
             "settings-sidebar".into(),
             links,
@@ -475,6 +483,18 @@ impl Workspace {
             "shortcuts" => self.shortcut_settings(cx),
             _ => self.about_settings(cx),
         };
+        let measured = handle.clone();
+        let list = div()
+            .size_full()
+            .child(content.p(unit(inner)).pr(unit(inner + gutter)))
+            .on_children_prepainted(move |_, w, _| {
+                if (measured.max_offset().y > px(0.)) != overflowing {
+                    w.request_animation_frame();
+                }
+            })
+            .id(id)
+            .track_scroll(&handle)
+            .overflow_y_scroll();
         let body = div()
             .flex()
             .flex_col()
@@ -482,15 +502,10 @@ impl Workspace {
             .h_full()
             .flex_1()
             .child(
-                div().flex_1().min_h_0().child(scroll::pane(
-                    format!("settings-body-{}", self.settings.tab),
-                    content
-                        .p(unit(inner))
-                        .when(!narrow && self.settings.tab == "interface", |d| {
-                            d.pr(unit(32.))
-                        }),
-                    p,
-                )),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(scroll::vertical(list, &handle, p)),
             )
             .when_some(self.settings.feedback.clone(), |d, msg| {
                 d.child(
