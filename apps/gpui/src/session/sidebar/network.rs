@@ -4,6 +4,7 @@ use crate::{Palette, Workspace, icon, tr};
 use gpui_kit::{
     Context, Div, Entity, FontWeight, PathBuilder, Role, TestSupportExt, canvas,
     component::{
+        Disableable,
         button::{Button, ButtonVariants},
         menu::{DropdownMenu, PopupMenuItem},
         tooltip::Tooltip,
@@ -99,13 +100,16 @@ fn chart(samples: &[Value], p: Palette, offset: f32) -> Div {
     let graph = canvas(
         |_, _, _| (),
         move |bounds, _, w, _| {
-            for (f, stroke, opacity) in [(0.12, 0.65, 0.16), (0.44, 0.5, 0.07), (0.76, 0.5, 0.07)] {
+            let (major, minor) = if p.dark { (0.16, 0.08) } else { (0.12, 0.05) };
+            for (f, stroke, opacity) in
+                [(0.12, 0.65, major), (0.44, 0.5, minor), (0.76, 0.5, minor)]
+            {
                 let mut path = PathBuilder::stroke(unit(stroke));
                 let y = bounds.origin.y + bounds.size.height * f;
                 path.move_to(point(bounds.origin.x, y));
                 path.line_to(point(bounds.right(), y));
                 if let Ok(path) = path.build() {
-                    w.paint_path(path, p.muted.opacity(opacity));
+                    w.paint_path(path, p.text.opacity(opacity));
                 }
             }
             for (index, color) in [p.network_tx, p.network_rx].into_iter().enumerate() {
@@ -154,6 +158,7 @@ impl Workspace {
     ) -> Div {
         let (p, zh) = (self.palette, self.zh);
         let title = label(zh, "network");
+        let obscured = state.read(cx).obscured;
         let interfaces = list(metrics, "networkInterfaces")
             .iter()
             .filter_map(|v| v.as_str().map(str::to_owned))
@@ -186,12 +191,12 @@ impl Workspace {
             offset
         });
         let select_width = ((self.sessions.sidebar_width - 25.) * 0.38).clamp(58., 92.);
-        let rate = |key: &str, arrow, color| {
+        let rate = |key: &str, arrow, color: gpui_kit::Hsla| {
             row(14.)
                 .flex_1()
-                .gap(unit(2.))
+                .gap(unit(6.))
                 .text_color(color)
-                .child(icon(arrow, 12., color))
+                .child(icon(arrow, 11., color.opacity(0.7)))
                 .child(
                     div()
                         .flex_1()
@@ -216,6 +221,7 @@ impl Workspace {
         let state = state.clone();
         let picker = Button::new("network-select")
             .ghost()
+            .disabled(obscured)
             .w(unit(select_width))
             .flex_shrink_0()
             .min_w_0()
@@ -271,7 +277,7 @@ impl Workspace {
                     .gap(unit(8.))
                     .text_size(crate::ui::text(11.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .tab_index(0)
+                    .when(!obscured, |d| d.tab_index(0))
                     .role(Role::Button)
                     .aria_label(title)
                     .cursor_pointer()
@@ -301,7 +307,7 @@ impl Workspace {
                 div()
                     .id("network-history")
                     .test_support()
-                    .tab_index(0)
+                    .when(!obscured, |d| d.tab_index(0))
                     .role(Role::Button)
                     .aria_label(title)
                     .cursor_pointer()

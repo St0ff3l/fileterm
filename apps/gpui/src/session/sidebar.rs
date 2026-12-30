@@ -19,7 +19,7 @@ use crate::ui::unit;
 use crate::{Palette, Workspace, icon, scroll, tr};
 use gpui_kit::{
     ClipboardItem, Context, Div, Entity, FontWeight, Role, SharedString, TestSupportExt, Window,
-    component::{Sizable, WindowExt, spinner::Spinner, tooltip::Tooltip},
+    component::{WindowExt, tooltip::Tooltip},
     div,
     prelude::*,
 };
@@ -47,6 +47,7 @@ pub(super) fn snap_heights(height: f32) -> [f32; 4] {
 
 #[derive(Default)]
 struct Selection {
+    obscured: bool,
     sort: Sort,
     mount: String,
     interface: String,
@@ -107,7 +108,7 @@ fn summary_address(
     cx: &mut Context<Workspace>,
 ) -> Div {
     let p = ws.palette;
-    let copy = address != "-";
+    let copy = address != "-" && !state.read(cx).obscured;
     let copied = state.read(cx).copied.is_some_and(|(name, _)| name == field);
     let shown = if copied {
         tr(ws.zh, "已复制", "Copied").to_owned()
@@ -228,7 +229,7 @@ impl Workspace {
                 .border_1()
                 .border_color(p.border)
                 .rounded(unit(5.))
-                .bg(p.sidebar)
+                .bg(p.sidebar.opacity(0.82))
                 .role(Role::Button)
                 .aria_label(title)
                 .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
@@ -282,7 +283,11 @@ impl Workspace {
         let button = control("toggle-monitoring", title)
             .when(busy, |d| d.child("…"))
             .when(!busy, |d| {
-                d.child(icon("power", 10., if enable { p.faint } else { p.text }))
+                d.child(icon(
+                    "power",
+                    10.,
+                    if enable { p.text.opacity(0.5) } else { p.text },
+                ))
             })
             .when(!capable(session) || busy, |d| d.opacity(0.45))
             .when_some(intent.filter(|_| !busy), |d, intent| {
@@ -353,7 +358,7 @@ impl Workspace {
             text(&status["phase"])
         };
         let message = match phase {
-            "reconnecting" => tr(zh, "正在重新连接 SSH", "Reconnecting SSH"),
+            "reconnecting" => tr(zh, "正在重新连接 SSH…", "Reconnecting SSH…"),
             "starting" => tr(zh, "正在启动监控", "Starting monitoring"),
             "shared" => tr(zh, "监控由其他标签页共享", "Sharing another tab's monitor"),
             "stopped" => tr(zh, "监控已停止", "Monitoring stopped"),
@@ -368,48 +373,71 @@ impl Workspace {
         let intent = Intent::capture(&self.sessions.snapshot, id, Action::Retry);
         let busy = state.read(cx).request.busy();
         let state = state.clone();
+        if self.sessions.sidebar_collapsed || self.focus_mode {
+            return div()
+                .absolute()
+                .top(unit(64.))
+                .left(unit(8.))
+                .when(phase != "stopped", |d| {
+                    d.child(
+                        div()
+                            .id("monitor-status")
+                            .role(Role::Status)
+                            .aria_label(message)
+                            .font_weight(FontWeight::BOLD)
+                            .tooltip(move |w, cx| Tooltip::new(message).build(w, cx))
+                            .child("!")
+                            .test_support(),
+                    )
+                });
+        }
+        let loading = matches!(phase, "starting" | "recovering" | "reconnecting");
         let mut body = div()
-            .flex_1()
-            .min_h_0()
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
-            .text_size(crate::ui::text(12.))
-            .line_height(crate::ui::text(18.))
+            .w_full()
+            .max_w(unit(240.))
+            .text_size(crate::ui::text(11.))
+            .line_height(crate::ui::text(16.5))
             .text_center()
-            .gap(unit(8.));
-        if self.sessions.sidebar_collapsed || self.focus_mode {
-            if phase == "stopped" {
-                return body;
-            }
-            return body.child(
+            .text_color(p.muted)
+            .gap(unit(8.))
+            .child(
                 div()
-                    .id("monitor-status")
-                    .tooltip(move |w, cx| Tooltip::new(message).build(w, cx))
-                    .child("!"),
-            );
-        }
-        if phase == "reconnecting" {
-            return body.justify_start().pt(unit(15.)).child(
-                row(18.)
+                    .flex()
+                    .items_center()
+                    .justify_center()
                     .id("monitor-status")
                     .role(Role::Status)
+                    .aria_label(message)
                     .gap(unit(6.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .when(!cx.reduce_motion(), |r| {
-                        r.child(Spinner::new().with_size(unit(12.)))
+                    .text_color(p.text)
+                    .text_size(crate::ui::text(13.))
+                    .line_height(crate::ui::text(19.5))
+                    .font_weight(FontWeight::BOLD)
+                    .when(loading, |d| {
+                        d.child(
+                            crate::motion::loading_ring(
+                                12.,
+                                p.border,
+                                p.muted,
+                                std::time::Duration::from_millis(800),
+                                cx,
+                            )
+                            .id("monitor-spinner")
+                            .test_support(),
+                        )
                     })
-                    .child(format!("{message}…")),
+                    .child(message)
+                    .test_support(),
             );
-        }
-        body = body.px(unit(16.)).child(
-            div()
-                .id("monitor-status")
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(message),
-        );
         let hint = match phase {
+            "offline" => tr(
+                zh,
+                "SSH 连接恢复后，监控会自动重新启动；如果仍显示已停止，可点击右上角电源按钮启动监控",
+                "Monitoring restarts after SSH reconnects. If it remains stopped, use the top-right power button to start it.",
+            ),
             "stopped" => tr(
                 zh,
                 "采集和自动重试已停止，点击右上角电源按钮可启动监控",
@@ -432,6 +460,9 @@ impl Workspace {
             ),
             _ => "",
         };
+        if !hint.is_empty() {
+            body = body.child(hint);
+        }
         for line in request::timing(status, phase, chrono::Utc::now().timestamp_millis(), zh) {
             body = body.child(
                 div()
@@ -440,10 +471,16 @@ impl Workspace {
                     .child(line),
             );
         }
-        body.when(!hint.is_empty(), |d| {
-            d.child(div().text_color(p.muted).child(hint))
-        })
-        .when_some(intent.filter(|_| phase != "reconnecting"), |d, intent| {
+        if let Some(error) = state.read(cx).request.message(zh) {
+            body = body.child(
+                div()
+                    .id("monitor-error")
+                    .test_support()
+                    .text_color(p.danger)
+                    .child(error),
+            );
+        }
+        body = body.when_some(intent.filter(|_| phase != "reconnecting"), |d, intent| {
             use gpui_kit::component::{Disableable, button::ButtonVariants};
             d.child(
                 p.action_button("retry-monitoring")
@@ -458,7 +495,20 @@ impl Workspace {
                         ws.submit_monitor(intent.clone(), &state, cx)
                     })),
             )
-        })
+        });
+        div()
+            .absolute()
+            .inset_0()
+            .top(unit(78.))
+            .occlude()
+            .bg(p.panel.opacity(0.92))
+            .flex()
+            .justify_center()
+            .items_start()
+            .pt(unit(20.))
+            .px(unit(16.))
+            .pb(unit(12.))
+            .child(body)
     }
 
     pub(super) fn session_sidebar(
@@ -493,7 +543,7 @@ impl Workspace {
             .unwrap_or(&Value::Null);
         let visible = visible(profile, &self.store.preferences);
         let show = show_meters(profile, session, &self.store.preferences);
-        let obscured = show
+        let obscured = session["capabilities"]["resourceMonitoring"] != false
             && source["monitoring"].is_object()
             && (source["connected"] == false || source["monitoring"]["phase"] != "healthy");
         let mut sidebar = div()
@@ -522,6 +572,7 @@ impl Workspace {
             .map(|t| &t["status"])
             .unwrap_or(&Value::Null);
         state.update(cx, |s, _| {
+            s.obscured = obscured;
             s.diagnostics.observe(
                 source_id,
                 source,
@@ -569,6 +620,7 @@ impl Workspace {
             cx,
         );
         if let Some(error) = state.read(cx).request.message(zh)
+            && !obscured
             && !collapsed
         {
             sidebar = sidebar.child(
@@ -580,39 +632,38 @@ impl Workspace {
                     .child(error),
             );
         }
-        if obscured {
-            sidebar = sidebar.child(self.monitor_message(id, source, &state, cx));
-        } else if collapsed {
+        if collapsed {
             if show {
                 sidebar = sidebar.child(meters::collapsed(self, metrics, &visible, &state, w, cx));
             }
         } else {
             let system_title = label(zh, "system");
             let action_state = state.clone();
-            sidebar = sidebar.child(
-                row(24.)
-                    .id("system-info")
-                    .role(Role::Button)
-                    .tab_index(0)
-                    .cursor_pointer()
-                    .justify_center()
-                    .mx(unit(12.))
-                    .mt(unit(10.))
-                    .mb(unit(7.))
-                    .rounded(unit(5.))
-                    .bg(p.text.opacity(0.04))
-                    .hover(move |s| s.bg(p.hover))
-                    .text_size(crate::ui::text(10.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(system_title)
-                    .on_click(cx.listener(move |ws, _, w, cx| {
-                        if ws.can_navigate() {
-                            ws.log_monitor(action_state.read(cx).diagnostics.open());
-                            ws.system_details(w, cx);
-                        }
-                    }))
-                    .test_support(),
-            );
+            let title = row(24.)
+                .id("system-info")
+                .role(Role::Button)
+                .when(!obscured, |d| d.tab_index(0))
+                .cursor_pointer()
+                .justify_center()
+                .mx(unit(12.))
+                .mt(unit(10.))
+                .mb(unit(7.))
+                .rounded(unit(5.))
+                .text_size(crate::ui::text(10.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(system_title)
+                .on_click(cx.listener(move |ws, _, w, cx| {
+                    if ws.can_navigate() {
+                        ws.log_monitor(action_state.read(cx).diagnostics.open());
+                        ws.system_details(w, cx);
+                    }
+                }));
+            sidebar = sidebar.child(crate::chrome::HoverButton::new(title, move |d, t| {
+                d.bg(p
+                    .sidebar
+                    .blend(p.text.opacity(0.04))
+                    .blend(p.hover.opacity(t)))
+            }));
             if show {
                 let (meters, offsets) = meters::expanded(self, metrics, &visible, &state, w, cx);
                 // Reconnecting, reusing a tab and first hydration reset the
@@ -640,6 +691,9 @@ impl Workspace {
                 }
                 sidebar = sidebar.child(disk_panel(id, p, zh, metrics));
             }
+        }
+        if obscured {
+            sidebar = sidebar.child(self.monitor_message(id, source, &state, cx));
         }
         sidebar.child(self.monitor_controls(id, source, &state, cx))
     }

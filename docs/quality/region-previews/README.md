@@ -31,6 +31,8 @@
 
 ## SSH 底部区域的动态检查
 
+对照“SSH 工作区”的连接中、已连接和收起监控三张图。[Tauri 监控遮罩](../../../apps/tauri/src/renderer/features/system/monitoring-overlay.css)和 [GPUI 侧栏](../../../apps/gpui/src/session/sidebar.rs)从侧栏顶部往下 78 px 处开始覆盖仪表，露出地址栏。启动、恢复和 SSH 重连时，12 px 加载环每 800 ms 转一圈，减少动态效果时保持静止。收起后只显示异常标记，手动停止时隐藏标记。GPUI 保留 92% 不透明度，缺少 CSS 的 2 px 背景模糊。
+
 [原版文件管理器](../../../apps/tauri/src/renderer/features/files/file-manager.tsx)在工作区挂载时展示 240 ms 遮罩，底部切换文件、命令和隧道时展示 180 ms。重复点击当前项不重播。连接中或整区刷新时，遮罩覆盖内容并保留工具栏。单侧读目录时仅覆盖对应栏。
 
 [GPUI 切换测试](../../../apps/gpui/src/session/files/tests.rs)使用模拟时钟检查边界、快速切换、返回工作区和点击拦截。Windows 下在 `apps/gpui` 运行 `cargo test --locked workspace_surfaces -- --ignored --nocapture`，对照 `target/frames/ssh-commands-loading.png` 与 `ssh-commands.png`。GPUI 使用半透明背景，没有复刻 CSS 背景模糊。

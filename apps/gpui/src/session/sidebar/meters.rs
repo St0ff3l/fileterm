@@ -5,6 +5,7 @@ use gpui_kit::{
     Context, Div, Entity, FontWeight, Hsla, Role, TestSupportExt, Window,
     base::transition,
     component::{
+        Disableable,
         button::{Button, ButtonVariants},
         menu::{DropdownMenu, PopupMenuItem},
         tooltip::Tooltip,
@@ -216,6 +217,7 @@ fn disk_selector(
     let view = cx.weak_entity();
     Button::new("select-monitor-disk")
         .ghost()
+        .disabled(state.read(cx).obscured)
         .accessibility_label(current.clone())
         .tooltip(current.clone())
         .p_0()
@@ -391,7 +393,7 @@ pub(super) fn expanded(
         let info = row(height)
             .id(("metric", i))
             .role(Role::Button)
-            .tab_index(0)
+            .when(!state.read(cx).obscured, |d| d.tab_index(0))
             .cursor_pointer()
             .flex_1()
             .min_w_0()
@@ -431,6 +433,7 @@ pub(super) fn expanded(
         if let Some(fill) = fill {
             let mut bar = div()
                 .flex()
+                .gap(unit(2.))
                 .w_full()
                 .h(unit(5.))
                 .mt(unit(3.))
@@ -453,6 +456,7 @@ pub(super) fn expanded(
                 bar = bar.child(
                     div()
                         .h_full()
+                        .flex_shrink_0()
                         .w(relative(ratio))
                         .bg(part.color)
                         .when(index == 0, |d| d.rounded_l(unit(4.)))
@@ -508,12 +512,18 @@ pub(super) fn collapsed(
         .pt(unit(20.))
         .pb(unit(18.))
         .gap(unit(12.));
-    for (i, metric) in values.into_iter().enumerate() {
+    for (i, mut metric) in values.into_iter().enumerate() {
+        metric.percent = metric.percent.map(f64::round);
         let Some(fill) = metric.fill(state, w, cx) else {
             continue;
         };
         let color = metric.color(p);
-        let tip = format!("{}  {}  {}", metric.label, metric.detail, metric.value);
+        let value = format!("{}%", metric.percent.unwrap_or_default());
+        let tip = if metric.detail.is_empty() {
+            format!("{}: {}", metric.label, metric.value)
+        } else {
+            format!("{}: {} · {value}", metric.label, metric.detail)
+        };
         container = container.child(
             div()
                 .flex()
@@ -522,6 +532,8 @@ pub(super) fn collapsed(
                 .min_h_0()
                 .w_full()
                 .id(("compact-meter", i))
+                .role(Role::ProgressIndicator)
+                .aria_label(tip.clone())
                 .justify_center()
                 .gap(unit(8.))
                 .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
@@ -566,8 +578,9 @@ pub(super) fn collapsed(
                                 .text_color(p.muted)
                                 .child(metric.label),
                         )
-                        .child(div().font_family(super::MONO).child(metric.value)),
-                ),
+                        .child(div().font_family(super::MONO).child(value)),
+                )
+                .test_support(),
         );
     }
     container

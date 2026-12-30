@@ -253,7 +253,9 @@ fn selected_metrics_process_sorting_and_disk_fallback() {
 }
 
 #[gpui_kit::test]
-fn sidebar_collapses_and_stale_controls_are_removed(cx: &mut gpui_kit::TestAppContext) {
+fn sidebar_collapses_and_monitor_overlay_tracks_connection_state(
+    cx: &mut gpui_kit::TestAppContext,
+) {
     let (workspace, cx, root) = crate::visual::open_workspace(cx);
     cx.update(|w, cx| {
         workspace.update(cx, |ws, cx| {
@@ -278,6 +280,12 @@ fn sidebar_collapses_and_stale_controls_are_removed(cx: &mut gpui_kit::TestAppCo
         w.render_frame(cx);
         assert!(w.try_find("system-info").is_none());
         assert!(workspace.read(cx).sessions.sidebar_collapsed);
+        assert!(
+            w.find(("compact-meter", 2usize))
+                .label()
+                .unwrap()
+                .ends_with("38%")
+        );
         assert_eq!(w.find("terminal-area").bounds().left(), px(44.));
         assert_eq!(
             w.find("toggle-system-sidebar").bounds().center().x,
@@ -293,7 +301,23 @@ fn sidebar_collapses_and_stale_controls_are_removed(cx: &mut gpui_kit::TestAppCo
         });
         w.render_frame(cx);
         assert!(w.try_find("retry-monitoring").is_some());
-        assert!(w.try_find("network-panel").is_none());
+        assert!(w.try_find("network-panel").is_some());
+        assert!(w.try_find("monitor-spinner").is_none());
+        let sort = w.find(("process-sort", 0usize)).selected();
+        w.click(("process-sort", 1usize), cx);
+        w.render_frame(cx);
+        assert_eq!(w.find(("process-sort", 0usize)).selected(), sort);
+        for phase in ["starting", "recovering", "healthy"] {
+            workspace.update(cx, |ws, cx| {
+                ws.sessions.snapshot["sessions"]["terminal-demo"]["monitoring"]["phase"] =
+                    json!(phase);
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert_eq!(w.try_find("monitor-spinner").is_some(), phase != "healthy");
+            assert_eq!(w.try_find("monitor-status").is_some(), phase != "healthy");
+            assert!(w.try_find("network-panel").is_some());
+        }
     });
     std::fs::remove_dir_all(root).unwrap();
 }

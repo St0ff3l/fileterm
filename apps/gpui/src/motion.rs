@@ -20,6 +20,45 @@ pub fn ease_out(progress: f32) -> f32 {
 pub fn ease_in_out(progress: f32) -> f32 {
     cubic_bezier(0.42, 0., 0.58, 1.)(progress)
 }
+pub(crate) fn loading_ring(
+    size: f32,
+    track: gpui_kit::Hsla,
+    stroke: gpui_kit::Hsla,
+    period: Duration,
+    cx: &App,
+) -> gpui_kit::Div {
+    use gpui_kit::{Animation, AnimationExt, Transformation, div, percentage, svg};
+    // Both rings use a two-pixel stroke and a quarter turn of the circumference.
+    let path = if size == 12. {
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2.464 2.464a5 5 0 0 1 7.072 0" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice()
+    } else {
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><path d="M3.343 3.343a8 8 0 0 1 11.314 0" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice()
+    };
+    let arc = svg()
+        .data(path)
+        .absolute()
+        .inset_0()
+        .size(unit(size))
+        .text_color(stroke);
+    let ring = div().relative().flex_shrink_0().size(unit(size)).child(
+        div()
+            .absolute()
+            .inset_0()
+            .rounded_full()
+            .border(unit(2.))
+            .border_color(track),
+    );
+    if cx.reduce_motion() {
+        ring.child(arc)
+    } else {
+        ring.child(
+            arc.with_animation("spin", Animation::new(period).repeat(), |icon, t| {
+                icon.with_transformation(Transformation::rotate(percentage(t)))
+            }),
+        )
+    }
+}
+
 pub fn hover() -> Transition {
     Transition::new(Duration::from_millis(120)).ease(ease_out)
 }

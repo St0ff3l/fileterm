@@ -46,7 +46,7 @@ impl Workspace {
             let button = row(22.)
                 .id(("process-sort", i))
                 .role(Role::Button)
-                .tab_index(0)
+                .when(!state.read(cx).obscured, |d| d.tab_index(0))
                 .aria_label(name)
                 .aria_selected(active)
                 .cursor_pointer()
@@ -92,7 +92,7 @@ impl Workspace {
                     .w(unit(24.))
                     .justify_center()
                     .cursor_pointer()
-                    .tab_index(0)
+                    .when(!state.read(cx).obscured, |d| d.tab_index(0))
                     .role(Role::Button)
                     .aria_label(title)
                     .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
@@ -114,7 +114,7 @@ impl Workspace {
             let value = |field: &str| text(&process[field]).to_owned();
             entry
                 .cursor_pointer()
-                .tab_index(0)
+                .when(!state.read(cx).obscured, |d| d.tab_index(0))
                 .role(Role::Button)
                 .hover(move |s| s.bg(p.hover))
                 .child(
