@@ -120,7 +120,7 @@ fn failure(error: &str, zh: bool) -> &'static str {
 }
 
 impl Workspace {
-    #[cfg(all(test, windows))]
+    #[cfg(all(test, any(windows, target_os = "linux")))]
     pub(crate) fn load_empty_provider_fixture(&mut self, cx: &mut Context<Self>) {
         let ticket = self.settings.pending["ai"];
         self.provider_reply(ticket, Action::Load, Ok(Reply::Providers(vec![], None)), cx);

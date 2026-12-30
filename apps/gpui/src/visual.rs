@@ -1,5 +1,7 @@
 #[cfg(target_os = "linux")]
 mod linux_fonts;
+#[cfg(target_os = "linux")]
+mod linux_frames;
 use crate::{Page, Store, Workspace};
 use fileterm_lib::{
     runtime::{AppHandle, WebRuntime},
