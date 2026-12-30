@@ -161,7 +161,7 @@ impl Workspace {
             },
         );
         panel()
-            .child(self.agent_policy(cx))
+            .child(self.agent_policy(w, cx))
             .child(self.agent_profiles(w, cx))
             .child(
                 line().child(tabs).child(

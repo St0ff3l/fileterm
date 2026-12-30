@@ -53,6 +53,8 @@ fn client_discovery_cancel_scope_and_isolated_preferences(cx: &mut gpui_kit::Tes
         w.render_frame(cx);
         let first = w.find(("agent-policy",0usize)).bounds();
         let last = w.find(("agent-policy",2usize)).bounds();
+        let header = w.find("agent-matrix-header").bounds();
+        assert_eq!(header.size.height, crate::ui::unit(30.));
         assert_eq!(first.origin.y,last.origin.y);
         assert!(last.origin.x > first.origin.x);
         w.click(("agent-policy",2usize),cx);

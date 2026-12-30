@@ -153,8 +153,8 @@ impl Workspace {
             .unwrap_or_else(|| tr(zh,"支持 OpenAI-compatible Chat、OpenAI Responses 和 Anthropic Messages 的配置与连通性测试。","Configure and test OpenAI-compatible Chat, OpenAI Responses and Anthropic Messages.").to_owned());
         let keyed = self.settings.ai.has_key;
         let summary = line()
-            .p(unit(12.))
-            .rounded(unit(8.))
+            .p(unit(14.))
+            .rounded(unit(12.))
             .border_1()
             .border_color(p.border)
             .bg(p.card)
@@ -176,11 +176,16 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(unit(4.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(status))
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(12.))
+                            .line_height(crate::ui::text(14.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(status),
+                    )
                     .child(
                         hint(p, preview)
-                            .truncate()
-                            .line_height(crate::ui::text(15.))
+                            .line_height(crate::ui::text(16.5))
                             .text_size(crate::ui::text(11.)),
                     ),
             )
@@ -219,7 +224,7 @@ impl Workspace {
             );
         let models = first_column().child(self.model_editor(w, cx));
         section(p,"AI Provider")
-            .child(hint(p,tr(zh,"Provider 配置和连接测试由本机服务处理；API Key 不会返回给界面。","The local service handles provider configuration and connection tests. API keys are never returned to the UI.")))
+            .child(tools_hint(w,p,tr(zh,"Provider 配置和连接测试由本机服务处理；API Key 不会返回给界面。","Provider configuration and connection tests run in the local service. API keys never return to the renderer.")))
             .child(summary)
             .child(field_label(p,tr(zh,"已配置的 Provider","Configured providers")).flex_none().child(line()
                 .child(div().flex_1().min_w_0().child(if busy{choose.compact(true)}else{choose}))

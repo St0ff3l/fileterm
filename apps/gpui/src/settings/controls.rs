@@ -110,6 +110,16 @@ pub(super) fn section(p: Palette, title: &'static str) -> Div {
                 .child(title),
         )
 }
+// Match the renderer's .settings-tools-hint width in the active UI font.
+pub(super) fn tools_hint(w: &Window, p: Palette, text: &'static str) -> Div {
+    let fonts = w.text_system();
+    let size = crate::ui::text(12.).to_pixels(w.rem_size());
+    let ch = fonts
+        .ch_advance(fonts.resolve_font(&w.text_style().font()), size)
+        .unwrap_or(size * 0.56);
+    hint(p, text).mt(-unit(4.)).max_w(ch * 64.)
+}
+
 pub(super) fn hint(p: Palette, text: impl Into<SharedString>) -> Div {
     div()
         .text_size(crate::ui::text(12.))

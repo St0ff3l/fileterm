@@ -228,7 +228,7 @@ impl Workspace {
         self.save_agent(&previous, "allowedProfileIds", ids.into(), w, cx);
     }
 
-    fn agent_policy(&self, cx: &Context<Self>) -> Div {
+    fn agent_policy(&self, w: &Window, cx: &Context<Self>) -> Div {
         let (p, zh) = (self.palette, self.zh);
         let generation = self.settings.generation;
         let policy = self.store.preferences["mcpAgent"]["operationPolicy"].clone();
@@ -314,12 +314,12 @@ impl Workspace {
                     })
             }));
         let header = section(p, "MCP / CLI")
-            .child(hint(
+            .child(tools_hint(w,
                 p,
                 tr(
                     zh,
                     "配置外部客户端通过 MCP 或 FileTerm CLI 使用当前应用。不会导出连接凭据，也不会自动修改任何客户端配置文件。",
-                    "Choose the connections and operations available to external clients. Client configuration files are not modified automatically.",
+                    "Configure external clients through MCP or FileTerm CLI. Credentials are never exported and client configuration files are never changed automatically.",
                 ),
             ))
             ;
@@ -339,22 +339,31 @@ impl Workspace {
         let row = || {
             line()
                 .gap_0()
-                .min_h(unit(32.))
+                .min_h(unit(31.))
                 .text_color(p.muted)
-                .text_size(crate::ui::text(11.))
-                .px(unit(10.))
+                .text_size(crate::ui::text(10.))
+                .line_height(crate::ui::text(13.))
+                .py(unit(6.))
         };
         let cell = || div().flex_1().min_w(unit(68.)).flex().justify_center();
         let mut matrix = div()
-            .rounded(unit(8.))
+            .rounded(unit(7.))
             .border_1()
             .border_color(p.border)
             .overflow_hidden()
             .child(
                 row()
+                    .id("agent-matrix-header")
+                    .test_support()
+                    .min_h(unit(30.))
+                    .text_size(crate::ui::text(9.))
                     .bg(p.card)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(div().w(relative(0.506)).child(tr(zh, "能力", "Capability")))
+                    .child(div().w(relative(2. / 3.95)).px(unit(8.)).child(tr(
+                        zh,
+                        "能力",
+                        "Capability",
+                    )))
                     .children(titles.map(|title| cell().child(title))),
             );
         for (name, min) in [
@@ -400,12 +409,16 @@ impl Workspace {
                 row()
                     .border_t_1()
                     .border_color(p.border)
-                    .child(div().w(relative(0.506)).child(name))
+                    .child(div().w(relative(2. / 3.95)).px(unit(8.)).child(name))
                     .children((0..3).map(|n| {
                         let (label, glyph, color) = if n >= min {
                             (tr(zh, "已允许", "Allowed"), "app-check", p.success)
                         } else {
-                            (tr(zh, "未允许", "Not allowed"), "material-close", p.muted)
+                            (
+                                tr(zh, "未允许", "Not allowed"),
+                                "material-close",
+                                p.muted.opacity(0.7),
+                            )
                         };
                         cell()
                             .id((name, n))
@@ -415,14 +428,14 @@ impl Workspace {
             );
         }
         let table = div().flex().flex_col().gap(unit(9.)).rounded(unit(10.)).border_1().border_color(p.border).p(unit(12.))
-            .child(div().text_size(crate::ui::text(12.)).font_weight(FontWeight::SEMIBOLD).child(tr(zh,"MCP / CLI 共用执行权限","MCP / CLI execution permissions")))
-            .child(hint(p,tr(zh,"MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。","Both clients share this policy. Operations require an authorized connection and protocol support.")).text_size(crate::ui::text(10.)).line_height(crate::ui::text(13.)))
+            .child(div().text_size(crate::ui::text(12.)).line_height(crate::ui::text(14.)).font_weight(FontWeight::SEMIBOLD).child(tr(zh,"MCP / CLI 共用执行权限","MCP / CLI execution permissions")))
+            .child(hint(p,tr(zh,"MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。","Both clients share this policy. Operations require an authorized connection and protocol support.")).mt(-unit(5.)).text_size(crate::ui::text(10.)).line_height(crate::ui::text(15.)))
             .child(cards)
-            .child(line().gap(unit(8.)).p(unit(8.)).border_1().border_color(p.highlight.opacity(0.3)).rounded(unit(6.)).bg(p.highlight.opacity(0.04))
+            .child(line().gap(unit(8.)).px(unit(9.)).py(unit(7.)).border_1().border_color(p.highlight.opacity(0.3)).rounded(unit(6.)).bg(p.highlight.opacity(0.04))
                 .child(icon("app-shield-check",13.,p.highlight))
-                .child(hint(p,boundary).flex_1().text_size(crate::ui::text(10.)).line_height(crate::ui::text(13.))))
-            .child(div().font_weight(FontWeight::SEMIBOLD).text_size(crate::ui::text(12.)).child(tr(zh,"权限能力对照","Permission capability matrix")))
-            .child(matrix);
+                .child(hint(p,boundary).flex_1().text_size(crate::ui::text(10.)).line_height(crate::ui::text(13.5))))
+            .child(div().font_weight(FontWeight::SEMIBOLD).text_size(crate::ui::text(12.)).line_height(crate::ui::text(14.)).child(tr(zh,"权限能力对照","Permission capability matrix")))
+            .child(matrix.mt(-unit(4.)));
         header.child(table)
     }
     fn agent_profiles(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
