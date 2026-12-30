@@ -993,7 +993,9 @@ fn native_frames() {
                         capture("capabilities",w,cx);
                         w.click("remote-capabilities",cx);
                         view.update(cx,|ws,cx|{
-                            let snapshot = crate::session::monitor_fixture();
+                            let mut snapshot = crate::session::monitor_fixture();
+                            snapshot["workspaceRevision"] = (ws.sessions.snapshot["workspaceRevision"].as_u64().unwrap() + 1).into();
+                            snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] = "monitor-preview".into();
                             ws.store.profiles = snapshot["profiles"].as_array().unwrap().clone();
                             ws.sessions.apply(snapshot,cx);
                             ws.sessions.active=Some("terminal-demo".into());
@@ -1002,6 +1004,7 @@ fn native_frames() {
                     }).unwrap();
                 cx.background_executor().timer(settle).await;
                 window.update(cx, |_,w,cx|{
+                        assert!(w.try_find("memory-composition").is_some());
                         capture("monitor",w,cx);
                         w.scroll(("metric",2usize),gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(-152.))),cx);
                         w.render_frame(cx);
