@@ -4,6 +4,9 @@ use super::{Palette, control_dpr, text, unit};
 use gpui_kit::{component::button::Button, prelude::*, *};
 use std::sync::LazyLock;
 
+// .ft-btn:disabled. Legacy .flat-button and .primary-button use 0.5.
+pub(crate) const DISABLED_OPACITY: f32 = 0.55;
+
 #[derive(Clone, Copy)]
 pub(crate) enum Size {
     Small,

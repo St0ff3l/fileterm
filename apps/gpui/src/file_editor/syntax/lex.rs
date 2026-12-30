@@ -63,6 +63,15 @@ fn rules(lang: &str) -> &'static Regex {
             r"(?i:\b(?:add|alter|and|as|asc|begin|by|case|create|database|delete|desc|distinct|drop|else|end|exists|false|from|group|having|if|in|index|insert|into|is|join|key|left|like|limit|local|not|null|on|or|order|primary|return|right|select|set|table|then|true|update|values|when|where)\b)",
         )
     });
+    static YAML: LazyLock<Regex> = LazyLock::new(|| {
+        let rules = grammar(
+            r"#[^\n]*",
+            r"(?i:\b(?:yes|no|on|off|true|false|null)\b)",
+            r"\b(?:\d+\.){2,}\d+\b",
+        );
+        // Bare YAML scalars are strings once the key and numeric rules have matched.
+        Regex::new(&format!(r"{}|(?P<scalar>\w[\w.-]*)", rules.as_str())).unwrap()
+    });
     static CONFIG: LazyLock<Regex> = LazyLock::new(|| {
         tokens(
             r"(?:#|;)[^\n]*",
@@ -88,7 +97,8 @@ fn rules(lang: &str) -> &'static Regex {
         "shell" | "ruby" | "r" | "perl" | "dockerfile" | "julia" | "tcl" | "elixir"
         | "coffeescript" | "graphql" => &SCRIPT,
         "sql" | "mysql" | "pgsql" | "redshift" => &SQL,
-        "ini" | "yaml" | "hcl" => &CONFIG,
+        "yaml" => &YAML,
+        "ini" | "hcl" => &CONFIG,
         "json" => &JSON,
         "html" | "xml" | "handlebars" | "twig" | "liquid" | "razor" | "pug" => &MARKUP,
         "markdown" | "mdx" | "restructuredtext" => &DOC,
@@ -99,6 +109,9 @@ fn rules(lang: &str) -> &'static Regex {
 pub(super) fn runs<'a>(lang: &str, source: &'a str) -> impl Iterator<Item = Span> + 'a {
     rules(lang).captures_iter(source).map(move |caps| {
         let hit = caps.get(0).unwrap();
+        if caps.name("scalar").is_some() {
+            return (hit.range(), "string");
+        }
         let mut name = [
             "comment", "string", "number", "keyword", "variable", "field",
         ]

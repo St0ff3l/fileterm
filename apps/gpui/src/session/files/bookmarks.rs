@@ -5,7 +5,7 @@ use fileterm_lib::commands::{self, BookmarkAction};
 use gpui_kit::{
     component::{
         Disableable, Sizable, WindowExt,
-        button::{Button, ButtonCustomVariant, ButtonVariant, ButtonVariants},
+        button::{ButtonCustomVariant, ButtonVariant, ButtonVariants},
     },
     prelude::*,
     *,
@@ -148,7 +148,7 @@ impl Panel {
             .bookmarks
             .iter()
             .any(|e| e["path"] == self[side].path);
-        Button::new(format!("{}-bookmark", side.name()))
+        p.icon_button(format!("{}-bookmark", side.name()))
             .custom(
                 ButtonCustomVariant::new(cx)
                     .foreground(p.faint)
@@ -157,7 +157,6 @@ impl Panel {
             .w(unit(20.))
             .h(unit(20.))
             .p_0()
-            .rounded(unit(4.))
             .child(icon(
                 "app-star",
                 13.,

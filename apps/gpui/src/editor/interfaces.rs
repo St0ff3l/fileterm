@@ -10,7 +10,7 @@ use crate::{Workspace, store::normalize_host, tr};
 use fileterm_lib::storage;
 use gpui_kit::{
     Context, Div, Global,
-    component::{Disableable, Sizable, button::Button},
+    component::{Disableable, Sizable},
     prelude::*,
 };
 use serde_json::{Value, json};
@@ -229,7 +229,8 @@ impl Form<'_, '_> {
         let mut line = row().child(self.choices("adapterId", "", options).flex_1());
         if enabled {
             line = line.child(
-                Button::new("editor-adapter-refresh")
+                self.palette
+                    .action_button("editor-adapter-refresh")
                     .small()
                     .compact_label(tr(zh, "刷新", "Refresh"))
                     .loading(state.scan.is_some())

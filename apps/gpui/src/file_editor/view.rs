@@ -3,7 +3,7 @@ use crate::{
     Palette,
     ui::{design, text},
 };
-use gpui_kit::component::input::RopeExt;
+use gpui_kit::component::input::{GutterStyle, RopeExt};
 use std::{cell::Cell, rc::Rc};
 
 fn marker(input: Entity<EditorState>, crlf: bool, p: Palette) -> impl IntoElement {
@@ -197,7 +197,7 @@ impl Render for Document {
             .size_full()
             .flex()
             .flex_col()
-            .bg(p.bg)
+            .bg(p.sidebar)
             .capture_key_down(cx.listener(Self::key))
             .child(
                 div()
@@ -236,7 +236,7 @@ impl Render for Document {
                     .flex_1()
                     .min_h_0()
                     .mx(unit(12.))
-                    .bg(p.input)
+                    .bg(p.editor.background)
                     .border_x_1()
                     .border_color(p.border)
                     .pt(unit(8.))
@@ -251,6 +251,13 @@ impl Render for Document {
                             .overflow_hidden()
                             .child(
                                 Editor::new(&self.input)
+                                    .gutter_style(
+                                        GutterStyle::default()
+                                            .with_line_number_color(p.editor.number)
+                                            .with_active_line_number_color(p.editor.active_number)
+                                            .with_line_number_font_size(text(14.)),
+                                    )
+                                    .text_color(p.editor.foreground)
                                     .readonly(!editable)
                                     .aria_label(self.path.clone())
                                     .appearance(false)

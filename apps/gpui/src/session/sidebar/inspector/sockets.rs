@@ -403,52 +403,61 @@ impl Workspace {
             w,
             cx,
         );
-        let action = |id| {
+        // The network toolbar overrides only the resting secondary button fill.
+        let [_, hover, active, ink] = p.secondary_colors();
+        let action = |id: &'static str, enabled: bool, loading: bool| {
             row(36.)
                 .id(id)
                 .justify_center()
                 .border_1()
-                .border_color(p.border)
+                .border_color(p.secondary_border())
+                .text_color(ink)
                 .bg(p.input)
                 .rounded(p.button_radius(false))
                 .text_size(crate::ui::text(13.))
                 .gap(unit(8.))
                 .role(Role::Button)
-                .when(connected, |d| {
+                .when(enabled, |d| {
                     d.tab_index(0)
                         .cursor_pointer()
-                        .hover(move |s| s.bg(p.hover))
+                        .hover(move |s| s.bg(hover))
+                        .active(move |s| s.bg(active))
+                })
+                .when(!enabled && !loading, |d| {
+                    d.opacity(crate::ui::button::DISABLED_OPACITY)
                 })
         };
+        let access_enabled = connected && session["remoteFilesLoading"] != true;
+        let refresh_enabled = connected && !net.pending;
         let buttons = row(36.)
             .gap(unit(8.))
             .min_w_0()
             .child(self.socket_choice(false, vec![listeners, all], cx))
             .child(self.socket_choice(true, sorts, cx))
             .child(
-                action("socket-access")
+                action("socket-access", access_enabled, false)
                     .w(unit(90.))
                     .aria_selected(root)
-                    .child(icon("material-admin_panel_settings", 14., p.text))
+                    .child(icon("material-admin_panel_settings", 14., ink))
                     .child(crate::ui::button::Size::Regular.label(if root {
                         "root"
                     } else {
                         "user"
                     }))
-                    .when(connected && session["remoteFilesLoading"] != true, |d| {
+                    .when(access_enabled, |d| {
                         d.on_click(cx.listener(|ws, _, w, cx| ws.socket_access(w, cx)))
                     })
                     .test_support(),
             )
             .child(
-                action("socket-refresh")
+                action("socket-refresh", refresh_enabled, connected && net.pending)
                     .w(unit(80.))
                     .child(crate::ui::button::Size::Regular.label(if net.busy {
                         "…"
                     } else {
                         tr(zh, "刷新", "Refresh")
                     }))
-                    .when(connected && !net.pending, |d| {
+                    .when(refresh_enabled, |d| {
                         d.on_click(cx.listener(|ws, _, _, cx| ws.refresh_sockets(cx)))
                     })
                     .test_support(),

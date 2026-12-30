@@ -44,6 +44,9 @@ fn language_specific_tokens_have_utf8_ranges() {
         ("html", "<p id='a'>文</p>", "<p", "keyword"),
         ("sql", "SELECT 1 -- 说明", "SELECT", "keyword"),
         ("yaml", "名字: 10", "名字:", "field"),
+        ("yaml", "host: 0.0.0.0", "0.0.0.0", "string"),
+        ("yaml", "level: info", "info", "string"),
+        ("yaml", "port: 8080", "8080", "number"),
         ("markdown", "# 标题\n正文", "# 标题", "keyword"),
     ] {
         let items: Vec<_> = runs(language, code).collect();
@@ -224,11 +227,11 @@ fn theme_change_needs_no_edit_and_a_following_long_line_cannot_hide_a_comment(
         });
         let mut p = palette.get();
         let before = lexer.styles(&(0..3), &Fallback)[0].1.color;
-        assert_eq!(before, Some(p.accent));
-        p.accent = gpui_kit::rgb(0x170823).into();
+        assert_eq!(before, Some(token_color(p.dark, "rust", "keyword")));
+        p.dark = !p.dark;
         palette.set(p);
         let after = lexer.styles(&(0..3), &Fallback)[0].1.color;
-        assert_eq!(after, Some(p.accent));
+        assert_eq!(after, Some(token_color(p.dark, "rust", "keyword")));
         assert_ne!(after, before);
 
         let prefix = "// visible\n";

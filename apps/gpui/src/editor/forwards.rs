@@ -10,10 +10,7 @@ use crate::{tr, ui::unit};
 use fileterm_lib::storage;
 use gpui_kit::{
     Div,
-    component::{
-        Disableable, Sizable,
-        button::{Button, ButtonVariants},
-    },
+    component::{Disableable, Sizable, button::ButtonVariants},
     div,
     prelude::*,
 };
@@ -186,7 +183,8 @@ impl Form<'_, '_> {
                 tr(self.zh, "添加规则", "Add rule"),
             ),
         };
-        Button::new(key)
+        self.palette
+            .action_button(key)
             .small()
             .ghost()
             .compact_label(title)

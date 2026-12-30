@@ -352,11 +352,17 @@ impl Document {
             .find(|l| l.0 == language.as_ref())
             .map_or("Plain Text", |l| l.1);
         let button = |id: &'static str| {
-            p.action_button(id)
-                .ghost()
+            gpui_kit::component::button::Button::new(id)
+                .custom(
+                    gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                        .foreground(p.faint)
+                        .hover(p.card)
+                        .hover_foreground(p.highlight)
+                        .active(p.card),
+                )
                 .h(unit(24.))
                 .rounded(unit(4.))
-                .bg(p.panel)
+                .bg(p.card)
                 .border_1()
                 .border_color(p.border)
                 .px(unit(8.))

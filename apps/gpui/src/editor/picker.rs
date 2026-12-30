@@ -2,10 +2,7 @@ use crate::ui::PanelButton as _;
 use fileterm_lib::{commands, storage};
 use gpui_kit::{
     Context, Div, PathPromptOptions, TestSupportExt,
-    component::{
-        Disableable, Sizable,
-        button::{Button, ButtonVariants},
-    },
+    component::{Disableable, Sizable, button::ButtonVariants},
     prelude::*,
 };
 use serde_json::Value;
@@ -517,7 +514,8 @@ impl Form<'_, '_> {
                 row()
                     .child(self.choices("endpoint", description, items))
                     .child(
-                        Button::new("scan-devices")
+                        self.palette
+                            .action_button("scan-devices")
                             .small()
                             .compact_label(tr(self.zh, "刷新", "Refresh"))
                             .loading(self.editor.scan.is_some())

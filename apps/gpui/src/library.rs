@@ -22,7 +22,7 @@ use gpui_kit::{
     Context, Entity, Role, ScrollHandle, TestSupportExt, Window,
     component::{
         Disableable,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::{InputEvent, InputState},
         scroll::ScrollableElement,
     },
@@ -416,7 +416,7 @@ impl Workspace {
             .when_some(lib.cursor.clone(), |list, cursor| {
                 list.child(
                     div().flex().justify_center().py(unit(12.)).child(
-                        Button::new("records-more")
+                        p.action_button("records-more")
                             .ghost()
                             .loading(lib.loading)
                             .disabled(lib.loading)

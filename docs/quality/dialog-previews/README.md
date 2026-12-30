@@ -39,6 +39,25 @@
 
 [GPUI 截图测试](../../../apps/gpui/src/visual/dialogs.rs) 检查 SSH 登录、SMB 共享、导入私钥、运行时隧道、路径收藏、批量命令和 MCP 审批的四角，防止标题栏底色盖住外框。设置副标签的外框和选中块分别为 10 和 7，普通分段控件分别为 4 和 2。切换胶囊按钮时，这两组半径保持不变。
 
+### 胶囊开关核对表
+
+先查 [Tauri 圆角变量](../../../apps/tauri/src/renderer/styles/tokens/foundations.css) 和[公共按钮样式](../../../apps/tauri/src/renderer/components/common/button/button.css)，再看对应页面有没有覆盖。GPUI 在 [Palette](../../../apps/gpui/src/ui.rs) 读取 `pillButtons`。下表的单位为逻辑像素。
+
+| 类型                               | 开启     | 关闭     | 核对入口                                                                                                                     |
+| ---------------------------------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 文字操作及图文操作 `action_button` | 胶囊     | 4        | 保存、取消、测试、连接、确认、退出、添加隧道、命令操作、导入私钥、清除指纹、刷新网卡和设备、代理关联、网络工具栏的用户和刷新 |
+| 设置操作 `action_button`           | 胶囊     | 4        | 保存和删除主题、导入字体、AI 配置操作、同步、安全设置和更新检查                                                              |
+| 指定的图标操作 `icon_button`       | 12       | 4        | 路径收藏星标与行内操作、跳板机操作、隧道刷新、拓扑添加、锁屏提交、MCP 复制、更新线路移除与取消                               |
+| 独立样式                           | 保持原值 | 保持原值 | 输入框、下拉触发器、分段选项、菜单项、命令参数标签、窗口控制键、文件编辑器状态栏、远程桌面工具栏、连接抽屉选项               |
+
+例如[路径收藏](../../../apps/tauri/src/renderer/features/files/path-bookmarks-button.css)的星标走图标圆角，[远程桌面工具栏](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.css)的图文按钮固定 6，[文件编辑器](../../../apps/tauri/src/renderer/styles/features/file-editor.css)的编码、换行和语言选择固定 4。检查切换前后文字基线、按钮宽高和交互区域是否一致。
+
+### 颜色与状态
+
+对照 [Tauri 语义色](../../../apps/tauri/src/renderer/styles/tokens/semantic.css) 核对背景、文字、边框、悬停和按下状态。次按钮深色默认透明，浅色 FileTerm 主题默认底色为 `#f1f2f4`，边框透明，悬停为 `#e5e7eb`。[网络工具栏](../../../apps/tauri/src/renderer/features/system/network-connections-workspace.css)仅将静止底色改为输入框底色。公共按钮禁用时不透明度为 55%，旧式扁平按钮为 50%，确认对话框按钮为 60%。
+
+[文件编辑器](../../../apps/gpui/src/file_editor/view.rs)用同一背景绘制行号栏和正文。以 `app.yaml` 为样本，默认深色背景为 `#181818`，当前行为 `#161b22`，普通与当前行号分别为 `#5f6875` 和 `#9faab8`。浅色按 [Tauri 编辑器](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx) 的 Monaco `vs` 主题检查白底和蓝色行号。GPUI 使用 gpui-component 的 Editor 和本地语法高亮，行号栏与当前行交界、缩进线及折叠图标需单独核对。
+
 ### 按钮文字
 
 对照 [Tauri 字号变量](../../../apps/tauri/src/renderer/styles/tokens/foundations.css)、[文字对齐](../../../apps/tauri/src/renderer/components/common/icon-label/icon-label.tsx)和 [GPUI 按钮](../../../apps/gpui/src/ui/button.rs)。先按系统缩放和界面缩放换算逻辑高度，再核对独立的界面字号。以 Windows 中文 125% 为例，32px 弹窗按钮在原图高 40 个物理像素，默认界面字号下文字为 12.5 逻辑像素。

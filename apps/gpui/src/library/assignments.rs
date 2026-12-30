@@ -173,7 +173,8 @@ impl Workspace {
     ) -> Button {
         let id = id.to_owned();
         let label = tr(self.zh, "管理关联连接", "Manage linked connections");
-        Button::new(("proxy-assign", index))
+        self.palette
+            .action_button(("proxy-assign", index))
             .ghost()
             .label(count)
             .gap(unit(6.))
@@ -566,7 +567,7 @@ impl Render for Assignments {
                                 .child(Input::new(&self.search).disabled(busy)),
                         )
                         .child(
-                            Button::new("assignment-refresh")
+                            p.action_button("assignment-refresh")
                                 .ghost()
                                 .disabled(busy)
                                 .accessibility_label(tr(zh, "刷新", "Refresh"))
@@ -637,7 +638,7 @@ impl Render for Assignments {
                         }))
                     })
                     .child(
-                        Button::new("assignment-cancel")
+                        p.action_button("assignment-cancel")
                             .track_focus(&self.back)
                             .disabled(busy)
                             .panel_label(if review {
@@ -652,7 +653,7 @@ impl Render for Assignments {
                             })),
                     )
                     .child(
-                        Button::new("assignment-next")
+                        p.action_button("assignment-next")
                             .when_else(review && custom, |b| b.danger(), |b| b.primary())
                             .panel_label(if review {
                                 tr(zh, "保存", "Save")

@@ -483,12 +483,21 @@ impl Workspace {
             .child(save)
             .when(editing, |d| {
                 d.child(
-                    p.icon_button("delete-theme")
-                        .ghost()
-                        .size(unit(36.))
+                    p.action_button("delete-theme")
+                        .custom(
+                            gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                                .foreground(p.danger)
+                                .hover(p.card.blend(p.danger.opacity(0.18)))
+                                .active(p.danger_surface),
+                        )
+                        .bg(p.card.blend(p.danger.opacity(0.10)))
+                        .border_1()
+                        .border_color(p.border.blend(p.danger.opacity(0.40)))
+                        .regular_label(tr(zh, "删除", "Delete"))
+                        .px(unit(12.))
                         .when(stacked, |b| b.flex_1())
                         .tooltip(tr(zh, "删除自定义主题", "Delete custom theme"))
-                        .child(icon("material-delete", 16., p.danger))
+                        .child(icon("material-delete", 14., p.danger))
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             if ws.theme_current(epoch) {
                                 ws.confirm_delete_theme(w, cx)

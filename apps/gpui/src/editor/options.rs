@@ -4,10 +4,7 @@ use crate::ui::unit;
 use crate::{Palette, tr};
 use gpui_kit::{
     Div,
-    component::{
-        Disableable,
-        button::{Button, ButtonVariants},
-    },
+    component::{Disableable, button::ButtonVariants},
     div,
     prelude::*,
 };
@@ -95,7 +92,8 @@ impl Form<'_, '_> {
                 .child(self.hint(tr(zh, "已信任的指纹", "Trusted fingerprint")))
                 .child(div().text_size(crate::ui::text(12.)).child(pin.to_owned()))
                 .child(
-                    Button::new("forget-fingerprint")
+                    self.palette
+                        .action_button("forget-fingerprint")
                         .ghost()
                         .panel_label(tr(zh, "保存时清除指纹", "Clear fingerprint on save"))
                         .disabled(self.editor.testing)

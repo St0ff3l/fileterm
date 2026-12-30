@@ -223,7 +223,11 @@ pub(crate) fn dialog_button(
     let (fg, bg, border) = match variant {
         ButtonVariant::Danger => (p.on_danger, p.danger_action, transparent_black()),
         ButtonVariant::Primary => (p.on_accent, p.accent, transparent_black()),
-        _ => (p.secondary_colors()[3], p.secondary_colors()[0], p.border),
+        _ => (
+            p.secondary_colors()[3],
+            p.secondary_colors()[0],
+            p.secondary_border(),
+        ),
     };
     let variant = if variant == ButtonVariant::Secondary {
         let [_, hover, active, _] = p.secondary_colors();
@@ -260,7 +264,15 @@ impl RenderOnce for Actions {
                     .clone();
                 dialog_button(cx, p, id, label, variant)
                     .when(id == "ok" && self.disabled, |b| {
-                        b.disabled(true).opacity(0.5)
+                        let alpha = if !self.form {
+                            0.6
+                        } else if variant == ButtonVariant::Secondary {
+                            // The sudo prompt uses the legacy flat button for "Run once".
+                            0.5
+                        } else {
+                            super::button::DISABLED_OPACITY
+                        };
+                        b.disabled(true).opacity(alpha)
                     })
                     .when(narrow, |b| b.w_full())
                     .track_focus(&focus)

@@ -72,6 +72,65 @@ pub(super) fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
     .into()
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct EditorColors {
+    pub background: Hsla,
+    pub foreground: Hsla,
+    pub number: Hsla,
+    pub active_number: Hsla,
+    pub active_line: Option<Hsla>,
+}
+
+impl EditorColors {
+    pub(super) fn new(css: &str, dark: bool) -> Self {
+        // file-editor-modal.tsx uses Monaco's stock vs theme in light mode.
+        if !dark {
+            return Self {
+                background: rgb(0xffffff).into(),
+                foreground: rgb(0x333333).into(),
+                number: rgb(0x237893).into(),
+                active_number: rgb(0x0b216f).into(),
+                active_line: None,
+            };
+        }
+        Self {
+            background: token(css, "monaco-editor-bg"),
+            foreground: token(css, "monaco-editor-foreground"),
+            number: token(css, "monaco-line-number"),
+            active_number: token(css, "monaco-line-number-active"),
+            active_line: Some(token(css, "monaco-line-highlight")),
+        }
+    }
+
+    fn apply(&mut self, theme: &Value) {
+        // theme-config.ts resolves the terminal colors over the static FileTerm CSS.
+        let overrides = &theme["overrides"];
+        let read = |key: &str| {
+            color(&overrides[format!("--monaco-{key}")])
+                .or_else(|| color(&overrides[format!("--ref-monaco-{key}")]))
+        };
+        for (key, slot, fallback) in [
+            (
+                "editor-bg",
+                &mut self.background,
+                color(&theme["terminal"]["background"]),
+            ),
+            (
+                "editor-foreground",
+                &mut self.foreground,
+                color(&theme["terminal"]["foreground"]),
+            ),
+            ("line-number", &mut self.number, None),
+            ("line-number-active", &mut self.active_number, None),
+        ] {
+            if let Some(c) = read(key).or(fallback) {
+                *slot = c;
+            }
+        }
+        self.active_line = read("line-highlight").or(self.active_line);
+    }
+}
+
 fn action_text(bg: Hsla, card: Hsla) -> Hsla {
     let ink = rgb(0x1a1c1f);
     let luminance = |c: Rgba| {
@@ -106,6 +165,9 @@ impl Palette {
         {
             *self = Self::from_tokens(styles[usize::from(!self.dark)], self.dark, false);
             return;
+        }
+        if self.dark {
+            self.editor.apply(theme);
         }
         let original = *self;
         let mut comparison = None;
@@ -215,6 +277,9 @@ impl Palette {
             }
         }
         self.secondary_button = Some(secondary);
+        self.secondary_border = color(&overrides["--action-secondary-border"])
+            .or_else(|| color(&overrides["--ref-action-secondary-border"]))
+            .or(self.secondary_border);
     }
 
     fn apply_compact(&mut self, config: &Value) {
@@ -334,6 +399,22 @@ impl Palette {
 }
 
 #[test]
+fn file_editor_uses_resolved_monaco_colors() {
+    let p = Palette::new("fileterm-dark")
+        .with_preferences(&Value::Null, super::presets::base("fileterm", "dark"));
+    assert_eq!(p.editor.background, Hsla::from(rgb(0x181818)));
+    assert_eq!(p.editor.active_line, Some(rgb(0x161b22).into()));
+    assert_eq!(p.editor.number, Hsla::from(rgb(0x5f6875)));
+    let mut p = p;
+    p.apply_config(&serde_json::json!({"variant":"dark","theme":{"overrides":{
+        "--ref-monaco-editor-bg":"#111111", "--monaco-editor-bg":"#202020",
+        "--monaco-line-number-active":"#abcdef"
+    }}}));
+    assert_eq!(p.editor.background, Hsla::from(rgb(0x202020)));
+    assert_eq!(p.editor.active_number, Hsla::from(rgb(0xabcdef)));
+}
+
+#[test]
 fn button_and_status_colors_are_independent() {
     let mut p = Palette::new("fileterm-dark");
     assert_eq!(p.danger, Hsla::from(rgb(0xff5f57)));
@@ -366,6 +447,11 @@ fn action_overrides_preserve_unrelated_states() {
     for variant in ["light", "dark"] {
         let mut p = Palette::new(&format!("fileterm-{variant}"));
         let original = p.secondary_colors();
+        if p.dark {
+            assert_eq!(p.secondary_border(), p.border);
+        } else {
+            assert_eq!(p.secondary_border().a, 0.);
+        }
         p.apply_config(
             &serde_json::json!({"variant":variant, "theme":{"overrides":{
                 "--ref-action-primary-bg":"#111111",
@@ -373,12 +459,15 @@ fn action_overrides_preserve_unrelated_states() {
                 "--action-primary-text":"#121212",
                 "--ref-action-secondary-hover":"#333333",
                 "--action-secondary-active":"#444444",
+            "--ref-action-secondary-border":"#aaaaaa",
+            "--action-secondary-border":"#888888",
                 "--action-danger-text":"#555555"
             }}}),
         );
         assert_eq!(p.accent, Hsla::from(rgb(0xeeeeee)));
         assert_eq!(p.on_accent, Hsla::from(rgb(0x121212)));
         assert_eq!(p.on_danger, Hsla::from(rgb(0x555555)));
+        assert_eq!(p.secondary_border(), Hsla::from(rgb(0x888888)));
         assert_eq!(
             p.secondary_colors(),
             [

@@ -181,11 +181,13 @@ pub fn summary(profile: &Value, masked: bool) -> String {
 
 #[derive(Clone, Copy)]
 pub struct Palette {
+    pub(crate) editor: theme::EditorColors,
     pub dark: bool,
     pill_buttons: bool,
     pub(crate) jetbrains_icons: bool,
     zh: bool,
     secondary_button: Option<[Hsla; 4]>,
+    secondary_border: Option<Hsla>,
     pub tab_active: Hsla,
     pub border_strong: Hsla,
     pub bg: Hsla,
@@ -331,13 +333,17 @@ impl Palette {
         }
     }
 
-    fn secondary_colors(self) -> [Hsla; 4] {
+    pub(crate) fn secondary_colors(self) -> [Hsla; 4] {
         self.secondary_button.unwrap_or([
             Rgba::default().into(),
             self.hover,
             self.active,
             self.text,
         ])
+    }
+
+    pub(crate) fn secondary_border(self) -> Hsla {
+        self.secondary_border.unwrap_or(self.border)
     }
 
     pub fn action_button(self, id: impl Into<ElementId>) -> component::button::Button {
@@ -459,9 +465,13 @@ impl Palette {
         };
         Self {
             dark,
+            editor: theme::EditorColors::new(css, dark),
             pill_buttons: false,
             jetbrains_icons: false,
             zh: false,
+            secondary_border: css
+                .contains("--ref-action-secondary-border:")
+                .then(|| color("action-secondary-border")),
             secondary_button: css.contains("--ref-action-secondary-bg:").then(|| {
                 [
                     color("action-secondary-bg"),
@@ -563,6 +573,10 @@ impl Palette {
             t.font_size = px(16. * ratio);
             t.font_family = ui_font(prefs).family;
             t.mono_font_family = code_family(prefs);
+            let style = &mut std::sync::Arc::make_mut(&mut t.highlight_theme).style;
+            style.editor_background = Some(self.editor.background);
+            style.editor_gutter_background = Some(self.editor.background);
+            style.editor_active_line = self.editor.active_line;
             t.colors.background = self.bg;
             t.colors.foreground = self.text;
             t.colors.muted_foreground = self.faint;
@@ -631,6 +645,10 @@ mod tests {
                 let p = Palette::new(name);
                 p.install(&serde_json::json!({}), cx);
                 let theme = gpui_kit::component::Theme::global(cx);
+                let style = &theme.highlight_theme.style;
+                assert_eq!(style.editor_background, Some(p.editor.background));
+                assert_eq!(style.editor_gutter_background, style.editor_background);
+                assert_eq!(style.editor_active_line, p.editor.active_line);
                 assert_eq!(theme.tokens.button_primary.background, p.accent.into());
                 assert_eq!(
                     theme.tokens.button_primary_hover.background,

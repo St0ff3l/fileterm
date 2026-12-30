@@ -311,7 +311,9 @@ impl Workspace {
                                     },
                                 )
                                 .disabled(!item.allowed())
-                                .when(!item.allowed(), |b| b.opacity(0.5))
+                                .when(!item.allowed(), |b| {
+                                    b.opacity(crate::ui::button::DISABLED_OPACITY)
+                                })
                                 .on_click(respond(true)),
                             ),
                     )

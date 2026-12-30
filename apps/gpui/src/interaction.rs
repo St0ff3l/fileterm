@@ -628,7 +628,7 @@ impl Workspace {
             actions = actions.child(
                 action(tr(zh, "继续连接", "Continue"), Decision::Submit, true)
                     .disabled(disabled)
-                    .when(disabled, |b| b.opacity(0.5))
+                    .when(disabled, |b| b.opacity(crate::ui::button::DISABLED_OPACITY))
                     .loading(item.busy),
             );
         }

@@ -11,7 +11,7 @@ use gpui_kit::{
     App, Context, Div, Entity, PathPromptOptions, Window,
     component::{
         Disableable, Sizable,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::{Input, InputState, Textarea, TextareaState},
     },
     div,
@@ -268,7 +268,8 @@ impl Form<'_, '_> {
                         .flex_1(),
                 )
                 .child(
-                    Button::new("editor-key-new")
+                    self.palette
+                        .action_button("editor-key-new")
                         .small()
                         .compact_label(tr(zh, "导入私钥", "Import key"))
                         .disabled(self.editor.testing || self.editor.key_import.is_some())
@@ -304,14 +305,16 @@ impl Form<'_, '_> {
             row()
                 .child(div().flex_1().min_w_0().truncate().child(file))
                 .child(
-                    Button::new("editor-key-file")
+                    self.palette
+                        .action_button("editor-key-file")
                         .small()
                         .compact_label(tr(zh, "选择文件", "Choose file"))
                         .disabled(busy)
                         .on_click(self.cx.listener(|ws, _, _, cx| ws.choose_key_file(cx))),
                 )
                 .child(
-                    Button::new("editor-key-text")
+                    self.palette
+                        .action_button("editor-key-text")
                         .small()
                         .compact_label(label)
                         .disabled(busy)
@@ -372,7 +375,8 @@ impl Form<'_, '_> {
             row()
                 .justify_end()
                 .child(
-                    Button::new("editor-key-dismiss")
+                    self.palette
+                        .action_button("editor-key-dismiss")
                         .ghost()
                         .small()
                         .compact_label(tr(zh, "取消", "Cancel"))
@@ -385,7 +389,8 @@ impl Form<'_, '_> {
                         })),
                 )
                 .child(
-                    Button::new("editor-key-submit")
+                    self.palette
+                        .action_button("editor-key-submit")
                         .primary()
                         .small()
                         .disabled(busy)

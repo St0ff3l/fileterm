@@ -309,7 +309,8 @@ impl Form<'_, '_> {
             } else {
                 tr(self.zh, "清除", "Clear")
             };
-            Button::new(format!("clear-{key}"))
+            self.palette
+                .action_button(format!("clear-{key}"))
                 .ghost()
                 .small()
                 .h(unit(22.))

@@ -30,6 +30,22 @@ type Span = (Range<usize>, &'static str);
 const SYNC_LIMIT: usize = 64 * 1024;
 const EDIT_DELAY: Duration = Duration::from_millis(150);
 
+// Corresponds to the vs-dark and vs token colors used in file-editor-modal.tsx.
+fn token_color(dark: bool, language: &str, name: &str) -> gpui_kit::Hsla {
+    let (night, day) = match (language, name) {
+        ("yaml", "field") => (0x3dc9b0, 0x008080),
+        ("yaml", "string") | ("json", "string" | "keyword") => (0xce9178, 0x0451a5),
+        ("json", "field") => (0x9cdcfe, 0xa31515),
+        (_, "number") => (0xb5cea8, 0x098658),
+        (_, "comment") => (0x608b4e, 0x008000),
+        (_, "string") => (0xce9178, 0xa31515),
+        (_, "field") => (0x9cdcfe, 0x863b00),
+        (_, "variable") => (0x74b0df, 0x001188),
+        _ => (0x569cd6, 0x0000ff),
+    };
+    gpui_kit::rgb(if dark { night } else { day }).into()
+}
+
 struct Syntax {
     name: SharedString,
     text: Rope,
@@ -182,21 +198,10 @@ impl InputHighlighter for Syntax {
             if last < a {
                 styled.push((last..a, HighlightStyle::default()));
             }
-            let color = match name {
-                "string" => p.success,
-                "comment" => p.faint,
-                "number" => p.warning,
-                "field" => p.info,
-                "variable" => p.skill,
-                _ => p.accent,
-            };
-            styled.push((
-                a..b,
-                resolver.style(name).unwrap_or(HighlightStyle {
-                    color: Some(color),
-                    ..Default::default()
-                }),
-            ));
+            // Use the editor palette for syntax, keeping the resolver's font styling.
+            let mut style = resolver.style(name).unwrap_or_default();
+            style.color = Some(token_color(p.dark, &self.name, name));
+            styled.push((a..b, style));
             last = b;
         }
         if last < range.end {
