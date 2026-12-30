@@ -159,15 +159,15 @@ pub(super) fn effective_scale(prefs: &Value, zh: bool) -> String {
         .as_u64()
         .unwrap_or(100)
         .clamp(80, 150);
-    let percent = zoom * scale / 100;
+    let percent = (zoom * scale + 50) / 100;
     let actual = percent.min(200);
-    let label = tr(zh, "实际字号", "Effective text scale");
-    let suffix = if percent > 200 {
-        tr(zh, "（已达上限）", " (capped)")
+    let label = tr(zh, "当前综合字号", "Effective text size");
+    let suffix = if zoom * scale > 20_000 {
+        tr(zh, " （已达上限）", " (capped)")
     } else {
         ""
     };
-    format!("{label} {actual}%{suffix}")
+    format!("{label}: {actual}%{suffix}")
 }
 
 #[cfg(test)]
@@ -210,16 +210,21 @@ mod tests {
                 assert_eq!(next["followSystemTheme"], false);
             }
         }
+        assert_eq!(effective_scale(&json!({}), true), "当前综合字号: 100%");
+        assert_eq!(
+            effective_scale(&json!({"uiZoomPercent":125,"uiFontScalePercent":110}), true),
+            "当前综合字号: 138%"
+        );
         assert_eq!(
             effective_scale(
                 &json!({"uiZoomPercent":190,"uiFontScalePercent":150}),
                 false
             ),
-            "Effective text scale 200% (capped)"
+            "Effective text size: 200% (capped)"
         );
         assert_eq!(
             effective_scale(&json!({"uiZoomPercent":80,"uiFontScalePercent":90}), false),
-            "Effective text scale 72%"
+            "Effective text size: 72%"
         );
     }
 }

@@ -408,15 +408,23 @@ impl Palette {
             .child(inherited_icon("tab-app-close", glyph))
     }
 
-    pub fn new(name: &str) -> Self {
-        let css = match name {
+    fn base_css(name: &str) -> &'static str {
+        match name {
             "fileterm-light" | "default-light" => {
                 include_str!("../../tauri/src/renderer/styles/tokens/fileterm-light.css")
             }
             "codex-dark" => include_str!("../../tauri/src/renderer/styles/tokens/codex-dark.css"),
             "codex-light" => include_str!("../../tauri/src/renderer/styles/tokens/codex-light.css"),
             _ => include_str!("../../tauri/src/renderer/styles/tokens/fileterm-dark.css"),
-        };
+        }
+    }
+
+    pub(crate) fn preview_color(name: &str, key: &str) -> Hsla {
+        theme::token(Self::base_css(name), key)
+    }
+
+    pub fn new(name: &str) -> Self {
+        let css = Self::base_css(name);
         let dark = !name.ends_with("light");
         Self::from_tokens(css, dark, name == "fileterm-dark" || name == "default")
     }

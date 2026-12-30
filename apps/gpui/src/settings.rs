@@ -476,11 +476,17 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .flex_1()
-            .child(div().flex_1().min_h_0().child(scroll::pane(
-                format!("settings-body-{}", self.settings.tab),
-                content.p(unit(if narrow { 14. } else { 24. })),
-                p,
-            )))
+            .child(
+                div().flex_1().min_h_0().child(scroll::pane(
+                    format!("settings-body-{}", self.settings.tab),
+                    content
+                        .p(unit(if narrow { 14. } else { 24. }))
+                        .when(!narrow && self.settings.tab == "interface", |d| {
+                            d.pr(unit(32.))
+                        }),
+                    p,
+                )),
+            )
             .when_some(self.settings.feedback.clone(), |d, msg| {
                 d.child(
                     div()

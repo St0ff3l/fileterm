@@ -722,7 +722,7 @@ fn native_frames() {
                     }).unwrap();
                 }
                 window.update(cx, |_, w, cx| {
-                    w.scroll("settings-theme-dark", gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(-560.))),cx);
+                    w.scroll("settings-theme-dark", gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(-690.))),cx);
                     w.render_frame(cx);
                 }).unwrap();
                 cx.background_executor().timer(settle).await;

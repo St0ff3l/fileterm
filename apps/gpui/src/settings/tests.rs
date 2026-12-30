@@ -375,3 +375,26 @@ fn sidebar_metrics_grid_collapses_without_hiding_independent_panels(
     });
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn theme_toolbar_stacks_at_the_desktop_breakpoint(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{px, size};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|_, cx| view.update(cx, |ws, cx| ws.navigate(Page::Settings, cx)));
+    for width in [1440., 760., 680.] {
+        cx.simulate_resize(size(px(width), px(1450.)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let preset = w.find("theme-family").bounds();
+            let save = w.find("save-theme").bounds();
+            if width <= 760. {
+                assert!(preset.bottom() < save.top());
+                assert!((preset.size.width - save.size.width).abs() <= px(1.));
+            } else {
+                assert_eq!(preset.top(), save.top());
+                assert!(preset.right() < save.left());
+            }
+        });
+    }
+    cleanup(root);
+}
