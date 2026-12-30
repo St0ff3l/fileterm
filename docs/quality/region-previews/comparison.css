@@ -33,7 +33,14 @@ body.comparing main {
   height: var(--frame-height);
   object-fit: contain;
 }
-.comparing [data-preview-id^='session-'] img {
+.comparing
+  :is(
+    [data-preview-id^='session-'],
+    [data-preview-id^='workspace-'],
+    [data-preview-id^='tools-'],
+    [data-preview-id^='copilot-']
+  )
+  img {
   align-self: start;
   height: auto;
   aspect-ratio: var(--pair-ratio, auto);

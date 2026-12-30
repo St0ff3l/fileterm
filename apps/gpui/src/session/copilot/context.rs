@@ -328,7 +328,10 @@ impl Chat {
         let button = p
             .action_button("chat-reference")
             .ghost()
-            .h(unit(26.))
+            .bg(p.input)
+            .rounded(unit(6.))
+            .text_size(crate::ui::text(10.))
+            .h(unit(24.))
             .px(unit(8.))
             .gap(unit(5.))
             .disabled(self.pending.is_some() || semi || (!available && !active))
@@ -344,8 +347,13 @@ impl Chat {
                 14.,
                 p.muted,
             ))
-            .child(label)
-            .child(state)
+            .child(div().text_size(crate::ui::text(10.)).child(label))
+            .child(
+                div()
+                    .text_size(crate::ui::text(9.))
+                    .text_color(p.faint)
+                    .child(state),
+            )
             .on_click(cx.listener(|chat, _, _, cx| chat.change_attach(cx)));
         div()
             .flex()

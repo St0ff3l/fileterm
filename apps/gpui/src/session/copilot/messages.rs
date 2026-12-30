@@ -6,7 +6,7 @@ use gpui_kit::{
     component::{
         Sizable, WindowExt,
         button::{Button, ButtonVariant, ButtonVariants},
-        text::TextView,
+        text::{TextView, TextViewStyle},
     },
     prelude::*,
     *,
@@ -61,7 +61,7 @@ impl RenderOnce for CopyButton {
             .p_0()
             .tooltip(title)
             .accessibility_label(title)
-            .child(icon(symbol, 16., if copied { p.success } else { p.muted }))
+            .child(icon(symbol, 12., if copied { p.success } else { p.muted }))
             .on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
                 state.update(cx, |reset, cx| {
@@ -104,7 +104,7 @@ fn message(
     bubble = if user {
         bubble
             .rounded_br(unit(3.))
-            .bg(p.active)
+            .bg(p.accent_muted)
             .border_color(p.message_border())
             .text_color(p.text)
             .child(gpui_kit::base::SelectableText::new(
@@ -112,7 +112,23 @@ fn message(
                 text.clone(),
             ))
     } else {
+        let mut code = StyleRefinement::default()
+            .bg(p.terminal_surface)
+            .border_color(p.border_strong)
+            .rounded(unit(7.))
+            .p(unit(10.))
+            .pr(unit(36.))
+            .text_size(crate::ui::text(10.))
+            .line_height(crate::ui::text(14.5))
+            .text_color(p.text)
+            .max_h(unit(168.));
+        code.overflow.y = Some(Overflow::Scroll);
         let markdown = TextView::markdown("answer", text.clone())
+            .style(
+                TextViewStyle::default()
+                    .paragraph_gap(rems(0.5))
+                    .code_block(code),
+            )
             .selectable(true)
             .scrollable(false)
             .stream_fade(false)
@@ -153,6 +169,7 @@ fn message(
             div()
                 .text_color(p.faint)
                 .text_size(crate::ui::text(9.))
+                .line_height(crate::ui::text(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(role),
         )
@@ -309,7 +326,7 @@ impl Chat {
                         .p_0()
                         .accessibility_label(label)
                         .tooltip(label)
-                        .child(icon("material-delete", 14., p.muted))
+                        .child(icon("material-delete", 12., p.muted))
                         .on_click(cx.listener(move |chat, _, w, cx| {
                             chat.confirm_message(id.clone(), zh, w, cx)
                         }))

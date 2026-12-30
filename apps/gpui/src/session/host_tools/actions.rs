@@ -1,5 +1,5 @@
 use super::*;
-use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::{checkbox::Checkbox, input::Input};
 
 impl Tools {
     pub(super) fn access_button(&self, entity: &Entity<Self>, p: Palette, zh: bool) -> Button {
@@ -12,7 +12,10 @@ impl Tools {
         let entity = entity.clone();
         p.action_button("host-access")
             .small()
-            .ghost()
+            .h(unit(28.))
+            .bg(p.input)
+            .border_1()
+            .border_color(p.border)
             .tooltip(title)
             .accessibility_label(title)
             .aria_selected(privileged)
@@ -68,9 +71,13 @@ impl Tools {
                 (
                     DetailAction::Details,
                     "host-details",
-                    tr(zh, "详情", "Details"),
+                    tr(zh, "容器详情", "Container details"),
                 ),
-                (DetailAction::Logs, "host-logs", tr(zh, "日志", "Logs")),
+                (
+                    DetailAction::Logs,
+                    "host-logs",
+                    tr(zh, "最近 200 行日志", "Last 200 log lines"),
+                ),
             ] {
                 let id = row.id.clone();
                 let handle = entity.clone();
@@ -104,9 +111,13 @@ impl Tools {
                         .test_support()
                         .focusable()
                         .tab_stop(true)
-                        .bg(p.section)
-                        .font_family("monospace")
-                        .p(unit(8.))
+                        .font_family(if cfg!(windows) {
+                            "Consolas"
+                        } else {
+                            "JetBrains Mono"
+                        })
+                        .text_size(crate::ui::text(11.))
+                        .py(unit(6.))
                         .whitespace_normal()
                         .child(content.to_owned()),
                     p,
@@ -122,8 +133,8 @@ impl Tools {
         } else if self.module == Module::Tmux && query::valid_tmux(&row.id) {
             let id = row.id.clone();
             let tools = entity.downgrade();
-            let title = tr(zh, "附加到会话", "Attach to session");
-            panel = panel.child(
+            let title = tr(zh, "接入 tmux", "Attach to tmux");
+            panel = panel.items_start().child(
                 p.action_button("host-attach")
                     .ghost()
                     .small()

@@ -113,8 +113,13 @@ function updatePreview() {
     const title = card.querySelector('h2').textContent
     card.hidden = !(id + ' ' + title).toLowerCase().includes(term)
     showImages(card, id, title, url)
-    card.querySelector('.preview-meta').textContent =
-      label + (id === 'form-control-radius' && state.client !== 'tauri' ? ' · 以代理表单为例，点击查看整组控件' : '')
+    let description = label
+    if (id === 'form-control-radius' && state.client !== 'tauri') description += ' · 以代理表单为例，点击查看整组控件'
+    if (id === 'workspace-ai' && state.client !== 'tauri')
+      description += ' · GPUI 主窗口与独立工具窗口分开截图，按右侧展开位置拼接'
+    if (id === 'workspace-connecting' && state.client !== 'gpui')
+      description += ' · Tauri 使用工作区刷新状态保持加载遮罩'
+    card.querySelector('.preview-meta').textContent = description
     if (!card.hidden) count++
   }
   document.querySelector('#preview-status').textContent = label + ' · ' + count + '/' + cards.length + ' 组'

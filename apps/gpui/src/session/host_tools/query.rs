@@ -28,6 +28,7 @@ pub(super) struct Row {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) summary: String,
+    pub(super) status: Option<String>,
     pub(super) fields: Vec<(&'static str, String)>,
     pub(super) cpu: f32,
     pub(super) memory: f32,
@@ -131,7 +132,9 @@ fn parse_row(module: Module, line: &str) -> Option<Row> {
                     ("parent", parent.into()),
                     ("elapsed", elapsed.into()),
                     ("state", state.into()),
+                    ("command", name.to_owned()),
                 ],
+                ..Row::default()
             })
         }
     }
@@ -229,6 +232,7 @@ fn apply_stats(list: &mut List, value: &Value) -> Result<(), Failure> {
         ] {
             if let Some(v) = record[key].as_str().filter(|s| !s.is_empty()) {
                 if matches!(field, "CPU" | "RAM") {
+                    row.status.get_or_insert_with(|| row.summary.clone());
                     row.summary.push_str(&format!(" · {field} {v}"));
                 }
                 row.fields.push((field, v.to_owned()));
@@ -345,6 +349,30 @@ pub(super) struct DetailOutput {
 }
 
 #[cfg(test)]
+pub(super) fn preview_output(key: &str) -> String {
+    let data: Value =
+        serde_json::from_str(include_str!("../../visual/workspace_regions.json")).unwrap();
+    data["tools"][key].as_str().unwrap().to_owned()
+}
+
+#[cfg(test)]
+pub(super) fn preview_list(module: Module) -> List {
+    let result = |key| serde_json::json!({"exitCode": 0, "output": preview_output(key)});
+    let key = match module {
+        Module::Services => "services",
+        Module::Containers => "containers",
+        Module::Processes => "processes",
+        Module::Tmux => "tmux",
+    };
+    let mut list = parse_list(module, &result(key)).unwrap();
+    if module == Module::Containers {
+        apply_stats(&mut list, &result("containerStats")).unwrap();
+    }
+    assert!(list.rows.len() >= 2);
+    list
+}
+
+#[cfg(test)]
 mod tests {
     use super::{Failure, Module, checked_output, parse_row};
     use serde_json::json;
@@ -424,6 +452,7 @@ mod result_tests {
         let stats = json!({"ID":"box","CPUPerc":"5%","MemUsage":"117M","NetIO":"2k/1k","BlockIO":"3k/2k","PIDs":"7"});
         apply_stats(&mut list, &json!({"exitCode":0,"output":stats.to_string()})).unwrap();
         assert_eq!(list.rows[0].summary, "up · CPU 5% · RAM 117M");
+        assert_eq!(list.rows[0].status.as_deref(), Some("up"));
         assert!(list.rows[0].fields.contains(&("net", "2k/1k".into())));
         assert!(list.rows[0].fields.contains(&("pids", "7".into())));
         assert_eq!(

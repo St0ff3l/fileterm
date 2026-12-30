@@ -19,7 +19,7 @@ use crate::ui::unit;
 use crate::{Palette, Workspace, icon, scroll, tr};
 use gpui_kit::{
     ClipboardItem, Context, Div, Entity, FontWeight, Role, SharedString, TestSupportExt, Window,
-    component::{WindowExt, tooltip::Tooltip},
+    component::{Sizable, WindowExt, spinner::Spinner, tooltip::Tooltip},
     div,
     prelude::*,
 };
@@ -388,6 +388,19 @@ impl Workspace {
                     .id("monitor-status")
                     .tooltip(move |w, cx| Tooltip::new(message).build(w, cx))
                     .child("!"),
+            );
+        }
+        if phase == "reconnecting" {
+            return body.justify_start().pt(unit(15.)).child(
+                row(18.)
+                    .id("monitor-status")
+                    .role(Role::Status)
+                    .gap(unit(6.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(!cx.reduce_motion(), |r| {
+                        r.child(Spinner::new().with_size(unit(12.)))
+                    })
+                    .child(format!("{message}…")),
             );
         }
         body = body.px(unit(16.)).child(

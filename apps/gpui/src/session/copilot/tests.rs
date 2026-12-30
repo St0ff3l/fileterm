@@ -374,6 +374,23 @@ impl super::Chat {
 
 #[cfg(windows)]
 impl crate::Workspace {
+    pub(crate) fn preview_conversation(
+        view: &gpui_kit::Entity<Self>,
+        history: bool,
+        cx: &mut gpui_kit::App,
+    ) {
+        let data: serde_json::Value =
+            serde_json::from_str(include_str!("../../visual/workspace_regions.json")).unwrap();
+        let chat = view.read(cx).sessions.chat.clone().unwrap();
+        chat.update(cx, |chat, cx| {
+            chat.conversation =
+                (!history).then(|| serde_json::from_value(data["conversation"].clone()).unwrap());
+            chat.history = history
+                .then(|| vec![serde_json::from_value(data["conversation"].clone()).unwrap()]);
+            cx.notify();
+        });
+    }
+
     pub(crate) fn preview_composer(view: &gpui_kit::Entity<Self>, cx: &mut gpui_kit::App) {
         let chat = view.read(cx).sessions.chat.clone().unwrap();
         chat.update(cx, super::Chat::use_test_provider);

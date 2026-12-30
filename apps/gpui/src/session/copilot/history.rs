@@ -256,14 +256,22 @@ impl Chat {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(
-                        zh,
-                        "本地对话",
-                        "Local chat",
-                    )))
+                    .gap(unit(4.))
                     .child(
                         div()
-                            .text_size(crate::ui::text(12.))
+                            .text_size(crate::ui::text(10.))
+                            .text_color(p.muted)
+                            .child(tr(zh, "本地对话", "Local chats")),
+                    )
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr(zh, "本地对话", "Local chats")),
+                    )
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(10.))
                             .text_color(p.muted)
                             .child(tr(
                                 zh,
@@ -273,12 +281,24 @@ impl Chat {
                     ),
             )
             .child(
-                p.icon_button("history-new-chat")
+                p.action_button("history-new-chat")
                     .ghost()
                     .small()
-                    .tooltip(label)
+                    .h(unit(29.))
+                    .px(unit(8.))
+                    .gap(unit(4.))
+                    .rounded(unit(6.))
+                    .bg(p.accent_muted)
+                    .border_1()
+                    .border_color(p.message_border())
                     .accessibility_label(label)
-                    .child(icon("material-add", 18., p.text))
+                    .child(icon("material-add", 12., p.outline))
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(10.))
+                            .text_color(p.outline)
+                            .child(label),
+                    )
                     .on_click(cx.listener(Self::new_conversation)),
             );
         let search = div()
@@ -296,7 +316,9 @@ impl Chat {
             .child(
                 Input::new(&self.query)
                     .appearance(false)
-                    .with_size(unit(28.))
+                    .small()
+                    .h(unit(28.))
+                    .text_size(crate::ui::text(11.))
                     .aria_label(tr(zh, "搜索本地对话", "Search local chats"))
                     .id("chat-search")
                     .accessibility_id("chat-search"),
@@ -442,9 +464,10 @@ impl Chat {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(unit(3.))
+                .gap(unit(2.))
                 .child(
                     div()
+                        .line_height(crate::ui::text(12.))
                         .text_size(crate::ui::text(9.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.muted)
@@ -462,7 +485,9 @@ impl Chat {
         row = row.child(
             p.icon_button("chat-history")
                 .ghost()
-                .size(unit(28.))
+                .size(unit(26.))
+                .rounded(unit(6.))
+                .bg(p.hover)
                 .p_0()
                 .disabled(busy)
                 .tooltip(label)
@@ -532,11 +557,21 @@ impl Chat {
                 p.icon_button(id)
                     .ghost()
                     .size(unit(25.))
+                    .rounded(unit(6.))
+                    .bg(p.hover)
                     .p_0()
                     .disabled(busy)
                     .tooltip(name)
                     .accessibility_label(name)
-                    .child(icon(glyph, 14., p.muted))
+                    .child(icon(
+                        glyph,
+                        14.,
+                        if id == "delete-current-chat" {
+                            p.danger
+                        } else {
+                            p.muted
+                        },
+                    ))
             };
             row =
                 row.child(title(item.title.clone()))

@@ -36,6 +36,8 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id.startswith("workspace-"):
+        return {"width": 1608 if case_id == "workspace-ai" else 1280, "height": 720}
     if case_id == "file-editor":
         return {"width": 1200, "height": 800}
     if case_id == "ai-composer":
@@ -153,7 +155,36 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("session-"):
+                if case_id.startswith("tools-"):
+                    module = case_id.split("-")[1]
+                    tab = ["services", "containers", "processes", "tmux"].index(module)
+                    page.locator(".host-tools-modules label").nth(tab).click()
+                    page.mouse.move(800, 0)
+                    rows = page.locator(".host-tools-row-trigger")
+                    rows.nth(1).wait_for()
+                    if case_id.endswith(("-detail", "-logs")):
+                        rows.first.click()
+                        page.locator(".host-tools-detail").wait_for()
+                    if case_id.endswith("-logs"):
+                        page.locator(".host-tools-detail button").nth(1).click()
+                        page.locator(".host-tools-detail pre", has_text="/health").wait_for()
+                elif case_id.startswith(("workspace-", "copilot-")):
+                    if case_id.startswith("workspace-"):
+                        expected = {"workspace-split": 2, "workspace-nested": 3}.get(case_id, 1)
+                        page.locator(".xterm").nth(expected - 1).wait_for()
+                        page.locator(".workspace-loading-state").first.wait_for(
+                            state="visible" if case_id == "workspace-connecting" else "hidden"
+                        )
+                        page.wait_for_timeout(350)
+                    if case_id.startswith("copilot-") or case_id == "workspace-ai":
+                        page.locator(".ai-copilot-conversation-back").click()
+                        if case_id == "copilot-delete":
+                            page.locator(".ai-copilot-conversation-list-item-delete").press("Enter")
+                        elif case_id != "copilot-history":
+                            page.locator(".ai-copilot-conversation-list-item-open").click()
+                            page.locator(".ai-copilot-panel pre").first.wait_for()
+                    page.mouse.move(800, 0)
+                elif case_id.startswith("session-"):
                     page.locator(".workspace-loading-state").first.wait_for(state="hidden")
                     if case_id == "session-command-list":
                         page.locator(".command-template-select").nth(1).wait_for(state="visible")
@@ -196,6 +227,8 @@ with sync_playwright() as playwright:
                     page.locator(selector).hover()
                     page.wait_for_timeout(180)
 
+                if case_id.startswith("tools-"):
+                    page.mouse.move(800, 0)
                 locator = page.locator(capture_targets[case_id]).first
                 try:
                     locator.wait_for(state="visible")

@@ -92,6 +92,12 @@ impl Tools {
         if !self.current(cx) {
             return;
         }
+        #[cfg(test)]
+        if self.revision == "region-preview" {
+            self.lists[index] = Some(query::preview_list(self.module));
+            cx.notify();
+            return;
+        }
         if self.module == Module::Containers && self.access.elevated() {
             self.refresh(cx);
         } else if let Some((list, time)) = self.cache.read(cx).read_list(&self.key()) {
@@ -245,6 +251,18 @@ impl Tools {
             ..Default::default()
         };
         cx.notify();
+        #[cfg(test)]
+        if self.revision == "region-preview" && action == DetailAction::Logs {
+            self.finish_detail(
+                token,
+                Ok(DetailOutput {
+                    text: query::preview_output("containerLogs"),
+                    truncated: false,
+                }),
+                cx,
+            );
+            return;
+        }
         if cfg!(test) {
             return;
         }

@@ -208,10 +208,7 @@ impl Workspace {
         }
         if terminal {
             let dock = !local;
-            let area = size(
-                unit(width),
-                unit((terminal_height - if dock { 40. } else { 0. }).max(1.)),
-            );
+            let area = size(unit(width), unit(terminal_height));
             let mut upper = div()
                 .id("terminal-area")
                 .when(local, |d| d.opacity(opacity))

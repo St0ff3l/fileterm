@@ -1,3 +1,4 @@
+mod workspace;
 use super::*;
 use gpui_kit::InputEvent;
 use gpui_kit::component::WindowExt;
@@ -49,7 +50,7 @@ fn dialog_previews() {
                             | "host-changed" => Some("interaction-card"),
                             "mcp-approval" => Some("approval-card"),
                             id if id.starts_with("session-") => Some("session-file-region"),
-                            "ai-composer" => Some("copilot-panel"),
+                            "ai-composer" | "copilot-chat" | "copilot-history" => Some("copilot-panel"),
                             "network-toolbar" | "network-toolbar-hover" => Some("network-toolbar"),
                             _ => None,
                         }
@@ -79,7 +80,9 @@ fn dialog_previews() {
                             .save(file)
                             .unwrap();
                     } else {
-                        img.save(file).unwrap();
+                        if name.starts_with("workspace-") {
+                            workspace::save_region(name, &img, &file, w);
+                        } else {img.save(file).unwrap();}
                     }
                 };
                 window.update(cx,|_,w,cx|view.update(cx,|s,cx|{
@@ -87,6 +90,8 @@ fn dialog_previews() {
                             s.set_preference(json!({"locale":"zhCN","followSystemTheme":false,"theme":if variant.starts_with("dark"){"fileterm-dark"}else{"fileterm-light"},"pillButtons":!variant.ends_with("classic")}),w,cx);
                         })).unwrap();
                 cx.background_executor().timer(settle).await;
+                let regions_only=std::env::var_os("FILETERM_WORKSPACE_PREVIEWS_ONLY").is_some();
+                if !regions_only {
                 let dark = variant.starts_with("dark");
                 let route_width = if dark { 900. } else { 860. };
                 for (kind, name, x, y) in [
@@ -497,7 +502,9 @@ fn dialog_previews() {
                         });
                     })
                     .unwrap();
-                assert_eq!(recorded.len(), 58);
+                }
+                workspace::record(window, &view, cx, &mut shot).await;
+                assert_eq!(recorded.len(), if regions_only {18} else {76});
             }
             window
                 .update(cx, |_, w, cx| {

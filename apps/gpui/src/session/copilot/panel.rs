@@ -72,7 +72,7 @@ impl Chat {
                     .disabled(busy || self.provider.is_none())
                     .on_click(cx.listener(Chat::new_conversation)),
             )
-            .when(!show_meta, |d| {
+            .when(!show_meta && self.history.is_none(), |d| {
                 d.child(
                     tool(
                         p,
@@ -276,9 +276,9 @@ impl Chat {
             .pt(unit(9.))
             .pb(unit(10.))
             .px(unit(10.))
-            .bg(p.panel)
+            .bg(if can_chat { p.hover } else { p.panel })
             .border_1()
-            .border_color(p.border_default)
+            .border_color(if can_chat { p.border } else { p.border_default })
             .rounded(unit(12.))
             .when(can_chat, |d| d.child(self.context_switch(p, available, cx)))
             .child(

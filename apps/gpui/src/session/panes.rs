@@ -6,8 +6,17 @@ use gpui_kit::component::{Sizable, button::ButtonVariants};
 use gpui_kit::point;
 use gpui_kit::{
     BoxShadow, Context, Div, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Size,
-    Window, div, prelude::*, px,
+    TestSupportExt, Window, div, prelude::*, px,
 };
+
+// Match .terminal-area.has-terminal-dock .terminal-host. Split weights
+// apply to the full frame. Each terminal reserves space inside its leaf.
+fn terminal_content(mut area: Size<Pixels>, local: bool) -> Size<Pixels> {
+    if !local {
+        area.height = (area.height - unit(40.)).max(px(1.));
+    }
+    area
+}
 
 pub(super) struct Resize {
     root: String,
@@ -226,7 +235,7 @@ impl Workspace {
         }
         match tree {
             Some(node) => self.render_pane(&node, area, vec![], w, cx),
-            None => self.terminal(id, area, w, cx),
+            None => self.terminal(id, terminal_content(area, self.sessions.is_local()), w, cx),
         }
     }
 
@@ -270,10 +279,16 @@ impl Workspace {
                 base.child(
                     div()
                         .id(SharedString::from(format!("pane-{tab_id}")))
+                        .test_support()
                         .group("pane")
                         .size_full()
                         .relative()
-                        .child(self.terminal(tab_id, area, w, cx))
+                        .child(self.terminal(
+                            tab_id,
+                            terminal_content(area, self.sessions.is_local()),
+                            w,
+                            cx,
+                        ))
                         .when(active, |d| {
                             d.child(
                                 div()

@@ -1,4 +1,5 @@
 import React from 'react'
+import { WorkspacePreview, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
 import sessionRegions from '../../../../gpui/src/visual/session_regions.json'
@@ -177,6 +178,7 @@ function settings(theme, initialTab) {
 }
 
 function renderContent(id, theme) {
+  if (/^(workspace|tools|copilot)-/.test(id)) return <WorkspacePreview id={id} />
   if (id.startsWith('session-')) {
     const { tabs, sessions, localFiles, localPath } = sessionFixture
     return (
@@ -729,6 +731,10 @@ window.renderPreview = (id, mode, shape) => {
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))
   window.__previewBookmarks = id === 'bookmarks-saved' ? bookmarks : undefined
   previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
-  window.fileterm = id.startsWith('settings') ? undefined : previewFileterm
+  window.fileterm = id.startsWith('settings')
+    ? undefined
+    : /^(workspace|tools|copilot)-/.test(id)
+      ? { ...previewFileterm, ...workspaceApi }
+      : previewFileterm
   flushSync(() => reactRoot.render(<React.Fragment key={`${id}-${mode}`}>{renderContent(id, theme)}</React.Fragment>))
 }

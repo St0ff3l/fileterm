@@ -18,6 +18,14 @@ const distDir = join(tempDir, 'dist')
 const sourceHtml = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body,#root{width:100%;height:100%;margin:0}body{overflow:auto}</style></head><body><div id="root"></div><script type="module" src="${fixturePath}"></script></body></html>`
 writeFileSync(join(tempDir, 'index.html'), sourceHtml)
 
+const workspaceTargets = Object.fromEntries(
+  Array.from(
+    readFileSync(join(previewDir, 'index.html'), 'utf8').matchAll(
+      /data-preview-id="((?:workspace|tools|copilot)-[^"]+)"/g
+    ),
+    ([, id]) => [id, id === 'copilot-delete' ? '.confirm-action-dialog' : '.workspace-preview-region']
+  )
+)
 const inventory = [
   ...new Set(
     execFileSync('rg', ['--files', join(previewDir, 'dark')], { cwd: root, encoding: 'utf8' })
@@ -26,6 +34,7 @@ const inventory = [
       .filter((path) => path.endsWith('.png'))
       .map((path) => path.slice(path.lastIndexOf(sep) + 1).replace(/\.png$/, ''))
       .concat([
+        ...Object.keys(workspaceTargets),
         'session-files',
         'session-commands',
         'session-command-list',
@@ -39,7 +48,7 @@ const inventory = [
       ])
   )
 ].sort()
-assert.equal(inventory.length, 59, `Expected 59 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 77, `Expected 77 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
@@ -59,6 +68,7 @@ for (const article of indexHtml.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/
 }
 
 const captureTargets = {
+  ...workspaceTargets,
   'form-control-radius': 'main (full page)',
   'smb-credentials': '.ssh-credentials-modal, .form-dialog',
   'smb-shares': '.form-dialog',

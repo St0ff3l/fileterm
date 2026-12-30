@@ -1,19 +1,17 @@
-use crate::ui::PanelButton as _;
 mod actions;
 mod query;
 #[cfg(test)]
 mod regression;
 mod state;
 
-use crate::ui::unit;
+use crate::ui::{PanelButton as _, unit};
 use crate::{Palette, Workspace, icon, tr};
 use fileterm_lib::runtime::AppHandle;
 use gpui_kit::{
     component::{
         Disableable, Sizable, WindowExt,
         button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
-        menu::{DropdownMenu, PopupMenuItem},
+        input::{InputEvent, InputState},
     },
     prelude::*,
     *,
@@ -220,38 +218,42 @@ impl Tools {
             }))
     }
 
-    fn detail(row: &Row, p: Palette, zh: bool) -> Div {
+    fn detail(&self, row: &Row, p: Palette, zh: bool) -> Div {
         let label = |key| match key {
-            "load" => tr(zh, "加载", "Load"),
+            "load" => tr(zh, "加载状态", "Load"),
             "description" => tr(zh, "说明", "Description"),
-            "windows" => tr(zh, "窗口", "Windows"),
-            "clients" => tr(zh, "客户端", "Clients"),
-            "parent" => tr(zh, "父进程", "Parent PID"),
-            "elapsed" => tr(zh, "已运行", "Elapsed"),
+            "windows" => tr(zh, "窗口数", "Windows"),
+            "clients" => tr(zh, "已连接客户端", "Attached clients"),
+            "parent" => tr(zh, "父进程 PID", "Parent PID"),
+            "elapsed" => tr(zh, "运行时长", "Elapsed"),
             "state" => tr(zh, "状态", "State"),
             "ports" => tr(zh, "端口", "Ports"),
             "image" => tr(zh, "镜像", "Image"),
-            "id" => "ID",
+            "id" => tr(zh, "容器 ID", "Container ID"),
             "CPU" => "CPU",
-            "net" => tr(zh, "网络", "Network"),
-            "disk" => tr(zh, "磁盘", "Disk"),
-            "pids" => "PIDs",
-            _ => "RAM",
+            "net" => tr(zh, "网络 I/O", "Network I/O"),
+            "disk" => tr(zh, "磁盘 I/O", "Block I/O"),
+            "pids" => tr(zh, "进程和线程数", "Processes and threads"),
+            "summary" => tr(zh, "概况", "Summary"),
+            "command" => tr(zh, "命令", "Command"),
+            _ => tr(zh, "内存", "Memory"),
         };
+        let summary = row.status.as_deref().unwrap_or(&row.summary);
         div()
             .flex()
             .flex_col()
+            .line_height(crate::ui::text(16.))
             .gap(unit(4.))
             .px(unit(10.))
             .py(unit(6.))
             .text_size(crate::ui::text(12.))
             .border_b_1()
             .border_color(p.border)
-            .child(row.name.clone())
-            .child(div().text_color(p.muted).child(row.summary.clone()))
             .children(
-                row.fields
-                    .iter()
+                (self.module != Module::Services)
+                    .then_some(("summary", summary))
+                    .into_iter()
+                    .chain(row.fields.iter().map(|(key, value)| (*key, value.as_str())))
                     .filter(|(_, v)| !v.is_empty())
                     .map(|(key, value)| {
                         div()
@@ -262,9 +264,9 @@ impl Tools {
                                     .w(unit(86.))
                                     .flex_none()
                                     .text_color(p.muted)
-                                    .child(label(*key)),
+                                    .child(label(key)),
                             )
-                            .child(div().min_w_0().flex_1().child(value.clone()))
+                            .child(div().min_w_0().flex_1().child(value.to_owned()))
                     }),
             )
     }
@@ -343,7 +345,7 @@ impl Tools {
                                     .text_size(crate::ui::text(11.))
                                     .when_else(
                                         selected,
-                                        |d| d.bg(p.selected),
+                                        |d| d.bg(p.active),
                                         |d| d.hover(|s| s.bg(p.hover)),
                                     )
                                     .child(
@@ -390,7 +392,7 @@ impl Tools {
                             )
                             .when(selected, |d| {
                                 d.child(
-                                    Self::detail(row, p, zh)
+                                    self.detail(row, p, zh)
                                         .child(self.detail_actions(&handle, row, p, zh)),
                                 )
                             })
@@ -582,9 +584,10 @@ impl Workspace {
                     .gap(unit(8.))
                     .child(
                         div().flex_1().min_w_0().child(
-                            Input::new(&tools.filter)
-                                .small()
-                                .text_size(crate::ui::text(12.)),
+                            Styled::h(crate::ui::form_input(&tools.filter, p, w, cx), unit(28.))
+                                .text_size(crate::ui::text(crate::ui::small_control_font_size(
+                                    p, w,
+                                ))),
                         ),
                     )
                     .when(tools.module == Module::Containers, |d| {
@@ -606,28 +609,31 @@ impl Workspace {
                     ),
             )
             .when(tools.module == Module::Processes, |d| {
-                d.child(
-                    Button::new("host-sort")
-                        .small()
-                        .w_full()
-                        .compact_label(tools.sort.label(zh))
-                        .dropdown_menu(move |mut menu, _, _| {
-                            for ordering in [Sort::Cpu, Sort::Memory, Sort::Pid, Sort::Name] {
-                                let entity = sort.clone();
-                                menu = menu.item(PopupMenuItem::new(ordering.label(zh)).on_click(
-                                    move |_, _, cx| {
-                                        entity.update(cx, |tools, cx| {
-                                            tools.sort = ordering;
-                                            tools.scroll.set_offset(Default::default());
-                                            tools.limit = 100;
-                                            cx.notify();
-                                        })
-                                    },
-                                ));
-                            }
-                            menu
-                        }),
+                let orders = [Sort::Cpu, Sort::Memory, Sort::Pid, Sort::Name];
+                let selector = crate::ui::select::select(
+                    "host-sort",
+                    serde_json::json!(tools.sort as usize),
+                    orders
+                        .iter()
+                        .enumerate()
+                        .map(|(i, order)| (serde_json::json!(i), order.label(zh).to_owned()))
+                        .collect(),
+                    p,
+                    cx,
+                    move |_, value, _, cx| {
+                        if let Some(ordering) = value.as_u64().and_then(|i| orders.get(i as usize))
+                        {
+                            sort.update(cx, |tools, cx| {
+                                tools.sort = *ordering;
+                                tools.scroll.set_offset(Default::default());
+                                tools.limit = 100;
+                                cx.notify();
+                            })
+                        }
+                    },
                 )
+                .toolbar(false);
+                d.child(div().flex().flex_none().child(selector))
             })
             .child(tools.contents(&entity, p, zh, cx))
     }
