@@ -127,10 +127,12 @@ async fn real_openssh_archive_transfer() {
         };
         let name = format!("cancel-{upload}");
         let path = source.join(&name);
-        fs::File::create(&path)
-            .unwrap()
-            .set_len(128 * 1024 * 1024)
-            .unwrap();
+        // A sparse file can fit in a handful of tar records on Linux and
+        // finish before the test observes staging. Force real data in flight.
+        let mut source_file = fs::File::create(&path).unwrap();
+        let mut payload = std::io::Read::take(std::io::repeat(0x5a), 64 * 1024 * 1024);
+        std::io::copy(&mut payload, &mut source_file).unwrap();
+        drop(source_file);
         transfers::archive::queue(
             &app,
             tab.clone(),

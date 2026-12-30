@@ -39,7 +39,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "repository=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "repository=ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Build natively and stage by digest
         id: build
@@ -89,3 +89,23 @@ jobs:
           DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: bash .github/scripts/publish-docker-web.sh
+      - name: Verify anonymous pulls for both published architectures
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          tags=("$GITHUB_REF_NAME" beta)
+          if [[ "$GITHUB_REF_NAME" != *-* ]]; then tags+=(latest); fi
+          for image in "ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" "docker.io/$DOCKERHUB_USERNAME/fileterm"; do
+            for tag in "${tags[@]}"; do
+              for arch in amd64 arm64; do
+                for attempt in 1 2 3; do
+                  if docker pull --platform "linux/$arch" "$image:$tag"; then break; fi
+                  if [[ "$attempt" == 3 ]]; then exit 1; fi
+                  sleep 10
+                done
+              done
+            done
+          done
