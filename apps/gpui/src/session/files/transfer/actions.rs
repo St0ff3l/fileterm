@@ -509,7 +509,8 @@ impl Board {
             let view = view.clone();
             let entry = entry.clone();
             let input = input.clone();
-            d.confirm()
+            d.entrance(crate::ui::confirm::ENTRANCE)
+                .confirm()
                 .title(title)
                 .child(Input::new(&input).aria_label(title))
                 .ok_text(tr(zh, "确定", "OK"))

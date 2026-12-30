@@ -212,7 +212,8 @@ impl Authorize {
         let view = panel.clone();
         w.open_dialog(cx, move |d, w, cx| {
             let busy = view.read(cx).busy;
-            d.centered()
+            d.entrance(crate::ui::confirm::ENTRANCE)
+                .centered()
                 .width((w.viewport_size().width - unit(32.)).clamp(unit(250.), unit(430.)))
                 .bg(cx.global::<Palette>().card)
                 .keyboard(!busy)

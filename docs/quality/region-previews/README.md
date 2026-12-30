@@ -37,6 +37,12 @@
 - 文件工具栏的原生 title 提示需手动悬停检查。长进程命令使用应用内提示，已单独录制。
 - 重录上述 26 组及服务器管理与设置的 6 组时，GPUI 可在下方重录命令前设置环境变量 `FILETERM_WORKSPACE_PREVIEWS_ONLY=1`，录制后移除该变量。Tauri 可用 `--only` 指定场景 ID。
 
+## 弹窗首帧检查
+
+静态截图只反映弹窗最终位置。Tauri 公共弹窗原位淡入并轻微缩放，GPUI 窗口内弹窗按约定直接显示和关闭。普通弹窗和确认框共用 [ENTRANCE](../../../apps/gpui/src/ui/confirm.rs)，避免组件库默认的从顶部滑入。
+
+在 `apps/gpui` 运行 `cargo test --locked ui::confirm::tests`。测试在模拟窗口中启用动效后，检查取消按钮首帧和 500 毫秒后的位置与尺寸一致，再验证回车不会误触主操作。
+
 ## SSH 底部区域的动态检查
 
 对照“SSH 工作区”的连接中、已连接和收起监控三张图。[Tauri 监控遮罩](../../../apps/tauri/src/renderer/features/system/monitoring-overlay.css)和 [GPUI 侧栏](../../../apps/gpui/src/session/sidebar.rs)从侧栏顶部往下 78 px 处开始覆盖仪表，露出地址栏。启动、恢复和 SSH 重连时，12 px 加载环每 800 ms 转一圈，减少动态效果时保持静止。收起后只显示异常标记，手动停止时隐藏标记。GPUI 保留 92% 不透明度，缺少 CSS 的 2 px 背景模糊。

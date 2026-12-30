@@ -5,8 +5,11 @@ use gpui_kit::{component::dialog::AlertDialog, prelude::*, *};
 use gpui_kit::component::{
     Disableable,
     button::{ButtonVariant, ButtonVariants},
-    dialog::{Cancel, Confirm},
+    dialog::{Cancel, Confirm, DialogEntrance},
 };
+
+// Override the toolkit's window-height slide for both dialogs and alerts.
+pub(crate) const ENTRANCE: DialogEntrance = DialogEntrance::None;
 
 // .modal-card, .ft-dialog and .confirm-action-dialog have distinct silhouettes.
 pub(crate) const FORM_RADIUS: f32 = 16.;
@@ -377,6 +380,7 @@ pub fn action(
                 .child(body)
         }));
     let dialog = dialog
+        .entrance(ENTRANCE)
         .confirm()
         .shadow(vec![
             BoxShadow::new(unit(0.), unit(24.), black().opacity(0.28))
@@ -424,7 +428,8 @@ mod tests {
     #[gpui_kit::test]
     fn cancel_is_first_and_primary_requires_explicit_selection(cx: &mut gpui_kit::TestAppContext) {
         let (_ws, cx, root) = crate::visual::open_workspace(cx);
-        cx.update(|w, cx| {
+        let first_frame = cx.update(|w, cx| {
+            cx.set_reduce_motion(false);
             w.open_alert_dialog(cx, |d, _, cx| {
                 super::action(d, cx, "Title", Some("Message"))
                     .ok_text("OK")
@@ -432,11 +437,15 @@ mod tests {
                     .on_ok(|_, _, _| panic!("unexpected confirmation"))
             });
             w.render_frame(cx);
+            w.find("cancel").bounds()
         });
         cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(500));
         cx.update(|w, cx| {
             w.render_frame(cx);
             let cancel = w.find("cancel").bounds();
+            assert_eq!(first_frame, cancel, "dialog moved after its first frame");
             let ok = w.find("ok").bounds();
             assert_eq!(ok.size.height, super::unit(32.));
             assert!(ok.size.width >= super::unit(68.));

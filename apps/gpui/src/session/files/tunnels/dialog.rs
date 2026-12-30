@@ -270,6 +270,7 @@ impl Panel {
                             ),
                     );
                 dialog
+                    .entrance(crate::ui::confirm::ENTRANCE)
                     .centered()
                     .width((w.viewport_size().width - unit(40.)).clamp(unit(240.), unit(560.)))
                     .bg(p.modal)

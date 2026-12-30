@@ -202,7 +202,8 @@ impl Workspace {
                 Mode::Run(_) if state.run.is_none() => 880.,
                 _ => 640.,
             };
-            d.centered()
+            d.entrance(crate::ui::confirm::ENTRANCE)
+                .centered()
                 .title(crate::ui::confirm::heading(
                     *cx.global::<crate::Palette>(),
                     state.title(zh),

@@ -240,7 +240,8 @@ impl Workspace {
                     .get(&state.proxy)
                     .map_or_else(|| label.to_owned(), |name| format!("{label} · {name}"))
             };
-            d.close_button(false)
+            d.entrance(crate::ui::confirm::ENTRANCE)
+                .close_button(false)
                 .title(
                     div()
                         .id("assignment-heading")

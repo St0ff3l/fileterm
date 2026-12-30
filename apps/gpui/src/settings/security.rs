@@ -513,7 +513,10 @@ impl Workspace {
             }),
         });
         w.open_dialog(cx, move |d, _, _| {
-            d.centered().width(unit(460.)).child(preview.clone())
+            d.entrance(crate::ui::confirm::ENTRANCE)
+                .centered()
+                .width(unit(460.))
+                .child(preview.clone())
         });
     }
 }

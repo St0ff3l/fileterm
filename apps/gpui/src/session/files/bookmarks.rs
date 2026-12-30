@@ -188,7 +188,8 @@ impl Panel {
             Bookmarks { panel, scope, side }
         });
         w.open_dialog(cx, move |d, w, cx| {
-            d.centered()
+            d.entrance(crate::ui::confirm::ENTRANCE)
+                .centered()
                 .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(600.)))
                 .bg(cx.global::<crate::Palette>().modal)
                 .rounded(unit(crate::ui::confirm::DIALOG_RADIUS))

@@ -466,6 +466,7 @@ impl Workspace {
                         );
                         window.open_alert_dialog(cx, move |dialog, _, _| {
                             dialog
+                                .entrance(crate::ui::confirm::ENTRANCE)
                                 .title(tr(zh, "导入结果", "Import results"))
                                 .description(counts.clone())
                         });
