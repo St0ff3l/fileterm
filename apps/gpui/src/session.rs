@@ -440,6 +440,11 @@ impl Workspace {
             self.sessions.opening = true;
             cx.notify();
         }
+        let origin = if open && !self.server_mode() {
+            self.sessions.open_origin()
+        } else {
+            None
+        };
         let job = self.store.runtime.spawn(task);
         cx.spawn_in(window, async move |this, cx| {
             let result = job
@@ -456,6 +461,11 @@ impl Workspace {
                         let active = snapshot["activeTabId"].as_str().map(str::to_owned);
                         this.sessions.apply(snapshot, cx);
                         if open {
+                            if !this.store.locked
+                                && let (Some(origin), Some(id)) = (origin, active.as_deref())
+                            {
+                                this.replace_open_home(origin, id);
+                            }
                             this.finish_open(active, w, cx);
                         }
                         cx.notify();

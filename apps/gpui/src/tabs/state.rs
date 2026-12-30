@@ -20,7 +20,22 @@ fn ordinary(tab: &Tab) -> bool {
     matches!(tab,Tab::Home(page) if *page!=Page::Transfers)
 }
 
+pub(crate) struct OpenOrigin {
+    home: String,
+    before: std::rc::Rc<super::order::TabSnapshot>,
+}
+
 impl Sessions {
+    pub(crate) fn open_origin(&mut self) -> Option<OpenOrigin> {
+        if self.active.is_some() || !self.order.get(self.home).is_some_and(ordinary) {
+            return None;
+        }
+        Some(OpenOrigin {
+            home: self.layout_key()?.to_owned(),
+            before: self.tab_snapshot(),
+        })
+    }
+
     pub(super) fn layout_key(&mut self) -> Option<&str> {
         if let Some(id) = &self.active {
             return Some(id);
@@ -232,6 +247,38 @@ fn sidebar_default(store: &crate::Store, tab: &Value) -> bool {
 }
 
 impl Workspace {
+    pub(crate) fn replace_open_home(&mut self, origin: OpenOrigin, id: &str) {
+        let tab = Tab::Session(id.to_owned());
+        // A reconnect can activate an existing tab. A new session may already have
+        // arrived via an event before the command's snapshot returns.
+        if origin.before.tabs.contains(&tab) {
+            return;
+        }
+        let s = &mut self.sessions;
+        let Some(index) = s
+            .home_ids
+            .order(&s.order)
+            .iter()
+            .position(|key| *key == origin.home)
+        else {
+            return;
+        };
+        let Some((home, _)) = s
+            .order
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| ordinary(t))
+            .nth(index)
+        else {
+            return;
+        };
+        let Some(session) = s.order.iter().position(|t| t == &tab) else {
+            return;
+        };
+        s.reorder(session, home);
+        self.remove_local_tab(if session < home { home - 1 } else { home + 1 });
+    }
+
     pub(crate) fn restore_tab_state(&mut self, cx: &mut Context<Self>) {
         let raw = match app_get_ui_state_item(self.store.app.clone(), KEY.into()) {
             Ok(raw) => raw,
@@ -309,6 +356,68 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui_kit::test]
+    fn first_connection_reuses_home_until_the_last_session_closes(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let pending = ws.sessions.open_origin().unwrap();
+                ws.sessions.tabs = vec![json!({"id":"ssh"})];
+                ws.sessions.sync_tabs();
+                ws.replace_open_home(pending, "ssh");
+                ws.finish_open(Some("ssh".into()), w, cx);
+                assert!(ws.sessions.order == [Tab::Session("ssh".into())]);
+                assert_eq!(ws.sessions.home, 1);
+                ws.sessions.tabs.clear();
+                ws.sessions.sync_tabs();
+                assert!(ws.sessions.order == [Tab::Home(Page::Overview)]);
+                assert_eq!(ws.sessions.home, 0);
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn opening_replaces_only_the_originating_home(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |ws, _| {
+                let s = &mut ws.sessions;
+                s.order = vec![
+                    Tab::Home(Page::Overview),
+                    Tab::Home(Page::Connections),
+                    Tab::Home(Page::Transfers),
+                ];
+                s.home = 1;
+                let pending = s.open_origin().unwrap();
+                s.reorder(1, 0);
+                s.tabs = vec![json!({"id":"ssh"})];
+                s.sync_tabs();
+                ws.replace_open_home(pending, "ssh");
+                let s = &mut ws.sessions;
+                assert_eq!(
+                    s.tab_state(false, &HashMap::new())["tabOrder"],
+                    json!(["session:ssh", "home:home-1", "home:file-transfers"])
+                );
+                assert_eq!(s.home, 1);
+                let reconnect = s.open_origin().unwrap();
+                ws.replace_open_home(reconnect, "ssh");
+                assert_eq!(ws.sessions.order.len(), 3);
+                let closed = ws.sessions.open_origin().unwrap();
+                ws.remove_local_tab(1);
+                assert!(ws.sessions.open_origin().is_none());
+                ws.sessions.tabs.push(json!({"id":"local"}));
+                ws.sessions.sync_tabs();
+                ws.replace_open_home(closed, "local");
+                assert_eq!(ws.sessions.order.len(), 3);
+                assert!(ws.sessions.order[1] == Tab::Home(Page::Transfers));
+            })
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[gpui_kit::test]
     fn renderer_state_restores_only_live_local_tabs(cx: &mut gpui_kit::TestAppContext) {
