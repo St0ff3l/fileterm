@@ -3,12 +3,7 @@ use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     Context, Div, Focusable, FontWeight, KeyDownEvent, Role, Styled, TestSupportExt,
-    component::{
-        Sizable,
-        button::{Button, ButtonCustomVariant, ButtonVariants},
-        input::Input,
-        menu::{DropdownMenu, PopupMenuItem},
-    },
+    component::{Sizable, button::ButtonVariants, input::Input},
     div,
     prelude::*,
 };
@@ -235,59 +230,50 @@ impl Panel {
                 ),
             );
         let tree = self.tree_mode;
-        let view = cx.weak_entity();
         let modes = [
-            tr(zh, "本地文件", "Local files"),
-            tr(zh, "远程目录树", "Remote directory tree"),
+            (false, tr(zh, "本地文件", "Local files")),
+            (true, tr(zh, "远程目录树", "Remote directory tree")),
         ];
         buttons = buttons.child(
-            Button::new("file-pane-mode")
-                .custom(
-                    ButtonCustomVariant::new(cx)
-                        .foreground(p.faint)
-                        .hover(p.hover),
-                )
-                .h(unit(22.))
-                .px(unit(8.))
-                .gap(unit(2.))
-                .rounded(unit(4.))
-                .border_1()
-                .border_color(p.border)
-                .bg(p.input)
-                .accessibility_label(tr(zh, "文件区域左侧显示", "File panel left side"))
-                .when(width >= 545., |b| {
-                    b.child(
-                        div()
-                            .text_size(crate::ui::text(11.))
-                            .line_height(crate::ui::text(15.))
-                            .child(modes[usize::from(tree)]),
-                    )
-                })
-                .child(icon("app-chevron-down", 12., p.muted))
-                .dropdown_menu(move |mut menu, _, _| {
-                    for (i, label) in modes.iter().enumerate() {
-                        let view = view.clone();
-                        menu = menu.item(
-                            PopupMenuItem::new(*label)
-                                .checked(tree == (i == 1))
-                                .on_click(move |_, w, cx| {
-                                    let _ = view.update(cx, |panel, cx| {
-                                        if panel.busy || panel.tree_mode == (i == 1) {
-                                            return;
-                                        }
-                                        panel.active = Remote;
-                                        if !panel.profile.is_empty() {
-                                            panel.run(Operation::TreeMode(i == 1), w, cx);
-                                        } else {
-                                            panel.tree_mode = i == 1;
-                                        }
-                                        cx.notify()
-                                    });
-                                }),
-                        );
+            div()
+                .flex_none()
+                .w(unit(if width >= 545. {
+                    if zh {
+                        if tree { 104. } else { 92. }
+                    } else if tree {
+                        158.
+                    } else {
+                        108.
                     }
-                    menu
-                }),
+                } else {
+                    32.
+                }))
+                .child(
+                    crate::ui::select::select(
+                        "file-pane-mode",
+                        tree.into(),
+                        modes
+                            .into_iter()
+                            .map(|(value, label)| (value.into(), label.into()))
+                            .collect(),
+                        p,
+                        cx,
+                        |panel, value, w, cx| {
+                            let Some(tree) = value.as_bool() else { return };
+                            if panel.busy || panel.tree_mode == tree {
+                                return;
+                            }
+                            panel.active = Remote;
+                            if !panel.profile.is_empty() {
+                                panel.run(Operation::TreeMode(tree), w, cx);
+                            } else {
+                                panel.tree_mode = tree;
+                            }
+                            cx.notify();
+                        },
+                    )
+                    .pane(self.busy),
+                ),
         );
         if self.ssh {
             let root = self.root;

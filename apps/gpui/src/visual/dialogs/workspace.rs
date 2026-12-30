@@ -102,6 +102,7 @@ pub(super) async fn record(
         "workspace-path-focus",
         "workspace-filter-focus",
         "workspace-sftp",
+        "workspace-file-mode",
         "workspace-file-menu",
         "workspace-send-scope",
         "workspace-send-selected",
@@ -158,6 +159,7 @@ pub(super) async fn record(
                         w.render_frame(cx);
                         w.click("remote-capabilities", cx);
                     }
+                    "workspace-file-mode" => w.click("file-pane-mode", cx),
                     "workspace-file-menu" => w.right_click(("remote-item", 0usize), cx),
                     "workspace-process-tip" => w.hover(("process-command", 0usize), cx),
                     "workspace-send-scope" | "workspace-send-selected" => {
@@ -191,6 +193,9 @@ pub(super) async fn record(
                             w.find("capability-body").bounds().top()
                                 >= w.find("remote-capabilities").bounds().bottom()
                         );
+                    }
+                    "workspace-file-mode" => {
+                        w.find("dropdown-checked");
                     }
                     "workspace-file-menu" => {
                         w.find("popup-menu");
@@ -237,7 +242,8 @@ pub(super) async fn record(
                     shot(name, w, cx);
                     if matches!(
                         name,
-                        "workspace-file-menu"
+                        "workspace-file-mode"
+                            | "workspace-file-menu"
                             | "workspace-sftp"
                             | "workspace-send-scope"
                             | "workspace-send-selected"

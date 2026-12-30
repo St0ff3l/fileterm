@@ -11,7 +11,7 @@ use fileterm_lib::{
 use gpui_kit::{
     App, Context, Div, Entity, Window,
     component::{
-        Disableable, IndexPath, Sizable,
+        Disableable, Sizable,
         button::{Button, ButtonVariants},
         input::InputState,
         select::{SelectEvent, SelectState},
@@ -96,7 +96,7 @@ fn picker(items: Vec<Choice>, value: &str, w: &mut Window, cx: &mut Context<Rout
         .position(|item| item.0 == value)
         .unwrap_or_default();
     let control =
-        cx.new(|cx| SelectState::new(MenuItems::from(items), Some(IndexPath::new(pos)), w, cx));
+        cx.new(|cx| SelectState::new(MenuItems::from(items), Some(MenuItems::index(pos)), w, cx));
     cx.subscribe(&control, |_, _, _: &SelectEvent<MenuItems>, cx| cx.notify())
         .detach();
     control

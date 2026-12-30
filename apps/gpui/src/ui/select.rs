@@ -60,22 +60,36 @@ impl From<Vec<Choice>> for MenuItems {
     }
 }
 
+impl MenuItems {
+    pub(crate) fn index(index: usize) -> IndexPath {
+        IndexPath::new(0).section(index)
+    }
+}
+
 impl SelectDelegate for MenuItems {
     type Item = OptionItem;
 
+    // The native select paints hover and keyboard focus outside the label.
+    // Section spacing keeps the gap outside that hit area too.
+    fn sections_count(&self, _: &App) -> usize {
+        self.options.len()
+    }
+    fn render_section_header(&self, _: usize, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        Some(div().h(unit(2.)).into_any_element())
+    }
     fn items_count(&self, section: usize) -> usize {
-        self.options.items_count(section)
+        usize::from(section < self.options.len())
     }
 
     fn item(&self, ix: IndexPath) -> Option<&Self::Item> {
-        self.options.item(ix)
+        self.options.get(ix.section).filter(|_| ix.row == 0)
     }
 
     fn position<V: PartialEq>(&self, value: &V) -> Option<IndexPath>
     where
         Self::Item: SelectItem<Value = V>,
     {
-        self.options.position(value)
+        self.options.position(value).map(|ix| Self::index(ix.row))
     }
 
     fn render_item(
@@ -94,6 +108,7 @@ impl SelectDelegate for MenuItems {
                 .w_full()
                 .min_w_0()
                 .items_center()
+                .h(unit(18.))
                 .gap(unit(8.))
                 .text_size(super::text(
                     self.font
@@ -101,11 +116,7 @@ impl SelectDelegate for MenuItems {
                         .min(12.),
                 ))
                 .text_color(color)
-                .when(checked, |row| {
-                    row.bg(p.active)
-                        .rounded(unit(6.))
-                        .font_weight(FontWeight::MEDIUM)
-                })
+                .when(checked, |row| row.font_weight(FontWeight::MEDIUM))
                 .when(item.disabled(), |row| row.opacity(0.45))
                 .child(div().size(unit(14.)).flex_none().when(checked, |slot| {
                     slot.child(
@@ -154,6 +165,7 @@ struct Model {
 #[derive(Clone, Copy, PartialEq)]
 enum FieldStyle {
     Standard,
+    Pane,
     Compact,
     Toolbar,
 }
@@ -186,6 +198,10 @@ impl Dropdown {
         self.unavailable = values;
         self
     }
+    pub(crate) fn pane(mut self, disabled: bool) -> Self {
+        self.style = FieldStyle::Pane;
+        self.disabled(disabled)
+    }
     pub(crate) fn compact(mut self, disabled: bool) -> Self {
         self.style = FieldStyle::Compact;
         self.disabled(disabled)
@@ -206,13 +222,13 @@ impl RenderOnce for Dropdown {
             .options
             .iter()
             .position(|(v, _)| v == &self.current)
-            .map(IndexPath::new);
+            .map(MenuItems::index);
         let title = index
-            .map(|i| self.options[i.row].1.clone())
+            .map(|i| self.options[i.section].1.clone())
             .unwrap_or_else(|| self.current.as_str().unwrap_or("—").to_owned());
         let font = if self.style == FieldStyle::Toolbar {
             Some(super::small_control_font_size(self.palette, w))
-        } else if self.header.is_some() {
+        } else if self.header.is_some() || self.style == FieldStyle::Pane {
             Some(11.)
         } else {
             (self.style == FieldStyle::Compact).then_some(12.)
@@ -277,7 +293,9 @@ impl RenderOnce for Dropdown {
                 || model.header.as_ref() != header;
             if changed
                 || model.picker.read(cx).selected_value().map(String::as_str)
-                    != index.map(|i| self.options[i.row].0.to_string()).as_deref()
+                    != index
+                        .map(|i| self.options[i.section].0.to_string())
+                        .as_deref()
             {
                 model.picker.update(cx, |picker, cx| {
                     if changed {
@@ -366,9 +384,12 @@ impl RenderOnce for Trigger {
         let header = self.header.as_ref();
         let compact = self.style == FieldStyle::Compact;
         let toolbar = self.style == FieldStyle::Toolbar;
+        let pane = self.style == FieldStyle::Pane;
         let standard = header.is_none() && !compact;
         let p = self.palette;
-        let (height, inset, arrow) = if toolbar {
+        let (height, inset, arrow) = if pane {
+            (22., 6., 12.)
+        } else if toolbar {
             (28., 8., 14.)
         } else if standard {
             (36., 10., 16.)
@@ -395,7 +416,7 @@ impl RenderOnce for Trigger {
             .id(self.id.clone())
             .relative()
             .h(unit(height))
-            .min_w(unit(if compact || toolbar { 0. } else { 100. }))
+            .min_w(unit(if compact || toolbar || pane { 0. } else { 100. }))
             .when(standard, |d| {
                 d.rounded(unit(4.))
                     .border_1()
@@ -430,6 +451,15 @@ impl RenderOnce for Trigger {
                     )
                     .text_size(super::text(font))
                     .when(standard, |s| s.border_0().h_full().bg(transparent_black()))
+                    .when(pane, |s| {
+                        s.min_w_0()
+                            .py_0()
+                            .px(unit(7.))
+                            .gap(unit(4.))
+                            .line_height(unit(14.))
+                            .text_color(p.faint)
+                            .menu_width(unit(if p.zh { 126. } else { 184. }))
+                    })
                     .when(toolbar, |s| {
                         s.min_w_0().px(unit(8.)).font_weight(FontWeight::SEMIBOLD)
                     })
@@ -505,7 +535,7 @@ mod tests {
     #[gpui_kit::test]
     fn form_selection_preserves_raw_ids_on_cancel_and_relabel(cx: &mut gpui_kit::TestAppContext) {
         use super::{Choice, MenuItems, Picker, form_field};
-        use gpui_kit::{Entity, component::IndexPath};
+        use gpui_kit::Entity;
         struct Form(Entity<Picker>);
         impl Render for Form {
             fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -521,7 +551,7 @@ mod tests {
         cx.update(gpui_kit::init);
         cx.update(|cx| cx.set_global(Palette::new("fileterm-light")));
         let (form, cx) = cx.add_window_view(|w, cx| {
-            Form(cx.new(|cx| Picker::new(items("HTTP 隧道"), Some(IndexPath::new(1)), w, cx)))
+            Form(cx.new(|cx| Picker::new(items("HTTP 隧道"), Some(MenuItems::index(1)), w, cx)))
         });
         cx.update(|w, cx| {
             w.render_frame(cx);

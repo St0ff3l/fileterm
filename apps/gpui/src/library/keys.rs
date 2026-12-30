@@ -4,7 +4,7 @@ use fileterm_lib::{AppError, commands, runtime::AppHandle};
 use gpui_kit::{
     App, Context, Entity, PathPromptOptions, WeakEntity, Window,
     component::{
-        Disableable, IndexPath, Sizable, WindowExt,
+        Disableable, Sizable, WindowExt,
         button::ButtonVariants,
         input::{InputEvent, InputState, Textarea, TextareaState},
         select::SelectState,
@@ -140,7 +140,12 @@ impl KeyDialog {
             .unwrap_or_default();
         let folder = (choices.len() > 1).then(|| {
             cx.new(|cx| {
-                SelectState::new(MenuItems::from(choices), Some(IndexPath::new(index)), w, cx)
+                SelectState::new(
+                    MenuItems::from(choices),
+                    Some(MenuItems::index(index)),
+                    w,
+                    cx,
+                )
             })
         });
         let source = match key {

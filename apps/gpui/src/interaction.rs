@@ -12,7 +12,7 @@ use gpui_kit::{
     TestSupportExt, Window,
     base::FocusTrapElement,
     component::{
-        Disableable, IndexPath,
+        Disableable,
         button::ButtonVariant,
         input::{InputEvent, InputState},
         scroll::ScrollableElement,
@@ -274,7 +274,7 @@ impl Workspace {
                     let select = cx.new(|cx| {
                         SelectState::new(
                             MenuItems::from(items),
-                            Some(IndexPath::new(0)),
+                            Some(MenuItems::index(0)),
                             window,
                             cx,
                         )

@@ -504,7 +504,7 @@ fn dialog_previews() {
                     .unwrap();
                 }
                 workspace::record(window, &view, cx, &mut shot).await;
-                assert_eq!(recorded.len(), if regions_only {25} else {83});
+                assert_eq!(recorded.len(), if regions_only {26} else {84});
             }
             window
                 .update(cx, |_, w, cx| {

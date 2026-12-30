@@ -3,7 +3,7 @@ use crate::ui::unit;
 use gpui_kit::{
     Context, Div, Focusable, FontWeight, Role, SharedString, TestSupportExt, Window,
     component::{
-        Disableable, IndexPath, Sizable,
+        Disableable, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         input::{InputEvent, InputState, Textarea, TextareaState},
         select::{SelectEvent, SelectState},
@@ -501,7 +501,7 @@ impl Form<'_, '_> {
                 .detach();
                 SelectState::new(
                     MenuItems::from(items),
-                    index.map(IndexPath::new),
+                    index.map(MenuItems::index),
                     window,
                     cx,
                 )

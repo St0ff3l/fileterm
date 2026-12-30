@@ -180,6 +180,9 @@ with sync_playwright() as playwright:
                             page.locator(".local-pane .pane-path-bar input").first.focus()
                         elif case_id == "workspace-filter-focus":
                             page.locator(".remote-pane .pane-filter-input").first.focus()
+                        elif case_id == "workspace-file-mode":
+                            page.locator(".file-pane-mode-select.dropdown-select-trigger").first.click()
+                            page.locator(".dropdown-select-menu").wait_for()
                         elif case_id == "workspace-file-menu":
                             page.locator(".remote-pane tbody tr", has_text="backup").first.click(button="right")
                             page.locator(".file-context-menu").wait_for()
