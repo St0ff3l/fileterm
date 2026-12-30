@@ -104,6 +104,11 @@ fn main() -> Result<(), String> {
                 tray::install(&view, cx);
                 #[cfg(target_os = "macos")]
                 view.update(cx, Workspace::install_native_menus);
+                {
+                    let store = &view.read(cx).store;
+                    let _runtime = store.runtime.enter();
+                    fileterm_lib::services::serial_ports::start_watcher(&store.app);
+                }
                 let bridge_started = match view.read(cx).store.start_services() {
                     Ok(()) => true,
                     Err(error) => {

@@ -163,15 +163,19 @@ fn monitoring_snapshots_reject_previous_revisions_but_allow_explicit_clear_and_r
 ) {
     let (owner, cx, root) = crate::visual::open_workspace(cx);
     cx.update(|_, cx| {
-        owner.update(cx, |ws, _| {
+        owner.update(cx, |ws, cx| {
             let mut prior = fixture();
             let id = "terminal-demo";
             let mut incoming = prior.clone();
             prior["sessions"][id]["monitoring"]["revision"] = json!(8);
             prior["sessions"][id]["monitoring"]["phase"] = json!("unsupported");
             prior["sessions"][id]["systemMetrics"]["cpuPercent"] = json!(77);
+            prior["workspaceRevision"] = json!(1);
             ws.sessions.snapshot = prior;
-            ws.sessions.merge_monitoring_snapshot(&mut incoming);
+            incoming["workspaceRevision"] = json!(2);
+            ws.sessions.apply(incoming, cx);
+            let mut incoming = ws.sessions.snapshot.clone();
+            assert_eq!(incoming["workspaceRevision"], 2);
             assert_eq!(incoming["sessions"][id]["monitoring"]["revision"], 8);
             assert_eq!(incoming["sessions"][id]["systemMetrics"]["cpuPercent"], 77);
             incoming["sessions"][id]["systemMetrics"] = Value::Null;

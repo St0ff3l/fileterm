@@ -161,7 +161,6 @@ pub(super) type Reviews = HashMap<String, Gate>;
 
 impl Workspace {
     /// Mainline dispatch in session.rs, for action:approval-request only.
-    #[allow(dead_code)]
     pub(crate) fn copilot_approval(&mut self, data: &Value, cx: &mut Context<Self>) -> bool {
         let Some((id, gate)) = Gate::parse(data) else {
             return false;

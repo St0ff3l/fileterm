@@ -93,6 +93,7 @@ impl Sessions {
                     Err(RecvError::Closed) => break,
                     Err(RecvError::Lagged(_)) => {
                         let _ = this.update_in(cx, |this, w, cx| {
+                            this.ui_preferences_changed(None, w, cx);
                             this.refresh_update_status(cx);
                             this.snapshot_task(
                                 commands::app_get_snapshot(this.store.app.clone()),
@@ -126,8 +127,22 @@ impl Sessions {
                     .update_in(cx, |this, w, cx| {
                         let data = event.payload;
                         match event.event.as_str() {
+                            "app:security-settings-changed" => {
+                                this.security_settings_changed(&data, cx);
+                            }
+                            "app:ui-preferences-changed" => {
+                                this.ui_preferences_changed(Some(&data), w, cx);
+                            }
+                            "ssh-route:activity" | "ssh-route:policy-changed" => {
+                                this.editor_route_event(&event.event, &data, cx);
+                            }
+                            "serial:ports-changed" => this.serial_ports_changed(&data, cx),
+                            "action:approval-request" if data["source"] == "ai-copilot" => {
+                                this.copilot_approval(&data, cx);
+                            }
                             "action:approval-request" => this.queue_approval(data, w, cx),
                             "app:update-status" => {
+                                this.update_status_changed(data.clone(), cx);
                                 this.update_status = data;
                                 cx.notify();
                             }
@@ -262,6 +277,7 @@ impl Sessions {
         if snapshot["workspaceRevision"].as_u64() <= self.snapshot["workspaceRevision"].as_u64() {
             return;
         }
+        self.merge_monitoring_snapshot(&mut snapshot);
         self.tabs = snapshot["tabs"]
             .as_array()
             .into_iter()

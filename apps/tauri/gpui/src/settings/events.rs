@@ -83,7 +83,6 @@ impl Settings {
 impl Workspace {
     /// Mainline hook for app:ui-preferences-changed. Pass None to reconcile
     /// after event lag or unlock. Local echo is common and needs no disk read.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn ui_preferences_changed(
         &mut self,
         payload: Option<&Value>,
@@ -145,7 +144,7 @@ impl Workspace {
                 }
             }
             self.password.update(cx, |input, cx| {
-                input.set_placeholder(tr(zh, "锁屏密码", "Lock password"), w, cx)
+                input.set_placeholder(tr(zh, "输入密码以解锁", "Enter password to unlock"), w, cx)
             });
         }
         self.refresh_palette(w, cx);
@@ -301,5 +300,46 @@ mod tests {
             });
         });
         crate::settings::tests::cleanup(root);
+    }
+    #[gpui_kit::test]
+    fn workspace_bus_reconciles_preferences_and_keeps_locked_state(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = open_workspace(cx);
+        let app = cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                ws.navigate(Page::Settings, cx);
+                ws.settings.select("updates");
+                change(ws, json!({"uiZoomPercent":125}));
+                ws.store.app.clone()
+            })
+        });
+        cx.run_until_parked();
+        let flags = json!({"lockEnabled":true,"hasLockPassword":true,"hasBackupPassword":false,"idleLockMinutes":10});
+        app.emit("app:security-settings-changed", &flags).unwrap();
+        app.emit(
+            "app:update-status",
+            json!({"state":"downloading","percent":28}),
+        )
+        .unwrap();
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                assert_eq!(ws.store.preferences["uiZoomPercent"], 125);
+                assert_eq!(ws.store.idle_lock_minutes, 10);
+                assert_eq!(ws.settings.draft["status"]["percent"], 28);
+                assert_eq!(ws.update_status["percent"], 28);
+                ws.lock(w, cx);
+            })
+        });
+        app.emit("app:security-settings-changed",json!({"lockEnabled":false,"hasLockPassword":false,"hasBackupPassword":false,"idleLockMinutes":0})).unwrap();
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert!(ws.store.locked && ws.store.has_lock_password);
+            assert_eq!(ws.store.idle_lock_minutes, 10);
+        });
+        drop(app);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

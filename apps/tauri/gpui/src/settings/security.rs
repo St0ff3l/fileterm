@@ -302,7 +302,6 @@ impl Workspace {
 
     /// Mainline event hook for app:security-settings-changed. Consume only public
     /// flags and never let a notification unlock an already locked workspace.
-    #[allow(dead_code)]
     pub(crate) fn security_settings_changed(
         &mut self,
         data: &Value,

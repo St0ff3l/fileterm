@@ -164,7 +164,6 @@ impl Workspace {
     }
 
     // Hook for the workspace's single serial:ports-changed event dispatcher.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn serial_ports_changed(&mut self, data: &Value, cx: &mut Context<Self>) {
         let Some(editor) = self.editor.as_mut() else {
             return;

@@ -417,3 +417,25 @@ fn handoff_feedback_uses_a_four_second_timer_and_does_not_follow_new_chat(cx: &m
     });
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn workspace_bus_routes_copilot_review_without_resolving_it(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let chat = cx.update(|w, cx| {
+        let chat = streaming(&ws, w, cx);
+        ws.read(cx)
+            .store
+            .app
+            .emit("action:approval-request", approval("bus", "example"))
+            .unwrap();
+        chat
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let chat = chat.read(cx);
+        assert!(chat.pending.as_ref().unwrap().reviews.contains_key("bus"));
+        assert!(chat.decisions.is_empty());
+        assert!(ws.read(cx).approvals.is_empty());
+    });
+    cleanup(root);
+}

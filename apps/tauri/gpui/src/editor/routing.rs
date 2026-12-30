@@ -331,7 +331,6 @@ impl Workspace {
     }
 
     // session.rs owns the shared IPC loop.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn editor_route_event(&mut self, event: &str, data: &Value, cx: &mut Context<Self>) {
         if self.store.locked {
             return;

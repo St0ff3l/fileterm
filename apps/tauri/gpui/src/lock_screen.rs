@@ -83,6 +83,7 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                ws.ui_preferences_changed(None, w, cx);
                 ws.resume_library(cx);
                 ws.load_fonts(cx);
                 ws.last_input = Instant::now();

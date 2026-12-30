@@ -222,7 +222,7 @@ impl Workspace {
                         }
                     })
                     .await;
-                let Ok(Ok(mut snapshot)) = result else {
+                let Ok(Ok(snapshot)) = result else {
                     error = Some(action);
                     break;
                 };
@@ -237,7 +237,6 @@ impl Workspace {
                         {
                             return false;
                         }
-                        ws.sessions.merge_monitoring_snapshot(&mut snapshot);
                         ws.sessions.apply(snapshot, cx);
                         true
                     })
