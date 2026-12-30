@@ -254,7 +254,7 @@ pub(super) async fn run_local_input(
 ) -> Result<Value, String> {
     let request = InputRequest::parse(&bridge.action, &bridge.params)?;
     let state = app.state::<WorkspaceState>();
-    if app.is_web() || !app.has_window("main") {
+    if !app.has_native_main_window() {
         return Err(CONFIG_INPUT_UNAVAILABLE.into());
     }
     let revision = state.ai_session_revision(&request.tab_id).await;

@@ -12,6 +12,7 @@ mod lock_screen;
 mod manager;
 mod motion;
 mod overview;
+mod prompts;
 mod scroll;
 mod services;
 mod session;
@@ -214,6 +215,7 @@ struct Workspace {
     #[cfg(test)]
     embedded_editor: bool,
     approvals: VecDeque<approval::Pending>,
+    prompts: prompts::Prompts,
     interactions: VecDeque<Interaction>,
     sessions: Sessions,
     zh: bool,
@@ -374,6 +376,7 @@ impl Workspace {
             #[cfg(test)]
             embedded_editor: false,
             approvals: VecDeque::new(),
+            prompts: Default::default(),
             interactions: VecDeque::new(),
             sessions,
             zh,
@@ -420,6 +423,7 @@ impl Workspace {
         self.clear_transfer_board();
         self.sessions.line_paste = None;
         self.clear_terminal_composition();
+        self.cancel_prompts();
         self.store.lock();
         for item in &mut self.approvals {
             item.acknowledged = false;

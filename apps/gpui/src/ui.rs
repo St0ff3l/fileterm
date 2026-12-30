@@ -214,6 +214,7 @@ pub struct Palette {
     pub card: Hsla,
     pub section: Hsla,
     pub chip: Hsla,
+    pub terminal_surface: Hsla,
     pub modal: Hsla,
     pub panel: Hsla,
     pub context_menu: Hsla,
@@ -227,7 +228,7 @@ pub struct Palette {
     pub network_tx: Hsla,
     pub input: Hsla,
     pub input_focus: Hsla,
-    input_focus_inset: Hsla,
+    pub(crate) input_focus_inset: Hsla,
     input_focus_outer: Hsla,
     pub overlay: Hsla,
     pub border_default: Hsla,
@@ -453,7 +454,7 @@ impl Palette {
 
     fn from_tokens(css: &str, dark: bool, sidebar_title: bool) -> Self {
         let color = |key| theme::token(css, key);
-        // iTerm2 skins inherit FileTerm's focus and window control colors.
+        // Skins can inherit FileTerm's terminal, focus and window control colors.
         let inherited = if dark {
             include_str!("../../tauri/src/renderer/styles/tokens/fileterm-dark.css")
         } else {
@@ -490,6 +491,7 @@ impl Palette {
             card: color("surface-card"),
             section: color("surface-section"),
             chip: color("surface-chip"),
+            terminal_surface: control("surface-terminal"),
             modal: color("surface-modal"),
             panel: color("surface-panel"),
             context_menu: color("surface-context-menu"),

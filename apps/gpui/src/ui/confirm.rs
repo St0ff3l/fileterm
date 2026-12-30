@@ -19,6 +19,7 @@ struct Actions {
     cancel: SharedString,
     variant: ButtonVariant,
     extra: Option<AnyElement>,
+    trailing: Option<AnyElement>,
     disabled: bool,
 }
 
@@ -69,6 +70,13 @@ impl Confirmation {
     }
     pub fn cancel_text(mut self, label: impl Into<SharedString>) -> Self {
         self.footer.cancel = label.into();
+        self
+    }
+    pub fn custom_footer(self, footer: impl IntoElement) -> AlertDialog {
+        self.dialog.footer(footer).on_ok(|_, _, _| false)
+    }
+    pub fn trailing(mut self, button: impl IntoElement) -> Self {
+        self.footer.trailing = Some(button.into_any_element());
         self
     }
     pub fn extra(mut self, button: impl IntoElement) -> Self {
@@ -123,7 +131,11 @@ pub(crate) fn group(p: Palette, title: &'static str) -> Div {
         )
 }
 
-pub(crate) fn heading(p: Palette, title: &'static str, glyph: Option<&'static str>) -> Div {
+pub(crate) fn heading(
+    p: Palette,
+    title: impl Into<SharedString>,
+    glyph: Option<&'static str>,
+) -> Div {
     div()
         .flex()
         .items_center()
@@ -138,13 +150,13 @@ pub(crate) fn heading(p: Palette, title: &'static str, glyph: Option<&'static st
         .text_size(text(13.))
         .font_weight(FontWeight::MEDIUM)
         .when_some(glyph, |d, g| d.child(crate::icon(g, 16., p.faint)))
-        .child(title)
+        .child(title.into())
 }
 pub(crate) fn form(
     dialog: AlertDialog,
     w: &Window,
     cx: &App,
-    title: &'static str,
+    title: impl Into<SharedString>,
     glyph: Option<&'static str>,
     width: f32,
     busy: bool,
@@ -232,12 +244,14 @@ impl RenderOnce for Actions {
             .border_t_1()
             .border_color(p.border)
             .when(narrow, |s| s.flex_col_reverse())
-            .child(button(
-                "cancel",
-                self.cancel,
-                ButtonVariant::Secondary,
-                Box::new(Cancel),
-            ))
+            .when(!self.cancel.is_empty(), |d| {
+                d.child(button(
+                    "cancel",
+                    self.cancel,
+                    ButtonVariant::Secondary,
+                    Box::new(Cancel),
+                ))
+            })
             .children(self.extra)
             .child(button(
                 "ok",
@@ -245,6 +259,7 @@ impl RenderOnce for Actions {
                 self.variant,
                 Box::new(Confirm { secondary: false }),
             ))
+            .children(self.trailing)
     }
 }
 
@@ -336,6 +351,7 @@ pub fn action(
             cancel: "Cancel".into(),
             variant: ButtonVariant::Primary,
             extra: None,
+            trailing: None,
             disabled: false,
         },
     }

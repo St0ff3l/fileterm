@@ -312,12 +312,14 @@
         display: none !important;
       }
     </style>
+    <link rel="stylesheet" href="comparison.css" />
   </head>
   <body>
     <nav class="preview-tools" aria-label="预览筛选">
       <div class="switcher" role="group" aria-label="客户端">
         <button type="button" data-client-option="tauri" aria-pressed="true">Tauri</button>
         <button type="button" data-client-option="gpui" aria-pressed="false">GPUI</button>
+        <button type="button" data-client-option="compare" aria-pressed="false">左右对比</button>
       </div>
       <span class="control-label">主题</span>
       <div class="switcher" role="group" aria-label="主题">
@@ -340,7 +342,7 @@
           4px（--radius-sm）；公共按钮跟随设置中的按钮圆角开关，在胶囊形与经典小圆角之间切换。
         </p>
       </header>
-      <div id="native-controls" hidden aria-label="GPUI 原生控件截图"></div>
+      <div id="native-controls" hidden aria-label="客户端控件截图"></div>
       <section class="controls-grid" aria-label="基础表单控件">
         <div class="field">
           <label for="file-name">文本输入框 <span class="token">--radius-sm · 4px</span></label>

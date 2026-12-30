@@ -86,6 +86,29 @@ impl Sessions {
     pub fn new(store: &Store, window: &Window, cx: &mut Context<Workspace>) -> Self {
         let app = store.app.clone();
         let mut events = app.web_runtime().unwrap().subscribe_events();
+        let registration = fileterm_lib::storage::new_id("gpui-prompt");
+        let ready = store
+            .runtime
+            .spawn(commands::app_set_sudo_password_renderer_ready(
+                app.clone(),
+                "main".into(),
+                registration.clone(),
+                true,
+            ));
+        cx.on_release(move |ws, _| {
+            let app = ws.store.app.clone();
+            ws.store.runtime.spawn(async move {
+                let _ = ready.await;
+                let _ = commands::app_set_sudo_password_renderer_ready(
+                    app,
+                    "main".into(),
+                    registration,
+                    false,
+                )
+                .await;
+            });
+        })
+        .detach();
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 let event = match events.recv().await {
@@ -127,6 +150,12 @@ impl Sessions {
                     .update_in(cx, |this, w, cx| {
                         let data = event.payload;
                         match event.event.as_str() {
+                            "sudo:password-request" => this.queue_prompt(data, w, cx),
+                            "sudo:password-request-cancelled" => this.end_prompt(
+                                data["requestId"].as_str().unwrap_or_default(),
+                                w,
+                                cx,
+                            ),
                             "app:security-settings-changed" => {
                                 this.security_settings_changed(&data, cx);
                             }

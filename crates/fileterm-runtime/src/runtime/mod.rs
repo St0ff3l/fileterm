@@ -268,6 +268,11 @@ impl AppHandle {
         }
     }
 
+    // GPUI receives events in-process and has no registered webview.
+    pub(crate) fn has_native_main_window(&self) -> bool {
+        self.is_native_desktop() && (self.is_web() || self.has_window("main"))
+    }
+
     pub fn has_window(&self, label: &str) -> bool {
         match &self.inner {
             #[cfg(feature = "desktop")]

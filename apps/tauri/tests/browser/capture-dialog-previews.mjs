@@ -25,10 +25,10 @@ const inventory = [
       .split('\n')
       .filter((path) => path.endsWith('.png'))
       .map((path) => path.slice(path.lastIndexOf(sep) + 1).replace(/\.png$/, ''))
-      .concat(['batch-command', 'batch-history'])
+      .concat(['batch-command', 'batch-history', 'settings-updates', 'settings-agent'])
   )
 ].sort()
-assert.equal(inventory.length, 51, `Expected 51 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 53, `Expected 53 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
@@ -92,6 +92,8 @@ const captureTargets = {
   'settings-local-terminal': '.settings-modal',
   'settings-security': '.settings-modal',
   'settings-sync': '.settings-modal',
+  'settings-agent': '.settings-modal',
+  'settings-updates': '.settings-modal',
   'settings-ai': '.settings-modal',
   'settings-ai-actions': '.settings-modal',
   'settings-security-actions': '.settings-modal',

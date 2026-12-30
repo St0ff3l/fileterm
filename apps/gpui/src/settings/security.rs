@@ -174,6 +174,81 @@ fn message(raw: &str, zh: bool) -> &'static str {
 }
 
 impl Workspace {
+    pub(crate) fn backup_setup(&self, s3: bool, w: &mut Window, cx: &mut Context<Self>) {
+        use crate::ui::{confirm, form_input, text};
+        if self.settings.draft["hasBackupPassword"] == true {
+            return;
+        }
+        let zh = self.zh;
+        let owner = cx.weak_entity();
+        let generation = self.settings.generation;
+        let inputs = [
+            tr(zh, "至少 8 个字符", "At least 8 characters"),
+            tr(zh, "再次输入密码", "Repeat password"),
+        ]
+        .map(|hint| {
+            let field = cx.new(|cx| InputState::new(w, cx).masked(true).placeholder(hint));
+            cx.subscribe_in(&field, w, |_, _, _: &InputEvent, w, _| w.refresh())
+                .detach();
+            field
+        });
+        let focus = inputs[0].clone();
+        let render = move |dialog: gpui_kit::component::dialog::AlertDialog,
+                           w: &mut Window,
+                           cx: &mut App| {
+            let p = *cx.global::<crate::Palette>();
+            let values = [
+                String::new(),
+                inputs[0].read(cx).value().to_string(),
+                inputs[1].read(cx).value().to_string(),
+            ];
+            let error = mutation(
+                Change::Backup,
+                &json!({"hasBackupPassword":false}),
+                values.clone(),
+                zh,
+            )
+            .err();
+            let owner = owner.clone();
+            let hint = if !values[2].is_empty() { error } else { None };
+            let group=confirm::group(p,tr(zh,"常规","General"))
+                .text_size(text(13.)).whitespace_normal()
+                .child(div().text_color(p.muted).child(tr(zh,"备份主密码会保存在本机。已有加密备份需使用原密码，请在保存后重试同步。","The backup password is saved on this device. Use the original password for existing backups, then retry sync.")))
+                .child(crate::prompts::row(p,tr(zh,"同步目标","Sync target"),if s3{"S3"}else{"WebDAV"}))
+                .children(inputs.iter().zip([tr(zh,"备份主密码","Backup password"),tr(zh,"再次输入备份主密码","Confirm backup password")]).map(|(input,label)|div().flex().flex_col().gap(unit(6.)).child(label).child(form_input(input,p,w,cx).aria_label(label))))
+                .child(div().text_size(text(12.)).text_color(if hint.is_some(){p.warning}else{p.muted}).child(hint.unwrap_or(tr(zh,"密码至少 8 个字符，并同时包含大写字母和小写字母。","Use at least 8 characters with upper and lower case letters."))))
+                .child(div().text_size(text(12.)).text_color(p.muted).child(tr(zh,"忘记密码将无法恢复加密备份。","Encrypted backups cannot be recovered without this password.")));
+            confirm::form(
+                dialog,
+                w,
+                cx,
+                tr(zh, "设置远程备份主密码", "Set remote backup password"),
+                None,
+                500.,
+                false,
+            )
+            .child(group)
+            .ok_disabled(error.is_some())
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .ok_text(tr(zh, "保存", "Save"))
+            .on_ok(move |_, _, cx| {
+                if error.is_some() {
+                    return false;
+                }
+                let _ = owner.update(cx, |ws, cx| {
+                    if ws.settings.generation == generation
+                        && ws.settings.draft["hasBackupPassword"] != true
+                    {
+                        ws.apply_security(Change::Backup, values.clone(), cx);
+                    }
+                });
+                true
+            })
+        };
+        w.open_alert_dialog(cx, render);
+        focus.read(cx).focus_handle(cx).focus(w, cx);
+    }
+
     fn save_security(
         &mut self,
         change: Change,
@@ -197,6 +272,17 @@ impl Workspace {
                 String::new(),
             ],
         };
+        self.apply_security(change, fields, cx);
+    }
+
+    fn apply_security(&mut self, change: Change, fields: [String; 3], cx: &mut Context<Self>) {
+        if self.store.locked
+            || !self.settings_visible()
+            || self.settings.tab != "security"
+            || self.settings.pending()
+        {
+            return;
+        }
         let op = match mutation(change, &self.settings.draft, fields, self.zh) {
             Ok(op) => op,
             Err(reason) => {

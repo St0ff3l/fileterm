@@ -135,6 +135,59 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn error_details(&self, message: String, w: &mut Window, cx: &mut Context<Self>) {
+        use crate::ui::confirm;
+        use gpui_kit::component::WindowExt;
+        let owner = cx.weak_entity();
+        let zh = self.zh;
+        let p = self.palette;
+        w.open_alert_dialog(cx, move |d, w, cx| {
+            let owner = owner.clone();
+            confirm::form(
+                d,
+                w,
+                cx,
+                tr(zh, "应用遇到错误", "Application error"),
+                None,
+                440.,
+                false,
+            )
+            .child(div().text_size(text(13.)).text_color(p.muted).child(tr(
+                zh,
+                "操作遇到错误，请重新加载工作区。",
+                "An operation failed. Reload the workspace.",
+            )))
+            .child(crate::scroll::bounded(
+                "error-message",
+                220.,
+                div()
+                    .font(crate::ui::mono(cx))
+                    .text_size(text(12.))
+                    .whitespace_normal()
+                    .child(message.clone()),
+                p,
+            ))
+            .cancel_text("")
+            .ok_text(tr(zh, "重新加载", "Reload"))
+            .on_ok(move |_, w, cx| {
+                let _ = owner.update(cx, |ws, cx| {
+                    if !ws.store.locked {
+                        ws.error = None;
+                        ws.snapshot_task(
+                            fileterm_lib::commands::app_get_snapshot(ws.store.app.clone()),
+                            false,
+                            w,
+                            cx,
+                        );
+                        cx.notify();
+                    }
+                });
+                true
+            })
+            .close_button(false)
+        });
+    }
+
     pub(crate) fn status_banner(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let p = self.palette;
         let message = if let Some(error) = &self.error {
@@ -179,7 +232,23 @@ impl Workspace {
                 .text_size(text(12.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(color)
-                .child(div().flex_1().min_w_0().whitespace_normal().child(message))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .whitespace_normal()
+                        .id("error-details")
+                        .when(self.error.is_some() && !self.store.locked, |d| {
+                            d.cursor_pointer().role(Role::Button).on_click(cx.listener(
+                                |ws, _, w, cx| {
+                                    if let Some(message) = ws.error.clone() {
+                                        ws.error_details(message, w, cx);
+                                    }
+                                },
+                            ))
+                        })
+                        .child(message),
+                )
                 .child(
                     p.close_button("dismiss-error", true, cx)
                         .accessibility_label(close)

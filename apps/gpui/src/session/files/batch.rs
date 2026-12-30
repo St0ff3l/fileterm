@@ -3,6 +3,7 @@
 use super::{Entry, Operation, Pane, Panel, Side, Side::*, actions::ResultData, tr};
 use fileterm_lib::{commands, runtime::AppHandle, sessions::local_files::WINDOWS_DRIVES_PATH};
 use gpui_kit::{Context, Window};
+mod conflict;
 use serde_json::{Value, json};
 
 #[derive(Clone)]
@@ -138,7 +139,7 @@ impl Panel {
         cx: &mut Context<Self>,
     ) {
         if let Some(batch) = Batch::from_paths(from, paths, &self.remote, target, false) {
-            self.confirm_batch(batch, w, cx);
+            self.check_conflicts(batch, w, cx);
         }
     }
     pub(super) fn confirm_drop(
@@ -150,7 +151,7 @@ impl Panel {
         cx: &mut Context<Self>,
     ) {
         if let Some(batch) = Batch::from_paths(from, paths, &self.remote, target, true) {
-            self.confirm_batch(batch, w, cx);
+            self.check_conflicts(batch, w, cx);
         }
     }
     pub(super) fn confirm_clipboard(
@@ -165,7 +166,7 @@ impl Panel {
         } else {
             &self.local
         };
-        self.confirm_batch(Batch::clipboard(from, entries, dest), w, cx);
+        self.check_conflicts(Batch::clipboard(from, entries, dest), w, cx);
     }
     fn confirm_batch(&self, batch: Batch, w: &mut Window, cx: &mut Context<Self>) {
         if !self.available(Remote)
@@ -188,7 +189,7 @@ impl Panel {
                 "已存在的文件将跳过。",
                 "Existing files will be skipped.",
             )
-        } else if batch.files[0].name.is_some() {
+        } else if batch.files.iter().all(|f| f.name.is_some()) {
             tr(
                 zh,
                 "按下列目标名称复制，同名项已自动改名。",
@@ -211,7 +212,7 @@ impl Panel {
             .collect::<Vec<_>>()
             .join("\n");
         let details = format!("{message}\n→ {}\n\n{paths}", batch.target);
-        let overwrite = !batch.skip && batch.files[0].name.is_none();
+        let overwrite = !batch.skip && batch.files.iter().any(|f| f.name.is_none());
         self.confirm(title, details, Operation::Transfer(batch), overwrite, w, cx);
     }
 }

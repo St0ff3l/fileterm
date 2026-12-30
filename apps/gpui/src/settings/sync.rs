@@ -193,7 +193,8 @@ impl Workspace {
         }
         match result {
             Err(e) if e.contains("SECURITY_BACKUP_PASSWORD_REQUIRED") => {
-                self.open_backup_security(w, cx)
+                self.open_backup_security(w, cx);
+                self.backup_setup(s3, w, cx);
             }
             Err(e) => self.settings.feedback = Some(failure(&e, self.zh).into()),
             Ok(data) => {

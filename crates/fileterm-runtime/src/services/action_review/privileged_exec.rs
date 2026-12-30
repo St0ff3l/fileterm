@@ -24,7 +24,7 @@ async fn request_sudo_password_prompt(
             notice(needed_code, status);
         }
     };
-    if !state.has_sudo_password_renderer().await || !main_window_exists(app) {
+    if !state.has_sudo_password_renderer().await || !app.has_native_main_window() {
         notify("unavailable");
         return Err(AppError::Command(needed_code.to_string()));
     }
@@ -158,10 +158,6 @@ fn emit_sudo_password_prompt_cancelled(app: &AppHandle, request_id: &str) {
         "sudo:password-request-cancelled",
         serde_json::json!({ "requestId": request_id }),
     );
-}
-
-fn main_window_exists(app: &AppHandle) -> bool {
-    app.has_window("main")
 }
 
 fn privileged_command_kind(command: &str) -> Option<PrivilegedCommandKind> {

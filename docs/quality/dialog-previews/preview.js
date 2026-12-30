@@ -1,18 +1,9 @@
 /* global document, location, Image */
 const query = new URLSearchParams(location.search)
 const state = {
-  client: query.get('client') === 'gpui' ? 'gpui' : 'tauri',
+  client: ['gpui', 'compare'].includes(query.get('client')) ? query.get('client') : 'tauri',
   theme: query.get('theme') === 'light' ? 'light' : 'dark',
   shape: query.get('shape') === 'classic' ? 'classic' : 'pill'
-}
-
-const gaps = {
-  'backup-password': '备份密码目前在会话安全页内设置',
-  'sensitive-input': '缺少多项敏感输入弹窗',
-  'sensitive-input-single': '缺少单项敏感输入弹窗',
-  'sudo-password': '通用 sudo 密码提示未覆盖，容器提权另有专用窗口',
-  'file-conflict': '文件复制可选择覆盖或跳过，逐文件冲突窗口未覆盖',
-  'error-dialog': '当前使用错误通知，缺少独立详情弹窗'
 }
 
 const controls = document.querySelector('#native-controls')
@@ -30,14 +21,40 @@ const samples = [
   ['close-confirm-danger-hover', '危险操作悬停']
 ]
 
+function showImages(container, id, title, url) {
+  const compare = state.client === 'compare'
+  const gallery = id === 'form-control-radius'
+  const links = container.querySelectorAll('a')
+  if (!compare) links[1]?.remove()
+  const clients = compare ? ['tauri', 'gpui'] : [state.client]
+  clients.forEach((client, index) => {
+    const native = client === 'gpui'
+    const link = links[index] ?? document.createElement('a')
+    if (!links[index]) {
+      link.className = 'preview-image-link'
+      link.target = '_blank'
+      link.rel = 'noreferrer'
+      link.append(new Image())
+      container.querySelector(index ? 'a' : 'h2').after(link)
+    }
+    link.dataset.client = native ? 'GPUI' : 'Tauri'
+    const img = link.querySelector('img')
+    const folder = (native ? 'gpui/' : '') + state.theme + (state.shape === 'classic' ? '-classic/' : '/')
+    const path = folder + (gallery && (native || compare) ? samples[0][0] : id) + '.png'
+    link.href = gallery && (native || compare) ? 'form-control-radius.html?' + url : path
+    img.loading = 'lazy'
+    if (img.getAttribute('src') !== path) img.src = path
+    img.alt = title + ' · ' + link.dataset.client
+  })
+}
+
 function updatePreview() {
-  const native = state.client === 'gpui'
-  const suffix = state.shape === 'classic' ? '-classic' : ''
-  const folder = (native ? 'gpui/' : '') + state.theme + suffix + '/'
+  const compare = state.client === 'compare'
+  document.body.classList.toggle('comparing', compare)
   const label = [
-    native ? 'GPUI' : 'Tauri',
+    compare ? '左右对比' : state.client === 'gpui' ? 'GPUI' : 'Tauri',
     state.theme === 'dark' ? '深色' : '浅色',
-    suffix ? '经典小圆角' : '胶囊圆角'
+    state.shape === 'classic' ? '经典小圆角' : '胶囊圆角'
   ].join(' · ')
   const url = new URLSearchParams(state)
   document.documentElement.dataset.theme = state.theme
@@ -50,6 +67,7 @@ function updatePreview() {
     })
   }
   if (controls) {
+    const native = state.client !== 'tauri'
     document.querySelectorAll('main > section').forEach((section) => {
       section.hidden = native
     })
@@ -58,23 +76,17 @@ function updatePreview() {
     if (!native) return
     const note = document.createElement('p')
     note.className = 'description'
-    note.textContent = '以下为 GPUI 原生窗口截图。点击图片查看原图，切回 Tauri 可操作原版示例。'
+    note.textContent = compare
+      ? '左侧为 Tauri，右侧为 GPUI。点击图片查看原图。'
+      : '以下为 GPUI 原生窗口截图。点击图片查看原图，切回 Tauri 可操作原版示例。'
     controls.append(note)
     for (const [id, title] of samples) {
       const section = document.createElement('section')
       section.className = 'preview-section'
       const heading = document.createElement('h2')
       heading.textContent = title
-      const link = document.createElement('a')
-      link.href = folder + id + '.png'
-      link.target = '_blank'
-      link.rel = 'noreferrer'
-      const image = new Image()
-      image.loading = 'lazy'
-      image.src = link.href
-      image.alt = title + ' · ' + label
-      link.append(image)
-      section.append(heading, link)
+      section.append(heading)
+      showImages(section, id, title, url)
       controls.append(section)
     }
     return
@@ -84,28 +96,13 @@ function updatePreview() {
   for (const card of cards) {
     const id = card.dataset.previewId
     const title = card.querySelector('h2').textContent
-    const link = card.querySelector('a')
-    const meta = card.querySelector('.preview-meta')
-    const gap = native && gaps[id]
-    card.hidden = !(id + ' ' + title + (gap ? ' 未覆盖 ' + gap : '')).toLowerCase().includes(term)
-    link.hidden = Boolean(gap)
-    meta.textContent = gap ? 'GPUI 未覆盖 · ' + gap : label
-    if (gap) {
-      link.removeAttribute('href')
-      link.querySelector('img').removeAttribute('src')
-      continue
-    }
+    card.hidden = !(id + ' ' + title).toLowerCase().includes(term)
+    showImages(card, id, title, url)
+    card.querySelector('.preview-meta').textContent =
+      label + (id === 'form-control-radius' && state.client !== 'tauri' ? ' · 以代理表单为例，点击查看整组控件' : '')
     if (!card.hidden) count++
-    const gallery = native && id === 'form-control-radius'
-    const path = folder + (gallery ? samples[0][0] : id) + '.png'
-    link.href = gallery ? 'form-control-radius.html?' + url : path
-    if (gallery) meta.textContent += ' · 点击查看整组控件'
-    const image = link.querySelector('img')
-    if (image.getAttribute('src') !== path) image.src = path
-    image.alt = title + ' · ' + label
   }
-  const total = [...cards].filter((card) => !card.hidden).length
-  document.querySelector('#preview-status').textContent = label + ' · ' + count + '/' + total + ' 组有预览'
+  document.querySelector('#preview-status').textContent = label + ' · ' + count + '/' + cards.length + ' 组'
 }
 
 for (const key of Object.keys(state)) {

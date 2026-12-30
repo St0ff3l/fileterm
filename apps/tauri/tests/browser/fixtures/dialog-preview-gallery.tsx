@@ -596,6 +596,8 @@ function renderContent(id, theme) {
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
   if (id === 'settings-security' || id === 'settings-security-actions') return settings(theme, 'security')
   if (id === 'settings-sync') return settings(theme, 'sync')
+  if (id === 'settings-updates') return settings(theme, 'updates')
+  if (id === 'settings-agent') return settings(theme, 'agent')
   if (id === 'settings-ai' || id === 'settings-ai-actions') return settings(theme, 'ai')
   if (id === 'error-dialog')
     return (

@@ -198,6 +198,7 @@
         }
       }
     </style>
+    <link rel="stylesheet" href="comparison.css" />
   </head>
   <body>
     <header class="page-header">
@@ -205,7 +206,7 @@
         <div>
           <h1>弹窗、设置与独立窗口预览</h1>
           <p class="intro">
-            51 个场景，使用合成数据。切换客户端保留当前筛选、主题与按钮形状。点击图片查看原图。<a
+            53 个场景，使用合成数据。切换客户端保留当前筛选、主题与按钮形状。点击图片查看原图。<a
               data-other
               href="form-control-radius.html"
               >控件圆角预览</a
@@ -217,6 +218,7 @@
           <div class="switcher" role="group" aria-label="客户端">
             <button type="button" data-client-option="tauri" aria-pressed="true">Tauri</button>
             <button type="button" data-client-option="gpui" aria-pressed="false">GPUI</button>
+            <button type="button" data-client-option="compare" aria-pressed="false">左右对比</button>
           </div>
           <span class="control-label">主题</span>
           <div class="switcher" role="group" aria-label="主题">
@@ -229,7 +231,7 @@
             <button type="button" data-shape-option="classic" aria-pressed="false">经典小圆角（关闭）</button>
           </div>
           <label class="control-label" for="preview-search">筛选</label>
-          <input id="preview-search" type="search" placeholder="名称、ID 或“未覆盖”" autocomplete="off" />
+          <input id="preview-search" type="search" placeholder="名称或 ID" autocomplete="off" />
         </div>
       </div>
     </header>
@@ -550,10 +552,24 @@
         </a>
         <p class="preview-meta">深色 · 胶囊按钮</p>
       </article>
+      <article class="preview-card" data-preview-id="settings-agent">
+        <h2>设置：MCP / CLI</h2>
+        <a class="preview-image-link" href="dark/settings-agent.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-agent.png" alt="设置：MCP / CLI · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
       <article class="preview-card" data-preview-id="settings-sync">
         <h2>设置：配置同步按钮</h2>
         <a class="preview-image-link" href="dark/settings-sync.png" target="_blank" rel="noreferrer">
           <img loading="lazy" src="dark/settings-sync.png" alt="设置：配置同步按钮 · 深色 · 胶囊按钮" />
+        </a>
+        <p class="preview-meta">深色 · 胶囊按钮</p>
+      </article>
+      <article class="preview-card" data-preview-id="settings-updates">
+        <h2>设置：应用更新</h2>
+        <a class="preview-image-link" href="dark/settings-updates.png" target="_blank" rel="noreferrer">
+          <img loading="lazy" src="dark/settings-updates.png" alt="设置：应用更新 · 深色 · 胶囊按钮" />
         </a>
         <p class="preview-meta">深色 · 胶囊按钮</p>
       </article>

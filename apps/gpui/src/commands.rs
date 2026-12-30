@@ -214,7 +214,7 @@ impl Workspace {
         self.open_command_form(source, window, cx);
     }
 
-    fn open_command_form(
+    pub(crate) fn open_command_form(
         &mut self,
         source: Option<Value>,
         window: &mut Window,

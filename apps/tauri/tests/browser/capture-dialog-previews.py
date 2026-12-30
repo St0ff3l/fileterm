@@ -25,6 +25,8 @@ wide_cases = {
     "settings-local-terminal",
     "settings-security",
     "settings-sync",
+    "settings-agent",
+    "settings-updates",
     "settings-ai",
     "settings-ai-actions",
     "settings-security-actions",

@@ -99,7 +99,14 @@ fn dialog_previews() {
                                 "settings" => s.open_settings_window(w, cx),
                                 "connection-manager" => s.open_manager_window(Page::Connections, w, cx),
                                 "command-manager" => s.open_manager_window(Page::Commands, w, cx),
-                                "command-form" => s.edit_command(None, w, cx),
+                                "command-form" => {
+                                    s.commands.folders.push(json!({"id":"ops","name":"Operations"}));
+                                    s.open_command_form(Some(json!({
+                                        "name":"Restart service","parentId":"ops",
+                                        "description":"Restart a system service on the remote host.",
+                                        "command":"sudo systemctl restart [p#1]"
+                                    })),w,cx);
+                                }
                                 "file-editor" => s.open_file_editor(
                                     None,
                                     "demo.rs".into(),
@@ -270,6 +277,26 @@ fn dialog_previews() {
                         });
                     })
                     .unwrap();
+                for (name,data) in [
+                    ("backup-password",serde_json::Value::Null),
+                    ("error-dialog",serde_json::Value::Null),
+                    ("sudo-password",json!({"kind":"sudo","shellUser":"deploy","host":"server.example","cwd":"/srv/app","command":"systemctl restart fileterm-agent"})),
+                    ("sensitive-input",json!({"kind":"config","host":"Production · server.example","path":"/srv/config/credentials.json","field":"username、password、token","format":"JSON 对象","title":"JSON 凭据","multiline":true})),
+                    ("sensitive-input-single",json!({"kind":"config","host":"Production · server.example","service":"OpenAI · API Key","fieldKind":"apiKey","title":"API Key"}))
+                ] {
+                    window.update(cx,|_,w,cx|view.update(cx,|s,cx|match name{
+                        "backup-password"=>s.backup_setup(false,w,cx),
+                        "error-dialog"=>s.error_details("The renderer could not load this view.".into(),w,cx),
+                        _=>{let mut data=data;data["requestId"]=name.into();s.queue_prompt(data,w,cx);}
+                    })).unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window.update(cx,|_,w,cx|{
+                        assert!(w.has_active_dialog(cx),"{name}");
+                        shot(name,w,cx);
+                        view.update(cx,|s,cx|s.end_prompt(name,w,cx));
+                        w.close_all_dialogs(cx);
+                    }).unwrap();
+                }
                 for (name, kind) in [
                     ("ssh-login", "credentials"),
                     ("ssh-keyboard", "keyboard-interactive"),
@@ -302,6 +329,7 @@ fn dialog_previews() {
                     .unwrap();
                 cx.background_executor().timer(settle).await;
                 for name in [
+                    "file-conflict",
                     "file-permissions",
                     "new-file",
                     "rename-file",
@@ -412,7 +440,7 @@ fn dialog_previews() {
                         });
                     })
                     .unwrap();
-                assert_eq!(recorded.len(), 46);
+                assert_eq!(recorded.len(), 52);
             }
             window
                 .update(cx, |_, w, cx| {

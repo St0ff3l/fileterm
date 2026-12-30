@@ -137,6 +137,7 @@ impl Palette {
             "--ref-surface-canvas" => bg,
             "--ref-surface-sidebar" => sidebar,
             "--ref-surface-modal" => modal,
+            "--ref-surface-terminal" => terminal_surface,
             "--ref-surface-panel" => panel,
             "--ref-surface-card" => card,
             "--ref-surface-section" => section,

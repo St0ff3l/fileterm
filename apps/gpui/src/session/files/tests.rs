@@ -378,6 +378,11 @@ impl super::Workspace {
             p.ssh=true;
             let item=Entry::parse(Remote,"/home/demo",&json!({"type":"file","name":"demo.txt","permission":"754","ownerGroup":"deploy:ops"})).unwrap();
             match name{
+                "file-conflict"=>{
+                    p.local.replace("fixture".into(),&[json!({"name":"production.yaml","path":"fixture/production.yaml"})],false,w,cx);
+                    p.remote.replace("/source".into(),&[json!({"name":"production.yaml","type":"file"})],false,w,cx);
+                    p.confirm_clipboard(Remote,vec![p.remote.items[0].clone()],w,cx);
+                }
                 "file-permissions"=>p.permissions(Remote,item,w,cx),
                 "new-file"|"rename-file"=>p.edit_name(Remote,(name=="rename-file").then_some(item),false,w,cx),
                 "delete-confirm"=>p.confirm("删除文件","确定要删除 demo.txt 吗？".into(),Operation::Change(Remote,vec![Change::Delete(item)]),true,w,cx),
