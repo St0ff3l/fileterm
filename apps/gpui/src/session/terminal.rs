@@ -7,6 +7,8 @@ mod paint;
 pub(super) mod paste;
 #[cfg(all(test, windows))]
 mod pty;
+#[cfg(test)]
+mod replay;
 mod search;
 mod selection;
 mod vim;
