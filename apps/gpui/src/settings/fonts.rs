@@ -1,4 +1,5 @@
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use fileterm_lib::services::fonts::{self, ImportedFont};
 use gpui_kit::component::{Disableable, WindowExt, button::ButtonVariant};
@@ -360,7 +361,7 @@ impl Workspace {
                             .h(unit(36.))
                             .loading(state.busy)
                             .disabled(state.busy)
-                            .label(tr(zh, "导入字体", "Import font"))
+                            .regular_label(tr(zh, "导入字体", "Import font"))
                             .on_click(cx.listener(|ws, _, _, cx| ws.import_font(cx))),
                     )
                     .child(hint(

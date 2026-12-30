@@ -1,4 +1,5 @@
 use super::fields::{Form, group};
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use crate::{Palette, tr};
 use gpui_kit::{
@@ -96,7 +97,7 @@ impl Form<'_, '_> {
                 .child(
                     Button::new("forget-fingerprint")
                         .ghost()
-                        .label(tr(zh, "保存时清除指纹", "Clear fingerprint on save"))
+                        .panel_label(tr(zh, "保存时清除指纹", "Clear fingerprint on save"))
                         .disabled(self.editor.testing)
                         .on_click(self.cx.listener(move |view, _, _, cx| {
                             if let Some(editor) = &mut view.editor {

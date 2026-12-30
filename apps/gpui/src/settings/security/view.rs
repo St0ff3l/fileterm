@@ -1,5 +1,4 @@
 use super::*;
-use crate::ui::PanelButton as _;
 impl Workspace {
     fn password_rows(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let backup = change.backup();

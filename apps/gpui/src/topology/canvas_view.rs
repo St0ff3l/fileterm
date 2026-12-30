@@ -342,7 +342,7 @@ impl Workspace {
             ("zoom-reset", format!("{:.0}%", z * 100.), 1.),
             ("zoom-in", "+".into(), z * 1.2),
         ] {
-            zoom = zoom.child(p.action_button(id).label(title).on_click(cx.listener(
+            zoom = zoom.child(p.action_button(id).panel_label(title).on_click(cx.listener(
                 move |ws, _, _, cx| {
                     ws.topology.zoom_at(next, None);
                     cx.notify();

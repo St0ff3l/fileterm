@@ -136,7 +136,7 @@ impl Workspace {
                         w,
                     )
                     .ghost()
-                    .label(self.topology_title(node))
+                    .panel_label(self.topology_title(node))
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         let t = &ws.topology;
                         if !t.related(&t.selected).iter().any(|n| n["id"] == id) {

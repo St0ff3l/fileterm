@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod actions;
 mod query;
 #[cfg(test)]
@@ -401,7 +402,7 @@ impl Tools {
                     Button::new("host-more")
                         .ghost()
                         .small()
-                        .label(tr(zh, "显示更多", "Show more"))
+                        .compact_label(tr(zh, "显示更多", "Show more"))
                         .on_click(move |_, _, cx| {
                             entity.update(cx, |tools, cx| {
                                 tools.limit += 100;
@@ -609,7 +610,7 @@ impl Workspace {
                     Button::new("host-sort")
                         .small()
                         .w_full()
-                        .label(tools.sort.label(zh))
+                        .compact_label(tools.sort.label(zh))
                         .dropdown_menu(move |mut menu, _, _| {
                             for ordering in [Sort::Cpu, Sort::Memory, Sort::Pid, Sort::Name] {
                                 let entity = sort.clone();

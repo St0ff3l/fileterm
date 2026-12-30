@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod details;
 mod diagnostics;
 mod inspector;
@@ -435,7 +436,7 @@ impl Workspace {
                 p.action_button("retry-monitoring")
                     .primary()
                     .disabled(busy)
-                    .label(if busy {
+                    .panel_label(if busy {
                         tr(zh, "正在重试…", "Retrying…")
                     } else {
                         tr(zh, "立即重试监控", "Retry monitoring now")

@@ -5,6 +5,7 @@ use super::{
     draft::number,
     fields::{Form, row},
 };
+use crate::ui::PanelButton as _;
 use crate::{tr, ui::unit};
 use fileterm_lib::storage;
 use gpui_kit::{
@@ -188,7 +189,7 @@ impl Form<'_, '_> {
         Button::new(key)
             .small()
             .ghost()
-            .label(title)
+            .compact_label(title)
             .disabled(self.editor.testing)
             .on_click(self.cx.listener(move |ws, _, _, cx| {
                 if let Some(e) = &mut ws.editor

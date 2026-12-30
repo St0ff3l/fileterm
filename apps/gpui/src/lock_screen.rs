@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use crate::{
     Workspace, icon, tr,
     ui::{text, unit},
@@ -141,7 +142,7 @@ impl Workspace {
                 self.palette
                     .panel_button("return-to-unlock", self.zh, w)
                     .primary()
-                    .label(tr(
+                    .panel_label(tr(
                         self.zh,
                         "返回主窗口解锁",
                         "Return to main window to unlock",

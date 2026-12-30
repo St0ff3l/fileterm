@@ -1,5 +1,6 @@
 use super::{Action, Workspace, clearable, field, tr, transfer_actions};
 use crate::library::rows::transfer_status;
+use crate::ui::PanelButton as _;
 use crate::ui::{design, icon, segmented::Segments, text, unit};
 use gpui_kit::{
     component::{Disableable, button::ButtonVariants},
@@ -91,7 +92,7 @@ impl Workspace {
                         .h(unit(24.))
                         .text_size(text(11.))
                         .disabled(ids.is_empty() || ids.iter().any(|id| c.pending.contains(id)))
-                        .child(tr(zh, "清理记录", "Clear History"))
+                        .toolbar_label(tr(zh, "清理记录", "Clear History"))
                         .on_click(cx.listener(move |ws, _, _, cx| {
                             ws.run_transfer(Action::Clear, ids.clone(), cx)
                         })),
@@ -247,7 +248,7 @@ impl Workspace {
                             .h(unit(22.))
                             .text_size(text(11.))
                             .disabled(self.library.transfers.pending.contains(&id))
-                            .child(a.info(zh).0)
+                            .toolbar_label(a.info(zh).0)
                             .on_click(
                                 cx.listener(move |ws, _, w, cx| ws.transfer_action(a, &id, w, cx)),
                             )

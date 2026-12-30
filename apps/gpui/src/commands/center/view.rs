@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 use crate::{
     scroll,
     ui::{design, text, unit},
@@ -69,7 +70,7 @@ impl Center {
                     .xsmall()
                     .h(unit(23.))
                     .flex_none()
-                    .label(title)
+                    .toolbar_label(title)
                     .disabled(self.busy.is_some())
                     .when(active, |b| b.text_color(p.accent).bg(p.active))
                     .on_click(cx.listener(move |s, _, w, cx| s.change_folder(id.clone(), w, cx))),
@@ -114,7 +115,7 @@ impl Center {
                     p.action_button("cmd-clear-history")
                         .ghost()
                         .xsmall()
-                        .label(tr(zh, "清空", "Clear"))
+                        .toolbar_label(tr(zh, "清空", "Clear"))
                         .disabled(busy || self.history.items.is_empty())
                         .on_click(cx.listener(|s, _, w, cx| s.confirm_clear(w, cx))),
                 )
@@ -122,7 +123,7 @@ impl Center {
                     p.action_button("cmd-new")
                         .ghost()
                         .xsmall()
-                        .label(tr(zh, "新增", "New"))
+                        .toolbar_label(tr(zh, "新增", "New"))
                         .disabled(busy)
                         .on_click(cx.listener(|s, _, w, cx| s.set_history(None, w, cx))),
                 );
@@ -271,7 +272,7 @@ impl Center {
                 p.action_button("cmd-edit")
                     .xsmall()
                     .ghost()
-                    .label(tr(zh, "编辑", "Edit"))
+                    .toolbar_label(tr(zh, "编辑", "Edit"))
                     .disabled(busy || editing)
                     .on_click(cx.listener(|s, _, w, cx| s.edit(w, cx))),
             )
@@ -279,7 +280,7 @@ impl Center {
                 p.action_button("cmd-save")
                     .xsmall()
                     .ghost()
-                    .label(tr(zh, "保存", "Save"))
+                    .toolbar_label(tr(zh, "保存", "Save"))
                     .disabled(busy || empty || !temporary && !editing)
                     .on_click(cx.listener(|s, _, w, cx| s.save(w, cx))),
             );
@@ -290,7 +291,7 @@ impl Center {
                         .xsmall()
                         .ghost()
                         .disabled(empty || busy)
-                        .label(tr(zh, "保存到命令管理器", "Save to Manager"))
+                        .toolbar_label(tr(zh, "保存到命令管理器", "Save to Manager"))
                         .on_click(cx.listener(|s, _, w, cx| s.to_library(w, cx))),
                 )
                 .child(
@@ -298,7 +299,7 @@ impl Center {
                         .xsmall()
                         .ghost()
                         .disabled(empty || busy)
-                        .label(tr(zh, "清空", "Clear"))
+                        .toolbar_label(tr(zh, "清空", "Clear"))
                         .on_click(cx.listener(|s, _, w, cx| s.set_history(None, w, cx))),
                 );
         } else {
@@ -335,7 +336,7 @@ impl Center {
                     .primary()
                     .h(unit(24.))
                     .disabled(!self.ready(cx))
-                    .label(if busy {
+                    .toolbar_label(if busy {
                         tr(zh, "发送中…", "Sending…")
                     } else {
                         tr(zh, "发送", "Send")

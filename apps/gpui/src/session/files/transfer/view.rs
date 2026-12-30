@@ -26,19 +26,8 @@ impl Render for Board {
         let (p, zh) = (ws.palette, ws.zh);
         let right_label = tr(zh, "复制到右侧 →", "Copy to right →");
         // Reserve the directional label before either pane becomes active.
-        let mut style = w.text_style();
-        style.font_weight = FontWeight::SEMIBOLD;
-        let copy_font = text(crate::ui::small_control_font_size(p, w));
-        let reserve = w
-            .text_system()
-            .shape_line(
-                right_label.into(),
-                copy_font.to_pixels(w.rem_size()),
-                &[style.to_run(right_label.len())],
-                None,
-            )
-            .width()
-            .ceil();
+        let size = crate::ui::button::Size::Small;
+        let reserve = size.label(right_label).strong().width(p, w);
         let copy = match self.active {
             Some(0) => right_label,
             Some(_) => tr(zh, "← 复制到左侧", "← Copy to left"),
@@ -116,7 +105,7 @@ impl Render for Board {
                         button.bg(p.accent.opacity(alpha))
                             .text_color(p.bg.blend(p.on_accent.opacity(alpha)))
                     })
-                    .child(div().text_size(copy_font).font_weight(FontWeight::SEMIBOLD).child(copy))
+                    .child(size.label(copy).strong())
                     .on_click(cx.listener(|b, _, w, cx| {
                         if let Some(i) = b.active {
                             b.confirm(i, w, cx)

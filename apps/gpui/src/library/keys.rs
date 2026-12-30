@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use crate::ui::{text as font_size, unit};
 use fileterm_lib::{AppError, commands, runtime::AppHandle};
 use gpui_kit::{
@@ -458,14 +459,8 @@ impl Render for KeyDialog {
                             p.action_button("key-choose-file")
                                 .h(unit(36.))
                                 .min_w(unit(112.))
-                                .child(crate::icon("manager-app-folder", 14., p.muted))
-                                .accessibility_label(tr(zh, "选择文件", "Choose file"))
-                                .child(
-                                    div()
-                                        .text_size(font_size(13.))
-                                        .font_weight(gpui_kit::FontWeight::MEDIUM)
-                                        .child(tr(zh, "选择文件", "Choose file")),
-                                )
+                                .child(crate::icon("manager-app-folder", 16., p.muted))
+                                .regular_label(tr(zh, "选择文件", "Choose file"))
                                 .disabled(busy)
                                 .on_click(cx.listener(|form, _, w, cx| form.choose_file(w, cx))),
                         ),
@@ -526,7 +521,7 @@ impl Render for KeyDialog {
                         p.action_button("key-visibility")
                             .small()
                             .ghost()
-                            .label(if self.reveal {
+                            .compact_label(if self.reveal {
                                 tr(zh, "隐藏文本", "Hide text")
                             } else {
                                 tr(zh, "显示文本", "Show text")

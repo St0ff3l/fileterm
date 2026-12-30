@@ -5,6 +5,7 @@ use super::{
     fields::{Form, row},
     network::{jumps, proxy_mode},
 };
+use crate::ui::PanelButton as _;
 use crate::{
     tr,
     ui::{text, unit},
@@ -307,7 +308,7 @@ impl Form<'_, '_> {
                 p.action_button("editor-add-jump")
                     .small()
                     .ghost()
-                    .label(tr(zh, "添加跳板机", "Add jump host"))
+                    .compact_label(tr(zh, "添加跳板机", "Add jump host"))
                     .disabled(busy)
                     .on_click(self.cx.listener(move |view, _, _, cx| {
                         if !view.store.locked

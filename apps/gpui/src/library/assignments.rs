@@ -1,4 +1,5 @@
 use super::field;
+use crate::ui::PanelButton as _;
 use crate::{
     Page, Workspace, icon, tr,
     ui::{selection::SelectionControl, text, unit},
@@ -639,7 +640,7 @@ impl Render for Assignments {
                         Button::new("assignment-cancel")
                             .track_focus(&self.back)
                             .disabled(busy)
-                            .label(if review {
+                            .panel_label(if review {
                                 tr(zh, "返回选择", "Back to selection")
                             } else {
                                 tr(zh, "取消", "Cancel")
@@ -653,7 +654,7 @@ impl Render for Assignments {
                     .child(
                         Button::new("assignment-next")
                             .when_else(review && custom, |b| b.danger(), |b| b.primary())
-                            .label(if review {
+                            .panel_label(if review {
                                 tr(zh, "保存", "Save")
                             } else {
                                 review_title

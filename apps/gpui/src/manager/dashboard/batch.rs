@@ -1,5 +1,6 @@
 //! A batch is a review of a particular template and a fixed set of SSH sessions.
 //! Never silently retarget a run when the server selection or a session changes.
+use crate::ui::PanelButton as _;
 mod targets;
 #[cfg(test)]
 mod tests;
@@ -118,7 +119,7 @@ impl Workspace {
             .gap(unit(8.))
             .child(
                 p.action_button("dashboard-batch-run")
-                    .label(label)
+                    .panel_label(label)
                     .disabled(hosts.len() > LIMIT)
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         let mode = if !hosts.is_empty() {
@@ -133,7 +134,7 @@ impl Workspace {
             )
             .child(
                 p.action_button("dashboard-batch-history")
-                    .label(tr(zh, "执行历史", "Batch history"))
+                    .panel_label(tr(zh, "执行历史", "Batch history"))
                     .on_click(cx.listener(|ws, _, w, cx| {
                         ws.open_batch(Mode::History, w, cx);
                     })),

@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod activity;
 mod composer;
 mod context;
@@ -326,7 +327,7 @@ impl Workspace {
                                 p.action_button("retry-chat")
                                     .ghost()
                                     .small()
-                                    .label(tr(zh, "重试", "Retry"))
+                                    .compact_label(tr(zh, "重试", "Retry"))
                                     .on_click(
                                         cx.listener(|chat, _, w, cx| chat.submit(true, w, cx)),
                                     ),

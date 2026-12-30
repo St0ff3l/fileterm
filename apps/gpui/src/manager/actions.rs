@@ -1,7 +1,7 @@
 use crate::ui::unit;
 use gpui_kit::{
-    AnyWindowHandle, App, BoxShadow, ClipboardItem, Context, Div, FontWeight, RenderOnce, Role,
-    Stateful, TestSupportExt, Transformation, Window,
+    AnyWindowHandle, App, BoxShadow, ClipboardItem, Context, Div, RenderOnce, Role, Stateful,
+    TestSupportExt, Transformation, Window,
     base::transition,
     component::{
         WindowExt,
@@ -336,8 +336,6 @@ impl Workspace {
                     .justify_center()
                     .gap(unit(4.))
                     .px(unit((viewport_width * 0.05 - 32.).clamp(6., 10.)))
-                    .text_size(crate::ui::text(11.5))
-                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(fg)
                     .rounded(unit(13.))
                     .border_1()
@@ -345,7 +343,7 @@ impl Workspace {
                     .bg(bg)
                     .whitespace_nowrap()
                     .child(icon(glyph, 13., fg))
-                    .child(label)
+                    .child(crate::ui::button::Size::Small.label(label).strong())
                     .when(disabled, |b| b.opacity(0.5))
                     .when(!disabled, |b| {
                         b.cursor_pointer()

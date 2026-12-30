@@ -299,7 +299,7 @@ impl Render for Dialog {
                         .child(
                             p.action_button("batch-connect")
                                 .primary()
-                                .label(format!("{} {name}", tr(zh, "连接", "Connect")))
+                                .panel_label(format!("{} {name}", tr(zh, "连接", "Connect")))
                                 .on_click(move |_, w, cx| {
                                     let _ = owner.update(cx, |ws, cx| {
                                         if !ws.batch_live(w)
@@ -349,7 +349,7 @@ impl Render for Dialog {
                 footer = footer
                     .child(
                         p.action_button("batch-cancel")
-                            .label(tr(zh, "取消", "Cancel"))
+                            .panel_label(tr(zh, "取消", "Cancel"))
                             .disabled(busy)
                             .on_click(cx.listener(|d, _, w, cx| {
                                 if !d.running() {
@@ -360,7 +360,7 @@ impl Render for Dialog {
                     .child(
                         p.action_button("batch-submit")
                             .primary()
-                            .label(tr(zh, "批量执行命令", "Run batch"))
+                            .panel_label(tr(zh, "批量执行命令", "Run batch"))
                             .disabled(busy || empty)
                             .on_click(cx.listener(|d, _, w, cx| d.start(w, cx))),
                     );

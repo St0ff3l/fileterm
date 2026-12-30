@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use fileterm_lib::{commands, storage};
 use gpui_kit::{
     Context, Div, PathPromptOptions, TestSupportExt,
@@ -399,7 +400,7 @@ impl Form<'_, '_> {
             .loading(busy)
             .disabled(busy || self.editor.testing)
             .when(!busy, |b| b.child(icon("app-refresh", 14., p.text)))
-            .label(label)
+            .regular_label(label)
             .on_click(self.cx.listener(|view, _, _, cx| view.list_endpoints(cx)));
         gpui_kit::div()
             .flex()
@@ -518,7 +519,7 @@ impl Form<'_, '_> {
                     .child(
                         Button::new("scan-devices")
                             .small()
-                            .label(tr(self.zh, "刷新", "Refresh"))
+                            .compact_label(tr(self.zh, "刷新", "Refresh"))
                             .loading(self.editor.scan.is_some())
                             .disabled(self.editor.scan.is_some() || self.editor.testing)
                             .on_click(self.cx.listener(|view, _, _, cx| view.list_endpoints(cx))),

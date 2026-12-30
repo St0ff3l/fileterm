@@ -1,4 +1,5 @@
 use super::{Chat, messages::copy_button, review::Decision, tr};
+use crate::ui::PanelButton as _;
 use crate::{
     Palette,
     ui::{text, unit},
@@ -260,7 +261,7 @@ impl Chat {
             p.action_button(format!("review-{name}-{id}"))
                 .ghost()
                 .small()
-                .label(label)
+                .compact_label(label)
                 .disabled(!review.permits(choice))
                 .on_click(cx.listener(move |chat, _, _, cx| chat.decide(ticket, &key, choice, cx)))
         };

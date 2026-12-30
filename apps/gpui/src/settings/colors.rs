@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 use crate::ui::presets;
 use crate::ui::unit;
 use gpui_kit::component::{
@@ -319,7 +320,7 @@ impl Workspace {
                             14.,
                             p.muted,
                         ))
-                        .child(if i == 1 {
+                        .panel_label(if i == 1 {
                             tr(zh, "ANSI 颜色", "ANSI colors")
                         } else {
                             title

@@ -1,4 +1,5 @@
 use super::{Operation, Panel, Side, Side::*, View, icon, model::Filter, tr};
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     Context, Div, FontWeight, KeyDownEvent, Role, Styled, TestSupportExt,
@@ -112,7 +113,7 @@ impl Panel {
                         Button::new("files-command-manager")
                             .xsmall()
                             .ghost()
-                            .label(tr(zh, "命令管理器", "Command manager"))
+                            .toolbar_label(tr(zh, "命令管理器", "Command manager"))
                             .on_click(cx.listener(|panel, _, _, cx| {
                                 panel.navigate(crate::Page::Commands, cx)
                             })),

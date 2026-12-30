@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 use gpui_kit::component::{
     Sizable,
     input::{Input, InputState},
@@ -259,7 +260,7 @@ impl Workspace {
                             p.action_button("desktop-custom-apply")
                                 .small()
                                 .disabled(disabled)
-                                .label(if legacy {
+                                .compact_label(if legacy {
                                     tr(zh, "重连", "Reconnect")
                                 } else {
                                     tr(zh, "应用", "Apply")

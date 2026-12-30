@@ -1,6 +1,7 @@
 use super::request::Phase;
 use super::{Chat, Workspace, api, icon, tr};
 use crate::Palette;
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use fileterm_lib::services::ai::{AiContextMode, AiContextPreview, CreateAiContextPreviewInput};
 use gpui_kit::{
@@ -267,7 +268,7 @@ impl Chat {
                         .child(
                             p.action_button("chat-preview-cancel")
                                 .ghost()
-                                .label(tr(zh, "取消", "Cancel"))
+                                .panel_label(tr(zh, "取消", "Cancel"))
                                 .on_click(cx.listener(move |chat, _, _, cx| {
                                     if ticket == chat.generation
                                         && chat
@@ -281,7 +282,7 @@ impl Chat {
                         )
                         .child(
                             p.action_button("chat-preview-send")
-                                .label(tr(zh, "确认并发送", "Confirm and send"))
+                                .panel_label(tr(zh, "确认并发送", "Confirm and send"))
                                 .on_click(cx.listener(move |chat, _, w, cx| {
                                     chat.accept_preview(ticket, w, cx)
                                 })),

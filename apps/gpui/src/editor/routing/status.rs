@@ -3,6 +3,7 @@ use super::super::{
     network::candidates,
 };
 use super::{Action, rules, view::origin};
+use crate::ui::PanelButton as _;
 use crate::{
     scroll, tr,
     ui::{text, unit},
@@ -105,7 +106,7 @@ impl Form<'_, '_> {
                     .child(
                         p.action_button("editor-route-probe")
                             .small()
-                            .label(tr(zh, "探测已保存线路", "Probe saved routes"))
+                            .compact_label(tr(zh, "探测已保存线路", "Probe saved routes"))
                             .disabled(rule.is_null() || e.route_request(Action::Probe).is_none())
                             .on_click(
                                 self.cx

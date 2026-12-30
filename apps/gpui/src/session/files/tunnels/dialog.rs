@@ -1,4 +1,5 @@
 use super::{Action, Failure, Modal, Panel, name, tr};
+use crate::ui::PanelButton as _;
 use crate::ui::{select::select, text, unit};
 use gpui_kit::{
     App, Context, Div, Entity, FontWeight, TestSupportExt, Window,
@@ -242,9 +243,8 @@ impl Panel {
                     .gap(unit(8.))
                     .child(
                         p.action_button("cancel-add-tunnel")
-                            .h(unit(36.))
                             .disabled(busy)
-                            .label(tr(zh, "取消", "Cancel"))
+                            .panel_label(tr(zh, "取消", "Cancel"))
                             .on_click(cx.listener(move |panel, _, w, cx| {
                                 if key == panel.tunnels.modal_ticket
                                     && panel.tunnels.pending.is_none()
@@ -258,9 +258,8 @@ impl Panel {
                     .child(
                         p.action_button("submit-add-tunnel")
                             .primary()
-                            .h(unit(36.))
                             .disabled(busy)
-                            .label(if busy {
+                            .panel_label(if busy {
                                 tr(zh, "添加中", "Adding")
                             } else {
                                 tr(zh, "添加并启动", "Add and Start")

@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod actions;
 mod assignments;
 mod background;
@@ -419,7 +420,7 @@ impl Workspace {
                             .ghost()
                             .loading(lib.loading)
                             .disabled(lib.loading)
-                            .label(tr(zh, "加载更多", "Load more"))
+                            .panel_label(tr(zh, "加载更多", "Load more"))
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 ws.fetch_library(Some(cursor.clone()), cx)
                             })),

@@ -1,6 +1,7 @@
 //! Settings can display presence flags, never a stored password. Saving one
 //! section clears only the fields submitted for that section.
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 use fileterm_lib::services::security::{SecuritySettings, SecuritySettingsInput};
 use gpui_kit::component::{Disableable, WindowExt, button::ButtonVariant};
 
@@ -550,7 +551,7 @@ impl Render for Preview {
                     .child(
                         p.action_button("preview-unlock")
                             .primary()
-                            .label(tr(zh, "解锁", "Unlock"))
+                            .panel_label(tr(zh, "解锁", "Unlock"))
                             .on_click(|_, w, cx| w.close_dialog(cx)),
                     )
                 },
@@ -559,7 +560,7 @@ impl Render for Preview {
                 line()
                     .child(
                         p.action_button("preview-switch")
-                            .label(if self.loading {
+                            .panel_label(if self.loading {
                                 tr(zh, "预览锁屏", "Show locked")
                             } else {
                                 tr(zh, "预览加载", "Show loading")
@@ -572,7 +573,7 @@ impl Render for Preview {
                     )
                     .child(
                         p.action_button("preview-close")
-                            .label(tr(zh, "关闭预览", "Close preview"))
+                            .panel_label(tr(zh, "关闭预览", "Close preview"))
                             .on_click(|_, w, cx| w.close_dialog(cx)),
                     ),
             )

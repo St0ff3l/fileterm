@@ -5,6 +5,7 @@ use super::{
     fields::{Form, row},
     network::proxy_mode,
 };
+use crate::ui::PanelButton as _;
 use crate::{
     Workspace, tr,
     ui::{text, unit},
@@ -163,7 +164,7 @@ impl Form<'_, '_> {
                         })
                         .small()
                         .ghost()
-                        .label(tr(zh, "编辑", "Edit"))
+                        .compact_label(tr(zh, "编辑", "Edit"))
                         .disabled(self.editor.testing)
                         .on_click(self.cx.listener(
                             move |ws, _, w, cx| ws.edit_linked_route(tunnel, &revision, w, cx),

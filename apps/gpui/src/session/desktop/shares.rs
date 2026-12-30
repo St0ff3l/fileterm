@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use fileterm_lib::services::rdp_shared_folders;
 use gpui_kit::component::{
@@ -237,7 +238,7 @@ impl ShareCard {
                             .h(unit(26.))
                             .px(unit(8.))
                             .child(icon("app-plus", 12., p.text))
-                            .label(tr(zh, "添加文件夹", "Add folder"))
+                            .toolbar_label(tr(zh, "添加文件夹", "Add folder"))
                             .on_click(move |_, _, cx| {
                                 let _ = view.update(cx, |ws, cx| ws.pick_share(key.clone(), cx));
                             }),

@@ -1,6 +1,7 @@
 //! Monitoring cards share the same vocabulary in connection drafts and defaults.
 //! A drop is accepted only while its owner and the order at drag start still match.
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 use gpui_kit::component::Disableable;
 use std::{cell::Cell, rc::Rc};
 const METRICS: [(&str, &str, &str); 11] = [
@@ -355,7 +356,7 @@ impl Cards<'_> {
         body = body.when(visible, |d|d.child(line().gap(unit(10.)).justify_between()
             .child(hint(p,tr(zh,"选择侧栏显示的指标；这里只影响显示，不会改变资源采集开关。","Choose which metrics appear in the sidebar. This does not change data collection.")).flex_1().text_size(crate::ui::text(11.)).line_height(crate::ui::text(16.5)))
             .child(p.action_button("reset-metrics").small().h(unit(26.)).px(unit(7.)).disabled(!self.enabled)
-                .child(line().gap(unit(4.)).text_size(crate::ui::text(11.)).line_height(crate::ui::text(11.)).font_weight(FontWeight::NORMAL).child(icon("manager-app-refresh",13.,p.text)).child(tr(zh,"重置顺序","Reset order")))
+                .gap(unit(4.)).child(icon("manager-app-refresh",13.,p.text)).toolbar_label(tr(zh,"重置顺序","Reset order"))
                 .on_click(cx.listener(move |ws,_,w,cx|reset(ws, ORDER, json!(METRICS.map(|m| m.0)), w, cx)))))
             .child(cards));
         body.child(processes).child(network)

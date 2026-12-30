@@ -4,6 +4,7 @@ use super::{
     Choice, Editor,
     fields::{Form, row},
 };
+use crate::ui::PanelButton as _;
 use crate::{Workspace, tr, ui::unit};
 use fileterm_lib::{commands, storage};
 use gpui_kit::{
@@ -269,7 +270,7 @@ impl Form<'_, '_> {
                 .child(
                     Button::new("editor-key-new")
                         .small()
-                        .label(tr(zh, "导入私钥", "Import key"))
+                        .compact_label(tr(zh, "导入私钥", "Import key"))
                         .disabled(self.editor.testing || self.editor.key_import.is_some())
                         .on_click(self.cx.listener(|ws, _, w, cx| ws.begin_key_import(w, cx))),
                 ),
@@ -305,14 +306,14 @@ impl Form<'_, '_> {
                 .child(
                     Button::new("editor-key-file")
                         .small()
-                        .label(tr(zh, "选择文件", "Choose file"))
+                        .compact_label(tr(zh, "选择文件", "Choose file"))
                         .disabled(busy)
                         .on_click(self.cx.listener(|ws, _, _, cx| ws.choose_key_file(cx))),
                 )
                 .child(
                     Button::new("editor-key-text")
                         .small()
-                        .label(label)
+                        .compact_label(label)
                         .disabled(busy)
                         .on_click(self.cx.listener(|ws, _, w, cx| {
                             if let Some(d) = ws.editor.as_mut().and_then(|e| e.key_import.as_mut())
@@ -374,7 +375,7 @@ impl Form<'_, '_> {
                     Button::new("editor-key-dismiss")
                         .ghost()
                         .small()
-                        .label(tr(zh, "取消", "Cancel"))
+                        .compact_label(tr(zh, "取消", "Cancel"))
                         .disabled(busy)
                         .on_click(self.cx.listener(|ws, _, _, cx| {
                             if let Some(e) = &mut ws.editor {
@@ -389,7 +390,7 @@ impl Form<'_, '_> {
                         .small()
                         .disabled(busy)
                         .loading(busy)
-                        .label(tr(zh, "导入并选择", "Import and select"))
+                        .compact_label(tr(zh, "导入并选择", "Import and select"))
                         .on_click(self.cx.listener(|ws, _, _, cx| ws.import_editor_key(cx))),
                 ),
         )

@@ -17,7 +17,7 @@ impl Tools {
             .accessibility_label(title)
             .aria_selected(privileged)
             .child(icon("material-admin_panel_settings", 14., p.muted))
-            .label(if privileged { "sudo" } else { "user" })
+            .compact_label(if privileged { "sudo" } else { "user" })
             .on_click(move |_, w, cx| {
                 let t = entity.read(cx);
                 if !t.current(cx) || t.module != Module::Containers {
@@ -78,7 +78,7 @@ impl Tools {
                     p.action_button(key)
                         .small()
                         .ghost()
-                        .label(label)
+                        .compact_label(label)
                         .aria_selected(self.detail.mode == Some(action))
                         .disabled(busy)
                         .on_click(move |_, _, cx| {
@@ -128,7 +128,7 @@ impl Tools {
                     .ghost()
                     .small()
                     .disabled(busy)
-                    .label(title)
+                    .compact_label(title)
                     .on_click(move |_, w, cx| {
                         let id = id.clone();
                         let tools = tools.clone();
@@ -300,10 +300,10 @@ impl Render for Authorize {
             .child(Input::new(&self.password).disabled(busy||self.use_saved).h(unit(32.)))
             .when_some(self.error,|d,e|d.child(div().text_color(p.danger).child(e.message(zh))))
             .child(div().flex().justify_end().gap(unit(8.))
-                .child(p.panel_button("host-sudo-cancel",zh,w).disabled(busy).label(tr(zh,"取消","Cancel"))
+                .child(p.panel_button("host-sudo-cancel",zh,w).disabled(busy).panel_label(tr(zh,"取消","Cancel"))
                     .on_click(cx.listener(|s,_,w,cx|if !s.busy{w.close_dialog(cx);})))
                 .child(p.panel_button("host-sudo-confirm",zh,w).primary().disabled(busy)
-                    .label(if busy{tr(zh,"正在验证…","Checking…")}else{tr(zh,"授权","Authorize")})
+                    .panel_label(if busy{tr(zh,"正在验证…","Checking…")}else{tr(zh,"授权","Authorize")})
                     .on_click(cx.listener(|s,_,w,cx|s.authorize(w,cx)))))
     }
 }

@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     Context, Div, Focusable, FontWeight, Role, SharedString, TestSupportExt, Window,
@@ -324,7 +325,7 @@ impl Form<'_, '_> {
                 .ghost()
                 .small()
                 .h(unit(22.))
-                .label(title)
+                .toolbar_label(title)
                 .disabled(self.editor.testing)
                 .on_click(self.cx.listener(move |view, _, _, cx| {
                     if let Some(editor) = &mut view.editor {

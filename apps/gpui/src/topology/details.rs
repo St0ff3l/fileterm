@@ -117,7 +117,7 @@ impl Workspace {
                         .child(tr(zh, "画板显示名称", "Canvas label"))
                         .child(
                             p.panel_button("topology-restore-label", zh, w)
-                                .label(tr(zh, "恢复原名", "Restore original name"))
+                                .panel_label(tr(zh, "恢复原名", "Restore original name"))
                                 .disabled(state.label.read(cx).value().is_empty())
                                 .on_click(cx.listener(|ws, _, w, cx| {
                                     ws.topology
@@ -237,7 +237,7 @@ impl Workspace {
                 div().flex().child(
                     p.panel_button("topology-link", zh, w)
                         .disabled(!valid)
-                        .label(if exists {
+                        .panel_label(if exists {
                             tr(zh, "删除连线", "Remove link")
                         } else {
                             tr(zh, "添加连线", "Add link")
@@ -293,7 +293,7 @@ impl Workspace {
                 div().flex().child(
                     p.panel_button("topology-save", zh, w)
                         .disabled(!dirty)
-                        .label(tr(zh, "保存", "Save"))
+                        .panel_label(tr(zh, "保存", "Save"))
                         .on_click(cx.listener(|ws, _, _, cx| ws.save_topology_memo(cx))),
                 ),
             );
@@ -302,7 +302,7 @@ impl Workspace {
         }
         panel.child(
             p.panel_button("topology-remove", zh, w)
-                .label(tr(zh, "移除节点", "Remove node"))
+                .panel_label(tr(zh, "移除节点", "Remove node"))
                 .on_click(cx.listener(|ws, _, w, cx| ws.confirm_topology_removal(false, w, cx))),
         )
     }

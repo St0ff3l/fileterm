@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod lines;
 mod notice;
 mod quick;
@@ -327,7 +328,7 @@ impl Workspace {
             let id = id.to_owned();
             let active = matches!(a,Action::Mode(m) if m==p.mode);
             Button::new(key)
-                .label(label)
+                .toolbar_label(label)
                 .h(unit(23.))
                 .px(unit(7.))
                 .rounded(unit(5.))

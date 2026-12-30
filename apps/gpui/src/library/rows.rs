@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     AnyElement, Context, Div, Hsla, TestSupportExt,
@@ -448,7 +449,7 @@ impl Workspace {
                             && super::route_menu::active(row.data),
                     )
                     .tooltip(label)
-                    .when(symbol.is_empty(), |b| b.label(label))
+                    .when(symbol.is_empty(), |b| b.toolbar_label(label))
                     .when(!symbol.is_empty(), |b| b.child(icon(symbol, 15., tint)))
                     .on_click(cx.listener(move |ws, _, window, cx| {
                         ws.library_action(action, &id, window, cx)

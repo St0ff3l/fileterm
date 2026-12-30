@@ -217,6 +217,12 @@ impl Workspace {
         } else {
             -0.02
         };
+        let compact = self.sessions.copilot_open;
+        let size = if compact {
+            crate::ui::button::Size::Regular
+        } else {
+            crate::ui::button::Size::Large
+        };
         let action = |id: &'static str,
                       name,
                       label: &'static str,
@@ -229,25 +235,14 @@ impl Workspace {
                 .justify_center()
                 .flex_none()
                 .gap(unit(8.))
-                .h(unit(44.))
-                .when(zh, |d| {
-                    d.min_w(unit(76. + 14. * label.chars().count() as f32))
-                })
-                .px(unit(24.))
+                .h(unit(if compact { 36. } else { 44. }))
+                .px(unit(if compact { 16. } else { 24. }))
                 .border_1()
                 .rounded_none()
-                .text_size(crate::ui::text(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_height(crate::ui::text(14.))
                 .text_color(color)
                 .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-                .child(icon(name, 18., color))
-                .child(
-                    div()
-                        .relative()
-                        .when(zh && !cfg!(target_os = "macos"), |d| d.top(unit(0.8)))
-                        .child(label),
-                );
+                .child(icon(name, if compact { 16. } else { 18. }, color))
+                .child(size.label(label).strong());
             HoverButton::new(base, move |d, amount| {
                 let d = d.top(unit(-2. * amount));
                 if primary {

@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use crate::ui::selection::SelectionControl;
 mod layout;
 mod queue;
@@ -583,7 +584,7 @@ impl Workspace {
             p.panel_button(label, zh, window)
                 .secondary()
                 .text_color(p.text)
-                .label(label)
+                .panel_label(label)
                 .min_w(unit(68.))
                 .px(unit(14.))
                 .accessibility_id(label)

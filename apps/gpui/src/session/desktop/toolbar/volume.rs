@@ -1,5 +1,6 @@
 use super::*;
 use crate::Palette;
+use crate::ui::PanelButton as _;
 use gpui_kit::base::{
     Popover, Slider, SliderThumb, SliderTrack,
     slider::{SliderEvent, SliderState},
@@ -84,7 +85,7 @@ impl VolumeControl {
                 13.,
                 if muted { p.on_accent } else { p.text },
             ))
-            .label(if muted {
+            .toolbar_label(if muted {
                 tr(zh, "取消静音", "Unmute")
             } else {
                 tr(zh, "静音", "Mute")

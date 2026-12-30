@@ -28,6 +28,12 @@
 
 代理和隧道在深色下初始尺寸为 900 × 680，浅色为 860 × 680。命令编辑器分别为 660 × 502 和 660 × 506。这里使用逻辑像素，Windows GPUI 截图按实际显示缩放保存。历史浅色截图为纯白，当前 FileTerm 浅色主题的弹窗色为 `#fafafa`，自定义主题继续读取主题色。
 
+### 按钮文字
+
+对照 [Tauri 字号变量](../../../apps/tauri/src/renderer/styles/tokens/foundations.css)、[文字对齐](../../../apps/tauri/src/renderer/components/common/icon-label/icon-label.tsx)和 [GPUI 按钮](../../../apps/gpui/src/ui/button.rs)。先按系统缩放和界面缩放换算逻辑高度，再核对独立的界面字号。以 Windows 中文 125% 为例，32px 弹窗按钮在原图高 40 个物理像素，默认界面字号下文字为 12.5 逻辑像素。
+
+在连接、代理和命令编辑器中检查页脚文字的上下留白。在路径收藏中切换收藏状态，检查图标和文字是否挤动相邻按钮。英文并排按钮共用大写字母和小写字母的基线参考，快捷键按组合键整体居中。Linux 字体后端缺少可靠的字形边界时保留原生基线。
+
 ## Tauri 总览
 
 - [深色 · 胶囊圆角](overview-dark.png)

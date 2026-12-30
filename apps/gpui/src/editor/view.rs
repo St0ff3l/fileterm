@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     Context, Div, FontWeight, KeyDownEvent, Role, Window, WindowControlArea,
@@ -192,15 +193,6 @@ impl Workspace {
                 Ok(message) => d.text_color(p.success).child(message.clone()),
             })
             .overflow_y_scrollbar();
-        let font_size = if zh && !cfg!(target_os = "macos") {
-            match window.scale_factor() {
-                1.0 => 13.,
-                1.25 | 1.5 => 12.5,
-                _ => 12.,
-            }
-        } else {
-            12.
-        };
         let action = |id: &'static str, title: &'static str, primary: bool| {
             let hover = if primary { p.accent_hover } else { p.hover };
             p.action_button(id)
@@ -224,13 +216,7 @@ impl Workspace {
                 } else {
                     p.border
                 })
-                .accessibility_label(title)
-                .child(
-                    div()
-                        .text_size(crate::ui::text(font_size))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(title),
-                )
+                .sized_label(crate::ui::button::Size::Panel, title)
         };
         let footer = div()
             .flex()
@@ -630,13 +616,8 @@ impl Form<'_, '_> {
             .px(unit(5.))
             .gap(unit(6.))
             .flex_shrink_0()
-            .child(icon("app-info", 14., p.text))
-            .child(
-                div()
-                    .text_size(crate::ui::text(12.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(text),
-            )
+            .child(icon("app-info", 13., p.text))
+            .toolbar_label(text)
             .accessibility_label(text)
             .toggled(self.editor.show_low_resource_help)
             .on_click(self.cx.listener(move |view, _, _, cx| {

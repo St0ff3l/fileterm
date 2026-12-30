@@ -2,6 +2,7 @@ use super::{
     Choice, Editor,
     fields::{Form, group, row},
 };
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use crate::{Workspace, icon, store::normalize_host, tr};
 use fileterm_lib::{services, storage};
@@ -210,21 +211,17 @@ impl Form<'_, '_> {
             .gap(unit(if refresh { 6. } else { 8. }))
             .child(icon(
                 if refresh { "app-refresh" } else { "app-plus" },
-                14.,
+                if refresh { 14. } else { 16. },
                 p.text,
             ))
-            .child(
-                div()
-                    .truncate()
-                    .text_size(crate::ui::text(if refresh { 12.5 } else { 13. }))
-                    .font_weight(if refresh {
-                        FontWeight::MEDIUM
-                    } else {
-                        FontWeight::SEMIBOLD
-                    })
-                    .child(title),
+            .sized_label(
+                if refresh {
+                    crate::ui::button::Size::Panel
+                } else {
+                    crate::ui::button::Size::Regular
+                },
+                title,
             )
-            .accessibility_label(title)
             .disabled(self.editor.testing)
     }
 

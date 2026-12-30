@@ -124,7 +124,7 @@ impl Workspace {
                 .child(
                     p.panel_button("topology-save-link", zh, w)
                         .disabled(!dirty)
-                        .label(tr(zh, "保存", "Save"))
+                        .panel_label(tr(zh, "保存", "Save"))
                         .on_click(cx.listener(|ws, _, w, cx| {
                             let s = &ws.topology;
                             let Some(mut draft) = s.link_draft.clone() else {
@@ -156,7 +156,7 @@ impl Workspace {
                 )
                 .child(
                     p.panel_button("topology-delete-link", zh, w)
-                        .label(tr(zh, "删除连线", "Remove link"))
+                        .panel_label(tr(zh, "删除连线", "Remove link"))
                         .on_click(
                             cx.listener(|ws, _, w, cx| ws.confirm_topology_removal(true, w, cx)),
                         ),

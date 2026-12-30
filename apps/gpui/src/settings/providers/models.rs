@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 use std::cell::Cell;
 
 struct Drag {
@@ -352,7 +353,7 @@ impl Workspace {
             .when(custom, |row| {
                 row.child(
                     p.action_button("model-entry")
-                        .label(tr(zh, "取消", "Cancel"))
+                        .panel_label(tr(zh, "取消", "Cancel"))
                         .disabled(busy)
                         .on_click(cx.listener(move |ws, _, _, cx| {
                             if ws.ai_current(generation) {

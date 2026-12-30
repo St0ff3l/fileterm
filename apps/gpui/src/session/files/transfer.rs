@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod actions;
 mod copy;
 mod listing;
@@ -95,7 +96,7 @@ impl Workspace {
                     p.action_button("back-to-transfer")
                         .ghost()
                         .self_start()
-                        .child(tr(zh, "返回文件传输", "Back to file transfer"))
+                        .panel_label(tr(zh, "返回文件传输", "Back to file transfer"))
                         .on_click(cx.listener(|ws, _, _, cx| {
                             ws.sessions.transfer_queue = false;
                             cx.notify()

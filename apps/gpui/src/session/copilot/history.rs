@@ -1,5 +1,6 @@
 use super::{Chat, api, icon, tr};
 use crate::Palette;
+use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     component::{
@@ -511,14 +512,14 @@ impl Chat {
                 .child(
                     p.action_button("save-chat-title")
                         .small()
-                        .label(tr(zh, "保存", "Save"))
+                        .compact_label(tr(zh, "保存", "Save"))
                         .disabled(invalid || busy)
                         .on_click(cx.listener(move |chat, _, _, cx| chat.save_title(&id, cx))),
                 )
                 .child(
                     p.action_button("cancel-chat-title")
                         .small()
-                        .label(tr(zh, "取消", "Cancel"))
+                        .compact_label(tr(zh, "取消", "Cancel"))
                         .on_click(cx.listener(|chat, _, _, cx| {
                             chat.rename = None;
                             chat.error = None;

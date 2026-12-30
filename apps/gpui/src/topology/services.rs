@@ -3,6 +3,7 @@ use super::{
     line, metrics,
     samples::probe_id,
 };
+use crate::ui::PanelButton as _;
 use crate::{
     Page, Workspace, tr,
     ui::{text, unit},
@@ -369,7 +370,7 @@ impl Workspace {
                         .child(
                             p.action_button(("topology-service-delete", i))
                                 .ghost()
-                                .label(tr(zh, "删除", "Delete"))
+                                .panel_label(tr(zh, "删除", "Delete"))
                                 .on_click(cx.listener(move |ws, _, _, cx| {
                                     ws.remove_service(&key, &entry, cx)
                                 })),
@@ -420,7 +421,7 @@ impl Workspace {
             })
             .child(
                 p.panel_button("topology-service-add", zh, w)
-                    .label(tr(zh, "添加服务", "Add service"))
+                    .panel_label(tr(zh, "添加服务", "Add service"))
                     .disabled(!editor.ready(cx))
                     .on_click(cx.listener(move |ws, _, w, cx| ws.add_service(&id, w, cx))),
             )

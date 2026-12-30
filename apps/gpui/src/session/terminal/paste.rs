@@ -1,4 +1,5 @@
 use super::{Workspace, input::paste_bytes};
+use crate::ui::PanelButton as _;
 use crate::ui::selection::SelectionControl;
 use crate::{tr, ui};
 use gpui_kit::{
@@ -201,7 +202,7 @@ impl Workspace {
             let now = cx
                 .global::<ui::Palette>()
                 .panel_button("paste-now", zh, w)
-                .label(tr(zh, "直接发送", "Send now"))
+                .panel_label(tr(zh, "直接发送", "Send now"))
                 .on_click(move |_, w, cx| {
                     w.close_all_dialogs(cx);
                     let _ = direct.update(cx, |ws, cx| {

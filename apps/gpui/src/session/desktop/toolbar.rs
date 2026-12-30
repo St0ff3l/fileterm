@@ -30,12 +30,7 @@ fn toolbar_button(
         .text_color(color)
         .when(selected, |b| b.bg(p.highlight.opacity(0.14)))
         .child(icon(glyph, 14., color))
-        .child(
-            div()
-                .text_size(crate::ui::text(11.))
-                .font_weight(FontWeight::MEDIUM)
-                .child(label),
-        )
+        .child(crate::ui::button::Size::Small.label(label))
 }
 
 #[derive(Clone, Copy)]

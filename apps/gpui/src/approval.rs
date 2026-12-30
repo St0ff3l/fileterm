@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 use crate::ui::selection::SelectionControl;
 use crate::{
     Workspace, icon, tr,
@@ -290,13 +291,13 @@ impl Workspace {
                             .border_color(p.border)
                             .child(
                                 p.panel_button("approval-cancel", zh, w)
-                                    .label(cancel)
+                                    .panel_label(cancel)
                                     .disabled(item.busy)
                                     .on_click(respond(false)),
                             )
                             .child(
                                 p.panel_button("approval-confirm", zh, w)
-                                    .label(tr(zh, "确认", "Confirm"))
+                                    .panel_label(tr(zh, "确认", "Confirm"))
                                     .when_else(
                                         req["destructive"] == true,
                                         |b| b.danger(),

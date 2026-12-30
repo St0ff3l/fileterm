@@ -13,15 +13,11 @@ impl Workspace {
         self.palette
             .action_button(op.id())
             .when(op == Action::Models, |b| {
-                b.px(unit(10.))
+                b.h(unit(28.))
+                    .px(unit(10.))
                     .gap(unit(6.))
                     .child(icon("app-refresh", 14., self.palette.text))
-                    .child(
-                        div()
-                            .text_size(crate::ui::text(11.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(title),
-                    )
+                    .child(crate::ui::button::Size::Small.label(title).strong())
             })
             .when(op != Action::Models, |b| b.panel_label(title))
             .disabled(busy)
@@ -229,7 +225,7 @@ impl Workspace {
             .child(summary)
             .child(field_label(p,tr(zh,"已配置的 Provider","Configured providers")).flex_none().child(line()
                 .child(div().flex_1().min_w_0().child(if busy{choose.compact(true)}else{choose}))
-                .child(p.action_button("new-provider").disabled(busy).label(tr(zh,"+ 新建 Provider","+ New provider"))
+                .child(p.action_button("new-provider").disabled(busy).panel_label(tr(zh,"+ 新建 Provider","+ New provider"))
                     .on_click(cx.listener(move|ws,_,_,cx|if ws.ai_current(generation){ws.select_provider(None,cx)})))))
             .child(div().flex().flex_col().gap(unit(16.)).mt(unit(8.))
                 .child(field_label(p,tr(zh,"快速预设","Preset")).flex_none()
@@ -275,7 +271,7 @@ impl Workspace {
             key_row = key_row.child(
                 p.action_button("clear-provider-key")
                     .disabled(busy)
-                    .label(if clear {
+                    .panel_label(if clear {
                         tr(zh, "撤销", "Undo")
                     } else {
                         tr(zh, "清除密钥", "Clear key")

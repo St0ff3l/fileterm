@@ -1,4 +1,5 @@
 use super::{Entry, Operation, Panel, Side, Side::*, Workspace, icon, tr};
+use crate::ui::PanelButton as _;
 use crate::ui::{text, unit};
 use fileterm_lib::commands::{self, BookmarkAction};
 use gpui_kit::{
@@ -265,6 +266,14 @@ impl Render for Bookmarks {
             .unwrap_or(&path);
         let item = json!({"id":"","name":name,"path":path,"scope":self.scope,"type":"folder"});
         let busy = panel.bookmark_busy || !panel.available(side);
+        let added = pane.bookmarks.iter().any(|e| e["path"] == path);
+        let add = tr(zh, "收藏当前目录", "Bookmark this path");
+        let saved = tr(zh, "已收藏当前目录", "Bookmarked");
+        let size = crate::ui::button::Size::Panel;
+        let reserve = size
+            .label(add)
+            .width(p, w)
+            .max(size.label(saved).width(p, w));
         let disabled = busy || path.is_empty() || path.starts_with("fileterm:");
         let mut body = div()
             .min_w_0()
@@ -276,7 +285,8 @@ impl Render for Bookmarks {
                 div()
                     .flex()
                     .items_center()
-                    .gap(unit(8.))
+                    .flex_wrap()
+                    .gap(unit(6.))
                     .border_1()
                     .border_color(p.border)
                     .p(unit(12.))
@@ -293,14 +303,28 @@ impl Render for Bookmarks {
                     )
                     .child(
                         p.action_button("bookmark-current")
-                            .small()
-                            .primary()
-                            .disabled(disabled || pane.bookmarks.iter().any(|e| e["path"] == path))
-                            .child(if pane.bookmarks.iter().any(|e| e["path"] == path) {
-                                tr(zh, "已收藏当前目录", "Bookmarked")
-                            } else {
-                                tr(zh, "收藏当前目录", "Bookmark this path")
+                            // The secondary variant already reserves a border on both sides.
+                            .when(!added, |b| {
+                                b.primary().border_1().border_color(p.accent.opacity(0.))
                             })
+                            .disabled(disabled || added)
+                            .accessibility_label(if added { saved } else { add })
+                            .h(unit(32.))
+                            .px(unit(12.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(unit(6.))
+                                    .w(reserve + unit(14. + 6.))
+                                    .child(icon(
+                                        if added { "app-check" } else { "app-plus" },
+                                        14.,
+                                        if added { p.text } else { p.on_accent },
+                                    ))
+                                    .child(size.label(if added { saved } else { add })),
+                            )
                             .on_click(cx.listener(move |b, _, _, cx| {
                                 let _ = b.panel.update(cx, |panel, cx| {
                                     if panel[side].path == item["path"] {
@@ -316,10 +340,8 @@ impl Render for Bookmarks {
                     )
                     .child(
                         p.action_button("bookmark-default")
-                            .small()
-                            .ghost()
                             .disabled(disabled || panel.profile.is_empty())
-                            .child(tr(zh, "设为默认目录", "Set as default directory"))
+                            .panel_label(tr(zh, "设为默认目录", "Set as default directory"))
                             .on_click(cx.listener(move |b, _, w, cx| {
                                 let _ = b.panel.update(cx, |panel, cx| {
                                     if panel[side].path == path && panel.scope(side) == b.scope {

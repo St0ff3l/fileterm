@@ -1,4 +1,5 @@
 use super::{Workspace, commands, tr, unit};
+use crate::ui::PanelButton as _;
 use fileterm_lib::sessions::SerialLineStatus;
 use gpui_kit::{
     component::{
@@ -215,7 +216,7 @@ impl Workspace {
                     palette.muted,
                 ));
             } else {
-                button = button.label(label);
+                button = button.toolbar_label(label);
             }
             controls = controls.child(button.on_click(cx.listener(move |ws, _, w, cx| {
                 let description = match action {

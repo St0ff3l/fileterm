@@ -5,6 +5,7 @@ use super::{
     fields::{Form, group, row},
     network::{jumps, proxy_mode},
 };
+use crate::ui::PanelButton as _;
 use crate::{Workspace, store::normalize_host, tr};
 use fileterm_lib::storage;
 use gpui_kit::{
@@ -230,7 +231,7 @@ impl Form<'_, '_> {
             line = line.child(
                 Button::new("editor-adapter-refresh")
                     .small()
-                    .label(tr(zh, "刷新", "Refresh"))
+                    .compact_label(tr(zh, "刷新", "Refresh"))
                     .loading(state.scan.is_some())
                     .disabled(self.editor.testing || state.scan.is_some())
                     .on_click(self.cx.listener(|ws, _, _, cx| ws.refresh_interfaces(cx))),

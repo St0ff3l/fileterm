@@ -1,5 +1,6 @@
 use super::*;
 use crate::editor::fields::{field as labeled, group, row};
+use crate::ui::PanelButton as _;
 use crate::ui::{confirm::dialog_button, text as font};
 use gpui_kit::{FontWeight, WeakEntity, component::button::ButtonVariant};
 
@@ -318,15 +319,8 @@ impl Render for Route {
                     rules.child(
                         lined().child(
                             p.action_button("forward-rule")
-                                .h(unit(36.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .gap(unit(6.))
-                                        .items_center()
-                                        .child(icon("app-plus", 14., p.muted))
-                                        .child(tr(zh, "添加隧道", "Add tunnel")),
-                                )
+                                .child(icon("app-plus", 16., p.muted))
+                                .regular_label(tr(zh, "添加隧道", "Add tunnel"))
                                 .disabled(busy)
                                 .on_click(cx.listener(|s, _, w, cx| {
                                     s.rules.push(Rule::new(&Value::Null, s.zh, w, cx));

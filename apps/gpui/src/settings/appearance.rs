@@ -1,4 +1,5 @@
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 use crate::ui::presets;
 use crate::ui::unit;
 use std::sync::{Arc, LazyLock};
@@ -466,18 +467,10 @@ impl Workspace {
         let save = p
             .action_button("save-theme")
             .primary()
-            .h(unit(36.))
-            .px(unit(12.))
             .when(stacked, |d| d.flex_1())
-            .accessibility_label(save_label)
-            .child(
-                line()
-                    .gap(unit(8.))
-                    .text_size(crate::ui::text(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(icon("app-edit", 16., p.on_accent))
-                    .child(save_label),
-            )
+            .child(icon("app-edit", 16., p.on_accent))
+            .regular_label(save_label)
+            .px(unit(12.))
             .on_click(cx.listener(move |ws, _, w, cx| {
                 if ws.theme_current(epoch) {
                     ws.save_theme(w, cx)

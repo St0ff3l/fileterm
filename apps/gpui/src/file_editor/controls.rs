@@ -1,5 +1,6 @@
 use super::*;
 use crate::Palette;
+use crate::ui::PanelButton as _;
 use gpui_kit::component::{
     WindowExt,
     input::{Input, InputState, Position, RopeExt},
@@ -141,7 +142,7 @@ impl Document {
                     .h(unit(26.))
                     .px(unit(9.))
                     .text_size(crate::ui::text(12.))
-                    .label(title)
+                    .toolbar_label(title)
                     .dropdown_menu(move |mut menu, w, cx| {
                         for &(action, label) in &items {
                             let owner = owner.clone();
@@ -363,7 +364,7 @@ impl Document {
             .gap(unit(6.))
             .child(
                 button("file-ending")
-                    .label(if crlf { "CRLF" } else { "LF" })
+                    .toolbar_label(if crlf { "CRLF" } else { "LF" })
                     .disabled(!self.editable(cx))
                     .dropdown_menu(move |mut menu, _, _| {
                         for (ending, label) in [(false, "LF"), (true, "CRLF")] {
@@ -382,33 +383,31 @@ impl Document {
             )
             .child(
                 button("file-encoding")
-                    .label(encoding_label(current, zh))
+                    .toolbar_label(encoding_label(current, zh))
                     .disabled(dirty || self.loading || self.saving || !self.source_available(cx))
                     .dropdown_menu(move |menu, _, _| encoding_items(menu, &owner, current, zh)),
             )
-            .child(
-                button("file-language")
-                    .label(name)
-                    .dropdown_menu(move |mut menu, _, _| {
-                        for &(id, label, _, _) in languages::LANGUAGES {
-                            let owner = syntax.clone();
-                            menu = menu.item(
-                                PopupMenuItem::new(label)
-                                    .checked(id == language.as_ref())
-                                    .on_click(move |_, w, cx| {
-                                        let _ = owner.update(cx, |doc, cx| {
-                                            doc.input.update(cx, |input, cx| {
-                                                input.set_highlighter(id, cx);
-                                                input.focus(w, cx);
-                                            });
-                                            cx.notify();
+            .child(button("file-language").toolbar_label(name).dropdown_menu(
+                move |mut menu, _, _| {
+                    for &(id, label, _, _) in languages::LANGUAGES {
+                        let owner = syntax.clone();
+                        menu = menu.item(
+                            PopupMenuItem::new(label)
+                                .checked(id == language.as_ref())
+                                .on_click(move |_, w, cx| {
+                                    let _ = owner.update(cx, |doc, cx| {
+                                        doc.input.update(cx, |input, cx| {
+                                            input.set_highlighter(id, cx);
+                                            input.focus(w, cx);
                                         });
-                                    }),
-                            );
-                        }
-                        menu.scrollable(true).max_h(unit(360.))
-                    }),
-            )
+                                        cx.notify();
+                                    });
+                                }),
+                        );
+                    }
+                    menu.scrollable(true).max_h(unit(360.))
+                },
+            ))
     }
     fn reload(&mut self, encoding: &'static str, w: &mut Window, cx: &mut Context<Self>) {
         if self.dirty(cx) || self.saving || self.loading {

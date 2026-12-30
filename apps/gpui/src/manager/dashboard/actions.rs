@@ -1,6 +1,7 @@
 //! Shared command surface for the server inspector, host tree and topology.
 //! An action captures the session it was offered for and is revalidated on use.
 use super::super::actions::RowAction;
+use crate::ui::PanelButton as _;
 use crate::{Page, Workspace, summary, tr, ui::unit};
 use gpui_kit::{
     ClipboardItem, Context, Div, Window,
@@ -221,7 +222,9 @@ impl Workspace {
                 self.palette
                     .action_button(format!("{scope}-{key}"))
                     .small()
-                    .label(title)
+                    .compact_label(title)
+                    .gap(unit(4.))
+                    .px(unit(4.))
                     .when(action == Action::Connect, |b| b.primary())
                     .disabled(!enabled || self.store.locked)
                     .on_click(cx.listener(move |ws, _, w, cx| {

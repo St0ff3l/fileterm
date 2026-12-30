@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod canvas_view;
 mod codec;
 mod details;
@@ -319,7 +320,7 @@ impl Workspace {
                 ))
                 .child(
                     p.action_button("topology-retry")
-                        .label(tr(zh, "重新读取", "Retry"))
+                        .panel_label(tr(zh, "重新读取", "Retry"))
                         .on_click(cx.listener(|ws, _, _, cx| {
                             ws.load_topology(cx);
                             cx.notify();
@@ -363,7 +364,7 @@ impl Workspace {
             )
             .child(
                 p.action_button("topology-routes")
-                    .label(tr(zh, "代理和跳板连线", "Proxy and jump routes"))
+                    .panel_label(tr(zh, "代理和跳板连线", "Proxy and jump routes"))
                     .aria_selected(state.show_routes)
                     .when(state.show_routes, |d| d.bg(p.selected))
                     .on_click(cx.listener(|ws, _, w, cx| {

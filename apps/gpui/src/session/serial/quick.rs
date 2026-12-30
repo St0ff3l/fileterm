@@ -1,4 +1,5 @@
 use super::{Button, InputState, SelectionControl, Workspace, serial_input, tr, unit};
+use crate::ui::PanelButton as _;
 use fileterm_lib::{runtime::AppHandle, storage};
 use gpui_kit::{
     component::{Disableable, input::InputEvent},
@@ -305,7 +306,7 @@ impl Workspace {
         let row = || div().flex().flex_wrap().items_center().gap(unit(5.));
         let button = |key: &str, label: &str| {
             Button::new(key.to_owned())
-                .label(label.to_owned())
+                .toolbar_label(label.to_owned())
                 .h(unit(23.))
                 .px(unit(7.))
                 .rounded(unit(5.))

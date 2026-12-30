@@ -1,4 +1,5 @@
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 
 const CATEGORIES: [(&str, &str, &str); 15] = [
     ("app", "应用与窗口", "App & windows"),
@@ -59,14 +60,8 @@ impl Workspace {
                     )
                     .child(
                         p.action_button("open-log-folder")
-                            .h(unit(32.))
-                            .child(icon("material-folder_open", 16., p.text))
-                            .child(
-                                div()
-                                    .text_size(crate::ui::text(12.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(tr(zh, "打开日志目录", "Open logs folder")),
-                            )
+                            .child(icon("material-folder_open", 14., p.text))
+                            .panel_label(tr(zh, "打开日志目录", "Open logs folder"))
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 if !ws.settings_current(generation)
                                     || ws.settings.tab != "logs"

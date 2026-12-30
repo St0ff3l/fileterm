@@ -1,6 +1,7 @@
 //! "All SSH" follows live sessions. A checked list is a snapshot and must not
 //! grow when a new tab appears or follow a reused tab into a new connection.
 use super::*;
+use crate::ui::PanelButton as _;
 use crate::{
     scroll,
     ui::{select::select, text, unit},
@@ -237,7 +238,7 @@ impl Center {
                             .xsmall()
                             .ghost()
                             .disabled(busy)
-                            .label(format!("{} {count} ▾", tr(zh, "目标", "Targets")))
+                            .toolbar_label(format!("{} {count} ▾", tr(zh, "目标", "Targets")))
                             .into_any_element()
                     })
                     .content(move |_, _, _| popup),

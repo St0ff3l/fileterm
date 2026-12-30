@@ -1,3 +1,4 @@
+use crate::ui::PanelButton as _;
 mod model;
 use super::{Panel, Side::Remote, View, Workspace, icon, tr};
 use crate::ui::{text, unit};
@@ -228,7 +229,7 @@ impl Panel {
                         p.action_button(("retry-tree", i))
                             .ghost()
                             .small()
-                            .label(tr(self.zh, "重试", "Retry"))
+                            .compact_label(tr(self.zh, "重试", "Retry"))
                             .on_click(cx.listener(move |panel, _, w, cx| {
                                 panel.tree.errors.remove(&path);
                                 panel.focus_directory(path.clone(), w, cx);

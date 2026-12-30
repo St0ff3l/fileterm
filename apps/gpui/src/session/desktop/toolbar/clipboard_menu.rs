@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 use crate::ui::{text, toggle::Toggle};
 
 fn ready_message(zh: bool, count: usize) -> String {
@@ -258,7 +259,7 @@ impl Workspace {
                         .px(unit(6.))
                         .text_size(text(12.))
                         .child(icon(glyph, 13., p.text))
-                        .label(label)
+                        .toolbar_label(label)
                 };
                 div()
                     .id("desktop-clipboard-panel")
@@ -396,7 +397,7 @@ impl Workspace {
                                                         .ghost()
                                                         .h(unit(24.))
                                                         .text_size(text(12.))
-                                                        .label(tr(zh, "下载", "Download"))
+                                                        .toolbar_label(tr(zh, "下载", "Download"))
                                                         .disabled(!ready || busy)
                                                         .on_click(move |_, _, cx| {
                                                             let _ = owner.update(cx, |ws, cx| {

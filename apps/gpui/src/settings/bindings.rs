@@ -153,7 +153,11 @@ impl Workspace {
             .bg(if active { p.input_focus } else { p.input })
             .accessibility_label(format!("{name} · {text}"))
             .aria_selected(active)
-            .child(div().min_w(unit(114.)).child(text))
+            .child(
+                div()
+                    .min_w(unit(114.))
+                    .child(crate::ui::button::Size::Regular.label(text).shortcut()),
+            )
             .on_click(cx.listener(move |ws, _, w, cx| {
                 if !ws.settings_current(generation) {
                     return;

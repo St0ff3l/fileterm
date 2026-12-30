@@ -7,6 +7,7 @@ use super::{
     Action, RouteService,
     rules::{self, Source},
 };
+use crate::ui::PanelButton as _;
 use crate::{
     tr,
     ui::{text, unit},
@@ -203,7 +204,7 @@ impl Form<'_, '_> {
                     .child(
                         p.action_button("editor-route-reset")
                             .small()
-                            .label(tr(zh, "放弃更改", "Discard changes"))
+                            .compact_label(tr(zh, "放弃更改", "Discard changes"))
                             .disabled(!dirty || busy)
                             .on_click(self.cx.listener(|ws, _, _, cx| {
                                 if let Some(e) = ws.editor.as_mut()
@@ -226,7 +227,7 @@ impl Form<'_, '_> {
                         p.action_button("editor-route-save")
                             .small()
                             .primary()
-                            .label(tr(zh, "保存 SSH 线路", "Save SSH route"))
+                            .compact_label(tr(zh, "保存 SSH 线路", "Save SSH route"))
                             .disabled(self.editor.route_request(Action::Save).is_none())
                             .on_click(
                                 self.cx

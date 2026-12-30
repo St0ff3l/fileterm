@@ -1,5 +1,6 @@
 use super::super::icon;
 use super::{Action, Panel, endpoint, name, running, tr};
+use crate::ui::PanelButton as _;
 use crate::{
     Page,
     ui::{text, unit},
@@ -54,7 +55,7 @@ impl Panel {
                 .action_button("create-first-tunnel")
                 .h(unit(36.))
                 .disabled(blocked)
-                .label(tr(zh, "创建第一个隧道", "Create your first tunnel"))
+                .regular_label(tr(zh, "创建第一个隧道", "Create your first tunnel"))
                 .on_click(cx.listener(|panel, _, w, cx| panel.new_tunnel(w, cx)));
             list = list.items_center().child(
                 div()
@@ -116,7 +117,7 @@ impl Panel {
                     .ghost()
                     .h(unit(36.))
                     .disabled(blocked)
-                    .label(tr(zh, "代理与隧道", "Proxies & tunnels"))
+                    .regular_label(tr(zh, "代理与隧道", "Proxies & tunnels"))
                     .on_click(cx.listener(|panel, _, _, cx| panel.navigate(Page::Proxies, cx))),
             )
             .child(
@@ -136,7 +137,7 @@ impl Panel {
                     .h(unit(36.))
                     .disabled(blocked)
                     .child(icon("app-plus", 14., p.text))
-                    .label(tr(zh, "新增隧道", "Add Tunnel"))
+                    .regular_label(tr(zh, "新增隧道", "Add Tunnel"))
                     .on_click(cx.listener(|panel, _, w, cx| panel.new_tunnel(w, cx))),
             );
         let help = tr(
@@ -279,7 +280,7 @@ impl Panel {
                     .h(unit(36.))
                     .min_w(unit(76.))
                     .disabled(blocked)
-                    .label(label)
+                    .regular_label(label)
                     .on_click(cx.listener(move |panel, _, w, cx| {
                         let action = if live {
                             Action::Stop(expected.clone())
@@ -298,7 +299,8 @@ impl Panel {
                         .h(unit(36.))
                         .ghost()
                         .disabled(blocked)
-                        .child(div().text_color(p.danger).child(tr(zh, "删除", "Delete")))
+                        .text_color(p.danger)
+                        .regular_label(tr(zh, "删除", "Delete"))
                         .on_click(cx.listener(move |panel, _, w, cx| {
                             if panel.tunnels.generation == generation {
                                 panel.delete_tunnel(&row, w, cx);
