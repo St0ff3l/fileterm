@@ -135,6 +135,24 @@ fn ordered_models_and_capability_budget_survive_a_local_provider_roundtrip() {
 #[gpui_kit::test]
 fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::TestAppContext) {
     let (view, cx, root) = open_workspace(cx);
+    let open_manual = |cx: &mut gpui_kit::VisualTestContext| {
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let picker = w.find("model-candidate").bounds();
+            let kind = w.find("ai-kind").bounds();
+            if crate::ui::design(w.viewport_size().width) > 780. {
+                assert!(picker.right() < kind.left());
+            } else {
+                assert_eq!(picker.left(), kind.left());
+            }
+            w.click("model-candidate", cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+            assert!(w.try_find("dropdown-checked").is_some());
+        });
+        cx.simulate_keystrokes("home down enter");
+        cx.update(|_, cx| assert!(view.read(cx).settings.ai.custom));
+    };
     cx.update(|w, cx| {
         view.update(cx, |ws, cx| {
             ws.page = Page::Settings;
@@ -154,20 +172,22 @@ fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::Test
             ws.provider_reply(ticket, Action::Load, Ok(Reply::Providers(vec![], None)), cx);
             ws.apply_preset("ollama-local", cx);
         });
-        w.render_frame(cx);
-        w.click("model-entry", cx);
+    });
+    open_manual(cx);
+    cx.update(|w, cx| {
         w.render_frame(cx);
         w.input("first", cx);
         w.press("enter", cx);
         assert_eq!(view.read(cx).settings.draft["model"], "first");
-        w.render_frame(cx);
-        w.click("model-entry", cx);
+    });
+    open_manual(cx);
+    cx.update(|w, cx| {
         w.render_frame(cx);
         w.input("second", cx);
         w.press("enter", cx);
         w.render_frame(cx);
         w.scroll(
-            "model-entry",
+            "model-candidate",
             gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-240.))),
             cx,
         );
@@ -178,8 +198,9 @@ fn manual_model_keyboard_reordering_and_request_lifetime(cx: &mut gpui_kit::Test
             view.read(cx).settings.draft["models"],
             json!(["second", "first"])
         );
-        w.render_frame(cx);
-        w.click("model-entry", cx);
+    });
+    open_manual(cx);
+    cx.update(|w, cx| {
         w.render_frame(cx);
         w.input("discard", cx);
         w.press("escape", cx);

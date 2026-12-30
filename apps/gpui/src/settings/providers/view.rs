@@ -11,7 +11,18 @@ impl Workspace {
         let busy = self.settings.pending();
         self.palette
             .action_button(op.id())
-            .label(title)
+            .when(op == Action::Models, |b| {
+                b.px(unit(10.))
+                    .gap(unit(6.))
+                    .child(icon("app-refresh", 14., self.palette.text))
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(11.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+            })
+            .when(op != Action::Models, |b| b.label(title))
             .disabled(busy)
             .loading(
                 self.settings
@@ -102,7 +113,19 @@ impl Workspace {
         let kind = select(
             "ai-kind",
             self.settings.draft["kind"].clone(),
-            model::KINDS.map(|(k, v)| (json!(k), v.into())).to_vec(),
+            model::KINDS
+                .map(|(k, v)| {
+                    let label = match k {
+                        "openai-compatible-chat" if zh => {
+                            "OpenAI-compatible Chat (OpenAI 兼容对话协议)"
+                        }
+                        "openai-responses" if zh => "OpenAI Responses (OpenAI 官方结构化响应协议)",
+                        "anthropic-messages" if zh => "Anthropic Messages (Claude 官方消息协议)",
+                        _ => v,
+                    };
+                    (json!(k), label.into())
+                })
+                .to_vec(),
             p,
             cx,
             move |ws, v, _, cx| {
@@ -171,6 +194,30 @@ impl Workspace {
                         tr(zh, "界面预览", "UI preview")
                     }),
             );
+        let stacked = crate::ui::design(w.viewport_size().width) <= 780.;
+        // The first track takes 9/20 of the space after the 16px column gap.
+        let first_column = || {
+            div().min_w_0().flex_none().w_full().when(!stacked, |d| {
+                d.w(gpui_kit::relative(0.45)).pr(unit(16. * 0.45))
+            })
+        };
+        let fields = line()
+            .gap(unit(0.))
+            .when(stacked, |row| row.flex_col().gap(unit(14.)))
+            .child(first_column().child(self.draft_field(
+                "name",
+                tr(zh, "Provider 名称", "Provider name"),
+                false,
+                w,
+                cx,
+            )))
+            .child(
+                field_label(p, tr(zh, "Provider 类型", "Provider type"))
+                    .when(stacked, |d| d.flex_none().w_full())
+                    .when(!stacked, |d| d.pl(unit(16. * 0.55)))
+                    .child(kind.disabled(busy)),
+            );
+        let models = first_column().child(self.model_editor(w, cx));
         section(p,"AI Provider")
             .child(hint(p,tr(zh,"Provider 配置和连接测试由本机服务处理；API Key 不会返回给界面。","The local service handles provider configuration and connection tests. API keys are never returned to the UI.")))
             .child(summary)
@@ -182,15 +229,13 @@ impl Workspace {
                 .child(field_label(p,tr(zh,"快速预设","Preset")).flex_none()
                     .child(if busy{preset.compact(true)}else{preset})
                     .child(hint(p,tr(zh,"选择常用模板后会填入名称、类型、Endpoint 与推荐模型，替换已选模型。API Key 仍需手动填写。","A preset resets the model list and keeps the pending key and enabled state."))))
-                .child(line().flex_wrap().items_end()
-                    .child(div().min_w(unit(180.)).flex_1().child(self.draft_field("name",tr(zh,"Provider 名称","Provider name"),false,w,cx)))
-                    .child(field_label(p,tr(zh,"Provider 类型","Provider type")).min_w(unit(180.)).child(if busy{kind.compact(true)}else{kind}))))
+                .child(fields).child(models))
     }
 
     fn provider_credentials(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (zh, p, busy) = (self.zh, self.palette, self.settings.pending());
         let generation = self.settings.generation;
-        let url = self.draft_field("baseUrl", tr(zh, "基础地址", "Base URL"), false, w, cx);
+        let url = self.draft_field("baseUrl", "API Endpoint", false, w, cx);
         let preview = model::preview(
             &self.settings.text("baseUrl", cx),
             self.settings.draft["kind"].as_str().unwrap_or_default(),
@@ -238,7 +283,7 @@ impl Workspace {
                     })),
             );
         }
-        section(p,tr(zh,"地址与认证","Endpoint and authentication")).child(url)
+        panel().flex_none().gap(unit(14.)).child(url)
             .when_some(preview,|d,v|d.child(hint(p,v)))
             .child(key_row)
             .child(line().flex_wrap()
@@ -274,7 +319,6 @@ impl Workspace {
         let generation = self.settings.generation;
         let id = self.settings.draft["id"].as_str().map(str::to_owned);
         let setup = self.provider_setup(w, cx);
-        let models = self.model_editor(w, cx);
         let caps = self.model_capabilities(w, cx);
         let credentials = self.provider_credentials(w, cx);
         let mut actions = line().flex_wrap();
@@ -286,8 +330,8 @@ impl Workspace {
             ));
         }
         panel()
+            .gap(unit(14.))
             .child(setup)
-            .child(models)
             .children(caps)
             .child(credentials)
             .child(

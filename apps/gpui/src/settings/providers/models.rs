@@ -222,7 +222,14 @@ impl Workspace {
             group = group.child(body.test_support());
         }
         if order.is_empty() {
-            group = group.child(hint(p, tr(zh, "尚未添加模型。", "No models configured.")))
+            group = group.child(hint(
+                p,
+                tr(
+                    zh,
+                    "暂无已加入的模型，请手动输入模型 ID，或从列表填充后点击 [+] 添加。",
+                    "No models added. Enter an ID or select a model, then click [+].",
+                ),
+            ))
         }
         group
     }
@@ -232,7 +239,7 @@ impl Workspace {
         let generation = self.settings.generation;
         let custom = self.settings.ai.custom;
         let selected = self.settings.ai.candidate.clone();
-        let mut picker = line().flex_wrap();
+        let mut picker = line().gap(unit(8.)).flex_wrap();
         if custom {
             let input = self.settings_input(
                 "model-custom",
@@ -245,7 +252,7 @@ impl Workspace {
             picker = picker.child(
                 div()
                     .flex_1()
-                    .min_w(unit(164.))
+                    .min_w(unit(100.))
                     .child(input)
                     .capture_key_down(cx.listener(move |ws, e: &KeyDownEvent, _, cx| {
                         if e.prefer_character_input
@@ -263,7 +270,16 @@ impl Workspace {
                     })),
             );
         } else {
-            let mut options = vec![(json!(""), tr(zh, "选择模型", "Choose model").into())];
+            let mut options = vec![
+                (
+                    json!(""),
+                    tr(zh, "选择模型以添加…", "Select a model to add…").into(),
+                ),
+                (
+                    Value::Null,
+                    tr(zh, "+ 手动输入模型 ID…", "+ Enter model ID manually…").into(),
+                ),
+            ];
             options.extend(
                 self.settings
                     .ai
@@ -277,19 +293,34 @@ impl Workspace {
                 options,
                 p,
                 cx,
-                move |ws, v, _, cx| {
+                move |ws, v, w, cx| {
                     if ws.ai_current(generation) {
+                        if v.is_null() {
+                            ws.settings.ai.custom = true;
+                            let _ = ws.settings_input(
+                                "model-custom",
+                                tr(zh, "模型 ID", "Model ID"),
+                                "",
+                                false,
+                                w,
+                                cx,
+                            );
+                            ws.settings.fields["model-custom"].update(cx, |s, cx| s.focus(w, cx));
+                            cx.notify();
+                            return;
+                        }
                         ws.settings.ai.candidate =
                             v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
                         cx.notify();
                     }
                 },
             );
-            picker = picker.child(div().flex_1().min_w(unit(164.)).child(if busy {
-                candidate.compact(true)
-            } else {
-                candidate
-            }));
+            picker = picker.child(
+                div()
+                    .flex_1()
+                    .min_w(unit(100.))
+                    .child(candidate.disabled(busy)),
+            );
         }
         let can_add = if custom {
             !self.settings.text("model-custom", cx).trim().is_empty()
@@ -299,7 +330,19 @@ impl Workspace {
         picker = picker
             .child(
                 p.action_button("model-add")
-                    .label(tr(zh, "添加模型", "Add model"))
+                    .w(unit(42.))
+                    .h(unit(36.))
+                    .rounded(unit(4.))
+                    .tooltip(tr(zh, "添加模型", "Add model"))
+                    .child(icon(
+                        "app-plus",
+                        14.,
+                        if busy || !can_add {
+                            p.disabled_text
+                        } else {
+                            p.text
+                        },
+                    ))
                     .disabled(busy || !can_add)
                     .on_click(cx.listener(move |ws, _, _, cx| {
                         if ws.ai_current(generation) {
@@ -307,44 +350,61 @@ impl Workspace {
                         }
                     })),
             )
-            .child(
-                p.action_button("model-entry")
-                    .label(if custom {
-                        tr(zh, "取消", "Cancel")
-                    } else {
-                        tr(zh, "手动输入", "Enter ID")
-                    })
-                    .disabled(busy)
-                    .on_click(cx.listener(move |ws, _, w, cx| {
-                        if ws.ai_current(generation) {
-                            ws.end_custom_model(cx);
-                            if !custom {
-                                ws.settings.ai.custom = true;
-                                let _ = ws.settings_input(
-                                    "model-custom",
-                                    tr(zh, "模型 ID", "Model ID"),
-                                    "",
-                                    false,
-                                    w,
-                                    cx,
-                                );
-                                ws.settings.fields["model-custom"]
-                                    .update(cx, |s, cx| s.focus(w, cx));
+            .when(custom, |row| {
+                row.child(
+                    p.action_button("model-entry")
+                        .label(tr(zh, "取消", "Cancel"))
+                        .disabled(busy)
+                        .on_click(cx.listener(move |ws, _, _, cx| {
+                            if ws.ai_current(generation) {
+                                ws.end_custom_model(cx);
                             }
-                        }
-                    })),
+                        })),
+                )
+            })
+            .when(!custom, |row| {
+                row.child(
+                    self.provider_button(Action::Models, tr(zh, "刷新列表", "Refresh list"), cx)
+                        .h(unit(36.))
+                        .rounded(unit(4.)),
+                )
+            });
+        let mut group = div().flex().flex_col().flex_none().min_w_0().gap(unit(8.));
+        group = group
+            .child(
+                field_label(
+                    p,
+                    tr(
+                        zh,
+                        "模型 在下拉框选择或手动输入模型 ID 后，点击右侧 [+] 按钮添加到列表。",
+                        "Model · Select or enter a model ID, then click [+] to add it.",
+                    ),
+                )
+                .flex_none()
+                .child(picker),
             )
-            .child(self.provider_button(Action::Models, tr(zh, "刷新模型", "Refresh models"), cx));
-        section(p, tr(zh, "已配置模型", "Configured models"))
-            .child(picker)
-            .child(hint(
+            .child(
+                field_label(
+                    p,
+                    tr(zh, "已加入 Provider 的模型:", "Models added to Provider:"),
+                )
+                .flex_none()
+                .gap(unit(4.))
+                .child(self.configured_models(cx)),
+            );
+        if self.settings.draft["models"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+        {
+            group = group.child(hint(
                 p,
                 tr(
                     zh,
                     "单击设为当前模型，拖动或按左右方向键排序。",
                     "Select a model to use it. Drag or press Left or Right to reorder.",
                 ),
-            ))
-            .child(self.configured_models(cx))
+            ));
+        }
+        group
     }
 }

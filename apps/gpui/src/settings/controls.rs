@@ -55,6 +55,17 @@ pub(super) fn panel() -> Div {
 }
 pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
     match key {
+        "name" => Some(tr(
+            zh,
+            "例如：OpenAI 或本地 Ollama",
+            "e.g. OpenAI or local Ollama",
+        )),
+        "baseUrl" => Some("https://api.example.com/v1"),
+        "model-custom" => Some(tr(
+            zh,
+            "输入模型 ID（例：deepseek-r1）",
+            "Enter model ID (e.g. deepseek-r1)",
+        )),
         "agent-socket" => Some(tr(zh, "留空使用 SSH_AUTH_SOCK", "Empty uses SSH_AUTH_SOCK")),
         "theme-name" => Some(tr(zh, "例如，我的深色主题", "For example, My dark theme")),
         _ => None,
