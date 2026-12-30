@@ -36,6 +36,8 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id.startswith("server-"):
+        return {"width": 1280, "height": 756}
     if case_id.startswith("workspace-"):
         return {"width": 1608 if case_id == "workspace-ai" else 1280, "height": 720}
     if case_id == "file-editor":
@@ -155,7 +157,24 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("tools-"):
+                if case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions"}:
+                    if case_id == "server-topology":
+                        page.locator(".server-topology__node").first.click()
+                        page.locator(".server-topology__identity").wait_for()
+                    elif case_id == "server-list":
+                        page.get_by_text("列表", exact=True).first.click()
+                    elif case_id in {"server-security", "server-scrollback", "server-shell", "settings-local-terminal", "settings-security-actions"}:
+                        control = page.locator(".terminal-scrollback-input") if case_id == "server-scrollback" else page.get_by_text("更换备份密码" if "security" in case_id else "恢复系统默认", exact=True).first
+                        control.wait_for()
+                        control.evaluate("""(el, history) => {
+                            let pane = el.parentElement
+                            while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement
+                            if (!pane) throw Error("Missing settings scroll region")
+                            pane.scrollTop = history ? el.getBoundingClientRect().top - 166 : pane.scrollHeight
+                        }""", case_id == "server-scrollback")
+                    page.mouse.move(0,0)
+                    page.wait_for_timeout(320)
+                elif case_id.startswith("tools-"):
                     module = case_id.split("-")[1]
                     tab = ["services", "containers", "processes", "tmux"].index(module)
                     page.locator(".host-tools-modules label").nth(tab).click()

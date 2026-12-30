@@ -68,7 +68,7 @@ pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
         )),
         "currentLockPassword" => Some(tr(zh, "输入当前主密码", "Enter current master password")),
         "lockPassword" => Some(tr(zh, "输入主密码", "Enter master password")),
-        "lockRepeat" | "backupRepeat" => Some(tr(zh, "再次输入密码", "Enter password again")),
+        "lockRepeat" | "backupRepeat" => Some(tr(zh, "再次输入新密码", "Enter new password again")),
         "currentBackupPassword" => Some(tr(
             zh,
             "输入当前远程备份密码",
@@ -91,6 +91,20 @@ pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
         "theme-name" => Some(tr(zh, "例如：我的深色主题", "For example: My dark theme")),
         _ => None,
     }
+}
+pub(super) fn configured_badge(p: Palette, label: &'static str, active: bool) -> Div {
+    let color = if active { p.success } else { p.faint };
+    div()
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .border_color(color)
+        .px(unit(8.))
+        .py(unit(3.))
+        .text_size(crate::ui::text(11.))
+        .line_height(crate::ui::text(13.2))
+        .text_color(color)
+        .child(label)
 }
 pub(super) fn section(p: Palette, title: &'static str) -> Div {
     div()

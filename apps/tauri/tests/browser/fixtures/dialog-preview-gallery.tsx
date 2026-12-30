@@ -1,4 +1,5 @@
 import React from 'react'
+import { ServerPreview, serverApi } from './server-preview'
 import { WorkspacePreview, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
@@ -157,15 +158,16 @@ function shared() {
   }
 }
 
-function settings(theme, initialTab) {
+function settings(theme, initialTab, inline = false) {
   return (
     <SettingsModal
       theme={theme}
       themeConfig={createDefaultThemeConfig(theme.endsWith('light') ? 'light' : 'dark')}
       customThemes={[]}
       locale="zhCN"
-      workspaceMode="standard"
-      uiPreferences={{}}
+      inline={inline}
+      workspaceMode={inline ? 'server-management' : 'standard'}
+      uiPreferences={initialTab === 'local-terminal' ? { localTerminalShells: { win32: 'pwsh.exe' } } : {}}
       initialTab={initialTab}
       onSetTheme={noop}
       onSetThemeConfig={noop}
@@ -178,6 +180,13 @@ function settings(theme, initialTab) {
 }
 
 function renderContent(id, theme) {
+  if (id.startsWith('server-'))
+    return (
+      <ServerPreview
+        id={id}
+        settings={settings(theme, id === 'server-security' ? 'security' : 'local-terminal', true)}
+      />
+    )
   if (/^(workspace|tools|copilot)-/.test(id)) return <WorkspacePreview id={id} />
   if (id.startsWith('session-')) {
     const { tabs, sessions, localFiles, localPath } = sessionFixture
@@ -731,10 +740,14 @@ window.renderPreview = (id, mode, shape) => {
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))
   window.__previewBookmarks = id === 'bookmarks-saved' ? bookmarks : undefined
   previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
-  window.fileterm = id.startsWith('settings')
-    ? undefined
-    : /^(workspace|tools|copilot)-/.test(id)
-      ? { ...previewFileterm, ...workspaceApi }
-      : previewFileterm
+  window.fileterm =
+    id.startsWith('server-') ||
+    ['settings-security', 'settings-security-actions', 'settings-local-terminal'].includes(id)
+      ? { ...previewFileterm, ...serverApi }
+      : id.startsWith('settings')
+        ? undefined
+        : /^(workspace|tools|copilot)-/.test(id)
+          ? { ...previewFileterm, ...workspaceApi }
+          : previewFileterm
   flushSync(() => reactRoot.render(<React.Fragment key={`${id}-${mode}`}>{renderContent(id, theme)}</React.Fragment>))
 }

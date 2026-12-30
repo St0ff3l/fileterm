@@ -128,7 +128,20 @@ impl Workspace {
             .when(location == "inspector", |d| d.flex_wrap());
         if location == "inspector" {
             let (symbol, role) = role_info(row.node.text("deviceRole"), self.zh);
-            content = content.child(icon(symbol, 12., p.muted)).child(role);
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(unit(4.))
+                    .px(unit(6.))
+                    .h(unit(19.))
+                    .rounded(unit(3.))
+                    .bg(p.chip)
+                    .text_size(crate::ui::text(10.))
+                    .text_color(p.muted)
+                    .child(icon(symbol, 12., p.muted))
+                    .child(role),
+            );
         }
         for (index, tag) in tags
             .iter()
@@ -152,14 +165,17 @@ impl Workspace {
                     .focusable()
                     .tab_stop(true)
                     .min_w_0()
-                    .max_w(unit(130.))
+                    .max_w(unit(84.))
                     .truncate()
                     .px(unit(6.))
-                    .py(unit(2.))
-                    .rounded(unit(6.))
-                    .text_size(crate::ui::text(11.))
+                    .h(unit(19.))
+                    .line_height(crate::ui::text(17.))
+                    .border_1()
+                    .border_color(if active { p.highlight } else { p.border })
+                    .rounded(unit(3.))
+                    .text_size(crate::ui::text(10.))
                     .cursor_pointer()
-                    .bg(if active { p.selected } else { p.section })
+                    .bg(if active { p.selected } else { p.chip })
                     .text_color(if active { p.highlight } else { p.muted })
                     .hover(move |s| s.bg(p.hover))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

@@ -155,6 +155,13 @@ fn dashboard_switches_views_and_filters_folders(cx: &mut gpui_kit::TestAppContex
         });
         w.render_frame(cx);
         assert!(w.try_find("app-plus").is_none());
+        if w.try_find("dashboard-online").is_some() {
+            w.click("dashboard-online", cx);
+            w.render_frame(cx);
+            assert!(w.try_find("dashboard-a").is_none());
+            w.click("dashboard-all", cx);
+            w.render_frame(cx);
+        }
         w.click("dashboard-list", cx);
         w.render_frame(cx);
         let first = view.read(cx).dashboard.source.1.first().unwrap().clone();

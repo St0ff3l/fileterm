@@ -164,39 +164,54 @@ impl Workspace {
                 .top(unit(rect.y * z))
                 .w(unit(rect.w * z))
                 .h(unit(rect.h * z))
-                .px(unit(10. * z))
-                .py(unit(7. * z))
+                .px(unit(9. * z))
+                .py(unit(6. * z))
                 .flex()
                 .flex_col()
-                .gap(unit(2. * z))
+                .gap(unit(3. * z))
                 .overflow_hidden()
-                .rounded(unit(10. * z))
+                .rounded(unit(6. * z))
                 .border_1()
                 .border_color(if selected {
                     p.highlight
                 } else {
                     p.border_default
                 })
-                .bg(p.card)
+                .bg(p.selected)
+                .when(selected, |d| {
+                    d.shadow(vec![
+                        BoxShadow::new(unit(0.), unit(0.), p.highlight).spread_radius(unit(1.)),
+                    ])
+                })
+                .when(!selected, |d| {
+                    d.hover(move |s| s.border_color(p.border_strong))
+                })
                 .cursor_grab()
-                .text_size(crate::ui::text(12. * z))
-                .line_height(crate::ui::text(15. * z))
+                .text_size(crate::ui::text(11. * z))
+                .line_height(crate::ui::text(13.2 * z))
                 .child(
                     line()
                         .gap(unit(5. * z))
                         .text_color(p.muted)
-                        .text_size(crate::ui::text(11. * z))
+                        .text_size(crate::ui::text(10. * z))
+                        .line_height(crate::ui::text(12. * z))
                         .child(icon(
                             if protocol == "SERIAL" {
                                 "material-usb"
                             } else {
                                 device
                             },
-                            14. * z,
-                            p.muted,
+                            12. * z,
+                            p.highlight,
                         ))
-                        .child(div().flex_1().truncate().child(role_label))
-                        .child(protocol)
+                        .child(
+                            div()
+                                .text_color(p.highlight)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .truncate()
+                                .child(role_label),
+                        )
+                        .child(div().flex_1().truncate().child(protocol))
                         .when(profile.is_some(), |d| {
                             d.child(p.status_indicator(
                                 match status {
@@ -211,7 +226,10 @@ impl Workspace {
                 .child(
                     div()
                         .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .mt(unit(1. * z))
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(crate::ui::text(13. * z))
+                        .line_height(crate::ui::text(15.6 * z))
                         .child(label),
                 )
                 .when_some(details, |d, s| {
@@ -291,7 +309,9 @@ impl Workspace {
                             card.child(
                                 line()
                                     .justify_between()
-                                    .child(div().truncate().child(title))
+                                    .text_size(crate::ui::text(10. * z))
+                                    .line_height(crate::ui::text(13. * z))
+                                    .child(div().text_color(p.muted).truncate().child(title))
                                     .child(
                                         if metric == "ip"
                                             && masked
@@ -338,20 +358,35 @@ impl Workspace {
         }
         let mut zoom = line().absolute().top(unit(10.)).right(unit(14.));
         for (id, title, next) in [
-            ("zoom-out", "−".into(), z / 1.2),
             ("zoom-reset", format!("{:.0}%", z * 100.), 1.),
+            ("zoom-out", "−".into(), z / 1.2),
             ("zoom-in", "+".into(), z * 1.2),
         ] {
-            zoom = zoom.child(p.action_button(id).panel_label(title).on_click(cx.listener(
-                move |ws, _, _, cx| {
-                    ws.topology.zoom_at(next, None);
-                    cx.notify();
-                },
-            )));
+            zoom = zoom.child(
+                p.action_button(id)
+                    .h(unit(30.))
+                    .p_0()
+                    .when(id == "zoom-reset", |d| d.ghost().w(unit(44.)))
+                    .when(id != "zoom-reset", |d| {
+                        d.w(unit(30.))
+                            .rounded_full()
+                            .bg(p.card)
+                            .border_1()
+                            .border_color(p.border_default)
+                    })
+                    .label(title)
+                    .on_click(cx.listener(move |ws, _, _, cx| {
+                        ws.topology.zoom_at(next, None);
+                        cx.notify();
+                    })),
+            );
         }
         zoom = zoom.child(
             p.icon_button("zoom-fit")
-                .size(unit(32.))
+                .rounded_full()
+                .border_1()
+                .border_color(p.border_default)
+                .size(unit(30.))
                 .accessibility_label(tr(zh, "适应画布", "Fit view"))
                 .tooltip(tr(zh, "适应画布", "Fit view"))
                 .child(icon("material-fit_screen", 16., p.text))
@@ -365,6 +400,42 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .overflow_hidden()
+            .border_1()
+            .border_color(p.border_default)
+            .rounded(unit(6.))
+            .bg(p.card)
+            .child({
+                let grid_scroll = state.scroll.clone();
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, w, _| {
+                        let step = unit(16. * z);
+                        let offset = grid_scroll.offset();
+                        let dot = unit(z.clamp(0.6, 1.5)).max(px(1.));
+                        let start = |v: Pixels| step * ((v / step + 0.5).rem_euclid(1.));
+                        let mut y = bounds.top() + start(offset.y);
+                        while y < bounds.bottom() {
+                            let mut x = bounds.left() + start(offset.x);
+                            while x < bounds.right() {
+                                w.paint_quad(
+                                    fill(
+                                        Bounds::new(
+                                            point(x - dot, y - dot),
+                                            size(dot * 2., dot * 2.),
+                                        ),
+                                        p.border_default,
+                                    )
+                                    .corner_radii(dot),
+                                );
+                                x += step;
+                            }
+                            y += step;
+                        }
+                    },
+                )
+                .absolute()
+                .size_full()
+            })
             .child(
                 div()
                     .id("topology-viewport")

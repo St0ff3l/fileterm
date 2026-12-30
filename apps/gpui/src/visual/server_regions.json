@@ -1,0 +1,235 @@
+{
+  "profiles": [
+    {
+      "id": "host0",
+      "name": "Build Linux",
+      "order": 0,
+      "host": "host0.example",
+      "port": 22,
+      "username": "demo",
+      "type": "ssh",
+      "deviceRole": "server",
+      "tags": ["lab"]
+    },
+    {
+      "id": "host1",
+      "name": "Edge Router",
+      "order": 1,
+      "host": "host1.example",
+      "port": 22,
+      "username": "demo",
+      "type": "ssh",
+      "deviceRole": "router",
+      "tags": []
+    },
+    {
+      "id": "host2",
+      "name": "Files VM",
+      "order": 2,
+      "host": "host2.example",
+      "port": 22,
+      "username": "demo",
+      "type": "ssh",
+      "deviceRole": "vm",
+      "tags": []
+    },
+    {
+      "id": "host3",
+      "name": "Lab Windows",
+      "order": 3,
+      "host": "host3.example",
+      "port": 22,
+      "username": "demo",
+      "type": "ssh",
+      "deviceRole": "server",
+      "tags": []
+    },
+    {
+      "id": "host4",
+      "name": "Office FTP",
+      "order": 4,
+      "host": "host4.example",
+      "port": 21,
+      "username": "demo",
+      "type": "ftp",
+      "deviceRole": "server",
+      "tags": []
+    },
+    {
+      "id": "host5",
+      "name": "Staging",
+      "order": 5,
+      "host": "host5.example",
+      "port": 22,
+      "username": "demo",
+      "type": "ssh",
+      "deviceRole": "server",
+      "tags": []
+    },
+    {
+      "id": "host6",
+      "name": "Worker 01",
+      "order": 6,
+      "host": "host6.example",
+      "port": 22,
+      "username": "demo",
+      "type": "ssh",
+      "deviceRole": "server",
+      "tags": []
+    },
+    {
+      "id": "host7",
+      "name": "Worker 02",
+      "order": 7,
+      "host": "host7.example",
+      "port": 22,
+      "username": "demo",
+      "type": "ssh",
+      "deviceRole": "server",
+      "tags": []
+    }
+  ],
+  "board": {
+    "nodes": [
+      {
+        "id": "host0",
+        "role": "server",
+        "x": 20,
+        "y": 20,
+        "size": "compact",
+        "metrics": ["cpu", "memory"]
+      },
+      {
+        "id": "host1",
+        "role": "router",
+        "x": 214,
+        "y": 20,
+        "size": "compact",
+        "metrics": ["cpu", "memory"]
+      },
+      {
+        "id": "host2",
+        "role": "vm",
+        "x": 408,
+        "y": 20,
+        "size": "compact",
+        "metrics": ["cpu", "memory"]
+      }
+    ],
+    "links": [
+      {
+        "from": "host0",
+        "to": "host1",
+        "kind": "relation",
+        "direction": "forward"
+      },
+      {
+        "from": "host1",
+        "to": "host2",
+        "kind": "relation",
+        "direction": "forward"
+      }
+    ]
+  },
+  "config": {
+    "host0": {
+      "updatedAt": 1760000000000,
+      "osName": "Linux",
+      "hostname": "build",
+      "kernelVersion": "6.6.0",
+      "architecture": "x86_64",
+      "uptimeSeconds": 2923200,
+      "cpuModel": "Example CPU 3.30GHz",
+      "cpuCores": 4,
+      "memoryTotal": "16 GB",
+      "diskUsed": "21 GB",
+      "diskSize": "100 GB",
+      "diskPercent": 21
+    }
+  },
+  "history": {
+    "host0": [
+      {
+        "ok": true,
+        "at": 1760000000000
+      },
+      {
+        "ok": true,
+        "at": 1759996400000
+      },
+      {
+        "ok": true,
+        "at": 1759992800000
+      },
+      {
+        "ok": true,
+        "at": 1759989200000
+      },
+      {
+        "ok": false,
+        "at": 1759985600000
+      },
+      {
+        "ok": true,
+        "at": 1759982000000
+      },
+      {
+        "ok": true,
+        "at": 1759978400000
+      },
+      {
+        "ok": true,
+        "at": 1759974800000
+      },
+      {
+        "ok": true,
+        "at": 1759971200000
+      },
+      {
+        "ok": true,
+        "at": 1759967600000
+      },
+      {
+        "ok": true,
+        "at": 1759964000000
+      },
+      {
+        "ok": true,
+        "at": 1759960400000
+      }
+    ]
+  },
+  "shells": [
+    {
+      "shell": "pwsh.exe",
+      "label": "PowerShell 7",
+      "path": "C:\\Program Files\\PowerShell\\7\\pwsh.exe"
+    },
+    {
+      "shell": "powershell.exe",
+      "label": "Windows PowerShell",
+      "path": "C:\\Windows\\System32\\powershell.exe"
+    },
+    {
+      "shell": "cmd.exe",
+      "label": "Command Prompt",
+      "path": "C:\\Windows\\System32\\cmd.exe"
+    },
+    {
+      "shell": "wsl.exe",
+      "label": "WSL",
+      "path": "C:\\Windows\\System32\\wsl.exe"
+    },
+    {
+      "shell": "bash.exe",
+      "label": "Bash",
+      "path": "C:\\Windows\\System32\\bash.exe"
+    }
+  ],
+  "security": {
+    "hasLockPassword": true,
+    "hasBackupPassword": true,
+    "idleLockMinutes": 0,
+    "lockEnabled": false
+  }
+}

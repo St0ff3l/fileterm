@@ -14,7 +14,6 @@ use crate::{
 };
 use gpui_kit::{
     component::{
-        button::ButtonVariants,
         input::{InputEvent, InputState},
         menu::ContextMenuExt,
     },
@@ -101,6 +100,7 @@ impl Workspace {
             .filter(|(n, _)| !n.folder())
             .map(|(n, _)| n)
             .collect::<Vec<_>>();
+        let host_width = self.host_width();
         let state = &mut self.dashboard;
         if state.source.0 != self.manager.sort
             || !state
@@ -130,7 +130,7 @@ impl Workspace {
             tags.insert(&state.tag);
         }
         let statuses = [
-            tr(zh, "全部", "All"),
+            tr(zh, "全部连接", "All connections"),
             tr(zh, "已连接", "Connected"),
             tr(zh, "连接中", "Connecting"),
             tr(zh, "未连接", "Not connected"),
@@ -206,22 +206,67 @@ impl Workspace {
                 },
             ));
         }
-        filters = filters.child(select(
-            "dashboard-status",
-            json!(state.status),
-            statuses
-                .iter()
-                .enumerate()
-                .map(|(i, label)| (json!(i), format!("{label}  {}", counts[i])))
-                .collect(),
-            p,
-            cx,
-            |ws, v, _, cx| {
-                ws.dashboard.status = v.as_u64().unwrap_or(0) as usize;
-                ws.dashboard.scroll.set_offset(Default::default());
-                cx.notify();
-            },
-        ));
+        let status_width = if zh { 364. } else { 510. };
+        let free = crate::ui::design(w.viewport_size().width)
+            - host_width
+            - 48.
+            - if state.collapsed || self.focus_mode {
+                44.
+            } else {
+                320.
+            };
+        if free >= status_width {
+            filters = filters.child(
+                Segments {
+                    neutral: true,
+                    key: "dashboard-status",
+                    selected: state.status,
+                    titles: statuses,
+                    font: 12.,
+                    palette: p,
+                    disabled: [false; 4],
+                }
+                .counted_control(
+                    tr(zh, "连接状态", "Connection status"),
+                    [
+                        "dashboard-all",
+                        "dashboard-online",
+                        "dashboard-connecting",
+                        "dashboard-offline",
+                    ],
+                    status_width,
+                    [
+                        (None, counts[0]),
+                        (Some(p.success), counts[1]),
+                        (Some(p.warning), counts[2]),
+                        (Some(p.faint), counts[3]),
+                    ],
+                    cx,
+                    |ws, i, cx| {
+                        ws.dashboard.status = i;
+                        ws.dashboard.scroll.set_offset(Default::default());
+                        cx.notify();
+                    },
+                ),
+            );
+        } else {
+            filters = filters.child(select(
+                "dashboard-status",
+                json!(state.status),
+                statuses
+                    .iter()
+                    .enumerate()
+                    .map(|(i, label)| (json!(i), format!("{label}  {}", counts[i])))
+                    .collect(),
+                p,
+                cx,
+                |ws, v, _, cx| {
+                    ws.dashboard.status = v.as_u64().unwrap_or(0) as usize;
+                    ws.dashboard.scroll.set_offset(Default::default());
+                    cx.notify();
+                },
+            ));
+        }
         if !tags.is_empty() {
             let mut options = vec![(json!(""), tr(zh, "全部标签", "All tags").into())];
             options.extend(tags.into_iter().map(|t| (json!(t), t.into())));
@@ -261,7 +306,7 @@ impl Workspace {
             .control(
                 tr(zh, "总览视图", "Overview view"),
                 ["dashboard-cards", "dashboard-list"],
-                132.,
+                108.,
                 cx,
                 |ws, i, cx| {
                     ws.dashboard.list = i == 1;
@@ -272,20 +317,22 @@ impl Workspace {
             .flex_none();
         let title = folders_title(&self.store.folders, root, zh);
         let head = div()
+            .min_h(unit(36.))
             .flex()
             .items_center()
-            .gap(unit(8.))
+            .gap(unit(12.))
             .flex_none()
-            .child(icon("material-dashboard", 20., p.text))
+            .child(icon("material-dashboard", 26., p.highlight))
             .child(
                 column(1.)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(crate::ui::text(18.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_size(crate::ui::text(24.))
+                    .line_height(crate::ui::text(28.8))
                     .child(title),
             )
             .child(
                 p.icon_button("dashboard-create")
-                    .size(unit(32.))
+                    .size(unit(36.))
                     .accessibility_label(tr(zh, "新建连接", "New connection"))
                     .child(icon("app-plus", 16., p.text))
                     .on_click(cx.listener(|ws, _, w, cx| ws.edit_profile(None, false, w, cx))),
@@ -296,8 +343,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .px(unit(24.))
-            .pt(unit(22.))
-            .pb(unit(30.))
+            .pt(unit(23.))
+            .pb(unit(if state.list { 6. } else { 30. }))
             .gap(unit(16.))
             .overflow_y_scroll()
             .track_scroll(&state.scroll)
@@ -314,10 +361,10 @@ impl Workspace {
                             .flex()
                             .flex_wrap()
                             .items_center()
-                            .gap(unit(10.))
+                            .gap(unit(8.))
                             .child(self.workspace_search(
                                 &state.search,
-                                (width - 142.).max(138.),
+                                (width - 116.).max(138.),
                                 placeholder(zh),
                                 w,
                                 cx,
@@ -334,7 +381,14 @@ impl Workspace {
             )));
         } else {
             let mut grid = if state.list {
-                div().flex().flex_col().child(self.dashboard_columns(cx))
+                div()
+                    .flex()
+                    .flex_col()
+                    .rounded(unit(6.))
+                    .border_1()
+                    .border_color(p.border_default)
+                    .bg(p.card)
+                    .child(self.dashboard_columns(cx))
             } else {
                 div()
                     .grid()
@@ -362,7 +416,26 @@ impl Workspace {
                         .focusable()
                         .tab_stop(true)
                         .cursor_pointer()
-                        .when(active, |d| d.border_color(p.highlight).bg(p.selected))
+                        .when(active, |d| {
+                            d.when(!state.list, |d| {
+                                d.border_color(p.highlight).shadow(vec![
+                                    BoxShadow::new(unit(0.), unit(0.), p.highlight)
+                                        .spread_radius(unit(1.)),
+                                ])
+                            })
+                            .when(state.list, |d| {
+                                d.bg(p.hover).child(
+                                    div()
+                                        .absolute()
+                                        .left_0()
+                                        .top(unit(5.))
+                                        .bottom(unit(5.))
+                                        .w(unit(3.))
+                                        .bg(p.text)
+                                        .rounded_r(unit(2.)),
+                                )
+                            })
+                        })
                         .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                         .focus_visible(move |d| d.border_color(p.focus_ring).border_1())
                         .on_click(cx.listener(move |ws, _: &ClickEvent, _, cx| {
@@ -421,7 +494,8 @@ impl Workspace {
                 );
             }
             body = body.child(
-                grid.flex_none()
+                grid.flex_shrink_0()
+                    .when(state.list, |d| d.flex_grow(1.))
                     .id("dashboard-grid")
                     .test_support()
                     .on_click(cx.listener(|ws, _, _, cx| {
@@ -434,11 +508,21 @@ impl Workspace {
             .flex()
             .size_full()
             .bg(p.bg)
-            .child(div().flex_1().min_w_0().h_full().child(scroll::vertical(
-                body,
-                &state.scroll,
-                p,
-            )))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .child(scroll::vertical(body, &state.scroll, p)),
+                    )
+                    .child(self.footer(cx)),
+            )
             .child(self.dashboard_inspector(selected, collapsed, side, cx))
     }
 }

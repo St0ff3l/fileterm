@@ -203,6 +203,12 @@ impl Topology {
 }
 
 impl Workspace {
+    #[cfg(all(test, windows))]
+    pub(crate) fn preview_board(&mut self, board: &Value, cx: &mut Context<Self>) {
+        self.topology.board = Board::decode(&board.to_string(), 1.).unwrap();
+        self.topology.loaded = true;
+        self.topology.sync_focus(cx);
+    }
     pub(crate) fn load_topology(&mut self, cx: &mut Context<Self>) {
         if self.store.locked {
             return;
@@ -349,24 +355,28 @@ impl Workspace {
         let enabled =
             !state.candidate.is_empty() && options.iter().any(|(id, _)| id == &state.candidate);
         let header = line()
-            .px(unit(24.))
-            .py(unit(16.))
+            .min_h(unit(36.))
+            .flex_wrap()
             .flex_none()
-            .child(icon("material-edit_note", 20., p.text))
+            .child(icon("material-edit_note", 26., p.highlight))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(crate::ui::text(18.))
+                    .ml(unit(4.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_size(crate::ui::text(24.))
+                    .line_height(crate::ui::text(28.8))
                     .child(tr(zh, "拓扑画板", "Topology board")),
             )
             .child(
                 p.action_button("topology-routes")
                     .panel_label(tr(zh, "代理和跳板连线", "Proxy and jump routes"))
                     .aria_selected(state.show_routes)
-                    .when(state.show_routes, |d| d.bg(p.selected))
+                    .when(state.show_routes, |d| {
+                        d.bg(p.chip).border_1().border_color(p.highlight)
+                    })
                     .on_click(cx.listener(|ws, _, w, cx| {
                         let state = &mut ws.topology;
                         state.show_routes = !state.show_routes;
@@ -376,17 +386,22 @@ impl Workspace {
                         cx.notify();
                     })),
             )
-            .child(div().w(unit(206.)).child(select(
-                "topology-candidate",
-                json!(state.candidate),
-                options,
-                p,
-                cx,
-                |ws, v, _, cx| {
-                    ws.topology.candidate = v.as_str().unwrap_or_default().into();
-                    cx.notify();
-                },
-            )))
+            .child(
+                div().w(unit(224.)).child(
+                    select(
+                        "topology-candidate",
+                        json!(state.candidate),
+                        options,
+                        p,
+                        cx,
+                        |ws, v, _, cx| {
+                            ws.topology.candidate = v.as_str().unwrap_or_default().into();
+                            cx.notify();
+                        },
+                    )
+                    .panel(false),
+                ),
+            )
             .child(
                 p.icon_button("topology-add")
                     .size(unit(32.))
@@ -422,13 +437,17 @@ impl Workspace {
                     })),
             );
         let available =
-            (crate::ui::design(w.viewport_size().width) - self.host_width() - 332.).max(264.);
+            (crate::ui::design(w.viewport_size().width) - self.host_width() - 380.).max(264.);
         let width = state.details_width.min(available);
         div()
             .size_full()
             .flex()
             .flex_col()
             .bg(p.bg)
+            .px(unit(24.))
+            .pt(unit(23.))
+            .pb(unit(12.))
+            .gap(unit(16.))
             .child(header)
             .child(
                 div()
@@ -477,7 +496,11 @@ impl Workspace {
                             .w(unit(width))
                             .flex_none()
                             .h_full()
-                            .bg(p.sidebar)
+                            .bg(p.card)
+                            .border_1()
+                            .border_color(p.border_default)
+                            .rounded(unit(6.))
+                            .overflow_hidden()
                             .child(scroll::pane(
                                 format!(
                                     "topology-details-{}-{}",

@@ -50,7 +50,6 @@ fn disk_summary(p: crate::Palette, config: &Value, zh: bool) -> Div {
     };
     line()
         .min_w_0()
-        .flex_1()
         .child(div().truncate().child(value))
         .when_some(config["diskPercent"].as_f64(), |d, pct| {
             let pct = pct.clamp(0., 100.).round();
@@ -92,20 +91,26 @@ impl Workspace {
             .test_support()
             .flex()
             .flex_col()
-            .gap(unit(10.))
+            .gap(unit(11.))
+            .text_size(crate::ui::text(11.))
+            .line_height(crate::ui::text(14.5))
+            .font_weight(FontWeight::MEDIUM)
             .child(
                 line()
-                    .child(icon("material-dns", 14., p.muted))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(
-                        zh,
-                        "服务器配置",
-                        "Server configuration",
-                    )))
+                    .child(icon("material-dns", 13., p.highlight))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(crate::ui::text(12.))
+                            .line_height(crate::ui::text(16.))
+                            .child(tr(zh, "服务器配置", "Server configuration")),
+                    )
                     .when(cached && config.is_object(), |d| {
                         d.child(
                             div()
                                 .text_color(p.muted)
-                                .text_size(crate::ui::text(11.))
+                                .ml_auto()
+                                .text_size(crate::ui::text(9.))
                                 .child(format!(
                                     "{} {}",
                                     tr(zh, "最后更新", "Updated"),
@@ -123,7 +128,9 @@ impl Workspace {
         }
         let label = |title| {
             div()
-                .w(unit(72.))
+                .font_weight(FontWeight::NORMAL)
+                .text_size(crate::ui::text(10.))
+                .line_height(crate::ui::text(12.))
                 .flex_none()
                 .text_color(p.muted)
                 .child(title)
@@ -151,19 +158,26 @@ impl Workspace {
                 value
             };
             body = body.child(
-                line().child(label(title)).child(
-                    div()
-                        .id(key)
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child(value.clone())
-                        .tooltip(move |w, cx| Tooltip::new(value.clone()).build(w, cx)),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(unit(2.))
+                    .child(label(title))
+                    .child(
+                        div()
+                            .id(key)
+                            .min_w_0()
+                            .truncate()
+                            .child(value.clone())
+                            .tooltip(move |w, cx| Tooltip::new(value.clone()).build(w, cx)),
+                    ),
             );
         }
         body.child(
-            line()
+            div()
+                .flex()
+                .flex_col()
+                .gap(unit(2.))
                 .child(label(tr(zh, "磁盘", "Disk")))
                 .child(disk_summary(p, config, zh)),
         )
@@ -172,44 +186,51 @@ impl Workspace {
     pub(super) fn server_insights(&self, row: &Row, metrics: &Value) -> Div {
         let (p, zh) = (self.palette, self.zh);
         let cache = &self.sessions.insights;
-        let mut panel = div()
-            .flex()
-            .flex_col()
-            .gap(unit(10.))
-            .pt(unit(8.))
-            .border_t_1()
-            .border_color(p.border);
+        let card = || {
+            div()
+                .flex()
+                .flex_col()
+                .p(unit(12.))
+                .rounded(unit(6.))
+                .border_1()
+                .border_color(p.border_default)
+                .bg(p.card)
+                .gap(unit(8.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_size(crate::ui::text(11.))
+                .line_height(crate::ui::text(14.))
+        };
+        let mut sections = div().flex().flex_col().gap(unit(12.));
         if !matches!(row.node.text("type"), "rdp" | "vnc") {
-            panel = if metrics.is_null() {
-                panel.child(self.hardware(&cache.config[row.id], true))
+            sections = sections.child(if metrics.is_null() {
+                card().child(self.hardware(&cache.config[row.id], true))
             } else {
-                panel.child(self.hardware(&crate::session::insights::project(metrics, 0), false))
-            };
+                card().child(self.hardware(&crate::session::insights::project(metrics, 0), false))
+            });
         }
-        panel = panel.child(
+        let mut panel = card().child(
             line()
                 .id("inspector-history")
                 .test_support()
-                .pt(unit(8.))
-                .border_t_1()
-                .border_color(p.border)
-                .child(icon("app-history", 14., p.muted))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(
-                    zh,
-                    "连接历史",
-                    "Connection history",
-                ))),
+                .child(icon("app-history", 13., p.highlight))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(crate::ui::text(12.))
+                        .line_height(crate::ui::text(16.))
+                        .child(tr(zh, "连接历史", "Connection history")),
+                ),
         );
         let history = cache.history[row.id]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
         if history.is_empty() {
-            return panel.child(div().text_color(p.muted).child(tr(
+            return sections.child(panel.child(div().text_color(p.muted).child(tr(
                 zh,
                 "暂无连接记录",
                 "No connection history yet",
-            )));
+            ))));
         }
         for (i, event) in history.iter().take(12).enumerate() {
             let ok = event["ok"] == true;
@@ -228,18 +249,26 @@ impl Workspace {
                             zh,
                             false,
                         )))
-                        .child(div().text_color(color).child(if ok {
-                            tr(zh, "成功", "Success")
-                        } else {
-                            tr(zh, "连接失败", "Connection failed")
-                        }))
+                        .child(
+                            div()
+                                .text_color(color)
+                                .bg(color.opacity(0.1))
+                                .rounded(unit(3.))
+                                .px(unit(5.))
+                                .text_size(crate::ui::text(9.))
+                                .child(if ok {
+                                    tr(zh, "成功", "Success")
+                                } else {
+                                    tr(zh, "连接失败", "Connection failed")
+                                }),
+                        )
                         .when_some(error, |d, error| {
                             let message = error.to_owned();
                             d.tooltip(move |w, cx| Tooltip::new(message.clone()).build(w, cx))
                         }),
                 );
         }
-        panel
+        sections.child(panel)
     }
 }
 

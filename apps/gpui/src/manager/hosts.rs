@@ -79,19 +79,21 @@ impl Workspace {
         div()
             .flex()
             .items_center()
-            .h(unit(40.))
+            .h(unit(34.))
+            .pt(unit(6.))
             .flex_none()
             .when(collapsed, |d| d.justify_center())
             .when(!collapsed, |d| {
                 d.justify_between()
-                    .pl(unit(6.))
+                    .px(unit(4.))
+                    .text_color(p.muted)
+                    .text_size(crate::ui::text(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr(self.zh, "主机", "Hosts"))
             })
             .child(
                 p.icon_button("host-toggle")
-                    .ghost()
-                    .size(unit(26.))
+                    .size(unit(20.))
                     .p_0()
                     .accessibility_label(label)
                     .tooltip(label)
@@ -299,6 +301,7 @@ impl Workspace {
             .min_h_0()
             .border_t_1()
             .border_color(p.border)
+            .mt(unit(12.))
             .pt(unit(8.))
             .gap(unit(7.))
             .text_color(p.muted)
@@ -312,11 +315,11 @@ impl Workspace {
                 )
             })
             .when(empty && !collapsed, |d| {
-                d.child(tr(
+                d.child(div().px(unit(4.)).text_size(crate::ui::text(12.)).child(tr(
                     self.zh,
                     "还没有已连接的服务器。",
                     "No connected servers yet.",
-                ))
+                )))
             })
             .when(!empty, |d| {
                 d.child(scroll::vertical(list, &self.hosts.scroll, p))

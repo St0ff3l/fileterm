@@ -223,9 +223,7 @@ impl Workspace {
             .border_r_1()
             .border_color(p.border)
             .when(!collapsed, |d| d.px(unit(if server { 10. } else { 16. })))
-            .when(server, |d| {
-                d.gap(unit(12.)).child(self.host_header(collapsed, cx))
-            })
+            .when(server, |d| d.child(self.host_header(collapsed, cx)))
             .child(
                 div()
                     .id("nav")

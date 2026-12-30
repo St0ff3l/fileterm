@@ -6,8 +6,7 @@ use crate::{Page, Workspace, summary, tr, ui::unit};
 use gpui_kit::{
     ClipboardItem, Context, Div, Window,
     component::{
-        Disableable, Sizable,
-        button::ButtonVariants,
+        Disableable,
         menu::{PopupMenu, PopupMenuItem},
     },
     div,
@@ -221,11 +220,27 @@ impl Workspace {
             line = line.child(
                 self.palette
                     .action_button(format!("{scope}-{key}"))
-                    .small()
-                    .compact_label(title)
+                    .flex_1()
+                    .min_w_0()
+                    .rounded(unit(4.))
+                    .bg(self.palette.card)
+                    .border_1()
+                    .border_color(self.palette.border)
+                    .child(crate::icon(
+                        match action {
+                            Action::Edit => "manager-app-edit",
+                            Action::Activate => "manager-app-terminal",
+                            Action::Disconnect => "power",
+                            _ => "manager-app-connections",
+                        },
+                        13.,
+                        self.palette.text,
+                    ))
+                    .panel_label(title)
+                    .h(unit(32.))
+                    .min_w_0()
+                    .px(unit(3.))
                     .gap(unit(4.))
-                    .px(unit(4.))
-                    .when(action == Action::Connect, |b| b.primary())
                     .disabled(!enabled || self.store.locked)
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         ws.invoke_server_action(&id, &expected, action, topology, w, cx)

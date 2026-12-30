@@ -355,6 +355,7 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .when(page == Page::Settings, |d| d.flex_none().pr(unit(16.)))
                     .h_full()
                     .flex()
                     .items_center()
@@ -364,13 +365,15 @@ impl Workspace {
                     .child(title),
             )
             .child(search)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .window_control_area(gpui_kit::WindowControlArea::Drag),
-            )
+            .when(page != Page::Settings, |d| {
+                d.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .window_control_area(gpui_kit::WindowControlArea::Drag),
+                )
+            })
             .child(
                 p.close_button(id, false, cx)
                     .accessibility_label(tr(self.zh, "关闭", "Close"))

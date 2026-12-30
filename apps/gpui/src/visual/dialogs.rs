@@ -1,4 +1,5 @@
 mod workspace;
+mod server;
 use super::*;
 use gpui_kit::InputEvent;
 use gpui_kit::component::WindowExt;
@@ -80,7 +81,10 @@ fn dialog_previews() {
                             .save(file)
                             .unwrap();
                     } else {
-                        if name.starts_with("workspace-") {
+                        if name.starts_with("server-") {
+                            let top=(w.scale_factor()*64.).round() as u32;
+                            image::imageops::crop_imm(&img,0,top,img.width(),img.height()-top).to_image().save(file).unwrap();
+                        } else if name.starts_with("workspace-") {
                             workspace::save_region(name, &img, &file, w);
                         } else {img.save(file).unwrap();}
                     }
@@ -91,7 +95,8 @@ fn dialog_previews() {
                         })).unwrap();
                 cx.background_executor().timer(settle).await;
                 let regions_only=std::env::var_os("FILETERM_WORKSPACE_PREVIEWS_ONLY").is_some();
-                if !regions_only {
+                let server_only=std::env::var_os("FILETERM_SERVER_PREVIEWS_ONLY").is_some();
+                if !server_only && !regions_only {
                 let dark = variant.starts_with("dark");
                 let route_width = if dark { 900. } else { 860. };
                 for (kind, name, x, y) in [
@@ -113,7 +118,7 @@ fn dialog_previews() {
                         .update(cx, |_, w, cx| {
                             view.update(cx, |s, cx| match kind {
                                 "editor" => s.edit_profile(None, false, w, cx),
-                                "settings" => s.open_settings_window(w, cx),
+                                "settings" => {s.set_preference(json!({"localTerminalShells":{"win32":"pwsh.exe"}}),w,cx); s.open_settings_window(w, cx)},
                                 "connection-manager" => s.open_manager_window(Page::Connections, w, cx),
                                 "command-manager" => s.open_manager_window(Page::Commands, w, cx),
                                 "command-form" => {
@@ -160,7 +165,12 @@ fn dialog_previews() {
                     if kind == "settings" {
                         for tab in ["terminal", "security", "ai", "sync", "updates", "agent"] {
                             child
-                                .update(cx, |_, w, cx| w.click(format!("settings-{tab}"), cx))
+                                .update(cx, |_, w, cx| {
+                                    w.click(format!("settings-{tab}"), cx);
+                                    if matches!(tab,"terminal"|"security"){
+                                        view.update(cx,|s,cx|{s.settings.preview_tab(tab,&server::fixture_data());cx.notify();});
+                                    }
+                                })
                                 .unwrap();
                             cx.background_executor().timer(settle).await;
                             child
@@ -503,8 +513,9 @@ fn dialog_previews() {
                     })
                     .unwrap();
                 }
-                workspace::record(window, &view, cx, &mut shot).await;
-                assert_eq!(recorded.len(), if regions_only {26} else {84});
+                if !server_only {workspace::record(window, &view, cx, &mut shot).await;}
+                server::record(window,&view,cx,&mut shot).await;
+                assert_eq!(recorded.len(), if server_only {6} else if regions_only {32} else {90});
             }
             window
                 .update(cx, |_, w, cx| {

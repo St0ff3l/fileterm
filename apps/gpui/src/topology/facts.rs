@@ -65,6 +65,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(unit(8.))
+            .line_height(text(16.))
             .pt(unit(12.))
             .border_t_1()
             .border_color(p.border)
@@ -72,6 +73,7 @@ impl Workspace {
             .child(
                 div()
                     .text_size(text(16.))
+                    .line_height(text(19.2))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             );

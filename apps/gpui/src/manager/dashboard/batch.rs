@@ -52,6 +52,9 @@ struct Dialog {
 }
 
 impl Workspace {
+    pub(super) fn has_batch_targets(&self) -> bool {
+        !self.dashboard.batch.available.is_empty()
+    }
     pub(super) fn batch_check(&self, row: &Row, cx: &Context<Self>) -> Div {
         let s = &self.dashboard.batch;
         let mut cell = div().w(unit(18.)).flex_none();
@@ -86,7 +89,7 @@ impl Workspace {
         let p = self.palette;
         let s = &self.dashboard.batch;
         let hosts = s.hosts(rows);
-        let label = tr(zh, "批量执行", "Run batch");
+        let label = tr(zh, "批量执行命令", "Run batch");
         let label = if hosts.is_empty() {
             label.to_owned()
         } else {
@@ -107,7 +110,7 @@ impl Workspace {
         } else {
             tr(
                 zh,
-                "请先连接支持 Shell 集成的 SSH 主机",
+                "连接支持命令执行的 SSH 主机后，即可勾选。",
                 "Connect an SSH host with shell integration first",
             )
         };
@@ -134,7 +137,7 @@ impl Workspace {
             )
             .child(
                 p.action_button("dashboard-batch-history")
-                    .panel_label(tr(zh, "执行历史", "Batch history"))
+                    .panel_label(tr(zh, "批量运行记录", "Batch history"))
                     .on_click(cx.listener(|ws, _, w, cx| {
                         ws.open_batch(Mode::History, w, cx);
                     })),

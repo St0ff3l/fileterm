@@ -350,6 +350,7 @@ impl Workspace {
                 if change.backup() {
                     self.settings.draft["hasBackupPassword"] = next.has_backup_password.into()
                 } else {
+                    self.settings.initial_lock_enabled = next.lock_enabled;
                     self.settings.draft = json!(next);
                 }
                 for key in if change.backup() { BACKUP } else { MASTER } {
@@ -423,6 +424,7 @@ impl Workspace {
             && self.settings.draft != json!(flags)
         {
             self.settings.clear_secrets();
+            self.settings.initial_lock_enabled = flags.lock_enabled;
             self.settings.draft = json!(flags);
         }
         cx.notify();

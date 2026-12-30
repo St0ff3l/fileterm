@@ -21,7 +21,7 @@ writeFileSync(join(tempDir, 'index.html'), sourceHtml)
 const workspaceTargets = Object.fromEntries(
   Array.from(
     readFileSync(join(previewDir, 'index.html'), 'utf8').matchAll(
-      /data-preview-id="((?:workspace|tools|copilot)-[^"]+)"/g
+      /data-preview-id="((?:workspace|tools|copilot|server)-[^"]+)"/g
     ),
     ([, id]) => [id, id === 'copilot-delete' ? '.confirm-action-dialog' : '.workspace-preview-region']
   )
@@ -48,7 +48,7 @@ const inventory = [
       ])
   )
 ].sort()
-assert.equal(inventory.length, 85, `Expected 85 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 91, `Expected 91 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory

@@ -45,7 +45,8 @@ impl Workspace {
             .flex()
             .flex_col()
             .p(unit(14.))
-            .gap(unit(10.))
+            .gap(unit(12.))
+            .line_height(crate::ui::text(16.))
             .text_size(crate::ui::text(13.));
         if let Some(draft) = &state.link_draft {
             return self.link_editor(panel, draft, w, cx);
@@ -95,42 +96,50 @@ impl Workspace {
                     )
                 })
                 .collect();
-            panel = panel.child(tr(zh, "设备类型", "Device role")).child(select(
-                "role",
-                json!(role),
-                roles,
-                p,
-                cx,
-                move |ws, v, _, cx| {
-                    if ws.can_navigate() {
-                        ws.topology_role(&key, v, cx);
-                    }
-                },
-            ));
-            panel = panel
+            let identity = div()
+                .flex()
+                .flex_col()
+                .gap(unit(8.))
+                .py(unit(12.))
+                .border_b_1()
+                .border_color(p.border)
+                .text_color(p.muted)
+                .text_size(crate::ui::text(12.))
+                .child(tr(zh, "设备类型", "Device role"))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(unit(6.))
-                        .child(tr(zh, "画板显示名称", "Canvas label"))
-                        .child(
-                            p.panel_button("topology-restore-label", zh, w)
-                                .panel_label(tr(zh, "恢复原名", "Restore original name"))
-                                .disabled(state.label.read(cx).value().is_empty())
-                                .on_click(cx.listener(|ws, _, w, cx| {
-                                    ws.topology
-                                        .label
-                                        .update(cx, |label, cx| label.replace_all("", w, cx));
-                                })),
-                        ),
-                )
-                .child(Input::new(&state.label).h(unit(32.)));
+                    select("role", json!(role), roles, p, cx, move |ws, v, _, cx| {
+                        if ws.can_navigate() {
+                            ws.topology_role(&key, v, cx);
+                        }
+                    })
+                    .panel(false),
+                );
+            panel = panel.child(
+                identity
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(unit(6.))
+                            .child(tr(zh, "画板显示名称", "Canvas label"))
+                            .child(
+                                p.panel_button("topology-restore-label", zh, w)
+                                    .panel_label(tr(zh, "恢复原名", "Restore original name"))
+                                    .disabled(state.label.read(cx).value().is_empty())
+                                    .on_click(cx.listener(|ws, _, w, cx| {
+                                        ws.topology
+                                            .label
+                                            .update(cx, |label, cx| label.replace_all("", w, cx));
+                                    })),
+                            ),
+                    )
+                    .child(Input::new(&state.label).h(unit(32.))),
+            );
         }
         panel = panel.child(self.topology_disclosure(
             super::services::DISPLAY,
-            tr(zh, "显示设置", "Display settings"),
+            tr(zh, "节点显示", "Display settings"),
             cx,
         ));
         if state.display_expanded {
@@ -199,43 +208,41 @@ impl Workspace {
             let available = options.len() > 1;
             let target = state.target.clone();
             let valid = !target.is_empty() && options.iter().any(|(v, _)| v == &target);
-            panel = panel.child(
-                select(
-                    "topology-link-target",
-                    if valid { json!(target) } else { json!("") },
-                    options,
-                    p,
-                    cx,
-                    move |ws, v, _, cx| {
-                        if !ws.can_navigate()
-                            || ws.topology.selected != key
-                            || ws.topology.link_draft.is_some()
-                        {
-                            return;
-                        }
-                        let s = &mut ws.topology;
-                        let Some(target) = v.as_str().filter(|target| {
-                            *target != s.selected
-                                && !target.starts_with("topology-proxy:")
-                                && s.board
-                                    .nodes
-                                    .iter()
-                                    .any(|n| n["id"] == *target && s.visible(n))
-                        }) else {
-                            return;
-                        };
-                        s.target = target.to_owned();
-                        cx.notify();
-                    },
-                )
-                .unavailable(vec![json!("")])
-                .compact(!available),
-            );
+            let picker = select(
+                "topology-link-target",
+                if valid { json!(target) } else { json!("") },
+                options,
+                p,
+                cx,
+                move |ws, v, _, cx| {
+                    if !ws.can_navigate()
+                        || ws.topology.selected != key
+                        || ws.topology.link_draft.is_some()
+                    {
+                        return;
+                    }
+                    let s = &mut ws.topology;
+                    let Some(target) = v.as_str().filter(|target| {
+                        *target != s.selected
+                            && !target.starts_with("topology-proxy:")
+                            && s.board
+                                .nodes
+                                .iter()
+                                .any(|n| n["id"] == *target && s.visible(n))
+                    }) else {
+                        return;
+                    };
+                    s.target = target.to_owned();
+                    cx.notify();
+                },
+            )
+            .unavailable(vec![json!("")])
+            .panel(!available);
             let exists = valid && state.board.link(&id, &target).is_some();
             let key = id.clone();
             panel = panel.child(
-                div().flex().child(
-                    p.panel_button("topology-link", zh, w)
+                line().child(div().flex_1().min_w_0().child(picker)).child(
+                    p.action_button("topology-link")
                         .disabled(!valid)
                         .panel_label(if exists {
                             tr(zh, "删除连线", "Remove link")

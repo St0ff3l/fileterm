@@ -168,6 +168,7 @@ enum FieldStyle {
     Pane,
     Compact,
     Toolbar,
+    Panel,
 }
 
 #[derive(IntoElement)]
@@ -206,6 +207,10 @@ impl Dropdown {
         self.style = FieldStyle::Compact;
         self.disabled(disabled)
     }
+    pub(crate) fn panel(mut self, disabled: bool) -> Self {
+        self.style = FieldStyle::Panel;
+        self.disabled(disabled)
+    }
     pub(crate) fn toolbar(mut self, disabled: bool) -> Self {
         self.style = FieldStyle::Toolbar;
         self.disabled(disabled)
@@ -226,7 +231,9 @@ impl RenderOnce for Dropdown {
         let title = index
             .map(|i| self.options[i.section].1.clone())
             .unwrap_or_else(|| self.current.as_str().unwrap_or("—").to_owned());
-        let font = if self.style == FieldStyle::Toolbar {
+        let font = if self.style == FieldStyle::Panel {
+            Some(12.)
+        } else if self.style == FieldStyle::Toolbar {
             Some(super::small_control_font_size(self.palette, w))
         } else if self.header.is_some() || self.style == FieldStyle::Pane {
             Some(11.)
@@ -383,12 +390,15 @@ impl RenderOnce for Trigger {
         });
         let header = self.header.as_ref();
         let compact = self.style == FieldStyle::Compact;
-        let toolbar = self.style == FieldStyle::Toolbar;
+        let panel = self.style == FieldStyle::Panel;
+        let toolbar = self.style == FieldStyle::Toolbar || panel;
         let pane = self.style == FieldStyle::Pane;
         let standard = header.is_none() && !compact;
         let p = self.palette;
         let (height, inset, arrow) = if pane {
             (22., 6., 12.)
+        } else if panel {
+            (32., 10., 16.)
         } else if toolbar {
             (28., 8., 14.)
         } else if standard {

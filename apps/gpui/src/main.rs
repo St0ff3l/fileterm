@@ -707,9 +707,11 @@ impl Render for Workspace {
                                 .when(self.page == Page::Transfers, |d| {
                                     d.child(self.transfer_strip(None, window, cx))
                                 })
-                                .when(self.page != Page::Transfers && !self.server_mode(), |d| {
-                                    d.child(self.footer(cx))
-                                }),
+                                .when(
+                                    self.page != Page::Transfers
+                                        && !(self.server_mode() && self.page == Page::Overview),
+                                    |d| d.child(self.footer(cx)),
+                                ),
                         ),
                 );
             }

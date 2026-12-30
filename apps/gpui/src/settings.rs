@@ -165,6 +165,7 @@ pub(crate) struct Settings {
     search: Entity<InputState>,
     fields: HashMap<&'static str, Entity<InputState>>,
     draft: Value,
+    initial_lock_enabled: bool,
     feedback: Option<String>,
     shortcut_blur: Option<Subscription>,
     generation: u64,
@@ -207,6 +208,7 @@ impl Settings {
             search,
             fields: HashMap::new(),
             draft: Value::Null,
+            initial_lock_enabled: false,
             feedback: None,
             shortcut_blur: None,
             generation: 0,
@@ -284,6 +286,15 @@ impl Settings {
         self.select(tabs[index].key);
         true
     }
+    #[cfg(all(test, windows))]
+    pub(crate) fn preview_tab(&mut self, tab: &'static str, data: &Value) {
+        self.select(tab);
+        self.draft = if tab == "security" {
+            data["security"].clone()
+        } else {
+            json!({"shells":data["shells"]})
+        };
+    }
     fn select(&mut self, key: &'static str) {
         if self.tab != key {
             self.clear_secrets();
@@ -349,11 +360,12 @@ impl Workspace {
         let filter = tr(zh, "筛选设置...", "Filter settings...");
         let input = self.settings.search.clone();
         let query = input.read(cx).value().trim().to_lowercase();
-        let search = self.manager_search(&input, width, filter, w, cx);
         let standalone = w.window_handle() != self.main_window;
         let header = if standalone {
+            let search = self.workspace_search(&input, width, filter, w, cx);
             self.standalone_header(Page::Settings, search, cx)
         } else {
+            let search = self.manager_search(&input, width, filter, w, cx);
             div()
                 .flex()
                 .items_center()

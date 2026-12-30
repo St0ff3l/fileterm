@@ -205,7 +205,11 @@ impl Workspace {
                 ],
                 cx,
             ).gap(unit(7.)))
-            .child(display_hint(tr(zh,"字体偏细时可调高字重。立即应用到所有终端，不改变界面字体或终端字号；实际效果取决于字体支持的字重。","Increase the weight if text looks thin. Applies to all terminals without changing the interface font or terminal size. Results depend on the available font weights.")))
+            .child(display_hint(tr(
+zh,
+"字体偏细时可调高字重。立即应用到所有终端，不改变界面字体或终端字号；实际效果取决于字体支持的字重。",
+"Increase the weight if text looks thin. Applies to all terminals without changing the interface font or terminal size. Results depend on the available font weights.",
+)))
             .child(self.pref_select(
                 "terminalLineHeight",
                 tr(zh, "终端行高", "Line height"),
@@ -224,7 +228,11 @@ impl Workspace {
                     "调整终端行间距，可选 1.00× 到 1.50×。",
                     "Adjust line spacing from 1.00× to 1.50×.",
                 )))
-            .child(display_hint(tr(zh,"控制终端字号缩放行为，适用于 macOS、Windows 和 Linux。","Control terminal font scaling on macOS, Windows and Linux.")))
+            .child(display_hint(tr(
+zh,
+"控制终端字号缩放行为，适用于 macOS、Windows 和 Linux。",
+"Control terminal font scaling on macOS, Windows and Linux.",
+)))
             .child(self.pref_select(
                 "terminalRenderer",
                 tr(zh, "终端渲染器", "Terminal renderer"),
@@ -243,7 +251,11 @@ impl Workspace {
             .child(self.pref_check(
                 "terminalZoomLocked",
                 tr(zh, "锁定终端缩放", "Lock terminal zoom"),
-                tr(zh,"开启后，终端缩放快捷键、菜单操作和触控板手势不会改变字号；关闭后恢复缩放。","Prevent shortcuts, menus and trackpad gestures from changing the terminal font size."),
+                tr(
+zh,
+"开启后，终端缩放快捷键、菜单操作和触控板手势不会改变字号；关闭后恢复缩放。",
+"Prevent shortcuts, menus and trackpad gestures from changing the terminal font size.",
+),
                 cx,
             ));
 
@@ -259,37 +271,37 @@ impl Workspace {
                 field_label(p, label)
                     .flex_none()
                     .child(entry.w_full())
-                    .child(hint(
-                        p,
-                        tr(
-                            zh,
-                            "输入 0 关闭回看。按 Enter 或离开输入框保存。",
-                            "Set to 0 to disable. Press Enter or leave the field to save.",
-                        ),
-                    )),
+                    .child(tools_hint(w,p,tr(zh,"每个终端单独保留历史输出。设为 0 可关闭回看，调小行数会立即丢弃较早的内容。",
+                            "Each terminal keeps its own history. Zero disables scrollback. Reducing this limit immediately discards older output.")).mt(unit(4.))),
             )
-            .child(self.pref_check(
+            .child(panel().gap(unit(10.)).child(self.pref_check(
                 "terminalInteraction.unlimitedScrollback",
                 tr(zh, "不限行数", "Unlimited scrollback"),
                 tr(
                     zh,
-                    "持续输出会增加内存占用。",
-                    "Long-running output increases memory use.",
+                    "持续输出会增加内存占用。关闭后恢复之前设置的行数。",
+                    "Continuous output increases memory usage. Turn off to restore the previous limit.",
                 ),
                 cx,
             ))
             .child(self.pref_check(
                 "terminalInteraction.copyOnSelect",
-                tr(zh, "选中即复制", "Copy on select"),
-                "",
+                tr(zh, "选中即复制", "Copy on select"), tr(
+zh,
+"用鼠标左键选好文字后，松开即可复制到剪贴板。",
+"Release the left mouse button to copy the selection to the clipboard.",
+),
                 cx,
             ))
             .child(self.pref_check(
                 "terminalInteraction.rightClickPaste",
-                tr(zh, "右键粘贴", "Right-click to paste"),
-                "",
+                tr(zh, "右键粘贴", "Right-click to paste"),tr(
+zh,
+"开启后，按住 Shift 再单击右键可以打开菜单。",
+"When enabled, Shift-right-click to open the menu.",
+),
                 cx,
-            ));
+            )));
 
         if self.settings.draft["shells"].is_null() {
             self.scan_shells(cx)
@@ -303,61 +315,64 @@ impl Workspace {
         let title = tr(zh, "Shell 可执行文件", "Shell executable");
         let entry = self.settings_input("local-shell", title, &saved, false, w, cx);
         let draft = self.settings.text("local-shell", cx);
+
+        let count = options.len();
         let status = if scanning {
-            tr(zh, "正在扫描…", "Scanning…")
+            tr(zh, "正在检测…", "Detecting…").into()
         } else if self.settings.draft["scanError"] == true {
             tr(
                 zh,
-                "扫描失败，请重试或手动输入。",
-                "Scan failed. Retry or enter an executable.",
+                "检测失败，请重试或手动输入。",
+                "Detection failed. Retry or enter an executable.",
             )
-        } else if options.is_empty() {
-            tr(
-                zh,
-                "未检测到 Shell，请手动输入。",
-                "No shells detected. Enter one manually.",
-            )
+            .into()
+        } else if zh {
+            format!("当前平台检测到 {count} 个可选 Shell")
         } else {
-            tr(
-                zh,
-                "选择检测到的 Shell，或手动输入。",
-                "Choose a detected shell or enter an executable.",
-            )
+            format!("{count} shells detected on this platform")
         };
-        let mut local = section(p, tr(zh, "本地终端", "Local terminal"))
-            .child(self.pref_check(
-                "showLocalTerminalCommands",
-                tr(zh, "显示本地终端命令", "Show local terminal commands"),
-                "",
-                cx,
-            ))
-            .child(hint(p, tr(
-                zh,
-                "新建本地终端时使用此 Shell。各平台分别保存配置，已打开的终端不受影响。",
-                "New local terminals use this shell. Settings are per platform and do not affect open terminals.",
-            )))
-            .child(
-                row(p, tr(zh, "检测本机 Shell", "Detect local shells"), status)
-                .border_1().border_color(p.border)
-                .rounded(unit(6.)).px(unit(16.)).py(unit(14.))
-                .child(
-                    p.action_button("rescan-shell")
-                        .disabled(scanning)
-                        .child(crate::ui::icon("app-refresh",14.,p.muted))
-                        .panel_label(tr(zh, "重新检测", "Rescan"))
-                        .on_click(cx.listener(|ws, _, _, cx| {
-                            ws.scan_shells(cx);
-                            cx.notify();
-                        })),
+        let (platform, recommendation) = match PLATFORM {
+            "win32" => (
+                "Windows",
+                tr(
+                    zh,
+                    "推荐使用 PowerShell 7（pwsh.exe）；也可以填写 powershell.exe 或 cmd.exe。",
+                    "PowerShell 7 (pwsh.exe) is recommended. You can also enter powershell.exe or cmd.exe.",
                 ),
-            )
-            .child(
-                line()
-                    .flex_wrap()
-                    .child(field_label(p, title).min_w(unit(140.)).child(entry)),
-            );
+            ),
+            "darwin" => (
+                "macOS",
+                tr(
+                    zh,
+                    "通常使用 /bin/zsh；也可以填写 bash、fish 或其他已安装的 Shell。",
+                    "Usually /bin/zsh. You can also enter bash, fish or another installed shell.",
+                ),
+            ),
+            _ => (
+                "Linux",
+                tr(
+                    zh,
+                    "通常使用 /bin/bash；也可以填写 zsh、fish 或其他已安装的 Shell。",
+                    "Usually /bin/bash. You can also enter zsh, fish or another installed shell.",
+                ),
+            ),
+        };
+        let card = || {
+            panel()
+                .gap(unit(12.))
+                .border_1()
+                .border_color(p.border)
+                .rounded(unit(6.))
+                .px(unit(16.))
+                .py(unit(14.))
+                .flex_none()
+        };
+        let mut controls = line()
+            .gap(unit(10.))
+            .flex_wrap()
+            .child(div().min_w(unit(180.)).flex_1().child(entry));
         if !options.is_empty() {
-            local = local.child(crate::ui::select::select(
+            controls = controls.child(div().w(unit(250.)).max_w_full().child(select(
                 "detected-shell",
                 json!(draft),
                 options,
@@ -368,34 +383,95 @@ impl Workspace {
                         ws.set_shell_draft(shell.into(), w, cx)
                     }
                 },
-            ));
+            )));
         }
-        local = local.child(
-            line()
-                .flex_wrap()
-                .child(
+        let command_bar = self.pref_check("showLocalTerminalCommands",tr(zh,"在本地终端显示命令栏","Show the command bar in local terminals"),tr(
+zh,
+"开启后，可从本地终端底部打开命令面板，使用临时编辑器和已保存的命令。",
+"Open the command panel at the bottom of local terminals to use the temporary editor and saved commands.",
+),cx);
+        let description = tools_hint(
+            w,
+            p,
+            tr(
+                zh,
+                "配置当前设备新建本地终端使用的 Shell。设置会按 Windows、macOS 和 Linux 分开保存，切换到其他平台时使用对应配置；已打开的终端不会改变。",
+                "Choose the shell for new local terminals. Windows, macOS and Linux settings are stored separately. Open terminals are unaffected.",
+            ),
+        );
+        let detection = card().child(
+            row(
+                p,
+                status,
+                tr(
+                    zh,
+                    "下拉列表只展示当前系统实际检测到的 Shell；未检测到的 Shell 可以手动填写。",
+                    "The list shows detected shells. You may enter another shell manually.",
+                ),
+            )
+            .line_height(crate::ui::text(15.6))
+            .child(
+                p.action_button("rescan-shell")
+                    .disabled(scanning)
+                    .child(crate::ui::icon("app-refresh", 12., p.text))
+                    .panel_label(tr(zh, "重新检测", "Rescan"))
+                    .on_click(cx.listener(|ws, _, _, cx| {
+                        ws.scan_shells(cx);
+                        cx.notify();
+                    })),
+            ),
+        );
+        let platform_card = card()
+            .child(
+                row(p, platform, recommendation)
+                    .line_height(crate::ui::text(15.6))
+                    .items_start()
+                    .child(configured_badge(
+                        p,
+                        tr(zh, "当前平台", "Current platform"),
+                        true,
+                    )),
+            )
+            .child(field_label(p, title).flex_none().child(controls))
+            .child(
+                hint(
+                    p,
+                    tr(
+                        zh,
+                        "填写 PATH 中可直接运行的命令或绝对路径，例如 pwsh.exe；不要填写启动参数。",
+                        "Enter a command on PATH or an absolute path without arguments.",
+                    ),
+                )
+                .text_size(crate::ui::text(11.)),
+            )
+            .child(
+                line().child(
                     p.action_button("shell-reset")
-                        .panel_label(tr(zh, "恢复默认", "Restore default"))
+                        .child(crate::ui::icon("app-refresh", 12., p.text))
+                        .panel_label(tr(zh, "恢复系统默认", "Restore system default"))
                         .on_click(
                             cx.listener(|ws, _, w, cx| ws.set_shell_draft(String::new(), w, cx)),
                         ),
-                )
-                .child(
-                    p.action_button("shell-cancel")
-                        .panel_label(tr(zh, "取消", "Cancel"))
-                        .disabled(saved == draft)
-                        .on_click(cx.listener(move |ws, _, w, cx| {
-                            ws.set_shell_draft(saved.clone(), w, cx)
-                        })),
-                )
-                .child(
-                    p.action_button("shell-save")
-                        .primary()
-                        .panel_label(tr(zh, "保存", "Save"))
-                        .disabled(self.store.preferences["localTerminalShells"][PLATFORM] == draft)
-                        .on_click(cx.listener(|ws, _, w, cx| ws.save_shell(w, cx))),
                 ),
+            );
+        let save = line().child(
+            p.action_button("shell-save")
+                .primary()
+                .child(crate::ui::icon(
+                    "app-save",
+                    12.,
+                    if saved == draft { p.muted } else { p.on_accent },
+                ))
+                .panel_label(tr(zh, "保存配置", "Save configuration"))
+                .disabled(saved == draft)
+                .on_click(cx.listener(|ws, _, w, cx| ws.save_shell(w, cx))),
         );
+        let local = section(p, tr(zh, "本地 Shell", "Local shell"))
+            .child(command_bar)
+            .child(description)
+            .child(detection)
+            .child(platform_card)
+            .child(save);
         panel().child(display).child(interaction).child(local)
     }
 }

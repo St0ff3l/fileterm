@@ -251,11 +251,25 @@ impl Workspace {
         self.palette
             .action_button(key)
             .ghost()
+            .rounded(unit(0.))
+            .px_0()
+            .h(unit(48.))
+            .border_b_1()
+            .border_color(self.palette.border)
+            .text_size(crate::ui::text(13.))
+            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
             .w_full()
-            .justify_start()
-            .label(title)
+            .accessibility_label(title)
             .aria_expanded(expanded)
-            .child(crate::icon(icon, 14., self.palette.muted))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(unit(6.))
+                    .child(crate::icon(icon, 14., self.palette.text))
+                    .child(title),
+            )
             .on_click(cx.listener(move |ws, _, _, cx| {
                 if ws.store.locked || ws.page != Page::Topology {
                     return;

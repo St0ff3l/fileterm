@@ -4,7 +4,7 @@ use crate::session::insights::{disk_percent, primary_disk};
 use crate::ui::unit;
 use gpui_kit::component::tooltip::Tooltip;
 
-const WEIGHTS: [f32; 5] = [1.2, 1.5, 0.8, 1., 1.];
+const WEIGHTS: [f32; 5] = [22., 28., 12., 17., 21.];
 fn status_key(status: usize) -> &'static str {
     match status {
         1 => "connected",
@@ -14,6 +14,30 @@ fn status_key(status: usize) -> &'static str {
 }
 fn line() -> Div {
     div().flex().items_center().gap(unit(8.))
+}
+fn status_badge(p: Palette, row: &Row, dot: bool) -> Div {
+    let c = match row.status {
+        1 => p.success,
+        2 => p.warning,
+        _ => p.muted,
+    };
+    line()
+        .gap(unit(4.))
+        .px(unit(5.))
+        .py(unit(2.))
+        .rounded(unit(3.))
+        .text_size(crate::ui::text(10.))
+        .line_height(crate::ui::text(12.))
+        .text_color(c)
+        .bg(if row.status == 3 {
+            p.chip
+        } else {
+            c.opacity(0.1)
+        })
+        .when(dot || row.status != 3, |d| {
+            d.child(p.status_indicator(status_key(row.status), 1.))
+        })
+        .child(row.columns[3].clone())
 }
 fn ring(
     p: Palette,
@@ -38,6 +62,7 @@ fn ring(
         .flex_1()
         .min_w_0()
         .flex_col()
+        .line_height(crate::ui::text(11.))
         .items_center()
         .gap(unit(3.))
         .text_size(crate::ui::text(11.))
@@ -121,18 +146,20 @@ impl Workspace {
         let titles = [
             tr(zh, "名称", "Name"),
             tr(zh, "地址", "Address"),
-            tr(zh, "协议", "Protocol"),
+            tr(zh, "类型", "Type"),
             tr(zh, "状态", "Status"),
             tr(zh, "标签", "Tags"),
         ];
         let mut header = line()
-            .px(unit(10.))
-            .h(unit(36.))
+            .gap_0()
+            .flex_none()
+            .h(unit(34.))
             .text_size(crate::ui::text(12.))
             .text_color(p.muted)
             .bg(p.section);
         for (i, title) in titles.into_iter().enumerate() {
             let mut cell = column(WEIGHTS[i])
+                .px(unit(8.))
                 .id(("dashboard-sort", i))
                 .role(Role::Button)
                 .aria_label(title)
@@ -162,18 +189,23 @@ impl Workspace {
                 .test_support(),
             );
         }
-        header
+        header.when(self.has_batch_targets(), |d| {
+            d.child(div().w(unit(38.)).flex_none())
+        })
     }
     pub(super) fn dashboard_line(&self, row: &Row, cx: &Context<Self>) -> Div {
         let p = self.palette;
         line()
-            .px(unit(10.))
-            .h(unit(40.))
+            .gap_0()
+            .flex_none()
+            .relative()
+            .h(unit(34.))
             .text_size(crate::ui::text(12.))
             .border_b_1()
-            .border_color(p.border)
+            .border_color(p.border_default)
             .children(row.columns.iter().enumerate().map(|(i, text)| {
                 column(WEIGHTS[i])
+                    .px(unit(8.))
                     .when(i == 0, |d| {
                         d.flex().items_center().gap(unit(5.)).child(icon(
                             if row.node.text("type") == "serial" {
@@ -185,18 +217,25 @@ impl Workspace {
                             p.muted,
                         ))
                     })
-                    .when(i == 3 && row.status != 3, |d| {
-                        d.flex()
-                            .items_center()
-                            .gap(unit(6.))
-                            .child(p.status_indicator(status_key(row.status), 1.))
-                    })
-                    .when(i == 3 && row.status == 1, |d| d.text_color(p.success))
-                    .when(i != 4 && i != 1, |d| d.child(text.clone()))
+                    .when(i == 3, |d| d.flex().child(status_badge(p, row, false)))
+                    .when(i == 0 || i == 2, |d| d.child(text.clone()))
                     .when(i == 1, |d| d.child(self.dashboard_address(row, false)))
-                    .when(i == 4, |d| d.child(self.server_tags(row, "list", 3, cx)))
+                    .when(i == 4, |d| {
+                        if text.is_empty() {
+                            d.child("—")
+                        } else {
+                            d.child(self.server_tags(row, "list", 3, cx))
+                        }
+                    })
             }))
-            .child(self.batch_check(row, cx))
+            .when(self.has_batch_targets(), |d| {
+                d.child(
+                    div()
+                        .w(unit(38.))
+                        .flex_none()
+                        .child(self.batch_check(row, cx)),
+                )
+            })
     }
     fn dashboard_address(&self, row: &Row, with_port: bool) -> Address {
         let profile = row.node.data;
@@ -277,13 +316,14 @@ impl Workspace {
             .flex()
             .flex_col()
             .min_w_0()
-            .min_h(unit(148.))
+            .min_h(unit(162.))
+            .line_height(crate::ui::text(15.))
             .gap(unit(8.))
             .p(unit(12.))
             .bg(p.card)
             .border_1()
             .border_color(p.border_default)
-            .rounded(unit(10.))
+            .rounded(unit(6.))
             .child(
                 line()
                     .child(icon(
@@ -292,43 +332,40 @@ impl Workspace {
                         } else {
                             role_info(row.node.text("deviceRole"), self.zh).0
                         },
-                        16.,
-                        p.muted,
+                        15.,
+                        p.highlight,
                     ))
                     .child(
                         column(1.)
-                            .text_size(crate::ui::text(13.))
+                            .text_size(crate::ui::text(12.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(cols[0].clone()),
                     )
-                    .child(
-                        div()
-                            .text_size(crate::ui::text(11.))
-                            .flex()
-                            .items_center()
-                            .gap(unit(6.))
-                            .when(row.status != 3, |d| {
-                                d.child(p.status_indicator(status_key(row.status), 1.))
-                            })
-                            .text_color(if row.status == 1 { p.success } else { p.muted })
-                            .child(cols[3].clone()),
-                    ),
+                    .child(status_badge(p, row, false)),
             )
             .child(
                 div()
                     .truncate()
-                    .text_size(crate::ui::text(12.))
+                    .font_family("JetBrains Mono")
+                    .text_size(crate::ui::text(11.))
+                    .line_height(crate::ui::text(13.))
                     .text_color(p.muted)
                     .child(self.dashboard_address(row, false)),
             )
             .child(self.resources(row))
             .child(
                 line()
-                    .text_size(crate::ui::text(11.))
+                    .mt_auto()
+                    .border_t_1()
+                    .border_color(p.border)
+                    .pt(unit(7.))
+                    .text_size(crate::ui::text(10.))
                     .text_color(p.muted)
                     .child(column(1.).child(note))
                     .child(cols[2].clone())
-                    .child(self.batch_check(row, cx)),
+                    .when(self.has_batch_targets(), |d| {
+                        d.child(self.batch_check(row, cx))
+                    }),
             )
     }
     pub(super) fn dashboard_inspector(
@@ -353,16 +390,16 @@ impl Workspace {
             .bg(p.sidebar)
             .child(
                 line()
-                    .h(unit(48.))
                     .flex_none()
-                    .px(unit(8.))
+                    .pt(unit(12.))
+                    .pb(unit(2.))
+                    .when(collapsed, |d| d.justify_center())
                     .when(!collapsed, |d| {
-                        d.child(column(1.).font_weight(FontWeight::SEMIBOLD).child(title))
+                        d.justify_between().pl(unit(14.)).pr(unit(16.))
                     })
                     .child(
                         p.icon_button("dashboard-inspector-toggle")
-                            .ghost()
-                            .size(unit(28.))
+                            .size(unit(20.))
                             .p_0()
                             .accessibility_label(title)
                             .child(icon("sidebar-toggle", 11., p.text))
@@ -373,38 +410,68 @@ impl Workspace {
                                 }
                                 cx.notify();
                             })),
-                    ),
+                    )
+                    .when(!collapsed, |d| {
+                        d.child(
+                            div()
+                                .text_size(crate::ui::text(11.))
+                                .text_color(p.muted)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                    }),
             );
         if collapsed {
             return pane;
         }
         let mut details = div()
-            .p(unit(16.))
+            .px(unit(10.))
+            .pt(unit(3.))
+            .pb(unit(12.))
             .flex()
             .flex_col()
             .gap(unit(12.))
             .text_size(crate::ui::text(13.));
         if let Some(row) = row {
             let metrics = self.dashboard_metrics(row);
-            let (symbol, role) = role_info(row.node.text("deviceRole"), zh);
             details = details
                 .child(
                     div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(row.columns[0].clone()),
-                )
-                .child(self.dashboard_address(row, true))
-                .child(
-                    line()
-                        .child(p.status_indicator(status_key(row.status), 1.))
-                        .child(row.columns[3].clone()),
-                )
-                .child(
-                    line()
-                        .flex_wrap()
-                        .child(icon(symbol, 12., p.muted))
-                        .child(role)
-                        .child(self.server_tags(row, "inspector", usize::MAX, cx)),
+                        .flex()
+                        .flex_col()
+                        .gap(unit(8.))
+                        .p(unit(13.))
+                        .bg(p.card)
+                        .border_1()
+                        .border_color(p.border_default)
+                        .rounded(unit(6.))
+                        .child(
+                            line()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(crate::ui::text(15.))
+                                        .line_height(crate::ui::text(18.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(row.columns[0].clone()),
+                                )
+                                .child(status_badge(p, row, true)),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .font_family("JetBrains Mono")
+                                .text_size(crate::ui::text(10.))
+                                .line_height(crate::ui::text(12.))
+                                .text_color(p.muted)
+                                .child(self.dashboard_address(row, true)),
+                        )
+                        .child(
+                            self.server_tags(row, "inspector", usize::MAX, cx)
+                                .mt(unit(2.)),
+                        ),
                 )
                 .child(self.server_actions(row.id, false, cx))
                 .child(self.server_insights(row, metrics));

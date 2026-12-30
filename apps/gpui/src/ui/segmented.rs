@@ -44,6 +44,10 @@ impl SegmentShape {
     }
 }
 
+type SegmentDecorations<const N: usize> = (
+    Option<[&'static str; N]>,
+    Option<[(Option<Hsla>, usize); N]>,
+);
 pub struct Segments<const N: usize> {
     pub key: &'static str,
     pub selected: usize,
@@ -125,11 +129,18 @@ struct Indicator<const N: usize> {
     radius: Pixels,
     segments: Segments<N>,
     icons: Option<[&'static str; N]>,
+    counts: Option<[(Option<Hsla>, usize); N]>,
     cells: Rc<Cell<Vec<Bounds<Pixels>>>>,
 }
 
 impl<const N: usize> Segments<N> {
-    fn label(&self, i: usize, icon: Option<&'static str>, color: Hsla) -> Div {
+    fn label(
+        &self,
+        i: usize,
+        icon: Option<&'static str>,
+        count: Option<(Option<Hsla>, usize)>,
+        color: Hsla,
+    ) -> Div {
         div()
             .text_size(super::text(self.font))
             .line_height(super::text(self.font * 1.3))
@@ -146,7 +157,18 @@ impl<const N: usize> Segments<N> {
                     .gap(unit(6.))
                     .child(crate::icon(name, 14., color))
             })
+            .when_some(count, |d, (dot, _)| {
+                d.flex()
+                    .items_center()
+                    .gap(unit(6.))
+                    .when_some(dot, |d, c| {
+                        d.child(div().size(unit(6.)).rounded_full().bg(c))
+                    })
+            })
             .child(self.titles[i])
+            .when_some(count, |d, (_, n)| {
+                d.child(div().text_color(self.palette.muted).child(n.to_string()))
+            })
     }
 
     pub fn control(
@@ -186,6 +208,42 @@ impl<const N: usize> Segments<N> {
         ids: [&'static str; N],
         (width, height, inset, gap, shape): (Option<f32>, f32, f32, f32, SegmentShape),
         icons: Option<[&'static str; N]>,
+        cx: &Context<Workspace>,
+        change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
+    ) -> Stateful<Div> {
+        self.decorated_control(
+            title,
+            ids,
+            (width, height, inset, gap, shape),
+            (icons, None),
+            cx,
+            change,
+        )
+    }
+    pub fn counted_control(
+        self,
+        title: &'static str,
+        ids: [&'static str; N],
+        width: f32,
+        counts: [(Option<Hsla>, usize); N],
+        cx: &Context<Workspace>,
+        change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
+    ) -> Stateful<Div> {
+        self.decorated_control(
+            title,
+            ids,
+            (Some(width), 28., 3., 4., SegmentShape::Control),
+            (None, Some(counts)),
+            cx,
+            change,
+        )
+    }
+    fn decorated_control(
+        self,
+        title: &'static str,
+        ids: [&'static str; N],
+        (width, height, inset, gap, shape): (Option<f32>, f32, f32, f32, SegmentShape),
+        (icons, counts): SegmentDecorations<N>,
         cx: &Context<Workspace>,
         change: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + 'static,
     ) -> Stateful<Div> {
@@ -259,7 +317,12 @@ impl<const N: usize> Segments<N> {
                             }
                         }))
                 })
-                .child(self.label(i, icons.map(|names| names[i]), p.muted));
+                .child(self.label(
+                    i,
+                    icons.map(|names| names[i]),
+                    counts.map(|v| v[i]),
+                    p.muted,
+                ));
             buttons.push(button);
         }
         let options = Options {
@@ -274,6 +337,7 @@ impl<const N: usize> Segments<N> {
             radius,
             segments: self,
             icons,
+            counts,
             cells,
         })
     }
@@ -295,6 +359,7 @@ impl<const N: usize> RenderOnce for Indicator<N> {
             radius,
             segments,
             icons,
+            counts,
             cells,
         } = self;
         let p = segments.palette;
@@ -330,6 +395,7 @@ impl<const N: usize> RenderOnce for Indicator<N> {
                             .child(segments.label(
                                 i,
                                 icons.map(|names| names[i]),
+                                counts.map(|v| v[i]),
                                 if neutral { p.text } else { p.on_accent },
                             ))
                             .into_any_element();
