@@ -445,16 +445,21 @@ impl Workspace {
                     .child(tr(zh, "没有匹配的设置", "No matching settings")),
             );
         }
-        let sidebar = self
-            .manager_side(if compact {
-                54.
-            } else if narrow {
-                162.
-            } else {
-                224.
-            })
-            .p_0()
-            .child(scroll::pane("settings-sidebar".into(), links, p));
+        let side_width = if compact {
+            54.
+        } else if narrow {
+            162.
+        } else {
+            224.
+        };
+        let outer = if narrow { 12. } else { 24. };
+        let inner = if narrow { 14. } else { 24. };
+        let content_width = width - side_width - 2. * (outer + inner + 1.);
+        let sidebar = self.manager_side(side_width).p_0().child(scroll::pane(
+            "settings-sidebar".into(),
+            links,
+            p,
+        ));
         let content = match self.settings.tab {
             "interface" => self.appearance_settings(w, cx),
             "terminal" => self.terminal_settings(w, cx),
@@ -465,7 +470,7 @@ impl Workspace {
             "sync" => self.sync_settings(w, cx),
             "ai" => self.ai_settings(w, cx),
             "updates" => self.update_settings(w, cx),
-            "logs" => self.log_settings(cx),
+            "logs" => self.log_settings(content_width, w, cx),
             "language" => self.language_settings(cx),
             "shortcuts" => self.shortcut_settings(cx),
             _ => self.about_settings(cx),
@@ -480,7 +485,7 @@ impl Workspace {
                 div().flex_1().min_h_0().child(scroll::pane(
                     format!("settings-body-{}", self.settings.tab),
                     content
-                        .p(unit(if narrow { 14. } else { 24. }))
+                        .p(unit(inner))
                         .when(!narrow && self.settings.tab == "interface", |d| {
                             d.pr(unit(32.))
                         }),
@@ -505,7 +510,7 @@ impl Workspace {
             .min_w_0()
             .flex()
             .flex_col()
-            .px(unit(if narrow { 12. } else { 24. }))
+            .px(unit(outer))
             .pt(unit(18.))
             .pb(unit(12.))
             .text_color(p.text)
