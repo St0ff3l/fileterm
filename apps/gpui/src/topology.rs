@@ -19,7 +19,7 @@ use gpui_kit::{
     component::{
         Disableable, WindowExt,
         button::{ButtonVariant, ButtonVariants},
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{InputEvent, InputState, TextareaState},
     },
     prelude::*,
     *,
@@ -406,8 +406,7 @@ impl Workspace {
                 p.icon_button("topology-add")
                     .size(unit(32.))
                     .disabled(!enabled)
-                    .accessibility_label(add)
-                    .tooltip(add)
+                    .map(crate::ui::button_tip(add))
                     .child(icon("app-plus", 16., p.text))
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         let mut board = ws.topology.board.clone();

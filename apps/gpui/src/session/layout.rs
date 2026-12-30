@@ -162,7 +162,7 @@ impl Workspace {
         let server = self.server_mode();
         let side = self.session_sidebar_width();
         let wide = side >= 220.;
-        let wing = self.sessions.wings.layout.ai;
+        let wing = self.sessions.wings.layout.ai + self.tools_reserved_width();
         let left_frame = local && !server;
         let right_frame = !server && !self.sessions.copilot_open;
         let width = (crate::ui::design(w.viewport_size().width)
@@ -192,8 +192,16 @@ impl Workspace {
         let terminal_height = height - files_height;
         let session = &self.sessions.snapshot["sessions"][&id];
         let mut sidebar = (!local).then(|| self.session_sidebar(&id, session, w, cx));
-        let files = (files_height > 0.)
-            .then(|| self.file_panel(&id, session, size(unit(width), unit(files_height)), w, cx));
+        let files = (files_height > 0.).then(|| {
+            self.file_panel(
+                &id,
+                session,
+                size(unit(width), unit(files_height)),
+                terminal,
+                w,
+                cx,
+            )
+        });
         let mut center = div()
             .id("connected-workspace")
             .relative()
@@ -431,20 +439,18 @@ mod tests {
             assert_eq!(area.right(), px(988.));
             assert_eq!(area.bottom(), px(728.));
             w.click("app-server", cx);
-            assert_eq!(w.bounds().size.width, px(1000.));
+
+            assert_eq!(w.bounds().size.width, px(1328.));
         });
-        cx.run_until_parked();
+        cx.simulate_resize(size(px(1328.), px(740.)));
         cx.update(|w, cx| {
             w.render_frame(cx);
             assert_eq!(w.find("terminal-area").bounds().size.width, px(976.));
-            let child = view.read(cx).forms[0].handle.unwrap();
-            assert_ne!(child, w.window_handle());
-            child
-                .update(cx, |_, w, cx| {
-                    w.render_frame(cx);
-                    w.click("host-tools-handle", cx);
-                })
-                .unwrap();
+            let tools = w.find("host-tools-wing").bounds();
+            assert_eq!(tools.left(), px(1008.));
+            assert_eq!(tools.top(), px(0.));
+            assert_eq!(tools.size.width, px(320.));
+            w.click("host-tools-handle", cx);
             assert!(view.read(cx).forms.is_empty());
             assert_eq!(w.bounds().size.width, px(1000.));
         });
@@ -487,7 +493,7 @@ mod tests {
                 w.render_frame(cx);
             }
             assert!(view.read(cx).sessions.host_tools_open);
-            assert!(w.try_find("host-tools-handle").is_none());
+            assert!(w.try_find("host-tools-handle").is_some());
             assert!(w.try_find(("remote-item", 0usize)).is_some());
             assert!(w.try_find("memory-composition").is_some());
         });

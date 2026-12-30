@@ -4,9 +4,7 @@ use std::cell::Cell;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, BoxShadow, ClickEvent, Context, Div, DragMoveEvent, FontWeight,
     KeyboardButton, MouseButton, Role, SharedString, TestSupportExt, Window,
-    component::{input::Input, menu::ContextMenuExt, tooltip::Tooltip},
-    div,
-    prelude::*,
+    component::menu::ContextMenuExt, div, prelude::*,
 };
 
 use super::{
@@ -172,10 +170,11 @@ impl Workspace {
     pub(super) fn folder_editor(
         &self,
         page: Page,
-        handle: AnyWindowHandle,
+        window: &Window,
         depth: usize,
         cx: &Context<Self>,
     ) -> Div {
+        let handle = window.window_handle();
         let commands = page == Page::Commands;
         columns()
             .h(unit(crate::ui::layout(36., 32.)))
@@ -204,15 +203,19 @@ impl Workspace {
                     )))
                     .child(
                         div().min_w_0().flex_1().child(
-                            Input::new(&self.manager_at(page, handle).folder_input)
-                                .aria_label(tr(self.zh, "文件夹名称", "Folder Name"))
-                                .min_h(unit(24.))
-                                .max_h(unit(24.))
-                                .px(unit(6.))
-                                .rounded(unit(4.))
-                                .border_color(self.palette.border)
-                                .bg(self.palette.card)
-                                .text_size(crate::ui::text(13.)),
+                            crate::ui::compact_input(
+                                &self.manager_at(page, handle).folder_input,
+                                self.palette,
+                                window,
+                                cx,
+                                24.,
+                            )
+                            .text_size(crate::ui::text(13.))
+                            .aria_label(tr(
+                                self.zh,
+                                "文件夹名称",
+                                "Folder Name",
+                            )),
                         ),
                     ),
             )
@@ -335,7 +338,7 @@ impl Workspace {
                         icon(action.icon(node.text("type")), 14., p.faint)
                             .group_hover("manager-action", |s| s.text_color(hover)),
                     )
-                    .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
+                    .tooltip(move |window, cx| crate::ui::compact_tip(label, window, cx))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();

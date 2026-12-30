@@ -2,9 +2,7 @@ mod detail;
 use super::{actions::Action, field};
 use crate::ui::unit;
 use crate::{Workspace, chrome::HoverButton, tr};
-use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, Role, component::tooltip::Tooltip, div, prelude::*,
-};
+use gpui_kit::{AnyElement, Context, Div, FontWeight, Role, div, prelude::*};
 use serde_json::Value;
 
 impl super::Library {
@@ -218,7 +216,7 @@ impl Workspace {
             .child(
                 cell(0, short)
                     .id(("record-time", idx))
-                    .tooltip(move |w, cx| Tooltip::new(full_time.clone()).build(w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(full_time.clone(), w, cx))
                     .font(crate::ui::mono(cx))
                     .text_size(crate::ui::text(11.))
                     .text_color(p.faint)
@@ -227,7 +225,7 @@ impl Workspace {
             .child(
                 cell(1, short)
                     .id(("record-action", idx))
-                    .tooltip(move |w, cx| Tooltip::new(action_hint.clone()).build(w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(action_hint.clone(), w, cx))
                     .flex()
                     .items_center()
                     .gap(unit(6.))
@@ -258,7 +256,7 @@ impl Workspace {
             .child(
                 cell(2, short)
                     .id(("record-approval", idx))
-                    .tooltip(move |w, cx| Tooltip::new(approval).build(w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(approval, w, cx))
                     .flex()
                     .child(
                         div()
@@ -281,12 +279,12 @@ impl Workspace {
                     .text_size(crate::ui::text(11.))
                     .text_color(p.faint)
                     .child(detail.clone())
-                    .tooltip(move |w, cx| Tooltip::new(detail.clone()).build(w, cx)),
+                    .tooltip(move |w, cx| crate::ui::compact_tip(detail.clone(), w, cx)),
             )
             .child(
                 cell(4, short)
                     .id(("record-result", idx))
-                    .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(hint.clone(), w, cx))
                     .flex()
                     .flex_col()
                     .items_end()

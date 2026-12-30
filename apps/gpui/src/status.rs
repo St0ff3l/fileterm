@@ -143,12 +143,11 @@ impl Workspace {
         let p = self.palette;
         w.open_alert_dialog(cx, move |d, w, cx| {
             let owner = owner.clone();
-            confirm::form(
+            confirm::form_with_header(
                 d,
                 w,
                 cx,
-                tr(zh, "应用遇到错误", "Application error"),
-                None,
+                confirm::heading(p, tr(zh, "应用遇到错误", "Application error"), None),
                 440.,
                 false,
             )
@@ -184,7 +183,6 @@ impl Workspace {
                 });
                 true
             })
-            .close_button(false)
         });
     }
 
@@ -250,7 +248,7 @@ impl Workspace {
                         .child(message),
                 )
                 .child(
-                    p.close_button("dismiss-error", true, cx)
+                    p.close_button("dismiss-error", true)
                         .accessibility_label(close)
                         .on_click(cx.listener(|ws, _, _, cx| {
                             if ws.error.take().is_none() {

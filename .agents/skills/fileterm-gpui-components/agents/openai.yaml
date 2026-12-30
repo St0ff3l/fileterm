@@ -1,0 +1,4 @@
+interface:
+  display_name: 'FileTerm GPUI 组件'
+  short_description: '开发 FileTerm 原生控件并统一主题、字体、缩放和交互状态'
+  default_prompt: '使用 $fileterm-gpui-components 检查并实现 FileTerm 原生组件。'

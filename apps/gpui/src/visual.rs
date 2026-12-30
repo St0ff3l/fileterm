@@ -486,7 +486,7 @@ fn workspace_tool_labels_follow_their_actions(cx: &mut gpui_kit::TestAppContext)
         assert_eq!(ws.read(cx).session_sidebar_width(), 0.);
         w.click("app-server", cx);
         w.render_frame(cx);
-        assert!(w.try_find("host-tools-handle").is_none());
+        assert!(w.try_find("host-tools-handle").is_some());
     });
     cx.run_until_parked();
     cx.update(|w, cx| {
@@ -1008,14 +1008,10 @@ fn native_frames() {
                         assert!(view.read(cx).sessions.host_tools_open);
                     }).unwrap();
                 cx.background_executor().timer(settle).await;
-                let host=cx.update(|cx|view.read(cx).forms.iter().find(|f|f.kind=="host-tools").unwrap().handle.unwrap());
-                // Hidden Windows previews need an explicit resize before readback.
-                host.update(cx,|_,w,_| w.resize(size(px(320.),px(796.)))).unwrap();
-                cx.background_executor().timer(settle).await;
-                host.update(cx,|_,w,cx|{
+                window.update(cx,|_,w,cx|{
                     capture("session-host",w,cx);
                     assert!(w.try_find(("host-tool-row",0usize)).is_some());
-                    assert!((w.viewport_size().width-px(320.)).abs()<=px(1.));
+                    assert!((w.find("host-tools-wing").bounds().size.width-px(320.)).abs()<=px(1.));
                 }).unwrap();
                 window.update(cx, |_,w,cx|{
                         w.click("app-server",cx);

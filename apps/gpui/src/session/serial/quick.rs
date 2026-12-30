@@ -1,4 +1,4 @@
-use super::{Button, InputState, SelectionControl, Workspace, serial_input, tr, unit};
+use super::{InputState, SelectionControl, Workspace, tr, unit};
 use crate::ui::PanelButton as _;
 use fileterm_lib::{runtime::AppHandle, storage};
 use gpui_kit::{
@@ -267,7 +267,7 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn quick_panel(&mut self, id: &str, cx: &mut Context<Self>) -> Div {
+    pub(super) fn quick_panel(&mut self, id: &str, w: &Window, cx: &mut Context<Self>) -> Div {
         let zh = self.zh;
         let ready = self.quick_ready(id);
         let p = self.sessions.panel(id);
@@ -305,12 +305,9 @@ impl Workspace {
         let empty = q.draft.read(cx).value().is_empty();
         let row = || div().flex().flex_wrap().items_center().gap(unit(5.));
         let button = |key: &str, label: &str| {
-            Button::new(key.to_owned())
+            self.palette
+                .serial_button(key.to_owned(), cx)
                 .toolbar_label(label.to_owned())
-                .h(unit(23.))
-                .px(unit(7.))
-                .rounded(unit(5.))
-                .text_size(crate::ui::text(11.))
         };
         let target = id.to_owned();
         let key = id.to_owned();
@@ -318,11 +315,16 @@ impl Workspace {
             panel.child(
                 row()
                     .child(
-                        div()
-                            .flex_grow(1.)
-                            .w(unit(180.))
-                            .min_w_0()
-                            .child(serial_input(&q.draft).disabled(!ready || looping)),
+                        div().flex_grow(1.).w(unit(180.)).min_w_0().child(
+                            crate::ui::compact_input(
+                                &q.draft,
+                                self.palette,
+                                w,
+                                cx,
+                                crate::ui::layout(23., 14.),
+                            )
+                            .disabled(!ready || looping),
+                        ),
                     )
                     .child(
                         button("quick-send", tr(zh, "发送", "Send"))
@@ -368,9 +370,16 @@ impl Workspace {
         panel = panel.child(
             row()
                 .child(
-                    div()
-                        .flex_1()
-                        .child(serial_input(&q.name).disabled(looping)),
+                    div().flex_1().child(
+                        crate::ui::compact_input(
+                            &q.name,
+                            self.palette,
+                            w,
+                            cx,
+                            crate::ui::layout(23., 14.),
+                        )
+                        .disabled(looping),
+                    ),
                 )
                 .child(
                     button("quick-save", tr(zh, "保存宏", "Save macro"))
@@ -420,7 +429,17 @@ impl Workspace {
         panel = panel.child(
             row()
                 .child(tr(zh, "循环间隔（毫秒）", "Loop interval (ms)"))
-                .child(serial_input(&q.interval).w(unit(90.)).disabled(looping))
+                .child(
+                    crate::ui::compact_input(
+                        &q.interval,
+                        self.palette,
+                        w,
+                        cx,
+                        crate::ui::layout(23., 14.),
+                    )
+                    .w(unit(90.))
+                    .disabled(looping),
+                )
                 .child(
                     button("quick-loop", label)
                         .disabled(!looping && (!ready || busy || empty))

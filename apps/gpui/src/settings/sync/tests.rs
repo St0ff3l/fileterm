@@ -72,6 +72,12 @@ fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
         assert_eq!(url.left(),w.find("dav-username").bounds().left());
         assert_eq!(path.left(),w.find("dav-password").bounds().left());
         assert!(w.try_find("cancel-sync").is_none());
+        let upload=w.find("upload").bounds();
+        let download=w.find("download").bounds();
+        assert_eq!(upload.top(),download.top());
+        assert_eq!(upload.size.height,gpui_kit::px(32.));
+        assert!(upload.right()<download.left());
+        assert!(w.find("sync-security").bounds().size.width<upload.size.width);
         assert!(view.read(cx).sync_ready(cx));
         view.update(cx,|ws,cx|ws.sync_confirm(Operation::ReplaceCloud,w,cx));
         w.render_frame(cx);
@@ -142,4 +148,16 @@ fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
     });
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);
+}
+
+#[cfg(windows)]
+impl crate::Workspace {
+    pub(crate) fn preview_sync_config(&mut self) {
+        self.forget_sync_inputs();
+        self.settings.sync.saved = json!({
+            "enabled":true, "url":"https://dav.example.invalid",
+            "remotePath":"fileterm-connections.json","lastSyncedAt":"2026-08-19T15:09:53Z"
+        });
+        self.settings.draft = self.settings.sync.saved.clone();
+    }
 }

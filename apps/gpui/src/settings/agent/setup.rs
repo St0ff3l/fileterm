@@ -16,7 +16,7 @@ impl Workspace {
             self.palette
                 .icon_button(id)
                 .size(unit(28.))
-                .tooltip(tr(self.zh, "复制", "Copy"))
+                .map(crate::ui::button_tip(tr(self.zh, "复制", "Copy")))
                 .child(crate::icon("app-copy", 14., self.palette.text))
                 .disabled(text.is_empty() || !available)
                 .on_click(cx.listener(move |ws, _, _, cx| {

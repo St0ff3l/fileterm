@@ -2,11 +2,31 @@
 
 在[区域索引](index.html)或[控件圆角预览](form-control-radius.html)顶部选择 Tauri、GPUI 或左右对比。对比模式左侧为 Tauri，右侧为 GPUI。两页共用 [preview.js](preview.js)，可离线打开。筛选框支持中文名称和场景 ID。切换客户端保留当前筛选、深浅色和按钮形状。点击图片可查看原图。
 
+## 自定义控件
+
+[GPUI 自定义控件预览](custom-controls.html)覆盖[复核清单](../gpui-control-review.md#余下调用)中的 38 处应用内专用实现，分为 29 组局部截图。其中 14 组可与现有 Tauri 截图左右对照。其余只展示 GPUI。计数按构造位置去重，不含系统菜单和同名数据对象。点击局部打开原图，图下列出源码文件和行号。
+
+[文件区公共控件](custom-controls.html?shared=files)单独列出路径、筛选和传输路径的三个调用点。[锁屏对比](custom-controls.html?client=compare&q=custom-lock)使用 Tauri 实际锁屏和 GPUI 的设置预览，两端都展示可用的箭头按钮。Tauri 仅填入合成文本，不提交解锁请求。运行 `node apps/tauri/tests/browser/capture-dialog-previews.mjs --lock-only` 可检查箭头和密码框的计算圆角并只更新四张 Tauri 锁屏截图。
+
+[预览清单](custom-controls.js)以原图宽高的百分比标记局部范围。新录的 17 个场景使用合成数据和隐藏的 Windows GPUI 窗口，远程桌面不连接真实主机。复用区域索引的截图无需重复录制。在仓库根目录按需重录一套，核对后将该目录中的 PNG 复制到对应的 `custom/gpui/<variant>/`。
+
+```powershell
+$env:FILETERM_CUSTOM_PREVIEWS_ONLY = '1'
+$env:FILETERM_PREVIEW_VARIANT = 'dark'
+try {
+    cargo test --manifest-path apps/gpui/Cargo.toml --locked dialog_previews -- --ignored --nocapture
+    if ($LASTEXITCODE -ne 0) { throw "截图失败" }
+    Get-ChildItem "apps/gpui/target/custom-previews/$env:FILETERM_PREVIEW_VARIANT"
+} finally {
+    Remove-Item Env:FILETERM_CUSTOM_PREVIEWS_ONLY, Env:FILETERM_PREVIEW_VARIANT
+}
+```
+
 ## 对照范围
 
-- Tauri 的 93 组场景各有深浅色与胶囊、经典圆角四种组合，共 372 张。
+- Tauri 的 94 组场景各有深浅色与胶囊、经典圆角四种组合，共 376 张。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 92 组直接对应截图，共 368 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 93 组直接对应截图，共 372 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -25,17 +45,20 @@
 | --------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SSH 工作区（6） | 连接中、已连接、收起监控、左右分屏、右侧再上下分屏、同时打开 AI 与工具                                            | 录制标签栏下方和传输栏上方的 1280 × 720 区域。连接中用刷新状态固定 Tauri 遮罩。GPUI 检查终端与文件区边缘、44 像素的收起栏、右侧上下等高及 AI 贴边。           |
 | SSH 交互（8）   | 本地路径聚焦、远程筛选聚焦、SFTP 能力、文件区域模式下拉框、远程目录右键菜单、命令发送范围、选择会话、进程命令悬停 | 两端将 SFTP 场景的文件区拉高至 320 像素，露出全部能力项。命令发送范围向上展开，进入“选择会话”后才出现清单。目录菜单保留 GPUI 的上级目录、全选和默认目录入口。 |
-| 主机工具（9）   | 服务、容器、进程、tmux 的列表和第一行详情，容器详情再打开最近 200 行日志                                          | GPUI 保留进程命令脱敏。详情和日志使用模拟查询结果，未执行服务器操作。                                                                                         |
+| 主机工具（10）  | 服务、容器、进程、tmux 的列表和第一行详情，容器 sudo 授权与最近 200 行日志                                        | GPUI 保留进程命令脱敏。详情和日志使用模拟查询结果，未执行服务器操作。                                                                                         |
 | AI 助手（3）    | 模拟已配置模型的两条消息及代码块、会话历史、删除确认                                                              | 两端加载相同对话。历史记录的删除入口可见性、模型选择和部分图标仍有差异。                                                                                      |
 
 - [Tauri 布局计算](../../../apps/tauri/src/renderer/app/app-shell-utils.ts)与 [GPUI 侧栏](../../../apps/gpui/src/session/wings.rs)都优先压缩侧栏的额外宽度，监控展开最小 220，AI 最小 340，中央常规宽度下限为 430。Tauri 在紧凑窗口中将中央区下限降到 400。GPUI 的[文件区高度](../../../apps/gpui/src/session/layout.rs)与原版同样支持默认 30%、上限 70% 及吸附。原版按页面元素定位，GPUI 按侧栏预设位置计算，隐藏监控项后仍需实测。
 - 在“SSH 工作区 · 连接中”对照中文和英文标点。Windows 上用原版 xterm 的默认字体栈测得英文为 Consolas，中文为新宋体（NSimSun）。[GPUI 终端](../../../apps/gpui/src/ui/terminal/paint.rs)和[输入法预编辑](../../../apps/gpui/src/ui/terminal/input.rs)共用终端字体。手动指定代码字体后沿用该字体及其回退顺序。
 - 默认字号 12px、行高 1.05 时，Windows 下 Consolas 的字格宽约 6.598 逻辑像素，100%、125%、150%、200% 缩放的行高依次为 14、18、22、29 物理像素。切换到 JetBrains Mono 后，100% 下应为 7.2 × 16 像素。检查时用原图和相同缩放倍率，左右预览会等比缩小两张截图。
 - [GPUI 分屏](../../../apps/gpui/src/session/panes.rs)按整个终端区分配权重，除去 8 像素分隔条后，各 SSH 窗格在内部为命令栏留空间。本地窗格不需要这段留白。
-- Tauri 扩展同一窗口，空间不足时工具区可缩至 280。GPUI 打开[独立工具窗口](../../../apps/gpui/src/form_window.rs)，优先在主窗口右侧，相隔 8 像素，空间不足时尝试左侧或工作区右沿。组合图按右侧有空间的情况拼接两张原生截图，不能验证真实桌面上的移动、多屏定位和缩放。
+- [GPUI 主机工具](../../../apps/gpui/src/session/wings/tools.rs)与 [Tauri 工具栏](../../../apps/tauri/src/renderer/features/layout/host-tools-wing.css)共用各自的主窗口。GPUI 在屏幕可用时向右扩展，保留 8 像素分隔区和 17 × 42 的收起按钮。最大化或全屏时在现有边界内分配。组合图直接截取同一帧，默认展开宽度为 1608。跨屏拖动和操作系统贴边仍需实测。
 - 在 `workspace-ai` 中，中央区域宽 692 像素。Tauri 保留“文件传输”和 SFTP 版本选择。GPUI 的[文件工具栏](../../../apps/gpui/src/session/files/toolbar.rs)在总宽不足 720 时只显示传输图标，远程栏宽度不超过 430 时隐藏协议选择器。两端窄屏下仍有差异。
 - 文件工具栏的原生 title 提示需手动悬停检查。长进程命令使用应用内提示，已单独录制。
-- 重录上述 26 组及服务器管理与设置的 6 组时，GPUI 可在下方重录命令前设置环境变量 `FILETERM_WORKSPACE_PREVIEWS_ONLY=1`，录制后移除该变量。Tauri 可用 `--only` 指定场景 ID。
+- 重录上述 27 组及服务器管理与设置的 8 组时，GPUI 可在下方重录命令前设置环境变量 `FILETERM_WORKSPACE_PREVIEWS_ONLY=1`，录制后移除该变量。Tauri 可用 `--only` 指定场景 ID。
+
+- 仅检查主机工具和工作区关联控件时，设置 `FILETERM_HOST_TOOLS_PREVIEWS_ONLY=1`，录制后移除。该模式只录 18 组，包含文件提权、容器授权、菜单、连接把手及主机工具详情。Tauri 可用 `--only container-sudo workspace-file-mode`。
+- 参见[公共控件调用复核](../gpui-control-review.md)。在[区域索引](index.html?client=compare#container-sudo)搜索 `container-sudo` 对照密码框、登录用户与授权范围。两端使用相同的合成登录名。
 
 ## 弹窗首帧检查
 
@@ -53,17 +76,17 @@
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 93 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 94 组。
 
-| 入口                                                                                                                     | 待录场景                                                                     |
-| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史                         |
-| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 使用 sudo 查看容器、主机操作确认。容器提权与通用 sudo 密码提示的触发条件不同 |
-| [远程桌面](../../../apps/gpui/src/session/desktop/shares.rs)                                                             | RDP 共享文件夹移除确认                                                       |
-| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴、清空串口缓冲区确认                                                 |
-| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹编辑、拓扑节点和连线移除                                           |
-| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据                                     |
-| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 整批覆盖或跳过的确认。需另核对逐文件冲突策略                                 |
+| 入口                                                                                                                     | 待录场景                                             |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| [AI 助手](../../../apps/gpui/src/session/copilot/messages.rs)                                                            | 模型流式中断、工具执行审批、上下文授权、孤立会话历史 |
+| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 主机操作确认。容器提权已收录为 `container-sudo`      |
+| [远程桌面](../../../apps/gpui/src/session/desktop/shares.rs)                                                             | RDP 共享文件夹移除确认                               |
+| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴、清空串口缓冲区确认                         |
+| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹编辑、拓扑节点和连线移除                   |
+| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据             |
+| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 整批覆盖或跳过的确认。需另核对逐文件冲突策略         |
 
 ## 配色和尺寸核对
 

@@ -6,7 +6,7 @@ use crate::{
 };
 use fileterm_lib::services::ai::{AiCommandRisk, AiToolActivity, AiToolCallResult};
 use gpui_kit::{
-    component::{Disableable, Sizable, button::ButtonVariants, checkbox::Checkbox},
+    component::{Disableable, Sizable, button::ButtonVariants},
     prelude::*,
     *,
 };
@@ -244,14 +244,14 @@ impl Chat {
         if matches && gate.risk_required(proposal) {
             let key = id.to_owned();
             row = row.child(
-                Checkbox::new(format!("review-risk-{id}"))
+                crate::ui::selection::SelectionControl::new(format!("review-risk-{id}"))
                     .checked(gate.acknowledged)
                     .label(tr(
                         zh,
                         "我已了解本条命令的风险",
                         "I understand this command’s risks",
                     ))
-                    .on_click(cx.listener(move |chat, checked: &bool, _, cx| {
+                    .on_change(cx.listener(move |chat, checked: &bool, _, cx| {
                         chat.acknowledge_risk(ticket, &key, *checked, cx)
                     })),
             );
@@ -276,11 +276,16 @@ impl Chat {
             Decision::Handoff,
         )
         .when(proposal.command.chars().any(char::is_control), |b| {
-            b.tooltip(tr(
+            let hint = tr(
                 zh,
                 "只支持不含控制符的单行命令",
                 "Only a single line without control characters can be handed off",
-            ))
+            );
+            b.map(crate::ui::button_tip(hint))
+                .accessibility_label(format!(
+                    "{} · {hint}",
+                    tr(zh, "交给终端", "Run in terminal")
+                ))
         });
         Some(
             row.child(

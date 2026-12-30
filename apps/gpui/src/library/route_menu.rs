@@ -2,12 +2,7 @@ use super::{Library, actions::Action, field, proxy_order::references};
 use crate::{Page, Workspace, icon, tr, ui::unit};
 use fileterm_lib::{commands, services::proxies::TestProxyInput};
 use gpui_kit::{
-    component::{
-        Sizable,
-        menu::{PopupMenu, PopupMenuItem},
-        spinner::Spinner,
-        tooltip::Tooltip,
-    },
+    component::{Sizable, menu::PopupMenu, spinner::Spinner},
     prelude::*,
     *,
 };
@@ -145,7 +140,7 @@ impl Workspace {
                 s.opacity(if busy { 0.35 } else { 0.62 })
             })
             .aria_label(label)
-            .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+            .tooltip(move |w, cx| crate::ui::compact_tip(tip.clone(), w, cx))
             .when(busy, |d| {
                 d.cursor_not_allowed()
                     .child(Spinner::new().with_size(unit(12.)))
@@ -183,7 +178,7 @@ impl Workspace {
             let item = |label, action: Option<Action>, disabled: bool| {
                 let owner = owner.clone();
                 let id = id.clone();
-                PopupMenuItem::new(label)
+                crate::ui::menu_action(label, false)
                     .disabled(disabled)
                     .on_click(move |_, w, cx| {
                         let _ = owner.update(cx, |ws, cx| {

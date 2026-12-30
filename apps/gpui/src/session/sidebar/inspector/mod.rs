@@ -11,10 +11,7 @@ use crate::session::files::columns::Columns;
 use crate::ui::unit;
 use crate::{Palette, Workspace, icon, scroll, tabs::Tab, tr};
 use gpui_kit::{
-    component::{
-        input::{InputEvent, InputState},
-        tooltip::Tooltip,
-    },
+    component::input::{InputEvent, InputState},
     prelude::*,
     *,
 };

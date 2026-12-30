@@ -1,5 +1,5 @@
 use super::*;
-use gpui_kit::component::{checkbox::Checkbox, input::Input};
+use crate::ui::{confirm, form_input, selection::SelectionControl, text};
 
 impl Tools {
     pub(super) fn access_button(&self, entity: &Entity<Self>, p: Palette, zh: bool) -> Button {
@@ -7,7 +7,7 @@ impl Tools {
         let title = if privileged {
             tr(zh, "退出管理员访问", "Exit privileged access")
         } else {
-            tr(zh, "使用 sudo 查看容器", "View containers with sudo")
+            tr(zh, "使用 sudo 查询容器", "Query containers with sudo")
         };
         let entity = entity.clone();
         p.action_button("host-access")
@@ -16,8 +16,7 @@ impl Tools {
             .bg(p.input)
             .border_1()
             .border_color(p.border)
-            .tooltip(title)
-            .accessibility_label(title)
+            .map(crate::ui::button_tip(title))
             .aria_selected(privileged)
             .child(icon("material-admin_panel_settings", 14., p.muted))
             .compact_label(if privileged { "sudo" } else { "user" })
@@ -210,18 +209,39 @@ impl Authorize {
             }
         });
         let view = panel.clone();
-        w.open_dialog(cx, move |d, w, cx| {
+        w.open_alert_dialog(cx, move |d, w, cx| {
             let busy = view.read(cx).busy;
-            d.entrance(crate::ui::confirm::ENTRANCE)
-                .centered()
-                .width((w.viewport_size().width - unit(32.)).clamp(unit(250.), unit(430.)))
-                .bg(cx.global::<Palette>().card)
-                .keyboard(!busy)
-                .close_button(!busy)
-                .overlay_closable(!busy)
-                .title(tr(zh, "使用 sudo 查看容器", "View containers with sudo"))
-                .child(view.clone())
+            let submit = view.clone();
+            let title = tr(zh, "使用 sudo 查询容器", "Query containers with sudo");
+            confirm::form(
+                d,
+                w,
+                cx,
+                title,
+                Some("material-admin_panel_settings"),
+                560.,
+                busy,
+            )
+            .child(view.clone())
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .ok_text(if busy {
+                tr(zh, "正在验证…", "Checking…")
+            } else {
+                title
+            })
+            .on_cancel(move |_, _, _| !busy)
+            .on_ok(move |_, w, cx| {
+                submit.update(cx, |s, cx| s.authorize(w, cx));
+                false
+            })
         });
+        if !saved {
+            panel
+                .read(cx)
+                .password
+                .clone()
+                .update(cx, |field, cx| field.focus(w, cx));
+        }
         panel
     }
     pub(super) fn authorize(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -297,25 +317,77 @@ impl Render for Authorize {
         let zh = self.zh;
         let p = *cx.global::<Palette>();
         let busy = self.busy;
-        div().flex().flex_col().gap(unit(12.)).text_size(crate::ui::text(13.))
-            .child(tr(zh,"授权只在当前 SSH 会话的容器面板中生效。免密时可留空。","Access applies only to this SSH container panel. Leave blank for passwordless sudo."))
-            .when(self.saved,|d|d.child(Checkbox::new("host-sudo-saved")
-                .checked(self.use_saved).disabled(busy)
-                .label(tr(zh,"使用已保存的 sudo 密码","Use saved sudo password"))
-                .on_click(cx.listener(|s,v:&bool,w,cx|{
-                    if !s.busy{
-                        s.use_saved = *v;
-                        s.password.update(cx,|field,cx|field.set_value("",w,cx));
-                        cx.notify();
-                    }
-                }))))
-            .child(Input::new(&self.password).disabled(busy||self.use_saved).h(unit(32.)))
-            .when_some(self.error,|d,e|d.child(div().text_color(p.danger).child(e.message(zh))))
-            .child(div().flex().justify_end().gap(unit(8.))
-                .child(p.panel_button("host-sudo-cancel",zh,w).disabled(busy).panel_label(tr(zh,"取消","Cancel"))
-                    .on_click(cx.listener(|s,_,w,cx|if !s.busy{w.close_dialog(cx);})))
-                .child(p.panel_button("host-sudo-confirm",zh,w).primary().disabled(busy)
-                    .panel_label(if busy{tr(zh,"正在验证…","Checking…")}else{tr(zh,"授权","Authorize")})
-                    .on_click(cx.listener(|s,_,w,cx|s.authorize(w,cx)))))
+        let login = self
+            .tools
+            .upgrade()
+            .and_then(|entity| {
+                let tools = entity.read(cx);
+                let owner = tools.owner.upgrade()?;
+                let ws = owner.read(cx);
+                let profile = &ws.sessions.snapshot["sessions"][&tools.id]["profileId"];
+                ws.store.profiles.iter().find(|v| v["id"] == *profile)?["username"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| "-".into());
+        let password = tr(zh, "认证密码", "Password");
+        let description = tr(
+            zh,
+            "授权仅用于当前 SSH 会话的容器列表、统计、详情和日志。",
+            "Authorization applies to container lists, stats, details, and logs for this SSH session.",
+        );
+        let general = confirm::group(p, tr(zh, "常规", "General"))
+            .gap(unit(6.))
+            .child(
+                div()
+                    .whitespace_normal()
+                    .text_color(p.muted)
+                    .child(description),
+            )
+            .child(confirm::ssh_login(p, zh, login));
+        let auth = confirm::group(p, tr(zh, "认证", "Authentication"))
+            .gap(unit(6.))
+            .when(self.saved, |d| {
+                d.child(
+                    SelectionControl::new("host-sudo-saved")
+                        .checked(self.use_saved)
+                        .disabled(busy)
+                        .label(tr(zh, "使用已保存的 sudo 密码", "Use saved sudo password"))
+                        .on_change(cx.listener(|s, v: &bool, w, cx| {
+                            if !s.busy {
+                                s.use_saved = *v;
+                                s.password
+                                    .update(cx, |field, cx| field.set_value("", w, cx));
+                                cx.notify();
+                            }
+                        })),
+                )
+            })
+            .child(password)
+            .child(
+                form_input(&self.password, p, w, cx)
+                    .id("host-sudo-password")
+                    .accessibility_id("host-sudo-password")
+                    .aria_label(password)
+                    .disabled(busy || self.use_saved),
+            );
+        let hint = tr(
+            zh,
+            "免密 sudo 可留空。本次输入的密码只在主机工具打开期间使用。",
+            "Leave blank for passwordless sudo. The password is only used while Host tools is open.",
+        );
+        div()
+            .flex()
+            .flex_col()
+            .pt(unit(10.))
+            .gap(unit(8.))
+            .text_size(text(12.))
+            .text_color(p.text)
+            .child(general)
+            .child(auth)
+            .child(confirm::access_note(p, zh, hint))
+            .when_some(self.error, |d, e| {
+                d.child(div().text_color(p.danger).child(e.message(zh)))
+            })
     }
 }

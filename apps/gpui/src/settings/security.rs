@@ -469,13 +469,13 @@ impl Workspace {
                 ),
             )
         };
-        w.open_alert_dialog(cx, move |d, _, cx| {
+        w.open_alert_dialog(cx, move |d, w, cx| {
             let owner = owner.clone();
             let input = input.clone();
             crate::ui::confirm::action(d, cx, title, Some(warning))
                 .when_some(input.as_ref(), |d, i| {
                     d.child(
-                        Input::new(i)
+                        crate::ui::form_input(i, *cx.global::<Palette>(), w, cx)
                             .id("remove-current")
                             .accessibility_id("remove-current"),
                     )
@@ -512,10 +512,15 @@ impl Workspace {
                 ))
             }),
         });
-        w.open_dialog(cx, move |d, _, _| {
+        w.open_dialog(cx, move |d, w, cx| {
             d.entrance(crate::ui::confirm::ENTRANCE)
                 .centered()
-                .width(unit(460.))
+                .width(w.viewport_size().width)
+                .close_button(false)
+                .border_0()
+                .rounded_none()
+                .p_0()
+                .bg(cx.global::<Palette>().bg)
                 .child(preview.clone())
         });
     }
@@ -529,46 +534,44 @@ struct Preview {
     field: Entity<InputState>,
 }
 impl Render for Preview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zh = self.zh;
         let p = *cx.global::<Palette>();
-        panel()
-            .p(unit(20.))
-            .text_color(p.text)
-            .child(div().text_size(crate::ui::text(22.)).child("FileTerm"))
-            .child(hint(
-                p,
-                tr(
-                    zh,
-                    "仅供预览，输入不会保存。",
-                    "Preview only. Input will be discarded.",
-                ),
+        // A preview owns a disposable input and never invokes Workspace::unlock.
+        let screen = if self.loading {
+            div().flex().items_center().justify_center().child(tr(
+                zh,
+                "正在加载工作区…",
+                "Loading workspace…",
             ))
-            .when_else(
-                self.loading,
-                |d| d.child(tr(zh, "正在加载工作区…", "Loading workspace…")),
-                |d| {
-                    d.child(
-                        Input::new(&self.field)
-                            .id("preview-field")
-                            .accessibility_id("preview-field"),
-                    )
-                    .child(
-                        p.action_button("preview-unlock")
-                            .primary()
-                            .panel_label(tr(zh, "解锁", "Unlock"))
-                            .on_click(|_, w, cx| w.close_dialog(cx)),
-                    )
-                },
+        } else {
+            crate::lock_screen::LockUi::default().surface(
+                &self.field,
+                zh,
+                w,
+                cx,
+                true,
+                |_, w, cx| w.close_dialog(cx),
             )
+        };
+        screen
+            .relative()
+            .w_full()
+            .h((w.viewport_size().height - unit(64.)).max(unit(240.)))
+            .text_color(p.text)
             .child(
                 line()
+                    .absolute()
+                    .top(unit(20.))
+                    .right(unit(24.))
+                    .gap(unit(8.))
                     .child(
                         p.action_button("preview-switch")
-                            .panel_label(if self.loading {
-                                tr(zh, "预览锁屏", "Show locked")
+                            .child(icon("app-refresh", 14., p.text))
+                            .compact_label(if self.loading {
+                                tr(zh, "切换为锁屏状态", "Show locked")
                             } else {
-                                tr(zh, "预览加载", "Show loading")
+                                tr(zh, "切换为加载状态", "Show loading")
                             })
                             .on_click(cx.listener(|s, _, w, cx| {
                                 s.loading = !s.loading;
@@ -578,7 +581,9 @@ impl Render for Preview {
                     )
                     .child(
                         p.action_button("preview-close")
-                            .panel_label(tr(zh, "关闭预览", "Close preview"))
+                            .primary()
+                            .child(icon("material-close", 14., p.on_accent))
+                            .compact_label(tr(zh, "关闭预览", "Close preview"))
                             .on_click(|_, w, cx| w.close_dialog(cx)),
                     ),
             )

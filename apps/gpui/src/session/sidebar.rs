@@ -19,9 +19,7 @@ use crate::ui::unit;
 use crate::{Palette, Workspace, icon, scroll, tr};
 use gpui_kit::{
     ClipboardItem, Context, Div, Entity, FontWeight, Role, SharedString, TestSupportExt, Window,
-    component::{WindowExt, tooltip::Tooltip},
-    div,
-    prelude::*,
+    component::WindowExt, div, prelude::*,
 };
 use model::*;
 use serde_json::Value;
@@ -160,7 +158,7 @@ fn summary_address(
                         .cursor_pointer()
                         .hover(move |s| s.text_color(p.highlight))
                         .when(!conceal, |d| {
-                            d.tooltip(move |w, cx| Tooltip::new(shown.clone()).build(w, cx))
+                            d.tooltip(move |w, cx| crate::ui::compact_tip(shown.clone(), w, cx))
                         })
                         .on_click(cx.listener(move |ws, _, _, cx| {
                             if ws.store.locked {
@@ -232,7 +230,7 @@ impl Workspace {
                 .bg(p.sidebar.opacity(0.82))
                 .role(Role::Button)
                 .aria_label(title)
-                .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
+                .tooltip(move |w, cx| crate::ui::compact_tip(title, w, cx))
                 .hover(move |s| s.bg(p.hover))
                 .focus_visible(move |s| s.border_color(p.accent))
         };
@@ -385,7 +383,7 @@ impl Workspace {
                             .role(Role::Status)
                             .aria_label(message)
                             .font_weight(FontWeight::BOLD)
-                            .tooltip(move |w, cx| Tooltip::new(message).build(w, cx))
+                            .tooltip(move |w, cx| crate::ui::compact_tip(message, w, cx))
                             .child("!")
                             .test_support(),
                     )
@@ -757,7 +755,7 @@ fn disk_panel(id: &str, p: Palette, zh: bool, metrics: &Value) -> Div {
                             let tip = format!("{path}  {usage}");
                             line(table_row(p, i), path.to_string(), usage)
                                 .id(("disk-row", i))
-                                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+                                .tooltip(move |w, cx| crate::ui::compact_tip(tip.clone(), w, cx))
                         })),
                     p,
                 )),

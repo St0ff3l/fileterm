@@ -1,7 +1,8 @@
 use super::*;
 use crate::ui::selection::SelectionControl;
+pub(super) use crate::ui::selection::radio_mark;
 use crate::ui::unit;
-use gpui_kit::component::radio::{Radio, RadioGroup};
+use gpui_kit::base::RadioGroup;
 
 // Match .advanced-toggle-list. The kit group owns arrow navigation and tab stops.
 pub(super) fn radio_options<T: Copy + PartialEq + 'static, const N: usize>(
@@ -12,42 +13,44 @@ pub(super) fn radio_options<T: Copy + PartialEq + 'static, const N: usize>(
     disabled: bool,
     change: impl Fn(&T, &mut Window, &mut App) + 'static,
 ) -> RadioGroup {
-    RadioGroup::vertical(id)
+    let change = std::rc::Rc::new(change);
+    RadioGroup::new(id)
+        .flex()
+        .flex_col()
         .flex_none()
-        .gap_0()
         .border_1()
         .border_color(p.border)
         .rounded(unit(8.))
         .overflow_hidden()
-        .selected_index(choices.iter().position(|choice| Some(choice.0) == selected))
-        .disabled(disabled)
         .children(
             choices
                 .into_iter()
                 .enumerate()
-                .map(|(index, (_, title, detail))| {
-                    Radio::new((id, index))
-                        .label(title)
+                .map(|(index, (value, title, detail))| {
+                    let change = change.clone();
+                    let checked = Some(value) == selected;
+                    crate::ui::selection::radio_option((id, index), title, p, checked, disabled)
+                        .set_position(index + 1, N)
                         .py(unit(10.))
                         .px(unit(12.))
                         .when(index != 0, |r| r.border_t_1().border_color(p.border))
-                        .text_size(crate::ui::text(13.))
-                        .font_weight(FontWeight::MEDIUM)
                         .child(
-                            hint(p, detail)
-                                .text_color(p.muted)
-                                .font_weight(FontWeight::NORMAL),
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(unit(3.))
+                                .child(div().font_weight(FontWeight::MEDIUM).child(title))
+                                .child(hint(p, detail).text_color(p.muted)),
                         )
+                        .on_change(move |active, _, w, cx| {
+                            if active && !disabled && !checked {
+                                change(&value, w, cx)
+                            }
+                        })
                 }),
         )
-        .on_change(move |index, w, cx| {
-            if !disabled
-                && let Some((value, _, _)) = choices.get(*index)
-                && Some(*value) != selected
-            {
-                change(value, w, cx)
-            }
-        })
 }
 
 pub(super) fn panel() -> Div {
@@ -361,20 +364,4 @@ impl Workspace {
             ))
             .when(!detail.is_empty(), |d| d.child(hint(self.palette, detail)))
     }
-}
-
-pub(super) fn radio_mark(p: Palette, checked: bool) -> Div {
-    div()
-        .flex_none()
-        .size(unit(14.))
-        .rounded_full()
-        .border_1()
-        .border_color(if checked { p.highlight } else { p.border })
-        .bg(p.bg)
-        .flex()
-        .items_center()
-        .justify_center()
-        .when(checked, |d| {
-            d.child(div().size(unit(7.)).rounded_full().bg(p.highlight))
-        })
 }

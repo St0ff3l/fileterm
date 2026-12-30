@@ -53,14 +53,16 @@ function showImages(container, id, title, url) {
     link.dataset.client = native ? 'GPUI' : 'Tauri'
     const img = link.querySelector('img')
     const folder = (native ? 'gpui/' : '') + state.theme + (state.shape === 'classic' ? '-classic/' : '/')
-    const path = folder + (gallery && (native || compare) ? samples[0][0] : id) + '.png'
+    // Compare the same sidebar width and model selection as the native composer.
+    const scene = compare && !native && id === 'ai-composer' ? 'copilot-chat' : id
+    const path = folder + (gallery && (native || compare) ? samples[0][0] : scene) + '.png'
     link.href = gallery && (native || compare) ? 'form-control-radius.html?' + url : path
     img.loading = 'lazy'
-    img.onload = compare && id !== 'ai-composer' ? () => fitPair(container) : null
+    img.onload = compare ? () => fitPair(container) : null
     if (img.getAttribute('src') !== path) img.src = path
     img.alt = title + ' · ' + link.dataset.client
   })
-  if (compare && id !== 'ai-composer') fitPair(container)
+  if (compare) fitPair(container)
 }
 
 function updatePreview() {
@@ -75,7 +77,9 @@ function updatePreview() {
   document.documentElement.dataset.theme = state.theme
   document.documentElement.dataset.buttonShape = state.shape
   document.body.classList.toggle('light-mode', state.theme === 'light')
-  document.querySelector('[data-other]').search = url
+  document.querySelectorAll('[data-other]').forEach((link) => {
+    link.search = url
+  })
   for (const key of Object.keys(state)) {
     document.querySelectorAll('[data-' + key + '-option]').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset[key + 'Option'] === state[key]))
@@ -115,8 +119,6 @@ function updatePreview() {
     showImages(card, id, title, url)
     let description = label
     if (id === 'form-control-radius' && state.client !== 'tauri') description += ' · 以代理表单为例，点击查看整组控件'
-    if (id === 'workspace-ai' && state.client !== 'tauri')
-      description += ' · GPUI 主窗口与独立工具窗口分开截图，按右侧展开位置拼接'
     if (id === 'workspace-connecting' && state.client !== 'gpui')
       description += ' · Tauri 使用工作区刷新状态保持加载遮罩'
     card.querySelector('.preview-meta').textContent = description

@@ -17,7 +17,6 @@ use gpui_kit::{
     component::{
         Disableable, WindowExt,
         button::ButtonVariants,
-        checkbox::Checkbox,
         input::{InputEvent, InputState},
     },
     prelude::*,
@@ -62,19 +61,21 @@ impl Workspace {
             let checked = s.checked.contains(row.id);
             let id = row.id.to_owned();
             cell = cell.child(
-                Checkbox::new(SharedString::from(format!("dashboard-check-{id}")))
-                    .checked(checked)
-                    .accessibility_label(format!(
-                        "{} {}",
-                        tr(self.zh, "选择", "Select"),
-                        row.columns[0]
-                    ))
-                    .disabled(!checked && s.checked.len() >= LIMIT)
-                    .on_click(cx.listener(move |ws, checked: &bool, _, cx| {
-                        ws.dashboard.batch.toggle(&id, *checked);
-                        cx.stop_propagation();
-                        cx.notify();
-                    })),
+                crate::ui::selection::SelectionControl::new(SharedString::from(format!(
+                    "dashboard-check-{id}"
+                )))
+                .checked(checked)
+                .square(format!(
+                    "{} {}",
+                    tr(self.zh, "选择", "Select"),
+                    row.columns[0]
+                ))
+                .disabled(!checked && s.checked.len() >= LIMIT)
+                .on_change(cx.listener(move |ws, checked: &bool, _, cx| {
+                    ws.dashboard.batch.toggle(&id, *checked);
+                    cx.stop_propagation();
+                    cx.notify();
+                })),
             );
         }
         cell
@@ -202,20 +203,13 @@ impl Workspace {
                 Mode::Run(_) if state.run.is_none() => 880.,
                 _ => 640.,
             };
-            d.entrance(crate::ui::confirm::ENTRANCE)
-                .centered()
-                .title(crate::ui::confirm::heading(
+            crate::ui::confirm::panel_dialog(d, *cx.global::<crate::Palette>(), w, size)
+                .title(crate::ui::confirm::closable_heading(
                     *cx.global::<crate::Palette>(),
                     state.title(zh),
                     None,
+                    busy,
                 ))
-                .pt(unit(0.))
-                .px(unit(16.))
-                .overflow_hidden()
-                .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(size)))
-                .bg(cx.global::<crate::Palette>().modal)
-                .rounded(unit(crate::ui::confirm::DIALOG_RADIUS))
-                .close_button(!busy)
                 .overlay_closable(!busy)
                 .keyboard(!busy)
                 .child(content.clone())
@@ -361,7 +355,7 @@ impl Dialog {
         else {
             return;
         };
-        let live = eligible(&ws.sessions.tabs, &ws.sessions.snapshot["sessions"]);
+        let live = eligible(ws.sessions.server_tabs(), &ws.sessions.snapshot["sessions"]);
         if !ws.commands.templates.contains(template)
             || hosts.iter().any(|h| {
                 live.get(&h.target.profile) != Some(&h.target)

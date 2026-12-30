@@ -95,7 +95,7 @@ impl Workspace {
                     .when(!state.read(cx).obscured, |d| d.tab_index(0))
                     .role(Role::Button)
                     .aria_label(title)
-                    .tooltip(move |w, cx| crate::session::compact_tip(title, p, w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(title, w, cx))
                     .hover(move |s| s.bg(p.hover))
                     .child(icon("material-open_in_new", 14., p.muted))
                     .on_click(cx.listener(move |ws, _, w, cx| {
@@ -147,9 +147,7 @@ impl Workspace {
                         .child(cmd.clone())
                         .id(("process-command", i))
                         .when(clipped, |d| {
-                            d.tooltip(move |w, cx| {
-                                crate::session::compact_tip(cmd.clone(), p, w, cx)
-                            })
+                            d.tooltip(move |w, cx| crate::ui::compact_tip(cmd.clone(), w, cx))
                         })
                         .test_support(),
                 )

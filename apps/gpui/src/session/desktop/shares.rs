@@ -144,8 +144,7 @@ impl Workspace {
                     .ghost()
                     .p_0()
                     .size(unit(24.))
-                    .accessibility_label(title)
-                    .tooltip(title)
+                    .map(crate::ui::button_tip(title))
                     .child(icon("app-hard-drive", 14., p.muted))
                     .into_any_element()
             })
@@ -291,9 +290,7 @@ impl ShareCard {
                                 .truncate()
                                 .font(font.clone())
                                 .child(text)
-                                .tooltip(move |w, cx| {
-                                    component::tooltip::Tooltip::new(hint.clone()).build(w, cx)
-                                })
+                                .tooltip(move |w, cx| crate::ui::compact_tip(hint.clone(), w, cx))
                         }),
                     );
                 let ro = tr(zh, "只读", "Read only");
@@ -327,8 +324,7 @@ impl ShareCard {
                     .size(unit(26.))
                     .p_0()
                     .disabled(read_only)
-                    .accessibility_label(remove)
-                    .tooltip(remove)
+                    .map(crate::ui::button_tip(remove))
                     .child(icon("app-trash", 13., p.muted))
                     .on_click(move |_, w, cx| {
                         let view = view.clone();

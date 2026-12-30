@@ -3,7 +3,7 @@ use gpui_kit::{AnyWindowHandle, AsyncApp, Entity};
 use serde_json::Value;
 
 // Compare the session below the tab strip and above the transfer strip. The
-// adjacent native tool window is captured separately, at the same DPI.
+// connected tools wing and its handle are part of the same window.
 pub(super) fn save_region(
     name: &str,
     img: &image::RgbaImage,
@@ -13,23 +13,42 @@ pub(super) fn save_region(
     let px = |n: f32| (n * w.scale_factor()).round() as u32;
     let top = px(64.);
     let height = img.height() - top - px(24.);
-    let main = image::imageops::crop_imm(img, 0, top, img.width(), height).to_image();
-    if name != "workspace-ai" {
-        main.save(file).unwrap();
-        return;
+    if name == "workspace-ready" {
+        // The tab strip is cropped out of the published workspace images.
+        let light = file.parent().unwrap().ends_with("light")
+            || file.parent().unwrap().ends_with("light-classic");
+        let divider = if light { [226, 226, 230] } else { [56, 56, 56] };
+        let subtle = if light { divider } else { [43, 43, 43] };
+        let files = w.find("session-file-region").bounds();
+        let y = f32::from(files.top());
+        let x = px(f32::from(files.left()) + 250.);
+        assert_eq!(img.get_pixel(x, top - 1).0[..3], divider, "tab strip");
+        assert_eq!(img.get_pixel(x, px(y)).0[..3], divider, "file tabs top");
+        assert_eq!(
+            img.get_pixel(x, px(y + 25.) - 1).0[..3],
+            subtle,
+            "file tabs bottom"
+        );
     }
-    let host = image::open(file.with_file_name("tools-services.png"))
-        .unwrap()
-        .into_rgba8();
-    let mut combined = image::RgbaImage::new(img.width() + px(8.) + host.width(), height);
-    image::imageops::replace(&mut combined, &main, 0, 0);
-    image::imageops::replace(
-        &mut combined,
-        &host,
-        (img.width() + px(8.)) as i64,
-        -(top as i64),
-    );
-    combined.save(file).unwrap();
+    if name == "workspace-file-mode" {
+        let first = w.find(("dropdown-option", 0usize)).bounds();
+        let next = w.find(("dropdown-option", 1usize)).bounds();
+        let x = px(f32::from(first.left()) - 2.);
+        let center = |b: gpui_kit::Bounds<gpui_kit::Pixels>| px(f32::from(b.center().y));
+        let gap = img.get_pixel(x, (center(first) + center(next)) / 2);
+        assert_ne!(
+            img.get_pixel(x, center(first)),
+            gap,
+            "selected row touches hover"
+        );
+        assert_ne!(
+            img.get_pixel(x, center(next)),
+            gap,
+            "hover touches selected row"
+        );
+    }
+    let main = image::imageops::crop_imm(img, 0, top, img.width(), height).to_image();
+    main.save(file).unwrap();
 }
 
 fn snapshot(name: &str) -> Value {
@@ -112,6 +131,14 @@ pub(super) async fn record(
         "workspace-nested",
         "workspace-ai",
     ] {
+        if std::env::var_os("FILETERM_HOST_TOOLS_PREVIEWS_ONLY").is_some()
+            && !matches!(
+                name,
+                "workspace-ready" | "workspace-file-mode" | "workspace-file-menu" | "workspace-ai"
+            )
+        {
+            continue;
+        }
         window
             .update(cx, |_, w, cx| {
                 view.update(cx, |ws, cx| {
@@ -196,6 +223,7 @@ pub(super) async fn record(
                     }
                     "workspace-file-mode" => {
                         w.find("dropdown-checked");
+                        w.hover(("dropdown-option", 1usize), cx);
                     }
                     "workspace-file-menu" => {
                         w.find("popup-menu");
@@ -240,6 +268,14 @@ pub(super) async fn record(
                 );
                 if name != "workspace-ai" {
                     shot(name, w, cx);
+                    if name == "workspace-ready"
+                        && std::env::var_os("FILETERM_HOST_TOOLS_PREVIEWS_ONLY").is_some()
+                    {
+                        let _panel = Workspace::preview_file_dialog(view, "root-access", w, cx);
+                        w.render_frame(cx);
+                        shot("root-access", w, cx);
+                        w.close_all_dialogs(cx);
+                    }
                     if matches!(
                         name,
                         "workspace-file-mode"
@@ -258,24 +294,11 @@ pub(super) async fn record(
             })
             .unwrap();
     }
-    let child = cx.update(|cx| {
-        view.read(cx)
-            .forms
-            .iter()
-            .find(|f| f.kind == "host-tools")
-            .unwrap()
-            .handle
-            .unwrap()
-    });
-    child
-        .update(cx, |_, w, _| w.resize(size(px(320.), px(808.))))
-        .unwrap();
-    cx.background_executor().timer(settle).await;
     for (i, module) in ["services", "containers", "processes", "tmux"]
         .iter()
         .enumerate()
     {
-        child
+        window
             .update(cx, |_, w, cx| {
                 w.render_frame(cx);
                 w.click(("host-module", i), cx);
@@ -291,6 +314,14 @@ pub(super) async fn record(
                     );
                 }
                 shot(&format!("tools-{module}"), w, cx);
+                if i == 1 {
+                    w.click("host-access", cx);
+                    w.render_frame(cx);
+                    assert!(w.has_active_dialog(cx));
+                    shot("container-sudo", w, cx);
+                    w.click("cancel", cx);
+                    w.render_frame(cx);
+                }
                 w.click(("host-tool-row", 0usize), cx);
                 w.render_frame(cx);
                 shot(&format!("tools-{module}-detail"), w, cx);
@@ -308,7 +339,10 @@ pub(super) async fn record(
                     w.render_frame(cx);
                     let ai = w.find("copilot-panel").bounds();
                     assert_eq!(ai.left(), w.find("terminal-area").bounds().right());
-                    assert_eq!(ai.right(), w.bounds().size.width);
+                    assert_eq!(
+                        ai.right() + px(8.),
+                        w.find("host-tools-wing").bounds().left()
+                    );
                     shot("workspace-ai", w, cx);
                 })
                 .unwrap();

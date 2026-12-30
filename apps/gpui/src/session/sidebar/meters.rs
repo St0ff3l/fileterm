@@ -4,12 +4,7 @@ use crate::{Palette, Workspace, tr};
 use gpui_kit::{
     Context, Div, Entity, FontWeight, Hsla, Role, TestSupportExt, Window,
     base::transition,
-    component::{
-        Disableable,
-        button::{Button, ButtonVariants},
-        menu::{DropdownMenu, PopupMenuItem},
-        tooltip::Tooltip,
-    },
+    component::{Disableable, menu::DropdownMenu, tooltip::Tooltip},
     div,
     prelude::*,
     relative,
@@ -215,11 +210,9 @@ fn disk_selector(
     cx: &Context<Workspace>,
 ) -> impl IntoElement {
     let view = cx.weak_entity();
-    Button::new("select-monitor-disk")
-        .ghost()
+    p.flat_button("select-monitor-disk", cx)
         .disabled(state.read(cx).obscured)
-        .accessibility_label(current.clone())
-        .tooltip(current.clone())
+        .map(crate::ui::button_tip(current.clone()))
         .p_0()
         .h(unit(18.))
         .w_full()
@@ -240,7 +233,7 @@ fn disk_selector(
                 let view = view.clone();
                 let state = state.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(disk.clone())
+                    crate::ui::menu_action(disk.clone(), false)
                         .checked(current == disk)
                         .on_click(move |_, _, cx| {
                             let _ = view.update(cx, |ws, cx| {
@@ -401,7 +394,7 @@ pub(super) fn expanded(
             .hover(move |s| s.bg(p.hover))
             .tooltip(move |w, cx| {
                 if part_tip.is_empty() {
-                    crate::session::compact_tip(tip.trim().to_owned(), p, w, cx)
+                    crate::ui::compact_tip(tip.trim().to_owned(), w, cx)
                 } else {
                     memory_tip(part_tip.clone(), detail.clone(), p).build(w, cx)
                 }
@@ -536,7 +529,7 @@ pub(super) fn collapsed(
                 .aria_label(tip.clone())
                 .justify_center()
                 .gap(unit(8.))
-                .tooltip(move |w, cx| crate::session::compact_tip(tip.clone(), p, w, cx))
+                .tooltip(move |w, cx| crate::ui::compact_tip(tip.clone(), w, cx))
                 .child(
                     div()
                         .flex()

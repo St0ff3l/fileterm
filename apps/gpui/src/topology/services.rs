@@ -15,7 +15,7 @@ use gpui_kit::{
     component::{
         Disableable,
         button::ButtonVariants,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
     },
     div,
     prelude::*,
@@ -423,10 +423,9 @@ impl Workspace {
         .enumerate()
         {
             entry = entry.child(label).child(
-                Input::new(&editor.fields[i])
+                crate::ui::form_input(&editor.fields[i], p, w, cx)
                     .id(("topology-service-field", i))
-                    .aria_label(label)
-                    .h(unit(32.)),
+                    .aria_label(label),
             );
         }
         body.child(entry)

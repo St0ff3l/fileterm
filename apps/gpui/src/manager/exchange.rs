@@ -464,11 +464,16 @@ impl Workspace {
                             tr(zh, "失败", "Failed"),
                             result["failed"]
                         );
-                        window.open_alert_dialog(cx, move |dialog, _, _| {
-                            dialog
-                                .entrance(crate::ui::confirm::ENTRANCE)
-                                .title(tr(zh, "导入结果", "Import results"))
-                                .description(counts.clone())
+                        window.open_alert_dialog(cx, move |dialog, _, cx| {
+                            crate::ui::confirm::action(
+                                dialog,
+                                cx,
+                                tr(zh, "导入结果", "Import results"),
+                                Some(counts.clone()),
+                            )
+                            .cancel_text("")
+                            .ok_text(tr(zh, "确定", "OK"))
+                            .on_ok(|_, _, _| true)
                         });
                     }
                 }

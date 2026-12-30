@@ -12,7 +12,7 @@ use gpui_kit::{
     component::{
         Disableable, Sizable,
         button::ButtonVariants,
-        input::{Input, InputState, Textarea, TextareaState},
+        input::{InputState, TextareaState},
     },
     div,
     prelude::*,
@@ -281,7 +281,7 @@ impl Form<'_, '_> {
         };
         let busy = draft.busy;
         body = body.child(
-            Input::new(&draft.note)
+            crate::ui::form_input(&draft.note, self.palette, self.window, self.cx)
                 .id("editor-key-note")
                 .aria_label(tr(zh, "密钥备注", "Key note"))
                 .disabled(busy),
@@ -346,7 +346,7 @@ impl Form<'_, '_> {
                     .rounded(unit(4.))
                     .child(
                         div().size_full().when(hidden, |d| d.opacity(0.)).child(
-                            Textarea::new(state)
+                            crate::ui::form_textarea(state, self.palette, self.window, self.cx)
                                 .h(unit(110.))
                                 .disabled(busy)
                                 .aria_label(tr(zh, "私钥文本", "Key text")),

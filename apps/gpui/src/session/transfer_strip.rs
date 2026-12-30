@@ -183,11 +183,11 @@ impl Workspace {
                                             .ghost()
                                             .size(unit(18.))
                                             .p_0()
-                                            .tooltip(tr(
+                                            .map(crate::ui::button_tip(tr(
                                                 zh,
                                                 "隐藏到后台会话",
                                                 "Hide in background sessions",
-                                            ))
+                                            )))
                                             .child(icon("app-eye-off", 11., p.muted))
                                             .on_click(cx.listener(move |ws, _, w, cx| {
                                                 ws.hide_external_session(id.clone(), w, cx)

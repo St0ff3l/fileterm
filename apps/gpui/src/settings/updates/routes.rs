@@ -246,8 +246,7 @@ impl Workspace {
                     .custom(gpui_kit::component::button::ButtonCustomVariant::new(cx)
                         .foreground(p.faint).hover(p.danger_surface).hover_foreground(p.danger).active(p.danger_surface))
                     .size(unit(26.)).p_0()
-                    .accessibility_label(format!("{} {}",tr(zh,"移除","Remove"),route_title(&route)))
-                    .tooltip(tr(zh,"移除","Remove")).child(crate::ui::inherited_icon("material-delete",13.)).on_click(cx.listener(move|ws,_,w,cx|{
+                    .map(crate::ui::button_tip(tr(zh,"移除","Remove"))).accessibility_label(format!("{} {}",tr(zh,"移除","Remove"),route_title(&route))).child(crate::ui::inherited_icon("material-delete",13.)).on_click(cx.listener(move|ws,_,w,cx|{
                         if !ws.update_active(generation)||ws.update_busy()||locked{return}
                         let route=route.clone();
                         let before=before.clone();
@@ -332,8 +331,7 @@ impl Workspace {
                             .ghost()
                             .size(unit(26.))
                             .p_0()
-                            .accessibility_label(tr(zh, "取消", "Cancel"))
-                            .tooltip(tr(zh, "取消", "Cancel"))
+                            .map(crate::ui::button_tip(tr(zh, "取消", "Cancel")))
                             .child(crate::ui::inherited_icon("material-close", 13.))
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 if ws.update_active(generation) {

@@ -9,11 +9,7 @@ use crate::{
     tr,
     ui::{text, unit},
 };
-use gpui_kit::{
-    component::{button::ButtonVariants, tooltip::Tooltip},
-    prelude::*,
-    *,
-};
+use gpui_kit::{component::button::ButtonVariants, prelude::*, *};
 use serde_json::Value;
 use std::cmp::Ordering;
 
@@ -100,7 +96,7 @@ fn clipped(i: usize, label: String) -> impl IntoElement {
         .min_w_0()
         .truncate()
         .child(label.clone())
-        .tooltip(move |w, cx| Tooltip::new(label.clone()).build(w, cx))
+        .tooltip(move |w, cx| crate::ui::compact_tip(label.clone(), w, cx))
 }
 
 impl Workspace {
@@ -226,7 +222,7 @@ impl Workspace {
                     .ghost()
                     .size(unit(26.))
                     .p_0()
-                    .tooltip(label)
+                    .map(crate::ui::button_tip(label))
                     .accessibility_label(format!("{label}: {}", row.cells[0]))
                     .child(icon(symbol, 14., p.muted))
                     .on_click(cx.listener(move |ws, _, w, cx| {

@@ -105,8 +105,6 @@ impl Workspace {
             if dock.panel.take().is_none() {
                 dock.input.update(cx, |s, cx| s.set_value("", w, cx));
             }
-        } else if input && key == "enter" && !e.keystroke.modifiers.shift {
-            self.submit_command(None, w, cx);
         } else {
             return;
         }

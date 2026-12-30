@@ -321,14 +321,25 @@ impl Workspace {
                 let input = cx.new(|cx| {
                     TextareaState::new(w, cx)
                         .rows(1)
+                        .submit_on_enter(true)
                         .soft_wrap(false)
                         .placeholder(placeholder(zh))
                 });
-                cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
-                    if matches!(event, InputEvent::Change) {
-                        cx.notify();
-                    }
-                })
+                cx.subscribe_in(
+                    &input,
+                    w,
+                    |ws, field, event: &InputEvent, w, cx| match event {
+                        InputEvent::PressEnter { shift: false, .. }
+                            if ws.dock_mut().is_some_and(|dock| {
+                                dock.input == *field && dock.panel != Some(Panel::History)
+                            }) && !field.read(cx).is_composing() =>
+                        {
+                            ws.submit_command(None, w, cx);
+                        }
+                        InputEvent::Change => cx.notify(),
+                        _ => {}
+                    },
+                )
                 .detach();
                 Dock {
                     zh,
@@ -398,8 +409,7 @@ impl Workspace {
                 .size(unit(24.))
                 .p_0()
                 .rounded(unit(6.))
-                .accessibility_label(title)
-                .tooltip(title)
+                .map(crate::ui::button_tip(title))
                 .child(icon(name, size, color))
         };
         let label_button = |key: &'static str, title: String, which: Panel| {
@@ -579,8 +589,7 @@ impl Workspace {
                     .size(unit(30.))
                     .p_0()
                     .aria_selected(collapsed)
-                    .accessibility_label(label)
-                    .tooltip(label)
+                    .map(crate::ui::button_tip(label))
                     .child(icon(
                         if collapsed {
                             "app-chevron-up"
@@ -607,6 +616,81 @@ mod tests {
             "echo one\recho two\rpwd\r"
         );
     }
+    #[gpui_kit::test]
+    fn dock_enter_writes_to_the_active_ssh_queue(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::AppContext;
+        use gpui_kit::test::TestWindowExt;
+        let (mut store, root) = crate::visual::fixture();
+        // Drive the fake SSH queue on the GPUI test scheduler's thread.
+        store.runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        cx.update(gpui_kit::init);
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|w, cx| {
+            let ws = cx.new(|cx| super::Workspace::new(store, w, cx));
+            view = Some(ws.clone());
+            gpui_kit::base::Root::new(ws, w, cx)
+        });
+        let view = view.unwrap();
+        cx.simulate_accessibility_activation();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        cx.update(|w, cx| {
+            crate::visual::connected_workspace(&view, w, cx);
+            view.update(cx, |ws, cx| {
+                let id = "terminal-demo";
+                ws.sessions.snapshot["sessions"][id]["aiSessionRevision"] = "0".into();
+                let tab = serde_json::from_value(ws.sessions.snapshot["tabs"][0].clone()).unwrap();
+                let state = ws
+                    .store
+                    .app
+                    .state::<fileterm_lib::services::WorkspaceState>();
+                state.tabs.try_write().unwrap().push(tab);
+                state
+                    .terminal_inputs
+                    .try_write()
+                    .unwrap()
+                    .insert(id.into(), tx);
+                cx.notify();
+            });
+            w.render_frame(cx);
+            w.click("dock-field", cx);
+            w.input("echo test", cx);
+            w.render_frame(cx);
+            assert_eq!(
+                view.read(cx).sessions.docks["terminal-demo"]
+                    .input
+                    .read(cx)
+                    .value()
+                    .as_ref(),
+                "echo test"
+            );
+        });
+        cx.simulate_keystrokes("shift-enter");
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            let dock = &ws.sessions.docks["terminal-demo"];
+            assert_eq!(dock.input.read(cx).value().as_ref(), "echo test\n");
+            assert!(!dock.busy);
+        });
+        cx.simulate_keystrokes("enter");
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            let input = ws
+                .store
+                .runtime
+                .block_on(async {
+                    tokio::time::timeout(std::time::Duration::from_secs(1), rx.recv()).await
+                })
+                .expect("Enter must reach the SSH queue")
+                .unwrap();
+            assert_eq!(*input, "echo test\r");
+            assert!(rx.try_recv().is_err());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[gpui_kit::test]
     fn narrow_dock_wraps_actions_below_input(cx: &mut gpui_kit::TestAppContext) {
         use gpui_kit::{px, size, test::TestWindowExt};

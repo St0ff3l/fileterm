@@ -203,6 +203,45 @@ fn checked_targets_follow_tab_order_and_reject_reconnected_sessions(
 }
 
 #[gpui_kit::test]
+fn command_folder_wheel_reaches_the_last_tab_and_returns(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{ScrollDelta, point, px};
+    let (ws, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        crate::visual::connected_workspace(&ws, w, cx);
+        w.click("file-tab-commands", cx);
+        ws.update(cx, |ws, cx| {
+            ws.commands.folders = (0..12)
+                .map(|i| json!({"id":i.to_string(), "name":format!("Folder {i}")}))
+                .collect();
+            cx.notify();
+        });
+        cx.background_executor()
+            .advance_clock(std::time::Duration::from_millis(180));
+        w.render_frame(cx);
+        let row = w.find("command-folders").bounds();
+        let first = w.find(("cmd-folder", 0usize)).bounds().left();
+        let last = ("cmd-folder", 13usize);
+        assert!(w.find(last).bounds().right() > row.right());
+        w.scroll(
+            "command-folders",
+            ScrollDelta::Pixels(point(px(0.), px(-2000.))),
+            cx,
+        );
+        w.render_frame(cx);
+        assert!(w.find(last).bounds().right() <= row.right() + px(1.));
+        w.scroll(
+            "command-folders",
+            ScrollDelta::Pixels(point(px(0.), px(2000.))),
+            cx,
+        );
+        w.render_frame(cx);
+        assert_eq!(w.find(("cmd-folder", 0usize)).bounds().left(), first);
+        assert_eq!(w.find(("cmd-folder", 1usize)).selected(), Some(true));
+    });
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn files_command_tab_switches_to_temporary_history_without_sending(
     cx: &mut gpui_kit::TestAppContext,
 ) {

@@ -11,15 +11,22 @@ use gpui_kit::{
     *,
 };
 
-fn tool(p: Palette, id: &'static str, label: &'static str, name: &'static str) -> Button {
-    Button::new(id)
-        .ghost()
+fn tool(cx: &App, p: Palette, id: &'static str, label: &'static str, name: &'static str) -> Button {
+    p.icon_button(id)
+        .rounded(unit(6.))
+        .custom(
+            gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                .foreground(p.faint)
+                .hover(p.hover)
+                .hover_foreground(p.text)
+                .active(p.hover),
+        )
+        .active(|s| s.text_color(p.text))
         .small()
         .size(unit(28.))
         .p_0()
-        .tooltip(label)
-        .accessibility_label(label)
-        .child(icon(name, 15., p.faint))
+        .map(crate::ui::button_tip(label))
+        .child(crate::ui::inherited_icon(name, 15.))
 }
 
 impl Chat {
@@ -68,13 +75,20 @@ impl Chat {
                     .child("AI Copilot"),
             )
             .child(
-                tool(p, "new-chat", tr(zh, "新建对话", "New chat"), "app-plus")
-                    .disabled(busy || self.provider.is_none())
-                    .on_click(cx.listener(Chat::new_conversation)),
+                tool(
+                    cx,
+                    p,
+                    "new-chat",
+                    tr(zh, "新建对话", "New chat"),
+                    "app-plus",
+                )
+                .disabled(busy || self.provider.is_none())
+                .on_click(cx.listener(Chat::new_conversation)),
             )
             .when(!show_meta && self.history.is_none(), |d| {
                 d.child(
                     tool(
+                        cx,
                         p,
                         "chat-history",
                         tr(zh, "本地对话", "Local chat"),
@@ -86,6 +100,7 @@ impl Chat {
             })
             .child(
                 tool(
+                    cx,
                     p,
                     "chat-settings",
                     tr(zh, "配置 AI 服务", "Provider settings"),
@@ -95,7 +110,7 @@ impl Chat {
                 .on_click(cx.listener(|chat, _, w, cx| chat.configure(w, cx))),
             )
             .child(
-                tool(p, "close-copilot", tr(zh, "关闭", "Close"), "app-close").on_click(
+                tool(cx, p, "close-copilot", tr(zh, "关闭", "Close"), "app-close").on_click(
                     move |_, _, cx| {
                         let _ = owner.update(cx, |ws, cx| {
                             if ws.sessions.chat.as_ref() != chat_view.upgrade().as_ref() {
@@ -146,7 +161,8 @@ impl Chat {
                         ),
                 )
         };
-        let configure = Button::new("configure-provider")
+        let configure = p
+            .action_button("configure-provider")
             .ghost()
             .w_full()
             .h(unit(38.))
@@ -262,11 +278,49 @@ impl Chat {
             .child(content)
     }
 
-    pub(super) fn compose(&self, p: Palette, available: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn compose(
+        &self,
+        p: Palette,
+        available: bool,
+        w: &Window,
+        cx: &Context<Self>,
+    ) -> Div {
         let zh = self.zh;
         let can_chat = self.provider.is_some();
         let busy = self.pending.is_some();
-        div()
+        let focused = self.draft.read(cx).focus_handle(cx).is_focused(w);
+        let disabled = !can_chat
+            || !self.mode_ready
+            || (self.attach && !available)
+            || self.rename.is_some()
+            || self.draft.read(cx).value().trim().is_empty();
+        let action = if busy {
+            p.icon_button("stop-message")
+                .danger()
+                .map(crate::ui::button_tip(tr(zh, "停止生成", "Stop generating")))
+                .child(icon("app-stop", 15., p.on_danger))
+                .on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)))
+        } else {
+            p.icon_button("send-message")
+                .when(disabled, |b| b.ghost())
+                .when(!disabled, |b| b.primary())
+                .map(crate::ui::button_tip(tr(zh, "发送", "Send")))
+                .child(icon(
+                    "app-arrow-up",
+                    15.,
+                    if disabled {
+                        p.faint.opacity(0.45)
+                    } else {
+                        p.on_accent
+                    },
+                ))
+                .disabled(disabled)
+                .on_click(cx.listener(|chat, _, w, cx| chat.send(w, cx)))
+        }
+        .size(unit(28.))
+        .rounded(unit(9.))
+        .p_0();
+        let zone = div()
             .flex_none()
             .flex()
             .flex_col()
@@ -276,13 +330,15 @@ impl Chat {
             .pt(unit(9.))
             .pb(unit(10.))
             .px(unit(10.))
-            .bg(if can_chat { p.hover } else { p.panel })
+            .bg(p.card.blend(p.elevated.opacity(2. / 3.)))
             .border_1()
-            .border_color(if can_chat { p.border } else { p.border_default })
+            .border_color(if focused { p.border_strong } else { p.border })
             .rounded(unit(12.))
             .when(can_chat, |d| d.child(self.context_switch(p, available, cx)))
             .child(
                 div()
+                    // XSmall still pads the text editor itself by 4px on each side.
+                    .mx(px(-4.))
                     .capture_key_down(cx.listener(|chat, event: &KeyDownEvent, w, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "return")
                             && !event.keystroke.modifiers.shift
@@ -299,8 +355,11 @@ impl Chat {
                     .child(
                         Textarea::new(&self.draft)
                             .accessibility_id("chat-draft")
+                            .xsmall()
                             .appearance(false)
-                            .h(unit(56.))
+                            .bordered(false)
+                            .p_0()
+                            .h(unit(60.))
                             .text_size(crate::ui::text(12.))
                             .line_height(crate::ui::text(18.6))
                             .aria_label(tr(zh, "消息", "Message"))
@@ -312,27 +371,17 @@ impl Chat {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(unit(8.))
-                    .child(self.model_controls(p, cx))
-                    .child(if busy {
-                        tool(
-                            p,
-                            "stop-message",
-                            tr(zh, "停止生成", "Stop generating"),
-                            "app-stop",
-                        )
-                        .on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)))
-                    } else {
-                        tool(p, "send-message", tr(zh, "发送", "Send"), "app-arrow-up")
-                            .disabled(
-                                !can_chat
-                                    || !self.mode_ready
-                                    || (self.attach && !available)
-                                    || self.rename.is_some()
-                                    || self.draft.read(cx).value().trim().is_empty(),
-                            )
-                            .on_click(cx.listener(|chat, _, w, cx| chat.send(w, cx)))
-                    }),
-            )
+                    .gap(unit(5.))
+                    .child(self.model_controls(p, w, cx))
+                    .child(action),
+            );
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(p.border_default)
+            .bg(p.card)
+            .child(zone)
     }
 }

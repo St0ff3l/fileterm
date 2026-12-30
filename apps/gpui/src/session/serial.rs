@@ -5,28 +5,12 @@ mod quick;
 use super::{Sessions, Workspace, commands, tr};
 use crate::ui::{selection::SelectionControl, unit};
 use gpui_kit::{
-    component::{
-        Disableable,
-        button::Button,
-        input::{Input, InputState},
-        scroll::ScrollableElement,
-    },
+    component::{Disableable, input::InputState, scroll::ScrollableElement},
     prelude::*,
     *,
 };
 use serde_json::Value;
 use std::rc::Rc;
-
-fn serial_input(state: &Entity<InputState>) -> Input {
-    // Input::h only sizes multiline editors. Keep single-line geometry independent of font size.
-    Styled::h(Input::new(state), unit(crate::ui::layout(23., 14.)))
-        .min_w_0()
-        .px(unit(6.))
-        .py(unit(2.))
-        .rounded(unit(4.))
-        .text_size(crate::ui::text(11.))
-        .line_height(crate::ui::text(14.))
-}
 
 pub(super) struct Panel {
     pub(super) revision: Value,
@@ -309,6 +293,7 @@ impl Workspace {
         &mut self,
         id: &str,
         height: Pixels,
+        w: &Window,
         cx: &mut Context<Self>,
     ) -> Option<(AnyElement, Pixels)> {
         if !self
@@ -327,12 +312,9 @@ impl Workspace {
         let button = |key: &'static str, label: &'static str, a: Action| {
             let id = id.to_owned();
             let active = matches!(a,Action::Mode(m) if m==p.mode);
-            Button::new(key)
+            palette
+                .serial_button(key, cx)
                 .toolbar_label(label)
-                .h(unit(23.))
-                .px(unit(7.))
-                .rounded(unit(5.))
-                .text_size(crate::ui::text(11.))
                 .when(active, |b| {
                     b.border_color(palette.focus_ring)
                         .bg(palette.focus_ring.opacity(0.14))
@@ -410,9 +392,11 @@ impl Workspace {
                     _=>tr(zh,"Kermit 使用经典短包和逐包确认，可一次发送或接收多个文件。","Kermit uses short packets and acknowledgments for batch transfers."),
                 });
             } else if let Some(input) = &p.name {
-                actions = actions
-                    .child(tr(zh, "文件名", "File name"))
-                    .child(serial_input(input).w(unit(130.)).disabled(busy));
+                actions = actions.child(tr(zh, "文件名", "File name")).child(
+                    crate::ui::compact_input(input, palette, w, cx, crate::ui::layout(23., 14.))
+                        .w(unit(130.))
+                        .disabled(busy),
+                );
             }
             actions = actions.child(button(
                 "serial-receive",
@@ -507,7 +491,7 @@ impl Workspace {
             }
         }
         let measured = p.measured;
-        panel = panel.child(self.quick_panel(id, cx));
+        panel = panel.child(self.quick_panel(id, w, cx));
         let h = measured.min(height * 0.5);
         let view = cx.weak_entity();
         let target = id.to_owned();

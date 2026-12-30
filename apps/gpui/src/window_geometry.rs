@@ -167,7 +167,7 @@ impl Workspace {
         }
         let result = storage::workspace_file(&self.store.app, FILE)
             .map_err(|e| e.to_string())
-            .and_then(|path| persist(&path, w.window_bounds()));
+            .and_then(|path| persist(&path, self.undocked_bounds(w)));
         if let Err(e) = result {
             eprintln!("FileTerm window geometry: {e}");
         }

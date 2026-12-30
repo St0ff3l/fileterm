@@ -1,10 +1,7 @@
 use super::*;
 use crate::ui::unit;
 use fileterm_lib::commands;
-use gpui_kit::component::{
-    button::{Button, ButtonVariants},
-    menu::{DropdownMenu, PopupMenuItem},
-};
+use gpui_kit::component::menu::DropdownMenu;
 use std::collections::HashSet;
 use std::time::Duration;
 #[cfg(test)]
@@ -280,12 +277,14 @@ impl Workspace {
             usize::from(state.network.all)
         };
         let view = cx.weak_entity();
-        Button::new(if sort {
-            "network-sort"
-        } else {
-            "network-scope"
-        })
-        .ghost()
+        p.flat_button(
+            if sort {
+                "network-sort"
+            } else {
+                "network-scope"
+            },
+            cx,
+        )
         .h(unit(36.))
         .w(unit(if sort { 150. } else { 140. }))
         .min_w_0()
@@ -306,21 +305,23 @@ impl Workspace {
         .dropdown_menu(move |mut menu, _, _| {
             for (i, &title) in options.iter().enumerate() {
                 let view = view.clone();
-                menu = menu.item(PopupMenuItem::new(title).checked(i == current).on_click(
-                    move |_, _, cx| {
-                        let _ = view.update(cx, |ws, cx| {
-                            if let Some(state) = ws.sessions.inspector.as_mut() {
-                                if sort {
-                                    state.sort[0] = (i, false)
-                                } else {
-                                    state.network.all = i == 1;
+                menu = menu.item(
+                    crate::ui::menu_action(title, false)
+                        .checked(i == current)
+                        .on_click(move |_, _, cx| {
+                            let _ = view.update(cx, |ws, cx| {
+                                if let Some(state) = ws.sessions.inspector.as_mut() {
+                                    if sort {
+                                        state.sort[0] = (i, false)
+                                    } else {
+                                        state.network.all = i == 1;
+                                    }
+                                    state.scroll[0].set_offset(Default::default());
+                                    cx.notify();
                                 }
-                                state.scroll[0].set_offset(Default::default());
-                                cx.notify();
-                            }
-                        });
-                    },
-                ));
+                            });
+                        }),
+                );
             }
             menu
         })

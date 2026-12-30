@@ -144,8 +144,7 @@ impl Panel {
                 p.icon_button("reload-tunnels")
                     .size(unit(36.))
                     .disabled(blocked)
-                    .tooltip(refresh)
-                    .accessibility_label(refresh)
+                    .map(crate::ui::button_tip(refresh))
                     .child(icon("app-refresh", 15., p.text))
                     .on_click(
                         cx.listener(|panel, _, w, cx| panel.begin_tunnel(Action::List, w, cx)),

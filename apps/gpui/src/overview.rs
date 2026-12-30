@@ -4,8 +4,8 @@ use crate::{
 };
 use gpui_kit::{
     App, BoxShadow, ClickEvent, Div, FontWeight, Hsla, Pixels, RenderOnce, Role, SharedString,
-    Size, Stateful, TestSupportExt, Window, base::animation::Lerp, component::tooltip::Tooltip,
-    container_query, div, prelude::*,
+    Size, Stateful, TestSupportExt, Window, base::animation::Lerp, container_query, div,
+    prelude::*,
 };
 use serde_json::Value;
 use std::cmp::Reverse;
@@ -611,7 +611,7 @@ impl Workspace {
                     .line_height(crate::ui::text(14.))
                     .text_color(p.faint)
                     .when(cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
-                    .tooltip(move |w, cx| Tooltip::new(tooltip.clone()).build(w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(tooltip.clone(), w, cx))
                     .child(detail),
             );
         let connect = button(format!("{section}-connect-{action_id}"), action_label, p)

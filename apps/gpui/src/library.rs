@@ -395,7 +395,7 @@ impl Workspace {
         }
         let short = records && (viewport_width <= 980. || table_width < 640.);
         let rendered = if page == Page::Keys {
-            self.key_rows(rows, &filter, compact, cx)
+            self.key_rows(rows, &filter, compact, window, cx)
         } else {
             rows.into_iter()
                 .enumerate()

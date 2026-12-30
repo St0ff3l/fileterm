@@ -134,7 +134,7 @@ impl Workspace {
                                     })),
                             ),
                     )
-                    .child(Input::new(&state.label).h(unit(32.))),
+                    .child(crate::ui::form_input(&state.label, p, w, cx)),
             );
         }
         panel = panel.child(self.topology_disclosure(
@@ -294,7 +294,7 @@ impl Workspace {
                             ws.save_topology_memo(cx);
                         }
                     }))
-                    .child(Textarea::new(&state.memo)),
+                    .child(crate::ui::form_textarea(&state.memo, p, w, cx)),
             )
             .child(
                 div().flex().child(

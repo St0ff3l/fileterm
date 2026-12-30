@@ -316,7 +316,7 @@ impl Workspace {
         w: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let serial = self.serial_panel(id, area.height, cx);
+        let serial = self.serial_panel(id, area.height, w, cx);
         let area = size(
             area.width,
             area.height - serial.as_ref().map_or(px(0.), |(_, h)| *h),

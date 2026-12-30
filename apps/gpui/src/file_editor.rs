@@ -7,7 +7,7 @@ mod regression;
 mod syntax;
 mod view;
 use crate::ui::unit;
-use crate::{Workspace, form_window::Content, icon, tr};
+use crate::{Workspace, form_window::Content, tr};
 use fileterm_lib::{commands, sessions::local_files};
 use gpui_kit::{
     component::{

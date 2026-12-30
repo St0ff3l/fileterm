@@ -115,6 +115,28 @@ with sync_playwright() as playwright:
     page.goto(base, wait_until="domcontentloaded")
     page.wait_for_function("typeof window.renderPreview === 'function'")
 
+    if config.get("lockOnly"):
+        # Capture the active arrow without invoking any unlock handler.
+        for mode in ("dark", "light"):
+            for shape in ("pill", "classic"):
+                page.evaluate("([mode, shape]) => window.renderPreview('custom-lock', mode, shape)", [mode, shape])
+                field = page.locator("#session-lock-password")
+                field.fill("demo")
+                arrow = page.locator(".session-lock-card__submit-button.is-active")
+                arrow.wait_for()
+                page.evaluate("document.fonts.ready")
+                radius = "el => getComputedStyle(el).borderTopLeftRadius"
+                assert field.evaluate(radius) == "4px"
+                assert arrow.evaluate(radius) == ("12px" if shape == "pill" else "4px")
+                folder = mode if shape == "pill" else f"{mode}-classic"
+                path = preview_dir / "custom" / "tauri" / folder / "custom-lock.png"
+                page.locator(".session-lock-card").screenshot(path=str(path), animations="disabled")
+                print(f"Checked lock radii and captured {folder}", flush=True)
+        browser.close()
+        if errors:
+            raise RuntimeError("Browser page errors: " + "; ".join(errors))
+        sys.exit(0)
+
     for mode in ["dark", "light"]:
         for shape in ["pill", "classic"]:
             folder = mode if shape == "pill" else f"{mode}-classic"
@@ -157,14 +179,19 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions"}:
+                if case_id.startswith("server-") or case_id in {"settings-local-terminal","settings-security-actions","settings-sync"}:
                     if case_id == "server-topology":
                         page.locator(".server-topology__node").first.click()
                         page.locator(".server-topology__identity").wait_for()
                     elif case_id == "server-list":
                         page.get_by_text("列表", exact=True).first.click()
-                    elif case_id in {"server-security", "server-scrollback", "server-shell", "settings-local-terminal", "settings-security-actions"}:
-                        control = page.locator(".terminal-scrollback-input") if case_id == "server-scrollback" else page.get_by_text("更换备份密码" if "security" in case_id else "恢复系统默认", exact=True).first
+                    elif case_id in {"server-security", "server-scrollback", "server-shell", "settings-local-terminal", "settings-security-actions", "settings-sync"}:
+                        if case_id == "settings-sync":
+                            control = page.locator(".sync-operations-card")
+                        elif case_id == "server-scrollback":
+                            control = page.locator(".terminal-scrollback-input")
+                        else:
+                            control = page.get_by_text("更换备份密码" if "security" in case_id else "恢复系统默认", exact=True).first
                         control.wait_for()
                         control.evaluate("""(el, history) => {
                             let pane = el.parentElement
@@ -224,6 +251,8 @@ with sync_playwright() as playwright:
                             page.locator(".ai-copilot-conversation-list-item-open").click()
                             page.locator(".ai-copilot-panel pre").first.wait_for()
                     page.mouse.move(800, 0)
+                    if case_id == "workspace-file-mode":
+                        page.locator(".dropdown-select-menu button").nth(1).hover()
                     if case_id == "workspace-process-tip":
                         page.locator(".process-hover-detail").first.hover()
                         page.locator(".metric-hover-detail-tooltip").wait_for()
@@ -300,7 +329,7 @@ with sync_playwright() as playwright:
                 )
             print(f"Captured {mode} / {shape}: {len(inventory)} images", flush=True)
 
-    for mode in ["dark", "light"]:
+    for mode in ([] if partial else ["dark", "light"]):
         for shape in ["pill", "classic"]:
             gallery = browser.new_page(viewport={"width": 1600, "height": 1000}, device_scale_factor=1)
             gallery.goto(f"{base}/preview/index.html?theme={mode}&shape={shape}", wait_until="domcontentloaded")
@@ -336,4 +365,4 @@ expected_total = len(full_inventory) * 4
 if len(metrics) != expected_total:
     raise RuntimeError(f"Expected {expected_total} total metrics entries, got {len(metrics)}")
 metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-print(f"Captured {len(metrics)} renderer previews and refreshed all four overview images.")
+print(f"Captured {expected_count} renderer previews.")

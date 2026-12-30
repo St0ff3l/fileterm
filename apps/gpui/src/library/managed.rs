@@ -1,13 +1,10 @@
 use super::{field, placeholder};
-use crate::ui::unit;
+use crate::ui::{PanelButton as _, unit};
 use crate::{Page, Workspace, chrome::HoverButton, icon, tr};
 use gpui_kit::{
     Context, Div, Entity, FontWeight, Role, Window,
     component::{
-        Disableable,
-        button::{Button, ButtonVariants},
-        input::InputState,
-        scroll::ScrollableElement,
+        Disableable, button::ButtonVariants, input::InputState, scroll::ScrollableElement,
     },
     div,
     prelude::*,
@@ -315,11 +312,10 @@ impl Workspace {
                         !matches!(page, Page::Keys | Page::Proxies | Page::Background),
                         |d| {
                             d.child(
-                                Button::new("library-refresh")
+                                p.icon_button("library-refresh")
                                     .ghost()
                                     .size(unit(36.))
-                                    .accessibility_label(refresh)
-                                    .tooltip(refresh)
+                                    .map(crate::ui::button_tip(refresh))
                                     .child(icon("manager-app-refresh", 16., p.faint.opacity(0.62)))
                                     .disabled(self.library.loading)
                                     .on_click(cx.listener(|ws, _, _, cx| ws.load_library(cx))),
@@ -438,10 +434,14 @@ impl Workspace {
                 "preferred" => tr(zh, "首选线路", "Preferred route"),
                 _ => tr(zh, "继承", "Inherited"),
             };
-            Button::new(format!("ssh-route-{id}"))
+            p.action_button(format!("ssh-route-{id}"))
                 .ghost()
+                .rounded(unit(6.))
+                .h(unit(32.))
+                .justify_start()
+                .text_color(p.text)
                 .w_full()
-                .label(format!("{} · {mode}", field(profile, "name")))
+                .compact_label(format!("{} · {mode}", field(profile, "name")))
                 .on_click(
                     cx.listener(move |ws, _, w, cx| {
                         ws.edit_profile(Some(id.clone()), false, w, cx)

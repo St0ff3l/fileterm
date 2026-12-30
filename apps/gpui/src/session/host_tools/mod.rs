@@ -401,7 +401,7 @@ impl Tools {
             .when(rows.len() > self.limit, |d| {
                 let entity = entity.clone();
                 d.child(
-                    Button::new("host-more")
+                    p.action_button("host-more")
                         .ghost()
                         .small()
                         .compact_label(tr(zh, "显示更多", "Show more"))
@@ -594,7 +594,7 @@ impl Workspace {
                         d.child(tools.access_button(&entity, p, zh))
                     })
                     .child(
-                        Button::new("host-refresh")
+                        p.icon_button("host-refresh")
                             .ghost()
                             .small()
                             .accessibility_label(tr(zh, "刷新", "Refresh"))
@@ -660,9 +660,7 @@ mod tests {
             });
         });
         cx.run_until_parked();
-        cx.update(|_,cx|{
-            let child=view.read(cx).forms[0].handle.unwrap();
-            child.update(cx,|_,w,cx|{
+        cx.update(|w,cx|{
             w.render_frame(cx);
             let services = ("host-module", 0usize);
             let processes = ("host-module", 2usize);
@@ -689,7 +687,6 @@ mod tests {
             assert_eq!(w.find(services).selected(), Some(true));
             w.click("host-tools-handle", cx);
             assert!(!view.read(cx).sessions.host_tools_open);
-            }).unwrap();
         });
         std::fs::remove_dir_all(root).unwrap();
     }

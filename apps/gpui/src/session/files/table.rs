@@ -74,9 +74,16 @@ impl Panel {
         let p = self.palette;
         let zh = self.zh;
         let pane = &self[side];
+        let loading = match side {
+            Local => pane.loading,
+            Remote => {
+                self.remote_state.is_none()
+                    && (self.opening_remote || (pane.loading && !self.syncing_current_dir))
+            }
+        };
         let state = if side == Remote && self.remote_state.is_some() {
             self.remote_state.clone()
-        } else if pane.loading || (side == Remote && self.opening_remote) {
+        } else if loading {
             None
         } else if pane.visible.is_empty() {
             Some(
@@ -204,24 +211,16 @@ impl Panel {
                             .child(listing),
                     ),
             )
-            .when(
-                !cover
-                    && if side == Local {
-                        pane.loading
+            .when(!cover && loading, |d| {
+                d.child(self.loading_mask(
+                    if side == Local {
+                        "local-loading"
                     } else {
-                        self.remote_state.is_none() && (pane.loading || self.opening_remote)
+                        "remote-loading"
                     },
-                |d| {
-                    d.child(self.loading_mask(
-                        if side == Local {
-                            "local-loading"
-                        } else {
-                            "remote-loading"
-                        },
-                        cx,
-                    ))
-                },
-            )
+                    cx,
+                ))
+            })
     }
     fn table_head(&self, side: Side, widths: [f32; 6], cx: &Context<Self>) -> Div {
         let p = self.palette;

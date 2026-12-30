@@ -6,7 +6,7 @@ use gpui_kit::{
     component::{
         Disableable, Sizable, WindowExt,
         button::ButtonVariants,
-        input::{InputEvent, InputState, Textarea, TextareaState},
+        input::{InputEvent, InputState, TextareaState},
         select::SelectState,
     },
     div,
@@ -385,8 +385,7 @@ impl Render for KeyDialog {
         if !matches!(self.source, Source::Edit(_)) {
             let text = matches!(self.source, Source::Text(_));
             let mode = |id: &'static str, label: &'static str, glyph, to_text| {
-                gpui_kit::component::button::Button::new(id)
-                    .ghost()
+                p.flat_button(id, cx)
                     .rounded(unit(4.))
                     .h(unit(28.))
                     .px(unit(10.))
@@ -493,7 +492,7 @@ impl Render for KeyDialog {
                         .h(unit(134.))
                         .child(
                             div().size_full().when(hidden, |d| d.opacity(0.)).child(
-                                Textarea::new(state)
+                                crate::ui::form_textarea(state, p, w, cx)
                                     .rounded(unit(4.))
                                     .h(unit(134.))
                                     .disabled(busy)

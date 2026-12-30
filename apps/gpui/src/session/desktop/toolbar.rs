@@ -9,7 +9,7 @@ use crate::ui::unit;
 use gpui_kit::component::{
     Disableable,
     button::{Button, ButtonVariants},
-    menu::{DropdownMenu, PopupMenuItem},
+    menu::DropdownMenu,
 };
 
 fn toolbar_button(
@@ -213,8 +213,7 @@ impl Workspace {
                 .ghost()
                 .size(unit(24.))
                 .p_0()
-                .accessibility_label(label)
-                .tooltip(label)
+                .map(crate::ui::button_tip(label))
                 .child(icon(glyph, 14., p.muted))
         };
         let generation = d.and_then(|d| d.surface.as_ref()).map(Surface::generation);
@@ -225,24 +224,27 @@ impl Workspace {
                 for &(label, action, checked) in &items {
                     let view = view.clone();
                     let id = id.clone();
-                    m = m.item(PopupMenuItem::new(label).checked(checked).on_click(
-                        move |_, w, cx| {
-                            let _ = view.update(cx, |ws, cx| {
-                                if ws.sessions.snapshot["sessions"][&id]["connected"] != true
-                                    || !ws.sessions.desktop.as_ref().is_some_and(|d| {
-                                        d.id == id
-                                            && d.size.0 > 0
-                                            && d.surface.as_ref().is_some_and(|s| {
-                                                !s.closed() && Some(s.generation()) == generation
-                                            })
-                                    })
-                                {
-                                    return;
-                                }
-                                ws.desktop_action(&id, action, w, cx)
-                            });
-                        },
-                    ));
+                    m = m.item(
+                        crate::ui::menu_action(label, false)
+                            .checked(checked)
+                            .on_click(move |_, w, cx| {
+                                let _ = view.update(cx, |ws, cx| {
+                                    if ws.sessions.snapshot["sessions"][&id]["connected"] != true
+                                        || !ws.sessions.desktop.as_ref().is_some_and(|d| {
+                                            d.id == id
+                                                && d.size.0 > 0
+                                                && d.surface.as_ref().is_some_and(|s| {
+                                                    !s.closed()
+                                                        && Some(s.generation()) == generation
+                                                })
+                                        })
+                                    {
+                                        return;
+                                    }
+                                    ws.desktop_action(&id, action, w, cx)
+                                });
+                            }),
+                    );
                 }
                 m
             })
@@ -307,9 +309,7 @@ impl Workspace {
                     .text_size(crate::ui::text(12.))
                     .child(if is_rdp { "RDP" } else { "VNC" })
                     .id("desktop-protocol")
-                    .tooltip(move |w, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(title.clone()).build(w, cx)
-                    }),
+                    .tooltip(move |w, cx| crate::ui::compact_tip(title.clone(), w, cx)),
             )
             .when(is_rdp && !standard, |el| {
                 el.child(
@@ -322,12 +322,7 @@ impl Workspace {
                             if connected { p.success } else { p.muted },
                         ))
                         .tooltip(move |w, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(tr(
-                                zh,
-                                "TLS 加密连接",
-                                "TLS encrypted",
-                            ))
-                            .build(w, cx)
+                            crate::ui::compact_tip(tr(zh, "TLS 加密连接", "TLS encrypted"), w, cx)
                         }),
                 )
             })
@@ -351,9 +346,7 @@ impl Workspace {
                         .whitespace_nowrap()
                         .text_size(crate::ui::text(11.))
                         .text_color(p.muted)
-                        .tooltip(move |w, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(hint.clone()).build(w, cx)
-                        })
+                        .tooltip(move |w, cx| crate::ui::compact_tip(hint.clone(), w, cx))
                         .child(label),
                 )
             })
@@ -510,8 +503,7 @@ impl Workspace {
                             .ghost()
                             .size(unit(24.))
                             .p_0()
-                            .accessibility_label(tr(zh, "设置", "Settings"))
-                            .tooltip(tr(zh, "设置", "Settings"))
+                            .map(crate::ui::button_tip(tr(zh, "设置", "Settings")))
                             .child(icon("app-sliders", 14., p.muted))
                             .into_any_element()
                     })

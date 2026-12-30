@@ -2,6 +2,7 @@ use super::Workspace;
 use crate::ui::unit;
 use gpui_kit::{prelude::*, *};
 
+mod tools;
 const GAP: f32 = 8.;
 const AI_MIN: f32 = 340.;
 const AI_DEFAULT: f32 = 368.;
@@ -43,6 +44,7 @@ struct Drag {
     widths: Widths,
 }
 pub(super) struct Wings {
+    tools: tools::Dock,
     pub(super) layout: Widths,
     ai: f32,
     drag: Option<Drag>,
@@ -52,6 +54,7 @@ impl Wings {
     pub(super) fn new() -> Self {
         Self {
             layout: Widths::default(),
+            tools: Default::default(),
             ai: AI_DEFAULT,
             drag: None,
         }
@@ -149,7 +152,7 @@ impl Workspace {
                 if e.dragging() {
                     ws.sessions.wings.resize(
                         crate::ui::design(e.position.x),
-                        crate::ui::design(w.viewport_size().width),
+                        crate::ui::design(w.viewport_size().width) - ws.tools_reserved_width(),
                     );
                 } else {
                     ws.finish_wing_resize(cx);

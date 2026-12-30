@@ -41,6 +41,7 @@ fn run_requires_explicit_submit_and_rechecks_selection_template_and_revision(
         assert!(w.try_find("batch-prepare").is_some());
         w.press("escape", cx);
         w.render_frame(cx);
+        assert!(w.try_find("selection-square").is_some());
         w.click("dashboard-check-a", cx);
         assert!(owner.read(cx).dashboard.batch.checked.contains("a"));
         w.render_frame(cx);

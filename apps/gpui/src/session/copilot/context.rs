@@ -329,29 +329,39 @@ impl Chat {
             .action_button("chat-reference")
             .ghost()
             .bg(p.input)
-            .rounded(unit(6.))
-            .text_size(crate::ui::text(10.))
-            .h(unit(24.))
+            .border_1()
+            .border_color(p.border)
+            .rounded(unit(7.))
+            .text_size(crate::ui::text(9.))
+            .h(unit(26.))
+            .flex_none()
             .px(unit(8.))
             .gap(unit(5.))
             .disabled(self.pending.is_some() || semi || (!available && !active))
             .aria_selected(active)
             .accessibility_label(label)
-            .when(active, |b| b.bg(p.active))
+            .when(active, |b| b.bg(p.accent_muted).border_color(p.outline))
             .child(icon(
                 if active {
                     "material-visibility"
                 } else {
                     "material-visibility_off"
                 },
-                14.,
-                p.muted,
+                13.,
+                if active { p.highlight } else { p.muted },
             ))
-            .child(div().text_size(crate::ui::text(10.)).child(label))
             .child(
                 div()
+                    .font_weight(FontWeight::NORMAL)
                     .text_size(crate::ui::text(9.))
-                    .text_color(p.faint)
+                    .text_color(if active { p.highlight } else { p.muted })
+                    .child(label),
+            )
+            .child(
+                div()
+                    .font_weight(FontWeight::NORMAL)
+                    .text_size(crate::ui::text(8.))
+                    .text_color(if active { p.highlight } else { p.faint })
                     .child(state),
             )
             .on_click(cx.listener(|chat, _, _, cx| chat.change_attach(cx)));
@@ -364,8 +374,13 @@ impl Chat {
             .child(button)
             .child(
                 div()
-                    .text_size(crate::ui::text(11.))
-                    .text_color(p.muted)
+                    .flex_grow(1.)
+                    .flex_basis(unit(180.))
+                    .min_w_0()
+                    .text_right()
+                    .text_size(crate::ui::text(9.))
+                    .line_height(crate::ui::text(12.15))
+                    .text_color(p.faint)
                     .whitespace_normal()
                     .child(hint),
             )

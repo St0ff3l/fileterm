@@ -12,7 +12,7 @@ use gpui_kit::{
     App, Context, Div, Entity, Window,
     component::{
         Disableable, Sizable,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::InputState,
         select::{SelectEvent, SelectState},
     },

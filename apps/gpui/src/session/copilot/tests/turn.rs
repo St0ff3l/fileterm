@@ -147,6 +147,9 @@ fn compact_header_and_composer_fit_the_narrow_wing_and_disable_missing_context(
             let header = w.find("copilot-header").bounds();
             assert_eq!(header.size.height, px(height));
             assert_eq!(w.find("chat-guard-dock").bounds().size.height, px(24.));
+            assert_eq!(w.find("chat-reference").bounds().size.height, px(26.));
+            let mode = w.find("chat-mode").bounds();
+            assert!(mode.right() + px(20.) < w.find("send-message").bounds().left());
             let mut start = header.left();
             for id in [
                 "chat-provider",
@@ -193,6 +196,15 @@ fn compact_header_and_composer_fit_the_narrow_wing_and_disable_missing_context(
             chat.send(w, cx);
             assert!(chat.error.is_some() && chat.pending.is_none() && chat.submitted.is_empty());
         });
+        chat.update(cx, |chat, cx| {
+            chat.provider.as_mut().unwrap().name = "Provider with a long display name".into();
+            chat.model = Some("model-with-a-long-version-and-deployment-name".into());
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let mode = w.find("chat-mode").bounds();
+        assert!(w.find("chat-model").bounds().right() < mode.left());
+        assert!(mode.right() < w.find("send-message").bounds().left());
     });
     cleanup(root);
 }

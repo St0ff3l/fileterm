@@ -1,7 +1,6 @@
-use super::{Sessions, Value, Workspace, commands, icon, tr};
+use super::{Sessions, Value, Workspace, commands, tr};
 use crate::ui::unit;
 use fileterm_lib::services::{PaneNode, SplitDirection};
-use gpui_kit::component::{Sizable, button::ButtonVariants};
 #[cfg(test)]
 use gpui_kit::point;
 use gpui_kit::{
@@ -264,13 +263,8 @@ impl Workspace {
                 let active = self.sessions.pane_id() == Some(tab_id.as_str());
                 let id = tab_id.clone();
                 let close = p
-                    .icon_button("close-pane")
-                    .ghost()
-                    .small()
-                    .size(unit(24.))
-                    .p_0()
+                    .close_button("close-pane", true)
                     .accessibility_label(tr(self.zh, "关闭窗格", "Close Pane"))
-                    .child(icon("material-close", 15., p.text))
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         if ws.sessions.active.as_ref() == Some(&root) {
                             ws.close_leaf(&id, w, cx);

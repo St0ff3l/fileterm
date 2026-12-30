@@ -6,11 +6,7 @@ use crate::{
 use fileterm_lib::{commands, services::action_review::ACTION_APPROVAL_TIMEOUT};
 use gpui_kit::{
     base::FocusTrapElement,
-    component::{
-        Disableable, Sizable,
-        button::{Button, ButtonVariant, ButtonVariants},
-        scroll::ScrollableElement,
-    },
+    component::{Disableable, button::ButtonVariant, scroll::ScrollableElement},
     prelude::*,
     *,
 };
@@ -269,11 +265,8 @@ impl Workspace {
                             .child(icon("app-shield-check", 16., p.faint))
                             .child(div().flex_1().child(title))
                             .child(
-                                Button::new("approval-close")
+                                p.close_button("approval-close", false)
                                     .accessibility_label(cancel)
-                                    .ghost()
-                                    .with_size(unit(28.))
-                                    .child(icon("app-close", 14., p.muted))
                                     .disabled(item.busy)
                                     .on_click(respond(false)),
                             ),

@@ -1,9 +1,7 @@
 use super::{actions::Action, field, rows::Row};
 use crate::ui::unit;
 use crate::{Page, Workspace, chrome::HoverButton, icon, tr};
-use gpui_kit::{
-    AnyElement, Context, Div, Role, TestSupportExt, component::tooltip::Tooltip, div, prelude::*,
-};
+use gpui_kit::{AnyElement, Context, Div, Role, TestSupportExt, div, prelude::*};
 
 pub(super) fn line(keys: bool) -> Div {
     div()
@@ -190,7 +188,9 @@ impl Workspace {
                                 .child(field(data, "algorithm").to_owned()),
                         )
                         .child(sub().font(crate::ui::mono(cx)).child(fingerprint(&fp)))
-                        .tooltip(move |w, cx| Tooltip::new(format!("{copy}\n{fp}")).build(w, cx))
+                        .tooltip(move |w, cx| {
+                            crate::ui::compact_tip(format!("{copy}\n{fp}"), w, cx)
+                        })
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             ws.library_action(Action::CopyFingerprint, &id, w, cx)
                         }))
@@ -313,7 +313,7 @@ impl Workspace {
                     .child(icon(glyph, 14., p.faint).when(!disabled, |i| {
                         i.group_hover("library-action", |s| s.text_color(color))
                     }))
-                    .tooltip(move |w, cx| Tooltip::new(label).build(w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(label, w, cx))
                     .when(!disabled, |d| {
                         d.tab_index(0)
                             .cursor_pointer()

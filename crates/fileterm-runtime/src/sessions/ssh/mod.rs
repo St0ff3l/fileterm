@@ -19,3 +19,10 @@ pub use session::{
 };
 #[cfg(feature = "remote-desktop")]
 pub(crate) use session::{forward_desktop_stream, request_rdp_certificate_trust, DesktopForward};
+
+/// A possible match for display purposes only. The SFTP worker resolves the actual path.
+pub fn is_sftp_cwd_candidate(cwd: &str, remote_path: &str) -> bool {
+    shell_cwd_sftp_path_candidates(cwd)
+        .iter()
+        .any(|candidate| candidate == remote_path)
+}

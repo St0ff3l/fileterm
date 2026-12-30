@@ -333,7 +333,7 @@ impl Workspace {
                 p.icon_button("model-add")
                     .w(unit(42.))
                     .h(unit(36.))
-                    .tooltip(tr(zh, "添加模型", "Add model"))
+                    .map(crate::ui::button_tip(tr(zh, "添加模型", "Add model")))
                     .child(icon(
                         "app-plus",
                         14.,

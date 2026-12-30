@@ -207,13 +207,10 @@ impl Chat {
             "chat-mode",
             json!(self.mode),
             vec![
-                (
-                    json!(Mode::PureConversation),
-                    tr(zh, "纯对话", "Chat only").into(),
-                ),
+                (json!(Mode::PureConversation), tr(zh, "对话", "Chat").into()),
                 (
                     json!(Mode::SemiAutomatic),
-                    tr(zh, "半自动", "Semi-auto").into(),
+                    tr(zh, "协作", "Collaborate").into(),
                 ),
                 (
                     json!(Mode::FullyAutomatic),
@@ -237,7 +234,15 @@ impl Chat {
             },
         )
         .unavailable(vec![json!(Mode::FullyAutomatic)])
-        .compact(self.pending.is_some())
+        .inline_value(
+            84,
+            Some(match self.mode {
+                Mode::PureConversation => "app-message",
+                Mode::SemiAutomatic => "app-shield",
+                Mode::FullyAutomatic => "app-flash",
+            }),
+            self.pending.is_some(),
+        )
     }
 
     pub(super) fn guard_dock(&self, p: Palette, cx: &Context<Self>) -> impl IntoElement + use<> {

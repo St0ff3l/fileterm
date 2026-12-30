@@ -153,6 +153,77 @@ pub(crate) fn group(p: Palette, title: &'static str) -> Div {
         )
 }
 
+// Both file elevation and container sudo use RootAccessModal in the renderer.
+pub(crate) fn ssh_login(p: Palette, zh: bool, login: String) -> Div {
+    div()
+        .flex()
+        .justify_between()
+        .items_center()
+        .gap(unit(8.))
+        .px(unit(10.))
+        .py(unit(7.))
+        .line_height(text(18.))
+        .bg(p.input)
+        .rounded(unit(4.))
+        .border_1()
+        .border_color(p.border)
+        .child(div().text_color(p.muted).child(crate::tr(
+            zh,
+            "当前 SSH 登录用户",
+            "Current SSH login user",
+        )))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .font_family(if cfg!(windows) {
+                    "Consolas"
+                } else {
+                    "JetBrains Mono"
+                })
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(login),
+        )
+}
+
+pub(crate) fn access_note(p: Palette, zh: bool, hint: &'static str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(unit(8.))
+        .p(unit(10.))
+        .mb(unit(16.))
+        .line_height(text(16.))
+        .border_1()
+        .border_color(p.outline.opacity(0.25))
+        .bg(p.outline.opacity(0.07))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(crate::tr(zh, "说明", "Note")),
+        )
+        .child(div().whitespace_normal().text_color(p.muted).child(hint))
+}
+
+/// List and multi-step dialogs keep their own content and cancellation logic.
+pub(crate) fn panel_dialog(
+    dialog: gpui_kit::component::dialog::Dialog,
+    p: Palette,
+    w: &Window,
+    width: f32,
+) -> gpui_kit::component::dialog::Dialog {
+    dialog
+        .close_button(false)
+        .entrance(ENTRANCE)
+        .centered()
+        .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(width)))
+        .bg(p.modal)
+        .rounded(unit(DIALOG_RADIUS))
+        .pt(unit(0.))
+        .px(unit(16.))
+        .overflow_hidden()
+}
+
 pub(crate) fn heading(
     p: Palette,
     title: impl Into<SharedString>,
@@ -174,6 +245,19 @@ pub(crate) fn heading(
         .when_some(glyph, |d, g| d.child(crate::icon(g, 16., p.faint)))
         .child(title.into())
 }
+
+pub(crate) fn closable_heading(
+    p: Palette,
+    title: impl Into<SharedString>,
+    glyph: Option<&'static str>,
+    busy: bool,
+) -> Div {
+    heading(p, title, glyph).when(!busy, |d| {
+        d.child(div().flex_1())
+            .child(base::DialogClose::new().trigger(|button| p.style_close(button, false)))
+    })
+}
+
 pub(crate) fn form(
     dialog: AlertDialog,
     w: &Window,
@@ -184,7 +268,18 @@ pub(crate) fn form(
     busy: bool,
 ) -> Confirmation {
     let p = *cx.global::<Palette>();
-    let header = heading(p, title, glyph);
+    let header = closable_heading(p, title, glyph, busy);
+    form_with_header(dialog, w, cx, header, width, busy)
+}
+
+pub(crate) fn form_with_header(
+    dialog: AlertDialog,
+    w: &Window,
+    cx: &App,
+    header: Div,
+    width: f32,
+    busy: bool,
+) -> Confirmation {
     let mut result = action(dialog, cx, header, None::<Div>);
     result.footer.form = true;
     result.dialog = result
@@ -196,7 +291,6 @@ pub(crate) fn form(
         .rounded(unit(FORM_RADIUS))
         .pb(unit(10.))
         .overflow_hidden()
-        .close_button(!busy)
         .keyboard(!busy);
     result.ok_disabled(busy)
 }
@@ -423,6 +517,30 @@ mod tests {
     fn compact_boundary_uses_design_pixels() {
         assert!(super::compact(super::unit(640.)));
         assert!(!super::compact(super::unit(641.)));
+    }
+
+    #[gpui_kit::test]
+    fn form_close_uses_dialog_cancellation(cx: &mut gpui_kit::TestAppContext) {
+        let (_ws, cx, root) = crate::visual::open_workspace(cx);
+        let canceled = std::rc::Rc::new(std::cell::Cell::new(false));
+        cx.update(|w, cx| {
+            let flag = canceled.clone();
+            w.open_alert_dialog(cx, move |d, w, cx| {
+                let flag = flag.clone();
+                super::form(d, w, cx, "Form", None, 440., false)
+                    .on_cancel(move |_, _, _| {
+                        flag.set(true);
+                        true
+                    })
+                    .on_ok(|_, _, _| panic!("unexpected confirmation"))
+            });
+            w.render_frame(cx);
+            assert_eq!(w.find("close").bounds().size.width, super::unit(28.));
+            w.click("close", cx);
+        });
+        cx.run_until_parked();
+        assert!(canceled.get());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[gpui_kit::test]

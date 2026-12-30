@@ -697,7 +697,7 @@ impl Workspace {
                                     .child(title),
                             )
                             .child(
-                                p.close_button("close-interaction", false, cx)
+                                p.close_button("close-interaction", false)
                                     .accessibility_label(cancel)
                                     .flex_none()
                                     .disabled(item.busy)

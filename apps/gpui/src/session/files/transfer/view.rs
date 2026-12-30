@@ -1,8 +1,8 @@
 use super::*;
-use crate::ui::unit;
+use crate::ui::{file_field::FileField, unit};
 use crate::ui::{select::select, text};
 use gpui_kit::component::menu::ContextMenuExt;
-use gpui_kit::component::{Disableable, Sizable, input::Input, scroll::ScrollableElement};
+use gpui_kit::component::{Disableable, Sizable, scroll::ScrollableElement};
 struct Drag {
     source: usize,
     requests: [u64; 2],
@@ -246,7 +246,7 @@ impl Board {
                     .h(unit(28.))
                     .loading(files.loading)
                     .disabled(self.busy || !available || files.loading)
-                    .tooltip(tr(zh, "刷新", "Refresh"))
+                    .map(crate::ui::button_tip(tr(zh, "刷新", "Refresh")))
                     .child(icon("app-refresh", 14., p.muted))
                     .on_click(cx.listener(move |b, _, w, cx| {
                         b.refresh(i, w, cx);
@@ -266,21 +266,14 @@ impl Board {
             .border_color(p.border)
             .flex_shrink_0()
             .child(div().text_color(p.faint).text_size(text(11.)).child(label))
-            .child(super::super::toolbar::PaneField {
-                input: files.path_input.clone(),
-                disabled: !available || self.busy,
+            .child(FileField::path(
+                id,
+                &files.path_input,
+                label,
                 p,
-                content: div().text_color(p.faint).child(
-                    Styled::h(Input::new(&files.path_input), unit(20.))
-                        .id(format!("{id}-path"))
-                        .aria_label(label)
-                        .accessibility_id(format!("{id}-path"))
-                        .appearance(false)
-                        .px_0()
-                        .text_size(text(12.))
-                        .disabled(!available || self.busy),
-                ),
-            });
+                !available || self.busy,
+                div(),
+            ));
         let filter = super::super::toolbar::FilterBar {
             id,
             p,

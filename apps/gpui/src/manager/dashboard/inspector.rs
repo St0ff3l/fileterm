@@ -1,5 +1,4 @@
 use super::{view::time, *};
-use gpui_kit::component::tooltip::Tooltip;
 
 fn system_name(config: &Value) -> String {
     let text = |key: &str| config[key].as_str().unwrap_or_default().trim();
@@ -169,7 +168,7 @@ impl Workspace {
                             .min_w_0()
                             .truncate()
                             .child(value.clone())
-                            .tooltip(move |w, cx| Tooltip::new(value.clone()).build(w, cx)),
+                            .tooltip(move |w, cx| crate::ui::compact_tip(value.clone(), w, cx)),
                     ),
             );
         }
@@ -264,7 +263,7 @@ impl Workspace {
                         )
                         .when_some(error, |d, error| {
                             let message = error.to_owned();
-                            d.tooltip(move |w, cx| Tooltip::new(message.clone()).build(w, cx))
+                            d.tooltip(move |w, cx| crate::ui::compact_tip(message.clone(), w, cx))
                         }),
                 );
         }

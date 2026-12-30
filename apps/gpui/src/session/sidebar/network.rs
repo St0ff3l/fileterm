@@ -3,11 +3,7 @@ use crate::ui::unit;
 use crate::{Palette, Workspace, icon, tr};
 use gpui_kit::{
     Context, Div, Entity, FontWeight, PathBuilder, Role, TestSupportExt, canvas,
-    component::{
-        Disableable,
-        button::{Button, ButtonVariants},
-        menu::{DropdownMenu, PopupMenuItem},
-    },
+    component::{Disableable, menu::DropdownMenu},
     div, point,
     prelude::*,
 };
@@ -218,8 +214,8 @@ impl Workspace {
         };
         let view = cx.weak_entity();
         let state = state.clone();
-        let picker = Button::new("network-select")
-            .ghost()
+        let picker = p
+            .flat_button("network-select", cx)
             .disabled(obscured)
             .w(unit(select_width))
             .flex_shrink_0()
@@ -247,7 +243,7 @@ impl Workspace {
                     let state = state.clone();
                     let view = view.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(name(&interface))
+                        crate::ui::menu_action(name(&interface), false)
                             .checked(interface == current)
                             .on_click(move |_, _, cx| {
                                 let _ = view.update(cx, |ws, cx| {
@@ -280,7 +276,7 @@ impl Workspace {
                     .role(Role::Button)
                     .aria_label(title)
                     .cursor_pointer()
-                    .tooltip(move |w, cx| crate::session::compact_tip(title, p, w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(title, w, cx))
                     .child(rate("tx", "app-arrow-up", p.network_tx))
                     .child(rate("rx", "app-arrow-down", p.network_rx))
                     .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
@@ -316,7 +312,7 @@ impl Workspace {
                     .h(unit(CHART + 8.))
                     .rounded(unit(4.))
                     .hover(move |s| s.bg(p.hover))
-                    .tooltip(move |w, cx| crate::session::compact_tip(title, p, w, cx))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(title, w, cx))
                     .child(chart(history, p, offset))
                     .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
                         if matches!(e.keystroke.key.as_str(), "enter" | "space") && !ws.store.locked

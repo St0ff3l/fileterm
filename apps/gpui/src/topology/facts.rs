@@ -94,7 +94,7 @@ impl Workspace {
             return facts;
         };
         let sessions = &self.sessions.snapshot["sessions"];
-        let live = live_tabs(&self.sessions.tabs, sessions);
+        let live = live_tabs(self.sessions.server_tabs(), sessions);
         let (state, tab) = live.get(id).copied().unwrap_or_default();
         let (badge, label) = match state {
             1 => ("connected", tr(zh, "已连接", "Connected")),

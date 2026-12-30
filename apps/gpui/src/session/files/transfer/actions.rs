@@ -4,7 +4,7 @@ use super::super::{
     menu::valid_name,
 };
 use super::*;
-use gpui_kit::component::{input::Input, menu::PopupMenu};
+use gpui_kit::component::menu::PopupMenu;
 
 #[derive(Clone)]
 pub(super) struct Clipboard {
@@ -93,7 +93,7 @@ impl Board {
                 let view = view.clone();
                 let path = path.clone();
                 let selection = selection.clone();
-                super::super::menu::file_item(label, enabled && matches!(action, Action::Delete))
+                crate::ui::menu_action(label, enabled && matches!(action, Action::Delete))
                     .disabled(!enabled)
                     .on_click(move |_, w, cx| {
                         let _ = view.update(cx, |b, cx| {
@@ -505,14 +505,15 @@ impl Board {
             InputState::new(w, cx)
                 .default_value(entry.as_ref().map(|e| e.name.clone()).unwrap_or_default())
         });
-        w.open_alert_dialog(cx, move |d, _, _| {
+        w.open_alert_dialog(cx, move |d, w, cx| {
             let view = view.clone();
             let entry = entry.clone();
             let input = input.clone();
-            d.entrance(crate::ui::confirm::ENTRANCE)
-                .confirm()
-                .title(title)
-                .child(Input::new(&input).aria_label(title))
+            crate::ui::confirm::form(d, w, cx, title, None, 440., false)
+                .child(
+                    crate::ui::form_input(&input, *cx.global::<crate::Palette>(), w, cx)
+                        .aria_label(title),
+                )
                 .ok_text(tr(zh, "确定", "OK"))
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .on_ok(move |_, w, cx| {

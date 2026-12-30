@@ -59,8 +59,7 @@ impl RenderOnce for CopyButton {
             .small()
             .size(unit(22.))
             .p_0()
-            .tooltip(title)
-            .accessibility_label(title)
+            .map(crate::ui::button_tip(title))
             .child(icon(symbol, 12., if copied { p.success } else { p.muted }))
             .on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(value.to_string()));
@@ -324,8 +323,7 @@ impl Chat {
                         .small()
                         .size(unit(22.))
                         .p_0()
-                        .accessibility_label(label)
-                        .tooltip(label)
+                        .map(crate::ui::button_tip(label))
                         .child(icon("material-delete", 12., p.muted))
                         .on_click(cx.listener(move |chat, _, w, cx| {
                             chat.confirm_message(id.clone(), zh, w, cx)

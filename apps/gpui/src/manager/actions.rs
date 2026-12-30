@@ -3,11 +3,7 @@ use gpui_kit::{
     AnyWindowHandle, App, BoxShadow, ClipboardItem, Context, Div, RenderOnce, Role, Stateful,
     TestSupportExt, Transformation, Window,
     base::transition,
-    component::{
-        WindowExt,
-        button::ButtonVariant,
-        menu::{PopupMenu, PopupMenuItem},
-    },
+    component::{WindowExt, button::ButtonVariant, menu::PopupMenu},
     div, percentage,
     prelude::*,
     rgba,
@@ -85,7 +81,7 @@ impl Workspace {
             let item = |action: RowAction| {
                 let view = view.clone();
                 let id = id.clone();
-                PopupMenuItem::new(action.label(zh)).on_click(move |_, window, cx| {
+                crate::ui::menu_action(action.label(zh), false).on_click(move |_, window, cx| {
                     let _ = view.update(cx, |ws, cx| ws.row_action(page, action, &id, window, cx));
                 })
             };

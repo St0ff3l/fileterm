@@ -533,7 +533,9 @@ impl Render for Workspace {
                 }
             }
             self.stop_hidden_serial_writes();
-            let viewport = crate::ui::design(window.viewport_size().width);
+            self.sync_tools(window);
+            let viewport =
+                crate::ui::design(window.viewport_size().width) - self.tools_reserved_width();
             self.fit_navigation(viewport);
             self.fit_session_panes(viewport);
         }
@@ -609,7 +611,11 @@ impl Render for Workspace {
                     this.resizing = false;
                 } else if this.resizing {
                     let width = crate::ui::design(event.position.x);
-                    this.resize_navigation(width, crate::ui::design(window.viewport_size().width));
+                    this.resize_navigation(
+                        width,
+                        crate::ui::design(window.viewport_size().width)
+                            - this.tools_reserved_width(),
+                    );
                     cx.notify();
                 }
             }))
@@ -654,8 +660,15 @@ impl Render for Workspace {
             return root;
         }
         self.sync_desktop(window, cx);
+        let mut shell = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full();
         if !cfg!(target_os = "macos") && !self.sessions.desktop_expanded() {
-            root = root.child(self.menubar(window, cx));
+            shell = shell.child(self.menubar(window, cx));
         }
         self.sync_transfer_center();
         if self.store.locked || self.sessions.active.is_none() || self.sessions.inspector.is_some()
@@ -663,13 +676,13 @@ impl Render for Workspace {
             self.sessions.entrance.interrupt();
         }
         if self.store.locked {
-            root = root.child(self.lock_screen(window, cx));
+            root = root.child(shell.child(self.lock_screen(window, cx)));
         } else {
             if self.sessions.active.is_some() {
                 self.entrance = Default::default();
-                root = root.child(self.connected_view(window, cx));
+                shell = shell.child(self.connected_view(window, cx));
             } else {
-                root = root.child(self.tabs(cx));
+                shell = shell.child(self.tabs(cx));
                 self.entrance.tick(window, cx);
                 let body = match self.page {
                     Page::Transfers => self.transfer_page(window, cx).into_any_element(),
@@ -683,7 +696,7 @@ impl Render for Workspace {
                     Page::Commands => self.command_page(window, cx).into_any_element(),
                     _ => self.library_page(window, cx).into_any_element(),
                 };
-                root = root.child(
+                shell = shell.child(
                     div()
                         .flex()
                         .flex_1()
@@ -715,6 +728,7 @@ impl Render for Workspace {
                         ),
                 );
             }
+            root = root.child(self.attach_tools(shell, window, cx));
             if let Some(center) = self.transfer_center(window, cx) {
                 root = root.child(center);
             }

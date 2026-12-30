@@ -148,9 +148,15 @@ impl Sessions {
             }
         }
         sorted.extend(ids.into_iter().filter(|id| seen.remove(id)));
+        // Older snapshots stored every New Tab, all of which reopen as Overview.
+        let active = state["activeLocalTabId"].as_str();
+        let home = active
+            .filter(|id| *id != TRANSFER && sorted.contains(id))
+            .or_else(|| sorted.iter().copied().find(|id| *id != TRANSFER));
+        sorted.retain(|id| *id == TRANSFER || Some(*id) == home);
         self.home = sorted
             .iter()
-            .position(|id| Some(*id) == state["activeLocalTabId"].as_str())
+            .position(|id| Some(*id) == active)
             .or_else(|| sorted.iter().rposition(|id| *id != TRANSFER))
             .unwrap_or(0);
         self.home_ids.ids = sorted
@@ -183,6 +189,11 @@ impl Sessions {
         let mut order = Vec::new();
         let mut active = None;
         let selected = self.selected();
+        let home = if self.order.get(selected).is_some_and(ordinary) {
+            Some(selected)
+        } else {
+            self.order.iter().position(ordinary)
+        };
         for (index, tab) in self.order.iter().enumerate() {
             let entry = match tab {
                 Tab::Session(id) => {
@@ -193,7 +204,11 @@ impl Sessions {
                     json!({"id":TRANSFER,"kind":"transfers","title":Page::Transfers.title(zh)})
                 }
                 Tab::Home(_) => {
-                    json!({"id":ids.next().unwrap(),"kind":"home","title":tr(zh,"新建标签","New Tab")})
+                    let id = ids.next().unwrap();
+                    if Some(index) != home {
+                        continue;
+                    }
+                    json!({"id":id,"kind":"home","title":tr(zh,"新建标签","New Tab")})
                 }
                 Tab::Monitor(id, page) => {
                     let source = self
@@ -420,7 +435,7 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn renderer_state_restores_only_live_local_tabs(cx: &mut gpui_kit::TestAppContext) {
+    fn restart_collapses_legacy_home_tabs_and_keeps_transfers(cx: &mut gpui_kit::TestAppContext) {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|w,cx|view.update(cx,|ws,cx|{
             let state=json!({
@@ -438,16 +453,53 @@ mod tests {
             assert!(s.restore_local(&state)==Page::Transfers);
             assert_eq!(s.home,1);
             assert!(s.active.is_none() && s.transfer_source.is_none());
-            assert_eq!(s.order.len(),3);
-            s.reorder(2,0);
-            assert_eq!(s.home,2);
-            ws.close_tab(1,w,cx);
+            assert!(s.order == [Tab::Home(Page::Overview), Tab::Home(Page::Transfers)]);
             ws.new_home(cx);
-            let saved=ws.sessions.tab_state(false,&HashMap::new());
-            assert_eq!(saved["tabOrder"],json!(["home:home-9","home:file-transfers","home:home-10"]));
-            assert_eq!(saved["activeLocalTabId"],"home-10");
-            assert_eq!(saved["nextHomeTabNumber"],11);
+            ws.new_home(cx);
+            ws.switch_tab(2, w, cx);
+            let s = &mut ws.sessions;
+            let saved = s.tab_state(false, &HashMap::new());
+            assert_eq!(s.order.len(), 4);
+            assert_eq!(saved["tabOrder"], json!(["home:file-transfers", "home:home-10"]));
+            assert_eq!(saved["localTabs"].as_array().unwrap().len(), 2);
+            assert_eq!(saved["activeLocalTabId"], "home-10");
+            assert_eq!(saved["nextHomeTabNumber"], 12);
+            assert!(s.restore_local(&saved) == Page::Overview);
+            assert_eq!(s.home, 1);
+            assert!(s.order == [Tab::Home(Page::Transfers), Tab::Home(Page::Overview)]);
+            s.reorder(1, 0);
+            assert_eq!(s.home, 0);
+            ws.close_tab(0, w, cx);
+            assert!(ws.sessions.transfer_selected());
         }));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn extra_new_tabs_only_live_until_restart(cx: &mut gpui_kit::TestAppContext) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |ws, cx| {
+                for _ in 0..8 {
+                    ws.new_home(cx);
+                }
+                cx.notify();
+            });
+        });
+        cx.update(|_, cx| {
+            view.update(cx, |ws, _| {
+                let raw = app_get_ui_state_item(ws.store.app.clone(), KEY.into())
+                    .unwrap()
+                    .unwrap();
+                let saved: Value = serde_json::from_str(&raw).unwrap();
+                let s = &mut ws.sessions;
+                assert_eq!(s.order.len(), 9);
+                assert_eq!(saved["tabOrder"], json!(["home:home-9"]));
+                assert!(s.restore_local(&saved) == Page::Overview);
+                assert!(s.order == [Tab::Home(Page::Overview)]);
+                assert_eq!(s.home, 0);
+            });
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
 

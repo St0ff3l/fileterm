@@ -496,7 +496,11 @@ impl Workspace {
                         .regular_label(tr(zh, "删除", "Delete"))
                         .px(unit(12.))
                         .when(stacked, |b| b.flex_1())
-                        .tooltip(tr(zh, "删除自定义主题", "Delete custom theme"))
+                        .map(crate::ui::button_tip(tr(
+                            zh,
+                            "删除自定义主题",
+                            "Delete custom theme",
+                        )))
                         .child(icon("material-delete", 14., p.danger))
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             if ws.theme_current(epoch) {

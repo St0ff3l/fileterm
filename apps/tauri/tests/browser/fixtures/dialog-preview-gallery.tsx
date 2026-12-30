@@ -1,4 +1,5 @@
 import React from 'react'
+import { SessionLockScreen } from '../../../src/renderer/features/security/session-lock-screen'
 import { ServerPreview, serverApi, updatePreviews } from './server-preview'
 import { WorkspacePreview, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
@@ -180,6 +181,7 @@ function settings(theme, initialTab, inline = false) {
 }
 
 function renderContent(id, theme) {
+  if (id === 'custom-lock') return <SessionLockScreen mode="locked" />
   if (id.startsWith('server-'))
     return (
       <ServerPreview
@@ -233,6 +235,7 @@ function renderContent(id, theme) {
         onSubmit={noop}
       />
     )
+  if (id === 'container-sudo') return <RootAccessModal {...base} containerSudo defaultSshUser="demo" onSubmit={noop} />
   if (id === 'root-access') return <RootAccessModal {...base} defaultSshUser="deploy" onSubmit={noop} />
   if (id === 'sudo-password')
     return (
@@ -746,10 +749,27 @@ window.renderPreview = (id, mode, shape) => {
   previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
   window.fileterm =
     id.startsWith('server-') ||
-    ['settings-security', 'settings-security-actions', 'settings-local-terminal', 'settings-updates'].includes(id)
+    [
+      'settings-security',
+      'settings-security-actions',
+      'settings-local-terminal',
+      'settings-updates',
+      'settings-sync'
+    ].includes(id)
       ? {
           ...previewFileterm,
           ...serverApi,
+          getWebDavSyncConfig: async () => ({
+            enabled: true,
+            url: 'https://dav.example.invalid',
+            remotePath: 'fileterm-connections.json',
+            lastSyncedAt: '2026-08-19T15:09:53Z'
+          }),
+          getS3BackupConfig: async () => ({
+            enabled: false,
+            provider: 'custom',
+            remotePath: 'fileterm-connections.json'
+          }),
           getUpdateStatus: async () => updatePreviews[id] ?? { state: 'idle', updateMode: 'release-page' }
         }
       : id.startsWith('settings')

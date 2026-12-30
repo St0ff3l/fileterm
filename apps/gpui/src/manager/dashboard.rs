@@ -136,7 +136,10 @@ impl Workspace {
             tr(zh, "未连接", "Not connected"),
         ];
         let mut counts = [0; 4];
-        let live = model::live_tabs(&self.sessions.tabs, &self.sessions.snapshot["sessions"]);
+        let live = model::live_tabs(
+            self.sessions.server_tabs(),
+            &self.sessions.snapshot["sessions"],
+        );
         let masked = self.store.preferences["maskConnectionAddresses"] == true;
         let mut rows = vec![];
         for node in nodes {
@@ -175,7 +178,7 @@ impl Workspace {
         }
         state.batch.sync(
             &rows,
-            &self.sessions.tabs,
+            self.sessions.server_tabs(),
             &self.sessions.snapshot["sessions"],
         );
         // Sorting is a presentation choice in ServerManagementList. It must

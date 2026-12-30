@@ -46,3 +46,11 @@ body.comparing main {
   aspect-ratio: var(--pair-ratio, auto);
   object-position: top;
 }
+/* Match the bottom of the two 368px sidebars, keeping the full capture on click. */
+.comparing [data-preview-id='ai-composer'] img {
+  width: min(100%, 368px);
+  height: auto;
+  aspect-ratio: 368 / 196;
+  object-fit: cover;
+  object-position: bottom;
+}

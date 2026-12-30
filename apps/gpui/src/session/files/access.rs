@@ -76,7 +76,7 @@ impl Panel {
         }
     }
 
-    #[cfg(all(test, windows))]
+    #[cfg(test)]
     pub(super) fn preview_access(&self, name: &str, w: &mut Window, cx: &mut Context<Self>) {
         let purpose = if name == "root-access" {
             Purpose::Elevated {
@@ -543,20 +543,7 @@ impl Render for Access {
                         "选择 sudo 或 su，输入目标用户和认证密码。目标用户默认 root。",
                         "Choose sudo or su and enter the target user (default root) and password.",
                     )))
-                    .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .items_center()
-                            .gap(unit(8.))
-                            .p(unit(9.))
-                            .bg(p.input)
-                            .rounded(unit(4.))
-                            .border_1()
-                            .border_color(p.border)
-                            .child(info(tr(zh, "当前 SSH 登录用户", "SSH login")))
-                            .child(div().min_w_0().truncate().child(login.clone())),
-                    );
+                    .child(crate::ui::confirm::ssh_login(p, zh, login.clone()));
                 let method = select(
                     "file-root-method",
                     json!(self.choice),
@@ -664,12 +651,21 @@ impl Render for Access {
                     ),
             );
         }
-        content.when(matches!(self.purpose,Purpose::Elevated{..}),|d|d.child(
-            div().flex().flex_col().gap(unit(8.)).p(unit(10.)).border_1().border_color(p.outline.opacity(0.25)).bg(p.outline.opacity(0.07))
-                .child(tr(zh,"说明","Note")).child(info(tr(zh,"具体认证规则以服务器 sudo/PAM 配置为准。免密时可留空。","Follow the server's sudo/PAM policy. Leave blank for passwordless access.")))
-        )).when_some(self.error.clone(), |d, e| {
-            d.child(div().text_color(p.danger).child(e))
-        })
+        content
+            .when(matches!(self.purpose, Purpose::Elevated { .. }), |d| {
+                d.child(crate::ui::confirm::access_note(
+                    p,
+                    zh,
+                    tr(
+                        zh,
+                        "具体认证规则以服务器 sudo/PAM 配置为准。免密时可留空。",
+                        "Follow the server's sudo/PAM policy. Leave blank for passwordless access.",
+                    ),
+                ))
+            })
+            .when_some(self.error.clone(), |d, e| {
+                d.child(div().text_color(p.danger).child(e))
+            })
     }
 }
 

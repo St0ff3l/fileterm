@@ -375,7 +375,7 @@ impl Workspace {
                 )
             })
             .child(
-                p.close_button(id, false, cx)
+                p.close_button(id, false)
                     .accessibility_label(tr(self.zh, "关闭", "Close"))
                     .on_click(cx.listener(|ws, _, w, cx| ws.close_form(w, cx))),
             )
@@ -424,7 +424,7 @@ impl Workspace {
             .overflow_y_scroll()
             .track_scroll(&controls.scroll)
             .when(creating, |body| {
-                body.child(self.folder_editor(page, handle, 0, cx))
+                body.child(self.folder_editor(page, window, 0, cx))
             });
         if entries.is_empty() && !creating {
             let label = match (commands, searching) {
@@ -450,7 +450,7 @@ impl Workspace {
         }
         for (node, depth) in entries {
             if controls.editing.as_deref() == Some(node.id) {
-                rows = rows.child(self.folder_editor(page, handle, depth, cx));
+                rows = rows.child(self.folder_editor(page, window, depth, cx));
             } else {
                 rows = rows.child(self.connection_row(page, handle, node, depth, cx));
             }

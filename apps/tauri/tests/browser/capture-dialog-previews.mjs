@@ -41,6 +41,7 @@ const inventory = [
         'session-tunnel-list',
         'session-temporary',
         'session-tunnels',
+        'container-sudo',
         'batch-command',
         'batch-history',
         'settings-updates',
@@ -48,7 +49,7 @@ const inventory = [
       ])
   )
 ].sort()
-assert.equal(inventory.length, 93, `Expected 93 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 94, `Expected 94 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
@@ -72,6 +73,7 @@ const captureTargets = {
   'form-control-radius': 'main (full page)',
   'smb-credentials': '.ssh-credentials-modal, .form-dialog',
   'smb-shares': '.form-dialog',
+  'container-sudo': '.root-access-entry-modal',
   'root-access': '.root-access-entry-modal',
   'sudo-password': '.sudo-password-prompt-modal',
   'sensitive-input-single': '.sensitive-input-dialog',
@@ -211,6 +213,7 @@ writeFileSync(
     previewDir,
     inventory,
     captureInventory,
+    lockOnly: process.argv.includes('--lock-only'),
     partial: captureInventory.length !== inventory.length,
     titles: Object.fromEntries(titles),
     captureTargets

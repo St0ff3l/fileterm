@@ -22,13 +22,9 @@ fn child_bounds(
     (Bounds::new(origin, fitted), minimum)
 }
 
+pub(crate) const EDITOR_SIZE: Size<Pixels> = size(px(860.), px(680.));
+
 pub(crate) fn form_minimum(kind: &str) -> Size<Pixels> {
-    if kind == "command-form" {
-        return size(px(500.), px(400.));
-    }
-    if kind == "host-tools" {
-        return size(px(280.), px(360.));
-    }
     size(
         px(if kind == "file-editor" { 1040. } else { 760. }),
         px(if kind == "connection-manager" {
@@ -51,28 +47,15 @@ pub(crate) fn form_options(
         .then(|| main.update(cx, |_, w, cx| (w.bounds(), w.display(cx))).ok())
         .flatten()
         .unwrap_or_else(|| (parent.bounds(), parent.display(cx)));
-    let dark = cx.global::<crate::Palette>().dark;
     let (bounds, minimum) = child_bounds(
         anchor,
         display.as_ref().map(|d| d.visible_bounds()),
-        if kind == "host-tools" {
-            size(crate::ui::unit(320.), anchor.size.height)
-        } else if kind == "command-form" {
-            size(
-                crate::ui::unit(660.),
-                crate::ui::unit(if dark { 502. } else { 506. }),
-            )
-        } else if matches!(kind, "proxy-form" | "tunnel-form") {
-            size(
-                crate::ui::unit(if dark { 900. } else { 860. }),
-                crate::ui::unit(680.),
-            )
-        } else if matches!(kind, "settings" | "connection-manager" | "command-manager") {
+        if matches!(kind, "settings" | "connection-manager" | "command-manager") {
             size(crate::ui::unit(1040.), crate::ui::unit(680.))
         } else if kind == "file-editor" {
             size(px(1220.), px(780.))
         } else {
-            size(px(860.), px(680.))
+            EDITOR_SIZE
         },
         form_minimum(kind),
     );
@@ -206,10 +189,15 @@ mod tests {
         main.simulate_resize(size(px(1400.), px(900.)));
         let (handle, expected) = main.update(|w, cx| {
             let handle = w.window_handle();
-            (
-                handle,
-                super::form_options(handle, w, "Test".into(), "command-form", cx),
-            )
+            let expected = super::form_options(handle, w, "Test".into(), "connection-form", cx);
+            assert_eq!(super::EDITOR_SIZE, size(px(860.), px(680.)));
+            for kind in ["command-form", "proxy-form", "tunnel-form"] {
+                let options = super::form_options(handle, w, "Test".into(), kind, cx);
+                assert_eq!(options.window_bounds, expected.window_bounds, "{kind}");
+                assert_eq!(options.window_min_size, expected.window_min_size, "{kind}");
+                assert_eq!(super::form_minimum(kind), size(px(760.), px(620.)));
+            }
+            (handle, expected)
         });
         let (_, manager) = cx.add_window_view(|w, cx| gpui_kit::base::Root::new(workspace, w, cx));
         manager.simulate_resize(size(px(860.), px(680.)));

@@ -106,7 +106,7 @@ impl Workspace {
         let z = state.zoom;
         let sessions = &self.sessions.snapshot["sessions"];
         let now = chrono::Utc::now().timestamp_millis();
-        let live = crate::manager::dashboard::live_tabs(&self.sessions.tabs, sessions);
+        let live = crate::manager::dashboard::live_tabs(self.sessions.server_tabs(), sessions);
         let mut rects = HashMap::new();
         let (mut width, mut height) = (320f32, 200f32);
         for node in state.board.nodes.iter().filter(|n| state.visible(n)) {
@@ -387,8 +387,7 @@ impl Workspace {
                 .border_1()
                 .border_color(p.border_default)
                 .size(unit(30.))
-                .accessibility_label(tr(zh, "适应画布", "Fit view"))
-                .tooltip(tr(zh, "适应画布", "Fit view"))
+                .map(crate::ui::button_tip(tr(zh, "适应画布", "Fit view")))
                 .child(icon("material-fit_screen", 16., p.text))
                 .on_click(cx.listener(move |ws, _, _, cx| {
                     ws.topology.fit_view(width, height);

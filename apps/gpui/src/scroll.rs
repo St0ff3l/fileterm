@@ -4,6 +4,30 @@ use crate::{Palette, motion};
 use gpui_kit::{base::transition, prelude::*, *};
 use std::time::Duration;
 
+pub fn horizontal<T: 'static>(
+    row: Stateful<Div>,
+    handle: &ScrollHandle,
+    cx: &Context<T>,
+) -> Stateful<Div> {
+    let h = handle.clone();
+    row.overflow_x_scroll()
+        .track_scroll(handle)
+        .on_scroll(cx.listener(move |_, e: &ScrollEvent, _, cx| {
+            let delta = e.delta.pixel_delta(unit(16.));
+            let dx = if delta.x.abs() > delta.y.abs() {
+                delta.x
+            } else {
+                delta.y
+            };
+            let x = (h.offset().x + dx).clamp(-h.max_offset().x, px(0.));
+            if x != h.offset().x {
+                h.set_offset(point(x, h.offset().y));
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
+}
+
 pub fn pane(id: String, content: impl IntoElement, p: Palette) -> impl IntoElement {
     Viewport {
         list: div().id(id).size_full().overflow_y_scroll().child(content),

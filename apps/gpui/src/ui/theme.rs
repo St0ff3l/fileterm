@@ -153,6 +153,14 @@ fn action_text(bg: Hsla, card: Hsla) -> Hsla {
 }
 
 impl Palette {
+    pub(crate) fn workspace_divider(self) -> Hsla {
+        if self.dark {
+            self.border_default
+        } else {
+            self.border
+        }
+    }
+
     pub(super) fn apply_config(&mut self, config: &Value) {
         if config["variant"] != if self.dark { "dark" } else { "light" } {
             return;

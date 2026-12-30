@@ -258,9 +258,7 @@ impl Workspace {
                 .focusable()
                 .tab_stop(true)
                 .when(close, |d| {
-                    d.tooltip(move |w, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(label).build(w, cx)
-                    })
+                    d.tooltip(move |w, cx| crate::ui::compact_tip(label, w, cx))
                 })
                 .focus_visible(move |s| {
                     if close {

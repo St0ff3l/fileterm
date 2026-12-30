@@ -3,7 +3,7 @@ use crate::tr;
 use crate::ui::unit;
 use crate::{Palette, ui::select::select};
 use fileterm_lib::services::ai::AiReasoningEffort;
-use gpui_kit::{Context, Div, div, prelude::*};
+use gpui_kit::{Context, Div, Window, div, prelude::*};
 use serde_json::json;
 pub(super) const EFFORT: &str = "ai-copilot.reasoning-effort.v1";
 
@@ -90,7 +90,7 @@ impl Chat {
             .filter(|e| *e != AiReasoningEffort::Auto)
     }
 
-    pub(super) fn model_controls(&self, p: Palette, cx: &Context<Self>) -> Div {
+    pub(super) fn model_controls(&self, p: Palette, w: &Window, cx: &Context<Self>) -> Div {
         let Some(provider) = &self.provider else {
             return div();
         };
@@ -109,13 +109,14 @@ impl Chat {
         };
         let provider_current = current.clone();
         let model_current = current.clone();
+        let narrow = w.viewport_size().width <= unit(920.);
         let divider = || {
             div()
                 .flex_none()
                 .w(unit(1.))
                 .h(unit(16.))
                 .mx(unit(1.))
-                .bg(p.muted.opacity(0.7))
+                .bg(p.faint.opacity(0.7))
         };
         let model = self.model.as_deref().unwrap_or(&provider.model);
         let models = if provider.models.is_empty() {
@@ -150,7 +151,7 @@ impl Chat {
                         }
                     },
                 )
-                .compact(busy),
+                .inline_value(if narrow { 72 } else { 104 }, None, busy),
             )
             .child(divider())
             .child(
@@ -172,7 +173,7 @@ impl Chat {
                         }
                     },
                 )
-                .compact(busy || models.len() <= 1),
+                .inline_value(if narrow { 112 } else { 154 }, None, busy),
             );
         let options = reasoning::options(provider, model);
         if let Some(selected) = self.visible_effort() {
@@ -205,7 +206,11 @@ impl Chat {
                         }
                     },
                 )
-                .compact(busy || options.len() == 1),
+                .inline_value(
+                    if narrow { 76 } else { 86 },
+                    None,
+                    busy || options.len() == 1,
+                ),
             );
         }
         row.child(divider()).child(self.mode_picker(p, cx))

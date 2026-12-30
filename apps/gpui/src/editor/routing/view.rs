@@ -86,7 +86,7 @@ impl Form<'_, '_> {
                     .ghost()
                     .size(unit(28.))
                     .p_0()
-                    .tooltip(label)
+                    .map(crate::ui::button_tip(label))
                     .child(crate::icon(
                         match id {
                             "up" => "app-arrow-up",

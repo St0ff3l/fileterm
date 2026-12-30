@@ -42,28 +42,6 @@ fn caption_width(value: &str, mono: bool, w: &Window) -> Pixels {
         .ceil()
 }
 
-fn compact_tip(
-    value: impl Into<SharedString>,
-    p: crate::Palette,
-    w: &mut Window,
-    cx: &mut App,
-) -> AnyView {
-    use crate::ui::{text, unit};
-    let value = value.into();
-    component::tooltip::Tooltip::element(move |_, _| div().whitespace_normal().child(value.clone()))
-        .text_size(text(11.))
-        .line_height(text(14.85))
-        .font_weight(FontWeight::MEDIUM)
-        .bg(p.card)
-        .text_color(p.text)
-        .border_color(p.border)
-        .max_w(unit(280.).min(w.viewport_size().width - unit(16.)))
-        .px(unit(8.))
-        .py(unit(6.))
-        .rounded(unit(6.))
-        .build(w, cx)
-}
-
 pub struct Sessions {
     pub(crate) entrance: crate::motion::SessionEntrance,
     wings: wings::Wings,
@@ -108,6 +86,7 @@ pub struct Sessions {
     pub(crate) focus: FocusHandle,
     input: mpsc::Sender<terminal::Write>,
     pub(crate) opening: bool,
+    connecting_profiles: std::collections::HashSet<String>,
 }
 
 impl Sessions {
@@ -337,7 +316,24 @@ impl Sessions {
             focus: cx.focus_handle(),
             input,
             opening: false,
+            connecting_profiles: Default::default(),
         }
+    }
+
+    // Dashboard connections participate in monitoring without entering the tab strip.
+    // Background sessions owned by CLI/MCP and split children stay separate.
+    pub(crate) fn server_tabs(&self) -> impl Iterator<Item = &Value> {
+        self.tabs.iter().chain(
+            self.snapshot["tabs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|t| {
+                    t["isBackground"] == true
+                        && t["source"].is_null()
+                        && t["paneRootTabId"].is_null()
+                }),
+        )
     }
 
     pub(crate) fn apply(&mut self, mut snapshot: Value, cx: &mut Context<Workspace>) {
@@ -471,6 +467,55 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
+        self.run_snapshot(task, open, None, window, cx);
+    }
+
+    pub(crate) fn connect_server(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.server_mode()
+            || self
+                .store
+                .profiles
+                .iter()
+                .any(|p| p["id"] == id && matches!(p["type"].as_str(), Some("rdp" | "vnc")))
+        {
+            return self.open_profile(id, w, cx);
+        }
+        if self.store.locked || !self.sessions.connecting_profiles.insert(id.clone()) {
+            return;
+        }
+        let existing = self
+            .sessions
+            .tabs
+            .iter()
+            .find(|t| {
+                t["profileId"] == id && matches!(t["status"].as_str(), Some("closed" | "error"))
+            })
+            .and_then(|t| t["id"].as_str())
+            .map(str::to_owned);
+        let app = self.store.app.clone();
+        let profile = id.clone();
+        self.run_snapshot(
+            async move {
+                match existing {
+                    Some(tab) => commands::app_reconnect_tab(app, tab).await,
+                    None => commands::app_open_profile_background(app, profile).await,
+                }
+            },
+            false,
+            Some(id),
+            w,
+            cx,
+        );
+    }
+
+    fn run_snapshot(
+        &mut self,
+        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
+        open: bool,
+        connecting: Option<String>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         if open {
             if self.sessions.opening || self.store.locked {
                 return;
@@ -490,6 +535,9 @@ impl Workspace {
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = this.update_in(cx, |this, w, cx| {
+                if let Some(profile) = connecting {
+                    this.sessions.connecting_profiles.remove(&profile);
+                }
                 if open {
                     this.sessions.opening = false;
                 }
@@ -552,6 +600,18 @@ impl Workspace {
         );
     }
     pub fn activate_session(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .sessions
+            .server_tabs()
+            .any(|t| t["id"] == id && t["isBackground"] == true)
+        {
+            return self.snapshot_task(
+                commands::app_attach_background_session(self.store.app.clone(), id),
+                true,
+                w,
+                cx,
+            );
+        }
         self.sessions.inspector = None;
         self.remember_host(&id);
         self.sessions.active = Some(id.clone());

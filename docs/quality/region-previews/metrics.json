@@ -760,26 +760,6 @@
     }
   },
   {
-    "id": "settings-sync",
-    "title": "设置：配置同步按钮",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "smb-credentials",
     "title": "连接 SMB 网络共享",
     "variant": "dark",
@@ -1660,26 +1640,6 @@
     }
   },
   {
-    "id": "settings-sync",
-    "title": "设置：配置同步按钮",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "smb-credentials",
     "title": "连接 SMB 网络共享",
     "variant": "dark",
@@ -2560,26 +2520,6 @@
     }
   },
   {
-    "id": "settings-sync",
-    "title": "设置：配置同步按钮",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "smb-credentials",
     "title": "连接 SMB 网络共享",
     "variant": "light",
@@ -3442,26 +3382,6 @@
   {
     "id": "settings-ai-actions",
     "title": "设置：AI 删除与清除 API Key",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-sync",
-    "title": "设置：配置同步按钮",
     "variant": "light",
     "shape": "classic",
     "target": ".settings-modal",
@@ -7406,6 +7326,166 @@
   {
     "id": "settings-updates",
     "title": "设置：应用更新",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "container-sudo",
+    "title": "主机工具 · 使用 sudo 查询容器",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".root-access-entry-modal",
+    "x": 320,
+    "y": 242.5,
+    "width": 560,
+    "height": 415,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "container-sudo",
+    "title": "主机工具 · 使用 sudo 查询容器",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".root-access-entry-modal",
+    "x": 320,
+    "y": 242.5,
+    "width": 560,
+    "height": 415,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(30, 30, 30)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "container-sudo",
+    "title": "主机工具 · 使用 sudo 查询容器",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".root-access-entry-modal",
+    "x": 320,
+    "y": 242.5,
+    "width": 560,
+    "height": 415,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "container-sudo",
+    "title": "主机工具 · 使用 sudo 查询容器",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".root-access-entry-modal",
+    "x": 320,
+    "y": 242.5,
+    "width": 560,
+    "height": 415,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(250, 250, 250)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "settings-sync",
+    "title": "设置：配置同步按钮",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync",
+    "title": "设置：配置同步按钮",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync",
+    "title": "设置：配置同步按钮",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-sync",
+    "title": "设置：配置同步按钮",
     "variant": "light",
     "shape": "classic",
     "target": ".settings-modal",

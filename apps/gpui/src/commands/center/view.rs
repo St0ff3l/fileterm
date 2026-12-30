@@ -7,9 +7,7 @@ use crate::{
 use gpui_kit::{Focusable, FontWeight};
 use gpui_kit::{
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Role, TestSupportExt,
-    component::{
-        Disableable, Sizable, button::ButtonVariants, input::Input, scroll::ScrollableElement,
-    },
+    component::{Disableable, Sizable, button::ButtonVariants, scroll::ScrollableElement},
 };
 
 impl Center {
@@ -46,6 +44,8 @@ impl Center {
             items.push(("ungrouped", tr(zh, "未分类", "Uncategorized")));
         }
         let mut bar = div()
+            .id("command-folders")
+            .w_full()
             .flex()
             .flex_none()
             .items_end()
@@ -139,13 +139,7 @@ impl Center {
             .overflow_hidden()
             .border_b_1()
             .border_color(p.border)
-            .child(
-                div()
-                    .id("command-folders")
-                    .size_full()
-                    .overflow_x_scroll()
-                    .child(bar),
-            )
+            .child(scroll::horizontal(bar, &self.folder_scroll, cx).test_support())
     }
 
     fn empty(&self) -> Div {
@@ -213,8 +207,7 @@ impl Center {
                         .xsmall()
                         .h(unit(18.))
                         .px(unit(6.))
-                        .accessibility_label(label)
-                        .tooltip(label)
+                        .map(crate::ui::button_tip(label))
                         .child(icon(glyph, 14., p.muted))
                         .when(self.split > 220., |b| b.toolbar_label(label))
                         .disabled(busy || clear && self.history.items.is_empty())
@@ -266,10 +259,8 @@ impl Center {
                                     })),
                             )
                             .child(
-                                p.icon_button(("cmd-remove", i))
-                                    .ghost()
-                                    .xsmall()
-                                    .label("×")
+                                p.close_button(("cmd-remove", i), true)
+                                    .size(unit(18.))
                                     .accessibility_label(tr(zh, "删除", "Delete"))
                                     .disabled(busy)
                                     .on_click(cx.listener(move |s, _, w, cx| {
@@ -552,9 +543,8 @@ impl Center {
                         .child(div().text_color(p.muted).child(format!("p#{n}")))
                         .child(
                             div().w(unit(116.)).child(
-                                Input::new(input)
+                                crate::ui::compact_input(input, p, w, cx, 28.)
                                     .aria_label(format!("p#{n}"))
-                                    .small()
                                     .cleanable(true)
                                     .readonly(busy || editing),
                             ),

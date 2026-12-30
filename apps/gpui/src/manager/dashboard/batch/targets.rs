@@ -16,7 +16,10 @@ impl Target {
     }
 }
 
-pub(super) fn eligible(tabs: &[Value], sessions: &Value) -> HashMap<String, Target> {
+pub(super) fn eligible<'a>(
+    tabs: impl IntoIterator<Item = &'a Value>,
+    sessions: &Value,
+) -> HashMap<String, Target> {
     let mut targets = HashMap::new();
     for tab in tabs {
         if tab["sessionType"] != "ssh" || (tab["isBackground"] == true && !tab["source"].is_null())
@@ -69,10 +72,10 @@ pub(in crate::manager::dashboard) struct Selection {
 }
 
 impl Selection {
-    pub(in crate::manager::dashboard) fn sync(
+    pub(in crate::manager::dashboard) fn sync<'a>(
         &mut self,
         rows: &[Row],
-        tabs: &[Value],
+        tabs: impl IntoIterator<Item = &'a Value>,
         sessions: &Value,
     ) {
         self.available = eligible(tabs, sessions);

@@ -70,6 +70,49 @@ fn file_workspace_masks_switches_and_blocks_rows_until_ready(cx: &mut gpui_kit::
             cx.notify();
         });
     });
+    assert!(tick(cx, 0));
+    assert!(tick(cx, 500));
+    cx.update(|w, cx| {
+        assert!(w.try_find("remote-loading").is_none());
+        assert!(w.try_find("local-loading").is_none());
+        ws.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["remoteFilesLoading"] = json!(false);
+            cx.notify();
+        });
+    });
+    assert!(!tick(cx, 0));
+    cx.update(|w, cx| {
+        assert!(w.try_find("remote-loading").is_none());
+        ws.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["remoteFilesLoading"] = json!(true);
+            cx.notify();
+        });
+    });
+    // The delayed startup CWD replay must not flash a second, right-only cover.
+    assert!(!tick(cx, 0));
+    assert!(!tick(cx, 240));
+    cx.update(|w, cx| {
+        assert!(w.try_find("remote-loading").is_none());
+        assert!(w.try_find(("remote-item", 0usize)).is_some());
+        ws.update(cx, |ws, cx| {
+            let session = &mut ws.sessions.snapshot["sessions"]["terminal-demo"];
+            session["remotePath"] = json!("/homes/demo");
+            session["shellCwd"] = json!("/volume1/homes/demo");
+            session["remoteFilesLoading"] = json!(false);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        ws.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["remoteFilesLoading"] = json!(true);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("remote-loading").is_none());
+        ws.update(cx, |ws, cx| {
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["shellCwd"] = json!("/tmp");
+            cx.notify();
+        });
+    });
     assert!(!tick(cx, 0));
     cx.update(|w, _| {
         assert!(w.try_find("remote-loading").is_some());
@@ -101,6 +144,30 @@ pub(super) fn fixture_panel(
     })
 }
 
+#[gpui_kit::test]
+fn combined_cover_waits_for_both_listings_but_not_an_unavailable_pane(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        fixture_panel(&ws, w, cx).update(cx, |panel, _| {
+            panel.local.loading = true;
+            panel.remote.loading = true;
+            assert!(panel.workspace_cover(true, false));
+            panel.remote.loading = false;
+            assert!(panel.workspace_cover(false, false));
+            panel.local.loading = false;
+            assert!(!panel.workspace_cover(false, false));
+            panel.remote.loading = true;
+            assert!(!panel.workspace_cover(false, false));
+            assert!(panel.workspace_cover(false, true));
+            panel.remote_state = Some("Disconnected".into());
+            assert!(!panel.workspace_cover(false, false));
+        });
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn basename_filters_distinguish_globs_regex_and_literals() {
     use super::model::Filter;
@@ -112,6 +179,41 @@ fn basename_filters_distinguish_globs_regex_and_literals() {
     assert!(!matches(Filter::Glob, "*.txt", "report.txt.bak"));
     assert!(matches(Filter::Regex, r"^app-\d+$", "APP-42"));
     assert!(matches(Filter::Regex, "[invalid", "[invalid rule"));
+}
+
+#[gpui_kit::test]
+fn file_fields_escape_restores_path_and_clears_only_the_active_filter(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|w, cx| {
+        crate::visual::connected_workspace(&ws, w, cx);
+        settle_panel(w, cx);
+        let original = w.find("local-path").value().unwrap().to_owned();
+        w.click("local-path", cx);
+        w.input("draft", cx);
+        w.render_frame(cx);
+        assert_ne!(w.find("local-path").value(), Some(original.as_str()));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find("local-path").value(), Some(original.as_str()));
+        for id in ["local-filter", "remote-filter"] {
+            w.click(id, cx);
+            w.input("demo", cx);
+            w.render_frame(cx);
+            assert_eq!(w.find(id).value(), Some("demo"));
+        }
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(
+            w.find("remote-filter")
+                .value()
+                .unwrap_or_default()
+                .is_empty()
+        );
+        assert_eq!(w.find("local-filter").value(), Some("demo"));
+    });
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[gpui_kit::test]

@@ -91,7 +91,7 @@ impl RenderOnce for Label {
             .font_weight(self.weight)
             .child(AlignedText {
                 value: self.value,
-                shortcut: self.shortcut,
+                center_ink: self.shortcut,
             })
     }
 }
@@ -134,15 +134,31 @@ impl PanelButton for Button {
 
 // Like Tauri's AlignedLabel, adjust the baseline after layout. Only move
 // the text, keeping the button, focus rectangle, and icon in their own boxes.
-struct AlignedText {
+pub(super) struct AlignedText {
     value: SharedString,
-    shortcut: bool,
+    center_ink: bool,
 }
 
-fn share_baseline(value: &str, shortcut: bool) -> bool {
+impl AlignedText {
+    pub(super) fn field(value: SharedString) -> Self {
+        Self {
+            value,
+            center_ink: true,
+        }
+    }
+
+    pub(super) fn button(value: SharedString) -> Self {
+        Self {
+            value,
+            center_ink: false,
+        }
+    }
+}
+
+fn share_baseline(value: &str, center_ink: bool) -> bool {
     static LATIN: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"^[\p{Latin}\p{M}\p{P}\p{N}\p{Zs}+]+$").unwrap());
-    !shortcut && value.bytes().any(|b| b.is_ascii_lowercase()) && LATIN.is_match(value)
+    !center_ink && value.bytes().any(|b| b.is_ascii_lowercase()) && LATIN.is_match(value)
 }
 
 fn ink_center(line: &LineLayout, value: &str, latin: bool, cx: &App) -> Option<Pixels> {
@@ -232,7 +248,7 @@ impl Element for AlignedText {
         w: &mut Window,
         cx: &mut App,
     ) {
-        let latin = share_baseline(&self.value, self.shortcut);
+        let latin = share_baseline(&self.value, self.center_ink);
         if let [wrapped] = layout.line_layouts().as_slice() {
             let line = &wrapped.unwrapped_layout;
             if let Some(ink) = ink_center(line, &self.value, latin, cx) {
@@ -298,6 +314,10 @@ mod tests {
             assert!(!share_baseline(s, false));
         }
         assert!(!share_baseline("Ctrl+Shift+T", true));
+        for value in ["WebGL", "Regular (400)"] {
+            assert!(!share_baseline(value, true));
+            assert!(share_baseline(value, false));
+        }
         assert_eq!(baseline(0., 13., 4., 1., true), 10.);
         assert_eq!(baseline(0., 13., 4., 1., false), 11.);
         for scale in [1., 1.25, 1.5, 2.] {

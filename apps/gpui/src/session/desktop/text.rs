@@ -162,8 +162,7 @@ impl Workspace {
                                     .size(unit(28.))
                                     .p_0()
                                     .disabled(disabled)
-                                    .accessibility_label(send)
-                                    .tooltip(send)
+                                    .map(crate::ui::button_tip(send))
                                     .child(icon(
                                         "app-arrow-up",
                                         16.,
@@ -174,13 +173,9 @@ impl Workspace {
                                     })),
                             )
                             .child(
-                                p.icon_button("desktop-text-close")
-                                    .ghost()
-                                    .size(unit(24.))
-                                    .p_0()
+                                p.close_button("desktop-text-close", true)
                                     .accessibility_label(close)
-                                    .tooltip(close)
-                                    .child(icon("material-close", 14., p.muted))
+                                    .tooltip(move |w, cx| crate::ui::compact_tip(close, w, cx))
                                     .on_click(cx.listener(move |ws, _, w, cx| {
                                         ws.desktop_text_action(&cancel, false, w, cx)
                                     })),

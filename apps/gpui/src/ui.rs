@@ -1,6 +1,7 @@
 pub(crate) mod button;
 pub(crate) use button::PanelButton;
 pub mod confirm;
+pub(crate) mod file_field;
 mod file_icon;
 pub mod presets;
 pub mod segmented;
@@ -17,9 +18,59 @@ use gpui_kit::{
 use serde_json::Value;
 pub use terminal::TerminalColors;
 
-pub fn menu_item(label: &'static str, shortcut: String) -> component::menu::PopupMenuItem {
-    use component::menu::PopupMenuItem;
-    PopupMenuItem::element(move |_, _| {
+pub(crate) fn compact_tip(value: impl Into<SharedString>, w: &mut Window, cx: &mut App) -> AnyView {
+    let p = *cx.global::<Palette>();
+    let value = value.into();
+    component::tooltip::Tooltip::element(move |_, _| div().whitespace_normal().child(value.clone()))
+        .text_size(text(11.))
+        .line_height(text(14.85))
+        .font_weight(FontWeight::MEDIUM)
+        .bg(p.card)
+        .text_color(p.text)
+        .border_color(p.border)
+        .max_w(unit(280.).min(w.viewport_size().width - unit(16.)))
+        .px(unit(8.))
+        .py(unit(6.))
+        .rounded(unit(6.))
+        .build(w, cx)
+}
+
+/// The kit's string tooltip uses its own typography. Name icon buttons here
+/// and let callers supply a more specific accessible name afterwards.
+pub(crate) fn button_tip(
+    value: impl Into<SharedString>,
+) -> impl FnOnce(component::button::Button) -> component::button::Button {
+    let value = value.into();
+    move |mut button| {
+        button = button.accessibility_label(value.clone());
+        button
+            .interactivity()
+            .tooltip(move |w, cx| compact_tip(value.clone(), w, cx));
+        button
+    }
+}
+
+pub fn menu_item(
+    label: impl Into<SharedString>,
+    shortcut: String,
+) -> component::menu::PopupMenuItem {
+    menu_caption(label.into(), shortcut, false)
+}
+
+pub(crate) fn menu_action(
+    label: impl Into<SharedString>,
+    danger: bool,
+) -> component::menu::PopupMenuItem {
+    menu_caption(label.into(), String::new(), danger)
+}
+
+fn menu_caption(
+    label: SharedString,
+    shortcut: String,
+    danger: bool,
+) -> component::menu::PopupMenuItem {
+    let caption = label.clone();
+    component::menu::PopupMenuItem::element(move |_, cx| {
         div()
             .flex_1()
             .flex()
@@ -30,7 +81,9 @@ pub fn menu_item(label: &'static str, shortcut: String) -> component::menu::Popu
             .px(unit(2.))
             .text_size(crate::ui::text(12.))
             .line_height(crate::ui::text(15.))
-            .child(div().truncate().child(label))
+            // The kit's danger flag only colors built-in labels.
+            .when(danger, |d| d.text_color(cx.global::<Palette>().danger))
+            .child(div().truncate().child(caption.clone()))
             .when(!shortcut.is_empty(), |d| {
                 d.child(
                     div()
@@ -67,6 +120,39 @@ pub(crate) fn form_input(
     .font_weight(FontWeight::NORMAL)
     .px(unit(10.))
     .py_0()
+    .rounded(unit(4.))
+    .text_size(text(field_font_size(p, w)))
+}
+
+/// A form field inside a table row or tool strip. Keep the shared focus
+/// treatment without letting the toolkit derive font size from row height.
+pub(crate) fn compact_input(
+    state: &Entity<component::input::InputState>,
+    p: Palette,
+    w: &Window,
+    cx: &App,
+    height: f32,
+) -> component::input::Input {
+    Styled::h(form_input(state, p, w, cx), unit(height))
+        .min_w_0()
+        .px(unit(6.))
+        .text_size(text(11.))
+        .line_height(text(14.))
+}
+
+pub(crate) fn form_textarea(
+    state: &Entity<component::input::TextareaState>,
+    p: Palette,
+    w: &Window,
+    cx: &App,
+) -> component::input::Textarea {
+    let focused = state.read(cx).focus_handle(cx).is_focused(w);
+    p.input_surface(
+        component::input::Textarea::new(state)
+            .bordered(false)
+            .border_1(),
+        focused,
+    )
     .rounded(unit(4.))
     .text_size(text(field_font_size(p, w)))
 }
@@ -147,12 +233,23 @@ pub fn text(size: f32) -> Rems {
 }
 
 pub fn icon(name: &'static str, size: f32, color: Hsla) -> Svg {
-    inherited_icon(name, size).text_color(color)
+    svg()
+        .data(icon_data(name))
+        .size(unit(size))
+        .flex_shrink_0()
+        .text_color(color)
 }
 
-pub(crate) fn inherited_icon(name: &'static str, size: f32) -> Svg {
+fn icon_data(name: &'static str) -> &'static [u8] {
     let data: &str = include!(concat!(env!("OUT_DIR"), "/icons.rs"));
-    svg().data(data.as_bytes()).size(unit(size)).flex_shrink_0()
+    data.as_bytes()
+}
+
+// Raw GPUI SVGs skip painting without an explicit color. Icon resolves the parent's current state.
+pub(crate) fn inherited_icon(name: &'static str, size: f32) -> component::Icon {
+    component::Icon::default()
+        .data(icon_data(name))
+        .size(unit(size))
 }
 
 pub fn tr(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
@@ -353,6 +450,35 @@ impl Palette {
         component::button::Button::new(id).rounded(self.button_radius(false))
     }
 
+    pub(crate) fn flat_button(
+        self,
+        id: impl Into<ElementId>,
+        cx: &App,
+    ) -> component::button::Button {
+        use component::button::{ButtonCustomVariant, ButtonVariants};
+        self.icon_button(id).custom(
+            ButtonCustomVariant::new(cx)
+                .foreground(self.text)
+                .hover(self.hover)
+                .active(self.active),
+        )
+    }
+
+    pub(crate) fn serial_button(
+        self,
+        id: impl Into<ElementId>,
+        cx: &App,
+    ) -> component::button::Button {
+        self.flat_button(id, cx)
+            .bg(self.input)
+            .border_1()
+            .border_color(self.border)
+            .h(unit(23.))
+            .px(unit(7.))
+            .rounded(unit(5.))
+            .text_size(text(11.))
+    }
+
     pub fn panel_button(
         self,
         id: impl Into<ElementId>,
@@ -403,31 +529,33 @@ impl Palette {
         component::button::Button::new(id).rounded(self.button_radius(true))
     }
 
-    pub fn close_button(
-        self,
-        id: &'static str,
-        compact: bool,
-        cx: &App,
-    ) -> component::button::Button {
-        use component::button::{Button, ButtonCustomVariant, ButtonVariants};
+    pub fn close_button(self, id: impl Into<ElementId>, compact: bool) -> base::Button {
+        self.style_close(base::Button::new(id), compact)
+    }
+
+    // DialogClose supplies its own button so cancellation stays scoped to that dialog.
+    fn style_close(self, button: base::Button, compact: bool) -> base::Button {
         let (side, radius, glyph) = if compact {
-            (24., 4., 14.)
+            (24., 4., 10.)
         } else {
-            (28., 6., 16.)
+            (28., 6., 12.)
         };
-        Button::new(id)
-            .custom(
-                ButtonCustomVariant::new(cx)
-                    .foreground(self.faint)
-                    .hover(self.danger_surface)
-                    .hover_foreground(self.danger)
-                    .active(self.danger_surface),
-            )
-            .border_0()
+        let highlight = |s: StyleRefinement| s.bg(self.danger_surface).text_color(self.danger);
+        button
+            .flex_none()
+            .cursor_pointer()
             .rounded(unit(radius))
             .size(unit(side))
-            .p_0()
-            .child(icon("window-app-close", glyph - 4., self.faint))
+            .text_color(self.faint)
+            .hover(highlight)
+            .active(highlight)
+            .focus_visible(|s| {
+                s.shadow(vec![
+                    BoxShadow::new(px(0.), px(0.), self.danger).spread_radius(unit(2.)),
+                ])
+            })
+            .styles(|s| s.disabled(|s| s.opacity(0.4).cursor_not_allowed()))
+            .child(inherited_icon("window-app-close", glyph))
     }
 
     fn base_css(name: &str) -> &'static str {
@@ -574,6 +702,8 @@ impl Palette {
         );
         Theme::update(cx, |t| {
             t.font_size = px(16. * ratio);
+            // PopupMenu and Select inset their row radius by the 4px popup padding.
+            t.radius = unit(11.);
             t.font_family = ui_font(prefs).family;
             t.mono_font_family = code_family(prefs);
             let style = &mut std::sync::Arc::make_mut(&mut t.highlight_theme).style;

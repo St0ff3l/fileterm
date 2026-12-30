@@ -21,7 +21,7 @@ pub(super) struct Row<'a> {
 }
 
 pub(crate) fn live_tabs<'a>(
-    tabs: &'a [Value],
+    tabs: impl IntoIterator<Item = &'a Value>,
     sessions: &Value,
 ) -> HashMap<&'a str, (usize, &'a str)> {
     let mut result = HashMap::new();

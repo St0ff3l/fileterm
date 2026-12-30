@@ -12,7 +12,7 @@ use gpui_kit::{
     component::{
         Disableable, WindowExt,
         button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement,
     },
     prelude::*,
@@ -181,8 +181,8 @@ impl Workspace {
             .pl(unit(0.))
             .pr(unit(8.))
             .child(icon("app-connections", 13., self.palette.muted))
+            .map(crate::ui::button_tip(label))
             .accessibility_label(format!("{label} · {name}"))
-            .tooltip(label)
             .on_click(cx.listener(move |ws, _, w, cx| {
                 cx.stop_propagation();
                 ws.open_assignments(&id, w, cx)
@@ -227,8 +227,7 @@ impl Workspace {
             }
         });
         let heading = form.read(cx).heading.clone();
-        let ink = self.palette.text;
-        w.open_dialog(cx, move |d, _, cx| {
+        w.open_dialog(cx, move |d, w, cx| {
             let cancel = form.clone();
             let state = form.read(cx);
             let title = if state.review {
@@ -240,22 +239,15 @@ impl Workspace {
                     .get(&state.proxy)
                     .map_or_else(|| label.to_owned(), |name| format!("{label} · {name}"))
             };
-            d.entrance(crate::ui::confirm::ENTRANCE)
-                .close_button(false)
+            let p = *cx.global::<crate::Palette>();
+            crate::ui::confirm::panel_dialog(d, p, w, 560.)
                 .title(
-                    div()
+                    crate::ui::confirm::heading(p, title, (!state.review).then_some("app-shield"))
                         .id("assignment-heading")
                         .role(Role::Heading)
                         .aria_level(2)
-                        .track_focus(&state.heading)
-                        .flex()
-                        .items_center()
-                        .gap(unit(8.))
-                        .when(!state.review, |d| d.child(icon("app-shield", 16., ink)))
-                        .child(title),
+                        .track_focus(&state.heading),
                 )
-                .width(unit(560.))
-                .max_w_full()
                 .child(form.clone())
                 .on_cancel(move |_, w, cx| cancel.update(cx, |f, cx| f.cancel(w, cx)))
         });
@@ -562,10 +554,9 @@ impl Render for Assignments {
                         .items_center()
                         .gap(unit(8.))
                         .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(Input::new(&self.search).disabled(busy)),
+                            div().flex_1().min_w_0().child(
+                                crate::ui::form_input(&self.search, p, w, cx).disabled(busy),
+                            ),
                         )
                         .child(
                             p.action_button("assignment-refresh")

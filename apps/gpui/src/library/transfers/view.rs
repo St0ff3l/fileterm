@@ -1,7 +1,7 @@
 use super::{Action, Workspace, clearable, field, tr, transfer_actions};
 use crate::library::rows::transfer_status;
 use crate::ui::PanelButton as _;
-use crate::ui::{design, icon, segmented::Segments, text, unit};
+use crate::ui::{design, segmented::Segments, text, unit};
 use gpui_kit::{
     component::{Disableable, button::ButtonVariants},
     prelude::*,
@@ -99,9 +99,8 @@ impl Workspace {
                 )
             })
             .child(
-                p.icon_button("close-transfer-center")
-                    .ghost()
-                    .child(icon("app-close", 12., p.text))
+                p.close_button("close-transfer-center", false)
+                    .accessibility_label(tr(zh, "关闭", "Close"))
                     .on_click(cx.listener(|ws, _, _, cx| ws.toggle_transfer_center(cx))),
             );
         let all = tr(zh, "全部", "All");

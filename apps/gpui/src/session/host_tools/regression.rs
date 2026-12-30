@@ -109,12 +109,15 @@ fn container_authorization_is_explicit_cancellable_and_separate_from_regular_cac
         w.render_frame(cx);
         Authorize::open(&tools, true, w, cx);
         w.render_frame(cx);
-        w.click("host-sudo-cancel", cx);
+        w.find("host-sudo-password");
+        w.find("常规");
+        w.find("认证");
+        w.click("cancel", cx);
         assert!(!tools.read(cx).access.elevated());
         let prompt = Authorize::open(&tools, true, w, cx);
         w.render_frame(cx);
         assert!(w.try_find("host-sudo-saved").is_none());
-        w.click("host-sudo-confirm", cx);
+        w.click("ok", cx);
         prompt.update(cx, |s, cx| {
             s.finish(
                 Access::Entered(String::new()),

@@ -263,7 +263,7 @@ impl Workspace {
                 .border_l_1()
                 .border_color(p.border)
                 .child(chat.header(p, height, show_meta, cx))
-                .when(show_meta, |body| body.child(chat.chat_meta(p, zh, cx)))
+                .when(show_meta, |body| body.child(chat.chat_meta(p, zh, w, cx)))
                 .when(show_meta, |d| {
                     d.when_some(chat.report.handoff.as_ref(), |d, (ok, _)| {
                         d.child(
@@ -338,7 +338,7 @@ impl Workspace {
                 .when_some(chat.preview_controls(p, cx), |d, preview| d.child(preview))
                 .when(
                     chat.history.is_none() && (can_chat || chat.conversation.is_none()),
-                    |d| d.child(chat.compose(p, available, cx)),
+                    |d| d.child(chat.compose(p, available, w, cx)),
                 )
                 .when(chat.history.is_none(), |d| d.child(chat.guard_dock(p, cx)))
         })

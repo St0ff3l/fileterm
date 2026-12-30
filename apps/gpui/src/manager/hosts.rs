@@ -14,7 +14,10 @@ pub(crate) struct Hosts {
     pub collapsed: bool,
 }
 
-fn connected<'a>(tabs: &'a [Value], snapshot: &Value) -> HashMap<&'a str, Vec<&'a str>> {
+fn connected<'a>(
+    tabs: impl IntoIterator<Item = &'a Value>,
+    snapshot: &Value,
+) -> HashMap<&'a str, Vec<&'a str>> {
     let mut groups = HashMap::<_, Vec<_>>::new();
     for tab in tabs {
         let (Some(id), Some(profile)) = (tab["id"].as_str(), tab["profileId"].as_str()) else {
@@ -95,8 +98,7 @@ impl Workspace {
                 p.icon_button("host-toggle")
                     .size(unit(20.))
                     .p_0()
-                    .accessibility_label(label)
-                    .tooltip(label)
+                    .map(crate::ui::button_tip(label))
                     .child(icon("sidebar-toggle", 10.5, p.text))
                     .on_click(cx.listener(move |ws, _, _, cx| {
                         ws.hosts.collapsed = !collapsed;
@@ -110,7 +112,7 @@ impl Workspace {
 
     pub(crate) fn host_tree(&self, collapsed: bool, cx: &Context<Self>) -> Div {
         let p = self.palette;
-        let groups = connected(&self.sessions.tabs, &self.sessions.snapshot);
+        let groups = connected(self.sessions.server_tabs(), &self.sessions.snapshot);
         let tree = Tree::from_profiles(
             self.store
                 .profiles
@@ -233,9 +235,7 @@ impl Workspace {
                 .when(active, |d| d.bg(p.selected))
                 .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                 .focus_visible(move |d| d.border_1().border_color(p.focus_ring))
-                .tooltip(move |w, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(w, cx)
-                })
+                .tooltip(move |w, cx| crate::ui::compact_tip(label.clone(), w, cx))
                 .when(collapsed, |d| d.justify_center())
                 .when(!collapsed, |d| d.px(unit(5.)))
                 .child(icon(
@@ -280,7 +280,7 @@ impl Workspace {
                         return;
                     }
                     if let Some(id) = &target {
-                        if connected(&ws.sessions.tabs, &ws.sessions.snapshot)
+                        if connected(ws.sessions.server_tabs(), &ws.sessions.snapshot)
                             .get(key.as_str())
                             .is_some_and(|tabs| tabs.contains(&id.as_str()))
                         {

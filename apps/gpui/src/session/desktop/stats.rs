@@ -171,8 +171,7 @@ impl Workspace {
                             .text_size(text(11.))
                             .child(label),
                     )
-                    .accessibility_label(title)
-                    .tooltip(title)
+                    .map(crate::ui::button_tip(title))
                     .into_any_element()
             })
             .on_open_change(move |open, _, cx| {

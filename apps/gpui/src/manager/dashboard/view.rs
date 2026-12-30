@@ -2,7 +2,6 @@ use super::*;
 use crate::Palette;
 use crate::session::insights::{disk_percent, primary_disk};
 use crate::ui::unit;
-use gpui_kit::component::tooltip::Tooltip;
 
 const WEIGHTS: [f32; 5] = [22., 28., 12., 17., 21.];
 fn status_key(status: usize) -> &'static str {
@@ -134,7 +133,7 @@ fn ring(
                     .text_size(crate::ui::text(8.))
                     .text_color(p.muted)
                     .child(v.clone())
-                    .tooltip(move |w, cx| Tooltip::new(v.clone()).build(w, cx)),
+                    .tooltip(move |w, cx| crate::ui::compact_tip(v.clone(), w, cx)),
             )
         })
 }

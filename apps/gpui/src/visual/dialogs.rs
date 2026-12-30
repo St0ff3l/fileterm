@@ -1,3 +1,4 @@
+mod custom;
 mod workspace;
 mod server;
 use super::*;
@@ -31,8 +32,9 @@ fn dialog_previews() {
                     variant,
                     "dark" | "light" | "dark-classic" | "light-classic"
                 ));
+                let custom_only = std::env::var_os("FILETERM_CUSTOM_PREVIEWS_ONLY").is_some();
                 let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("target/dialog-previews")
+                    .join(if custom_only { "target/custom-previews" } else { "target/dialog-previews" })
                     .join(variant);
                 std::fs::create_dir_all(&dir).unwrap();
                 let mut recorded=std::collections::HashSet::new();
@@ -50,6 +52,7 @@ fn dialog_previews() {
                             "ssh-login" | "ssh-keyboard" | "key-passphrase" | "host-verification"
                             | "host-changed" => Some("interaction-card"),
                             "mcp-approval" => Some("approval-card"),
+                            id if id.starts_with("tools-") => Some("host-tools-wing"),
                             id if id.starts_with("session-") => Some("session-file-region"),
                             "ai-composer" | "copilot-chat" | "copilot-history" => Some("copilot-panel"),
                             "network-toolbar" | "network-toolbar-hover" => Some("network-toolbar"),
@@ -94,26 +97,47 @@ fn dialog_previews() {
                             s.set_preference(json!({"locale":"zhCN","followSystemTheme":false,"theme":if variant.starts_with("dark"){"fileterm-dark"}else{"fileterm-light"},"pillButtons":!variant.ends_with("classic")}),w,cx);
                         })).unwrap();
                 cx.background_executor().timer(settle).await;
+                if std::env::var_os("FILETERM_COPILOT_PREVIEWS_ONLY").is_some() {
+                    window.update(cx, |_, w, cx| {
+                        w.resize(size(px(1280.), px(808.)));
+                        connected_workspace(&view, w, cx);
+                    }).unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window.update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("material-auto_awesome", cx);
+                    }).unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window.update(cx, |_, w, cx| {
+                        Workspace::preview_composer(&view, cx);
+                        w.render_frame(cx);
+                        w.find("chat-model");
+                        shot("ai-composer", w, cx);
+                        Workspace::preview_conversation(&view, false, cx);
+                        w.render_frame(cx);
+                        shot("copilot-chat", w, cx);
+                    }).unwrap();
+                    assert_eq!(recorded.len(), 2);
+                } else if custom_only {
+                    custom::record(window,&view,cx,&mut shot).await;
+                    assert_eq!(recorded.len(), 17);
+                } else {
+                let sync_only=std::env::var_os("FILETERM_SYNC_PREVIEWS_ONLY").is_some();
                 let regions_only=std::env::var_os("FILETERM_WORKSPACE_PREVIEWS_ONLY").is_some();
                 let server_only=std::env::var_os("FILETERM_SERVER_PREVIEWS_ONLY").is_some();
-                if !server_only && !regions_only {
-                let dark = variant.starts_with("dark");
-                let route_width = if dark { 900. } else { 860. };
-                for (kind, name, x, y) in [
-                    ("proxy-form", "proxy-profile", route_width, 680.),
-                    ("tunnel-form", "tunnel-profile", route_width, 680.),
-                    (
-                        "command-form",
-                        "command-editor",
-                        660.,
-                        if dark { 502. } else { 506. },
-                    ),
-                    ("connection-manager", "connection-manager", 1040., 680.),
-                    ("command-manager", "command-manager", 1040., 680.),
-                    ("settings", "settings", 1040., 680.),
-                    ("file-editor", "file-editor", 1164., 764.),
-                    ("editor", "connection-editor", 900., 852.),
+                let host_only=std::env::var_os("FILETERM_HOST_TOOLS_PREVIEWS_ONLY").is_some();
+                if !server_only && !regions_only && !host_only {
+                for (kind, name, preview_size) in [
+                    ("proxy-form", "proxy-profile", None),
+                    ("tunnel-form", "tunnel-profile", None),
+                    ("command-form", "command-editor", None),
+                    ("connection-manager", "connection-manager", Some((1040., 680.))),
+                    ("command-manager", "command-manager", Some((1040., 680.))),
+                    ("settings", "settings", Some((1040., 680.))),
+                    ("file-editor", "file-editor", Some((1164., 764.))),
+                    ("editor", "connection-editor", None),
                 ] {
+                    if sync_only && kind != "settings" { continue; }
                     window
                         .update(cx, |_, w, cx| {
                             view.update(cx, |s, cx| match kind {
@@ -157,16 +181,26 @@ fn dialog_previews() {
                             }
                         })
                         .unwrap_or_else(|| panic!("missing {kind}"));
-                    child
-                        .update(cx, |_, w, _| w.resize(size(px(x), px(y))))
-                        .unwrap();
+                    // Hidden Windows previews need an explicit viewport before the first capture.
+                    let viewport = preview_size.map(|(x, y)| size(px(x), px(y)))
+                        .unwrap_or(crate::editor_window::EDITOR_SIZE);
+                    child.update(cx, |_, w, _| w.resize(viewport)).unwrap();
                     cx.background_executor().timer(settle).await;
-                    child.update(cx, |_, w, cx| shot(name, w, cx)).unwrap();
+                    if !sync_only {
+                        child.update(cx, |_, w, cx| shot(name, w, cx)).unwrap();
+                    }
                     if kind == "settings" {
                         for tab in ["terminal", "security", "ai", "sync", "updates", "agent"] {
+                            if sync_only && tab != "sync" { continue; }
                             child
                                 .update(cx, |_, w, cx| {
                                     w.click(format!("settings-{tab}"), cx);
+                                    if tab == "sync" {
+                                        view.update(cx, |ws, cx| {
+                                            ws.preview_sync_config();
+                                            cx.notify();
+                                        });
+                                    }
                                     if matches!(tab,"terminal"|"security"){
                                         view.update(cx,|s,cx|{s.settings.preview_tab(tab,&server::fixture_data());cx.notify();});
                                     }
@@ -183,10 +217,13 @@ fn dialog_previews() {
                                         view.update(cx, |s, cx| s.load_empty_provider_fixture(cx));
                                     }
                                     w.render_frame(cx);
-                                    if tab != "terminal" {
+                                    if tab == "sync" {
+                                        assert!(w.try_find("cancel-sync").is_none());
+                                    }
+                                    if !matches!(tab,"terminal"|"sync") {
                                         shot(&format!("settings-{tab}"), w, cx);
                                     }
-                                    if matches!(tab, "terminal" | "security" | "ai") {
+                                    if matches!(tab, "terminal" | "security" | "ai" | "sync") {
                                         w.dispatch_event(
                                             gpui_kit::ScrollEvent {
                                                 position: gpui_kit::point(px(570.), px(312.)),
@@ -202,13 +239,15 @@ fn dialog_previews() {
                                     }
                                 })
                                 .unwrap();
-                            if matches!(tab, "terminal" | "security" | "ai") {
+                            if matches!(tab, "terminal" | "security" | "ai" | "sync") {
                                 cx.background_executor().timer(settle).await;
                                 child
                                     .update(cx, |_, w, cx| {
                                         shot(
                                             if tab == "terminal" {
                                                 "settings-local-terminal"
+                                            } else if tab == "sync" {
+                                                "settings-sync"
                                             } else if tab == "ai" {
                                                 "settings-ai-actions"
                                             } else {
@@ -246,6 +285,8 @@ fn dialog_previews() {
                         })
                         .unwrap();
                 }
+                }
+                if !server_only && !regions_only && !host_only && !sync_only {
                 window
                     .update(cx, |_, w, cx| {
                         view.update(cx, |s, cx| s.request_close(true, w, cx))
@@ -517,9 +558,10 @@ fn dialog_previews() {
                     })
                     .unwrap();
                 }
-                if !server_only {workspace::record(window, &view, cx, &mut shot).await;}
-                server::record(window,&view,cx,&mut shot).await;
-                assert_eq!(recorded.len(), if server_only {8} else if regions_only {34} else {92});
+                if !sync_only && !server_only {workspace::record(window, &view, cx, &mut shot).await;}
+                if !sync_only && !host_only {server::record(window,&view,cx,&mut shot).await;}
+                assert_eq!(recorded.len(), if sync_only {1} else if host_only {18} else if server_only {8} else if regions_only {35} else {93});
+                }
             }
             window
                 .update(cx, |_, w, cx| {

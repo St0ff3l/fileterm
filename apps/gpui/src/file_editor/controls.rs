@@ -3,8 +3,8 @@ use crate::Palette;
 use crate::ui::PanelButton as _;
 use gpui_kit::component::{
     WindowExt,
-    input::{Input, InputState, Position, RopeExt},
-    menu::{DropdownMenu, PopupMenu, PopupMenuItem},
+    input::{InputState, Position, RopeExt},
+    menu::{DropdownMenu, PopupMenu},
 };
 
 const ENCODINGS: [(&str, &str, &str); 15] = [
@@ -47,7 +47,7 @@ fn encoding_items(
     for (id, _, _) in ENCODINGS {
         let owner = owner.clone();
         menu = menu.item(
-            PopupMenuItem::new(encoding_label(id, zh))
+            crate::ui::menu_action(encoding_label(id, zh), false)
                 .checked(id == current)
                 .on_click(move |_, w, cx| {
                     let _ = owner.update(cx, |doc, cx| doc.reload(id, w, cx));
@@ -155,12 +155,13 @@ impl Document {
                             if matches!(action, Select | Traditional) {
                                 menu = menu.separator();
                             }
-                            let mut item = PopupMenuItem::new(label).disabled(match action {
-                                Save => !editable || !dirty,
-                                Reload => !can_reload,
-                                Undo | Redo | Traditional | Simplified | Replace => !editable,
-                                _ => false,
-                            });
+                            let mut item =
+                                crate::ui::menu_action(label, false).disabled(match action {
+                                    Save => !editable || !dirty,
+                                    Reload => !can_reload,
+                                    Undo | Redo | Traditional | Simplified | Replace => !editable,
+                                    _ => false,
+                                });
                             if let Some((_, on)) = toggles.iter().find(|(id, _)| *id == action) {
                                 item = item.checked(*on);
                             }
@@ -280,7 +281,7 @@ impl Document {
         let entry = cx.new(|cx| InputState::new(w, cx).default_value(current.to_string()));
         let owner = cx.weak_entity();
         let field = entry.clone();
-        w.open_alert_dialog(cx, move |dialog, _, cx| {
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
             let entry = field.clone();
             let owner = owner.clone();
             let valid = location(&entry.read(cx).value(), lines).is_some();
@@ -294,7 +295,7 @@ impl Document {
                     tr(zh, "行:列", "line:column")
                 )),
             )
-            .child(Input::new(&entry).aria_label(title))
+            .child(crate::ui::form_input(&entry, *cx.global::<Palette>(), w, cx).aria_label(title))
             .when(!valid, |d| {
                 d.child(div().text_color(cx.global::<Palette>().danger).child(tr(
                     zh,
@@ -380,12 +381,12 @@ impl Document {
                         for (ending, label) in [(false, "LF"), (true, "CRLF")] {
                             let owner = endings.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(label).checked(ending == crlf).on_click(
-                                    move |_, w, cx| {
+                                crate::ui::menu_action(label, false)
+                                    .checked(ending == crlf)
+                                    .on_click(move |_, w, cx| {
                                         let _ =
                                             owner.update(cx, |doc, cx| doc.ending(ending, w, cx));
-                                    },
-                                ),
+                                    }),
                             );
                         }
                         menu
@@ -402,7 +403,7 @@ impl Document {
                     for &(id, label, _, _) in languages::LANGUAGES {
                         let owner = syntax.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(label)
+                            crate::ui::menu_action(label, false)
                                 .checked(id == language.as_ref())
                                 .on_click(move |_, w, cx| {
                                     let _ = owner.update(cx, |doc, cx| {

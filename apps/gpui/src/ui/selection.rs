@@ -32,6 +32,7 @@ pub struct SelectionControl {
     target: bool,
     mixed: bool,
     sortable: bool,
+    square: bool,
     card_detail: Option<SharedString>,
 }
 
@@ -45,8 +46,16 @@ impl SelectionControl {
             target: false,
             mixed: false,
             sortable: false,
+            square: false,
             card_detail: None,
         }
+    }
+
+    /// Overview cards use a square checkbox with an accessible name but no caption.
+    pub(crate) fn square(mut self, name: impl Into<SharedString>) -> Self {
+        self.square = true;
+        self.label = name.into();
+        self
     }
 
     pub(crate) fn sortable(mut self) -> Self {
@@ -96,10 +105,14 @@ impl<F: Fn(&bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
         let Control(control, change) = self;
         let label = control.label.clone();
+        let square = control.square;
         let target = control.target;
         let sortable = control.sortable;
         let detail = control.card_detail.clone();
         let checkbox = control.into_checkbox(w, cx, change);
+        if square {
+            return checkbox;
+        }
         if let Some(detail) = detail {
             let p = *cx.global::<Palette>();
             return checkbox
@@ -249,6 +262,7 @@ impl SelectionControl {
             disabled,
             target,
             mixed,
+            square,
             ..
         } = self;
         let p = *cx.global::<Palette>();
@@ -287,16 +301,22 @@ impl SelectionControl {
             .flex_none()
             .items_center()
             .justify_center()
-            .when(!target, |d| d.mt(unit(1.)))
-            .size(unit(14.))
-            .rounded_full()
-            .bg(if target && (checked || mixed) {
+            .when(!target && !square, |d| d.mt(unit(1.)))
+            .size(unit(if square { 16. } else { 14. }))
+            .when_else(square, |d| d.rounded(unit(4.)), |d| d.rounded_full())
+            .bg(if square && checked {
+                p.accent
+            } else if target && (checked || mixed) {
                 p.bg.opacity(0.)
             } else {
                 p.bg
             })
             .border(unit(if target { 1.2 } else { 1. }))
-            .border_color(super::theme::mix(p.border, p.outline, amount))
+            .border_color(if square && !checked {
+                p.faint
+            } else {
+                super::theme::mix(p.border, p.outline, amount)
+            })
             .when(!disabled && !checked && !mixed, |d| {
                 d.group_hover(group.clone(), move |s| {
                     if target {
@@ -306,7 +326,14 @@ impl SelectionControl {
                     }
                 })
             })
-            .child(if mixed {
+            .child(if square {
+                div()
+                    .id("selection-square")
+                    .test_support()
+                    .when(checked, |d| {
+                        d.child(crate::icon("app-check", 12., p.on_accent))
+                    })
+            } else if mixed {
                 div()
                     .id("selection-dash")
                     .test_support()
@@ -337,6 +364,46 @@ impl SelectionControl {
             })
             .child(indicator)
     }
+}
+
+pub(crate) fn radio_mark(p: Palette, checked: bool) -> Div {
+    div()
+        .flex_none()
+        .size(unit(14.))
+        .rounded_full()
+        .border_1()
+        .border_color(if checked { p.highlight } else { p.border })
+        .bg(p.bg)
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(checked, |d| {
+            d.child(div().size(unit(7.)).rounded_full().bg(p.highlight))
+        })
+}
+
+pub(crate) fn radio_option(
+    id: impl Into<ElementId>,
+    label: &'static str,
+    p: Palette,
+    checked: bool,
+    disabled: bool,
+) -> gpui_kit::base::Radio {
+    gpui_kit::base::Radio::new(id)
+        .accessibility_label(label)
+        .checked(checked)
+        .disabled(disabled)
+        .flex()
+        .items_center()
+        .gap(unit(8.))
+        .text_size(super::text(13.))
+        .text_color(p.text)
+        .when(disabled, |r| r.opacity(0.4).cursor_not_allowed())
+        .when(!disabled, |r| {
+            r.cursor_pointer()
+                .focus_visible(move |s| s.bg(p.accent_muted))
+        })
+        .child(radio_mark(p, checked))
 }
 
 #[cfg(test)]

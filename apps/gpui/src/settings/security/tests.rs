@@ -91,6 +91,8 @@ fn preview_cancel_dedup_and_late_password_replies(cx: &mut gpui_kit::TestAppCont
         w.click("preview-security", cx);
         w.render_frame(cx);
         assert!(w.try_find("preview-field").is_some());
+        assert!(w.try_find("session-lock-card").is_some());
+        assert!(w.try_find("unlock").is_none());
         w.click("preview-switch", cx);
         w.render_frame(cx);
         assert!(w.try_find("preview-field").is_none());

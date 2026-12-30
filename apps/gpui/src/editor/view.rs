@@ -1,10 +1,10 @@
 use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
-    Context, Div, FontWeight, KeyDownEvent, Role, Window, WindowControlArea,
+    Context, Div, FontWeight, KeyDownEvent, Role, Window,
     base::FocusTrapElement,
     component::{
-        Disableable, Sizable,
+        Disableable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         scroll::ScrollableElement,
     },
@@ -218,17 +218,8 @@ impl Workspace {
                 })
                 .sized_label(crate::ui::button::Size::Panel, title)
         };
-        let footer = div()
-            .flex()
-            .items_center()
-            .gap(unit(10.))
+        let footer = crate::form_window::connection_footer(p)
             .flex_shrink_0()
-            .px(unit(20.))
-            .pt(unit(10.))
-            .pb(unit(if p.dark { 10. } else { 16. }))
-            .bg(p.panel)
-            .border_t_1()
-            .border_color(p.border)
             .child(feedback)
             .child(
                 action("editor-cancel", tr(zh, "取消", "Cancel"), false)
@@ -253,47 +244,16 @@ impl Workspace {
                     )
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(false, cx))),
             );
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(unit(8.))
-            .h(unit(44.))
-            .px(unit(16.))
-            .bg(if p.dark { p.sidebar } else { p.modal })
-            .flex_shrink_0()
-            .border_b_1()
-            .border_color(p.border)
-            .child(icon("material-settings_ethernet", 16., p.faint))
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .when(self.editor_window.is_some(), |d| {
-                        d.window_control_area(WindowControlArea::Drag)
-                    })
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(crate::ui::text(13.))
-                    .child(title),
-            )
-            .child(
-                Button::new("editor-close")
-                    .small()
-                    .custom(
-                        ButtonCustomVariant::new(cx)
-                            .foreground(p.faint)
-                            .hover(p.hover),
-                    )
-                    .w(unit(28.))
-                    .h(unit(28.))
-                    .rounded(unit(6.))
-                    .p_0()
-                    .accessibility_label(tr(zh, "关闭", "Close"))
-                    .child(icon("material-close", 18., p.faint))
-                    .disabled(editor.testing)
-                    .on_click(cx.listener(|view, _, window, cx| view.close_editor(window, cx))),
-            );
+        let header = crate::form_window::form_header(
+            p,
+            "material-settings_ethernet",
+            title.into(),
+            self.editor_window.is_some(),
+            p.close_button("editor-close", false)
+                .accessibility_label(tr(zh, "关闭", "Close"))
+                .disabled(editor.testing)
+                .on_click(cx.listener(|view, _, window, cx| view.close_editor(window, cx))),
+        );
         let page = div()
             .flex()
             .flex_col()

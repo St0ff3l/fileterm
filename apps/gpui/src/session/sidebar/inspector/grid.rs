@@ -361,7 +361,7 @@ impl Workspace {
                 .when(i > 0, |d| d.border_t_1().border_color(p.border))
                 .when(i % 2 == 1, |d| d.bg(p.section))
                 .when(record.selected, |d| d.bg(p.active))
-                .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx));
+                .tooltip(move |w, cx| crate::ui::compact_tip(tip.clone(), w, cx));
             if slot == 0 {
                 line = line
                     .role(Role::ListBoxOption)

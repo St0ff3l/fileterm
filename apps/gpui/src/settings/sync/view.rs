@@ -1,6 +1,6 @@
 use super::*;
-use crate::ui::PanelButton as _;
 use crate::ui::segmented::Segments;
+use crate::ui::{PanelButton as _, text};
 
 fn sync_form(p: Palette, zh: bool, title: &'static str) -> Div {
     let description = tr(
@@ -254,7 +254,7 @@ impl Workspace {
                         .on_click(cx.listener(|_, _, _, cx| cx.notify())),
                 );
         }
-        let mut config = if s3 {
+        let config = if s3 {
             self.s3_fields(w, cx)
         } else {
             self.dav_fields(w, cx)
@@ -276,9 +276,10 @@ impl Workspace {
                     .when(operation == Operation::Save, |b| b.primary())
                     .disabled(busy)
                     .loading(pending == Some(operation.key()))
-                    .h(unit(32.))
-                    .min_w(unit(82.))
-                    .when(!busy, |b| {
+                    .when(operation == Operation::Test, |b| {
+                        b.ghost().border_1().border_color(p.border)
+                    })
+                    .when(pending != Some(operation.key()), |b| {
                         b.child(if operation == Operation::Save {
                             icon("app-save", 14., p.on_accent)
                         } else {
@@ -286,6 +287,7 @@ impl Workspace {
                         })
                     })
                     .panel_label(label)
+                    .min_w(unit(82.))
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         if ws.sync_active(generation, s3) {
                             ws.start_sync(operation, w, cx)
@@ -308,36 +310,118 @@ impl Workspace {
                     })),
             )
         });
-        config = config.child(controls);
         if let Some(raw) = self.settings.draft["lastSyncedAt"].as_str()
             && let Ok(t) = chrono::DateTime::parse_from_rfc3339(raw)
         {
-            config = config.child(hint(
-                p,
-                format!(
-                    "{} {}",
-                    tr(zh, "上次同步", "Last sync"),
-                    t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S")
-                ),
-            ));
+            controls = controls.child(
+                line()
+                    .ml_auto()
+                    .gap(unit(6.))
+                    .rounded(unit(6.))
+                    .px(unit(10.))
+                    .py(unit(4.))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.input)
+                    .text_color(p.faint)
+                    .text_size(text(11.5))
+                    .line_height(text(15.))
+                    .child(icon("app-history", 13., p.faint))
+                    .child(format!(
+                        "{}{}",
+                        tr(zh, "上次同步：", "Last sync: "),
+                        t.with_timezone(&chrono::Local)
+                            .format("%Y/%-m/%-d %H:%M:%S")
+                    )),
+            );
         }
+        layout
+            .gap(unit(18.))
+            .child(config.child(controls))
+            .child(self.manual_sync(w, cx))
+    }
+
+    fn manual_sync(&self, w: &Window, cx: &Context<Self>) -> Div {
+        let (p, zh, busy) = (self.palette, self.zh, self.settings.pending());
+        let generation = self.settings.generation;
+        let s3 = self.settings.sync.s3;
+        let pending = self.settings.pending.get("sync").map(|t| t.action);
         let ready = self.sync_ready(cx);
-        let mut manual=panel().flex_none().gap(unit(8.)).rounded(unit(10.)).border_1().border_color(p.border).bg(p.card).px(unit(16.)).py(unit(14.))
-            .child(line().gap(unit(8.)).font_weight(FontWeight::SEMIBOLD).child(icon("app-refresh",14.,p.text)).child(tr(zh,"手动数据同步","Manual backup")))
-            .child(hint(p,tr(zh,"备份包含 SSH 密钥库和已保存口令，由远程备份密码加密。上传和恢复前请先启用并保存配置。","Your SSH keys and saved credentials are encrypted using the backup password. Enable and save settings before uploading or restoring.")))
-            .child(p.action_button("sync-security").panel_label(tr(zh,"设置备份密码","Set backup password")).disabled(busy)
-                .on_click(cx.listener(move|ws,_,w,cx|if ws.sync_active(generation,s3){ws.open_backup_security(w,cx)})));
-        for (download, id, label, options) in [
+        let heading = line()
+            .gap(unit(7.))
+            .text_size(text(13.))
+            .line_height(text(18.2))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(icon("app-refresh", 15., p.text))
+            .child(tr(zh, "手动数据同步", "Manual Backup & Sync"));
+        let security = p
+            .action_button("sync-security")
+            .ghost()
+            .child(icon("app-shield-check", 12., p.highlight))
+            .compact_label(tr(zh, "打开安全设置", "Open Security Settings"))
+            .h(unit(24.))
+            .rounded(unit(6.))
+            .px(unit(7.))
+            .gap(unit(4.))
+            .flex_none()
+            .border_1()
+            .border_color(p.border.blend(p.highlight.opacity(0.28)))
+            .bg(p.highlight.opacity(0.06))
+            .text_color(p.highlight)
+            .disabled(busy)
+            .on_click(cx.listener(move |ws, _, w, cx| {
+                if ws.sync_active(generation, s3) {
+                    ws.open_backup_security(w, cx)
+                }
+            }));
+        let description = tr(
+            zh,
+            "按需将当前连接与配置备份至远端存储，或从远端拉取恢复数据；远程备份密码统一在“会话安全”中管理。",
+            "Back up local configuration to remote storage or restore data on demand. The remote backup password is managed in Session Security.",
+        );
+        let subtitle = line()
+            .flex_wrap()
+            .gap_x(unit(10.))
+            .gap_y(unit(6.))
+            .child(
+                hint(p, description)
+                    .text_size(text(11.5))
+                    .line_height(text(16.675))
+                    .max_w_full()
+                    .whitespace_normal(),
+            )
+            .child(security);
+        let stacked = w.viewport_size().width <= unit(720.);
+        let mut grid = div()
+            .flex()
+            .min_w_0()
+            .gap(unit(12.))
+            .when(stacked, |d| d.flex_col());
+        for (download, id, label, title, help, strategy, options) in [
             (
                 false,
                 "upload",
                 tr(zh, "上传", "Upload"),
+                tr(zh, "上传备份至云端", "Upload Backup to Cloud"),
+                tr(
+                    zh,
+                    "将本地所有配置打包上传并备份至远端存储，使用“会话安全”中保存的远程备份密码。",
+                    "Package and upload all local configurations using the saved Session Security backup password.",
+                ),
+                tr(zh, "上传策略", "Upload strategy"),
                 [Operation::ReplaceCloud, Operation::MergeCloud],
             ),
             (
                 true,
                 "download",
                 tr(zh, "下载", "Download"),
+                tr(zh, "从云端恢复备份", "Restore Backup from Cloud"),
+                tr(
+                    zh,
+                    "使用“会话安全”中的备份密码解密。覆盖会替换本地连接及文件夹，合并会保留本地独有的内容。",
+                    "Decrypt with the password in Session Security. Overwrite replaces local connections and folders. Merge keeps local-only items.",
+                ),
+                tr(zh, "下载策略", "Download strategy"),
                 [Operation::MergeLocal, Operation::ReplaceLocal],
             ),
         ] {
@@ -349,10 +433,16 @@ impl Workspace {
                     .into_iter()
                     .map(|option| {
                         let title = match option {
-                            Operation::ReplaceCloud => tr(zh, "覆盖云端", "Overwrite cloud"),
-                            Operation::MergeCloud => tr(zh, "合并至云端", "Merge into cloud"),
-                            Operation::MergeLocal => tr(zh, "合并至本地", "Merge locally"),
-                            _ => tr(zh, "覆盖本地", "Overwrite local"),
+                            Operation::ReplaceCloud => {
+                                tr(zh, "本地覆盖云端", "Overwrite remote with local")
+                            }
+                            Operation::MergeCloud => {
+                                tr(zh, "合并到云端", "Merge local into remote")
+                            }
+                            Operation::MergeLocal => {
+                                tr(zh, "合并到本地", "Merge remote into local")
+                            }
+                            _ => tr(zh, "云端覆盖本地", "Overwrite local with remote"),
                         };
                         (json!(option.key()), title.into())
                     })
@@ -371,28 +461,98 @@ impl Workspace {
                     cx.notify();
                 },
             );
-            manual = manual.child(
-                row(p, label, op.warning(zh))
-                    .rounded(unit(8.))
-                    .px(unit(12.))
-                    .py(unit(10.))
-                    .border_1()
-                    .border_color(p.border)
-                    .bg(p.modal)
-                    .child(menu.disabled(busy))
+            let (glyph, color) = if download {
+                ("app-download", p.success)
+            } else {
+                ("app-upload", p.highlight)
+            };
+            let badge = div()
+                .flex_none()
+                .size(unit(28.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(unit(6.))
+                .bg(p.hover.blend(color.opacity(0.14)))
+                .child(icon(glyph, 14., color));
+            let header = line().items_start().gap(unit(10.)).child(badge).child(
+                panel()
+                    .flex_1()
+                    .gap(unit(2.))
                     .child(
-                        p.action_button(format!("sync-{id}"))
-                            .panel_label(label)
-                            .disabled(busy || !ready)
-                            .loading(pending == Some(op.key()))
-                            .on_click(cx.listener(move |ws, _, w, cx| {
-                                if ws.sync_active(generation, s3) {
-                                    ws.sync_confirm(op, w, cx)
-                                }
-                            })),
+                        div()
+                            .text_size(text(12.5))
+                            .line_height(text(17.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(
+                        hint(p, help)
+                            .text_size(text(11.))
+                            .line_height(text(15.4))
+                            .whitespace_normal(),
                     ),
             );
+            let loading = pending == Some(op.key());
+            let button = p
+                .action_button(format!("sync-{id}"))
+                .flex_none()
+                .ml_auto()
+                .bg(p.input)
+                .border_1()
+                .border_color(p.border)
+                .when(!loading, |b| b.child(icon(glyph, 13., p.text)))
+                .panel_label(label)
+                .disabled(busy || !ready)
+                .loading(loading)
+                .on_click(cx.listener(move |ws, _, w, cx| {
+                    if ws.sync_active(generation, s3) {
+                        ws.sync_confirm(op, w, cx)
+                    }
+                }));
+            let controls = line()
+                .flex_wrap()
+                .items_end()
+                .gap(unit(8.))
+                .child(
+                    panel()
+                        .flex_basis(text(12.).to_pixels(w.rem_size()) * 17.)
+                        .flex_grow(1.)
+                        .gap(unit(5.))
+                        .child(
+                            div()
+                                .text_size(text(11.))
+                                .line_height(text(15.4))
+                                .text_color(p.faint)
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(strategy),
+                        )
+                        .child(menu.panel(busy)),
+                )
+                .child(button);
+            grid = grid.child(
+                panel()
+                    .when(!stacked, |d| d.flex_1())
+                    .gap(unit(14.))
+                    .justify_between()
+                    .rounded(unit(8.))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.card.blend(p.bg.opacity(0.6)))
+                    .p(unit(14.))
+                    .child(header)
+                    .child(controls),
+            );
         }
-        layout.child(config).child(manual)
+        panel()
+            .flex_none()
+            .gap(unit(14.))
+            .rounded(unit(10.))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.card)
+            .p(unit(16.))
+            .child(panel().gap(unit(3.)).child(heading).child(subtitle))
+            .child(grid)
     }
 }

@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         Disableable, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
-        input::{InputEvent, InputState, Textarea, TextareaState},
+        input::{InputEvent, InputState, TextareaState},
         select::{SelectEvent, SelectState},
     },
     div,
@@ -384,24 +384,12 @@ impl Form<'_, '_> {
                     .placeholder(hint)
             },
         );
-        let focused = state
-            .read(self.cx)
-            .focus_handle(self.cx)
-            .is_focused(self.window);
-        let p = self.palette;
         field(label).items_start().child(
             div().flex_1().min_w_0().child(
-                p.input_surface(
-                    Textarea::new(&state)
-                        .h(unit(72.))
-                        .bordered(false)
-                        .border_1(),
-                    focused,
-                )
-                .rounded(unit(4.))
-                .aria_label(label)
-                .disabled(self.editor.testing)
-                .text_size(crate::ui::text(13.)),
+                crate::ui::form_textarea(&state, self.palette, self.window, self.cx)
+                    .h(unit(72.))
+                    .aria_label(label)
+                    .disabled(self.editor.testing),
             ),
         )
     }

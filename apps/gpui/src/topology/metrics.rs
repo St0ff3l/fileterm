@@ -1,6 +1,5 @@
 use super::*;
 use crate::ui::unit;
-use gpui_kit::component::checkbox::Checkbox;
 
 pub(super) fn fit(node: &mut Value) {
     let count = node["metrics"].as_array().map_or(0, Vec::len);
@@ -187,13 +186,15 @@ impl Workspace {
                     cx.stop_propagation();
                 }))
                 .child(
-                    Checkbox::new(SharedString::from(format!("toggle-metric-{key}")))
-                        .label(title)
-                        .checked(active)
-                        .on_click(cx.listener(move |ws, v: &bool, _, cx| {
-                            let id = ws.topology.selected.clone();
-                            ws.update_node(&id, |n| change(n, &ordered(n), Some((key, *v))), cx);
-                        })),
+                    crate::ui::selection::SelectionControl::new(SharedString::from(format!(
+                        "toggle-metric-{key}"
+                    )))
+                    .label(title)
+                    .checked(active)
+                    .on_change(cx.listener(move |ws, v: &bool, _, cx| {
+                        let id = ws.topology.selected.clone();
+                        ws.update_node(&id, |n| change(n, &ordered(n), Some((key, *v))), cx);
+                    })),
                 );
             options = options.child(row);
         }

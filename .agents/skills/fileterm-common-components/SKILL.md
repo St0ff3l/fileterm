@@ -7,6 +7,8 @@ description: 修改 FileTerm renderer 的 React/TSX、组件 CSS、主题 token�
 
 目标：复用公共交互，让内置和自定义主题通过同一条变量链路生效。路径以当前源码为准。
 
+GPUI 原生界面使用 [GPUI 组件规范](../fileterm-gpui-components/SKILL.md)。跨端还原时，本技能用于确定 React 原版的控件结构、主题和交互。
+
 ## 实现边界
 
 - 新公共视觉组件放 `apps/tauri/src/renderer/components/common/<name>/`，组件 CSS 共址；业务组件放 `features/<feature>/`。

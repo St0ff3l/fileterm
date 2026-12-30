@@ -125,10 +125,9 @@ impl Render for Route {
             .enumerate()
         {
             nav = nav.child(
-                Button::new(("route-page", i))
+                p.flat_button(("route-page", i), cx)
                     .accessibility_label(label)
                     .aria_selected(self.section == i)
-                    .ghost()
                     .w_full()
                     .justify_start()
                     .h(unit(32.))
@@ -275,7 +274,7 @@ impl Render for Route {
                                         ),
                                     )
                                     .child(
-                                        Button::new(format!("remove-{}", r.id))
+                                        p.icon_button(format!("remove-{}", r.id))
                                             .ghost()
                                             .small()
                                             .accessibility_label(tr(zh, "移除规则", "Remove rule"))

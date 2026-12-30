@@ -5,10 +5,7 @@ use crate::ui::PanelButton as _;
 use crate::{Page, Workspace, summary, tr, ui::unit};
 use gpui_kit::{
     ClipboardItem, Context, Div, Window,
-    component::{
-        Disableable,
-        menu::{PopupMenu, PopupMenuItem},
-    },
+    component::{Disableable, menu::PopupMenu},
     div,
     prelude::*,
 };
@@ -34,9 +31,9 @@ struct Target {
     remembered: Option<String>,
 }
 impl Target {
-    fn for_profile(
+    fn for_profile<'a>(
         profile: &Value,
-        tabs: &[Value],
+        tabs: impl IntoIterator<Item = &'a Value>,
         sessions: &Value,
         preferred: [Option<&str>; 2],
     ) -> Self {
@@ -44,7 +41,7 @@ impl Target {
         let mut online = Vec::new();
         let mut pending = None;
         for tab in tabs
-            .iter()
+            .into_iter()
             .filter(|t| t["profileId"] == id && t["sessionType"] != "local")
         {
             let Some(key) = tab["id"].as_str() else {
@@ -116,7 +113,7 @@ impl Workspace {
         let profile = self.store.profiles.iter().find(|p| p["id"] == id)?;
         Some(Target::for_profile(
             profile,
-            &self.sessions.tabs,
+            self.sessions.server_tabs(),
             &self.sessions.snapshot["sessions"],
             [self.recent_host(id), self.sessions.active.as_deref()],
         ))
@@ -182,10 +179,17 @@ impl Workspace {
                 }
             }
             Action::Connect if target.connected.is_none() && target.pending.is_none() => {
-                self.open_profile(id.to_owned(), w, cx)
+                self.connect_server(id.to_owned(), w, cx)
             }
             Action::Disconnect => {
                 if let Some(tab) = target.connected {
+                    if self
+                        .sessions
+                        .server_tabs()
+                        .any(|t| t["id"] == tab && t["isBackground"] == true)
+                    {
+                        return self.close_session(tab, w, cx);
+                    }
                     self.snapshot_task(
                         fileterm_lib::commands::app_disconnect_tab(self.store.app.clone(), tab),
                         false,
@@ -288,9 +292,8 @@ impl Workspace {
                     menu = menu.separator();
                 }
                 menu = menu.item(
-                    PopupMenuItem::new(label)
+                    crate::ui::menu_action(label, danger && enabled)
                         .disabled(!enabled)
-                        .when(danger, |item| item.danger())
                         .on_click(move |_, w, cx| {
                             let _ = owner.update(cx, |ws, cx| {
                                 ws.invoke_server_action(&id, &target, action, topology, w, cx)
@@ -307,6 +310,44 @@ impl Workspace {
 mod tests {
     use super::{Action, Target};
     use serde_json::json;
+    #[gpui_kit::test]
+    fn dashboard_connect_stays_on_overview_until_attached(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::test::TestWindowExt;
+        let (owner, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w,cx| {
+            owner.update(cx,|ws,cx| {
+                ws.set_preference(json!({"workspaceMode":"server-management"}),w,cx);
+                ws.store.profiles=vec![json!({"id":"test-host","name":"Test","type":"ssh"})];
+                ws.page=crate::Page::Overview;
+                cx.notify();
+            });
+            w.render_frame(cx);
+            // The synthetic profile is not persisted, so no real server can be reached.
+            w.click("dashboard-connect", cx);
+            owner.update(cx, |ws,cx| {
+                assert!(!ws.sessions.opening);
+                let rev = ws.sessions.snapshot["workspaceRevision"].as_u64().unwrap_or(0)+1;
+                ws.sessions.apply(json!({
+                    "workspaceRevision":rev,
+                    "tabs":[
+                        {"id":"cli","profileId":"test-host","isBackground":true,"source":"cli"},
+                        {"id":"leaf","profileId":"test-host","isBackground":true,"paneRootTabId":"bg"},
+                        {"id":"bg","profileId":"test-host","sessionType":"ssh","isBackground":true,"status":"connected"}
+                    ],
+                    "sessions":{"cli":{"connected":true},"leaf":{"connected":true},"bg":{"connected":true,"profileId":"test-host"}}
+                }),cx);
+                let target=ws.server_target("test-host").unwrap();
+                assert_eq!(target.connected.as_deref(),Some("bg"));
+                assert!(ws.sessions.tabs.is_empty() && ws.sessions.active.is_none());
+            });
+            w.render_frame(cx);
+            w.find("dashboard-disconnect");
+            w.click("dashboard-activate",cx);
+            assert!(owner.read(cx).sessions.opening);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn server_actions_prioritize_live_sessions_and_guard_replaced_tabs() {
         let tabs = vec![

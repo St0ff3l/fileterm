@@ -1,12 +1,5 @@
 use super::{Dock, Entry, Workspace, commands, panels::panel_shell, tr, unit};
-use gpui_kit::{
-    component::{
-        button::{Button, ButtonVariants},
-        input::Input,
-    },
-    prelude::*,
-    *,
-};
+use gpui_kit::{prelude::*, *};
 
 impl Dock {
     pub(super) fn matches(&self, cx: &App) -> Vec<&Entry> {
@@ -111,17 +104,22 @@ impl Workspace {
         let p = self.palette;
         let zh = self.zh;
         let entries = dock.matches(cx);
+        let focused = dock.filter.read(cx).focus_handle(cx).is_focused(w);
         let mut rows = div()
             .id("dock-history-list")
             .track_scroll(&dock.scroll)
             .max_h(unit(180.))
             .overflow_y_scroll();
         if entries.is_empty() {
-            rows = rows.child(div().p_3().text_color(p.muted).child(tr(
-                zh,
-                "还没有发送历史",
-                "No command history yet",
-            )));
+            rows = rows.child(
+                div()
+                    .w_full()
+                    .py(unit(8.))
+                    .text_center()
+                    .text_size(crate::ui::text(11.))
+                    .text_color(p.muted)
+                    .child(tr(zh, "还没有发送历史", "No command history yet")),
+            );
         }
         let row_count = entries.len();
         for (i, entry) in entries.into_iter().enumerate() {
@@ -190,15 +188,13 @@ impl Workspace {
             ] {
                 let cmd = text.clone();
                 actions = actions.child(
-                    Button::new((action, i))
-                        .ghost()
+                    p.flat_button((action, i), cx)
                         .w(unit(20.))
                         .h(unit(20.))
                         .p_0()
                         .rounded(unit(6.))
                         .text_color(p.faint)
-                        .accessibility_label(label)
-                        .tooltip(label)
+                        .map(crate::ui::button_tip(label))
                         .child(crate::ui::inherited_icon(
                             action,
                             if action == "app-copy" { 15. } else { 16. },
@@ -250,7 +246,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .text_size(crate::ui::text(10.))
-                                    .text_color(p.faint)
+                                    .text_color(p.muted)
                                     .group_hover("history-entry", |s| s.invisible())
                                     .child(time),
                             )
@@ -267,6 +263,7 @@ impl Workspace {
             );
         }
         panel_shell(p)
+            .border_color(p.border_default.opacity(0.76))
             .w(unit(480.))
             .max_w((w.viewport_size().width - unit(40.)).max(unit(0.)))
             .pt(unit(8.))
@@ -282,7 +279,7 @@ impl Workspace {
                     .border_t_1()
                     .border_color(p.border)
                     .text_size(crate::ui::text(10.))
-                    .text_color(p.faint)
+                    .text_color(p.muted)
                     .flex()
                     .items_center()
                     .justify_between()
@@ -292,8 +289,7 @@ impl Workspace {
                         "Use left/right to select a token, press Enter to insert",
                     ))
                     .child(
-                        Button::new("clear-history")
-                            .ghost()
+                        p.flat_button("clear-history", cx)
                             .flex_none()
                             .h(unit(20.))
                             .px(unit(6.))
@@ -312,10 +308,14 @@ impl Workspace {
             )
             .child(
                 div().px(unit(12.)).mt(unit(6.)).child(
-                    Styled::h(Input::new(&dock.filter), unit(26.))
+                    crate::ui::compact_input(&dock.filter, p, w, cx, 26.)
                         .px(unit(8.))
                         .py_0()
                         .rounded(unit(6.))
+                        .bg(p
+                            .panel
+                            .blend(p.text.opacity(if focused { 0.08 } else { 0.06 })))
+                        .when(!focused, |d| d.border_color(p.border_default))
                         .text_size(crate::ui::text(11.))
                         .aria_label(tr(zh, "搜索历史命令", "Search command history")),
                 ),

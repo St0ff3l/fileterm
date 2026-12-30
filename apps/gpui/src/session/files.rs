@@ -139,6 +139,7 @@ struct Panel {
     transition_until: std::time::Instant,
     refreshing: bool,
     opening_remote: bool,
+    syncing_current_dir: bool,
     local: Pane,
     remote: Pane,
     remote_rev: Option<u64>,
@@ -193,6 +194,7 @@ impl Workspace {
         id: &str,
         session: &Value,
         area: Size<Pixels>,
+        terminal: bool,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -217,8 +219,7 @@ impl Workspace {
             if switching {
                 w.request_animation_frame();
             }
-            let cover =
-                switching || (panel.view == View::Files && (connecting || panel.refreshing));
+            let cover = panel.workspace_cover(switching, connecting);
             let left = self.panel_layout().width;
             let body = div()
                 .relative()
@@ -250,7 +251,7 @@ impl Workspace {
                 .bg(panel.palette.card)
                 .text_color(panel.palette.text)
                 .text_size(crate::ui::text(12.))
-                .child(panel.toolbar(width, left, cx))
+                .child(panel.toolbar(width, left, terminal, cx))
                 .child(body)
         })
     }
@@ -301,6 +302,7 @@ impl Panel {
             transition_until: cx.background_executor().now() + loading::WORKSPACE_SWITCH,
             refreshing: false,
             opening_remote: false,
+            syncing_current_dir: false,
             follow: false,
             root: false,
             user: String::new(),
@@ -379,7 +381,6 @@ impl Panel {
         let offline = self.remote_state.is_some();
         self.remote_state = unavailable(session, self.zh).map(str::to_owned);
         self.remote.loading = session["remoteFilesLoading"] == true;
-        self.refreshing &= self.local.loading || self.opening_remote || self.remote.loading;
         self.follow = session["followShellCwd"] != false;
         let root = session["fileAccessMode"] == "root";
         let profile = session["profileId"].as_str().unwrap_or_default();
@@ -389,7 +390,6 @@ impl Panel {
             || self.profile != profile
         {
             self.connection += 1;
-            self.refreshing = false;
             self.session_revision = session["aiSessionRevision"].clone();
             if self.profile != profile {
                 self.profile = profile.to_owned();
@@ -418,6 +418,16 @@ impl Panel {
         }
         let revision = ws.sessions.snapshot["workspaceRevision"].as_u64();
         let path = remote_path(session);
+        // SSH can replay the first prompt after SFTP has already published this directory.
+        // Keep the loading guard on file operations, but don't mask the same listing twice.
+        self.syncing_current_dir = self.remote.loading
+            && self.follow
+            && self.remote.path == path
+            && self.remote_rev.is_some()
+            && session["shellCwd"].as_str().is_some_and(|cwd| {
+                cwd == path
+                    || (!self.root && fileterm_lib::sessions::ssh::is_sftp_cwd_candidate(cwd, path))
+            });
         if self.remote_rev.is_none() || self.remote_rev != revision || self.remote.path != path {
             self.remote_rev = revision;
             self.remote

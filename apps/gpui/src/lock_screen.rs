@@ -152,20 +152,39 @@ impl Workspace {
     }
 
     pub(super) fn lock_screen(&self, w: &mut Window, cx: &Context<Self>) -> Div {
-        let p = self.palette;
-        let zh = self.zh;
-        let busy = self.lock_ui.busy;
-        let active = !busy && !self.password.read(cx).value().is_empty();
-        let focused = self.password.read(cx).focus_handle(cx).is_focused(w);
+        self.lock_ui.surface(
+            &self.password,
+            self.zh,
+            w,
+            cx,
+            false,
+            cx.listener(|ws, _, w, cx| ws.unlock(w, cx)),
+        )
+    }
+}
+
+impl LockUi {
+    pub(crate) fn surface(
+        &self,
+        password: &Entity<gpui_kit::component::input::InputState>,
+        zh: bool,
+        w: &mut Window,
+        cx: &App,
+        preview: bool,
+        on_unlock: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Div {
+        let p = *cx.global::<crate::Palette>();
+        let busy = self.busy;
+        let active = !busy && (preview || !password.read(cx).value().is_empty());
+        let focused = password.read(cx).focus_handle(cx).is_focused(w);
         let action = tr(zh, "解锁会话", "Unlock session");
         let button = p
-            .icon_button("unlock")
+            .icon_button(if preview { "preview-unlock" } else { "unlock" })
             .size(unit(32.))
             .p_0()
             .when(active, |b| b.primary())
             .when(!active, |b| b.ghost())
-            .accessibility_label(action)
-            .tooltip(action)
+            .map(crate::ui::button_tip(action))
             .when(active, |b| {
                 b.shadow(vec![
                     BoxShadow::new(unit(0.), unit(2.), p.accent.opacity(0.35))
@@ -179,9 +198,13 @@ impl Workspace {
                 14.,
                 if active { p.on_accent } else { p.muted },
             ))
-            .on_click(cx.listener(|ws, _, w, cx| ws.unlock(w, cx)));
+            .on_click(on_unlock);
         let field = div()
-            .id("lock-field")
+            .id(if preview {
+                "preview-field"
+            } else {
+                "lock-field"
+            })
             .w_full()
             .h(unit(42.))
             .flex()
@@ -205,7 +228,7 @@ impl Workspace {
             )
             .child(
                 div().flex_1().min_w_0().child(
-                    Styled::h(Input::new(&self.password), unit(40.))
+                    Styled::h(Input::new(password), unit(40.))
                         .aria_label(tr(zh, "密码", "Password"))
                         .text_size(text(14.))
                         .appearance(false)
@@ -241,7 +264,7 @@ impl Workspace {
         let card = div()
             .id("session-lock-card")
             .relative()
-            .left(unit(self.lock_ui.offset(w, cx)))
+            .left(unit(self.offset(w, cx)))
             .flex()
             .flex_col()
             .items_center()
@@ -282,7 +305,7 @@ impl Workspace {
                     )),
             )
             .child(field)
-            .children(self.lock_ui.error.map(|error| {
+            .children(self.error.map(|error| {
                 div()
                     .id("unlock-error")
                     .role(Role::Alert)

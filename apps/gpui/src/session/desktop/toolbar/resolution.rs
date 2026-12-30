@@ -1,10 +1,6 @@
 use super::*;
 use crate::ui::PanelButton as _;
-use gpui_kit::component::{
-    Sizable,
-    input::{Input, InputState},
-    scroll::ScrollableElement,
-};
+use gpui_kit::component::{Sizable, input::InputState, scroll::ScrollableElement};
 
 const PRESETS: [&str; 7] = [
     "2560x1440",
@@ -217,8 +213,7 @@ impl Workspace {
                 }
                 let input = |state: &Entity<InputState>, name: &'static str| {
                     div().flex_1().min_w_0().child(
-                        Input::new(state)
-                            .small()
+                        Styled::h(crate::ui::form_input(state, p, w, cx), unit(28.))
                             .aria_label(name)
                             .disabled(disabled),
                     )

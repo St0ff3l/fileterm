@@ -3,7 +3,6 @@ use crate::{
     Palette, icon, scroll,
     ui::{design, select::select, text},
 };
-use gpui_kit::component::input::Input;
 
 fn column() -> Div {
     div().flex().flex_col().min_w_0().gap(unit(12.))
@@ -33,7 +32,7 @@ impl Dialog {
         }
     }
 
-    fn picker(&self, hosts: &[Host], p: Palette, zh: bool, cx: &Context<Self>) -> Div {
+    fn picker(&self, hosts: &[Host], p: Palette, zh: bool, w: &Window, cx: &Context<Self>) -> Div {
         let busy = self.running();
         let mut folders = vec![(json!("all"), tr(zh, "全部", "All").into())];
         folders.extend(self.folders.iter().map(|v| {
@@ -123,7 +122,7 @@ impl Dialog {
                             .min_w_0()
                             .id(SharedString::from(format!("batch-arg-{index}")))
                             .test_support()
-                            .child(Input::new(field).h(unit(32.)).disabled(busy)),
+                            .child(crate::ui::form_input(field, p, w, cx).disabled(busy)),
                     ),
             );
         }
@@ -309,7 +308,7 @@ impl Render for Dialog {
                                                     && p["deviceMode"] != "network-device"
                                             })
                                             || super::super::live_tabs(
-                                                &ws.sessions.tabs,
+                                                ws.sessions.server_tabs(),
                                                 &ws.sessions.snapshot["sessions"],
                                             )
                                             .contains_key(key.as_str())
@@ -322,7 +321,7 @@ impl Render for Dialog {
                                         }
                                         ws.dashboard.selected = Some(key.clone());
                                         if !cfg!(test) {
-                                            ws.open_profile(key.clone(), w, cx);
+                                            ws.connect_server(key.clone(), w, cx);
                                         }
                                         cx.notify();
                                     });
@@ -341,7 +340,7 @@ impl Render for Dialog {
                             .child(tr(zh, "正在执行…", "Running…")),
                     );
                 }
-                body = body.child(self.picker(hosts, p, zh, cx));
+                body = body.child(self.picker(hosts, p, zh, w, cx));
                 let empty = self
                     .template()
                     .and_then(|t| t["command"].as_str())

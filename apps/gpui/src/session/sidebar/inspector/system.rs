@@ -111,7 +111,7 @@ impl Workspace {
                                     p,
                                 )),
                         )
-                        .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)),
+                        .tooltip(move |w, cx| crate::ui::compact_tip(tip.clone(), w, cx)),
                 );
             }
             overview = overview.child(line);
@@ -148,7 +148,7 @@ impl Workspace {
                         .id((SharedString::from(format!("{id}-item")), i))
                         .when(i > 0, |d| d.border_t_1().border_color(p.border))
                         .when(i % 2 == 1, |d| d.bg(p.section))
-                        .tooltip(move |w, cx| Tooltip::new(tooltip.clone()).build(w, cx))
+                        .tooltip(move |w, cx| crate::ui::compact_tip(tooltip.clone(), w, cx))
                         .children(
                             cells
                                 .into_iter()

@@ -8,8 +8,8 @@ use gpui_kit::{
     component::{
         WindowExt,
         button::{ButtonVariant, ButtonVariants},
-        input::{Input, InputEvent, InputState},
-        menu::{ContextMenuExt, PopupMenu, PopupMenuItem},
+        input::{InputEvent, InputState},
+        menu::{ContextMenuExt, PopupMenu},
     },
     prelude::*,
     *,
@@ -299,7 +299,7 @@ impl Workspace {
             let item = |title, delete: bool| {
                 let id = id.clone();
                 let owner = owner.clone();
-                PopupMenuItem::new(title)
+                crate::ui::menu_action(title, false)
                     .disabled(delete && !can_delete)
                     .on_click(move |_, w, cx| {
                         let _ = owner.update(cx, |ws, cx| {
@@ -357,6 +357,7 @@ impl Workspace {
         rows: Vec<Row>,
         filter: &str,
         compact: bool,
+        w: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut rendered = vec![];
@@ -374,7 +375,7 @@ impl Workspace {
             .as_ref()
             .is_some_and(|(id, _)| id.is_empty())
         {
-            rendered.push(self.folder_line("", "", compact, cx));
+            rendered.push(self.folder_line("", "", compact, w, cx));
         }
         let mut children: HashMap<String, Vec<_>> = HashMap::new();
         let mut roots = vec![];
@@ -413,7 +414,7 @@ impl Workspace {
         }
         for (_, folder, row) in roots {
             if let Some((id, name)) = folder {
-                rendered.push(self.folder_line(id, name, compact, cx));
+                rendered.push(self.folder_line(id, name, compact, w, cx));
                 if !filter.is_empty() || lib.key_tree.expanded.contains(id) {
                     for (i, row) in children.remove(id).unwrap_or_default() {
                         rendered.push(self.library_row(i, row, compact, false, cx));
@@ -426,7 +427,14 @@ impl Workspace {
         rendered
     }
 
-    fn folder_line(&self, id: &str, name: &str, compact: bool, cx: &Context<Self>) -> AnyElement {
+    fn folder_line(
+        &self,
+        id: &str,
+        name: &str,
+        compact: bool,
+        w: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let p = self.palette;
         let tree = &self.library.key_tree;
         let expanded = tree.expanded.contains(id);
@@ -447,7 +455,11 @@ impl Workspace {
                         cx.notify();
                     }
                 }))
-                .child(Input::new(input))
+                .child(
+                    crate::ui::compact_input(input, p, w, cx, 24.)
+                        .text_size(text(13.))
+                        .aria_label(tr(self.zh, "文件夹名称", "Folder Name")),
+                )
                 .into_any_element();
         }
         let label = div()
@@ -492,7 +504,11 @@ impl Workspace {
                     .child(
                         p.icon_button(format!("folder-rename-{id}"))
                             .ghost()
-                            .tooltip(tr(self.zh, "重命名文件夹", "Rename folder"))
+                            .map(crate::ui::button_tip(tr(
+                                self.zh,
+                                "重命名文件夹",
+                                "Rename folder",
+                            )))
                             .child(icon("manager-app-edit", 14., p.muted))
                             .on_click(cx.listener(move |ws, _, w, cx| {
                                 cx.stop_propagation();
@@ -502,7 +518,11 @@ impl Workspace {
                     .child(
                         p.icon_button(format!("folder-delete-{id}"))
                             .ghost()
-                            .tooltip(tr(self.zh, "删除文件夹", "Delete folder"))
+                            .map(crate::ui::button_tip(tr(
+                                self.zh,
+                                "删除文件夹",
+                                "Delete folder",
+                            )))
                             .child(icon("manager-app-trash", 14., p.danger))
                             .on_click(cx.listener(move |ws, _, w, cx| {
                                 cx.stop_propagation();

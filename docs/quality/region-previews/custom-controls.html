@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>FileTerm · GPUI 自定义控件</title>
+    <link rel="stylesheet" href="gallery.css" />
+    <style>
+      a {
+        color: var(--focus);
+      }
+      nav {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      main {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 490px), 1fr));
+        align-items: start;
+      }
+      select {
+        font: inherit;
+        color: var(--text);
+        background: var(--control);
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+      h2 span {
+        color: var(--muted);
+        font-weight: 400;
+        margin-right: 10px;
+      }
+      .preview-card {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        align-self: stretch;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+        display: grid;
+        grid-template-rows: auto 1fr;
+      }
+      figcaption {
+        color: var(--muted);
+        font-size: 12px;
+        margin-bottom: 5px;
+      }
+      .stage {
+        display: grid;
+        place-items: center;
+        min-height: 108px;
+        background: var(--frame);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .crop {
+        position: relative;
+        display: block;
+        overflow: hidden;
+        width: 100%;
+      }
+      img {
+        position: absolute;
+        display: block;
+      }
+      ul {
+        padding: 0;
+        list-style: none;
+        margin: 12px 0 0;
+      }
+      li {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 5px 0;
+        font-size: 13px;
+      }
+      code {
+        padding: 1px 6px;
+        background: var(--control);
+        color: var(--focus);
+        border-radius: 5px;
+      }
+      li a {
+        margin-left: auto;
+        color: var(--muted);
+        font: 12px/1.5 monospace;
+        overflow-wrap: anywhere;
+      }
+      li a:hover {
+        color: var(--focus);
+      }
+      .pairs {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .pairs article {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 14px;
+      }
+      .pairs h2,
+      .pairs ul {
+        grid-column: 1/-1;
+      }
+
+      @media (max-width: 850px), (max-height: 550px) {
+        .page-header {
+          position: static;
+        }
+        .pairs article {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: auto;
+          row-gap: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="page-header">
+      <div class="header-inner">
+        <div>
+          <h1>GPUI 自定义控件</h1>
+          <p class="intro">按直接构造控件的代码位置计数。同一张图可以包含多处实现。点击局部查看原图。</p>
+        </div>
+        <nav>
+          <a id="switch-gallery" href="custom-controls.html">文件区公共控件</a><a href="index.html">界面区域对比</a
+          ><a href="form-control-radius.html">控件圆角预览</a>
+        </nav>
+        <div class="toolbar">
+          <div class="switcher" role="group" aria-label="预览方式">
+            <button data-client="gpui">全部 GPUI</button
+            ><button data-client="compare">左右对比（有 Tauri 原图）</button>
+          </div>
+          <div class="switcher" role="group" aria-label="主题">
+            <button data-theme="dark">深色</button><button data-theme="light">浅色</button>
+          </div>
+          <div class="switcher" role="group" aria-label="按钮形状">
+            <button data-shape="pill">胶囊圆角</button><button data-shape="classic">经典小圆角</button>
+          </div>
+          <select aria-label="界面区域" id="area">
+            <option value="">全部区域</option>
+          </select>
+          <select aria-label="控件类型" id="kind">
+            <option value="">全部类型</option>
+          </select>
+          <input type="search" aria-label="筛选控件" placeholder="名称、用途或源码路径" />
+          <span id="count" class="status" role="status"></span>
+        </div>
+      </div>
+    </header>
+    <main></main>
+    <script src="custom-controls.js"></script>
+  </body>
+</html>

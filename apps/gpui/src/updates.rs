@@ -3,12 +3,7 @@ use crate::{
     ui::{self, unit},
 };
 use fileterm_lib::commands;
-use gpui_kit::{
-    base::A11yDisabledExt,
-    component::{WindowExt, tooltip::Tooltip},
-    prelude::*,
-    *,
-};
+use gpui_kit::{base::A11yDisabledExt, component::WindowExt, prelude::*, *};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -374,7 +369,7 @@ impl Workspace {
                 .text_size(ui::text(12.))
                 .child(icon(glyph, 17., tone).size(ui::text(17.)))
                 .when(!collapsed, |d| d.child(label))
-                .tooltip(move |w, cx| Tooltip::new(title.clone()).build(w, cx))
+                .tooltip(move |w, cx| crate::ui::compact_tip(title.clone(), w, cx))
                 .when(state != "downloading", |d| {
                     d.focusable()
                         .tab_stop(true)

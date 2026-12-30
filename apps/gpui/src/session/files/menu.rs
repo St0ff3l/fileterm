@@ -7,30 +7,6 @@ use gpui_kit::{
 };
 use serde_json::json;
 
-// PopupMenuItem::danger only styles built-in items, not custom caption elements.
-pub(super) fn file_item(
-    label: &'static str,
-    danger: bool,
-) -> gpui_kit::component::menu::PopupMenuItem {
-    if !danger {
-        return crate::ui::menu_item(label, String::new());
-    }
-    use crate::ui::{text, unit};
-    use gpui_kit::component::{ActiveTheme, menu::PopupMenuItem};
-    PopupMenuItem::element(move |_, cx| {
-        gpui_kit::div()
-            .flex()
-            .items_center()
-            .h(unit(26.))
-            .px(unit(2.))
-            .text_size(text(12.))
-            .line_height(text(15.))
-            .text_color(cx.theme().danger)
-            .child(label)
-    })
-    .accessibility_label(label)
-}
-
 #[derive(Clone, Copy)]
 enum Action {
     Open,
@@ -98,7 +74,7 @@ impl Panel {
                 let actor = actor.clone();
                 let entry = entry.clone();
                 let selection = selection.clone();
-                file_item(
+                crate::ui::menu_action(
                     label,
                     writable && matches!(action, Action::Delete | Action::QuickDelete),
                 )

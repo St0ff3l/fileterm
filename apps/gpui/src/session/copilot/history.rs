@@ -213,8 +213,7 @@ impl Chat {
                 .small()
                 .size(unit(26.))
                 .p_0()
-                .tooltip(delete)
-                .accessibility_label(delete)
+                .map(crate::ui::button_tip(delete))
                 .child(icon("material-delete", 16., p.muted))
                 .on_click(cx.listener(move |chat, _, w, cx| {
                     chat.confirm_delete(remove.clone(), zh, w, cx)
@@ -442,7 +441,7 @@ impl Chat {
         cx.notify();
     }
 
-    pub(super) fn chat_meta(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn chat_meta(&self, p: Palette, zh: bool, w: &Window, cx: &Context<Self>) -> Div {
         let mut row = div()
             .flex()
             .items_center()
@@ -490,8 +489,7 @@ impl Chat {
                 .bg(p.hover)
                 .p_0()
                 .disabled(busy)
-                .tooltip(label)
-                .accessibility_label(label)
+                .map(crate::ui::button_tip(label))
                 .child(icon("material-arrow_back", 16., p.muted))
                 .on_click(cx.listener(move |chat, _, w, cx| chat.toggle_history(zh, w, cx))),
         );
@@ -507,11 +505,11 @@ impl Chat {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(Input::new(field).id("chat-title").aria_label(tr(
-                            zh,
-                            "对话标题",
-                            "Chat title",
-                        )))
+                        .child(
+                            crate::ui::form_input(field, p, w, cx)
+                                .id("chat-title")
+                                .aria_label(tr(zh, "对话标题", "Chat title")),
+                        )
                         .capture_key_down(cx.listener(move |chat, e: &KeyDownEvent, _, cx| {
                             if e.prefer_character_input
                                 || e.is_held
@@ -561,8 +559,7 @@ impl Chat {
                     .bg(p.hover)
                     .p_0()
                     .disabled(busy)
-                    .tooltip(name)
-                    .accessibility_label(name)
+                    .map(crate::ui::button_tip(name))
                     .child(icon(
                         glyph,
                         14.,

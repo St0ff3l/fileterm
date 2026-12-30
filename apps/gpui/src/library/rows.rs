@@ -2,12 +2,7 @@ use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     AnyElement, Context, Div, Hsla, TestSupportExt,
-    component::{
-        Disableable, Sizable,
-        button::{Button, ButtonVariants},
-        menu::ContextMenuExt,
-        tooltip::Tooltip,
-    },
+    component::{Disableable, Sizable, button::ButtonVariants, menu::ContextMenuExt},
     div,
     prelude::*,
 };
@@ -438,22 +433,28 @@ impl Workspace {
             } else {
                 p.muted
             };
-            let button =
-                Button::new(format!("library-{index}-{action:?}"))
-                    .ghost()
-                    .small()
-                    .when(self.page == Page::Proxies, |b| b.size(unit(28.)).p_0())
-                    .accessibility_label(label)
-                    .disabled(
-                        matches!(action, Action::EditRoute | Action::DeleteTunnel)
-                            && super::route_menu::active(row.data),
-                    )
-                    .tooltip(label)
-                    .when(symbol.is_empty(), |b| b.toolbar_label(label))
-                    .when(!symbol.is_empty(), |b| b.child(icon(symbol, 15., tint)))
-                    .on_click(cx.listener(move |ws, _, window, cx| {
-                        ws.library_action(action, &id, window, cx)
-                    }));
+            let button = {
+                let id = format!("library-{index}-{action:?}");
+                if symbol.is_empty() {
+                    p.action_button(id)
+                } else {
+                    p.icon_button(id)
+                }
+            }
+            .ghost()
+            .small()
+            .when(self.page == Page::Proxies, |b| b.size(unit(28.)).p_0())
+            .accessibility_label(label)
+            .disabled(
+                matches!(action, Action::EditRoute | Action::DeleteTunnel)
+                    && super::route_menu::active(row.data),
+            )
+            .map(crate::ui::button_tip(label))
+            .when(symbol.is_empty(), |b| b.toolbar_label(label))
+            .when(!symbol.is_empty(), |b| b.child(icon(symbol, 15., tint)))
+            .on_click(
+                cx.listener(move |ws, _, window, cx| ws.library_action(action, &id, window, cx)),
+            );
             actions = actions.child(button);
         }
         let detail = compact.then(|| row.cells[1..=2].join(" · "));
@@ -523,7 +524,7 @@ impl Workspace {
                         };
                         block
                             .id(format!("library-{index}-cell-{idx}"))
-                            .tooltip(move |w, cx| Tooltip::new(tooltip.clone()).build(w, cx))
+                            .tooltip(move |w, cx| crate::ui::compact_tip(tooltip.clone(), w, cx))
                             .test_support()
                     }),
             )

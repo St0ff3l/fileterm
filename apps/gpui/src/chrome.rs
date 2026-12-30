@@ -6,10 +6,7 @@ use crate::ui::unit;
 use crate::{Page, Workspace, icon, tabs::Tab, tr};
 use gpui_kit::{
     base::{animation::Lerp, transition},
-    component::{
-        Sizable, TitleBar,
-        button::{Button, ButtonVariants},
-    },
+    component::{Sizable, TitleBar},
     prelude::*,
     *,
 };
@@ -159,9 +156,7 @@ impl Workspace {
                         BoxShadow::new(unit(0.), unit(0.), p.focus_ring).spread_radius(unit(2.)),
                     ])
                 })
-                .tooltip(move |w, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(label).build(w, cx)
-                })
+                .tooltip(move |w, cx| crate::ui::compact_tip(label, w, cx))
                 .on_click(cx.listener(move |this, _, _, cx| match page {
                     Some(page) => {
                         if server && page == Page::Overview {
@@ -335,16 +330,14 @@ impl Workspace {
         let height = if compact { 36. } else { 48. };
         let ai_open = self.sessions.copilot_open;
         let tool = |name: &'static str, label: &'static str| {
-            Button::new(name)
-                .ghost()
+            p.flat_button(name, cx)
                 .small()
                 .size(unit(30.))
                 .p_0()
                 .flex_shrink_0()
                 .rounded(unit(4.))
                 .when(name == "close_fullscreen", |d| d.bg(p.hover))
-                .accessibility_label(label)
-                .tooltip(label)
+                .map(crate::ui::button_tip(label))
                 .child(icon(
                     if name == "material-settings" {
                         "settings"
@@ -487,6 +480,7 @@ impl Workspace {
             self.tab_events(button, index, order.clone(), label_copy, cx)
         };
         let row = div()
+            .relative()
             .flex()
             .items_center()
             .size_full()
@@ -522,7 +516,7 @@ impl Workspace {
                     .justify_center()
                     .bg(p.sidebar)
                     .border_r_1()
-                    .border_color(p.border)
+                    .border_color(p.workspace_divider())
                     .when(
                         !cfg!(target_os = "macos")
                             && (self.server_mode()
@@ -570,23 +564,7 @@ impl Workspace {
                     .h_full()
                     .flex_1()
                     .min_w_0()
-                    .overflow_x_scroll()
-                    .track_scroll(&self.sessions.tab_scroll)
-                    .on_scroll(cx.listener(|ws, e: &ScrollEvent, _, cx| {
-                        let h = &ws.sessions.tab_scroll;
-                        let delta = e.delta.pixel_delta(unit(16.));
-                        let dx = if delta.x.abs() > delta.y.abs() {
-                            delta.x
-                        } else {
-                            delta.y
-                        };
-                        let x = (h.offset().x + dx).clamp(-h.max_offset().x, px(0.));
-                        if x != h.offset().x {
-                            h.set_offset(point(x, h.offset().y));
-                            cx.stop_propagation();
-                            cx.notify();
-                        }
-                    }))
+                    .map(|tabs| crate::scroll::horizontal(tabs, &self.sessions.tab_scroll, cx))
                     .children(
                         self.sessions
                             .visible_tabs(self.server_mode())
@@ -611,9 +589,7 @@ impl Workspace {
                             .justify_center()
                             .cursor_pointer()
                             .focus_visible(move |s| s.border_1().border_color(p.focus_ring))
-                            .tooltip(move |w, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new(label).build(w, cx)
-                            })
+                            .tooltip(move |w, cx| crate::ui::compact_tip(label, w, cx))
                             .on_click(cx.listener(|this, _, w, cx| this.add_tab(w, cx)));
                         d.child(HoverButton::new(plus, move |d, t| {
                             d.bg(p.hover.opacity(t)).child(icon(
@@ -699,6 +675,15 @@ impl Workspace {
                             cx.listener(|this, _, w, cx| this.open_settings_window(w, cx)),
                         ),
                     ),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .w_full()
+                    .h(unit(1.))
+                    .bg(p.workspace_divider()),
             );
         if cfg!(target_os = "macos") {
             TitleBar::new()

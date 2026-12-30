@@ -200,8 +200,7 @@ impl Workspace {
             .border_color(p.border)
             .pt(unit(6.))
             .child(
-                Button::new(key)
-                    .ghost()
+                p.flat_button(key, cx)
                     .w_full()
                     .justify_start()
                     .h_auto()
@@ -382,8 +381,8 @@ impl Workspace {
                             .gap_x(unit(16.))
                             .gap_y(unit(4.))
                             .children(links.iter().map(|&(name, url)| {
-                                Button::new(name)
-                                    .ghost()
+                                self.palette
+                                    .flat_button(name, cx)
                                     .p_0()
                                     .h_auto()
                                     .accessibility_label(name)

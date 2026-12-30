@@ -2,10 +2,7 @@ use super::{Workspace, commands, tr, unit};
 use crate::ui::PanelButton as _;
 use fileterm_lib::sessions::SerialLineStatus;
 use gpui_kit::{
-    component::{
-        Disableable, WindowExt,
-        button::{Button, ButtonVariant},
-    },
+    component::{Disableable, WindowExt, button::ButtonVariant},
     prelude::*,
     *,
 };
@@ -197,13 +194,10 @@ impl Workspace {
             });
             let id = id.to_owned();
             let generation = p.generation.clone();
-            let mut button = Button::new(format!("serial-{action}"))
-                .tooltip(label)
-                .accessibility_label(label)
+            let mut button = palette
+                .serial_button(format!("serial-{action}"), cx)
+                .map(crate::ui::button_tip(label))
                 .h(unit(24.))
-                .px(unit(7.))
-                .rounded(unit(5.))
-                .text_size(crate::ui::text(11.))
                 .when(active, |b| {
                     b.border_color(palette.focus_ring)
                         .bg(palette.focus_ring.opacity(0.14))

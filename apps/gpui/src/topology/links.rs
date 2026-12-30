@@ -75,7 +75,7 @@ impl Workspace {
                 "连线名称",
                 "Link name",
             )))
-            .child(Input::new(&state.link_name).h(unit(32.)));
+            .child(crate::ui::form_input(&state.link_name, p, w, cx));
         for (field, label, choices) in [
             (
                 "kind",

@@ -1,5 +1,5 @@
 use crate::Palette;
-use crate::ui::unit;
+use crate::ui::{button::AlignedText, unit};
 use gpui_kit::{
     component::{
         IndexPath,
@@ -35,9 +35,18 @@ impl SelectItem for OptionItem {
         self.0.value()
     }
     fn display_title(&self) -> Option<AnyElement> {
-        self.2
+        let value = self
+            .2
             .as_ref()
-            .map(|v| div().truncate().child(v.clone()).into_any_element())
+            .map_or_else(|| self.title(), |v| v.clone().into());
+        Some(
+            div()
+                .id("dropdown-value")
+                .test_support()
+                .truncate()
+                .child(AlignedText::field(value))
+                .into_any_element(),
+        )
     }
     fn disabled(&self) -> bool {
         self.1
@@ -75,7 +84,7 @@ impl SelectDelegate for MenuItems {
         self.options.len()
     }
     fn render_section_header(&self, _: usize, _: &mut Window, _: &mut App) -> Option<AnyElement> {
-        Some(div().h(unit(2.)).into_any_element())
+        Some(div().w(unit(1.)).h(unit(2.)).flex_none().into_any_element())
     }
     fn items_count(&self, section: usize) -> usize {
         usize::from(section < self.options.len())
@@ -94,7 +103,7 @@ impl SelectDelegate for MenuItems {
 
     fn render_item(
         &self,
-        _: IndexPath,
+        ix: IndexPath,
         item: &OptionItem,
         checked: bool,
         w: &mut Window,
@@ -104,6 +113,8 @@ impl SelectDelegate for MenuItems {
         let color = p.menu_text;
         Some(
             div()
+                .id(("dropdown-option", ix.section))
+                .test_support()
                 .flex()
                 .w_full()
                 .min_w_0()
@@ -127,7 +138,13 @@ impl SelectDelegate for MenuItems {
                             .test_support(),
                     )
                 }))
-                .child(div().flex_1().min_w_0().truncate().child(item.title()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(AlignedText::button(item.title())),
+                )
                 .into_any_element(),
         )
     }
@@ -167,6 +184,10 @@ enum FieldStyle {
     Standard,
     Pane,
     Compact,
+    Inline {
+        max: u16,
+        icon: Option<&'static str>,
+    },
     Toolbar,
     Panel,
 }
@@ -201,6 +222,15 @@ impl Dropdown {
     }
     pub(crate) fn pane(mut self, disabled: bool) -> Self {
         self.style = FieldStyle::Pane;
+        self.disabled(disabled)
+    }
+    pub(crate) fn inline_value(
+        mut self,
+        max: u16,
+        icon: Option<&'static str>,
+        disabled: bool,
+    ) -> Self {
+        self.style = FieldStyle::Inline { max, icon };
         self.disabled(disabled)
     }
     pub(crate) fn compact(mut self, disabled: bool) -> Self {
@@ -393,7 +423,12 @@ impl RenderOnce for Trigger {
         let panel = self.style == FieldStyle::Panel;
         let toolbar = self.style == FieldStyle::Toolbar || panel;
         let pane = self.style == FieldStyle::Pane;
-        let standard = header.is_none() && !compact;
+        let inline = match self.style {
+            FieldStyle::Inline { max, icon } => Some((max, icon)),
+            _ => None,
+        };
+        let leading = inline.and_then(|(_, icon)| icon);
+        let standard = header.is_none() && !compact && inline.is_none();
         let p = self.palette;
         let (height, inset, arrow) = if pane {
             (22., 6., 12.)
@@ -403,6 +438,8 @@ impl RenderOnce for Trigger {
             (28., 8., 14.)
         } else if standard {
             (36., 10., 16.)
+        } else if inline.is_some() {
+            (27., 5., 9.)
         } else if compact {
             (27., 4., 12.)
         } else {
@@ -418,15 +455,23 @@ impl RenderOnce for Trigger {
                 cx,
             )
         });
-        let focused = standard
+        let focused = (standard || inline.is_some())
             && !self.disabled
             && (open || picker.read(cx).focus_handle(cx).contains_focused(w, cx));
-        let font = self.font.unwrap_or_else(|| super::field_font_size(p, w));
+        let font = if inline.is_some() {
+            9.
+        } else {
+            self.font.unwrap_or_else(|| super::field_font_size(p, w))
+        };
         div()
             .id(self.id.clone())
             .relative()
             .h(unit(height))
-            .min_w(unit(if compact || toolbar || pane { 0. } else { 100. }))
+            .min_w(unit(if compact || toolbar || pane || inline.is_some() {
+                0.
+            } else {
+                100.
+            }))
             .when(standard, |d| {
                 d.rounded(unit(4.))
                     .border_1()
@@ -438,6 +483,32 @@ impl RenderOnce for Trigger {
                     .when(focused, |d| p.focused_field(d, "dropdown-focus-inset"))
             })
             .when(compact || toolbar, |d| d.flex_1())
+            .when_some(inline, |d, (max, icon)| {
+                let mut style = w.text_style();
+                style.font_weight = FontWeight::NORMAL;
+                let width = w
+                    .text_system()
+                    .shape_line(
+                        self.title.clone(),
+                        super::text(font).to_pixels(w.rem_size()),
+                        &[style.to_run(self.title.len())],
+                        None,
+                    )
+                    .width()
+                    .ceil();
+                d.w((width + unit(if icon.is_some() { 34. } else { 8. })).min(unit(max as f32)))
+                    .min_w(unit(20.))
+                    .when(icon.is_some(), |d| d.flex_shrink_0())
+                    .rounded(unit(4.))
+                    .border_1()
+                    .border_color(transparent_black())
+                    .when(!self.disabled, |d| {
+                        d.hover(|h| h.bg(p.hover).border_color(p.border))
+                    })
+                    .when(focused, |d| {
+                        p.focused_field(d.bg(p.hover), "dropdown-focus-inset")
+                    })
+            })
             .when_some(header, |d, (label, _)| {
                 d.ml(unit(-4.))
                     .min_w_0()
@@ -457,17 +528,25 @@ impl RenderOnce for Trigger {
                     .icon(
                         component::Icon::new(component::IconName::ChevronDown)
                             .invisible()
-                            .min_w(unit(arrow + if standard { 4. } else { 0. })),
+                            .min_w(unit(arrow + if standard { 4. } else { 0. }))
+                            .when(inline.is_some(), |i| i.hidden()),
                     )
                     .text_size(super::text(font))
-                    .when(standard, |s| s.border_0().h_full().bg(transparent_black()))
+                    // Select wraps the input in an auto-height div. A percentage height
+                    // there collapses to the line box instead of filling the bordered trigger.
+                    .when(standard, |s| {
+                        s.border_0()
+                            .py_0()
+                            .h(unit(height) - px(2.))
+                            .bg(transparent_black())
+                    })
                     .when(pane, |s| {
                         s.min_w_0()
                             .py_0()
                             .px(unit(7.))
                             .gap(unit(4.))
                             .line_height(unit(14.))
-                            .text_color(p.faint)
+                            .text_color(if focused { p.highlight } else { p.faint })
                             .menu_width(unit(if p.zh { 126. } else { 184. }))
                     })
                     .when(toolbar, |s| {
@@ -484,6 +563,19 @@ impl RenderOnce for Trigger {
                             .text_color(self.palette.faint)
                             .menu_width(unit(190.))
                     })
+                    .when(inline.is_some(), |s| {
+                        s.h(unit(height) - px(2.))
+                            .min_w_0()
+                            .py_0()
+                            .gap_0()
+                            .pl(unit(if leading.is_some() { 16. } else { 2. }))
+                            .pr(unit(if leading.is_some() { 14. } else { 2. }))
+                            .font_weight(FontWeight::NORMAL)
+                            .bg(transparent_black())
+                            .border_color(transparent_black())
+                            .text_color(if leading.is_some() { p.text } else { p.faint })
+                            .menu_width(unit(190.))
+                    })
                     .when(compact, |s| {
                         s.h(unit(height))
                             .min_w_0()
@@ -494,20 +586,43 @@ impl RenderOnce for Trigger {
                             .menu_width(unit(190.))
                     }),
             )
-            .child(
-                div()
-                    .id("dropdown-chevron")
-                    .absolute()
-                    .right(unit(inset))
-                    .top(unit((height - arrow) / 2. - if standard { 1. } else { 0. }))
-                    .size(unit(arrow))
-                    .when(self.disabled, |d| d.opacity(0.55))
-                    .child(
-                        super::icon("app-chevron-down", arrow, p.muted)
+            .when_some(leading, |d, name| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(unit(8.5) - px(1.))
+                        .left(unit(5.) - px(1.))
+                        .size(unit(10.))
+                        .child(super::icon(name, 10., p.faint)),
+                )
+            })
+            .when(inline.is_none() || leading.is_some(), |d| {
+                d.child(
+                    div()
+                        .id("dropdown-chevron")
+                        .absolute()
+                        .right(unit(inset))
+                        .top(unit(
+                            (height - arrow) / 2.
+                                - if standard || inline.is_some() { 1. } else { 0. },
+                        ))
+                        .size(unit(arrow))
+                        .when(self.disabled, |d| d.opacity(0.55))
+                        .child(
+                            super::icon(
+                                "app-chevron-down",
+                                arrow,
+                                if pane && focused {
+                                    p.highlight
+                                } else {
+                                    p.muted
+                                },
+                            )
                             .with_transformation(Transformation::rotate(percentage(angle))),
-                    )
-                    .test_support(),
-            )
+                        )
+                        .test_support(),
+                )
+            })
     }
 }
 
@@ -585,6 +700,48 @@ mod tests {
         cx.update(|_, cx| assert_eq!(form.read(cx).0.read(cx).selected_value().unwrap(), "ssh"));
     }
 
+    #[gpui_kit::test]
+    fn pane_value_and_chevron_share_the_trigger_center(cx: &mut gpui_kit::TestAppContext) {
+        struct Pane;
+        impl Render for Pane {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(92.)).child(
+                    select(
+                        "mode",
+                        false.into(),
+                        vec![
+                            (false.into(), "本地文件".into()),
+                            (true.into(), "远程目录树".into()),
+                        ],
+                        Palette::new("fileterm-light"),
+                        cx,
+                        |_, _, _, _| {},
+                    )
+                    .pane(false),
+                )
+            }
+        }
+        cx.update(gpui_kit::init);
+        cx.update(|cx| cx.set_global(Palette::new("fileterm-light")));
+        let (_, cx) = cx.add_window_view(|_, _| Pane);
+        cx.update(|w, cx| {
+            for open in [false, true] {
+                if open {
+                    w.click("mode", cx);
+                }
+                w.render_frame(cx);
+                let bounds = w.find("mode").bounds();
+                assert_eq!(bounds.size.height, px(22.));
+                for id in ["dropdown-value", "dropdown-chevron"] {
+                    assert!(
+                        (w.find(id).bounds().center().y - bounds.center().y).abs() <= px(0.5),
+                        "{id}"
+                    );
+                }
+            }
+        });
+    }
+
     struct Sample(Value);
     impl Render for Sample {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -621,6 +778,9 @@ mod tests {
             let arrow = w.find("dropdown-chevron").bounds();
             assert_eq!(arrow.size.width, px(16.));
             assert_eq!(arrow.center().y, bounds.center().y);
+            assert!(
+                (w.find("dropdown-value").bounds().center().y - bounds.center().y).abs() <= px(0.5)
+            );
             assert_eq!(bounds.right() - arrow.right(), px(11.));
             assert!(w.try_find("dropdown-focus-inset").is_none());
             w.click("dropdown-chevron", cx);
@@ -635,6 +795,9 @@ mod tests {
             let check = w.find("dropdown-checked").bounds();
             assert_eq!(check.size.width, px(14.));
             assert!(check.right() < bounds.center().x);
+            let selected = w.find(("dropdown-option", 1usize)).bounds();
+            let next = w.find(("dropdown-option", 2usize)).bounds();
+            assert_eq!(next.top() - selected.top(), px(28.));
         });
         cx.simulate_keystrokes("down enter");
         cx.update(|_, cx| assert_eq!(view.read(cx).0, 2));

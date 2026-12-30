@@ -269,25 +269,18 @@ impl Panel {
                                 cx.listener(move |panel, _, w, cx| panel.submit_tunnel(key, w, cx)),
                             ),
                     );
-                dialog
-                    .entrance(crate::ui::confirm::ENTRANCE)
-                    .centered()
-                    .width((w.viewport_size().width - unit(40.)).clamp(unit(240.), unit(560.)))
-                    .bg(p.modal)
-                    .title(crate::ui::confirm::heading(
+                crate::ui::confirm::panel_dialog(dialog, p, w, 560.)
+                    .title(crate::ui::confirm::closable_heading(
                         p,
                         tr(zh, "新增运行时隧道", "Add Runtime Tunnel"),
                         Some("app-connections"),
+                        busy,
                     ))
-                    .pt(unit(0.))
                     .pb(unit(0.))
                     .rounded(unit(crate::ui::confirm::FORM_RADIUS))
                     .gap(unit(16.))
-                    .px(unit(16.))
-                    .overflow_hidden()
                     .child(panel.tunnel_fields(key, w, cx))
                     .footer(buttons)
-                    .close_button(!busy)
                     .keyboard(!busy)
                     .overlay_closable(!busy)
                     .on_ok(move |_, w, cx| {

@@ -216,13 +216,9 @@ impl Render for Document {
                             .justify_end()
                             .when(center, |d| d.flex_1())
                             .child(
-                                p.icon_button("file-close")
-                                    .ghost()
-                                    .size(unit(28.))
-                                    .p_0()
+                                p.close_button("file-close", true)
                                     .disabled(self.saving)
                                     .accessibility_label(tr(zh, "关闭", "Close"))
-                                    .child(icon("material-close", 18., p.faint))
                                     .on_click(cx.listener(|doc, _, w, cx| doc.close(w, cx))),
                             ),
                     ),

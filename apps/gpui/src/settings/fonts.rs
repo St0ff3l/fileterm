@@ -401,7 +401,7 @@ impl Workspace {
                             p.icon_button(format!("delete-font-{}", font.id))
                                 .ghost()
                                 .disabled(state.busy)
-                                .tooltip(tr(zh, "删除字体", "Delete font"))
+                                .map(crate::ui::button_tip(tr(zh, "删除字体", "Delete font")))
                                 .child(icon("material-delete", 14., p.danger))
                                 .on_click(cx.listener(move |ws, _, w, cx| {
                                     ws.delete_font(font.clone(), w, cx)

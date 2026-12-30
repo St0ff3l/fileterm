@@ -277,8 +277,11 @@ impl Panel {
                     .w(unit(22.))
                     .h(unit(24.))
                     .p_0()
-                    .tooltip(tr(zh, "定位当前目录", "Locate current directory"))
-                    .accessibility_label(tr(zh, "定位当前目录", "Locate current directory"))
+                    .map(crate::ui::button_tip(tr(
+                        zh,
+                        "定位当前目录",
+                        "Locate current directory",
+                    )))
                     .child(icon("locate", 14., p.muted))
                     .on_click(cx.listener(|panel, _, w, cx| {
                         panel.tree.locate();

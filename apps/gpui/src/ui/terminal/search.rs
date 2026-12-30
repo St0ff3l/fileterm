@@ -77,8 +77,7 @@ impl Search {
                     d.bg(bg).border_1().border_color(border)
                 })
                 .aria_selected(active)
-                .accessibility_label(label)
-                .tooltip(label)
+                .map(crate::ui::button_tip(label))
                 .child(
                     div()
                         .text_size(crate::ui::text(12.))
@@ -105,8 +104,7 @@ impl Search {
             let submit = name == "app-search";
             action(if submit { "find-submit" } else { name }, submit)
                 .when(submit, |d| d.bg(hover))
-                .accessibility_label(label)
-                .tooltip(label)
+                .map(crate::ui::button_tip(label))
                 .child(crate::ui::inherited_icon(
                     name,
                     if submit { 14. } else { 13. },
@@ -198,7 +196,7 @@ impl Search {
                     .on_click(cx.listener(|ws, _, _, cx| ws.step_match(1, cx))),
             )
             .child(
-                p.close_button("find-close", true, cx)
+                p.close_button("find-close", true)
                     .accessibility_label(tr(zh, "关闭", "Close"))
                     .on_click(cx.listener(|ws, _, w, cx| ws.close_terminal_find(w, cx))),
             )

@@ -4,7 +4,6 @@ use gpui_kit::{
     component::{
         WindowExt,
         input::{InputEvent, InputState},
-        radio::Radio,
     },
     prelude::*,
     *,
@@ -388,8 +387,7 @@ impl Render for Permissions {
                             .disabled(busy)
                             .into_checkbox(w, cx, change)
                             .tooltip(move |w, cx| {
-                                gpui_kit::component::tooltip::Tooltip::new(description.clone())
-                                    .build(w, cx)
+                                crate::ui::compact_tip(description.clone(), w, cx)
                             }),
                     ),
                 );
@@ -439,7 +437,7 @@ impl Render for Permissions {
             )
             .child(matrix);
         if self.source.supports_recursive {
-            let mut options = card().child(
+            let options = card().child(
                 crate::ui::selection::SelectionControl::new("permission-recursive")
                     .label(tr(zh, "递归设置子目录", "Recurse into subdirectories"))
                     .checked(self.recursive)
@@ -449,26 +447,36 @@ impl Render for Permissions {
                         cx.notify();
                     })),
             );
-            for (index, label) in [
+            let labels = [
                 tr(zh, "应用到文件和目录", "Files and directories"),
                 tr(zh, "只应用到文件", "Files only"),
                 tr(zh, "只应用到目录", "Directories only"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                options = options.child(
-                    Radio::new(("permission-target", index))
-                        .label(label)
-                        .checked(index == self.target)
-                        .disabled(busy || !self.recursive)
-                        .on_change(cx.listener(move |form, _, _, cx| {
-                            form.target = index;
-                            cx.notify();
-                        })),
-                );
-            }
-            body = body.child(options);
+            ];
+            let targets = gpui_kit::base::RadioGroup::new("permission-targets")
+                .flex()
+                .flex_col()
+                .gap(unit(8.))
+                .children(labels.into_iter().enumerate().map(|(index, label)| {
+                    let change = cx.listener(move |form, _: &ClickEvent, _, cx| {
+                        form.target = index;
+                        cx.notify();
+                    });
+                    crate::ui::selection::radio_option(
+                        ("permission-target", index),
+                        label,
+                        p,
+                        index == self.target,
+                        busy || !self.recursive,
+                    )
+                    .set_position(index + 1, labels.len())
+                    .child(label)
+                    .on_change(move |active, event, w, cx| {
+                        if active {
+                            change(event, w, cx)
+                        }
+                    })
+                }));
+            body = body.child(options.child(targets));
         }
         body = body.child(
             crate::ui::confirm::group(p, tr(zh, "高级配置", "Advanced"))
@@ -583,6 +591,8 @@ mod tests {
             w.render_frame(cx);
             assert!(w.has_active_dialog(cx));
             w.click("permission-recursive", cx);
+            w.render_frame(cx);
+            w.click(("permission-target", 1usize), cx);
             w.render_frame(cx);
             w.click(("mode-bit", 0usize), cx);
             w.render_frame(cx);

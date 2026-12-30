@@ -188,18 +188,12 @@ impl Panel {
             Bookmarks { panel, scope, side }
         });
         w.open_dialog(cx, move |d, w, cx| {
-            d.entrance(crate::ui::confirm::ENTRANCE)
-                .centered()
-                .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(600.)))
-                .bg(cx.global::<crate::Palette>().modal)
-                .rounded(unit(crate::ui::confirm::DIALOG_RADIUS))
-                .pt(unit(0.))
-                .px(unit(16.))
-                .overflow_hidden()
-                .title(crate::ui::confirm::heading(
+            crate::ui::confirm::panel_dialog(d, *cx.global::<crate::Palette>(), w, 600.)
+                .title(crate::ui::confirm::closable_heading(
                     *cx.global::<crate::Palette>(),
                     tr(zh, "路径收藏", "Bookmarks"),
                     Some("app-star"),
+                    false,
                 ))
                 .child(content.clone())
         });
@@ -422,7 +416,7 @@ impl Render for Bookmarks {
                         .ghost()
                         .small()
                         .disabled(busy || off)
-                        .tooltip(label)
+                        .map(crate::ui::button_tip(label))
                         .accessibility_label(format!("{label} · {}", entry.name))
                         .child(icon(
                             glyph,
