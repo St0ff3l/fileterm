@@ -54,7 +54,11 @@ const { FileManagerContextMenuHost } = load('features/files/file-manager-context
 test('only the main workspace subscribes to native drops and completed downloads', () => {
   const subscriptions = []
   const transfers = load('hooks/file-operations-transfers.ts', {
-    react: { useEffect: (effect) => effect(), useEffectEvent: (callback) => callback },
+    react: {
+      useEffect: (effect) => effect(),
+      useEffectEvent: (callback) => callback,
+      useRef: (current) => ({ current })
+    },
     '../lib/app-events': {
       APP_EVENT: { tauriNativeDrop: 'drop' },
       onAppEvent: (name) => subscriptions.push(name)

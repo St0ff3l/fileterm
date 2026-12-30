@@ -1,11 +1,12 @@
 import type { DownloadSelection } from '@fileterm/core'
-import { useEffect, useEffectEvent, type DragEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, type DragEvent } from 'react'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { getFileDropTarget } from '../features/files/file-drop-target'
 import { createUploadBatch } from './upload-batch'
 import { APP_EVENT, onAppEvent, type AppEventDetailMap } from '../lib/app-events'
 import { t } from '../i18n'
 import { WINDOWS_DRIVES_PATH } from '../app/app-utils'
+import { FILE_VIEW_TRANSITION_LOADING_MS } from '../app/app-shell-utils'
 import type {
   FileOperationsRuntime,
   FilePane,
@@ -345,22 +346,55 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     })()
   }
 
+  const refreshSequenceRef = useRef(0)
+  const refreshTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current)
+        refreshTimerRef.current = null
+      }
+    }
+  }, [])
+
   const handleRefreshWorkspace = () => {
     if (!activeTab || !activeSession || !ensureActiveRemoteSessionConnected()) {
       return
     }
 
+    const refreshTabId = activeTab.id
+    const refreshRemotePath = activeSession.remotePath
+    const refreshSequence = ++refreshSequenceRef.current
+    if (refreshTimerRef.current !== null) {
+      window.clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = null
+    }
+    const startedAt = Date.now()
+
     void (async () => {
       try {
         setIsWorkspaceRefreshing(true)
-        setRemoteDirectoryLoadingTabId(activeTab.id)
+        setRemoteDirectoryLoadingTabId(refreshTabId)
         setFileClipboard(null)
-        await Promise.all([openLocalDirectory(localPath), openRemoteDirectory(activeTab.id, activeSession.remotePath)])
+        await Promise.all([openLocalDirectory(localPath), openRemoteDirectory(refreshTabId, refreshRemotePath)])
       } catch (error) {
-        reportStatusError('刷新工作区', error, { targetPath: activeSession.remotePath })
+        reportStatusError('刷新工作区', error, { targetPath: refreshRemotePath })
       } finally {
-        setIsWorkspaceRefreshing(false)
-        setRemoteDirectoryLoadingTabId((current) => (current === activeTab.id ? null : current))
+        if (refreshSequence === refreshSequenceRef.current) {
+          setRemoteDirectoryLoadingTabId((current) => (current === refreshTabId ? null : current))
+          const remainingMs = FILE_VIEW_TRANSITION_LOADING_MS - (Date.now() - startedAt)
+          if (remainingMs > 0) {
+            refreshTimerRef.current = window.setTimeout(() => {
+              refreshTimerRef.current = null
+              if (refreshSequence === refreshSequenceRef.current) {
+                setIsWorkspaceRefreshing(false)
+              }
+            }, remainingMs)
+          } else {
+            setIsWorkspaceRefreshing(false)
+          }
+        }
       }
     })()
   }

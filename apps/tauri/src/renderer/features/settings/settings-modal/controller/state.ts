@@ -3,6 +3,7 @@ import {
   DEFAULT_UI_ZOOM_PERCENT,
   DEFAULT_UI_FONT_SCALE_PERCENT,
   DEFAULT_FILE_ICON_THEME,
+  DEFAULT_VERSION_CONTROL_FILE_ICON_THEME,
   DEFAULT_MASK_CONNECTION_ADDRESSES,
   DEFAULT_LOCAL_TERMINAL_SHELLS,
   DEFAULT_MCP_AGENT_PREFERENCES,
@@ -104,6 +105,10 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
   const [uiFontScalePercentError, setUiFontScalePercentError] = useState<string | null>(null)
   const [fileIconTheme, setFileIconTheme] = useState(() => uiPreferences?.fileIconTheme ?? DEFAULT_FILE_ICON_THEME)
   const [fileIconThemeError, setFileIconThemeError] = useState<string | null>(null)
+  const [versionControlFileIconTheme, setVersionControlFileIconTheme] = useState(
+    () => uiPreferences?.versionControlFileIconTheme ?? DEFAULT_VERSION_CONTROL_FILE_ICON_THEME
+  )
+  const [versionControlFileIconThemeError, setVersionControlFileIconThemeError] = useState<string | null>(null)
   const [maskConnectionAddresses, setMaskConnectionAddresses] = useState(
     () => uiPreferences?.maskConnectionAddresses ?? DEFAULT_MASK_CONNECTION_ADDRESSES
   )
@@ -290,6 +295,10 @@ export function useSettingsModalState(initialTab: SettingsTab, uiPreferences?: U
     setFileIconTheme,
     fileIconThemeError,
     setFileIconThemeError,
+    versionControlFileIconTheme,
+    setVersionControlFileIconTheme,
+    versionControlFileIconThemeError,
+    setVersionControlFileIconThemeError,
     maskConnectionAddresses,
     setMaskConnectionAddresses,
     topologyServiceProbeIntervalSeconds,

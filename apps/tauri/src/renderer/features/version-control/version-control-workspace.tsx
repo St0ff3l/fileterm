@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SvnProfile, VersionControlResult, VersionControlTarget } from '@fileterm/core'
+import { VersionControlFileIconScope } from '../../app/file-icon-theme'
 import { Button } from '../../components/common'
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { t } from '../../i18n'
@@ -109,155 +110,157 @@ export function VersionControlWorkspace({
       if (folder) await open(folder)
     })
   return (
-    <section className="svn-workspace vc-workspace" aria-busy={busy} aria-label={t.versionControl}>
-      <header className="vc-source">
-        {onBackToHome ? (
-          <>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="vc-back-home-btn"
-              icon={<AppIcon name="home" size={13} />}
-              title={t.backToHome}
-              onClick={onBackToHome}
-            >
-              {t.backToHome}
-            </Button>
-            <span className="vc-source-divider" aria-hidden="true" />
-          </>
-        ) : null}
-        <strong title={host}>
-          <AppIcon name={remote ? 'server' : 'hard-drive'} size={15} />
-          <span>{host}</span>
-        </strong>
-        <PanePathBar
-          label={repo?.kind === 'git' ? 'Git' : repo ? 'SVN' : 'Git / SVN'}
-          disabled={!connected}
-          value={path}
-          onChange={setPath}
-          onSubmit={(event) => {
-            event.preventDefault()
-            void run(() => open(path))
-          }}
-          action={
-            <div className="pane-path-bar-actions vc-path-actions">
-              {editing && (
+    <VersionControlFileIconScope>
+      <section className="svn-workspace vc-workspace" aria-busy={busy} aria-label={t.versionControl}>
+        <header className="vc-source">
+          {onBackToHome ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="vc-back-home-btn"
+                icon={<AppIcon name="home" size={13} />}
+                title={t.backToHome}
+                onClick={onBackToHome}
+              >
+                {t.backToHome}
+              </Button>
+              <span className="vc-source-divider" aria-hidden="true" />
+            </>
+          ) : null}
+          <strong title={host}>
+            <AppIcon name={remote ? 'server' : 'hard-drive'} size={15} />
+            <span>{host}</span>
+          </strong>
+          <PanePathBar
+            label={repo?.kind === 'git' ? 'Git' : repo ? 'SVN' : 'Git / SVN'}
+            disabled={!connected}
+            value={path}
+            onChange={setPath}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void run(() => open(path))
+            }}
+            action={
+              <div className="pane-path-bar-actions vc-path-actions">
+                {editing && (
+                  <button
+                    type="button"
+                    className="vc-path-action"
+                    onClick={() => {
+                      setPath(repo.workingCopy)
+                      setError('')
+                    }}
+                  >
+                    <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
+                  </button>
+                )}
+                {!remote && (
+                  <RecentReposMenuButton
+                    items={recentRepos}
+                    activePath={repo?.workingCopy}
+                    disabled={!connected}
+                    onSelect={(dir) => void run(() => open(dir))}
+                    onTogglePin={(dir) => void togglePinLocalRepo(dir)}
+                    onRemove={(dir) => void removeRecentLocalRepo(dir)}
+                  />
+                )}
+                {!remote && (
+                  <button type="button" className="vc-path-action" onClick={() => void choose()}>
+                    <AppIcon name="folder" size={12} />
+                    <AlignedLabel alignTo="button">{t.chooseDirectory}</AlignedLabel>
+                  </button>
+                )}
                 <button
-                  type="button"
-                  className="vc-path-action"
-                  onClick={() => {
-                    setPath(repo.workingCopy)
-                    setError('')
-                  }}
+                  type="submit"
+                  className="vc-path-action vc-path-action--open"
+                  data-accent={editing ? 'true' : undefined}
+                  disabled={!path || !connected}
                 >
-                  <AlignedLabel alignTo="button">{t.cancel}</AlignedLabel>
+                  <AlignedLabel alignTo="button">{t.open}</AlignedLabel>
                 </button>
-              )}
-              {!remote && (
-                <RecentReposMenuButton
-                  items={recentRepos}
-                  activePath={repo?.workingCopy}
-                  disabled={!connected}
-                  onSelect={(dir) => void run(() => open(dir))}
-                  onTogglePin={(dir) => void togglePinLocalRepo(dir)}
-                  onRemove={(dir) => void removeRecentLocalRepo(dir)}
+              </div>
+            }
+          />
+          {!remote && repo?.kind !== 'git' && (
+            <div className="file-tab-actions">
+              {svnProfiles.length > 0 && (
+                <DropdownSelect
+                  forceCustomMenu
+                  className="vc-svn-list"
+                  menuWidth="auto"
+                  ariaLabel={t.svnRepositoryConnection}
+                  placeholder={t.svnRepositoryConnection}
+                  value=""
+                  options={svnProfiles.map(({ id, name, group }) => ({
+                    value: id,
+                    label: group ? group + ' / ' + name : name
+                  }))}
+                  onChange={(id) => {
+                    const profile = svnProfiles.find((item) => item.id === id)
+                    if (profile) onOpenSvn(profile)
+                  }}
                 />
               )}
-              {!remote && (
-                <button type="button" className="vc-path-action" onClick={() => void choose()}>
-                  <AppIcon name="folder" size={12} />
-                  <AlignedLabel alignTo="button">{t.chooseDirectory}</AlignedLabel>
-                </button>
-              )}
-              <button
-                type="submit"
-                className="vc-path-action vc-path-action--open"
-                data-accent={editing ? 'true' : undefined}
-                disabled={!path || !connected}
-              >
-                <AlignedLabel alignTo="button">{t.open}</AlignedLabel>
-              </button>
+              <Button size="sm" variant="ghost" icon={<AppIcon name="plus" size={13} />} onClick={onCreateSvn}>
+                {t.vcCreateSvn}
+              </Button>
             </div>
-          }
-        />
-        {!remote && repo?.kind !== 'git' && (
-          <div className="file-tab-actions">
-            {svnProfiles.length > 0 && (
-              <DropdownSelect
-                forceCustomMenu
-                className="vc-svn-list"
-                menuWidth="auto"
-                ariaLabel={t.svnRepositoryConnection}
-                placeholder={t.svnRepositoryConnection}
-                value=""
-                options={svnProfiles.map(({ id, name, group }) => ({
-                  value: id,
-                  label: group ? group + ' / ' + name : name
-                }))}
-                onChange={(id) => {
-                  const profile = svnProfiles.find((item) => item.id === id)
-                  if (profile) onOpenSvn(profile)
-                }}
+          )}
+          {showBusy ? <div className="vc-progress" aria-hidden="true" /> : null}
+        </header>
+        {!connected ? (
+          <div className="svn-empty" role="alert">
+            <AppIcon name="server" size={24} />
+            {t.vcDisconnected}
+          </div>
+        ) : repo && api ? (
+          <WorkingCopy
+            key={repo.kind + repo.workingCopy}
+            api={api}
+            target={target(repo.workingCopy)}
+            kind={repo.kind}
+            host={host}
+            workingCopy={repo.workingCopy}
+            visible
+            isActive={isActive}
+            busy={busy}
+            locked={!!editing}
+            run={run}
+            setNotice={setNotice}
+            onError={setError}
+          />
+        ) : (
+          <div className="svn-empty">
+            <div className="vc-empty-icon">
+              <AppIcon name="svn" size={24} />
+            </div>
+            <strong>{t.vcOpen}</strong>
+            <span>{remote ? t.vcRemoteHint : t.vcOpenHint}</span>
+            {!remote && (
+              <Button size="panel" variant="primary" onClick={() => void choose()}>
+                {t.chooseDirectory}
+              </Button>
+            )}
+            {!remote && (
+              <RecentReposEmptySection
+                items={recentRepos}
+                onSelect={(dir) => void run(() => open(dir))}
+                onTogglePin={(dir) => void togglePinLocalRepo(dir)}
+                onRemove={(dir) => void removeRecentLocalRepo(dir)}
               />
             )}
-            <Button size="sm" variant="ghost" icon={<AppIcon name="plus" size={13} />} onClick={onCreateSvn}>
-              {t.vcCreateSvn}
-            </Button>
           </div>
         )}
-        {showBusy ? <div className="vc-progress" aria-hidden="true" /> : null}
-      </header>
-      {!connected ? (
-        <div className="svn-empty" role="alert">
-          <AppIcon name="server" size={24} />
-          {t.vcDisconnected}
-        </div>
-      ) : repo && api ? (
-        <WorkingCopy
-          key={repo.kind + repo.workingCopy}
-          api={api}
-          target={target(repo.workingCopy)}
-          kind={repo.kind}
-          host={host}
-          workingCopy={repo.workingCopy}
-          visible
-          isActive={isActive}
-          busy={busy}
-          locked={!!editing}
-          run={run}
-          setNotice={setNotice}
-          onError={setError}
+        <WorkspaceFooter
+          error={error}
+          busy={showBusy}
+          status={
+            showBusy ? t.vcBusy : editing ? t.vcSwitchHint : notice || (repo ? host + ' · ' + repo.workingCopy : host)
+          }
+          onDismissError={() => setError('')}
         />
-      ) : (
-        <div className="svn-empty">
-          <div className="vc-empty-icon">
-            <AppIcon name="svn" size={24} />
-          </div>
-          <strong>{t.vcOpen}</strong>
-          <span>{remote ? t.vcRemoteHint : t.vcOpenHint}</span>
-          {!remote && (
-            <Button size="panel" variant="primary" onClick={() => void choose()}>
-              {t.chooseDirectory}
-            </Button>
-          )}
-          {!remote && (
-            <RecentReposEmptySection
-              items={recentRepos}
-              onSelect={(dir) => void run(() => open(dir))}
-              onTogglePin={(dir) => void togglePinLocalRepo(dir)}
-              onRemove={(dir) => void removeRecentLocalRepo(dir)}
-            />
-          )}
-        </div>
-      )}
-      <WorkspaceFooter
-        error={error}
-        busy={showBusy}
-        status={
-          showBusy ? t.vcBusy : editing ? t.vcSwitchHint : notice || (repo ? host + ' · ' + repo.workingCopy : host)
-        }
-        onDismissError={() => setError('')}
-      />
-    </section>
+      </section>
+    </VersionControlFileIconScope>
   )
 }

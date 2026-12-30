@@ -26,7 +26,11 @@ try {
     import { DEFAULT_SSH_CONNECTION_DEFAULTS } from '@fileterm/core'
     import { defaultForm } from '../apps/tauri/src/renderer/app/app-data'
     import { setLocale } from '../apps/tauri/src/renderer/i18n'
-    import { FileIconThemeProvider, resolveFileIconTheme } from '../apps/tauri/src/renderer/app/file-icon-theme'
+    import {
+      FileIconThemeProvider,
+      VersionControlFileIconThemeProvider,
+      resolveFileIconTheme
+    } from '../apps/tauri/src/renderer/app/file-icon-theme'
     import { applyThemeVariables } from '../apps/tauri/src/renderer/app/theme-config'
     import { ConnectionModal } from '../apps/tauri/src/renderer/features/connections/connection-modal'
     import { FileManagerToolbar } from '../apps/tauri/src/renderer/features/files/file-manager-toolbar'
@@ -39,7 +43,7 @@ try {
       const [form,setForm] = useState(profile)
       return <ConnectionModal mode="create" form={form} setForm={setForm} connectionDefaults={DEFAULT_SSH_CONNECTION_DEFAULTS} groupOptions={['Projects']} onClose={()=>{}} onSubmit={()=>{}} onTestConnection={async()=>true} />
     }
-    window.show = (kind, theme='light', language='zhCN', icons='fileterm')=>{
+    window.show = (kind, theme='light', language='zhCN', icons='fileterm', vcIcons)=>{
       document.documentElement.dataset.platform='win32'
       setLocale(language)
       applyThemeVariables('fileterm-'+theme)
@@ -53,12 +57,13 @@ try {
             activeSession={{connected:true,remotePath:'/srv/projects/Atlas',sshConnectionId:'rev-7'}} selectedRemoteItems={[]}
             canUseRemoteFiles leftPaneMode="local" onOpenVersionControl={()=>window.show('sshGit')}/>
         </div>)
-      root.render(<FileIconThemeProvider value={resolveFileIconTheme(icons,theme)}>{vc ? <VersionControlWorkspace key={kind} isActive isConnected={!window.disconnected}
+      const content = vc ? <VersionControlWorkspace key={kind} isActive isConnected={!window.disconnected}
         remoteTabId={remote?'ssh-7':undefined} hostName={remote?'lin@dev.example.org:22':undefined}
         expectedSessionRevision={remote?'rev-7':undefined} maskConnectionAddresses={!!window.mask}
         initialPath={emptyLocal?'D:/Users/demo':(remote?'/srv/projects/':'D:/Projects/')+directory+'/src'} svnProfiles={[profile]}
         onCreateSvn={()=>window.newSvn=true} onOpenSvn={(p)=>window.openSvn=p.id}
-        onBackToHome={emptyLocal?()=>window.backedHome=true:undefined} /> : kind==='form'? <Form/> : <SvnWorkspace tabId="tab" status="connected" isActive profile={profile} summary={profile.remotePath} onReconnect={()=>{}} />}</FileIconThemeProvider>)
+        onBackToHome={emptyLocal?()=>window.backedHome=true:undefined} /> : kind==='form'? <Form/> : <SvnWorkspace tabId="tab" status="connected" isActive profile={profile} summary={profile.remotePath} onReconnect={()=>{}} />
+      root.render(<FileIconThemeProvider value={resolveFileIconTheme(icons,theme)}>{vcIcons === undefined ? content : <VersionControlFileIconThemeProvider value={resolveFileIconTheme(vcIcons,theme,'jetbrains')}>{content}</VersionControlFileIconThemeProvider>}</FileIconThemeProvider>)
     }
     window.show('workspace')
   `
@@ -144,18 +149,30 @@ try {
             kind: target.workingCopy.includes('SVN') ? 'svn' : 'git'
           }
         }
-        if (request.action === 'status')
+        if (request.action === 'status') {
+          const base = changes.map((item, index) => ({
+            ...item,
+            staged: index === 0 || index === 2,
+            unstaged: index !== 2
+          }))
+          if (kind === 'git' && window.extraStaged) {
+            base.push({
+              path: 'src/components/AutoRefresh.tsx',
+              status: 'added',
+              conflicted: false,
+              staged: true,
+              stagedStatus: 'added',
+              unstaged: false
+            })
+          }
           return kind === 'git'
             ? {
                 branch: 'feature/adaptive-login',
                 upstream: 'origin/feature/adaptive-login',
-                changes: changes.map((item, index) => ({
-                  ...item,
-                  staged: index === 0 || index === 2,
-                  unstaged: index !== 2
-                }))
+                changes: base
               }
             : { changes }
+        }
         if (request.action === 'compare') return { original, modified }
         if (request.action === 'diff')
           return {
@@ -392,7 +409,7 @@ try {
   await button('提交').click()
   await screenshot('confirm')
   await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
-  assert.equal((await last()).action, 'compare')
+  assert.equal(await page.evaluate(() => window.requests.some((x) => x.action === 'commit')), false)
   await button('提交').click()
   await page.evaluate(() => {
     window.failRefresh = true
@@ -464,9 +481,9 @@ try {
     assert.equal(await page.locator('.vc-file').count(), git ? 6 : 5)
     if (git) {
       await page.locator('.vc-group').last().getByRole('button', { name: 'src/views/Login.vue' }).click()
-      assert.equal((await last()).staged, false)
+      await page.waitForFunction(() => window.requests.findLast((x) => x.action === 'compare')?.staged === false)
       await page.locator('.vc-group').first().getByRole('button', { name: 'src/views/Login.vue' }).click()
-      assert.equal((await last()).staged, true)
+      await page.waitForFunction(() => window.requests.findLast((x) => x.action === 'compare')?.staged === true)
       await check('未暂存 · src/theme/layout.css').check()
       assert.ok(await button('暂存').isEnabled())
       assert.equal(await button('取消暂存').count(), 0)
@@ -496,7 +513,7 @@ try {
     await screenshot(kind)
     const theme = kind === 'sshSvn' || kind === 'localGit' ? 'dark' : 'light'
     const nameBefore = await page.locator('.vc-review-path strong').textContent()
-    const countBefore = await page.evaluate(() => window.requests.length)
+    const locateCountBefore = await page.evaluate(() => window.requests.filter((x) => x.action === 'locate').length)
     await page.evaluate(([kind, theme]) => window.show(kind, theme, 'zhCN', 'jetbrains'), [kind, theme])
     await page.locator('.vc-review-path img.ft-file-icon').waitFor()
     const icons = page.locator('.vc-nav img.ft-file-icon')
@@ -506,7 +523,10 @@ try {
     await screenshot(kind + '-jetbrains')
     await page.evaluate(([kind, theme]) => window.show(kind, theme), [kind, theme])
     await page.locator('.vc-file svg.ft-file-icon').first().waitFor()
-    assert.equal(await page.evaluate(() => window.requests.length), countBefore)
+    assert.equal(
+      await page.evaluate(() => window.requests.filter((x) => x.action === 'locate').length),
+      locateCountBefore
+    )
     const grip = page.getByRole('separator', { name: '调整侧栏宽度' })
     await grip.press('ArrowRight')
     assert.equal(await grip.getAttribute('aria-valuenow'), '316')
@@ -600,10 +620,12 @@ try {
       await button('推送').click()
       assert.ok((await dialog.textContent()).includes('origin/feature/adaptive-login'))
       await dialog.getByRole('button', { name: '取消' }).click()
-      assert.equal((await last()).action, 'log')
+      assert.equal(await page.evaluate(() => window.requests.some((x) => x.action === 'push')), false)
       await button('推送').click()
       await dialog.getByRole('button', { name: '推送' }).click()
-      await page.waitForFunction(() => window.requests.at(-1)?.action === 'status')
+      await page.waitForFunction(
+        () => window.requests.some((item) => item.action === 'push') && window.requests.at(-1)?.action === 'status'
+      )
       const push = await page.evaluate(() => window.requests.find((item) => item.action === 'push'))
       assert.deepEqual(push, {
         target,
@@ -659,9 +681,30 @@ try {
   assert.equal(await page.locator('.vc-recent-popover .vc-recent-item').count(), 1)
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.vc-recent-popover').count(), 0)
+  await page.evaluate(() => {
+    window.extraStaged = false
+    window.requests = []
+    window.show('localGit', 'dark', 'zhCN', 'fileterm', null)
+  })
+  await page.locator('.vc-nav img.ft-file-icon').first().waitFor()
+  await page.locator('.vc-review-path img.ft-file-icon').waitFor()
+  assert.equal(await page.locator('.vc-file svg.ft-file-icon').count(), 0)
+  await check('未暂存 · src/theme/layout.css').check()
+  assert.equal(await check('未暂存 · src/theme/layout.css').isChecked(), true)
+  await page.evaluate(() => {
+    window.extraStaged = true
+    window.dispatchEvent(new Event('focus'))
+  })
+  await page.locator('.vc-group').first().getByRole('button', { name: 'src/components/AutoRefresh.tsx' }).waitFor()
+  assert.equal(await check('未暂存 · src/theme/layout.css').isChecked(), true)
+  assert.equal(await page.locator('.vc-workspace [role="alert"]').count(), 0)
+  await page.evaluate(() => {
+    window.extraStaged = false
+  })
   await page.evaluate(() => window.show('files'))
   const launch = button('版本控制')
   await launch.waitFor()
+  assert.equal((await launch.textContent()).trim(), '')
   for (const width of [1024, 780, 660]) {
     await page.setViewportSize({ width, height: 640 })
     assert.ok(

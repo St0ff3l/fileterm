@@ -8,6 +8,14 @@ import type {
 } from '@fileterm/core'
 import { ChangeTree } from './change-tree'
 import { CommitGraph } from './commit-graph'
+import { useWorkingCopyAutoRefresh, type AutoRefreshReason } from './use-working-copy-auto-refresh'
+import {
+  areVersionControlStatusesEqual,
+  hasChangeOnReviewSide,
+  reconcileSelectedPaths,
+  shouldRefreshHistoryAfterStatusChange,
+  type WorkingCopyGroup
+} from './working-copy-sync'
 import { FileIcon } from '../files/file-icon'
 import { Button, Input, Textarea } from '../../components/common'
 import { formatMessage, t } from '../../i18n'
@@ -47,7 +55,7 @@ type Props = {
 )
 
 type Confirmation = 'delete' | 'commit' | 'revert' | 'push'
-type Group = 'staged' | 'unstaged'
+type Group = WorkingCopyGroup
 
 export function WorkingCopy({
   api,
@@ -88,7 +96,22 @@ export function WorkingCopy({
   const [loadingMore, setLoadingMore] = useState(false)
   const loadingMoreRef = useRef(false)
   const logReqIdRef = useRef(0)
+  const statusVersionRef = useRef(0)
+  const busyRef = useRef(busy)
+  const stateRef = useRef(state)
+  const diffRef = useRef(diff)
+  const logStateRef = useRef(logState)
+  const pathsRef = useRef(paths)
+  const groupRef = useRef(group)
   const logs = logState?.logs
+  useEffect(() => {
+    busyRef.current = busy
+    stateRef.current = state
+    diffRef.current = diff
+    logStateRef.current = logState
+    pathsRef.current = paths
+    groupRef.current = group
+  }, [busy, state, diff, logState, paths, group])
   const clearLogs = useCallback(() => {
     logReqIdRef.current += 1
     loadingMoreRef.current = false
@@ -141,9 +164,11 @@ export function WorkingCopy({
   )
   const refresh = useCallback(
     async (preview = false) => {
+      statusVersionRef.current += 1
       const result = target
         ? await api.versionControl(target, kind, { action: 'status' })
         : await api.svn(tabId, { action: 'status', workingCopy })
+      statusVersionRef.current += 1
       setState(result)
       setPaths([])
       setGroup('unstaged')
@@ -156,6 +181,92 @@ export function WorkingCopy({
     },
     [api, tabId, workingCopy, target, kind, compare, clearLogs]
   )
+  const remoteTarget = Boolean(target?.tabId)
+  const syncStatus = useCallback(
+    async (reason: AutoRefreshReason): Promise<boolean> => {
+      if (busyRef.current || locked) return false
+      const version = statusVersionRef.current
+      const result = target
+        ? await api.versionControl(target, kind, { action: 'status' })
+        : await api.svn(tabId, { action: 'status', workingCopy })
+      if (version !== statusVersionRef.current || busyRef.current) return false
+      const prevState = stateRef.current
+      const statusChanged = !areVersionControlStatusesEqual(prevState, result)
+      if (statusChanged) {
+        setState(result)
+        const nextSelection = reconcileSelectedPaths(pathsRef.current, groupRef.current, git, result.changes)
+        if (
+          nextSelection.group !== groupRef.current ||
+          nextSelection.paths.length !== pathsRef.current.length ||
+          nextSelection.paths.some((path, index) => path !== pathsRef.current[index])
+        ) {
+          setPaths(nextSelection.paths)
+          setGroup(nextSelection.group)
+        }
+      }
+      if (logStateRef.current) {
+        if (
+          target &&
+          statusChanged &&
+          shouldRefreshHistoryAfterStatusChange(prevState, result) &&
+          !loadingMoreRef.current
+        ) {
+          const reqId = logReqIdRef.current
+          const limit = Math.max(200, logStateRef.current.logs.length)
+          try {
+            const res = await api.versionControl(target, kind, { action: 'log', limit, skip: 0 })
+            if (logReqIdRef.current === reqId && version === statusVersionRef.current && logStateRef.current) {
+              setLogState({ logs: res.logs, hasMore: !!res.hasMore })
+            }
+          } catch {
+            // Ignore transient background history refresh errors.
+          }
+        }
+        return true
+      }
+      const activeDiff = diffRef.current
+      if (activeDiff?.comparison) {
+        if (!hasChangeOnReviewSide(result.changes, activeDiff.title, activeDiff.staged, git)) {
+          setDiff(undefined)
+          setStats(undefined)
+        } else if (statusChanged || reason !== 'poll' || !remoteTarget) {
+          try {
+            const comparison = target
+              ? await api.versionControl(target, kind, {
+                  action: 'compare',
+                  path: activeDiff.title,
+                  staged: activeDiff.staged
+                })
+              : await api.svn(tabId, { action: 'compare', workingCopy, path: activeDiff.title })
+            if (
+              version === statusVersionRef.current &&
+              !logStateRef.current &&
+              diffRef.current?.title === activeDiff.title &&
+              diffRef.current?.staged === activeDiff.staged &&
+              (comparison.original !== activeDiff.comparison.original ||
+                comparison.modified !== activeDiff.comparison.modified)
+            ) {
+              setStats(undefined)
+              setDiff({ title: activeDiff.title, staged: activeDiff.staged, comparison })
+            }
+          } catch {
+            // Ignore transient file-save read failures during background sync.
+          }
+        }
+      }
+      return true
+    },
+    [api, tabId, workingCopy, target, kind, git, locked, remoteTarget]
+  )
+  useWorkingCopyAutoRefresh({
+    enabled: isActive && visible,
+    ready: Boolean(state),
+    busy,
+    paused: locked || Boolean(confirm),
+    remote: remoteTarget,
+    git,
+    onSync: syncStatus
+  })
   const loaded = useRef(false)
   useEffect(() => {
     if (!visible) loaded.current = false
@@ -213,6 +324,7 @@ export function WorkingCopy({
     })
   const change = (action: Confirmation | 'add' | 'update' | 'unstage', overridePaths?: string[]) =>
     run(async () => {
+      statusVersionRef.current += 1
       setConfirm(undefined)
       setConfirmPaths(undefined)
       const activePaths = overridePaths ?? paths

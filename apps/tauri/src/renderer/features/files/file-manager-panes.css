@@ -68,22 +68,11 @@
   background: var(--surface-input);
 }
 
-.file-manager .pane-path-bar-actions .follow-shell-cwd-toggle:hover:not(:disabled):not(.is-active) {
-  border-color: var(--focus-outline);
-  background: var(--surface-hover);
-  color: var(--accent-secondary);
-}
-
+.file-manager .pane-path-bar-actions .follow-shell-cwd-toggle:hover:not(:disabled),
 .file-manager .pane-path-bar-actions .follow-shell-cwd-toggle.is-active {
-  border-color: var(--action-primary-bg);
-  background: var(--action-primary-bg);
-  color: var(--action-primary-text);
-}
-
-.file-manager .pane-path-bar-actions .follow-shell-cwd-toggle.is-active:hover:not(:disabled) {
-  border-color: var(--action-primary-hover);
-  background: var(--action-primary-hover);
-  color: var(--action-primary-text);
+  border-color: var(--focus-outline);
+  background: var(--surface-input);
+  color: var(--accent-secondary);
 }
 
 :root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-'])

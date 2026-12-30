@@ -160,6 +160,8 @@ test('the SSH toolbar waits for a connected session identity and the current dir
       })
     )
   assert.equal(render().onClick, open)
+  assert.equal(render().className, 'file-tab-icon-action')
+  assert.equal(Children.count(render().children), 1)
   assert.equal(render({ isRemoteDirectoryLoading: true }).disabled, true)
   assert.equal(render({ activeSession: { ...session, sshConnectionId: undefined } }).disabled, true)
   assert.equal(render({ activeSession: { ...session, connected: false } }).disabled, true)

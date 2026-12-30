@@ -2625,6 +2625,7 @@ export const DEFAULT_COMPACT_TAB_BAR = false
 export const DEFAULT_PILL_BUTTONS = false
 export type FileIconTheme = 'fileterm' | 'jetbrains'
 export const DEFAULT_FILE_ICON_THEME: FileIconTheme = 'fileterm'
+export const DEFAULT_VERSION_CONTROL_FILE_ICON_THEME: FileIconTheme = 'jetbrains'
 /**
  * Obscure the private IP and access address in the connection summary. The
  * values stay readable on screen but are blurred, so they cannot be captured
@@ -2672,6 +2673,7 @@ export interface UiPreferences {
   compactTabBar: boolean
   pillButtons: boolean
   fileIconTheme: FileIconTheme
+  versionControlFileIconTheme: FileIconTheme
   maskConnectionAddresses: boolean
   showLocalTerminalCommands: boolean
   localTerminalShells: LocalTerminalShellPreferences
@@ -2717,6 +2719,7 @@ export interface UiPreferencesInput {
   compactTabBar?: boolean
   pillButtons?: boolean
   fileIconTheme?: FileIconTheme
+  versionControlFileIconTheme?: FileIconTheme
   maskConnectionAddresses?: boolean
   showLocalTerminalCommands?: boolean
   localTerminalShells?: Partial<LocalTerminalShellPreferences>

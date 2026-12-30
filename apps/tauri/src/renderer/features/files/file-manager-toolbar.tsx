@@ -116,7 +116,7 @@ export function FileManagerToolbar({
           </button>
           {desktop && isSshSession && onOpenVersionControl && activeSession.deviceMode !== 'network-device' ? (
             <button
-              className="file-version-control-launch"
+              className="file-tab-icon-action"
               type="button"
               title={t.versionControl}
               aria-label={t.versionControl}
@@ -129,9 +129,6 @@ export function FileManagerToolbar({
               onClick={onOpenVersionControl}
             >
               <AppIcon name="svn" />
-              <AlignedLabel className="file-version-control-label" alignTo="button">
-                {t.versionControl}
-              </AlignedLabel>
             </button>
           ) : null}
           <button

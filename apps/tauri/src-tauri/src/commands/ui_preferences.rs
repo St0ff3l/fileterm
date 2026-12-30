@@ -28,13 +28,29 @@ pub struct LocalTerminalShellPreferencesInput {
     pub linux: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum FileIconTheme {
     JetBrains,
     #[default]
     #[serde(other)]
     FileTerm,
+}
+
+fn default_version_control_file_icon_theme() -> FileIconTheme {
+    FileIconTheme::JetBrains
+}
+
+fn deserialize_version_control_file_icon_theme<'de, D>(
+    deserializer: D,
+) -> Result<FileIconTheme, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match Value::deserialize(deserializer)?.as_str() {
+        Some("fileterm") => Ok(FileIconTheme::FileTerm),
+        _ => Ok(FileIconTheme::JetBrains),
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -96,6 +112,11 @@ pub struct UiPreferences {
     pub pill_buttons: bool,
     #[serde(default)]
     pub file_icon_theme: FileIconTheme,
+    #[serde(
+        default = "default_version_control_file_icon_theme",
+        deserialize_with = "deserialize_version_control_file_icon_theme"
+    )]
+    pub version_control_file_icon_theme: FileIconTheme,
     #[serde(default = "default_mask_connection_addresses")]
     pub mask_connection_addresses: bool,
     // Preserve the previous file-list-only zoom when reading an older state
@@ -163,6 +184,7 @@ pub struct UiPreferencesInput {
     pub compact_tab_bar: Option<bool>,
     pub pill_buttons: Option<bool>,
     pub file_icon_theme: Option<FileIconTheme>,
+    pub version_control_file_icon_theme: Option<FileIconTheme>,
     pub mask_connection_addresses: Option<bool>,
     pub show_local_terminal_commands: Option<bool>,
     pub local_terminal_shells: Option<LocalTerminalShellPreferencesInput>,

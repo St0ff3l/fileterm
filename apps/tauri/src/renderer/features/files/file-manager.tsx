@@ -5,7 +5,8 @@ import {
   FILE_REMOTE_MIN_WIDTH,
   FILE_LOCAL_COMPACT_MIN_WIDTH,
   FILE_REMOTE_COMPACT_MIN_WIDTH,
-  FILE_SPLITTER_WIDTH
+  FILE_SPLITTER_WIDTH,
+  FILE_VIEW_TRANSITION_LOADING_MS
 } from '../../app/app-shell-utils'
 import { PathBookmarkProvider } from './path-bookmark-provider'
 import {
@@ -50,7 +51,6 @@ import type { FileContextMenuState, FilePane, InternalFileDrag, InternalFileDrag
 import type { FileDropTarget } from './file-drop-target'
 
 const WORKSPACE_SWITCH_LOADING_MS = 240
-const VIEW_TRANSITION_LOADING_MS = 180
 
 export function FileManager({
   activeSession,
@@ -240,7 +240,7 @@ export function FileManager({
       return
     }
 
-    setViewLoadingMs(VIEW_TRANSITION_LOADING_MS)
+    setViewLoadingMs(FILE_VIEW_TRANSITION_LOADING_MS)
     onActiveViewChange(nextView)
   }
 

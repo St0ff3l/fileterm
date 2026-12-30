@@ -798,8 +798,23 @@ mod ui_preferences_tests {
         assert!(!defaults.follow_system_theme);
         assert_eq!(defaults.app_icon, "glass-light");
         assert_eq!(defaults.file_icon_theme, super::FileIconTheme::FileTerm);
+        assert_eq!(
+            defaults.version_control_file_icon_theme,
+            super::FileIconTheme::JetBrains
+        );
         raw["fileIconTheme"] = "unknown".into();
-        assert_eq!(read(raw.clone()).file_icon_theme, super::FileIconTheme::FileTerm);
+        raw["versionControlFileIconTheme"] = "unknown".into();
+        let fallback = read(raw.clone());
+        assert_eq!(fallback.file_icon_theme, super::FileIconTheme::FileTerm);
+        assert_eq!(
+            fallback.version_control_file_icon_theme,
+            super::FileIconTheme::JetBrains
+        );
+        raw["versionControlFileIconTheme"] = "fileterm".into();
+        assert_eq!(
+            read(raw.clone()).version_control_file_icon_theme,
+            super::FileIconTheme::FileTerm
+        );
         raw["followSystemTheme"] = true.into();
         raw["appIconDefaultsVersion"] = 1.into();
         for variant in crate::commands::APP_ICON_VARIANTS {
@@ -1069,6 +1084,7 @@ mod ui_preferences_tests {
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1134,6 +1150,7 @@ mod ui_preferences_tests {
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1190,6 +1207,7 @@ mod ui_preferences_tests {
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1316,6 +1334,7 @@ mod ui_preferences_tests {
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1392,6 +1411,7 @@ mod ui_preferences_tests {
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1469,6 +1489,7 @@ mod ui_preferences_tests {
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1536,6 +1557,7 @@ mod ui_preferences_tests {
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
@@ -1710,16 +1732,37 @@ mod ui_preferences_tests {
             super::app_set_ui_preferences(app.clone(), serde_json::from_value(patch).unwrap()).unwrap()
         };
         assert_eq!(super::app_get_ui_preferences(app.clone()).unwrap().file_icon_theme, super::FileIconTheme::FileTerm);
+        assert_eq!(
+            super::app_get_ui_preferences(app.clone())
+                .unwrap()
+                .version_control_file_icon_theme,
+            super::FileIconTheme::JetBrains
+        );
         save(serde_json::json!({"fileIconTheme":"jetbrains"}));
         let event = events.try_recv().unwrap();
         assert_eq!(event.event, "app:ui-preferences-changed");
         assert!(event.target_window.is_none());
         assert_eq!(event.payload["fileIconTheme"], "jetbrains");
+        assert_eq!(event.payload["versionControlFileIconTheme"], "jetbrains");
+        save(serde_json::json!({"versionControlFileIconTheme":"fileterm"}));
+        let vc_event = events.try_recv().unwrap();
+        assert_eq!(vc_event.event, "app:ui-preferences-changed");
+        assert_eq!(vc_event.payload["fileIconTheme"], "jetbrains");
+        assert_eq!(vc_event.payload["versionControlFileIconTheme"], "fileterm");
         save(serde_json::json!({"theme":"fileterm-light"}));
         let restored = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root.clone()));
         let reloaded = super::app_get_ui_preferences(restored).unwrap();
         assert_eq!(reloaded.file_icon_theme, super::FileIconTheme::JetBrains);
-        assert_eq!(save(serde_json::json!({"fileIconTheme":"fileterm"})).file_icon_theme, super::FileIconTheme::FileTerm);
+        assert_eq!(
+            reloaded.version_control_file_icon_theme,
+            super::FileIconTheme::FileTerm
+        );
+        let reset = save(serde_json::json!({"fileIconTheme":"fileterm","versionControlFileIconTheme":"jetbrains"}));
+        assert_eq!(reset.file_icon_theme, super::FileIconTheme::FileTerm);
+        assert_eq!(
+            reset.version_control_file_icon_theme,
+            super::FileIconTheme::JetBrains
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1841,6 +1884,7 @@ mod ui_preferences_tests {
             compact_tab_bar: true,
             pill_buttons: false,
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: super::FileIconTheme::JetBrains,
             mask_connection_addresses: default_mask_connection_addresses(),
             resource_monitoring_metrics: default_resource_monitoring_metrics(),
             resource_monitoring_metric_order: default_resource_monitoring_metric_order(),
