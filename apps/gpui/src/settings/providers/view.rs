@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 
 impl Workspace {
     pub(super) fn provider_button(
@@ -22,7 +23,7 @@ impl Workspace {
                             .child(title),
                     )
             })
-            .when(op != Action::Models, |b| b.label(title))
+            .when(op != Action::Models, |b| b.panel_label(title))
             .disabled(busy)
             .loading(
                 self.settings
@@ -349,7 +350,7 @@ impl Workspace {
                     .child(self.provider_button(Action::Save, tr(zh, "保存", "Save"), cx))
                     .child(
                         p.action_button("cancel-provider")
-                            .label(tr(zh, "取消更改", "Cancel changes"))
+                            .panel_label(tr(zh, "取消更改", "Cancel changes"))
                             .disabled(self.settings.pending())
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 if ws.ai_current(generation) {

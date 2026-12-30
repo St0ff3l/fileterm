@@ -1,10 +1,10 @@
-use crate::ui::unit;
+use crate::ui::{text as font_size, unit};
 use fileterm_lib::{AppError, commands, runtime::AppHandle};
 use gpui_kit::{
     App, Context, Entity, PathPromptOptions, WeakEntity, Window,
     component::{
         Disableable, IndexPath, Sizable, WindowExt,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::{Input, InputEvent, InputState, Textarea, TextareaState},
         select::SelectState,
     },
@@ -115,9 +115,19 @@ impl KeyDialog {
         let note = cx.new(|cx| {
             InputState::new(w, cx)
                 .default_value(initial)
-                .placeholder(tr(zh, "请输入密钥备注", "Enter a key note"))
+                .placeholder(tr(
+                    zh,
+                    "例如：生产服务器部署密钥",
+                    "Example: Production deployment key",
+                ))
                 .validate(|text, _| text.chars().count() <= 120)
         });
+        cx.subscribe_in(&note, w, |_, _, event: &InputEvent, w, _| {
+            if matches!(event, InputEvent::Change) {
+                w.refresh();
+            }
+        })
+        .detach();
         let mut choices = vec![Choice(String::new(), tr(zh, "全部密钥", "All keys").into())];
         choices.extend(folders(state).map(|(id, name)| Choice(id.into(), name.into())));
         let group = key
@@ -167,7 +177,10 @@ impl KeyDialog {
                     "Paste the complete SSH private key",
                 ))
             });
-            cx.subscribe(&editor, |form, _, event: &InputEvent, cx| {
+            cx.subscribe_in(&editor, w, |form, _, event: &InputEvent, w, cx| {
+                if matches!(event, InputEvent::Change) {
+                    w.refresh();
+                }
                 if matches!(event, InputEvent::Blur) {
                     form.reveal = false;
                 }
@@ -197,7 +210,8 @@ impl KeyDialog {
         });
         cx.spawn_in(w, async move |form, cx| {
             let result = paths.await;
-            let _ = form.update_in(cx, |dialog, _, cx| {
+            let _ = form.update_in(cx, |dialog, w, cx| {
+                w.refresh();
                 dialog.choosing = false;
                 match result {
                     Ok(Ok(Some(files))) => dialog.source = Source::File(files.into_iter().next()),
@@ -321,9 +335,10 @@ impl KeyDialog {
 
 impl Render for KeyDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = *cx.global::<crate::ui::Palette>();
         let zh = self.zh;
         let busy = self.saving || self.choosing;
-        let note = tr(zh, "备注", "Note");
+        let note = tr(zh, "备注信息", "Note");
         let folder = tr(zh, "文件夹", "Folder");
         let mut body = div()
             .flex()
@@ -331,12 +346,26 @@ impl Render for KeyDialog {
             .gap(unit(8.))
             .text_size(crate::ui::text(13.))
             .w_full()
-            .child(note)
+            .child(
+                div()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(note),
+            )
             .child(
                 Input::new(&self.note)
                     .aria_label(note)
                     .accessibility_id("key-note")
                     .disabled(busy),
+            )
+            .child(
+                div()
+                    .text_size(font_size(12.))
+                    .text_color(p.muted)
+                    .child(tr(
+                        zh,
+                        "备注用于在连接菜单中优先识别密钥，不能为空。",
+                        "A note is required to identify this key in the connection menu.",
+                    )),
             )
             .when_some(self.folder.as_ref(), |body, choice| {
                 body.child(folder).child(crate::ui::select::form_field(
@@ -349,27 +378,42 @@ impl Render for KeyDialog {
             });
         if !matches!(self.source, Source::Edit(_)) {
             let text = matches!(self.source, Source::Text(_));
-            body = body.child(
-                div()
-                    .flex()
+            let mode = |id: &'static str, label: &'static str, glyph, to_text| {
+                gpui_kit::component::button::Button::new(id)
+                    .ghost()
+                    .rounded(unit(4.))
+                    .h(unit(28.))
+                    .px(unit(10.))
                     .gap(unit(6.))
-                    .mt(unit(4.))
-                    .child(
-                        Button::new("key-file-mode")
-                            .small()
-                            .label(tr(zh, "文件", "File"))
-                            .when(!text, |b| b.primary())
-                            .disabled(busy)
-                            .on_click(cx.listener(|form, _, w, cx| form.switch(false, w, cx))),
-                    )
-                    .child(
-                        Button::new("key-text-mode")
-                            .small()
-                            .label(tr(zh, "私钥文本", "Private key text"))
-                            .when(text, |b| b.primary())
-                            .disabled(busy)
-                            .on_click(cx.listener(|form, _, w, cx| form.switch(true, w, cx))),
-                    ),
+                    .when(text == to_text, |b| b.bg(p.sidebar))
+                    .accessibility_label(label)
+                    .child(crate::icon(glyph, 14., p.text))
+                    .child(div().text_size(font_size(12.)).child(label))
+                    .disabled(busy)
+                    .on_click(cx.listener(move |form, _, w, cx| form.switch(to_text, w, cx)))
+            };
+            body = body.child(
+                div().flex().mt(unit(6.)).child(
+                    div()
+                        .flex()
+                        .p(unit(3.))
+                        .bg(p.bg)
+                        .border_1()
+                        .border_color(p.border)
+                        .rounded(unit(4.))
+                        .child(mode(
+                            "key-file-mode",
+                            tr(zh, "选择文件", "Choose file"),
+                            "manager-app-folder",
+                            false,
+                        ))
+                        .child(mode(
+                            "key-text-mode",
+                            tr(zh, "填写文本", "Enter text"),
+                            "app-edit",
+                            true,
+                        )),
+                ),
             );
         }
         body = match &self.source {
@@ -379,19 +423,62 @@ impl Render for KeyDialog {
                     .as_ref()
                     .and_then(|p| p.file_name())
                     .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| tr(zh, "未选择文件", "No file selected").to_owned());
+                    .unwrap_or_else(|| {
+                        tr(zh, "尚未选择私钥文件", "No private key selected").to_owned()
+                    });
                 body.child(
+                    div()
+                        .mt(unit(6.))
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .child(tr(zh, "选择密钥文件", "Private key file")),
+                )
+                .child(
                     div()
                         .flex()
                         .items_center()
                         .gap(unit(8.))
-                        .child(div().min_w_0().flex_1().truncate().child(file))
                         .child(
-                            Button::new("key-choose-file")
-                                .label(tr(zh, "选择文件", "Choose file"))
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .flex()
+                                .items_center()
+                                .gap(unit(8.))
+                                .h(unit(36.))
+                                .bg(p.input)
+                                .rounded(unit(6.))
+                                .border_1()
+                                .border_color(p.border)
+                                .px(unit(10.))
+                                .when(selected.is_none(), |d| d.text_color(p.muted))
+                                .child(crate::icon("app-file", 18., p.muted))
+                                .child(div().min_w_0().truncate().child(file)),
+                        )
+                        .child(
+                            p.action_button("key-choose-file")
+                                .h(unit(36.))
+                                .min_w(unit(112.))
+                                .child(crate::icon("manager-app-folder", 14., p.muted))
+                                .accessibility_label(tr(zh, "选择文件", "Choose file"))
+                                .child(
+                                    div()
+                                        .text_size(font_size(13.))
+                                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                        .child(tr(zh, "选择文件", "Choose file")),
+                                )
                                 .disabled(busy)
                                 .on_click(cx.listener(|form, _, w, cx| form.choose_file(w, cx))),
                         ),
+                )
+                .child(
+                    div()
+                        .text_size(font_size(12.))
+                        .text_color(p.muted)
+                        .child(tr(
+                            zh,
+                            "支持所有文件；保存时会校验是否为有效的 SSH 私钥。",
+                            "Any file type is accepted. The SSH key is validated when saved.",
+                        )),
                 )
             }
             Source::Text(state) => {
@@ -436,7 +523,7 @@ impl Render for KeyDialog {
                 )
                 .when(filled, |d| {
                     d.child(
-                        Button::new("key-visibility")
+                        p.action_button("key-visibility")
                             .small()
                             .ghost()
                             .label(if self.reveal {
@@ -494,17 +581,40 @@ impl Workspace {
         let title = if key.is_some() {
             tr(zh, "编辑备注", "Edit note")
         } else {
-            tr(zh, "导入私钥", "Import key")
+            tr(zh, "导入 SSH 私钥", "Import SSH private key")
         };
         let form = cx.new(|cx| KeyDialog::new(self, key, &state, w, cx));
         let view = cx.weak_entity();
-        w.open_alert_dialog(cx, move |dialog, _, _| {
+        w.open_alert_dialog(cx, move |dialog, w, cx| {
             let (form, view) = (form.clone(), view.clone());
             let cancel = form.clone();
-            dialog
-                .confirm()
-                .title(title)
-                .width(unit(490.))
+            let p = *cx.global::<crate::ui::Palette>();
+            let title = div()
+                .flex()
+                .items_center()
+                .gap(unit(8.))
+                .h(unit(44.))
+                .mx(-unit(16.))
+                .px(unit(16.))
+                .bg(p.modal)
+                .border_b_1()
+                .border_color(p.border)
+                .text_size(font_size(14.))
+                .child(crate::icon("app-key", 16., p.muted))
+                .child(title);
+            let draft = form.read(cx);
+            let disabled = draft.saving
+                || draft.choosing
+                || draft.note.read(cx).value().trim().is_empty()
+                || match &draft.source {
+                    Source::File(path) => path.is_none(),
+                    Source::Text(input) => input.read(cx).value().trim().is_empty(),
+                    Source::Edit(_) => false,
+                };
+            crate::ui::confirm::action(dialog, cx, title, None::<gpui_kit::Div>)
+                .ok_disabled(disabled)
+                .in_window(w)
+                .flush_header()
                 .child(form.clone())
                 .ok_text(tr(zh, "保存", "Save"))
                 .cancel_text(tr(zh, "取消", "Cancel"))

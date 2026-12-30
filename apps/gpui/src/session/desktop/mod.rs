@@ -171,6 +171,65 @@ impl Workspace {
         }
     }
 
+    #[cfg(all(test, any(windows, target_os = "linux")))]
+    pub(crate) fn desktop_fixture(
+        &mut self,
+        protocol: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut state: Value = serde_json::from_str(include_str!("../fixture.json")).unwrap();
+        let name = format!("{} · Demo", protocol.to_uppercase());
+        state["profiles"][0]["type"] = protocol.into();
+        state["profiles"][0]["desktopResolution"] = "keep".into();
+        state["profiles"][0]["name"] = name.clone().into();
+        state["profiles"][0]["port"] = if protocol == "rdp" {
+            3389.into()
+        } else {
+            5900.into()
+        };
+        state["tabs"][0]["sessionType"] = protocol.into();
+        state["tabs"][0]["title"] = name.into();
+        state["sessions"]["terminal-demo"]["summary"] = protocol.into();
+        self.store.profiles = state["profiles"].as_array().unwrap().clone();
+        self.sessions.active = None;
+        self.sync_desktop(w, cx);
+        self.sessions.desktop_settings.clear();
+        state["workspaceRevision"] = (self.sessions.snapshot["workspaceRevision"]
+            .as_u64()
+            .unwrap()
+            + 1)
+        .into();
+        self.sessions.apply(state, cx);
+        self.sessions.active = Some("terminal-demo".into());
+        self.sync_desktop(w, cx);
+        let desktop = self.sessions.desktop.as_mut().unwrap();
+        // A deterministic frame exercises the real tile conversion and scaling without a server.
+        let pixels = image::RgbaImage::from_fn(1280, 720, |x, y| {
+            image::Rgba(if x % 160 < 2 || y % 120 < 2 {
+                [63, 94, 121, 255]
+            } else if x < 16 || y < 16 || x >= 1264 || y >= 704 {
+                [58, 156, 190, 255]
+            } else {
+                [25, 49, 75, 255]
+            })
+        });
+        let (size, tiles) = convert(FrameUpdate {
+            width: 1280,
+            height: 720,
+            tiles: vec![native_desktop::Tile {
+                x: 0,
+                y: 0,
+                width: 1280,
+                height: 720,
+                rgba: pixels.into_raw(),
+            }],
+        });
+        desktop.size = size;
+        desktop.images.extend(tiles);
+        cx.notify();
+    }
+
     pub(crate) fn sync_desktop(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.store.locked
             || self

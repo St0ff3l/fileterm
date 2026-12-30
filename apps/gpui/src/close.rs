@@ -1,9 +1,6 @@
 use crate::{Workspace, tr, ui};
 use gpui_kit::{
-    component::{
-        WindowExt,
-        button::{ButtonVariant, ButtonVariants},
-    },
+    component::{WindowExt, button::ButtonVariant},
     prelude::*,
     *,
 };
@@ -114,21 +111,21 @@ impl Workspace {
                     .cancel_text(tr(zh, "取消", "Cancel"))
                     .when(!quit, |d| {
                         d.extra(
-                            p.panel_button(
+                            ui::confirm::dialog_button(
+                                cx,
+                                p,
                                 if can_hide {
                                     "hide-main"
                                 } else {
                                     "minimize-main"
                                 },
-                                zh,
-                                w,
+                                if can_hide {
+                                    tr(zh, "最小化到系统托盘", "Minimize to Tray")
+                                } else {
+                                    tr(zh, "最小化", "Minimize")
+                                },
+                                ButtonVariant::Primary,
                             )
-                            .primary()
-                            .label(if can_hide {
-                                tr(zh, "最小化到系统托盘", "Minimize to Tray")
-                            } else {
-                                tr(zh, "最小化", "Minimize")
-                            })
                             .on_click(move |_, w, cx| {
                                 w.close_all_dialogs(cx);
                                 if !can_hide {

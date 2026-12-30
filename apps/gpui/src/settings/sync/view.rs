@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 use crate::ui::segmented::Segments;
 
 fn sync_form(p: Palette, zh: bool, title: &'static str) -> Div {
@@ -243,7 +244,7 @@ impl Workspace {
                 ))
                 .child(
                     p.action_button("reload-sync")
-                        .label(tr(zh, "重试", "Retry"))
+                        .panel_label(tr(zh, "重试", "Retry"))
                         .on_click(cx.listener(|_, _, _, cx| cx.notify())),
                 );
         }
@@ -270,7 +271,6 @@ impl Workspace {
                     .disabled(busy)
                     .loading(pending == Some(operation.key()))
                     .h(unit(32.))
-                    .rounded(unit(4.))
                     .min_w(unit(82.))
                     .when(!busy, |b| {
                         b.child(if operation == Operation::Save {
@@ -279,7 +279,7 @@ impl Workspace {
                             icon("app-flash", 14., p.text)
                         })
                     })
-                    .child(label)
+                    .panel_label(label)
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         if ws.sync_active(generation, s3) {
                             ws.start_sync(operation, w, cx)
@@ -290,7 +290,7 @@ impl Workspace {
         controls = controls.when(self.sync_changed(cx), |d| {
             d.child(
                 p.action_button("cancel-sync")
-                    .label(tr(zh, "取消更改", "Cancel changes"))
+                    .panel_label(tr(zh, "取消更改", "Cancel changes"))
                     .disabled(busy)
                     .on_click(cx.listener(move |ws, _, _, cx| {
                         if ws.sync_active(generation, s3) {
@@ -319,7 +319,7 @@ impl Workspace {
         let mut manual=panel().flex_none().gap(unit(8.)).rounded(unit(8.)).border_1().border_color(p.border).bg(p.card).px(unit(16.)).py(unit(14.))
             .child(line().gap(unit(8.)).font_weight(FontWeight::SEMIBOLD).child(icon("app-refresh",14.,p.text)).child(tr(zh,"手动数据同步","Manual backup")))
             .child(hint(p,tr(zh,"备份包含 SSH 密钥库和已保存口令，由远程备份密码加密。上传和恢复前请先启用并保存配置。","Your SSH keys and saved credentials are encrypted using the backup password. Enable and save settings before uploading or restoring.")))
-            .child(p.action_button("sync-security").label(tr(zh,"设置备份密码","Set backup password")).disabled(busy)
+            .child(p.action_button("sync-security").panel_label(tr(zh,"设置备份密码","Set backup password")).disabled(busy)
                 .on_click(cx.listener(move|ws,_,w,cx|if ws.sync_active(generation,s3){ws.open_backup_security(w,cx)})));
         for (download, id, label, options) in [
             (
@@ -370,7 +370,7 @@ impl Workspace {
                     .child(if busy { menu.compact(true) } else { menu })
                     .child(
                         p.action_button(format!("sync-{id}"))
-                            .label(label)
+                            .panel_label(label)
                             .disabled(busy || !ready)
                             .loading(pending == Some(op.key()))
                             .on_click(cx.listener(move |ws, _, w, cx| {

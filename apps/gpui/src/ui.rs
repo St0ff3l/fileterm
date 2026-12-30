@@ -339,14 +339,7 @@ impl Palette {
         w: &Window,
     ) -> component::button::Button {
         use component::button::ButtonVariants;
-        let size = match (
-            zh && !cfg!(target_os = "macos"),
-            control_dpr(w.scale_factor()),
-        ) {
-            (true, 1.) => 13.,
-            (true, 1.25 | 1.5) => 12.5,
-            _ => 12.,
-        };
+        let size = panel_size(zh, w);
         self.action_button(id)
             .ghost()
             .h(unit(32.))
@@ -610,6 +603,48 @@ impl Palette {
             t.colors.secondary = self.chip;
             t.colors.secondary_foreground = self.text;
         });
+    }
+}
+
+fn panel_size(zh: bool, w: &Window) -> f32 {
+    match (
+        zh && !cfg!(target_os = "macos"),
+        control_dpr(w.scale_factor()),
+    ) {
+        (true, 1.) => 13.,
+        (true, 1.25 | 1.5) => 12.5,
+        _ => 12.,
+    }
+}
+
+// The kit sets its own text size inside the button, after the outer style.
+#[derive(IntoElement)]
+struct PanelLabel(SharedString);
+impl RenderOnce for PanelLabel {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let size = text(panel_size(cx.global::<Palette>().zh, w));
+        div()
+            .min_w_0()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .text_size(size)
+            .line_height(size)
+            .font_weight(FontWeight::MEDIUM)
+            .child(self.0)
+    }
+}
+pub(crate) trait PanelButton {
+    fn panel_label(self, label: impl Into<SharedString>) -> Self;
+}
+impl PanelButton for component::button::Button {
+    fn panel_label(self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.h(unit(32.))
+            .min_w(unit(82.))
+            .px(unit(12.))
+            .gap(unit(6.))
+            .accessibility_label(label.clone())
+            .child(PanelLabel(label))
     }
 }
 

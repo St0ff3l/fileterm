@@ -329,10 +329,9 @@ impl Workspace {
         };
         picker = picker
             .child(
-                p.action_button("model-add")
+                p.icon_button("model-add")
                     .w(unit(42.))
                     .h(unit(36.))
-                    .rounded(unit(4.))
                     .tooltip(tr(zh, "添加模型", "Add model"))
                     .child(icon(
                         "app-plus",
@@ -365,8 +364,7 @@ impl Workspace {
             .when(!custom, |row| {
                 row.child(
                     self.provider_button(Action::Models, tr(zh, "刷新列表", "Refresh list"), cx)
-                        .h(unit(36.))
-                        .rounded(unit(4.)),
+                        .h(unit(36.)),
                 )
             });
         let mut group = div().flex().flex_col().flex_none().min_w_0().gap(unit(8.));

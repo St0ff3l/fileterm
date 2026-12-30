@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 impl Workspace {
     fn password_rows(&mut self, change: Change, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let backup = change.backup();
@@ -66,12 +67,11 @@ impl Workspace {
             .child(
                 p.action_button(change.name())
                     .primary()
-                    .rounded(unit(4.))
                     .h(unit(32.))
                     .when(!busy, |b| b.child(icon("app-check", 14., p.on_accent)))
                     .disabled(busy)
                     .loading(pending.is_some_and(|t| t.action == change.name()))
-                    .child(if backup {
+                    .panel_label(if backup {
                         tr(zh, "保存备份密码", "Save backup password")
                     } else {
                         tr(zh, "应用会话设置", "Apply session settings")
@@ -85,18 +85,17 @@ impl Workspace {
             .when(!backup, |d| {
                 d.child(
                     p.action_button("preview-security")
-                        .rounded(unit(4.))
                         .h(unit(32.))
                         .disabled(busy)
                         .child(icon("app-shield-check", 14., p.text))
-                        .child(tr(zh, "预览会话锁屏", "Preview lock screen"))
+                        .panel_label(tr(zh, "预览会话锁屏", "Preview lock screen"))
                         .on_click(cx.listener(|ws, _, w, cx| ws.preview_security(w, cx))),
                 )
                 .when(self.store.has_lock_password, |d| {
                     d.child(
                         p.action_button("lock-now")
                             .disabled(busy)
-                            .label(tr(zh, "立即锁屏", "Lock now"))
+                            .panel_label(tr(zh, "立即锁屏", "Lock now"))
                             .on_click(cx.listener(|ws, _, w, cx| ws.lock(w, cx))),
                     )
                 })
@@ -109,7 +108,7 @@ impl Workspace {
                         "cancel-lock"
                     })
                     .disabled(busy)
-                    .label(tr(zh, "取消更改", "Cancel changes"))
+                    .panel_label(tr(zh, "取消更改", "Cancel changes"))
                     .on_click(cx.listener(move |ws, _, _, cx| {
                         if ws.settings.pending() || !ws.settings_current(generation) {
                             return;
@@ -129,7 +128,7 @@ impl Workspace {
                 d.child(
                     p.action_button(reset.name())
                         .disabled(busy)
-                        .label(if backup {
+                        .panel_label(if backup {
                             tr(zh, "重置备份密码", "Reset backup password")
                         } else {
                             tr(zh, "移除主密码", "Remove master password")
@@ -202,7 +201,7 @@ impl Workspace {
                         ))
                         .child(
                             p.action_button("reload-security")
-                                .label(tr(zh, "重试", "Retry"))
+                                .panel_label(tr(zh, "重试", "Retry"))
                                 .on_click(cx.listener(|_, _, _, cx| cx.notify())),
                         );
                 }

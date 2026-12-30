@@ -59,7 +59,6 @@ impl Workspace {
                     )
                     .child(
                         p.action_button("open-log-folder")
-                            .rounded(unit(4.))
                             .h(unit(32.))
                             .child(icon("material-folder_open", 16., p.text))
                             .child(

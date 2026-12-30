@@ -1,6 +1,7 @@
 //! Optional WebKitGTK preference. GPUI has no WebKit renderer of its own.
 //! The host must opt in with the same machine-local configure operation as Tauri.
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Mode {
@@ -125,7 +126,7 @@ impl Workspace {
             .child(list)
             .when(state.failed, |d| d.child(hint(p, tr(zh, "无法读取或保存渲染设置，请检查本机配置目录权限。", "Could not read or save rendering settings. Check the permissions on your local configuration directory.")).text_color(p.danger))
                 .when(state.mode.is_none(), |d| d.child(p.action_button("retry-linux-mode")
-                    .label(tr(zh, "重试", "Retry"))
+                    .panel_label(tr(zh, "重试", "Retry"))
                     .on_click(cx.listener(move |ws, _, _, cx| {
                         if ws.linux_request(generation, None, cx) { cx.notify(); }
                     }))))))

@@ -5,9 +5,7 @@ use gpui_kit::{
     component::{
         ActiveTheme, Sizable,
         button::{Button, ButtonVariants},
-        checkbox::Checkbox,
         input::{Editor, EditorState, Input, InputEvent, InputState},
-        scroll::ScrollableElement,
     },
     div,
     prelude::*,
@@ -25,6 +23,26 @@ pub(super) struct CommandForm {
     append_cr: bool,
     zh: bool,
     pub error: Option<String>,
+}
+
+pub(super) fn footer(form: &Entity<CommandForm>, cx: &App) -> gpui_kit::AnyElement {
+    let draft = form.read(cx);
+    let target = form.clone();
+    crate::ui::selection::SelectionControl::new("command-cr")
+        .label(tr(
+            draft.zh,
+            "发送后附加回车 CR",
+            "Append carriage return after send",
+        ))
+        .checked(draft.append_cr)
+        .on_change(move |checked, w, cx| {
+            target.update(cx, |draft, cx| {
+                draft.append_cr = *checked;
+                cx.notify();
+            });
+            w.refresh();
+        })
+        .into_any_element()
 }
 
 fn payload(
@@ -125,7 +143,7 @@ impl CommandForm {
 }
 
 impl Render for CommandForm {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zh = self.zh;
         let name = tr(zh, "名称", "Name");
         let category = tr(zh, "命令分类", "Category");
@@ -158,7 +176,9 @@ impl Render for CommandForm {
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap_1()
+                .gap(unit(6.))
+                .text_size(text(12.))
+                .font_weight(gpui_kit::FontWeight::MEDIUM)
                 .child(label)
         };
         let toolbar = div()
@@ -166,10 +186,20 @@ impl Render for CommandForm {
             .items_center()
             .gap(unit(6.))
             .min_h(unit(34.))
+            .flex_wrap()
+            .bg(p.sidebar)
+            .border_b_1()
+            .border_color(p.border)
+            .text_size(text(12.))
             .px(unit(10.))
             .py(unit(5.))
-            .child(icon("app-terminal", 14., muted))
-            .child(div().flex_1().child(command))
+            .child(icon("app-terminal", 14., p.highlight))
+            .child(
+                div()
+                    .flex_1()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(command),
+            )
             .child(div().text_color(muted).child(tr(
                 zh,
                 "插入动态参数占位",
@@ -179,7 +209,19 @@ impl Render for CommandForm {
                 Button::new(("insert-param", n))
                     .xsmall()
                     .ghost()
-                    .label(format!("p#{n}"))
+                    .h(unit(24.))
+                    .px(unit(7.))
+                    .rounded(unit(4.))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.card)
+                    .accessibility_label(format!("p#{n}"))
+                    .child(
+                        div()
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .text_size(text(11.))
+                            .child(format!("p#{n}")),
+                    )
                     .on_click(cx.listener(move |form, _, window, cx| {
                         form.text.update(cx, |input, cx| {
                             input.replace(format!("[p#{n}]"), window, cx);
@@ -192,14 +234,14 @@ impl Render for CommandForm {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(unit(12.)).h_full().min_h(unit(422.))
             .text_size(crate::ui::text(13.))
-            .max_h((window.viewport_size().height - unit(220.)).max(unit(200.)))
+
             .child(
                 div()
                     .flex()
                     .flex_shrink_0()
-                    .gap_3()
+                    .gap(unit(10.))
                     .child(
                         field(name).child(
                             Input::new(&self.name)
@@ -209,7 +251,7 @@ impl Render for CommandForm {
                                 .max_h(unit(36.)),
                         ),
                     )
-                    .child(field(category).child(picker)),
+                    .child(field(category).flex_none().w(gpui_kit::relative(0.272)).min_w(unit(160.)).child(picker)),
             )
             .child(
                 field(note).flex_none().child(
@@ -219,41 +261,27 @@ impl Render for CommandForm {
                         .max_h(unit(36.)),
                 ),
             )
-            .child(toolbar.flex_shrink_0())
+            .child(div().flex().flex_col().flex_1().min_h(unit(220.)).overflow_hidden().rounded(unit(8.)).border_1().border_color(p.border).child(toolbar.flex_shrink_0())
             .child(
                 Editor::new(&self.text)
                     .aria_label(command)
                     .text_size(text(13.)).line_height(text(20.))
-                    .h((window.viewport_size().height-unit(376.)).clamp(unit(150.),unit(460.)))
+                    .flex_1().min_h(unit(150.))
                     .when(invalid && self.text.read(cx).value().trim().is_empty(),|field|field.border_color(p.danger))
                     .flex_shrink_0()
                     .font_family(cx.theme().mono_font_family.clone()),
             )
-            .child(div().flex().items_center().gap(unit(6.)).px(unit(10.)).py(unit(5.)).text_size(text(11.)).text_color(muted)
+            .child(div().flex().bg(p.sidebar).border_t_1().border_color(p.border).items_center().gap(unit(6.)).px(unit(10.)).py(unit(5.)).text_size(text(11.)).text_color(muted)
                 .child(div().flex_1().min_w_0().flex().flex_wrap().items_center().gap(unit(4.))
                     .when(detected.is_empty(),|d|d.child(tr(zh,"插入参数会写入 [p#1] 这类占位符，发送时替换成你填写的值。","Inserts placeholders like [p#1], replaced with your values when sending.")))
                     .when(!detected.is_empty(),|d|d.child(tr(zh,"检测到的参数位","Detected Params"))
                         .children(detected.iter().map(|n|
                             div().id(("command-detected",*n)).px(unit(5.)).rounded(unit(4.)).bg(p.chip).text_color(p.accent).child(n.to_string()).test_support()))))
                 .child(div().px(unit(6.)).rounded(unit(4.)).bg(p.chip).when(self.append_cr,|d|d.text_color(p.success)).child("↵ CR")),
-            )
-            .child(
-                Checkbox::new("command-cr")
-                    .label(tr(
-                        zh,
-                        "发送后附加回车 CR",
-                        "Append carriage return after send",
-                    ))
-                    .checked(self.append_cr)
-                    .on_change(cx.listener(|form, checked: &bool, _, cx| {
-                        form.append_cr = *checked;
-                        cx.notify();
-                    })),
-            )
+            ))
             .when_some(self.error.clone(), |d, error| {
                 d.child(div().text_color(cx.theme().danger).child(error))
             })
-            .overflow_y_scrollbar()
     }
 }
 

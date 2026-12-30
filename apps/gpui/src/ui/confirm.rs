@@ -1,8 +1,9 @@
-use super::{Palette, text};
+use super::{Palette, PanelButton, text};
 use crate::ui::unit;
 use gpui_kit::{component::dialog::AlertDialog, prelude::*, *};
 
 use gpui_kit::component::{
+    Disableable,
     button::{ButtonVariant, ButtonVariants},
     dialog::{Cancel, Confirm},
 };
@@ -18,6 +19,7 @@ struct Actions {
     cancel: SharedString,
     variant: ButtonVariant,
     extra: Option<AnyElement>,
+    disabled: bool,
 }
 
 impl FluentBuilder for Confirmation {}
@@ -57,6 +59,14 @@ impl Confirmation {
         self
     }
 
+    pub fn flush_header(mut self) -> Self {
+        self.dialog = self.dialog.pt(unit(0.)).px(unit(16.)).overflow_hidden();
+        self
+    }
+    pub fn ok_disabled(mut self, disabled: bool) -> Self {
+        self.footer.disabled = disabled;
+        self
+    }
     pub fn ok_text(mut self, label: impl Into<SharedString>) -> Self {
         self.footer.ok = label.into();
         self
@@ -82,10 +92,44 @@ impl Confirmation {
     }
 }
 
+pub(crate) fn dialog_button(
+    cx: &App,
+    p: Palette,
+    id: &'static str,
+    label: impl Into<SharedString>,
+    variant: ButtonVariant,
+) -> gpui_kit::component::button::Button {
+    let (fg, bg, border) = match variant {
+        ButtonVariant::Danger => (p.on_danger, p.danger_action, transparent_black()),
+        ButtonVariant::Primary => (p.on_accent, p.accent, transparent_black()),
+        _ => (p.secondary_colors()[3], p.secondary_colors()[0], p.border),
+    };
+    let variant = if variant == ButtonVariant::Secondary {
+        let [_, hover, active, _] = p.secondary_colors();
+        ButtonVariant::Custom(
+            gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                .foreground(fg)
+                .hover(hover)
+                .active(active),
+        )
+    } else {
+        variant
+    };
+    p.action_button(id)
+        .with_variant(variant)
+        .panel_label(label)
+        .text_color(fg)
+        .bg(bg)
+        .border_1()
+        .border_color(border)
+        .min_w(unit(68.))
+        .px(unit(14.))
+}
+
 impl RenderOnce for Actions {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = *cx.global::<Palette>();
-        let zh = self.cancel == "取消";
+
         let narrow = compact(w.viewport_size().width);
         let mut button =
             |id: &'static str, label: SharedString, variant, action: Box<dyn Action>| {
@@ -93,20 +137,12 @@ impl RenderOnce for Actions {
                     .use_keyed_state(id, cx, |_, cx| cx.focus_handle())
                     .read(cx)
                     .clone();
-                let color = match variant {
-                    ButtonVariant::Danger => p.on_danger,
-                    ButtonVariant::Primary => p.on_accent,
-                    ButtonVariant::Secondary => p.secondary_colors()[3],
-                    _ => p.text,
-                };
-                p.panel_button(id, zh, w)
-                    .with_variant(variant)
-                    .text_color(color)
-                    .min_w(unit(68.))
-                    .px(unit(14.))
+                dialog_button(cx, p, id, label, variant)
+                    .when(id == "ok" && self.disabled, |b| {
+                        b.disabled(true).opacity(0.5)
+                    })
                     .when(narrow, |b| b.w_full())
                     .track_focus(&focus)
-                    .label(label)
                     .capture_key_down(|e, w, _| {
                         if e.is_held && matches!(e.keystroke.key.as_str(), "enter" | "space") {
                             w.prevent_default();
@@ -195,6 +231,7 @@ pub fn action(
             div()
                 .min_w_0()
                 .text_color(p.muted)
+                .font_weight(FontWeight::NORMAL)
                 .text_size(text(14.))
                 .line_height(text(23.1))
                 .child(body)
@@ -227,6 +264,7 @@ pub fn action(
             cancel: "Cancel".into(),
             variant: ButtonVariant::Primary,
             extra: None,
+            disabled: false,
         },
     }
 }

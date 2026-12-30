@@ -617,6 +617,7 @@ mod tests {
                     w,
                     cx,
                     Box::new(|_, _, cx| Content::Form {
+                        footer: None,
                         body: cx.new(|_| Empty).into(),
                         busy: Box::new(|_| true),
                         save: std::rc::Rc::new(|_, _, _| {}),

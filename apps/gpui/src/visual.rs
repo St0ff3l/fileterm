@@ -2,6 +2,8 @@
 mod linux_fonts;
 #[cfg(target_os = "linux")]
 mod linux_frames;
+#[cfg(any(windows, target_os = "linux"))]
+mod surfaces;
 use crate::{Page, Store, Workspace};
 use fileterm_lib::{
     runtime::{AppHandle, WebRuntime},
@@ -596,6 +598,16 @@ fn scale_and_preference_changes(cx: &mut gpui_kit::TestAppContext) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(any(windows, target_os = "linux"))]
+const EDITOR_SECTIONS: [(&str, &str); 6] = [
+    ("advanced", "editor-advanced-server"),
+    ("files", "editor-files"),
+    ("network", "editor-network-settings"),
+    ("terminal", "editor-terminal"),
+    ("reliability", "editor-reliability"),
+    ("logs", "editor-logs"),
+];
+
 // Run on a desktop with GPU support. The fixture never reads the installed library.
 #[cfg(target_os = "windows")]
 #[test]
@@ -836,14 +848,7 @@ fn native_frames() {
                         capture("editor", w, cx);
                     })
                     .unwrap();
-                for (section, name) in [
-                    ("advanced", "editor-advanced-server"),
-                    ("files", "editor-files"),
-                    ("network", "editor-network-settings"),
-                    ("terminal", "editor-terminal"),
-                    ("reliability", "editor-reliability"),
-                    ("logs", "editor-logs"),
-                ] {
+                for (section, name) in EDITOR_SECTIONS {
                     let id = format!("editor-section-{section}");
                     child.update(cx, |_, w, cx| w.click(id.clone(), cx)).unwrap();
                     cx.background_executor().timer(settle).await;

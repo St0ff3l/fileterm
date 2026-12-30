@@ -1,6 +1,7 @@
 //! Terminal interaction preferences take effect immediately. The executable
 //! field is a draft and is only persisted by the explicit Save button.
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 use gpui_kit::component::Disableable;
 
 pub(super) const PLATFORM: &str = if cfg!(windows) {
@@ -334,7 +335,7 @@ impl Workspace {
                 row(p, tr(zh, "检测本机 Shell", "Detect local shells"), status).child(
                     p.action_button("rescan-shell")
                         .disabled(scanning)
-                        .label(tr(zh, "重新扫描", "Rescan"))
+                        .panel_label(tr(zh, "重新扫描", "Rescan"))
                         .on_click(cx.listener(|ws, _, _, cx| {
                             ws.scan_shells(cx);
                             cx.notify();
@@ -365,14 +366,14 @@ impl Workspace {
                 .flex_wrap()
                 .child(
                     p.action_button("shell-reset")
-                        .label(tr(zh, "恢复默认", "Restore default"))
+                        .panel_label(tr(zh, "恢复默认", "Restore default"))
                         .on_click(
                             cx.listener(|ws, _, w, cx| ws.set_shell_draft(String::new(), w, cx)),
                         ),
                 )
                 .child(
                     p.action_button("shell-cancel")
-                        .label(tr(zh, "取消", "Cancel"))
+                        .panel_label(tr(zh, "取消", "Cancel"))
                         .disabled(saved == draft)
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             ws.set_shell_draft(saved.clone(), w, cx)
@@ -381,7 +382,7 @@ impl Workspace {
                 .child(
                     p.action_button("shell-save")
                         .primary()
-                        .label(tr(zh, "保存", "Save"))
+                        .panel_label(tr(zh, "保存", "Save"))
                         .disabled(self.store.preferences["localTerminalShells"][PLATFORM] == draft)
                         .on_click(cx.listener(|ws, _, w, cx| ws.save_shell(w, cx))),
                 ),

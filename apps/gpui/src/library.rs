@@ -52,7 +52,7 @@ pub(crate) struct Library {
     proxy_order: Vec<String>,
     proxy_tests: std::collections::HashMap<String, route_menu::TestState>,
     pub(crate) drawer: bool,
-    routes: bool,
+    pub(crate) routes: bool,
     saved_routes: Vec<route::Saved>,
 }
 

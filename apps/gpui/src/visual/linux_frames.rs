@@ -2,7 +2,7 @@ use super::*;
 use x11rb::protocol::xproto::{ConnectionExt, ImageFormat};
 
 // Use a private 24-bit Xvfb display. Only read pixels from the fixture window.
-fn capture(w: &Window, name: &str) {
+pub(super) fn capture(w: &Window, name: &str) {
     let id = crate::window_icon::xid(w).expect("X11 window");
     let (conn, _) = x11rb::connect(None).unwrap();
     let geo = conn.get_geometry(id).unwrap().reply().unwrap();
@@ -47,6 +47,17 @@ fn capture(w: &Window, name: &str) {
     }
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/frames/linux");
     std::fs::create_dir_all(&dir).unwrap();
+    if matches!(name, "rdp" | "vnc") {
+        assert!(
+            frame
+                .pixels()
+                .filter(|px| px[0].abs_diff(25) <= 1
+                    && px[1].abs_diff(49) <= 1
+                    && px[2].abs_diff(75) <= 1)
+                .count()
+                > 10000
+        );
+    }
     frame.save(dir.join(format!("{name}.png"))).unwrap();
     assert!(
         frame.pixels().filter(|px| px[0] > 175).count() > 500,
@@ -135,6 +146,64 @@ fn linux_native_frames() {
                         })
                         .unwrap();
                 }
+                window
+                    .update(cx, |_, w, cx| {
+                        view.update(cx, |ws, cx| {
+                            ws.navigate(Page::Connections, cx);
+                            ws.edit_profile(None, false, w, cx);
+                        });
+                    })
+                    .unwrap();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                let child = loop {
+                    if let Some(child) = cx.update(|cx| view.read(cx).editor_window) {
+                        break child;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "missing editor window"
+                    );
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(20))
+                        .await;
+                };
+                child
+                    .update(cx, |_, w, _| {
+                        // Test windows start hidden. XGetImage requires a mapped drawable.
+                        let (conn, _) = x11rb::connect(None).unwrap();
+                        conn.map_window(crate::window_icon::xid(w).unwrap())
+                            .unwrap()
+                            .check()
+                            .unwrap();
+                        w.refresh();
+                    })
+                    .unwrap();
+                for (section, name) in std::iter::once(("general", "editor")).chain(EDITOR_SECTIONS)
+                {
+                    let id = format!("editor-section-{section}");
+                    if section != "general" {
+                        child
+                            .update(cx, |_, w, cx| w.click(id.clone(), cx))
+                            .unwrap();
+                    }
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(650))
+                        .await;
+                    child
+                        .update(cx, |_, w, _| {
+                            assert_eq!(w.find(id).selected(), Some(true), "{name}");
+                            let save = w.find("editor-save").bounds();
+                            assert!(
+                                save.bottom() <= w.viewport_size().height
+                                    && save.right() <= w.viewport_size().width
+                            );
+                            capture(w, name);
+                        })
+                        .unwrap();
+                }
+                child
+                    .update(cx, |_, w, cx| w.click("editor-cancel", cx))
+                    .unwrap();
                 window
                     .update(cx, |_, w, cx| {
                         w.remove_window();

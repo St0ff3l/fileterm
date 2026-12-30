@@ -243,7 +243,7 @@ impl Workspace {
                 .child(hint(p, detail));
             if route != "github" {
                 item=item.child(p.action_button(format!("remove-route-{i}")).disabled(locked)
-                    .label(tr(zh,"移除","Remove")).on_click(cx.listener(move|ws,_,w,cx|{
+                    .panel_label(tr(zh,"移除","Remove")).on_click(cx.listener(move|ws,_,w,cx|{
                         if !ws.update_active(generation)||ws.update_busy()||locked{return}
                         let route=route.clone();
                         let before=before.clone();
@@ -267,7 +267,7 @@ impl Workspace {
         }
         let controls = line().flex_wrap().child(
             p.action_button("probe-routes")
-                .label(tr(zh, "测速", "Test routes"))
+                .panel_label(tr(zh, "测速", "Test routes"))
                 .disabled(
                     locked || !can_probe || !Action::Probe.allowed(&self.settings.draft["status"]),
                 )
@@ -315,7 +315,7 @@ impl Workspace {
                     .child(
                         p.action_button("route-add")
                             .disabled(locked || empty)
-                            .label(tr(zh, "添加", "Add"))
+                            .panel_label(tr(zh, "添加", "Add"))
                             .on_click(cx.listener(move |ws, _, w, cx| {
                                 if !locked && ws.update_active(generation) {
                                     ws.add_route(w, cx)
@@ -325,7 +325,7 @@ impl Workspace {
                     .child(
                         p.action_button("route-cancel")
                             .disabled(locked)
-                            .label(tr(zh, "取消", "Cancel"))
+                            .panel_label(tr(zh, "取消", "Cancel"))
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 if ws.update_active(generation) {
                                     ws.close_route(cx)
@@ -338,7 +338,7 @@ impl Workspace {
                 controls.child(
                     p.action_button("route-open")
                         .disabled(locked)
-                        .label(tr(zh, "添加线路", "Add route"))
+                        .panel_label(tr(zh, "添加线路", "Add route"))
                         .on_click(cx.listener(move |ws, _, _, cx| {
                             if !locked && ws.update_active(generation) {
                                 ws.settings.draft["adding"] = true.into();

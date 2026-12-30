@@ -1,5 +1,6 @@
 //! Manual checks and route selection. No installer is run by a notification.
 use super::{controls::*, *};
+use crate::ui::PanelButton as _;
 use fileterm_lib::runtime::AppHandle;
 use gpui_kit::component::Disableable;
 use std::{future::Future, pin::Pin};
@@ -437,7 +438,7 @@ impl Workspace {
         if status["updateMode"] != "in-app" {
             let link = release(&status);
             let portable = status["isPortable"] == true && state == "available";
-            buttons=buttons.child(p.action_button("release-page").label(tr(zh,"查看发布页","View releases")).disabled(busy)
+            buttons=buttons.child(p.action_button("release-page").panel_label(tr(zh,"查看发布页","View releases")).disabled(busy)
                 .on_click(cx.listener(move|ws,_,w,cx|{
                     if !ws.update_active(generation) || ws.update_busy(){return}
                     if portable{
@@ -468,7 +469,7 @@ impl Workspace {
                 p.action_button(action.id())
                     .disabled(busy || !action.allowed(&status))
                     .loading(pending || action == Action::Check && state == "checking")
-                    .label(title)
+                    .panel_label(title)
                     .on_click(cx.listener(move |ws, _, w, cx| {
                         if !ws.update_active(generation)
                             || ws.settings.draft["status"] != expected

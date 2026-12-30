@@ -245,6 +245,10 @@ impl Workspace {
                     editor::CommandForm::new(source.as_ref(), &ws.commands.folders, ws.zh, w, cx)
                 });
                 crate::form_window::Content::Form {
+                    footer: Some(Box::new({
+                        let form = form.clone();
+                        move |cx| editor::footer(&form, cx)
+                    })),
                     body: form.clone().into(),
                     busy: Box::new(|_| false),
                     save: std::rc::Rc::new(move |ws, w, cx| {

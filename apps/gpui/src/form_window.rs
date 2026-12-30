@@ -1,21 +1,20 @@
 use crate::ui::unit;
 use crate::{Page, Workspace, editor_window::form_options, scroll, tr};
 use gpui_kit::{
-    component::{
-        Disableable, WindowExt,
-        button::{ButtonVariant, ButtonVariants},
-    },
+    component::{Disableable, WindowExt, button::ButtonVariant},
     prelude::*,
     *,
 };
 use std::rc::Rc;
 
+type Footer = Box<dyn Fn(&App) -> AnyElement>;
 type Save = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 type Build = Box<dyn FnOnce(&Workspace, &mut Window, &mut Context<Workspace>) -> Content>;
 
 pub(crate) enum Content {
     Form {
         body: AnyView,
+        footer: Option<Footer>,
         busy: Box<dyn Fn(&App) -> bool>,
         save: Save,
     },
@@ -298,9 +297,11 @@ impl Workspace {
             };
             return div().size_full().child(self.manager(page, w, cx));
         };
-        let (body, save) = match content {
+        let (body, save, footer) = match content {
             Content::File(doc) => return div().size_full().child(doc.clone()),
-            Content::Form { body, save, .. } => (body, save.clone()),
+            Content::Form {
+                body, save, footer, ..
+            } => (body, save.clone(), footer.as_ref().map(|build| build(cx))),
         };
         let busy = form.busy(cx);
         let p = self.palette;
@@ -339,6 +340,13 @@ impl Workspace {
                     .h(unit(48.))
                     .px(unit(18.))
                     .bg(p.sidebar)
+                    .when(form.kind == "command-form", |d| {
+                        d.h(unit(44.))
+                            .px(unit(16.))
+                            .bg(p.modal)
+                            .gap(unit(8.))
+                            .child(crate::icon("app-terminal", 14., p.muted))
+                    })
                     .border_b_1()
                     .border_color(p.border)
                     .child(
@@ -360,11 +368,18 @@ impl Workspace {
                     ),
             );
         shell
-            .child(div().flex_1().min_h_0().child(scroll::pane(
-                format!("{}-{id}", form.kind),
-                div().p(unit(24.)).child(body.clone()),
-                p,
-            )))
+            .child(
+                div().flex_1().min_h_0().child(scroll::pane(
+                    format!("{}-{id}", form.kind),
+                    div()
+                        .when(form.kind == "command-form", |d| {
+                            d.h_full().px(unit(16.)).py(unit(14.))
+                        })
+                        .when(form.kind != "command-form", |d| d.p(unit(24.)))
+                        .child(body.clone()),
+                    p,
+                )),
+            )
             .child(
                 div()
                     .flex()
@@ -373,28 +388,39 @@ impl Workspace {
                     .gap(unit(10.))
                     .px(unit(18.))
                     .py(unit(12.))
+                    .items_center()
+                    .when_some(footer, |d, element| {
+                        d.px(unit(16.))
+                            .py(unit(8.))
+                            .child(div().flex_1().child(element))
+                    })
                     .border_t_1()
                     .border_color(p.border)
                     .child(
-                        p.action_button("form-cancel")
-                            .h(unit(32.))
-                            .min_w(unit(68.))
-                            .label(tr(self.zh, "取消", "Cancel"))
-                            .disabled(busy)
-                            .on_click(cx.listener(cancel)),
+                        crate::ui::confirm::dialog_button(
+                            cx,
+                            p,
+                            "form-cancel",
+                            tr(self.zh, "取消", "Cancel"),
+                            ButtonVariant::Secondary,
+                        )
+                        .disabled(busy)
+                        .on_click(cx.listener(cancel)),
                     )
                     .child(
-                        p.action_button("form-save")
-                            .primary()
-                            .h(unit(32.))
-                            .min_w(unit(68.))
-                            .label(tr(self.zh, "保存", "Save"))
-                            .disabled(busy)
-                            .on_click(cx.listener(move |ws, _, w, cx| {
-                                if !ws.store.locked && ws.current_form(w.window_handle(), id) {
-                                    save(ws, w, cx)
-                                }
-                            })),
+                        crate::ui::confirm::dialog_button(
+                            cx,
+                            p,
+                            "form-save",
+                            tr(self.zh, "保存", "Save"),
+                            ButtonVariant::Primary,
+                        )
+                        .disabled(busy)
+                        .on_click(cx.listener(move |ws, _, w, cx| {
+                            if !ws.store.locked && ws.current_form(w.window_handle(), id) {
+                                save(ws, w, cx)
+                            }
+                        })),
                     ),
             )
     }
@@ -431,6 +457,7 @@ mod tests {
                             let body = cx.new(|_| Draft);
                             Content::Form {
                                 body: body.into(),
+                                footer: None,
                                 busy: Box::new(|_| false),
                                 save: std::rc::Rc::new(|_, _, _| {}),
                             }

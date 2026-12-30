@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::PanelButton as _;
 
 impl Workspace {
     fn agent_snippet(
@@ -13,8 +14,10 @@ impl Workspace {
         let display = text.split_whitespace().collect::<Vec<_>>().join(" ");
         row(self.palette, label, display).child(
             self.palette
-                .action_button(id)
-                .label(tr(self.zh, "复制", "Copy"))
+                .icon_button(id)
+                .size(unit(28.))
+                .tooltip(tr(self.zh, "复制", "Copy"))
+                .child(crate::icon("app-copy", 14., self.palette.text))
                 .disabled(text.is_empty() || !available)
                 .on_click(cx.listener(move |ws, _, _, cx| {
                     if ws.agent_page(generation) && available && !text.is_empty() {
@@ -104,7 +107,7 @@ impl Workspace {
                     row(p, title, details).child(
                         p.action_button(key)
                             .disabled(!can_launch)
-                            .label(tr(zh, "在本地终端启动", "Launch in local terminal"))
+                            .panel_label(tr(zh, "在本地终端启动", "Launch in local terminal"))
                             .on_click(cx.listener(move |ws, _, w, cx| {
                                 if !ws.agent_page(generation)
                                     || ws.settings.draft["cli"] == true
@@ -168,7 +171,7 @@ impl Workspace {
                     p.action_button("agent-refresh")
                         .disabled(self.settings.pending())
                         .loading(self.settings.pending())
-                        .label(tr(zh, "重新检测", "Detect again"))
+                        .panel_label(tr(zh, "重新检测", "Detect again"))
                         .on_click(cx.listener(move |ws, _, _, cx| {
                             if ws.agent_page(generation) && !ws.settings.pending() {
                                 ws.settings.draft["setup"] = Value::Null;

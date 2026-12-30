@@ -592,6 +592,7 @@ impl Workspace {
                 });
                 let busy = form.clone();
                 crate::form_window::Content::Form {
+                    footer: None,
                     body: form.clone().into(),
                     busy: Box::new(move |cx| busy.read(cx).saving),
                     save: std::rc::Rc::new(move |ws, w, cx| {
