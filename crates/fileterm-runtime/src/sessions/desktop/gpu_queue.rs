@@ -1,13 +1,11 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    io::Write,
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use flate2::{write::DeflateEncoder, Compression};
-
 pub(crate) const GPU_PACKET_FLAG: u32 = 0x8000_0000;
 pub(crate) const GPU_MORE_PENDING_FLAG: u32 = 0x4000_0000;
+#[cfg(any(feature = "desktop", test))]
 pub(crate) const GPU_DEFLATE_FLAG: u32 = 0x2000_0000;
 const GPU_OP_COUNT_MASK: u32 = 0x1FFF_FFFF;
 pub(crate) const MAX_IN_FLIGHT_GPU_FRAMES: usize = 6;
@@ -16,7 +14,9 @@ const MAX_MERGED_PACKET_BYTES: usize = 8 * 1024 * 1024;
 const MAX_QUEUED_GPU_BYTES: usize = 32 * 1024 * 1024;
 const COALESCE_MIN_FRAMES: usize = 3;
 const COALESCE_MIN_BYTES: usize = 2 * 1024 * 1024;
+#[cfg(any(feature = "desktop", test))]
 pub const MIN_COMPRESS_BODY_BYTES: usize = 96 * 1024;
+#[cfg(any(feature = "desktop", test))]
 const MAX_COMPRESSED_RATIO_PERCENT: usize = 60;
 const MAX_COVER_RECTS_PER_SURFACE: usize = 64;
 
@@ -206,7 +206,11 @@ fn cull_overwritten_bitmap_ops(
 /// Compresses the packet body after the 12-byte header using raw RFC 1951 deflate when
 /// below `MAX_COMPRESSED_RATIO_PERCENT` of the uncompressed body, setting `GPU_DEFLATE_FLAG`.
 /// Returns `(packet, did_compress)`.
+#[cfg(any(feature = "desktop", test))]
 pub fn compress_gpu_packet_with_result(packet: Vec<u8>) -> (Vec<u8>, bool) {
+    use flate2::{write::DeflateEncoder, Compression};
+    use std::io::Write;
+
     if packet.len() < 12 + MIN_COMPRESS_BODY_BYTES {
         return (packet, false);
     }
