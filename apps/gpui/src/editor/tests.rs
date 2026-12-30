@@ -38,6 +38,18 @@ fn selection_controls_match_connection_window(cx: &mut gpui_kit::TestAppContext)
             window.find("editor-input-password").bounds().top(),
             window.find("editor-input-username").bounds().top()
         );
+        window.click("editor-section-reliability", cx);
+        window.render_frame(cx);
+        let connect = window.find("editor-input-connectTimeoutSeconds").bounds();
+        let keepalive = window
+            .find("editor-input-keepaliveIntervalSeconds")
+            .bounds();
+        assert!(
+            (keepalive.top() - connect.top() - px(122.4)).abs() <= px(2.),
+            "{connect:?} {keepalive:?}"
+        );
+        window.click("editor-section-general", cx);
+        window.render_frame(cx);
         window.click("editor-target-network-device", cx);
         assert_eq!(
             view.read(cx).editor.as_ref().unwrap().form["deviceMode"],

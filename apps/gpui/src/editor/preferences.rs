@@ -72,14 +72,22 @@ impl Form<'_, '_> {
         stack(10.).child(pane).child(encoding)
     }
 
+    fn reliability_label(&self, title: gpui_kit::SharedString) -> Div {
+        // Keep the 14px label and its 6px gap in one box at fractional DPI.
+        div()
+            .min_h(unit(20.))
+            .pb(unit(6.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_size(crate::ui::text(12.))
+            .line_height(crate::ui::text(14.))
+            .text_color(self.palette.muted)
+            .child(title)
+    }
+
     fn preference_group(&self, title: &'static str) -> Div {
-        stack(6.).child(
-            div()
-                .font_weight(FontWeight::MEDIUM)
-                .text_size(crate::ui::text(12.))
-                .line_height(crate::ui::text(14.))
-                .text_color(self.palette.faint)
-                .child(title.to_uppercase()),
+        stack(0.).child(
+            self.reliability_label(title.to_uppercase().into())
+                .text_color(self.palette.faint),
         )
     }
 
@@ -141,11 +149,15 @@ impl Form<'_, '_> {
                         cx.notify();
                     }
                 }));
+            // Keep the two line boxes together when fractional DPI rounds their children.
             let mut choice = stack(4.)
+                .min_h(unit(10. + 18.2 + 4. + 19.2 + 10.))
                 .py(unit(10.))
                 .px(unit(12.))
-                .when(mode != "none", |d| {
-                    d.border_t_1().border_color(p.border_default)
+                .when(mode != "auto", |d| {
+                    d.min_h(unit(62.4))
+                        .border_b_1()
+                        .border_color(p.border_default)
                 })
                 .child(div().flex().child(button))
                 .child(self.preference_hint(hint).ml(unit(22.)));
@@ -211,16 +223,9 @@ impl Form<'_, '_> {
             .when(narrow, |d| d.flex_col());
         for (key, label, hint) in fields {
             row = row.child(
-                stack(6.)
+                stack(0.)
                     .when(!narrow, |d| d.flex_1())
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(self.palette.muted)
-                            .text_size(crate::ui::text(12.))
-                            .line_height(crate::ui::text(14.))
-                            .child(label),
-                    )
+                    .child(self.reliability_label(label.into()))
                     .child(self.input(key, "", hint)),
             );
         }
@@ -231,6 +236,9 @@ impl Form<'_, '_> {
         let p = self.palette;
         let zh = self.zh;
         let timeouts = stack(4.)
+            .min_h(unit(77.))
+            .border_b_1()
+            .border_color(p.border_default)
             .py(unit(10.))
             .px(unit(12.))
             .child(self.reliability_fields([
@@ -250,7 +258,7 @@ impl Form<'_, '_> {
             tr(zh, "启用保活", "Enable keepalive"),
             true,
             tr(zh, "定期发送协议保活包，及时发现半开连接；失败达到上限后才触发断线处理。", "Send periodic protocol keepalives to detect half-open connections. Disconnect handling starts only after the failure limit is reached."),
-        ).border_b_0().border_t_1();
+        ).border_b_0();
         if self.editor.form["keepaliveEnabled"] != false {
             keepalive = keepalive.child(self.reliability_fields([
                 (

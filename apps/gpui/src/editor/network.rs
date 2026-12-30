@@ -312,7 +312,9 @@ impl Form<'_, '_> {
     pub(super) fn network(&mut self) -> Div {
         let zh = self.zh;
         let p = self.palette;
-        let mut body = div().flex().flex_col().gap(unit(14.))
+        let scale = self.window.scale_factor();
+        let gap = gpui_kit::px((f32::from(unit(14.)) * scale).round() / scale);
+        let mut body = div().flex().flex_col().gap(gap)
             .child(row().w_auto().ml(unit(-2.)).mr(unit(2.)).gap(unit(10.))
                 .px(unit(13.)).py(unit(9.)).min_h(unit(38.)).rounded(unit(8.))
                 .bg(p.panel.blend(p.cyan.opacity(0.07)))
