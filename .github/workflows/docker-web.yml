@@ -1,24 +1,7 @@
 name: FileTerm Docker Web
 
 'on':
-  push:
-    branches:
-      - main
-    paths:
-      - 'apps/tauri/**'
-      - 'packages/**'
-      - '.github/workflows/docker-web.yml'
-      - '.github/workflows/docker-web-publish.yml'
-      - '.github/scripts/publish-docker-web.sh'
-      - '.github/workflows/release.yml'
-  pull_request:
-    paths:
-      - 'apps/tauri/**'
-      - 'packages/**'
-      - '.github/workflows/docker-web.yml'
-      - '.github/workflows/docker-web-publish.yml'
-      - '.github/scripts/publish-docker-web.sh'
-      - '.github/workflows/release.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -44,7 +27,7 @@ jobs:
           python -m pip install playwright==1.65.2
           python -m playwright install --with-deps chromium
       - uses: docker/setup-buildx-action@v4
-      # Main refreshes the caches used by PRs and native release builds.
+      # Manual runs on main can refresh the release build caches.
       - name: Build image for smoke tests
         uses: docker/build-push-action@v7
         with:

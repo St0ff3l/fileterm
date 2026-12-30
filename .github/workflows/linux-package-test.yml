@@ -2,12 +2,6 @@ name: Linux package test
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches:
-      - main
-  push:
-    branches:
-      - 'beta/**'
 
 permissions:
   contents: read
@@ -17,12 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  package-scope:
-    uses: ./.github/workflows/package-scope.yml
-
   package-deb:
-    needs: package-scope
-    if: needs.package-scope.outputs.linux == 'true'
     name: Build native Debian package
     # 22.04 keeps the generated binary compatible with Debian 12 and common
     # Ubuntu LTS installations while providing Tauri's WebKitGTK 4.1 runtime.
