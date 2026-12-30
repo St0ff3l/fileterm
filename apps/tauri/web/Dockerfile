@@ -9,8 +9,10 @@ COPY packages ./packages
 COPY apps/tauri/package.json apps/tauri/tsconfig.json apps/tauri/index.html apps/tauri/vite.config.ts ./apps/tauri/
 COPY apps/tauri/public ./apps/tauri/public
 COPY apps/tauri/scripts ./apps/tauri/scripts
+COPY assets/ui ./assets/ui
+COPY assets/styles ./assets/styles
 COPY apps/tauri/src ./apps/tauri/src
-COPY apps/tauri/src-tauri/icons ./apps/tauri/src-tauri/icons
+COPY assets/platform/icons/app/shared ./assets/platform/icons/app/shared
 
 RUN HUSKY=0 npm ci --ignore-scripts \
   && npm run build:packages \
@@ -31,7 +33,8 @@ COPY apps/tauri/src-tauri/Cargo.toml apps/tauri/src-tauri/Cargo.lock apps/tauri/
 COPY apps/tauri/src-tauri/.cargo ./apps/tauri/src-tauri/.cargo
 COPY apps/tauri/src-tauri/icons ./apps/tauri/src-tauri/icons
 COPY apps/tauri/src-tauri/linux ./apps/tauri/src-tauri/linux
-COPY apps/tauri/src/renderer/assets/app-icons ./apps/tauri/src/renderer/assets/app-icons
+COPY assets/platform ./assets/platform
+COPY assets/ui/app-icons ./assets/ui/app-icons
 COPY apps/tauri/src-tauri/src ./apps/tauri/src-tauri/src
 
 RUN cargo build \

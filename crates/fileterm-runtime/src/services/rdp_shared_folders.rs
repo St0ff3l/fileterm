@@ -255,7 +255,8 @@ mod tests {
         std::fs::create_dir_all(&share_a).unwrap();
         std::fs::create_dir_all(&share_b).unwrap();
 
-        let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root.clone());
+        let runtime =
+            crate::runtime::StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
         let app = AppHandle::from_web(runtime);
 
         let first = add_folders(&app, "prof-1", vec![share_a.clone()]).unwrap();

@@ -10,7 +10,7 @@ use std::{
     path::Path,
 };
 
-use tauri::utils::config::BundleType;
+use crate::desktop::BundleType;
 
 fn target_for_installation(
     bundle: Option<BundleType>,
@@ -72,42 +72,46 @@ fn command_output(
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn update_target(app: &tauri::AppHandle) -> Option<&'static str> {
-    use tauri::{utils::platform, Manager};
-
+pub(super) fn update_target(app: &dyn crate::desktop::Host) -> Option<&'static str> {
     static TARGET: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
     *TARGET.get_or_init(|| {
-        let bundle = platform::bundle_type();
+        let environment = app.linux_install();
+        let bundle = environment.bundle;
         // Arch packages reuse the DEB binary. Confirm ownership before invoking dpkg/rpm.
-        let package_owned = platform::current_exe().ok().is_some_and(|executable| {
-            let mut command = match bundle {
-                Some(BundleType::Deb) => {
-                    let mut command = std::process::Command::new("dpkg-query");
-                    command.arg("--search");
-                    command
-                }
-                Some(BundleType::Rpm) => {
-                    let mut command = std::process::Command::new("rpm");
-                    command.args(["-qf", "--queryformat", "%{NAME}"]);
-                    command
-                }
-                _ => return false,
-            };
-            command_output(command.arg(&executable), std::time::Duration::from_secs(2)).is_ok_and(
-                |output| {
-                    output.status.success()
-                        && owner_matches(
-                            bundle.as_ref().unwrap(),
-                            &String::from_utf8_lossy(&output.stdout),
-                            &executable,
-                        )
-                },
-            )
-        });
-        let environment = app.env();
+        let package_owned = environment
+            .executable
+            .clone()
+            .ok()
+            .is_some_and(|executable| {
+                let mut command = match bundle {
+                    Some(BundleType::Deb) => {
+                        let mut command = std::process::Command::new("dpkg-query");
+                        command.arg("--search");
+                        command
+                    }
+                    Some(BundleType::Rpm) => {
+                        let mut command = std::process::Command::new("rpm");
+                        command.args(["-qf", "--queryformat", "%{NAME}"]);
+                        command
+                    }
+                    _ => return false,
+                };
+                command_output(command.arg(&executable), std::time::Duration::from_secs(2))
+                    .is_ok_and(|output| {
+                        output.status.success()
+                            && owner_matches(
+                                bundle.as_ref().unwrap(),
+                                &String::from_utf8_lossy(&output.stdout),
+                                &executable,
+                            )
+                    })
+            });
+
         let has_appimage = environment.appimage.is_some()
             && environment.appdir.is_some_and(|directory| {
-                platform::current_exe()
+                environment
+                    .executable
+                    .clone()
                     .is_ok_and(|executable| executable.starts_with(Path::new(&directory)))
             });
         target_for_installation(bundle, std::env::consts::ARCH, has_appimage, package_owned)
@@ -260,21 +264,19 @@ fn install_appimage_with_backup(
 
 #[cfg(target_os = "linux")]
 pub(super) async fn install(app: &crate::runtime::AppHandle) -> Result<(), crate::AppError> {
-    use tauri::Manager;
-
-    let Some(tauri_app) = app.tauri() else {
+    let Some(host) = app.desktop() else {
         return super::open_release_page(app).await;
     };
 
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     let _operation = state.update_operation.lock().await;
-    if update_target(tauri_app).is_none()
+    if update_target(host).is_none()
         || super::current_update_mode(&super::get_status(app).await)
             == super::RELEASE_PAGE_UPDATE_MODE
     {
         return super::open_release_page(app).await;
     }
-    if !crate::request_file_editors_for_quit(tauri_app).await? {
+    if !host.confirm_quit().await? {
         return Ok(());
     }
     let Some(pending) = state.downloaded_update.lock().await.take() else {
@@ -290,23 +292,16 @@ pub(super) async fn install(app: &crate::runtime::AppHandle) -> Result<(), crate
         .await;
         return Ok(());
     };
-    let image = if matches!(
-        tauri::utils::platform::bundle_type(),
-        Some(BundleType::AppImage)
-    ) {
-        tauri_app.env().appimage.map(std::path::PathBuf::from)
+    let environment = host.linux_install();
+    let image = if matches!(environment.bundle, Some(BundleType::AppImage)) {
+        environment.appimage
     } else {
         None
     };
-    let restart_path =
-        tauri::process::current_binary(&tauri_app.env()).map_err(|error| error.to_string());
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let restart_path = restart_path?;
+    let result = crate::runtime::spawn_blocking(move || {
+        let restart_path = environment.restart_path?;
         // Refuse an inherited AppImage environment that would restart another application.
-        if image.is_none()
-            && tauri::utils::platform::current_exe().map_err(|error| error.to_string())?
-                != restart_path
-        {
+        if image.is_none() && environment.executable? != restart_path {
             return Err(
                 "启动环境与系统安装路径不一致，请从系统菜单重新打开 FileTerm 后再更新".to_string(),
             );
@@ -349,7 +344,7 @@ pub(super) async fn install(app: &crate::runtime::AppHandle) -> Result<(), crate
         return Ok(());
     }
     crate::commands::shutdown_session_workers(app).await;
-    tauri_app.request_restart();
+    host.request_restart();
     Ok(())
 }
 

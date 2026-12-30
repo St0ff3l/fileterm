@@ -3,7 +3,6 @@ use super::processes::creation_time;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use tauri::{WebviewWindow, WindowEvent, Wry};
 
 #[derive(Clone)]
 enum Registration {
@@ -31,29 +30,21 @@ fn forget(label: &str, closing: &Arc<Mutex<Registration>>) {
     }
 }
 
-pub fn track(window: &WebviewWindow<Wry>) {
-    let label = window.label().to_owned();
-    let state = Arc::new(Mutex::new(Registration::Pending));
-    let Ok(mut windows) = WINDOWS.lock() else {
-        return;
-    };
-    windows.insert(label.clone(), Arc::clone(&state));
-    drop(windows);
-    let closing = Arc::clone(&state);
-    window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Destroyed) {
-            forget(&label, &closing);
-        }
-    });
-    let captured = Arc::clone(&state);
-    let result = window.with_webview(move |webview| {
-        let identity = unsafe {
-            webview.controller().CoreWebView2().and_then(|core| {
-                let mut pid = 0;
-                core.BrowserProcessId(&mut pid)?;
-                Ok(pid)
-            })
-        };
+#[derive(Clone)]
+pub struct BrowserRegistration {
+    label: String,
+    state: Arc<Mutex<Registration>>,
+}
+impl BrowserRegistration {
+    pub fn register(label: String) -> Option<Self> {
+        let state = Arc::new(Mutex::new(Registration::Pending));
+        WINDOWS.lock().ok()?.insert(label.clone(), state.clone());
+        Some(Self { label, state })
+    }
+    pub fn closed(&self) {
+        forget(&self.label, &self.state)
+    }
+    pub fn captured(&self, identity: Result<u32, i32>) {
         let registration = match identity {
             Ok(pid) => match creation_time(pid) {
                 Ok(created) => Registration::Ready { pid, created },
@@ -66,15 +57,15 @@ pub fn track(window: &WebviewWindow<Wry>) {
             Err(error) => Registration::Failed {
                 stage: "browser-pid",
                 pid: None,
-                error: error.code().0.into(),
+                error: error.into(),
             },
         };
-        if let Ok(mut state) = captured.lock() {
+        if let Ok(mut state) = self.state.lock() {
             *state = registration;
         }
-    });
-    if result.is_err() {
-        if let Ok(mut state) = state.lock() {
+    }
+    pub fn dispatch_failed(&self) {
+        if let Ok(mut state) = self.state.lock() {
             *state = Registration::Failed {
                 stage: "webview-dispatch",
                 pid: None,

@@ -44,7 +44,7 @@ async fn encrypted_round_trip_preserves_nested_names_empty_folders_and_manual_or
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     let runtime = |label: &str| {
         let path = root.join(label);
-        AppHandle::from_web(crate::runtime::WebRuntime::new(
+        AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
             path.clone(),
             path.clone(),
             path,

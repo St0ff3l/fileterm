@@ -10,7 +10,7 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite;
 use tower::ServiceExt;
 
-use crate::runtime::{AppHandle, WebRuntime};
+use crate::runtime::{AppHandle, StandaloneRuntime};
 use crate::web::{build_router, WebServerState, WEB_SESSION_COOKIE};
 
 struct TempDirGuard(PathBuf);
@@ -48,7 +48,7 @@ fn test_state(temp: &TempDirGuard) -> WebServerState {
     )
     .unwrap();
 
-    let runtime = WebRuntime::new(data_dir, config_dir, home_dir);
+    let runtime = StandaloneRuntime::new(data_dir, config_dir, home_dir);
     let app = AppHandle::from_web(Arc::clone(&runtime));
     WebServerState::new(app, runtime, dist_dir, "test-secret-token".to_string())
 }

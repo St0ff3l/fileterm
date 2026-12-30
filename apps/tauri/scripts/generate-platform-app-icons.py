@@ -3,20 +3,21 @@
 Requires Pillow (`python -m pip install Pillow`). Run from any directory with:
     python apps/tauri/scripts/generate-platform-app-icons.py
 
-Export the Icon Composer projects to icons/app/shared/{variant}-1024.png first.
+Export the Icon Composer projects to assets/platform/icons/app/shared/{variant}-1024.png first.
 macOS Dock resources intentionally remain untouched: their transparent safety
 margin is part of the macOS icon contract. Windows/Linux exports fill the canvas.
 """
 
 from io import BytesIO
+from shutil import copyfile
 from pathlib import Path
 
 from PIL import Image, ImageCms
 
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE_DIR = ROOT / "apps/tauri/src/renderer/assets/app-icons"
-ICON_DIR = ROOT / "apps/tauri/src-tauri/icons"
+SOURCE_DIR = ROOT / "assets/ui/app-icons"
+ICON_DIR = ROOT / "assets/platform/icons"
 APP_ICON_DIR = ICON_DIR / "app"
 SHARED_APP_ICON_DIR = APP_ICON_DIR / "shared"
 WINDOWS_ICON_DIR = APP_ICON_DIR / "windows"
@@ -118,6 +119,11 @@ def main() -> None:
         (256, LINUX_ICON_DIR / "128x128@2x.png"),
     ):
         save_png(resized(default_icon, size), path)
+
+    # Tauri bundling needs app-local package inputs.
+    for source in (SHARED_APP_ICON_DIR / "glass-light-1024.png", WINDOWS_ICON_DIR / "glass-light.ico", *LINUX_ICON_DIR.glob("*.png")):
+        copyfile(source, ROOT / "apps/tauri/src-tauri/icons" / source.relative_to(ICON_DIR))
+
 
 if __name__ == "__main__":
     main()

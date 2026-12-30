@@ -332,6 +332,12 @@ async fn concurrent_tabs_recover_small_output_bursts_without_skipping_or_reorder
 #[cfg(feature = "desktop")]
 #[test]
 fn synchronous_window_command_can_register_without_tokio_context() {
+    // The desktop host owns a process-lifetime executor, even for synchronous IPC.
+    static HOST: std::sync::LazyLock<tokio::runtime::Runtime> =
+        std::sync::LazyLock::new(|| tokio::runtime::Runtime::new().unwrap());
+    crate::runtime::register_desktop_executor(HOST.handle().clone());
+    assert!(tokio::runtime::Handle::try_current().is_err());
+    assert_eq!(crate::runtime::tokio_handle().id(), HOST.handle().id());
     let state = WorkspaceState::default();
     state.register_terminal_output_channel("main", StreamChannel::from_test_callback(|_| Ok(())));
     for subscription in state.terminal_output_channels.lock().unwrap().values() {

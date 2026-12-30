@@ -109,9 +109,11 @@ test('icon components preserve sizing, CSS classes, currentColor and variable st
 })
 
 test('bundled SVG markup contains no executable content or external resources', () => {
-  const files = readdirSync(resolve(root, 'assets/icons'), { recursive: true }).filter((file) => file.endsWith('.svg'))
+  const files = readdirSync(resolve(root, '../../../../assets/ui/icons'), { recursive: true }).filter((file) =>
+    file.endsWith('.svg')
+  )
   for (const file of files) {
-    const source = readFileSync(resolve(root, 'assets/icons', file), 'utf8')
+    const source = readFileSync(resolve(root, '../../../../assets/ui/icons', file), 'utf8')
     assert.match(source, /^<svg\b/)
     assert.doesNotMatch(source, /<(?:script|foreignObject|image|use)\b|\bon\w+\s*=|\b(?:href|src)\s*=/i, file)
   }
@@ -120,7 +122,7 @@ test('bundled SVG markup contains no executable content or external resources', 
 })
 
 test('both JetBrains theme manifests resolve only to packaged, self-contained SVGs', () => {
-  const dir = resolve(root, 'assets/file-icons/jetbrains')
+  const dir = resolve(root, '../../../../assets/ui/file-icons/jetbrains')
   const themes = JSON.parse(readFileSync(dir + '.json', 'utf8'))
   const paths = new Set()
   for (const mode of ['jetbrains-dark', 'jetbrains-light']) {

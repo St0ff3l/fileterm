@@ -35,8 +35,8 @@ pub fn app_get_linux_window_corner_style() -> &'static str {
         .or_else(|| std::env::var("XDG_SESSION_DESKTOP").ok())
         .unwrap_or_default();
     #[cfg(all(feature = "desktop", target_os = "linux"))]
-    if let Some(backend) = crate::GTK_BACKEND.get() {
-        let session = if backend.is_wayland() { "wayland" } else { "x11" };
+    if let Some(&wayland) = crate::WAYLAND_SESSION.get() {
+        let session = if wayland { "wayland" } else { "x11" };
         return resolve_linux_window_corner_style(&desktop, session);
     }
     let session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
@@ -537,14 +537,7 @@ pub fn app_get_arch() -> String {
 }
 
 pub fn app_get_runtime_version() -> String {
-    #[cfg(feature = "desktop")]
-    {
-        tauri::VERSION.to_string()
-    }
-    #[cfg(not(feature = "desktop"))]
-    {
-        format!("web-{}", env!("CARGO_PKG_VERSION"))
-    }
+    format!("web-{}", env!("CARGO_PKG_VERSION"))
 }
 
 pub fn app_read_clipboard_text() -> Result<String, AppError> {
@@ -558,7 +551,9 @@ pub fn app_read_clipboard_text() -> Result<String, AppError> {
     }
     #[cfg(not(feature = "desktop"))]
     {
-        Err(AppError::Clipboard("网页模式请使用浏览器剪贴板".to_string()))
+        Err(AppError::Clipboard(
+            "网页模式请使用浏览器剪贴板".to_string(),
+        ))
     }
 }
 
@@ -574,7 +569,9 @@ pub fn app_write_clipboard_text(text: String) -> Result<(), AppError> {
     #[cfg(not(feature = "desktop"))]
     {
         let _ = text;
-        Err(AppError::Clipboard("网页模式请使用浏览器剪贴板".to_string()))
+        Err(AppError::Clipboard(
+            "网页模式请使用浏览器剪贴板".to_string(),
+        ))
     }
 }
 
@@ -604,7 +601,7 @@ pub async fn app_install_update(app: AppHandle) -> Result<(), AppError> {
 }
 
 pub fn app_open_logs_directory(app: AppHandle) -> Result<(), AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Command(
             "网页模式请通过日志下载接口获取日志文件".to_string(),
         ));

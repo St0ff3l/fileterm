@@ -158,7 +158,7 @@ impl Workspace {
             ));
         };
         let can_probe = cx.try_global::<RouteProbe>().is_some();
-        let locked = self.update_busy() || self.store.app.is_web() && !can_probe;
+        let locked = self.update_busy() || self.store.app.is_standalone() && !can_probe;
         let routes = available(&prefs);
         let report = latest(
             &self.settings.draft,

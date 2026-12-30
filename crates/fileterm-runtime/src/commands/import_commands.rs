@@ -87,7 +87,7 @@ pub async fn app_preview_connection_import(
     app: AppHandle,
     source: Option<String>,
 ) -> Result<Option<serde_json::Value>, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Command(
             "网页模式请通过浏览器上传连接配置文件".to_string(),
         ));
@@ -151,7 +151,7 @@ pub async fn app_commit_connection_json_import(
 }
 
 pub async fn app_export_connections(app: AppHandle, format: String) -> Result<bool, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Command(
             "网页模式请通过浏览器导出接口下载连接配置".to_string(),
         ));
@@ -190,7 +190,7 @@ pub async fn app_export_connections_as_files(
     app: AppHandle,
     format: String,
 ) -> Result<bool, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Command(
             "网页模式请通过浏览器导出接口下载连接配置".to_string(),
         ));

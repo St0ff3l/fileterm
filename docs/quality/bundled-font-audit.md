@@ -7,7 +7,7 @@ HarmonyOS Sans SC for the default UI. The shared renderer ships both faces on
 all platforms. The macOS desktop default requests neither. Explicit UI choices
 and monospace settings still use their previous stacks.
 
-The [source and license record](../../apps/tauri/src/renderer/assets/fonts/text/harmonyos-sans/README.md)
+The [source and license record](../../assets/ui/fonts/text/harmonyos-sans/README.md)
 identifies the Huawei archive. The build checks both fonts and the packaged
 agreement against that archive's file hashes. Settings → About displays the
 usage notice and copyright above a dedicated, offline copy of the agreement.

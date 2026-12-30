@@ -3,7 +3,7 @@ use std::{env, fs, path::Path};
 fn main() -> std::io::Result<()> {
     let out = env::var_os("OUT_DIR").unwrap();
     let out = Path::new(&out);
-    let stylesheet = "../tauri/src/renderer/styles/text-fonts.css";
+    let stylesheet = "../../assets/styles/text-fonts.css";
     println!("cargo:rerun-if-changed={stylesheet}");
     let css = fs::read_to_string(stylesheet)?;
     let mut fonts = String::from("vec![\n");
@@ -16,13 +16,13 @@ fn main() -> std::io::Result<()> {
             .trim()
             .trim_matches(['\'', '"']);
         let file = path
-            .strip_prefix("../assets/fonts/text/")
+            .strip_prefix("../ui/fonts/text/")
             .expect("local FileTerm font");
         assert!(
             file.ends_with(".ttf") && !file.contains(".."),
             "invalid font {file}"
         );
-        let path = format!("/../tauri/src/renderer/assets/fonts/text/{file}");
+        let path = format!("/../../assets/ui/fonts/text/{file}");
         println!("cargo:rerun-if-changed=.{path}");
         fonts.push_str(&format!(
             r#"Cow::Borrowed(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), {path:?}))),"#
@@ -36,7 +36,7 @@ fn main() -> std::io::Result<()> {
     fonts.push(']');
     fs::write(out.join("fonts.rs"), fonts)?;
 
-    let dir = Path::new("../tauri/src/renderer/assets/icons");
+    let dir = Path::new("../../assets/ui/icons");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut icons = String::from("match name {\n");
     for entry in fs::read_dir(dir)? {
@@ -97,7 +97,7 @@ fn main() -> std::io::Result<()> {
 
 // Use the same offline SVGs as the renderer, including its monochrome path data.
 fn file_icons(out: &Path) -> std::io::Result<()> {
-    let root = Path::new("../tauri/src/renderer/assets/file-icons");
+    let root = Path::new("../../assets/ui/file-icons");
     println!("cargo:rerun-if-changed={}", root.display());
     let mut cases = String::from("match key {\n");
     for group in ["file", "folder"] {

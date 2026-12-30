@@ -228,9 +228,8 @@ pub(super) async fn measure(
     let key = super::native::public_key(app)?;
     #[cfg(feature = "desktop")]
     let key = app
-        .tauri()
-        .and_then(|a| a.config().plugins.0.get("updater"))
-        .and_then(|config| config["pubkey"].as_str())
+        .desktop()
+        .and_then(|host| host.updater_key())
         .ok_or("未配置更新公钥")?
         .to_owned();
     let client = Client::builder()

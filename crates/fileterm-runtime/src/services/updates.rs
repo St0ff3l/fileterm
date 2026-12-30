@@ -118,7 +118,7 @@ pub fn gpui_portable_filename(version: &str, arch: &str) -> Option<String> {
     ))
 }
 
-#[cfg(any(test, target_os = "windows"))]
+#[cfg(any(test, all(feature = "desktop", target_os = "windows")))]
 fn windows_update_target_for_portable(
     is_portable: bool,
     architecture: &str,
@@ -153,12 +153,12 @@ fn primary_update_mode(app: &AppHandle) -> &'static str {
         return RELEASE_PAGE_UPDATE_MODE;
     }
     #[cfg(feature = "desktop")]
-    if app.is_web() {
+    if app.is_standalone() {
         return RELEASE_PAGE_UPDATE_MODE;
     }
     #[cfg(target_os = "linux")]
-    if let Some(tauri_app) = app.tauri() {
-        if linux::update_target(tauri_app).is_none() {
+    if let Some(host) = app.desktop() {
+        if linux::update_target(host).is_none() {
             return RELEASE_PAGE_UPDATE_MODE;
         }
     }
@@ -362,45 +362,6 @@ fn updater_manifest_url(tag: &str) -> Result<url::Url, String> {
 }
 
 #[cfg(all(
-    feature = "desktop",
-    any(target_os = "windows", target_os = "macos", target_os = "linux")
-))]
-fn updater_for_release(
-    app: &AppHandle,
-    tag: &str,
-) -> Result<tauri_plugin_updater::Updater, String> {
-    use tauri_plugin_updater::UpdaterExt;
-
-    let tauri_app = app
-        .tauri()
-        .ok_or_else(|| "当前运行环境不支持应用内更新".to_string())?;
-    let endpoint = updater_manifest_url(tag)?;
-    let builder = tauri_app.updater_builder();
-    #[cfg(target_os = "windows")]
-    let builder =
-        match windows_update_target_for_portable(is_portable_build(), std::env::consts::ARCH) {
-            Some(target) => builder.target(target),
-            None => builder,
-        };
-    #[cfg(target_os = "linux")]
-    let builder =
-        builder.target(linux::update_target(tauri_app).ok_or("当前安装格式不支持应用内更新")?);
-    let updater = builder
-        .timeout(std::time::Duration::from_secs(20))
-        .configure_client(|client| {
-            client
-                .https_only(true)
-                .connect_timeout(std::time::Duration::from_secs(15))
-                .read_timeout(std::time::Duration::from_secs(60))
-        })
-        .endpoints(vec![endpoint])
-        .map_err(|error| format!("更新地址配置失败: {error}"))?
-        .build()
-        .map_err(|error| format!("自动更新初始化失败: {error}"))?;
-    Ok(updater)
-}
-
-#[cfg(all(
     any(feature = "desktop", all(windows, feature = "portable-updater")),
     any(target_os = "windows", target_os = "macos", target_os = "linux")
 ))]
@@ -541,10 +502,10 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
         .update_operation
         .clone();
     let _operation_guard = update_operation.lock().await;
-    let Some(tauri_app) = app.tauri() else {
+    let Some(host) = app.desktop() else {
         return open_release_page(app).await;
     };
-    if is_portable_build() && !crate::request_file_editors_for_quit(tauri_app).await? {
+    if is_portable_build() && !host.confirm_quit().await? {
         return Ok(());
     }
     let pending = app
@@ -589,7 +550,7 @@ async fn install_windows_update(app: &AppHandle) -> Result<(), AppError> {
         set_status(app, status).await;
     } else if is_portable_build() {
         crate::services::logging::info(app, "update", "portable helper ready; exiting for update");
-        tauri_app.exit(0);
+        host.exit(0);
     }
     Ok(())
 }
@@ -615,7 +576,7 @@ pub async fn download(app: &AppHandle) -> Result<(), AppError> {
 }
 
 pub async fn install(app: &AppHandle) -> Result<(), AppError> {
-    if STORE_BUILD || app.is_web() {
+    if STORE_BUILD || app.is_standalone() {
         return open_release_page(app).await;
     }
     #[cfg(all(feature = "desktop", target_os = "macos"))]

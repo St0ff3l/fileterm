@@ -25,8 +25,6 @@ pub(crate) mod webview_processes;
     any(not(feature = "desktop"), feature = "windows-scheduler-fixture")
 ))]
 pub(crate) mod webview_processes {
-    pub fn track<T>(_: &T) {}
-
     pub(super) fn snapshot() -> (Vec<u32>, serde_json::Value) {
         (
             Vec::new(),

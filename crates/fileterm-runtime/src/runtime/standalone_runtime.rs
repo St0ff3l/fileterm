@@ -57,7 +57,7 @@ struct ConnectedWebClient {
     replaced: CancellationToken,
 }
 
-pub struct WebRuntime {
+pub struct StandaloneRuntime {
     pub workspace: WorkspaceState,
     #[cfg(feature = "remote-desktop")]
     pub(crate) font_bold_weights: StdMutex<HashMap<String, u16>>,
@@ -69,7 +69,7 @@ pub struct WebRuntime {
     pub home_dir: PathBuf,
 }
 
-impl WebRuntime {
+impl StandaloneRuntime {
     pub fn new(data_dir: PathBuf, config_dir: PathBuf, home_dir: PathBuf) -> Arc<Self> {
         let (events_tx, _) = broadcast::channel(EVENT_BROADCAST_CAPACITY);
         Arc::new(Self {

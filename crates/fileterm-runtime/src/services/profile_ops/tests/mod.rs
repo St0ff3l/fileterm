@@ -446,7 +446,8 @@ mod tests {
             "fileterm-profile-recovery-{}",
             uuid::Uuid::new_v4()
         ));
-        let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root.clone());
+        let runtime =
+            crate::runtime::StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
         let app = AppHandle::from_web(runtime);
         let profiles = [json!({"id":"p1", "type":"ssh", "password":"test-password"})];
         persist_profiles(&app, &profiles).unwrap();

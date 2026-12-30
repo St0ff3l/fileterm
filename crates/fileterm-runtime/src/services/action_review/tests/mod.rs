@@ -245,7 +245,7 @@ async fn saved_privilege_is_reused_and_rejection_only_suspends_the_matching_cred
     use crate::services::profile_ops;
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     let open = || {
-        AppHandle::from_web(crate::runtime::WebRuntime::new(
+        AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
             root.clone(),
             root.clone(),
             root.clone(),

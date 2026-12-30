@@ -561,11 +561,11 @@ impl Palette {
     fn base_css(name: &str) -> &'static str {
         match name {
             "fileterm-light" | "default-light" => {
-                include_str!("../../tauri/src/renderer/styles/tokens/fileterm-light.css")
+                include_str!("../../../assets/styles/tokens/fileterm-light.css")
             }
-            "codex-dark" => include_str!("../../tauri/src/renderer/styles/tokens/codex-dark.css"),
-            "codex-light" => include_str!("../../tauri/src/renderer/styles/tokens/codex-light.css"),
-            _ => include_str!("../../tauri/src/renderer/styles/tokens/fileterm-dark.css"),
+            "codex-dark" => include_str!("../../../assets/styles/tokens/codex-dark.css"),
+            "codex-light" => include_str!("../../../assets/styles/tokens/codex-light.css"),
+            _ => include_str!("../../../assets/styles/tokens/fileterm-dark.css"),
         }
     }
 
@@ -583,9 +583,9 @@ impl Palette {
         let color = |key| theme::token(css, key);
         // Skins can inherit FileTerm's terminal, focus and window control colors.
         let inherited = if dark {
-            include_str!("../../tauri/src/renderer/styles/tokens/fileterm-dark.css")
+            include_str!("../../../assets/styles/tokens/fileterm-dark.css")
         } else {
-            include_str!("../../tauri/src/renderer/styles/tokens/fileterm-light.css")
+            include_str!("../../../assets/styles/tokens/fileterm-light.css")
         };
         let control = |key| {
             if css.contains(&format!("--ref-{key}:")) {

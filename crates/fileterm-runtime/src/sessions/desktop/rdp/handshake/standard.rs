@@ -77,7 +77,7 @@ pub(super) async fn negotiate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::WebRuntime;
+    use crate::runtime::StandaloneRuntime;
     use ironrdp_core::encode_vec;
     use ironrdp_pdu::{
         gcc::{
@@ -159,7 +159,7 @@ mod tests {
     #[tokio::test]
     async fn standard_is_explicit_encrypted_and_never_offers_credentials_or_redirection() {
         let root = std::env::temp_dir();
-        let app = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root));
+        let app = AppHandle::from_web(StandaloneRuntime::new(root.clone(), root.clone(), root));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut profile = json!({
             "type": "rdp", "host": "127.0.0.1", "port": listener.local_addr().unwrap().port(),

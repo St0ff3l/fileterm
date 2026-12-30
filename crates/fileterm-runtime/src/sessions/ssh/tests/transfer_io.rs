@@ -717,7 +717,7 @@ async fn download_canceled_after_out_of_order_reply_keeps_only_the_contiguous_pr
 }
 
 async fn check_download_checkpoint(concurrent: bool, cancel_after_last: bool) {
-    use crate::runtime::WebRuntime;
+    use crate::runtime::StandaloneRuntime;
     use russh_sftp::protocol::{Attrs, Data, FileAttributes, Handle, Packet, Version};
     use tokio::io::DuplexStream;
     use tokio_util::bytes::Bytes;
@@ -735,7 +735,11 @@ async fn check_download_checkpoint(concurrent: bool, cancel_after_last: bool) {
     }
 
     let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-    let app = AppHandle::from_web(WebRuntime::new(dir.clone(), dir.clone(), dir.clone()));
+    let app = AppHandle::from_web(StandaloneRuntime::new(
+        dir.clone(),
+        dir.clone(),
+        dir.clone(),
+    ));
     let path = dir.join("checkpoint");
     tokio::fs::create_dir_all(&dir).await.unwrap();
     tokio::fs::write(&path, b"abc").await.unwrap();

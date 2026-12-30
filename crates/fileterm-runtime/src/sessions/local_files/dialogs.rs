@@ -2,7 +2,7 @@ pub async fn app_select_local_files(
     app: AppHandle,
     default_path: Option<String>,
 ) -> Result<Vec<String>, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Storage(
             "网页模式请通过浏览器选择文件".to_string(),
         ));
@@ -35,7 +35,7 @@ pub async fn app_select_local_directory(
     app: AppHandle,
     default_path: Option<String>,
 ) -> Result<Option<String>, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Storage(
             "网页模式不支持系统目录选择对话框".to_string(),
         ));

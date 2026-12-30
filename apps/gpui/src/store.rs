@@ -5,7 +5,7 @@ use std::{
 
 use fileterm_lib::{
     AppError, commands,
-    runtime::{AppHandle, WebRuntime},
+    runtime::{AppHandle, StandaloneRuntime},
     services::logging,
     storage,
 };
@@ -44,7 +44,7 @@ impl Store {
             )
         };
         // The in-process runtime owns paths, workspace state and events. No web server is started.
-        let app = AppHandle::from_gpui(WebRuntime::new(data, config, home));
+        let app = AppHandle::from_gpui(StandaloneRuntime::new(data, config, home));
         logging::init(&app);
         let migration = Self::prepare_storage(&app, custom_directory);
         logging::install_panic_hook();
@@ -404,9 +404,13 @@ mod tests {
     fn startup_uses_isolated_runtime_for_tunnels_and_local_bridge() {
         assert!(storage::portable_config_directory().is_none());
         let root = std::env::temp_dir().join(storage::new_id("fileterm-tunnel-startup"));
-        let app = AppHandle::from_gpui(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let app = AppHandle::from_gpui(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
         let store = Store::from_app(app).unwrap();
-        let mut events = store.app.web_runtime().unwrap().subscribe_events();
+        let mut events = store.app.standalone_runtime().unwrap().subscribe_events();
         store.start_services().unwrap();
         let descriptor = root.join("mcp-runtime.json");
         assert!(descriptor.is_file());
@@ -429,8 +433,11 @@ mod tests {
         assert!(storage::portable_config_directory().is_none());
         let root = std::env::temp_dir().join(storage::new_id("fileterm-bridge-pair"));
         let open = || {
-            let app =
-                AppHandle::from_gpui(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+            let app = AppHandle::from_gpui(StandaloneRuntime::new(
+                root.clone(),
+                root.clone(),
+                root.clone(),
+            ));
             let store = Store::from_app(app).unwrap();
             let _runtime = store.runtime.enter();
             fileterm_lib::services::mcp::start_runtime(&store.app).unwrap();
@@ -459,7 +466,11 @@ mod tests {
         let root = std::env::temp_dir().join(storage::new_id("fileterm-bridge-error"));
         let path = root.join("mcp-runtime.json");
         std::fs::create_dir_all(&path).unwrap();
-        let app = AppHandle::from_gpui(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let app = AppHandle::from_gpui(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
         let store = Store::from_app(app).unwrap();
         assert!(store.start_services().is_err());
         assert!(path.is_dir());
@@ -488,7 +499,11 @@ mod tests {
         std::fs::write(source.join("folders.json"), folders.to_string()).unwrap();
         let open = |name: &str, custom| {
             let dir = root.join(name);
-            let app = AppHandle::from_gpui(WebRuntime::new(dir.clone(), dir.clone(), root.clone()));
+            let app = AppHandle::from_gpui(StandaloneRuntime::new(
+                dir.clone(),
+                dir.clone(),
+                root.clone(),
+            ));
             Store::prepare_storage(&app, custom).unwrap();
             dir.join("folders.json")
         };
@@ -516,7 +531,7 @@ mod tests {
             )
             .unwrap();
         drop(store);
-        let reopened = Store::from_app(AppHandle::from_gpui(WebRuntime::new(
+        let reopened = Store::from_app(AppHandle::from_gpui(StandaloneRuntime::new(
             root.clone(),
             root.clone(),
             root.clone(),
@@ -552,7 +567,7 @@ mod tests {
         assert!(storage::portable_config_directory().is_none());
         let dir = std::env::temp_dir().join(storage::new_id("fileterm-gpui-test"));
         let open = || {
-            Store::from_app(AppHandle::from_web(WebRuntime::new(
+            Store::from_app(AppHandle::from_web(StandaloneRuntime::new(
                 dir.clone(),
                 dir.clone(),
                 dir.clone(),

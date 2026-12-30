@@ -2,7 +2,7 @@
 
 ## 液态玻璃
 
-默认图标为白色液态玻璃（`glass-light`）。深色液态玻璃（`glass-dark`）是独立选项。二者共享 `FileTerm-liquid-glass.icon` 工程，分别导出 macOS 的 Default 和 Dark，使用 design generation 27、1024×1024、scale 1。将结果保存到 `apps/tauri/src-tauri/icons/app/shared/` 下的 `glass-light-1024.png` 和 `glass-dark-1024.png`。白色用于安装包、网页和插件。
+默认图标为白色液态玻璃（`glass-light`）。深色液态玻璃（`glass-dark`）是独立选项。二者共享 `FileTerm-liquid-glass.icon` 工程，分别导出 macOS 的 Default 和 Dark，使用 design generation 27、1024×1024、scale 1。将结果保存到 `assets/platform/icons/app/shared/` 下的 `glass-light-1024.png` 和 `glass-dark-1024.png`。白色用于安装包、网页和插件。
 
 原生工程有七个组，共十一份 SVG。前后盖分别使用 `cover-pane-inset.svg` 和 `back-pane-inset.svg` 生成内侧玻璃反光。白色和深色共用沿前盖裁剪的 `02-paper.svg`，只露出纸张顶部。
 
@@ -62,6 +62,6 @@
 - `FileTerm.icon/`、`FileTerm-material.icon/`、`FileTerm-clean.icon/` 分别对应 classic、material、clean 三种 Icon Composer 文稿包；在访达中打开即可。VS Code 会把 `.icon` 包显示成文件夹。
 - `svg/`、`svg-material/`、`svg-clean/` 是对应变体可单独编辑的图层 SVG。
 
-Windows/Linux 的 1024px 满版母图从各工程直接导出到 `apps/tauri/src-tauri/icons/app/shared/<variant>-1024.png`（深色液态玻璃使用 Dark，其余使用 Default，1024×1024、scale 1），然后运行 `apps/tauri/scripts/generate-platform-app-icons.py` 生成较小 PNG、ICO 和 tray 资源。不要从带留白的 macOS Dock PNG 放大生成母图；macOS `dock-*.png` 单独保留四边各 100px 的透明安全边距。
+Windows/Linux 的 1024px 满版母图从各工程直接导出到 `assets/platform/icons/app/shared/<variant>-1024.png`（深色液态玻璃使用 Dark，其余使用 Default，1024×1024、scale 1），然后运行 `apps/tauri/scripts/generate-platform-app-icons.py` 生成较小 PNG、ICO 和 tray 资源。不要从带留白的 macOS Dock PNG 放大生成母图；macOS `dock-*.png` 单独保留四边各 100px 的透明安全边距。
 
 旧版图层使用 1024×1024 坐标，Composer 缩放为 100%、偏移为 0。旧版银圈内沿由 Apple ictool 渲染的系统蒙版轮廓等距内缩 40px 得到；外沿由系统裁切。终端符号保留原版形状与尺寸，并按可见轮廓整体居中。

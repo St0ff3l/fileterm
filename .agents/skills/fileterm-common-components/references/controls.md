@@ -46,14 +46,14 @@
 
 - **应用身份与 UI 图标严格隔离**：
   - 应用本体身份图标（`apps/tauri/src-tauri/icons/*` 平台图标、`assets/icons/trayTemplate.svg` 托盘模板、`apps/tauri/public/icon.png` Favicon）供操作系统与外壳使用，严禁与 UI 业务图标混合存放。
-  - 界面操作与功能图标一律就地归档于 `apps/tauri/src/renderer/assets/icons/`，且必须按功能域归类到子目录：
+  - 界面操作与功能图标一律就地归档于 `assets/ui/icons/`，且必须按功能域归类到子目录：
     - `actions/`：操作与编辑（增删改查、保存、刷新、排序等）
     - `navigation/`：页面导航与窗口（前进后退、折叠、全屏、关闭等）
     - `files/`：文件与存储（文件夹、文件类型、上传下载等）
     - `network/`：连接与终端（终端模拟、局域网、DNS、云同步等）
     - `security/`：安全与权限（锁、密钥、盾牌、指纹、可见性等）
     - `system/`：系统与偏好（设置、调色板、语言、更新、日志等）
-- **本地 SVG 规则**：应用自身的静态 UI 图标必须来自仓库内独立 SVG 文件，存放在 `apps/tauri/src/renderer/assets/icons/<功能域>/`；优先复用 `<AppIcon />` 或 `<MaterialIcon />` 已注册的素材。缺少素材时新增 SVG 并接入对应注册表，保留原有图形与显示尺寸。
+- **本地 SVG 规则**：应用自身的静态 UI 图标必须来自仓库内独立 SVG 文件，存放在 `assets/ui/icons/<功能域>/`；优先复用 `<AppIcon />` 或 `<MaterialIcon />` 已注册的素材。缺少素材时新增 SVG 并接入对应注册表，保留原有图形与显示尺寸。
   - 禁止在 TSX/CSS 中直接画静态图标路径、用字符或 emoji 代替，也禁止用 WebFont、网络/CDN 作为图标来源。SVG 应继承 `currentColor`；有意使用多色或固定品牌色的现有素材保留原设计。动态图表和第三方编辑器内部图标不属于静态 UI 图标。
   - 操作系统 Dock、任务栏、启动器和托盘图标仍按应用身份资产管理，不放入 renderer UI 图标目录。
 

@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url)
 
 test('FileTerm navigation colors leave presets and custom themes on their own hover surfaces', () => {
   const tokens = (name) =>
-    readFileSync(new URL(`../../src/renderer/styles/tokens/${name}.css`, import.meta.url), 'utf8')
+    readFileSync(new URL(`../../../../assets/styles/tokens/${name}.css`, import.meta.url), 'utf8')
   for (const variant of ['light', 'dark']) {
     const css = tokens(`fileterm-${variant}`)
     const rules = css.split('}').filter((rule) => rule.includes('--ref-sidebar-navigation-highlight:'))
@@ -19,7 +19,7 @@ test('FileTerm navigation colors leave presets and custom themes on their own ho
     assert.ok(selector.includes(":not([data-theme-custom='true'])"))
   }
   assert.match(
-    tokens('semantic'),
+    readFileSync(new URL('../../src/renderer/styles/tokens/semantic.css', import.meta.url), 'utf8'),
     /--sidebar-navigation-highlight: var\(--ref-sidebar-navigation-highlight, var\(--surface-hover\)\)/
   )
 })
@@ -183,7 +183,7 @@ test('default FileTerm theme keeps OKLCH blue ramp and restores v2.3.3 red/green
   assert.equal(light.theme.semanticColors.dangerAction, '#d32f2f')
 
   const darkTokens = readFileSync(
-    new URL('../../src/renderer/styles/tokens/fileterm-dark.css', import.meta.url),
+    new URL('../../../../assets/styles/tokens/fileterm-dark.css', import.meta.url),
     'utf8'
   )
   assert.match(darkTokens, /--ref-status-success:\s*#34d399;/)
@@ -192,7 +192,7 @@ test('default FileTerm theme keeps OKLCH blue ramp and restores v2.3.3 red/green
   assert.match(darkTokens, /--ref-action-danger-bg:\s*#c93b3b;/)
 
   const lightTokens = readFileSync(
-    new URL('../../src/renderer/styles/tokens/fileterm-light.css', import.meta.url),
+    new URL('../../../../assets/styles/tokens/fileterm-light.css', import.meta.url),
     'utf8'
   )
   assert.match(lightTokens, /--ref-surface-canvas:\s*#fafafa;/)
@@ -427,7 +427,7 @@ test('app icon selection stays on the latest click while native saves settle and
 test('monochrome file categories and JetBrains name, suffix and folder matches remain distinct', () => {
   const { monochromeFileIcon } = loadTsModule('../../src/renderer/features/files/file-kind.ts', { '../../i18n': {} })
   const { jetBrainsFileIcon } = loadTsModule('../../src/renderer/features/files/jetbrains-file-icon.ts', {
-    '../../assets/file-icons/jetbrains.json': require('../../src/renderer/assets/file-icons/jetbrains.json')
+    '../../../../../../assets/ui/file-icons/jetbrains.json': require('../../../../assets/ui/file-icons/jetbrains.json')
   })
   for (const name of ['login.spec.ts', 'App.tsx', 'Dockerfile', 'deploy.sh', '.gitignore', 'config.yaml']) {
     assert.equal(monochromeFileIcon(name), 'FileCode')

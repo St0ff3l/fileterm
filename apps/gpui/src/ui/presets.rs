@@ -12,12 +12,12 @@ macro_rules! preset {
             $label,
             [
                 include_str!(concat!(
-                    "../../../tauri/src/renderer/styles/tokens/iterm2-",
+                    "../../../../assets/styles/tokens/iterm2-",
                     $id,
                     "-dark.css"
                 )),
                 include_str!(concat!(
-                    "../../../tauri/src/renderer/styles/tokens/iterm2-",
+                    "../../../../assets/styles/tokens/iterm2-",
                     $id,
                     "-light.css"
                 )),

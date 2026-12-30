@@ -37,11 +37,5 @@ include!("lib/error.rs");
 
 #[cfg(feature = "desktop")]
 pub mod desktop;
-#[cfg(feature = "desktop")]
-use desktop::*;
 #[cfg(all(feature = "desktop", target_os = "linux"))]
-pub static GTK_BACKEND: std::sync::OnceLock<gtk::gdk::Backend> = std::sync::OnceLock::new();
-#[cfg(feature = "desktop")]
-fn runtime_app(app: &tauri::AppHandle) -> runtime::AppHandle {
-    runtime::AppHandle::from_tauri(app.clone())
-}
+pub static WAYLAND_SESSION: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

@@ -5,15 +5,11 @@ pub(super) fn public_key(app: &AppHandle) -> Result<String, String> {
     if !app.is_native_desktop() {
         return Err("当前环境不支持应用内更新".into());
     }
-    let config: Value = serde_json::from_str(include_str!(
-        "../../../../../apps/tauri/src-tauri/tauri.windows.conf.json"
-    ))
-    .map_err(|_| "更新配置无效")?;
-    config["plugins"]["updater"]["pubkey"]
-        .as_str()
-        .filter(|s| !s.trim().is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| "未配置更新公钥".into())
+    let key = include_str!("../../../../../assets/platform/updater.pub").trim();
+    if key.is_empty() {
+        return Err("未配置更新公钥".into());
+    }
+    Ok(key.to_owned())
 }
 
 pub struct Update {

@@ -6,41 +6,13 @@ const RUNTIME_ICON: &str = "com.fileterm.desktop.runtime";
 pub(super) const DESKTOP_ENTRIES: [(&str, &str); 2] = [
     (
         "FileTerm.desktop",
-        include_str!("../../../../apps/tauri/src-tauri/linux/FileTerm.desktop"),
+        include_str!("../../../../assets/platform/linux/FileTerm.desktop"),
     ),
     (
         "com.fileterm.desktop.desktop",
-        include_str!("../../../../apps/tauri/src-tauri/linux/com.fileterm.desktop.desktop"),
+        include_str!("../../../../assets/platform/linux/com.fileterm.desktop.desktop"),
     ),
 ];
-
-#[cfg(all(feature = "desktop", target_os = "linux"))]
-pub(super) fn set_launcher_icon(app: &tauri::AppHandle, variant: &str) -> Result<(), String> {
-    use tauri::Manager;
-
-    // Development builds share preferences with the installed app, but must
-    // never replace its launchers with a target/debug executable.
-    if app.config().identifier != "com.fileterm.desktop" {
-        return Ok(());
-    }
-    let current_exe = std::env::current_exe().map_err(|error| error.to_string())?;
-    let executable = std::env::var_os("APPIMAGE")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| packaged_launcher(&current_exe));
-    let desktop_dir = app.path().desktop_dir().ok();
-    let data_dir = app.path().data_dir().map_err(|error| error.to_string())?;
-    update_launcher_icons(
-        &data_dir.join("applications"),
-        &app.path()
-            .app_data_dir()
-            .map_err(|error| error.to_string())?
-            .join("app-icons"),
-        &data_dir.join("icons"),
-        desktop_dir.as_deref(),
-        &executable,
-        variant,
-    )
-}
 
 #[cfg(all(feature = "linux-launcher", target_os = "linux"))]
 pub fn refresh_packaged_launcher(
@@ -59,7 +31,7 @@ pub fn refresh_packaged_launcher(
     )
 }
 
-fn packaged_launcher(current_exe: &Path) -> std::path::PathBuf {
+pub fn packaged_launcher(current_exe: &Path) -> std::path::PathBuf {
     // Universal deb and pacman use a wrapper. Keep that public entry point,
     // including when running the Debian 11 private compatibility binary.
     match current_exe.to_str() {
@@ -70,7 +42,7 @@ fn packaged_launcher(current_exe: &Path) -> std::path::PathBuf {
     }
 }
 
-fn update_launcher_icons(
+pub fn update_launcher_icons(
     applications_dir: &Path,
     icon_dir: &Path,
     themed_icons_dir: &Path,

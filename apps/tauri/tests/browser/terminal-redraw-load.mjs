@@ -22,7 +22,7 @@ try {
       ['Mono', 'jetbrains-mono/JetBrainsMono-400.ttf'],
       ['Noto Sans SC', 'noto-sans-sc/NotoSansSC-Variable.ttf']
     ]) {
-      const font = readFileSync(root + '/apps/tauri/src/renderer/assets/fonts/text/' + path).toString('base64')
+      const font = readFileSync(root + '/assets/ui/fonts/text/' + path).toString('base64')
       await page.addStyleTag({ content: `@font-face{font-family:'${name}';src:url(data:font/ttf;base64,${font})}` })
     }
     await page.evaluate(async () => {

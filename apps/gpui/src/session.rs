@@ -102,7 +102,7 @@ impl Sessions {
 
     pub fn new(store: &Store, window: &Window, cx: &mut Context<Workspace>) -> Self {
         let app = store.app.clone();
-        let mut events = app.web_runtime().unwrap().subscribe_events();
+        let mut events = app.standalone_runtime().unwrap().subscribe_events();
         let registration = fileterm_lib::storage::new_id("gpui-prompt");
         let ready = store
             .runtime

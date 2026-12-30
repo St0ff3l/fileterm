@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock};
 
 static THEMES: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!(
-        "../../../tauri/src/renderer/assets/file-icons/jetbrains.json"
+        "../../../../assets/ui/file-icons/jetbrains.json"
     ))
     .unwrap()
 });

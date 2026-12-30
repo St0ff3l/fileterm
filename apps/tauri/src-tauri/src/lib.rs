@@ -1,9 +1,15 @@
 #[cfg(feature = "desktop")]
-use fileterm_runtime::app_icon;
+mod app_icon;
+#[cfg(feature = "desktop")]
+mod desktop;
+#[cfg(any(all(target_os = "linux", feature = "desktop"), test))]
+mod linux_renderer;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
-use fileterm_runtime::macos_icon;
+mod macos_icon;
 #[cfg(all(feature = "desktop", target_os = "linux"))]
-pub use fileterm_runtime::{linux_rendering, GTK_BACKEND};
+pub use fileterm_runtime::linux_rendering;
+#[cfg(all(feature = "desktop", target_os = "linux"))]
+static GTK_BACKEND: std::sync::OnceLock<gtk::gdk::Backend> = std::sync::OnceLock::new();
 pub use fileterm_runtime::{
     run_cli, run_mcp_stdio, runtime, services, sessions, storage, AppError,
 };
@@ -16,7 +22,10 @@ pub mod web;
 
 #[cfg(feature = "desktop")]
 pub(crate) fn runtime_app(app: &tauri::AppHandle) -> crate::runtime::AppHandle {
-    crate::runtime::AppHandle::from_tauri(app.clone())
+    crate::runtime::AppHandle::from_desktop(
+        desktop::Desktop(app.clone()),
+        tauri::async_runtime::handle().inner().clone(),
+    )
 }
 
 #[cfg(feature = "desktop")]

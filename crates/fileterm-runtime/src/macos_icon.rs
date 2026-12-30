@@ -5,26 +5,12 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSData, NSDictionary, NSString, NSUserDefaults};
 use std::path::Path;
-#[cfg(feature = "desktop")]
-use tauri::AppHandle;
 
 const APP_ICON_PREFERENCE_KEY: &str = "app_icon";
 
 fn dock_icon(variant: &str) -> Option<objc2::rc::Retained<NSImage>> {
     let data = NSData::with_bytes(crate::app_icon::macos_icon_bytes(variant));
     NSImage::initWithData(NSImage::alloc(), &data)
-}
-
-#[cfg(feature = "desktop")]
-pub fn set_app_icon(app: &AppHandle, variant: &str) -> Result<(), String> {
-    let variant = variant.to_owned();
-    let logging_app = crate::runtime_app(app);
-    app.run_on_main_thread(move || {
-        if let Err(error) = apply_dock_icon(&logging_app, &variant) {
-            crate::services::logging::warn(&logging_app, "app-icon", error);
-        }
-    })
-    .map_err(|error| error.to_string())
 }
 
 pub fn apply_dock_icon(app: &crate::runtime::AppHandle, variant: &str) -> Result<(), String> {
@@ -59,22 +45,6 @@ pub fn apply_dock_icon(app: &crate::runtime::AppHandle, variant: &str) -> Result
     // SAFETY: The image is decoded from a bundled PNG and AppKit's setter accepts it.
     unsafe { NSApplication::sharedApplication(main_thread).setApplicationIconImage(Some(&icon)) };
     Ok(())
-}
-
-#[cfg(feature = "desktop")]
-pub fn show_about_panel(app: &AppHandle) -> Result<(), String> {
-    let logging_app = crate::runtime_app(app);
-    app.run_on_main_thread(move || {
-        let variant = NSUserDefaults::standardUserDefaults()
-            .stringForKey(&NSString::from_str(APP_ICON_PREFERENCE_KEY))
-            .map(|variant| variant.to_string())
-            .unwrap_or_default();
-
-        if let Err(error) = show_dock_about(&variant) {
-            crate::services::logging::warn(&logging_app, "app-icon", error);
-        }
-    })
-    .map_err(|error| format!("unable to open the About panel: {error}"))
 }
 
 pub fn show_dock_about(variant: &str) -> Result<(), String> {

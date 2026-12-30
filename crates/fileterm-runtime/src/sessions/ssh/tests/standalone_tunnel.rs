@@ -3,7 +3,7 @@ async fn standalone_tunnel_autostarts_without_a_shell_and_releases_its_port_on_s
     use crate::commands::{
         app_list_tunnel_profiles, app_save_tunnel_profile, app_set_standalone_tunnel_running,
     };
-    use crate::runtime::{AppHandle, WebRuntime};
+    use crate::runtime::{AppHandle, StandaloneRuntime};
     use serde_json::{json, Value};
 
     async fn wait_for_status(app: &AppHandle, id: &str, expected: &str) -> Value {
@@ -32,7 +32,7 @@ async fn standalone_tunnel_autostarts_without_a_shell_and_releases_its_port_on_s
     let fixture = start_openssh_fixture_with_config("MaxSessions 0\n");
     wait_for_openssh(fixture.port).await;
     let root = fixture.root.join("app");
-    let runtime = WebRuntime::new(root.clone(), root.clone(), root.clone());
+    let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
     let app = AppHandle::from_web(runtime.clone());
     let public_host_key = russh::keys::load_public_key(fixture.root.join("host-key.pub")).unwrap();
     let fingerprint = super::fingerprint_sha256_base64(&public_host_key);

@@ -5,8 +5,6 @@ mod category;
 mod format;
 mod layer;
 mod level;
-#[cfg(any(all(feature = "desktop", target_os = "linux"), test))]
-pub mod linux_renderer;
 mod panic;
 mod preferences;
 #[cfg(any(target_os = "windows", test))]
@@ -14,7 +12,8 @@ mod windows_performance;
 mod writer;
 
 #[cfg(all(feature = "desktop", target_os = "windows"))]
-pub use windows_performance::webview_processes::track as track_webview_processes;
+#[cfg(not(feature = "windows-scheduler-fixture"))]
+pub use windows_performance::webview_processes::BrowserRegistration;
 
 pub use category::LogCategory;
 pub use level::LogLevel;

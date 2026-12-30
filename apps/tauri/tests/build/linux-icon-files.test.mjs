@@ -74,7 +74,7 @@ test('Linux package verification checks installed launchers and portable AppImag
     const appimageDesktop = readFileSync(join(fixture, 'usr/share/applications/FileTerm.desktop'))
     put('FileTerm.desktop', appimageDesktop)
     const rootIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/glass-light-1024.png'))
-    const dirIcon = readFileSync(join(root, 'src-tauri/icons/app/shared/glass-light-256.png'))
+    const dirIcon = readFileSync(join(root, '../../assets/platform/icons/app/shared/glass-light-256.png'))
     put('fileterm.png', rootIcon)
     put('.DirIcon', dirIcon)
     for (const executable of ['AppRun', 'AppRun.wrapped', 'usr/bin/fileterm']) put(executable, 'fixture executable')

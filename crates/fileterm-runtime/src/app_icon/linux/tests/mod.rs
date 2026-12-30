@@ -397,7 +397,7 @@ fn desktop_exec_uses_both_escape_layers() {
 #[cfg(all(feature = "desktop", target_os = "linux"))]
 #[test]
 fn generated_entries_round_trip_through_native_gio_with_special_path_characters() {
-    use gtk::gio::prelude::{AppInfoExt, IconExt};
+    use gio::prelude::{AppInfoExt, IconExt};
     use std::os::unix::fs::PermissionsExt;
 
     let fixture = Fixture::new();
@@ -422,9 +422,7 @@ fn generated_entries_round_trip_through_native_gio_with_special_path_characters(
             entry.executable().as_deref(),
             Some(Path::new("/usr/bin/env"))
         );
-        entry
-            .launch(&[], None::<&gtk::gio::AppLaunchContext>)
-            .unwrap();
+        entry.launch(&[], None::<&gio::AppLaunchContext>).unwrap();
         for _ in 0..500 {
             if marker.exists() {
                 break;

@@ -13,7 +13,7 @@ fn system_fonts_do_not_displace_configured_cjk_fallbacks() {
     // Exercise competing CJK coverage even on a minimal Linux installation.
     system
         .add_fonts(vec![Cow::Borrowed(include_bytes!(
-            "../../../tauri/src/renderer/assets/fonts/text/noto-sans-sc/NotoSansSC-Variable.ttf"
+            "../../../../assets/ui/fonts/text/noto-sans-sc/NotoSansSC-Variable.ttf"
         ))])
         .unwrap();
     check_settings_fonts(system);

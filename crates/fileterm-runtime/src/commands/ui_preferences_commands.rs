@@ -2,8 +2,8 @@
 pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError> {
     let path = crate::storage::state_path(&app)?;
     if path.exists() {
-        let content = std::fs::read_to_string(&path)
-            .map_err(|error| AppError::Storage(error.to_string()))?;
+        let content =
+            std::fs::read_to_string(&path).map_err(|error| AppError::Storage(error.to_string()))?;
         let preferences: UiPreferences = serde_json::from_str(&content)
             .map_err(|error| AppError::Serialization(error.to_string()))?;
         Ok(normalize_ui_preferences(preferences))
@@ -34,7 +34,8 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
             ui_font_scale_percent: default_ui_font_scale_percent(),
             remember_window_size: default_remember_window_size(),
             workspace_mode: default_workspace_mode(),
-            topology_service_probe_interval_seconds: default_topology_service_probe_interval_seconds(),
+            topology_service_probe_interval_seconds:
+                default_topology_service_probe_interval_seconds(),
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
@@ -82,7 +83,9 @@ pub fn app_set_ui_preferences(
     #[cfg(all(feature = "desktop", target_os = "macos"))]
     let previous_compact_tab_bar = preferences.compact_tab_bar;
     #[cfg(all(feature = "desktop", target_os = "macos"))]
-    let theme_changed = input.theme.is_some() || input.theme_config.is_some() || input.follow_system_theme.is_some();
+    let theme_changed = input.theme.is_some()
+        || input.theme_config.is_some()
+        || input.follow_system_theme.is_some();
     if let Some(follow) = input.follow_system_theme {
         preferences.follow_system_theme = follow;
     }
@@ -138,7 +141,9 @@ pub fn app_set_ui_preferences(
         if app.is_web() {
             return Err(AppError::Command("Desktop only".into()));
         }
-        preferences.update_routes = routes.validate().map_err(|code| AppError::Command(code.into()))?;
+        preferences.update_routes = routes
+            .validate()
+            .map_err(|code| AppError::Command(code.into()))?;
     }
     if let Some(update_channel) = input.update_channel {
         preferences.update_channel = update_channel;
@@ -196,7 +201,8 @@ pub fn app_set_ui_preferences(
     if let Some(file_panel_remember_ratio) = input.file_panel_remember_ratio {
         preferences.file_panel_remember_ratio = file_panel_remember_ratio;
     }
-    if let Some(transfer_sidebar_collapsed_by_default) = input.transfer_sidebar_collapsed_by_default {
+    if let Some(transfer_sidebar_collapsed_by_default) = input.transfer_sidebar_collapsed_by_default
+    {
         preferences.transfer_sidebar_collapsed_by_default = transfer_sidebar_collapsed_by_default;
     }
     if let Some(value) = input.sftp_concurrent_reads {
@@ -282,9 +288,9 @@ pub fn app_set_ui_preferences(
         preferences.diagnostic_log_categories.clone(),
     );
     #[cfg(feature = "desktop")]
-    if let Some(tauri_app) = app.tauri() {
+    if let Some(host) = app.desktop() {
         if previous_app_icon != preferences.app_icon {
-            if let Err(error) = crate::app_icon::set_app_icon(tauri_app, &preferences.app_icon) {
+            if let Err(error) = host.set_app_icon(&preferences.app_icon) {
                 crate::services::logging::warn(
                     &app,
                     "ui-preferences",
@@ -294,14 +300,7 @@ pub fn app_set_ui_preferences(
         }
         #[cfg(target_os = "macos")]
         if previous_show_macos_menu_bar_icon != preferences.show_macos_menu_bar_icon {
-            let result = tauri_app
-                .tray_by_id("main")
-                .ok_or_else(|| AppError::Window("main tray icon is unavailable".to_string()))
-                .and_then(|tray| {
-                    tray.set_visible(preferences.show_macos_menu_bar_icon)
-                        .map_err(|error| AppError::Window(error.to_string()))
-                });
-            if let Err(error) = result {
+            if let Err(error) = host.tray_visible(preferences.show_macos_menu_bar_icon) {
                 crate::services::logging::warn(
                     &app,
                     "ui-preferences",
@@ -313,9 +312,7 @@ pub fn app_set_ui_preferences(
             || previous_terminal_zoom_locked != preferences.terminal_zoom_locked
             || previous_ui_zoom_locked != preferences.ui_zoom_locked
         {
-            if let Err(error) =
-                crate::install_localized_application_menu(tauri_app, preferences.locale == "enUS")
-            {
+            if let Err(error) = host.install_application_menu(preferences.locale == "enUS") {
                 // Preferences are already durable at this point. Do not report the
                 // whole save as failed (and invite a duplicate retry) merely because
                 // native menu refresh failed on the current platform.
@@ -326,9 +323,7 @@ pub fn app_set_ui_preferences(
                 );
             }
             if previous_locale != preferences.locale {
-                if let Err(error) =
-                    crate::install_localized_tray_menu(tauri_app, preferences.locale == "enUS")
-                {
+                if let Err(error) = host.install_tray_menu(preferences.locale == "enUS") {
                     crate::services::logging::warn(
                         &app,
                         "ui-preferences",
@@ -350,7 +345,7 @@ pub fn app_set_ui_preferences(
             || previous_compact_tab_bar != preferences.compact_tab_bar
             || theme_changed
         {
-            crate::schedule_macos_traffic_light_recalibration(tauri_app);
+            host.recalibrate();
         }
     }
     #[cfg(not(feature = "desktop"))]
@@ -367,7 +362,7 @@ pub fn app_set_ui_preferences(
         let _ = app.emit("app:ui-preferences-changed", &preferences);
     }
     #[cfg(feature = "desktop")]
-    if app.is_web() {
+    if app.is_standalone() {
         if monitoring_defaults_changed {
             schedule_disabled_monitoring_cleanup(&app, &preferences.connection_defaults);
         }

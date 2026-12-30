@@ -41,8 +41,8 @@
 }
 
 .window-tool-icon--open-in-full {
-  mask: url('../../assets/icons/navigation/open_in_full.svg') center / contain no-repeat;
-  -webkit-mask: url('../../assets/icons/navigation/open_in_full.svg') center / contain no-repeat;
+  mask: url('../../../../../../assets/ui/icons/navigation/open_in_full.svg') center / contain no-repeat;
+  -webkit-mask: url('../../../../../../assets/ui/icons/navigation/open_in_full.svg') center / contain no-repeat;
 }
 
 :root .fs-tabbar .window-tools .sidebar-toggle.ft-btn {
@@ -76,21 +76,21 @@
 }
 
 .window-tool-icon--close-fullscreen {
-  mask: url('../../assets/icons/navigation/close_fullscreen.svg') center / contain no-repeat;
-  -webkit-mask: url('../../assets/icons/navigation/close_fullscreen.svg') center / contain no-repeat;
+  mask: url('../../../../../../assets/ui/icons/navigation/close_fullscreen.svg') center / contain no-repeat;
+  -webkit-mask: url('../../../../../../assets/ui/icons/navigation/close_fullscreen.svg') center / contain no-repeat;
 }
 
 .window-tool-icon--auto-awesome {
-  mask: url('../../assets/icons/system/material-auto_awesome.svg') center / contain no-repeat;
-  -webkit-mask: url('../../assets/icons/system/material-auto_awesome.svg') center / contain no-repeat;
+  mask: url('../../../../../../assets/ui/icons/system/material-auto_awesome.svg') center / contain no-repeat;
+  -webkit-mask: url('../../../../../../assets/ui/icons/system/material-auto_awesome.svg') center / contain no-repeat;
 }
 
 .window-tool-icon--settings {
-  mask: url('../../assets/icons/system/settings.svg') center / contain no-repeat;
-  -webkit-mask: url('../../assets/icons/system/settings.svg') center / contain no-repeat;
+  mask: url('../../../../../../assets/ui/icons/system/settings.svg') center / contain no-repeat;
+  -webkit-mask: url('../../../../../../assets/ui/icons/system/settings.svg') center / contain no-repeat;
 }
 
 .window-tool-icon--lock {
-  mask: url('../../assets/icons/security/lock.svg') center / contain no-repeat;
-  -webkit-mask: url('../../assets/icons/security/lock.svg') center / contain no-repeat;
+  mask: url('../../../../../../assets/ui/icons/security/lock.svg') center / contain no-repeat;
+  -webkit-mask: url('../../../../../../assets/ui/icons/security/lock.svg') center / contain no-repeat;
 }

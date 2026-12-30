@@ -50,7 +50,7 @@ fn bold_weights(fonts: &[ImportedFont]) -> std::collections::HashMap<String, u16
 
 #[cfg(feature = "remote-desktop")]
 fn update_bold_weights(app: &AppHandle, index: &ImportedFontIndex) {
-    if let Some(runtime) = app.web_runtime() {
+    if let Some(runtime) = app.standalone_runtime() {
         *runtime
             .font_bold_weights
             .lock()
@@ -60,7 +60,7 @@ fn update_bold_weights(app: &AppHandle, index: &ImportedFontIndex) {
 
 #[cfg(feature = "remote-desktop")]
 pub fn imported_bold_weight(app: &AppHandle, family: &str) -> Option<u16> {
-    app.web_runtime()?
+    app.standalone_runtime()?
         .font_bold_weights
         .lock()
         .ok()?
@@ -172,7 +172,7 @@ pub fn list(app: &AppHandle) -> Result<Vec<ImportedFont>, AppError> {
 }
 
 pub async fn import(app: &AppHandle) -> Result<Option<ImportedFont>, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Command(
             "Web runtime imports fonts via HTTP upload".to_string(),
         ));

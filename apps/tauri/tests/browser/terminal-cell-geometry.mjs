@@ -31,9 +31,7 @@ try {
     page.on('pageerror', (error) => errors.push(error.message))
     await page.setContent('<main id="host"></main>')
     await page.addStyleTag({ path: root + 'node_modules/@xterm/xterm/css/xterm.css' })
-    const font = readFileSync(
-      root + 'apps/tauri/src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf'
-    ).toString('base64')
+    const font = readFileSync(root + 'assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf').toString('base64')
     await page.addStyleTag({ content: `@font-face{font-family:CellMono;src:url(data:font/ttf;base64,${font})}` })
     await page.evaluate(() => document.fonts.load('16px CellMono'))
     await page.addScriptTag({ path: root + 'node_modules/@xterm/xterm/lib/xterm.js' })

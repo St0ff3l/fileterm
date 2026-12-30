@@ -570,7 +570,7 @@ mod tests {
     #[tokio::test]
     async fn local_input_respects_connection_scope() {
         let dir = std::env::temp_dir().join(format!("fileterm-scope-{}", uuid::Uuid::new_v4()));
-        let runtime = crate::runtime::WebRuntime::new(dir.clone(), dir.clone(), dir.clone());
+        let runtime = crate::runtime::StandaloneRuntime::new(dir.clone(), dir.clone(), dir.clone());
         runtime.workspace.tabs.write().await.push(
             serde_json::from_value(json!({
                 "id": "tab", "profileId": "target", "sessionType": "ssh", "title": "Test",

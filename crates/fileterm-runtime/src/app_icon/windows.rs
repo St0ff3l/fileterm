@@ -9,8 +9,6 @@ use std::{
     },
 };
 #[cfg(feature = "desktop")]
-use tauri::{AppHandle, Manager, WebviewWindow};
-#[cfg(feature = "desktop")]
 use windows::{
     core::Owned,
     Win32::{
@@ -62,7 +60,7 @@ fn load_icons(variant: &str) -> Result<WindowIcons, String> {
 }
 
 #[cfg(feature = "desktop")]
-fn apply_window_icon(hwnd: HWND, variant: &str) -> Result<(), String> {
+pub fn apply_window_icon(hwnd: HWND, variant: &str) -> Result<(), String> {
     let variants = crate::commands::APP_ICON_VARIANTS;
     let index = variants
         .iter()
@@ -96,24 +94,6 @@ fn apply_window_icon(hwnd: HWND, variant: &str) -> Result<(), String> {
     })
 }
 
-#[cfg(feature = "desktop")]
-pub(super) fn refresh_shortcut_icons(app: &AppHandle, variant: &str) {
-    let Ok(cache) = app.path().app_cache_dir() else {
-        crate::services::logging::warn(
-            &crate::runtime_app(app),
-            "app-icon",
-            "Windows icon cache unavailable",
-        );
-        return;
-    };
-    queue_refresh(
-        crate::runtime_app(app),
-        variant,
-        cache,
-        app.path().desktop_dir().ok(),
-    );
-}
-
 #[cfg(feature = "windows-shortcuts")]
 pub fn refresh_windows_shortcuts(app: &crate::runtime::AppHandle, variant: &str) {
     if cfg!(debug_assertions) || env::var_os("FILETERM_DATA_DIR").is_some_and(|dir| !dir.is_empty())
@@ -130,7 +110,7 @@ pub fn refresh_windows_shortcuts(app: &crate::runtime::AppHandle, variant: &str)
     }
 }
 
-fn queue_refresh(
+pub fn queue_refresh(
     app: crate::runtime::AppHandle,
     variant: &str,
     cache: PathBuf,
@@ -381,27 +361,6 @@ impl Drop for ComApartment {
     fn drop(&mut self) {
         unsafe { CoUninitialize() };
     }
-}
-
-#[cfg(feature = "desktop")]
-pub(super) fn set_window_icon(window: &WebviewWindow, variant: &str) -> Result<(), String> {
-    let target = window.clone();
-    let variant = variant.to_string();
-    window
-        .run_on_main_thread(move || {
-            let result = target
-                .hwnd()
-                .map_err(|error| error.to_string())
-                .and_then(|hwnd| apply_window_icon(HWND(hwnd.0), &variant));
-            if let Err(error) = result {
-                crate::services::logging::warn(
-                    &crate::runtime_app(target.app_handle()),
-                    "app-icon",
-                    format!("failed to update Windows window/taskbar icon: {error}"),
-                );
-            }
-        })
-        .map_err(|error| error.to_string())
 }
 
 #[cfg(all(test, feature = "desktop"))]

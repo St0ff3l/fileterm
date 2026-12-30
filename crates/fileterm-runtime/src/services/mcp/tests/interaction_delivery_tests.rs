@@ -114,13 +114,13 @@ fn connection_failures_use_fixed_messages_and_never_replay_login() {
 
 #[tokio::test]
 async fn background_ssh_reports_the_original_failure_to_mcp_waiters() {
-    use crate::runtime::WebRuntime;
+    use crate::runtime::StandaloneRuntime;
     use crate::services::connection_operations::*;
     use tokio::time::timeout;
 
     let root = env::temp_dir().join(format!("fileterm-ssh-errors-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&root).unwrap();
-    let runtime = WebRuntime::new(root.clone(), root.clone(), root.clone());
+    let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
     let app = AppHandle::from_web(runtime.clone());
     // macOS may leave a bound, non-listening socket pending. Close it first.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -240,7 +240,7 @@ async fn background_ssh_reports_the_original_failure_to_mcp_waiters() {
 
 #[tokio::test]
 async fn rejected_saved_login_is_terminal_and_preserves_credentials() {
-    use crate::runtime::WebRuntime;
+    use crate::runtime::StandaloneRuntime;
     use crate::services::profile_ops;
     use russh::{keys, server, MethodKind, MethodSet};
 
@@ -251,7 +251,7 @@ async fn rejected_saved_login_is_terminal_and_preserves_credentials() {
 
     let root = env::temp_dir().join(format!("fileterm-ssh-errors-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&root).unwrap();
-    let runtime = WebRuntime::new(root.clone(), root.clone(), root.clone());
+    let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
     let app = AppHandle::from_web(runtime.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let key =

@@ -72,7 +72,7 @@ fn prepare_profile_rollback(
 fn interrupted_profile_replacement_recovers_the_matching_secret_generation() {
     for committed in [false, true] {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        let app = AppHandle::from_web(crate::runtime::WebRuntime::new(
+        let app = AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
             root.clone(),
             root.clone(),
             root.clone(),
@@ -112,7 +112,7 @@ fn interrupted_profile_replacement_recovers_the_matching_secret_generation() {
 fn concurrent_profile_changes_and_reload_preserve_credentials() {
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     let open = || {
-        AppHandle::from_web(crate::runtime::WebRuntime::new(
+        AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
             root.clone(),
             root.clone(),
             root.clone(),
@@ -176,7 +176,7 @@ fn concurrent_profile_changes_and_reload_preserve_credentials() {
 #[test]
 fn stale_import_and_damaged_store_cannot_replace_a_new_credential() {
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-    let app = AppHandle::from_web(crate::runtime::WebRuntime::new(
+    let app = AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
         root.clone(),
         root.clone(),
         root.clone(),

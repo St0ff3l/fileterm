@@ -1,5 +1,5 @@
 use super::*;
-use crate::runtime::WebRuntime;
+use crate::runtime::StandaloneRuntime;
 use crate::storage::TRANSFER_DATABASE;
 use rusqlite::Connection;
 use serde_json::json;
@@ -15,7 +15,7 @@ impl Fixture {
     }
 
     fn app(&self) -> AppHandle {
-        AppHandle::from_web(WebRuntime::new(
+        AppHandle::from_web(StandaloneRuntime::new(
             self.0.clone(),
             self.0.clone(),
             self.0.clone(),

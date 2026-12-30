@@ -83,7 +83,7 @@ async fn ssh_launch_opens_only_a_user_confirmed_foreground_pty() {
 async fn check_launch(password: &'static str) {
     let root = env::temp_dir().join(format!("fileterm-ssh-launch-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&root).unwrap();
-    let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root.clone());
+    let runtime = crate::runtime::StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
     let app = AppHandle::from_web(runtime.clone());
     let (tx, _rx) = mpsc::channel(1);
     runtime.register_client("test".into(), "main".into(), tx);

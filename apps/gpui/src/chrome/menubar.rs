@@ -475,9 +475,8 @@ mod tests {
             w.render_frame(cx);
             w.click("appearance-advanced", cx);
             w.render_frame(cx);
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
-                "../tauri/src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf",
-            );
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf");
             let font = fonts::import_from_path(&workspace.read(cx).store.app, path).unwrap();
             let id = format!("delete-font-{}", font.id);
             assert!(w.try_find(id.clone()).is_none());

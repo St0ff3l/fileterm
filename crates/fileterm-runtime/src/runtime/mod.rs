@@ -1,5 +1,5 @@
 mod channel;
-mod web_runtime;
+mod standalone_runtime;
 
 use std::future::Future;
 use std::ops::Deref;
@@ -13,8 +13,8 @@ use crate::services::workspace::WorkspaceState;
 use crate::AppError;
 
 pub use channel::{StreamChannel, TerminalOutputDelivery};
-pub use web_runtime::{
-    remove_staged_path, RuntimeEvent, StagedDownload, WebRuntime, WebServerMessage,
+pub use standalone_runtime::{
+    remove_staged_path, RuntimeEvent, StagedDownload, StandaloneRuntime, WebServerMessage,
 };
 
 const WEB_APP_IDENTIFIER: &str = "com.fileterm.desktop";
@@ -28,8 +28,8 @@ pub struct AppHandle {
 #[derive(Clone)]
 enum AppHandleInner {
     #[cfg(feature = "desktop")]
-    Desktop(tauri::AppHandle),
-    Web(Arc<WebRuntime>),
+    Desktop(Arc<dyn crate::desktop::Host>),
+    Standalone(Arc<StandaloneRuntime>),
 }
 
 #[derive(Clone, Debug)]
@@ -59,61 +59,46 @@ impl PathResolver<'_> {
     pub fn app_data_dir(&self) -> Result<PathBuf, AppError> {
         match &self.app.inner {
             #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(app) => {
-                use tauri::Manager;
-                app.path()
-                    .app_data_dir()
-                    .map_err(|error| AppError::Storage(error.to_string()))
-            }
-            AppHandleInner::Web(runtime) => Ok(runtime.data_dir.clone()),
+            AppHandleInner::Desktop(app) => app.app_data_dir(),
+            AppHandleInner::Standalone(runtime) => Ok(runtime.data_dir.clone()),
         }
     }
 
     pub fn app_config_dir(&self) -> Result<PathBuf, AppError> {
         match &self.app.inner {
             #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(app) => {
-                use tauri::Manager;
-                app.path()
-                    .app_config_dir()
-                    .map_err(|error| AppError::Storage(error.to_string()))
-            }
-            AppHandleInner::Web(runtime) => Ok(runtime.config_dir.clone()),
+            AppHandleInner::Desktop(app) => app.app_config_dir(),
+            AppHandleInner::Standalone(runtime) => Ok(runtime.config_dir.clone()),
         }
     }
 
     pub fn home_dir(&self) -> Result<PathBuf, AppError> {
         match &self.app.inner {
             #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(app) => {
-                use tauri::Manager;
-                app.path()
-                    .home_dir()
-                    .map_err(|error| AppError::Storage(error.to_string()))
-            }
-            AppHandleInner::Web(runtime) => Ok(runtime.home_dir.clone()),
+            AppHandleInner::Desktop(app) => app.home_dir(),
+            AppHandleInner::Standalone(runtime) => Ok(runtime.home_dir.clone()),
         }
     }
 }
 
 pub trait RuntimeState: Sized + Send + Sync + 'static {
-    fn from_web_runtime(runtime: &WebRuntime) -> &Self;
+    fn from_standalone_runtime(runtime: &StandaloneRuntime) -> &Self;
+    #[cfg(feature = "desktop")]
+    fn from_host(host: &dyn crate::desktop::Host) -> &Self;
 }
 
 impl RuntimeState for WorkspaceState {
-    fn from_web_runtime(runtime: &WebRuntime) -> &Self {
+    #[cfg(feature = "desktop")]
+    fn from_host(host: &dyn crate::desktop::Host) -> &Self {
+        host.workspace()
+    }
+    fn from_standalone_runtime(runtime: &StandaloneRuntime) -> &Self {
         &runtime.workspace
     }
 }
 
 pub struct StateRef<'a, T: 'static> {
-    inner: StateRefInner<'a, T>,
-}
-
-enum StateRefInner<'a, T: 'static> {
-    #[cfg(feature = "desktop")]
-    Desktop(tauri::State<'a, T>),
-    Web(&'a T),
+    inner: &'a T,
 }
 
 pub type State<'a, T> = StateRef<'a, T>;
@@ -122,42 +107,39 @@ impl<T: 'static> Deref for StateRef<'_, T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        match &self.inner {
-            #[cfg(feature = "desktop")]
-            StateRefInner::Desktop(state) => state,
-            StateRefInner::Web(state) => state,
-        }
+        self.inner
     }
 }
 
 impl AppHandle {
     #[cfg(feature = "desktop")]
-    pub fn from_tauri(handle: tauri::AppHandle) -> Self {
+    pub fn from_desktop(host: impl crate::desktop::Host, executor: tokio::runtime::Handle) -> Self {
+        register_desktop_executor(executor);
         Self {
-            inner: AppHandleInner::Desktop(handle),
+            inner: AppHandleInner::Desktop(Arc::new(host)),
             native_desktop: true,
         }
     }
 
-    pub fn from_web(runtime: Arc<WebRuntime>) -> Self {
+    pub fn from_web(runtime: Arc<StandaloneRuntime>) -> Self {
         Self {
-            inner: AppHandleInner::Web(runtime),
+            inner: AppHandleInner::Standalone(runtime),
             native_desktop: false,
         }
     }
 
     #[cfg(feature = "desktop")]
-    pub fn tauri(&self) -> Option<&tauri::AppHandle> {
+    pub(crate) fn desktop(&self) -> Option<&dyn crate::desktop::Host> {
         match &self.inner {
-            AppHandleInner::Desktop(handle) => Some(handle),
-            AppHandleInner::Web(_) => None,
+            AppHandleInner::Desktop(handle) => Some(handle.as_ref()),
+            AppHandleInner::Standalone(_) => None,
         }
     }
 
     #[cfg(feature = "remote-desktop")]
-    pub fn from_gpui(runtime: Arc<WebRuntime>) -> Self {
+    pub fn from_gpui(runtime: Arc<StandaloneRuntime>) -> Self {
         Self {
-            inner: AppHandleInner::Web(runtime),
+            inner: AppHandleInner::Standalone(runtime),
             native_desktop: true,
         }
     }
@@ -171,69 +153,59 @@ impl AppHandle {
     }
 
     pub fn is_web(&self) -> bool {
-        matches!(self.inner, AppHandleInner::Web(_))
+        !self.is_native_desktop()
     }
 
-    pub fn web_runtime(&self) -> Option<&Arc<WebRuntime>> {
+    /// Both GPUI and Web own their workspace without an external desktop host.
+    pub fn is_standalone(&self) -> bool {
+        matches!(self.inner, AppHandleInner::Standalone(_))
+    }
+
+    pub fn standalone_runtime(&self) -> Option<&Arc<StandaloneRuntime>> {
         match &self.inner {
             #[cfg(feature = "desktop")]
             AppHandleInner::Desktop(_) => None,
-            AppHandleInner::Web(runtime) => Some(runtime),
+            AppHandleInner::Standalone(runtime) => Some(runtime),
         }
     }
 
     pub fn state<T: RuntimeState>(&self) -> StateRef<'_, T> {
         match &self.inner {
             #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(handle) => {
-                use tauri::Manager;
-                StateRef {
-                    inner: StateRefInner::Desktop(handle.state::<T>()),
-                }
-            }
-            AppHandleInner::Web(runtime) => StateRef {
-                inner: StateRefInner::Web(T::from_web_runtime(runtime)),
+            AppHandleInner::Desktop(handle) => StateRef {
+                inner: T::from_host(handle.as_ref()),
+            },
+            AppHandleInner::Standalone(runtime) => StateRef {
+                inner: T::from_standalone_runtime(runtime),
             },
         }
     }
 
-    pub fn emit<S: Serialize + Clone>(&self, event: &str, payload: S) -> Result<(), AppError> {
-        match &self.inner {
-            #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(handle) => {
-                use tauri::Emitter;
-                handle
-                    .emit(event, payload)
-                    .map_err(|error| AppError::Command(error.to_string()))
-            }
-            AppHandleInner::Web(runtime) => {
-                let value = serde_json::to_value(payload)
-                    .map_err(|error| AppError::Serialization(error.to_string()))?;
-                runtime.emit_event(None, event, value);
-                Ok(())
-            }
-        }
+    pub fn emit<S: Serialize>(&self, event: &str, payload: S) -> Result<(), AppError> {
+        self.dispatch(None, event, payload)
     }
-
-    pub fn emit_to<S: Serialize + Clone>(
+    pub fn emit_to<S: Serialize>(
         &self,
         target: EventTarget,
         event: &str,
         payload: S,
     ) -> Result<(), AppError> {
         let EventTarget::WebviewWindow(label) = target;
+        self.dispatch(Some(label), event, payload)
+    }
+    fn dispatch<S: Serialize>(
+        &self,
+        label: Option<String>,
+        event: &str,
+        payload: S,
+    ) -> Result<(), AppError> {
+        let value = serde_json::to_value(payload)
+            .map_err(|error| AppError::Serialization(error.to_string()))?;
         match &self.inner {
             #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(handle) => {
-                use tauri::Emitter;
-                handle
-                    .emit_to(tauri::EventTarget::webview_window(label), event, payload)
-                    .map_err(|error| AppError::Command(error.to_string()))
-            }
-            AppHandleInner::Web(runtime) => {
-                let value = serde_json::to_value(payload)
-                    .map_err(|error| AppError::Serialization(error.to_string()))?;
-                runtime.emit_event(Some(label), event, value);
+            AppHandleInner::Desktop(host) => host.emit(label.as_deref(), event, value),
+            AppHandleInner::Standalone(runtime) => {
+                runtime.emit_event(label, event, value);
                 Ok(())
             }
         }
@@ -247,9 +219,9 @@ impl AppHandle {
         match &self.inner {
             #[cfg(feature = "desktop")]
             AppHandleInner::Desktop(handle) => AppConfigRef {
-                identifier: handle.config().identifier.clone(),
+                identifier: handle.identifier().to_owned(),
             },
-            AppHandleInner::Web(_) => AppConfigRef {
+            AppHandleInner::Standalone(_) => AppConfigRef {
                 identifier: WEB_APP_IDENTIFIER.to_string(),
             },
         }
@@ -258,10 +230,8 @@ impl AppHandle {
     pub fn package_info(&self) -> PackageInfoRef {
         match &self.inner {
             #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(handle) => PackageInfoRef {
-                version: handle.package_info().version.clone(),
-            },
-            AppHandleInner::Web(_) => PackageInfoRef {
+            AppHandleInner::Desktop(handle) => handle.package_info(),
+            AppHandleInner::Standalone(_) => PackageInfoRef {
                 version: Version::parse(env!("CARGO_PKG_VERSION"))
                     .unwrap_or_else(|_| Version::new(0, 0, 0)),
             },
@@ -270,24 +240,21 @@ impl AppHandle {
 
     // GPUI receives events in-process and has no registered webview.
     pub(crate) fn has_native_main_window(&self) -> bool {
-        self.is_native_desktop() && (self.is_web() || self.has_window("main"))
+        self.is_native_desktop() && (self.is_standalone() || self.has_window("main"))
     }
 
     pub fn has_window(&self, label: &str) -> bool {
         match &self.inner {
             #[cfg(feature = "desktop")]
-            AppHandleInner::Desktop(handle) => {
-                use tauri::Manager;
-                handle.get_webview_window(label).is_some()
-            }
-            AppHandleInner::Web(runtime) => runtime.has_connected_window(label),
+            AppHandleInner::Desktop(handle) => handle.has_window(label),
+            AppHandleInner::Standalone(runtime) => runtime.has_connected_window(label),
         }
     }
 
     pub fn show_main_window(&self) {
         #[cfg(feature = "desktop")]
         if let AppHandleInner::Desktop(handle) = &self.inner {
-            crate::show_main_window(handle);
+            handle.show_main_window();
         }
     }
 }
@@ -320,72 +287,12 @@ pub fn default_web_directories() -> (PathBuf, PathBuf, PathBuf) {
     (data_dir, config_dir, home_dir)
 }
 
-pub fn spawn<F>(future: F)
-where
-    F: Future<Output = ()> + Send + 'static,
-{
-    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        handle.spawn(future);
-        return;
-    }
-    #[cfg(feature = "desktop")]
-    {
-        tauri::async_runtime::spawn(future);
-    }
-    #[cfg(not(feature = "desktop"))]
-    {
-        panic!("crate::runtime::spawn called outside a Tokio runtime");
-    }
-}
+#[cfg(feature = "desktop")]
+static DESKTOP_EXECUTOR: std::sync::OnceLock<tokio::runtime::Handle> = std::sync::OnceLock::new();
 
-pub fn spawn_with_handle<F, R>(future: F) -> JoinHandle<R>
-where
-    F: Future<Output = R> + Send + 'static,
-    R: Send + 'static,
-{
-    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        return JoinHandle::Tokio(handle.spawn(future));
-    }
-    #[cfg(feature = "desktop")]
-    {
-        JoinHandle::Tauri(tauri::async_runtime::spawn(future))
-    }
-    #[cfg(not(feature = "desktop"))]
-    {
-        panic!("crate::runtime::spawn_with_handle called outside a Tokio runtime");
-    }
-}
-
-pub fn spawn_blocking<F, R>(task: F) -> JoinHandle<R>
-where
-    F: FnOnce() -> R + Send + 'static,
-    R: Send + 'static,
-{
-    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        return JoinHandle::Tokio(handle.spawn_blocking(task));
-    }
-    #[cfg(feature = "desktop")]
-    {
-        JoinHandle::Tauri(tauri::async_runtime::spawn_blocking(task))
-    }
-    #[cfg(not(feature = "desktop"))]
-    {
-        panic!("crate::runtime::spawn_blocking called outside a Tokio runtime");
-    }
-}
-
-pub fn block_on<F: Future>(future: F) -> F::Output {
-    if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        return handle.block_on(future);
-    }
-    #[cfg(feature = "desktop")]
-    {
-        tauri::async_runtime::block_on(future)
-    }
-    #[cfg(not(feature = "desktop"))]
-    {
-        panic!("crate::runtime::block_on called outside a Tokio runtime");
-    }
+#[cfg(feature = "desktop")]
+pub(crate) fn register_desktop_executor(executor: tokio::runtime::Handle) {
+    DESKTOP_EXECUTOR.get_or_init(|| executor);
 }
 
 pub fn tokio_handle() -> tokio::runtime::Handle {
@@ -393,36 +300,46 @@ pub fn tokio_handle() -> tokio::runtime::Handle {
         return handle;
     }
     #[cfg(feature = "desktop")]
-    {
-        tauri::async_runtime::handle().inner().clone()
+    if let Some(handle) = DESKTOP_EXECUTOR.get() {
+        return handle.clone();
     }
-    #[cfg(not(feature = "desktop"))]
-    {
-        panic!("crate::runtime::tokio_handle called outside a Tokio runtime");
-    }
+    panic!("FileTerm task outside a runtime")
 }
 
-pub enum JoinHandle<T> {
-    Tokio(tokio::task::JoinHandle<T>),
-    #[cfg(feature = "desktop")]
-    Tauri(tauri::async_runtime::JoinHandle<T>),
+pub fn spawn<F: Future<Output = ()> + Send + 'static>(future: F) {
+    tokio_handle().spawn(future);
 }
+
+pub fn spawn_with_handle<F, R>(future: F) -> JoinHandle<R>
+where
+    F: Future<Output = R> + Send + 'static,
+    R: Send + 'static,
+{
+    JoinHandle(tokio_handle().spawn(future))
+}
+
+pub fn spawn_blocking<F, R>(task: F) -> JoinHandle<R>
+where
+    F: FnOnce() -> R + Send + 'static,
+    R: Send + 'static,
+{
+    JoinHandle(tokio_handle().spawn_blocking(task))
+}
+
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    tokio_handle().block_on(future)
+}
+
+pub struct JoinHandle<T>(tokio::task::JoinHandle<T>);
 
 impl<T> Future for JoinHandle<T> {
     type Output = Result<T, String>;
-
     fn poll(
         self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Self::Output> {
-        match self.get_mut() {
-            JoinHandle::Tokio(handle) => std::pin::Pin::new(handle)
-                .poll(cx)
-                .map_err(|error| error.to_string()),
-            #[cfg(feature = "desktop")]
-            JoinHandle::Tauri(handle) => std::pin::Pin::new(handle)
-                .poll(cx)
-                .map_err(|error| error.to_string()),
-        }
+        std::pin::Pin::new(&mut self.get_mut().0)
+            .poll(cx)
+            .map_err(|error| error.to_string())
     }
 }

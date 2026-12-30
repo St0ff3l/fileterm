@@ -140,7 +140,7 @@ async fn resume_skips_incompatible_tabs_and_prefers_original() {
     use crate::services::workspace::{ConnectionCapabilities, WorkspaceTab, WorkspaceTabStatus};
     use serde_json::json;
     let root = std::env::temp_dir();
-    let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root);
+    let runtime = crate::runtime::StandaloneRuntime::new(root.clone(), root.clone(), root);
     let app = AppHandle::from_web(runtime.clone());
     let workspace = &runtime.workspace;
     let (tx, _rx) = tokio::sync::mpsc::channel(1);
@@ -196,7 +196,7 @@ async fn resume_skips_incompatible_tabs_and_prefers_original() {
 #[tokio::test]
 async fn failed_copy_journal_write_releases_target() {
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-    let runtime = crate::runtime::WebRuntime::new(root.clone(), root.clone(), root.clone());
+    let runtime = crate::runtime::StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
     let app = AppHandle::from_web(runtime.clone());
     ensure_loaded(&app).await.unwrap();
     let path = root.join(crate::storage::TRANSFER_DATABASE);

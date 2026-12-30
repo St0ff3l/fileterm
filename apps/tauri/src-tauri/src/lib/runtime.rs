@@ -7,7 +7,9 @@ pub fn run() {
         // XWayland can inherit WAYLAND_DISPLAY. Cache GTK's choice on the UI thread.
         gtk::init().expect("failed to initialize GTK");
         if let Some(display) = gtk::gdk::Display::default() {
-            let _ = GTK_BACKEND.set(display.backend());
+            let backend = display.backend();
+            let _ = fileterm_runtime::WAYLAND_SESSION.set(backend.is_wayland());
+            let _ = GTK_BACKEND.set(backend);
         }
         let mut context = context;
         if crate::commands::app_get_linux_window_corner_style() == "square" {
@@ -125,14 +127,6 @@ pub fn run() {
                     std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some()
                 ),
             );
-            app.manage(fileterm_runtime::desktop::Host {
-                show_main_window,
-                install_localized_application_menu,
-                install_localized_tray_menu,
-                request_file_editors_for_quit: |app| Box::pin(request_file_editors_for_quit(app)),
-                #[cfg(target_os="macos")]
-                schedule_macos_traffic_light_recalibration,
-            });
             app.manage(crate::services::WorkspaceState::default());
             app.manage(MainWindowGeometryPersistence::default());
             crate::services::serial_ports::start_watcher(&runtime_app);
@@ -146,7 +140,7 @@ pub fn run() {
                 .ok_or_else(|| "Failed to find main window".to_string())?;
 
             #[cfg(target_os = "linux")]
-            crate::services::logging::linux_renderer::start(&main_window);
+            crate::linux_renderer::start(&main_window);
 
             // ── Platform-specific window chrome ────────────────────────────
             // macOS: keep decorations + Overlay titleBarStyle so the traffic
@@ -164,7 +158,7 @@ pub fn run() {
             {
                 prefer_windows_native_rounded_corners(&main_window);
                 configure_windows_webview_zoom(&main_window);
-                crate::services::logging::track_webview_processes(&main_window);
+                crate::desktop::track_webview_processes(&main_window);
                 main_window
                     .set_icon(windows_icon_image().map_err(|error| error.to_string())?)
                     .map_err(|error| error.to_string())?;

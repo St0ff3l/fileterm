@@ -12,7 +12,7 @@ mod linux_frames;
 mod surfaces;
 use crate::{Page, Store, Workspace};
 use fileterm_lib::{
-    runtime::{AppHandle, WebRuntime},
+    runtime::{AppHandle, StandaloneRuntime},
     storage,
 };
 use gpui_kit::{App, AppContext, Window, px, size, test::TestWindowExt};
@@ -33,7 +33,7 @@ pub(crate) fn repeat_escape(w: &mut Window, cx: &mut App) {
 pub(crate) fn fixture() -> (Store, PathBuf) {
     assert!(storage::portable_config_directory().is_none());
     let root = std::env::temp_dir().join(storage::new_id("gpui-workspace"));
-    let mut store = Store::from_app(AppHandle::from_web(WebRuntime::new(
+    let mut store = Store::from_app(AppHandle::from_web(StandaloneRuntime::new(
         root.clone(),
         root.clone(),
         root.clone(),

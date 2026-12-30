@@ -22,8 +22,7 @@ const CATEGORIES: [(&str, &str, &str); 15] = [
     ("logging", "日志系统", "Logging system"),
     ("other", "其他诊断", "Other diagnostics"),
 ];
-const FONT: &str =
-    include_str!("../../../tauri/src/renderer/assets/fonts/text/harmonyos-sans/LICENSE.txt");
+const FONT: &str = include_str!("../../../../assets/ui/fonts/text/harmonyos-sans/LICENSE.txt");
 const BUNDLED: &str = include_str!("../../../../THIRD_PARTY_NOTICES.md");
 const FIG: &str = include_str!("../../../../THIRD-PARTY-NOTICES.md");
 const THEMES: &str = include_str!("../../../../docs/quality/iterm2-color-scheme-attribution.md");

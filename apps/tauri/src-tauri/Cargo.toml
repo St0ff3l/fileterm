@@ -25,6 +25,7 @@ desktop = [
   "transfer-power",
   "dep:rfd",
   "dep:gtk",
+  "dep:webkit2gtk",
   "dep:gdk",
   "macos-dock",
   "dep:block2",
@@ -184,6 +185,7 @@ window-vibrancy = { version = "0.6", optional = true }
 # Tauri exposes the native GTK window on Linux. Keep this target-scoped so the
 # tray restore path can request a real desktop activation without affecting
 # macOS or Windows builds.
+webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
 gtk = { version = "0.19", features = ["v3_24"], optional = true }
 gdk = { version = "0.19", optional = true }
 

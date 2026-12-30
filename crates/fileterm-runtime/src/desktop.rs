@@ -1,35 +1,79 @@
-use crate::AppError;
-use std::{future::Future, pin::Pin};
-use tauri::{AppHandle, Manager};
+//! Operations supplied by the desktop shell, never linked by GPUI or Web.
+use crate::{services::WorkspaceState, AppError};
+use serde_json::Value;
+use std::{future::Future, path::PathBuf, pin::Pin};
 
-type Confirmation<'a> = Pin<Box<dyn Future<Output = Result<bool, AppError>> + Send + 'a>>;
-
-/// Window ownership stays in the desktop host. Web and GPUI never register these callbacks.
-pub struct Host {
-    pub show_main_window: fn(&AppHandle),
-    pub install_localized_application_menu: fn(&AppHandle, bool) -> Result<(), AppError>,
-    pub install_localized_tray_menu: fn(&AppHandle, bool) -> Result<(), AppError>,
-    pub request_file_editors_for_quit: fn(&AppHandle) -> Confirmation<'_>,
+pub type Task<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+pub trait Host: Send + Sync + 'static {
+    fn workspace(&self) -> &WorkspaceState;
+    fn identifier(&self) -> &str;
+    fn package_info(&self) -> crate::runtime::PackageInfoRef;
+    fn app_data_dir(&self) -> Result<PathBuf, AppError>;
+    fn app_config_dir(&self) -> Result<PathBuf, AppError>;
+    fn home_dir(&self) -> Result<PathBuf, AppError>;
+    fn has_window(&self, label: &str) -> bool;
+    fn emit(&self, label: Option<&str>, event: &str, payload: Value) -> Result<(), AppError>;
+    fn show_main_window(&self);
+    fn install_application_menu(&self, en: bool) -> Result<(), AppError>;
+    fn install_tray_menu(&self, en: bool) -> Result<(), AppError>;
+    fn set_app_icon(&self, variant: &str) -> Result<(), String>;
+    fn confirm_quit(&self) -> Task<'_, Result<bool, AppError>>;
+    fn updater_key(&self) -> Option<&str>;
+    fn resolve_update<'a>(
+        &'a self,
+        url: url::Url,
+        target: Option<&'static str>,
+        manifest: &'a Value,
+        signed: bool,
+    ) -> Task<'a, Result<Option<Update>, String>>;
+    #[cfg(windows)]
+    fn exit(&self, code: i32);
+    #[cfg(unix)]
+    fn request_restart(&self);
     #[cfg(target_os = "macos")]
-    pub schedule_macos_traffic_light_recalibration: fn(&AppHandle),
+    fn bundle_path(&self) -> Result<PathBuf, String>;
+    #[cfg(target_os = "macos")]
+    fn tray_visible(&self, visible: bool) -> Result<(), AppError>;
+    #[cfg(target_os = "macos")]
+    fn recalibrate(&self);
+    #[cfg(target_os = "linux")]
+    fn linux_install(&self) -> LinuxInstall;
 }
-pub(crate) fn show_main_window(app: &AppHandle) {
-    (app.state::<Host>().show_main_window)(app)
+
+#[cfg(any(target_os = "linux", all(test, unix)))]
+#[derive(Clone, Copy, Debug)]
+pub enum BundleType {
+    AppImage,
+    Deb,
+    Rpm,
+    Other,
 }
-pub(crate) fn install_localized_application_menu(
-    app: &AppHandle,
-    en: bool,
-) -> Result<(), AppError> {
-    (app.state::<Host>().install_localized_application_menu)(app, en)
+#[cfg(target_os = "linux")]
+pub struct LinuxInstall {
+    pub bundle: Option<BundleType>,
+    pub appimage: Option<PathBuf>,
+    pub appdir: Option<PathBuf>,
+    pub executable: Result<PathBuf, String>,
+    pub restart_path: Result<PathBuf, String>,
 }
-pub(crate) fn install_localized_tray_menu(app: &AppHandle, en: bool) -> Result<(), AppError> {
-    (app.state::<Host>().install_localized_tray_menu)(app, en)
+
+pub struct Update {
+    pub version: String,
+    pub download_url: url::Url,
+    pub signature: String,
+    pub package: Box<dyn Package>,
 }
-pub(crate) async fn request_file_editors_for_quit(app: &AppHandle) -> Result<bool, AppError> {
-    (app.state::<Host>().request_file_editors_for_quit)(app).await
+
+pub trait Package: Send + Sync {
+    fn verify(&self, bytes: &[u8]) -> Result<(), String>;
+    fn install(&self, bytes: Vec<u8>) -> Result<(), String>;
 }
-#[cfg(target_os = "macos")]
-pub(crate) fn schedule_macos_traffic_light_recalibration(app: &AppHandle) {
-    (app.state::<Host>()
-        .schedule_macos_traffic_light_recalibration)(app)
+
+impl Update {
+    pub(crate) fn verify(&self, bytes: &[u8]) -> Result<(), String> {
+        self.package.verify(bytes)
+    }
+    pub(crate) fn install(&self, bytes: Vec<u8>) -> Result<(), String> {
+        self.package.install(bytes)
+    }
 }

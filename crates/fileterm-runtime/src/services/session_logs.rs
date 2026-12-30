@@ -406,7 +406,7 @@ pub async fn save_current_session(
     app: &AppHandle,
     tab_id: &str,
 ) -> Result<Option<String>, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Command(
             "Web runtime exports session logs via HTTP download".to_string(),
         ));

@@ -367,7 +367,7 @@ impl Surface {
 
 #[cfg(test)]
 mod tests {
-    use crate::runtime::{AppHandle, WebRuntime};
+    use crate::runtime::{AppHandle, StandaloneRuntime};
     #[test]
     fn movement_cannot_starve_release() {
         use super::{hold, DesktopInput};
@@ -398,10 +398,14 @@ mod tests {
         ));
     }
     #[test]
-    fn web_runtime_requires_an_explicit_native_host() {
+    fn standalone_runtime_requires_an_explicit_native_host() {
         let dir = std::env::temp_dir();
-        let runtime = WebRuntime::new(dir.clone(), dir.clone(), dir);
-        assert!(!AppHandle::from_web(runtime.clone()).supports_remote_desktop());
-        assert!(AppHandle::from_gpui(runtime).supports_remote_desktop());
+        let runtime = StandaloneRuntime::new(dir.clone(), dir.clone(), dir);
+        let web = AppHandle::from_web(runtime.clone());
+        let gpui = AppHandle::from_gpui(runtime);
+        assert!(web.is_standalone() && gpui.is_standalone());
+        assert!(web.is_web() && !gpui.is_web());
+        assert!(!web.supports_remote_desktop());
+        assert!(gpui.supports_remote_desktop());
     }
 }

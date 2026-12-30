@@ -2,7 +2,7 @@
 #[cfg(test)]
 mod ui_state_storage_tests {
     use crate::commands::{app_get_ui_state_item, app_set_ui_state_item};
-    use crate::runtime::{AppHandle, WebRuntime};
+    use crate::runtime::{AppHandle, StandaloneRuntime};
     use std::sync::{Arc, Barrier};
 
     #[test]
@@ -12,7 +12,7 @@ mod ui_state_storage_tests {
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&data_dir).unwrap();
-        let runtime = WebRuntime::new(data_dir.clone(), data_dir.clone(), data_dir.clone());
+        let runtime = StandaloneRuntime::new(data_dir.clone(), data_dir.clone(), data_dir.clone());
         let app = AppHandle::from_web(runtime);
         app_set_ui_state_item(app.clone(), "seed".to_string(), "initial".to_string()).unwrap();
 
@@ -1707,9 +1707,9 @@ mod ui_preferences_tests {
 
     #[test]
     fn file_icon_theme_is_persisted_and_broadcast_to_all_windows() {
-        use crate::runtime::{AppHandle, WebRuntime};
+        use crate::runtime::{AppHandle, StandaloneRuntime};
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        let runtime = WebRuntime::new(root.clone(), root.clone(), root.clone());
+        let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root.clone());
         let mut events = runtime.subscribe_events();
         let app = AppHandle::from_web(runtime);
         let save = |patch| {
@@ -1722,17 +1722,41 @@ mod ui_preferences_tests {
         assert!(event.target_window.is_none());
         assert_eq!(event.payload["fileIconTheme"], "jetbrains");
         save(serde_json::json!({"theme":"fileterm-light"}));
-        let restored = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let restored = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
         let reloaded = super::app_get_ui_preferences(restored).unwrap();
         assert_eq!(reloaded.file_icon_theme, super::FileIconTheme::JetBrains);
         assert_eq!(save(serde_json::json!({"fileIconTheme":"fileterm"})).file_icon_theme, super::FileIconTheme::FileTerm);
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[cfg(feature = "remote-desktop")]
+    #[test]
+    fn gpui_route_preferences_survive_restart_and_web_cannot_overwrite_them() {
+        use crate::runtime::{AppHandle, StandaloneRuntime};
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let open = || StandaloneRuntime::new(dir.clone(), dir.clone(), dir.clone());
+        let patch = |selected: &str| {
+            serde_json::from_value(serde_json::json!({"updateRoutes": {"selected": selected}}))
+                .unwrap()
+        };
+        super::app_set_ui_preferences(AppHandle::from_gpui(open()), patch("auto")).unwrap();
+        assert!(matches!(
+            super::app_set_ui_preferences(AppHandle::from_web(open()), patch("github")),
+            Err(crate::AppError::Command(message)) if message == "Desktop only"
+        ));
+        let saved = super::app_get_ui_preferences(AppHandle::from_gpui(open())).unwrap();
+        assert_eq!(saved.update_routes.selected, "auto");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn terminal_interaction_survives_unrelated_preference_updates() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        let app = crate::runtime::AppHandle::from_web(crate::runtime::WebRuntime::new(
+        let app = crate::runtime::AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
             root.clone(), root.clone(), root.clone(),
         ));
         let settings = serde_json::json!({

@@ -44,15 +44,11 @@ fn derives_safe_family_from_filename() {
 #[test]
 fn reads_family_and_weight_from_font_metadata() {
     let regular = font_metadata_from_bytes(
-        include_bytes!(
-            "../../../../../../apps/tauri/src/renderer/assets/fonts/text/geist/Geist-400.ttf"
-        ),
+        include_bytes!("../../../../../../assets/ui/fonts/text/geist/Geist-400.ttf"),
         "regular.ttf",
     );
     let bold = font_metadata_from_bytes(
-        include_bytes!(
-            "../../../../../../apps/tauri/src/renderer/assets/fonts/text/geist/Geist-700.ttf"
-        ),
+        include_bytes!("../../../../../../assets/ui/fonts/text/geist/Geist-700.ttf"),
         "bold.ttf",
     );
 
@@ -73,9 +69,7 @@ fn migrates_legacy_font_family_and_weight_from_stored_file() {
         index_path: root.join("fonts.json"),
         fonts_dir: root.join("fonts"),
     };
-    let bytes = include_bytes!(
-        "../../../../../../apps/tauri/src/renderer/assets/fonts/text/geist/Geist-700.ttf"
-    );
+    let bytes = include_bytes!("../../../../../../assets/ui/fonts/text/geist/Geist-700.ttf");
     let hash = format!("{:x}", Sha256::digest(bytes));
     let mut index = ImportedFontIndex {
         version: 1,

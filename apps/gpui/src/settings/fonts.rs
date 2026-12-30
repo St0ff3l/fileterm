@@ -421,7 +421,7 @@ mod tests {
     fn imported_font_bytes_match_the_bundled_face() {
         let (store, root) = crate::visual::fixture();
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../tauri/src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf");
+            .join("../../assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf");
         let font = fonts::import_from_path(&store.app, path.clone()).unwrap();
         assert_eq!(fonts::list(&store.app).unwrap().len(), 1);
         let data = fonts::read_font(&store.app, &font.id).unwrap().unwrap();
@@ -452,7 +452,7 @@ mod tests {
         cx.update(|w,cx|{
             let font=view.update(cx,|ws,cx|{
                 ws.navigate(crate::Page::Settings,cx);
-                let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tauri/src/renderer/assets/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf");
+                let path=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/ui/fonts/text/jetbrains-mono/JetBrainsMono-400.ttf");
                 let font=fonts::import_from_path(&ws.store.app,path).unwrap();
                 ws.settings.fonts.entries=vec![font.clone()];
                 ws.settings.fonts.busy=false;

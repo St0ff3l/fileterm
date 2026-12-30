@@ -1,5 +1,5 @@
 import type { ResolvedFileIconTheme } from '../../app/file-icon-theme'
-import themes from '../../assets/file-icons/jetbrains.json'
+import themes from '../../../../../../assets/ui/file-icons/jetbrains.json'
 
 function lookup(mapping: Record<string, string>, key: string) {
   return Object.hasOwn(mapping, key) ? mapping[key] : undefined

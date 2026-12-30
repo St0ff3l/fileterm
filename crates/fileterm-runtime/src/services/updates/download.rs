@@ -5,10 +5,10 @@ use super::{
     status_not_available, AppError, AppHandle, DownloadedUpdate, RoutePreferences,
     ALL_RELEASES_PAGE, IN_APP_UPDATE_MODE, RELEASE_PAGE_UPDATE_MODE,
 };
+#[cfg(feature = "desktop")]
+pub(super) use crate::desktop::Update;
 use crate::services::workspace::WorkspaceState;
 use serde_json::{json, Value};
-#[cfg(feature = "desktop")]
-pub(super) use tauri_plugin_updater::Update;
 
 pub(super) const MAX_PACKAGE_BYTES: u64 = 512 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,26 +92,26 @@ pub(super) async fn prepare(
     };
     #[cfg(feature = "desktop")]
     let update = {
-        use super::updater_for_release;
-        use tauri_plugin_updater::Error;
-        let updater = match updater_for_release(app, &tag) {
-            Ok(updater) => updater,
-            Err(_) => return release_page(&tag, version),
+        let (Some(host), Ok(endpoint)) = (app.desktop(), super::updater_manifest_url(&tag)) else {
+            return release_page(&tag, version);
         };
-        // Signed manifests are already authenticated. Restore directly, with
-        // Tauri enforcing version-bound package signatures. Legacy packages
-        // require an online check against GitHub itself, never a proxy.
-        let resolved = if signed {
-            updater.restore_update(manifest.clone())
-        } else {
-            updater.check().await
+        #[cfg(windows)]
+        let target =
+            super::windows_update_target_for_portable(is_portable_build(), std::env::consts::ARCH);
+        #[cfg(target_os = "linux")]
+        let target = match super::linux::update_target(host) {
+            Some(target) => Some(target),
+            None => return release_page(&tag, version),
         };
-        match resolved {
-            Ok(Some(update)) if update.raw_json == *manifest => update,
-            Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => {
-                return release_page(&tag, version)
-            }
-            _ => return fail("无法确认更新清单，请重新检查。"),
+        #[cfg(target_os = "macos")]
+        let target = None;
+        match host
+            .resolve_update(endpoint, target, manifest, signed)
+            .await
+        {
+            Ok(Some(update)) => update,
+            Ok(None) => return release_page(&tag, version),
+            Err(error) => return fail(&error),
         }
     };
     let size = manifest["platforms"]

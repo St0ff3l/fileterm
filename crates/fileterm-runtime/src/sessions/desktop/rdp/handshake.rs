@@ -642,13 +642,17 @@ pub(super) fn connection_failure(error: &ConnectorError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::WebRuntime;
+    use crate::runtime::StandaloneRuntime;
     use serde_json::json;
 
     #[tokio::test]
     async fn saving_fingerprint_keeps_all_connection_secrets_out_of_public_profiles() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        let app = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root.clone()));
+        let app = AppHandle::from_web(StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
         let profile = json!({"id":"desktop","host":"example.test","type":"rdp","port":3389,"password":"test-login"});
         crate::services::profile_ops::replace_profiles(
             &app,
@@ -877,7 +881,7 @@ mod tests {
                 profile["rdpTlsOnly"] = json!(false);
             }
             let root = std::env::temp_dir();
-            let app = AppHandle::from_web(WebRuntime::new(root.clone(), root.clone(), root));
+            let app = AppHandle::from_web(StandaloneRuntime::new(root.clone(), root.clone(), root));
             let fixture = async {
                 let protocols = [
                     (
@@ -929,7 +933,7 @@ mod tests {
     #[tokio::test]
     async fn rdp_certificate_prompt_carries_identity_and_distinguishes_decisions() {
         let root = std::env::temp_dir();
-        let runtime = WebRuntime::new(root.clone(), root.clone(), root);
+        let runtime = StandaloneRuntime::new(root.clone(), root.clone(), root);
         let app = AppHandle::from_web(runtime.clone());
         let mut events = runtime.subscribe_events();
         let profile =

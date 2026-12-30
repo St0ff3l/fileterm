@@ -106,7 +106,7 @@ pub fn list(app: &AppHandle) -> Result<Vec<serde_json::Value>, AppError> {
 }
 
 pub async fn select_file(app: &AppHandle) -> Result<Option<serde_json::Value>, AppError> {
-    if app.is_web() {
+    if app.is_standalone() {
         return Err(AppError::Command(
             "Web runtime selects SSH keys via HTTP upload".to_string(),
         ));

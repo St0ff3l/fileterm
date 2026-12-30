@@ -25,7 +25,31 @@ fn local_pty_roundtrip() {
         &["/bin/bash", "--noprofile", "--norc", "-i"],
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires tmux and Vim on Linux"]
+fn local_pty_returns_from_tmux_and_vim() {
+    // Use the fixture's private working directory for the tmux socket.
+    run_pty(
+        "/usr/bin/env",
+        &[
+            "TERM=xterm-256color",
+            "/bin/bash",
+            "--noprofile",
+            "--norc",
+            "-i",
+        ],
+        "tmux -S ./test.sock -f /dev/null new-session vim -Nu NONE -i NONE -n -c 'call setline(1, \"FILETERM_TUI_42\")' -c redraw -c 'sleep 500m' -c 'q!' && echo FILETERM_PTY_42\r",
+        true,
+    );
+}
+
 fn roundtrip(shell: &str, args: &[&str]) {
+    run_pty(shell, args, "echo FILETERM_PTY_42\r", false);
+}
+
+fn run_pty(shell: &str, args: &[&str], command: &str, expect_tui: bool) {
     let (store, root) = fixture();
     let app = store.app.clone();
     store.runtime.block_on(async {
@@ -49,9 +73,7 @@ fn roundtrip(shell: &str, args: &[&str]) {
                 let snapshot = commands::app_get_snapshot(app.clone()).await.unwrap();
                 let session = &snapshot["sessions"][&id];
                 let tab = &snapshot["tabs"][0];
-                if let Some(input) =
-                    super::Write::new(tab, session, "echo FILETERM_PTY_42\r".into(), false)
-                {
+                if let Some(input) = super::Write::new(tab, session, command.into(), false) {
                     break input;
                 }
                 sleep(Duration::from_millis(25)).await;
@@ -62,6 +84,7 @@ fn roundtrip(shell: &str, args: &[&str]) {
             write.send(app.clone()).await.unwrap();
             let mut terminal = parser(100);
             terminal.resize(nonzero(32), nonzero(100));
+            let mut saw_tui = false;
             while let Some(packet) = rx.recv().await {
                 commands::app_ack_terminal_data(
                     app.clone(),
@@ -73,6 +96,10 @@ fn roundtrip(shell: &str, args: &[&str]) {
                     continue;
                 }
                 terminal.process(packet.chunk.as_bytes());
+                if terminal.screen().alternate_screen() {
+                    saw_tui |= terminal.screen().contents().contains("FILETERM_TUI_42");
+                    continue;
+                }
                 if terminal
                     .screen()
                     .contents()
@@ -92,7 +119,7 @@ fn roundtrip(shell: &str, args: &[&str]) {
                     loop {
                         let next = commands::app_get_snapshot(app.clone()).await.unwrap();
                         if next["sessions"][&id]["connected"] == false {
-                            return true;
+                            return !expect_tui || saw_tui;
                         }
                         sleep(Duration::from_millis(25)).await;
                     }

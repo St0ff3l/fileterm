@@ -77,10 +77,10 @@ pub(super) async fn install(app: &AppHandle) -> Result<(), AppError> {
     {
         return super::open_release_page(app).await;
     }
-    let Some(tauri_app) = app.tauri().cloned() else {
+    let Some(host) = app.desktop() else {
         return super::open_release_page(app).await;
     };
-    if !crate::request_file_editors_for_quit(&tauri_app).await? {
+    if !host.confirm_quit().await? {
         return Ok(());
     }
     let pending = state.downloaded_update.lock().await.take();
@@ -97,11 +97,9 @@ pub(super) async fn install(app: &AppHandle) -> Result<(), AppError> {
         .await;
         return Ok(());
     };
+    let bundle = host.bundle_path();
     let result = crate::runtime::spawn_blocking(move || {
-        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-        let bundle = tauri_plugin_updater::extract_path_from_executable(&executable)
-            .map_err(|error| error.to_string())?;
-        install_with_backup(&bundle, || {
+        install_with_backup(&bundle?, || {
             pending
                 .update
                 .install(pending.bytes)
@@ -125,7 +123,7 @@ pub(super) async fn install(app: &AppHandle) -> Result<(), AppError> {
         return Ok(());
     }
     crate::commands::shutdown_session_workers(app).await;
-    tauri_app.request_restart();
+    host.request_restart();
     Ok(())
 }
 
