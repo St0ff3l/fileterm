@@ -45,7 +45,7 @@
 ### 图标规范与资产分类
 
 - **应用身份与 UI 图标严格隔离**：
-  - 应用本体身份图标（`apps/tauri/src-tauri/icons/*` 平台图标、`apps/tauri/assets/icons/trayTemplate.svg` 托盘模板、`apps/tauri/public/icon.png` Favicon）供操作系统与外壳使用，严禁与 UI 业务图标混合存放。
+  - 应用本体身份图标（`apps/tauri/src-tauri/icons/*` 平台图标、`assets/icons/trayTemplate.svg` 托盘模板、`apps/tauri/public/icon.png` Favicon）供操作系统与外壳使用，严禁与 UI 业务图标混合存放。
   - 界面操作与功能图标一律就地归档于 `apps/tauri/src/renderer/assets/icons/`，且必须按功能域归类到子目录：
     - `actions/`：操作与编辑（增删改查、保存、刷新、排序等）
     - `navigation/`：页面导航与窗口（前进后退、折叠、全屏、关闭等）

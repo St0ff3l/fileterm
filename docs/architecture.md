@@ -17,13 +17,15 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### GPUI 迁移分支
 
-根目录的 `npm run dev` 和 `npm run build` 在 `apps/tauri/gpui` 中构建原生窗口。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
+原生桌面端位于 `apps/gpui`，旧桌面端、Rust 服务和 Docker Web 位于 `apps/tauri`。`crates/fileterm-core` 收纳两端共用且不依赖窗口、运行时和存储的 Rust 逻辑，当前提供网络协议默认端口。`packages/` 继续维护 TypeScript 共享包。`assets/` 存放可编辑图标源文件和插件图标，运行时字体、图标和主题仍从 Tauri 现有资源目录加载并打包。
+
+根目录的 `npm run dev` 和 `npm run build` 在 `apps/gpui` 中构建原生窗口。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
 
 GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能。只有显式构建的原生宿主可打开 RDP/VNC。GPUI 通过 `commands::native_desktop::Surface` 绑定会话实例，消费脏区域图块和 PCM 队列，使用现有会话输入通道。Tauri 保留原有 IPC 窗口校验和帧编码。GPUI 的 rodio 播放依赖在 Linux 上编译时需要 ALSA 开发包（Debian 系列为 `libasound2-dev`）。
 
 优先迁移标准模式的概览和连接成功后的完整工作区。连接管理器与独立连接编辑器提供会话入口。数据沿用原配置目录，测试用 `FILETERM_DATA_DIR` 指向临时目录。完整迁移范围见[迁移计划](plans/active/gpui-frontend.md)。下文的 Tauri、IPC 和 React 部分描述原版功能与发布基线。
 
-在 `apps/tauri/gpui/src/session.rs` 中，`Sessions` 统一订阅工作区快照、监控、传输和终端数据。界面通过标签 ID 隔离终端屏幕、命令栏和文件区布局。终端先根据实际可用空间确定行列数，再把收到的字节交给 vt100。SSH 与串口输入携带会话版本号，本地终端和 Telnet 复用各自的普通输入通道。文件区从会话快照获取远端目录和跟随状态，文件操作继续通过 Rust 服务执行。连接测试的交互输入属于显示提示的原生窗口。
+在 `apps/gpui/src/session.rs` 中，`Sessions` 统一订阅工作区快照、监控、传输和终端数据。界面通过标签 ID 隔离终端屏幕、命令栏和文件区布局。终端先根据实际可用空间确定行列数，再把收到的字节交给 vt100。SSH 与串口输入携带会话版本号，本地终端和 Telnet 复用各自的普通输入通道。文件区从会话快照获取远端目录和跟随状态，文件操作继续通过 Rust 服务执行。连接测试的交互输入属于显示提示的原生窗口。
 
 ### 现有发布版
 
@@ -279,7 +281,7 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 - Linux 桌面版在主线程读取 GTK 实际使用的显示后端。原生 Wayland 由合成器定位窗口，X11 和 XWayland 保留窗口居中和位置修正。主窗口和独立窗口仅在支持圆角的 GNOME Wayland 会话使用透明原生表面，直角窗口使用不透明表面。Linux 独立窗口不得附加 GTK 应用菜单。
 - macOS 无边框子窗口使用透明原生表面，由 renderer 的 `standalone-window-frame` 裁切圆角。Windows 窗口使用不透明原生表面，避免 WebView2 圆角处透出桌面。Windows/Linux 主窗口使用无边框 renderer chrome，并共用紧凑菜单栏。三端主窗口均以 `visible: false` 创建。`renderer/lib/main-window-reveal.tsx` 在应用首屏 React 提交并经过绘制机会后，通过 `tauri-api.ts` 的 `showCurrentWindow()` 显示主窗口，含定时兜底以兼容隐藏 WebView 暂停动画帧。
 - Windows 下严禁从同步 Tauri command、托盘回调或原生菜单回调直接执行 `WebviewWindowBuilder::build()`；WebView2 会在该上下文发生建窗死锁并阻塞后续全部 invoke。Renderer 建窗入口必须使用 async command，实际 builder 工作进入 blocking worker；原生事件入口也必须先交给 worker。
-- macOS 菜单栏托盘图标使用 `apps/tauri/src-tauri/icons/tray/macos/template*.png` template 资源（源文件位于 `apps/tauri/assets/icons/trayTemplate.svg`），由 Rust/Tauri backend 设置 template 属性。
+- macOS 菜单栏托盘图标使用 `apps/tauri/src-tauri/icons/tray/macos/template*.png` template 资源（源文件位于 `assets/icons/trayTemplate.svg`），由 Rust/Tauri backend 设置 template 属性。
 - macOS 主窗口保留原生红黄绿按钮；`tauri*.conf.json` 不保存 traffic-light 坐标。macOS 配置以 `visible: false` 创建主窗口；Rust 恢复窗口尺寸、读取保存的 `uiZoomPercent` 并校准原生布局，renderer 应用主题和偏好、提交首屏后再显示窗口，确保红绿灯和内容都在首次可见帧前就位。从 `NSWindow` 真实 frame 计算顶栏高度（`36 或 48 × uiZoomPercent / 100` 逻辑点，取决于 `compactTabBar`），同步原生标题栏容器，并经按钮 superview 的 AppKit 坐标转换移动三个原生按钮中心。原生 frame/bounds、圆形绘制及横向中心间距保留。原生窗口 update / resize / 退出全屏以及标题栏 frame 通知同步校准，取代页面加载后的定位和 140ms 去抖；布局使用重入保护和几何差异检查，避免重复绘制。缩放偏好缓存于原生布局状态，UI preferences 变更刷新缓存后主动校准，通知回调不读取存储。全屏期间由系统管理自动隐藏标题栏；退出全屏恢复自定义几何。系统共享指示器沿用 AppKit 原生布局，不按私有类名查找或单独搬动；通知观察者在进程退出时移除。Debug、Release、本地打包和 GitHub Actions 共用同一算法，不允许 `debug_assertions` 分支、Release 垂直偏移或 renderer CSS 伪造按钮；精确设计基线见 `docs/design.md` 的“macOS 原生标题栏基线”。
 - Tauri 托盘由 Rust backend 显式创建：macOS 使用独立 template 图标，Windows/Linux 使用应用图标。macOS 可在「设置 → 界面 → 窗口启动」中隐藏菜单栏图标，默认显示；隐藏时仍可从 Dock 图标重新打开主窗口。主窗口与可见子窗口隐藏到托盘后会成组恢复；普通关闭请求与真正退出请求保持分离。
 - 应用更新通过 Rust/Tauri update service 统一管理，renderer 仅经 `Rust commands/events -> tauri-api.ts -> renderer` 查询状态和触发检查；更新通道持久化为 `stable` / `beta`，默认使用 `beta`；稳定版只选择非 prerelease Release，测试版选择 prerelease 与正式版中 SemVer 最新的一项，以便测试版自然升级到正式版。Windows 按选中的 Release tag 动态读取 `latest.json`，安装版按运行架构选择 `windows-x86_64` 或 `windows-aarch64` 的签名 NSIS 安装器，便携版选择对应的 `-portable` 独立签名 EXE；两者复用“下载验签 → 重启更新”界面。便携版通过原程序副本运行专用辅助入口，在取得父进程句柄并确认就绪后请求 Tauri 退出，等待进程结束再安装新版 EXE。发布格式的文件名随版本更新，旧路径保留可启动的 EXE，并通过同目录版本记录转交 MCP、CLI 和 GUI 启动。自定义文件名原地替换。保留 `config` 与 `portable` 标记，替换或启动失败时回滚，更新事务与备份位于程序目录下的独立子目录。旧 Release 缺少便携签名条目时回退到下载页；macOS 发行构建保留 ad-hoc 应用签名，复用 Tauri updater 的签名下载与待安装状态，从同一 `latest.json` 选择 `darwin-aarch64` / `darwin-x86_64` 更新归档；不接入 Apple Developer ID 或公证。安装前等待文件编辑器保存确认，在应用同目录用 `ditto` 保留独立备份，安装失败恢复旧版；成功后保存传输断点、关闭会话并重启。DMG、App Translocation 和不可写目录不执行应用内安装；系统拦截新版时由用户手动放行。首次接入更新器仍需手动安装，旧 Release 缺少 macOS 清单时回退下载页。

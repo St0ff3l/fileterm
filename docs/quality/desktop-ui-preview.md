@@ -4,9 +4,9 @@
 
 ## GPUI 迁移分支
 
-根目录 `npm run dev` 启动 `apps/tauri/gpui/target/debug/fileterm-gpui`。核对进程完整路径、工作目录、启动日志与窗口标题 `FileTerm GPUI v<版本>`。此入口不启动 Vite。开发预览可用环境变量 `FILETERM_DATA_DIR` 指定独立的绝对路径，便携模式除外。未经确认不要操作已安装版本。
+根目录 `npm run dev` 启动 `apps/gpui/target/debug/fileterm-gpui`。核对进程完整路径、工作目录、启动日志与窗口标题 `FileTerm GPUI v<版本>`。此入口不启动 Vite。开发预览可用环境变量 `FILETERM_DATA_DIR` 指定独立的绝对路径，便携模式除外。未经确认不要操作已安装版本。
 
-在 Windows 图形会话中执行 `npm run test:gpui -- native_frames -- --ignored --nocapture`，用隔离数据渲染首页、连接列表、编辑器和已连接的 SSH 工作区。测试还会切换协议与连接对象，打开命令历史和选项，收起文件面板，并检查选中区域的颜色。图片保存在 `apps/tauri/gpui/target/frames/`。其中 `session.png` 和 `session-light.png` 使用 `src/session/fixture.json` 里的虚构主机、目录、资源指标和终端输出，不会连接外部服务器。
+在 Windows 图形会话中执行 `npm run test:gpui -- native_frames -- --ignored --nocapture`，用隔离数据渲染首页、连接列表、编辑器和已连接的 SSH 工作区。测试还会切换协议与连接对象，打开命令历史和选项，收起文件面板，并检查选中区域的颜色。图片保存在 `apps/gpui/target/frames/`。其中 `session.png` 和 `session-light.png` 使用 `src/session/fixture.json` 里的虚构主机、目录、资源指标和终端输出，不会连接外部服务器。
 
 普通 `npm run test:gpui` 使用测试窗口。另在 Windows 上执行 `npm run test:gpui -- local_pty_roundtrip -- --ignored --nocapture` 可通过应用服务启动临时本地控制台，验证调整行列、写入、接收回显和退出清理。
 

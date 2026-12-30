@@ -9,7 +9,7 @@ description: Use for FileTerm desktop application icon artwork and platform asse
 
 This skill covers the branded application icon and its operating-system assets. For file-type, folder, or general renderer icons, use the [common-components skill](../fileterm-common-components/SKILL.md).
 
-Read [platform and protocol contracts](../../../docs/quality/agent-platform-contracts.md) before changing platform outputs. The editable Icon Composer projects live in `apps/tauri/assets/icons/source/`. Export the Windows/Linux full-bleed masters directly to `apps/tauri/src-tauri/icons/app/shared/<variant>-1024.png`; keep the macOS Dock images in `apps/tauri/src/renderer/assets/app-icons/dock-<variant>.png`.
+Read [platform and protocol contracts](../../../docs/quality/agent-platform-contracts.md) before changing platform outputs. The editable Icon Composer projects live in `assets/icons/source/`. Export the Windows/Linux full-bleed masters directly to `apps/tauri/src-tauri/icons/app/shared/<variant>-1024.png`; keep the macOS Dock images in `apps/tauri/src/renderer/assets/app-icons/dock-<variant>.png`.
 
 The default is `glass-light`. Export the Default and Dark renditions of `FileTerm-liquid-glass.icon` as `glass-light` and `glass-dark` (macOS, design generation 27). Keep these choices independent of the interface theme.
 
@@ -21,7 +21,7 @@ The 1024px Dock images keep a 100px transparent inset on each side (about 9.8%).
 
 ## DeepSeek Harness plugin icons
 
-A DSH bundle row reads the `./icon` export of its own package. Reuse `apps/tauri/assets/dsh-plugin-icons/fileterm-512.png` (exported from `dock-glass-light.png` with its transparent margin) instead of drawing a new icon: copy it into the bundle as `icon.png` and export `"./icon": "./icon.png"`. See `apps/tauri/assets/dsh-plugin-icons/README.md` for the export command and the in-package, 256 KiB constraints.
+A DSH bundle row reads the `./icon` export of its own package. Reuse `assets/dsh-plugin-icons/fileterm-512.png` (exported from `dock-glass-light.png` with its transparent margin) instead of drawing a new icon: copy it into the bundle as `icon.png` and export `"./icon": "./icon.png"`. See `assets/dsh-plugin-icons/README.md` for the export command and the in-package, 256 KiB constraints.
 
 ## Platform differences
 

@@ -1866,6 +1866,7 @@ dependencies = [
  "data-encoding",
  "dirs",
  "encoding_rs",
+ "fileterm-core",
  "flate2",
  "futures-util",
  "gdk",
@@ -1945,6 +1946,10 @@ dependencies = [
  "zune-core",
  "zune-jpeg",
 ]
+
+[[package]]
+name = "fileterm-core"
+version = "0.0.0"
 
 [[package]]
 name = "filetime"

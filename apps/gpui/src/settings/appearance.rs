@@ -1,0 +1,417 @@
+use super::{controls::*, *};
+use crate::ui::presets;
+use crate::ui::unit;
+use std::sync::{Arc, LazyLock};
+
+macro_rules! image_variant {
+    ($name:literal,$zh:literal,$en:literal) => {{
+        #[cfg(target_os = "macos")]
+        let bytes = include_bytes!(concat!(
+            "../../../tauri/src/renderer/assets/app-icons/dock-",
+            $name,
+            ".png"
+        ));
+        #[cfg(not(target_os = "macos"))]
+        let bytes = include_bytes!(concat!(
+            "../../../tauri/src-tauri/icons/app/shared/",
+            $name,
+            "-512.png"
+        ));
+        (
+            $name,
+            $zh,
+            $en,
+            Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec())),
+        )
+    }};
+}
+
+type AppIcon = (&'static str, &'static str, &'static str, Arc<Image>);
+static ICONS: LazyLock<[AppIcon; 9]> = LazyLock::new(|| {
+    [
+        image_variant!(
+            "glass-light",
+            "白色液态玻璃（默认）",
+            "White Liquid Glass (Default)"
+        ),
+        image_variant!("glass-dark", "黑色液态玻璃", "Black Liquid Glass"),
+        image_variant!("folder-straight", "平放文件夹", "Straight"),
+        image_variant!("folder-stack", "层叠文件夹", "Stack"),
+        image_variant!("folder-parallel", "平行文件夹", "Parallel"),
+        image_variant!("folder-pocket", "口袋文件夹", "Pocket"),
+        image_variant!("classic", "经典", "Classic"),
+        image_variant!("material", "材质", "Material"),
+        image_variant!("clean", "简约", "Clean"),
+    ]
+});
+
+fn preview(light: bool, split: bool) -> Div {
+    let p = Palette::new(if light {
+        "fileterm-light"
+    } else {
+        "fileterm-dark"
+    });
+    div()
+        .size_full()
+        .relative()
+        .rounded(unit(6.))
+        .overflow_hidden()
+        .bg(p.bg)
+        .border_1()
+        .border_color(p.border)
+        .child(
+            div()
+                .h_full()
+                .w(unit(34.))
+                .bg(p.sidebar)
+                .border_r_1()
+                .border_color(p.border),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .w_full()
+                .h(unit(14.))
+                .bg(p.input)
+                .border_b_1()
+                .border_color(p.border)
+                .flex()
+                .items_center()
+                .gap(unit(4.))
+                .pl(unit(6.))
+                .children(
+                    [p.danger, p.warning, p.success]
+                        .map(|color| div().size(unit(5.)).rounded_full().bg(color)),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(unit(20.))
+                .left(unit(42.))
+                .w(relative(0.54))
+                .h(unit(5.))
+                .rounded_full()
+                .bg(p.border),
+        )
+        .when(split, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .h_full()
+                    .w(relative(0.5))
+                    .overflow_hidden()
+                    .child(div().h_full().w(relative(2.)).child(preview(true, false))),
+            )
+        })
+}
+
+impl Workspace {
+    fn theme_cards(&self, cx: &Context<Self>) -> Div {
+        let zh = self.zh;
+        let p = self.palette;
+        let epoch = self.settings.theme_epoch;
+        let follows = self.store.preferences["followSystemTheme"] == true;
+        let options = [
+            ("system", tr(zh, "跟随系统", "System"), follows),
+            ("light", tr(zh, "浅色", "Light"), !follows && !p.dark),
+            ("dark", tr(zh, "深色", "Dark"), !follows && p.dark),
+        ];
+        div()
+            .flex()
+            .gap(unit(16.))
+            .children(options.map(|(mode, label, selected)| {
+                let button = div()
+                    .id(format!("settings-theme-{mode}"))
+                    .role(Role::Button)
+                    .aria_selected(selected)
+                    .aria_label(label)
+                    .tab_index(0)
+                    .cursor_pointer()
+                    .min_w_0()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(unit(8.))
+                    .px(unit(12.))
+                    .pt(unit(10.))
+                    .pb(unit(12.))
+                    .border_1()
+                    .border_color(if selected { p.highlight } else { p.border })
+                    .rounded(unit(10.))
+                    .when(selected, |d| {
+                        d.shadow(vec![
+                            BoxShadow::new(unit(0.), unit(0.), p.highlight).spread_radius(unit(2.)),
+                        ])
+                    })
+                    .focus_visible(|d| d.border_color(p.highlight))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(unit(72.))
+                            .child(preview(mode == "light", mode == "system")),
+                    )
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(12.5))
+                            .line_height(crate::ui::text(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .truncate()
+                            .child(label),
+                    )
+                    .on_click(cx.listener(move |ws, _, w, cx| {
+                        if !ws.theme_current(epoch) {
+                            return;
+                        }
+                        let patch = theme::variant(
+                            &ws.store.preferences,
+                            ws.settings.editing_theme.as_deref(),
+                            mode,
+                        );
+                        if ws.persist_preference(patch, w, cx) {
+                            ws.settings.theme_epoch += 1;
+                        }
+                    }));
+                HoverButton::new(button, move |d, t| {
+                    d.bg(p.hover.opacity(if selected { 1. } else { t }))
+                })
+            }))
+    }
+    fn app_icons(&self, cx: &Context<Self>) -> Div {
+        let p = self.palette;
+        let zh = self.zh;
+        let generation = self.settings.generation;
+        let active = self.store.preferences["appIcon"]
+            .as_str()
+            .unwrap_or("glass-light");
+        let title = ICONS
+            .iter()
+            .find(|v| v.0 == active)
+            .map(|item| tr(zh, item.1, item.2))
+            .unwrap_or_default();
+        let mut picker = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(unit(20.))
+            .pb(unit(4.));
+        for (title, range) in [
+            (tr(zh, "液态玻璃", "Liquid Glass"), 0..2),
+            (tr(zh, "新版", "New"), 2..6),
+            (tr(zh, "旧版", "Legacy"), 6..9),
+        ] {
+            let mut group = div().flex().items_center().gap(unit(9.));
+            for (key, cn, en, image) in &ICONS[range] {
+                let selected = active == *key;
+                let label = tr(zh, cn, en);
+                group = group.child(
+                    div()
+                        .id(format!("settings-icon-{key}"))
+                        .cursor_pointer()
+                        .role(Role::Button)
+                        .aria_label(label)
+                        .aria_selected(selected)
+                        .tab_index(0)
+                        .size(unit(40.))
+                        .rounded(unit(11.))
+                        .hover(|d| d.bg(p.hover))
+                        .focus_visible(|d| d.bg(p.active))
+                        .when(selected, |d| {
+                            d.shadow(vec![
+                                BoxShadow::new(unit(0.), unit(0.), p.highlight)
+                                    .spread_radius(unit(3.)),
+                            ])
+                        })
+                        .child(img(image.clone()).size_full())
+                        .on_click(cx.listener(move |ws, _, w, cx| {
+                            if ws.settings_current(generation) {
+                                ws.set_preference(json!({"appIcon":key}), w, cx)
+                            }
+                        }))
+                        .test_support(),
+                );
+            }
+            picker = picker.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(unit(8.))
+                    .child(
+                        div()
+                            .text_size(crate::ui::text(12.))
+                            .line_height(crate::ui::text(15.))
+                            .text_color(p.muted)
+                            .child(title),
+                    )
+                    .child(group),
+            );
+        }
+        div()
+            .border_t_1()
+            .border_color(p.border)
+            .pt(unit(16.))
+            .px(unit(4.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(unit(20.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(unit(140.))
+                    .flex()
+                    .flex_col()
+                    .gap(unit(6.))
+                    .child(
+                        line()
+                            .child(div().font_weight(FontWeight::BOLD).child(tr(
+                                zh,
+                                "应用图标",
+                                "App icon",
+                            )))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::text(12.))
+                                    .text_color(p.muted)
+                                    .child(title),
+                            ),
+                    )
+                    .child(hint(
+                        p,
+                        if cfg!(windows) {
+                            tr(
+                                zh,
+                                "切换当前窗口和任务栏的图标。",
+                                "Change the window and taskbar icon.",
+                            )
+                        } else {
+                            tr(
+                                zh,
+                                "保存应用图标偏好。此处展示所选图标的预览。",
+                                "Save your app icon preference and preview the selection.",
+                            )
+                        },
+                    )),
+            )
+            .child(picker)
+    }
+    pub(super) fn appearance_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
+        let zh = self.zh;
+        let p = self.palette;
+        let name = tr(zh, "自定义主题名称", "Custom theme name");
+        let family = presets::selected(&self.store.preferences);
+        let saved = self.store.preferences["customThemes"]
+            .as_array()
+            .and_then(|list| {
+                list.iter()
+                    .find(|v| v["id"] == self.settings.editing_theme.as_deref().unwrap_or(family))
+            });
+        if let Some(saved) = saved {
+            self.settings.editing_theme = saved["id"].as_str().map(str::to_owned);
+        }
+        let initial = saved
+            .and_then(|v| v["name"].as_str())
+            .unwrap_or_default()
+            .to_owned();
+        let editing = self.settings.editing_theme.is_some();
+        let field = self.settings_input("theme-name", name, &initial, false, w, cx);
+        let family = self
+            .settings
+            .editing_theme
+            .as_ref()
+            .map(|id| format!("saved:{id}"))
+            .unwrap_or_else(|| presets::selected(&self.store.preferences).to_owned());
+        let variants = &self.store.preferences["customThemes"];
+        let mut choices = vec![
+            (json!("fileterm"), "FileTerm".into()),
+            (json!("codex"), "Codex".into()),
+        ];
+        choices.extend(
+            presets::PRESETS
+                .iter()
+                .map(|(id, label, _)| (json!(id), label.to_string())),
+        );
+        if let Some(saved) = variants.as_array() {
+            choices.extend(saved.iter().map(|t| {
+                (
+                    json!(format!("saved:{}", t["id"].as_str().unwrap_or_default())),
+                    t["name"].as_str().unwrap_or_default().to_string(),
+                )
+            }));
+        }
+        choices.push((json!("custom"), tr(zh, "自定义", "Custom").into()));
+        let display = choices
+            .iter()
+            .find(|(id, _)| id.as_str() == Some(family.as_str()))
+            .map(|(_, label)| label.clone())
+            .unwrap_or_else(|| family.to_string());
+        let epoch = self.settings.theme_epoch;
+        let preset = select(
+            "theme-family",
+            json!(family),
+            choices,
+            p,
+            cx,
+            move |ws, value, w, cx| {
+                if ws.theme_current(epoch)
+                    && let Some(id) = value.as_str()
+                {
+                    ws.choose_preset(id, w, cx)
+                }
+            },
+        );
+        let mut custom=section(p,tr(zh,"主题自定义","Theme customization"))
+            .child(hint(p,tr(zh,"自定义主题会分别保存深色和浅色变体；未修改的颜色跟随所选基础主题。","Save separate light and dark variants. Unchanged colors follow the base theme.")))
+            .child(div().flex().flex_col().gap(unit(12.)).p(unit(14.)).border_1().border_color(p.border).rounded(unit(8.))
+                .child(line().flex_wrap().items_end()
+                    .child(field_label(p,tr(zh,"主题预设","Theme preset")).min_w(unit(108.)).child(preset))
+                    .child(field_label(p,name).min_w(unit(108.)).child(field))
+                    .child(p.action_button("save-theme").primary().h(unit(36.)).child(icon("app-edit",16.,p.on_accent)).label(if editing{tr(zh,"更新自定义主题","Update custom theme")}else{tr(zh,"保存自定义主题","Save theme")}).on_click(cx.listener(move |ws,_,w,cx|if ws.theme_current(epoch){ws.save_theme(w,cx)})))
+                    .when(editing,|d|d.child(p.icon_button("delete-theme").ghost().size(unit(36.)).tooltip(tr(zh,"删除自定义主题","Delete custom theme")).child(icon("material-delete",16.,p.danger)).on_click(cx.listener(move |ws,_,w,cx|if ws.theme_current(epoch){ws.confirm_delete_theme(w,cx)})))))
+                .child(self.theme_sample(display,&family)))
+            .child(div().id("appearance-advanced").role(Role::Button).tab_index(0).cursor_pointer().flex().gap(unit(6.)).items_center().text_color(p.muted)
+                .child(tr(zh,"高级","Advanced")).child(icon(if self.settings.advanced{"app-chevron-down"}else{"app-chevron-right"},14.,p.muted))
+                .on_click(cx.listener(move |ws,_,_,cx|if ws.theme_current(epoch){ws.settings.advanced = !ws.settings.advanced;cx.notify();})).test_support());
+        if self.settings.advanced {
+            custom = custom
+                .child(self.color_groups(false, cx))
+                .child(self.font_controls(cx))
+                .child(self.color_groups(true, cx));
+        }
+        let panel = panel().child(section(p,tr(zh,"外观与主题","Appearance and theme")).child(self.theme_cards(cx)).child(self.app_icons(cx)))
+            .child(custom)
+            .child(section(p,tr(zh,"界面与文件区域","Interface and file area"))
+            .child(hint(p,tr(zh,"界面缩放会同时放大布局与文字，界面字号会额外放大文字；综合字号上限为 200%。","Interface zoom scales the layout and text. Combined text size is capped at 200%.")))
+            .child(self.pref_select("uiZoomPercent",tr(zh,"界面缩放","Interface zoom"),"",(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
+            .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface font size"),"",(80..=150).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
+            .child(hint(p,theme::effective_scale(&self.store.preferences,zh)))
+            .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),tr(zh,"开启后，视图菜单不能更改应用界面大小。终端字号缩放仍由终端设置单独控制。","When enabled, the View menu cannot change the app interface size. Terminal font zoom remains independent."),cx))
+            .child(self.pref_check("compactTabBar",tr(zh,"紧凑标签栏","Compact tab bar"),tr(zh,"开启后顶部标签栏高度为 36px；关闭后恢复原来的 48px。","Use a 36px tab bar instead of 48px."),cx))
+            .child(self.pref_check("pillButtons",tr(zh,"圆形胶囊按钮","Rounded pill buttons"),tr(zh,"开启后全局按钮使用胶囊大圆角（方形图标按钮使用 12px 圆角）；关闭后恢复经典小圆角。","Use pill corners for action buttons and 12px rounded squares for icon buttons. Turn off for classic corners."),cx))
+            .child(self.pref_check("filePanelRememberRatio",tr(zh,"记住面板比例与表格列宽","Remember panel ratio and table column widths"),tr(zh,"拖动结束或隐藏、展开后保存，下次打开同一连接时恢复面板比例及表格列宽。","Save the panel ratio and table column widths after resizing or hiding or showing a panel, then restore them for the same connection."),cx))
+            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Mask connection addresses"),tr(zh,"在服务器总览、系统侧栏、系统信息、网络连接页和拓扑画板遮盖连接地址。悬停或键盘聚焦可查看。","Mask addresses in the server overview, system sidebar, system info, network connections and topology board. Hover or focus to reveal."),cx)));
+        #[cfg(any(target_os = "linux", test))]
+        let panel = self.with_linux_mode(panel, cx);
+        panel.child(
+            section(p, tr(zh, "窗口与应用", "Window & App"))
+                .when(cfg!(target_os = "macos"), |d| {
+                    d.child(self.pref_check(
+                        "showMacosMenuBarIcon",
+                        tr(zh, "显示菜单栏图标", "Show menu bar icon"),
+                        tr(zh, "关闭后可通过 Dock 图标重新打开窗口。", "When hidden, reopen the window from the Dock icon."),
+                        cx,
+                    ))
+                })
+                .child(self.pref_check(
+                    "rememberWindowSize",
+                    tr(zh, "记住窗口大小", "Remember window size"),
+                    tr(zh, "开启后启动时恢复上次关闭前的窗口尺寸和最大化状态。关闭后每次以 1280 × 820 启动。", "When enabled, restore the window size and maximized state from the previous session. When disabled, start at 1280 × 820."),
+                    cx,
+                )),
+        )
+    }
+}

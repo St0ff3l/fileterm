@@ -21,7 +21,7 @@
 
 - 原版 `9d94149c8f6d96c9618d74261cd3736a9cccfa9c`。用 `git diff 9d94149c 12f7ea44 -- apps/tauri/src/renderer packages/core apps/tauri/src/bridge/tauri-api.ts apps/tauri/src/bridge/shared-api.ts` 核实这几处无差异。
 - 交接点 `12f7ea44a75ec7c53503fa39d5609445bff01917`，本地分支 `feat/gpui-business-parity`，集成目标 `feat/migrate-to-gpui`。参见[迁移计划的草稿交接基线](gpui-frontend.md#2026-12-29-草稿交接基线)和[架构边界](../../architecture.md)。
-- 原版路径相对 [renderer](../../../apps/tauri/src/renderer/)，功能目录省略 `features/`。目标路径相对 [GPUI src](../../../apps/tauri/gpui/src/)。下节表内文件数按交接提交统计，包含测试。管理器中的主机树和仪表板只计入监控组。
+- 原版路径相对 [renderer](../../../apps/tauri/src/renderer/)，功能目录省略 `features/`。目标路径相对 [GPUI src](../../../apps/gpui/src/)。下节表内文件数按交接提交统计，包含测试。管理器中的主机树和仪表板只计入监控组。
 - 沿用 `packages/core` 的业务类型和既有 Rust 服务。主线负责公共 UI、动效、滚动、窗口生命周期、标签、会话分发、终端、队列外壳、后端、构建和实机验收。保留文件图标接口，后续主题由主线整合。
 
 ## 业务边界与实现索引
@@ -508,7 +508,7 @@
 | `node apps/tauri/scripts/control-inventory.mjs --check`、`npm run test:renderer -w @fileterm/tauri`                   | 控件清单检查通过。Renderer 484 项通过，含文件传输 5 项。                                                                                      |
 | GPUI 和后端 Rust 门禁                                                                                                 | 已在 Windows 本地隔离工具链复现 GPUI 基线，136 通过、0 失败、2 忽略。格式与 Clippy 通过，依赖 `fileterm` 有 35 条既有警告。后端完整门禁另列。 |
 
-使用 Rust 1.101.0、MSVC 14.44、Windows SDK 10.0.26100 和 NASM 2.16.01。通过环境变量 `GPUI_FXC_PATH` 指定 SDK 的 `fxc.exe`。在 `apps/tauri/gpui` 跑 `cargo fmt --check`、`cargo test --locked` 和 `cargo clippy --locked --all-targets --no-deps`。根目录另按 [AGENTS.md](../../../AGENTS.md) 检查后端测试和全特性 Clippy。不要运行 ignored 用例。所有结果分别标注执行环境和证据。
+使用 Rust 1.101.0、MSVC 14.44、Windows SDK 10.0.26100 和 NASM 2.16.01。通过环境变量 `GPUI_FXC_PATH` 指定 SDK 的 `fxc.exe`。在 `apps/gpui` 跑 `cargo fmt --check`、`cargo test --locked` 和 `cargo clippy --locked --all-targets --no-deps`。根目录另按 [AGENTS.md](../../../AGENTS.md) 检查后端测试和全特性 Clippy。不要运行 ignored 用例。所有结果分别标注执行环境和证据。
 
 ## 第一阶段验证结果
 
@@ -528,7 +528,7 @@
 
 ### 命令与证据
 
-GPUI 命令从 `apps/tauri/gpui` 执行，其余从仓库根目录执行。涉及偏好、持久化和平台功能的测试使用临时目录、合成配置或替身。
+GPUI 命令从 `apps/gpui` 执行，其余从仓库根目录执行。涉及偏好、持久化和平台功能的测试使用临时目录、合成配置或替身。
 
 | 检查                                                                                                                  | 结果及限制                                                                                                                                                                                                                       |
 | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

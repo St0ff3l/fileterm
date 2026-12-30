@@ -34,16 +34,6 @@ fn profile_type(value: Option<&str>) -> String {
     }
 }
 
-fn default_port(kind: &str) -> u64 {
-    match kind {
-        "ftp" => 21,
-        "telnet" => 23,
-        "rdp" => 3389,
-        "vnc" => 5900,
-        _ => 22,
-    }
-}
-
 fn safe_string(value: Option<&Value>) -> String {
     value
         .and_then(Value::as_str)
@@ -147,7 +137,7 @@ fn normalize_external_profile(raw: &Value, fallback_name: &str) -> Result<Value,
     let port = source
         .get("port")
         .and_then(Value::as_u64)
-        .unwrap_or_else(|| default_port(&kind));
+        .unwrap_or_else(|| fileterm_core::default_network_port(&kind));
     if kind != "serial" && (valid_host(&host).is_none() || !(1..=65535).contains(&port)) {
         return Err("缺少有效 Host 或 Port".to_string());
     }

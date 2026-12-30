@@ -51,7 +51,7 @@ jobs:
           npm run typecheck -w @fileterm/tauri
 
       - name: Lint Tauri and shared source
-        run: npx eslint apps/tauri packages/core packages/shared packages/storage --max-warnings=0
+        run: npm run lint
 
       - name: Lint Markdown files
         run: |
@@ -59,7 +59,7 @@ jobs:
           git ls-files -z -- '*.md' '*.markdown' | xargs -0 npm run lint:md --
 
       - name: Check Tauri and shared formatting
-        run: npx prettier --check apps/tauri packages/core packages/shared packages/storage package.json package-lock.json .github/workflows/ci.yml .github/workflows/release.yml
+        run: npx prettier --check apps/tauri apps/gpui/scripts packages/core packages/shared packages/storage package.json package-lock.json .github/workflows/ci.yml .github/workflows/release.yml
 
   tauri-socket-lifecycle:
     name: Tauri socket lifecycle (${{ matrix.os }})

@@ -76,7 +76,7 @@ function updateCargoPackageVersion(raw) {
 function updateCargoLockVersion(raw) {
   const packagePattern = /(\[\[package\]\]\r?\nname = "fileterm"\r?\nversion = ")[^"]+("\r?\n)/
   if (!packagePattern.test(raw)) {
-    throw new Error('apps/tauri/src-tauri/Cargo.lock is missing the fileterm package entry.')
+    throw new Error('Cargo.lock is missing the fileterm package entry.')
   }
   return raw.replace(packagePattern, `$1${nextVersion}$2`)
 }
@@ -158,6 +158,7 @@ await updateJsonFile('package-lock.json', (lockfile) => {
 await updateTextFile('apps/tauri/src-tauri/tauri.conf.json', updateTauriConfigVersion)
 await updateTextFile('apps/tauri/src-tauri/Cargo.toml', updateCargoPackageVersion)
 await updateTextFile('apps/tauri/src-tauri/Cargo.lock', updateCargoLockVersion)
+await updateTextFile('apps/gpui/Cargo.lock', updateCargoLockVersion)
 await updateTextFile('apps/tauri/src-tauri/linux/com.fileterm.desktop.metainfo.xml', updateLinuxMetainfoVersion)
 
 console.log(`Synced workspace and Tauri bundle versions from root: ${nextVersion}`)

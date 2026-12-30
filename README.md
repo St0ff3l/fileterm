@@ -140,7 +140,7 @@ See [docs/architecture.md](./docs/architecture.md) for the complete architecture
 
 - Node.js >= 22.12.0
 - npm
-- Rustup with the toolchain specified in `apps/tauri/gpui/rust-toolchain.toml`. Windows builds also need MSVC and NASM.
+- Rustup with the toolchain specified in `apps/gpui/rust-toolchain.toml`. Windows builds also need MSVC and NASM.
 
 The current Linux release pipeline also needs GTK and WebKit on Ubuntu/Debian.
 

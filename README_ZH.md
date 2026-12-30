@@ -138,7 +138,7 @@ Renderer UI
 
 - Node.js >= 22.12.0
 - npm
-- Rustup，工具链由 `apps/tauri/gpui/rust-toolchain.toml` 指定。Windows 构建还需要 MSVC 和 NASM。
+- Rustup，工具链由 `apps/gpui/rust-toolchain.toml` 指定。Windows 构建还需要 MSVC 和 NASM。
 
 现有 Linux 发布流程在 Ubuntu/Debian 上还需要 GTK 与 WebKit。
 

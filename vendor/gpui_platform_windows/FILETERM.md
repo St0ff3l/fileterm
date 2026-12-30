@@ -6,4 +6,4 @@ Crates.io archive SHA-256 `95287a8a84146797f782a341fabb59650cb433cb24c5b02711406
 - `src/direct_write.rs` uses natural symmetric grayscale sampling for the bundled HarmonyOS Sans families when DirectWrite recommends natural sampling. Both bounds and masks use the same mode. Grid fitting and glyph advances are unchanged.
 - `src/gpui_platform_windows.rs` exposes an isolated text system under test-support.
 
-When upgrading, run the Windows glyph regression in `apps/tauri/gpui/src/visual.rs`. Remove the patch once upstream supports equivalent sampling and isolated tests.
+When upgrading, run the Windows glyph regression in `apps/gpui/src/visual.rs`. Remove the patch once upstream supports equivalent sampling and isolated tests.

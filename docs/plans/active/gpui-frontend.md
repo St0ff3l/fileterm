@@ -34,7 +34,7 @@
 ### 本轮源码变更
 
 - 共用分段控件负责覆盖文字的裁剪与中断续动。编辑连接和路由的操作继续使用原有回调。协议切换和垂直导航复用同一个位置插值函数。键盘、不同缩放下的逐帧裁剪仍待复核。
-- 从 `packages/core` 同步四份基准配置，命令为 `node apps/tauri/scripts/sync-gpui-themes.mjs`。直接读取六组 iTerm2 主题的十二份 CSS。单测核对两种变体、字体保留、Dracula 混色与 Rust 配置反序列化。终端按独立主题解析 ANSI、光标、搜索命中、滚动尺和选区。
+- 从 `packages/core` 同步四份基准配置，命令为 `node apps/gpui/scripts/sync-gpui-themes.mjs`。直接读取六组 iTerm2 主题的十二份 CSS。单测核对两种变体、字体保留、Dracula 混色与 Rust 配置反序列化。终端按独立主题解析 ANSI、光标、搜索命中、滚动尺和选区。
 - 文件编辑器已接入本地和远程读写服务。使用独立 GPUI 编辑器、行号、查找、换行切换、快捷保存及关闭保护。保存前回读只能发现回读时已经发生的更改。接入编码重载、换行格式和编辑菜单。语言模式、完整菜单和真实远程保存尚待核对。
 - 主窗口与独立管理器共享数据。菜单入口由 `chrome/menubar.rs` 调用，管理器回调显式传递页面类型，连接操作回到主窗口。命令、代理、隧道与文件窗口共用 `form_window.rs`，连接表单保留已有创建链路。所有窗口均待原生平台实测。
 
@@ -926,8 +926,8 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 - Windows DirectWrite 内置 HarmonyOS Sans SC 的中文名鸿蒙黑体在隔离测试中原先选字失败。主字体和回退查找统一英文名，外观与布局五个字在 100%、125%、150%、200% 的边界与灰度掩码逐像素一致。Windows 字体 4 通过，GPUI 全套 313 通过、设置和监控侧栏 2 失败、2 忽略，格式与 Clippy 通过。截图锯齿仍需实机验证。
 - Linux 字形测试改用应用生成的 59 项字体清单。WSL Ubuntu 隔离 CosmicTextSystem 无系统字体时，默认混排与仅继承 HarmonyOS Sans 名称的中文命中 HarmonyOS Sans SC，JetBrains Mono 的中文命中 Noto Sans SC。4 字重、5 档缩放灰度检查通过，格式与目标 diff 通过。未验证系统字体竞争和桌面渲染。
 - Linux GPUI 字重修复。WSL 探针复现原版 gpui_renderer_wgpu 0.3.0 将鸿蒙 400/500/600/700 均解析为 400。保留 Apache 许可并在 vendor/gpui_renderer_wgpu/src/cosmic_text_system.rs 按字重分配可变字体实例，传递至回退、排版、度量与光栅化，不改字体文件。仓库两项 Linux 字形测试在 WSL 隔离 crate 运行通过，覆盖系统字体与预载 Noto、无系统字体、5 档缩放下笔画覆盖量递增和常规字重恢复。Windows GPUI 313 通过，设置与监控侧栏 2 失败，2 忽略。格式与 GPUI Clippy 通过。待完整 Linux 构建与实机验收。
-- 主线 Linux x86-64 全项目静态验证。WSL Ubuntu 24.04、Rust 1.101.0 在 apps/tauri/gpui 执行 cargo check --locked --tests、cargo build --locked、cargo clippy --locked --all-targets --no-deps 通过，后端 22 条警告。ELF 依赖 libasound.so.2、libxkbcommon.so.0、libxkbcommon-x11.so.0。两项 Linux 字体测试在完整项目通过。cargo test --locked 在 Linux 303 通过、Windows 313 通过 2 忽略。两端均有协作者模块的相同两项失败，session/sidebar/tests.rs:229 找不到 terminal-area，settings/tests.rs:67 选到 30 而预期 300。未发现协作者子 PR 或业务验收表，待集成。未启动真实应用，未验收桌面显示、安装包与性能。
-- 主线 macOS 菜单栏复用 tray-icon 与原版 template@2x.png，按 showMacosMenuBarIcon（缺省 true）同步，支持 Dock 重开、窗口切换、管理器锁定检查和退出。协作者待接 apps/tauri/gpui/src/settings 外观页 macOS 专属显示开关，切换后写同名偏好并验证隐藏后 Dock 可重开。Windows 模板解码及托盘定向 4 通过，全套 314 通过、设置和监控侧栏 2 失败、2 忽略，格式与 Clippy 通过。Linux 全目标 check 通过。macOS 仅核对依赖树及源码，未编译或实机验收。Linux GPUI hide 为空实现，托盘隐藏仍待平台适配。
+- 主线 Linux x86-64 全项目静态验证。WSL Ubuntu 24.04、Rust 1.101.0 在 apps/gpui 执行 cargo check --locked --tests、cargo build --locked、cargo clippy --locked --all-targets --no-deps 通过，后端 22 条警告。ELF 依赖 libasound.so.2、libxkbcommon.so.0、libxkbcommon-x11.so.0。两项 Linux 字体测试在完整项目通过。cargo test --locked 在 Linux 303 通过、Windows 313 通过 2 忽略。两端均有协作者模块的相同两项失败，session/sidebar/tests.rs:229 找不到 terminal-area，settings/tests.rs:67 选到 30 而预期 300。未发现协作者子 PR 或业务验收表，待集成。未启动真实应用，未验收桌面显示、安装包与性能。
+- 主线 macOS 菜单栏复用 tray-icon 与原版 template@2x.png，按 showMacosMenuBarIcon（缺省 true）同步，支持 Dock 重开、窗口切换、管理器锁定检查和退出。协作者待接 apps/gpui/src/settings 外观页 macOS 专属显示开关，切换后写同名偏好并验证隐藏后 Dock 可重开。Windows 模板解码及托盘定向 4 通过，全套 314 通过、设置和监控侧栏 2 失败、2 忽略，格式与 Clippy 通过。Linux 全目标 check 通过。macOS 仅核对依赖树及源码，未编译或实机验收。Linux GPUI hide 为空实现，托盘隐藏仍待平台适配。
 - 主线 Linux 托盘接入 ksni 0.4.0，复用中英文五项菜单与管理器锁定检查，监听服务上下线。X11 通过 x11rb 处理可见窗口隐藏、恢复与托盘离线恢复。Wayland 无可靠隐藏接口，左击只做系统最小化或激活，关闭对话框不提供隐藏。WSL Linux build 通过，测试 305 通过；Windows 314 通过 2 忽略。两端均为协作者设置与监控侧栏 2 失败，格式与 Clippy 通过。待集成后实机验证托盘、X11、Wayland、macOS。
 - 主线 Linux 主窗口与子窗口按启动器使用 X11 fileterm 和 Wayland com.fileterm.desktop，通知设置应用身份。X11 异步解码 1024px 原图后按请求上限写入 _NET_WM_ICON，托盘同步选择对应的 32px 资产。九套资产静态检查通过。Linux 306 通过，Windows 314 通过 2 忽略，两端设置与监控侧栏各 2 失败，格式和两端 Clippy 通过。待集成后实机验证分组、图标更新，Wayland 打包启动器刷新待接入，开发版不修改已安装的启动器。
 - 主线 Linux 启动器通过 linux-launcher 特性复用原有更新逻辑，串行刷新两个桌面入口和 1024px 图标。仅识别已知安装路径和 APPDIR/usr/bin/fileterm 对应的 AppImage，跳过调试、测试、独立数据目录与未知路径。临时目录测试验证入口、默认恢复与用户自定义保护。Linux 构建、两端 GPUI Clippy、格式及 Windows 后端严格 Clippy 通过。Linux 308 通过，Windows 314 通过 2 忽略；两端均为协作者设置与监控侧栏 2 失败。待集成后验证实际安装布局和桌面刷新。
@@ -975,3 +975,4 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 - GPUI 工作区接入偏好、安全、SSH 路由、串口变化与更新状态事件，AI Copilot 审批按对话分流，解锁后重读偏好。启动串口监听，统一快照入口防止旧监控读数覆盖新值。隔离测试 Windows 502 通过、2 忽略，WSL Ubuntu 495 通过，两端 Clippy --no-deps 完成，共享后端仍有警告。未启动真实应用，串口热插拔和视觉验收待第二阶段。
 - 合并后 GPUI 回归通过。WSL Ubuntu 495 项，Windows 502 项、2 项默认忽略，另跑 native_frames 通过。两端 Clippy --no-deps 完成，共享后端仍有警告。Windows 125% 深色中文环境下对照 Tauri v2.3.6-beta.3 与 GPUI，共 26 组，含 8 个主页面、13 个设置子页、界面缩放区域和 4 个连接编辑器状态。主窗口原版 1903×996、GPUI 1902×996，编辑器均为 1075×850。原版传输页隐藏本机列表与路径。未连接真实服务器，未验收 Linux 实机显示。
 - 视觉差异优先处理文件传输独立标签占宽，以及设置页的全宽选择器、圆形选项、说明卡片和主题保存按钮。AI、MCP / CLI、默认连接、安全、同步、更新、日志的分组与顺序仍需对齐。管理器空状态布局较接近，连接编辑器需核对字段间距、选中态与说明换行。运行 npm run test:gpui -- native_frames -- --ignored --nocapture 可重新生成 GPUI 样图。
+- GPUI 和专用脚本移入 apps/gpui，图标源文件归入 assets，默认网络端口规则抽入 crates/fileterm-core。Tauri 与 Web 继续共享 apps/tauri/src-tauri。更新 Docker 构建上下文、CI 和版本同步。

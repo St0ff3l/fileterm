@@ -8,7 +8,9 @@ apps/tauri/dist/
 release/
 apps/tauri/release/
 apps/tauri/src-tauri/target/
-apps/tauri/gpui/target/
+apps/gpui/target/
+crates/*/target/
+crates/*/Cargo.lock
 vendor/russh/target
 apps/tauri/src-tauri/gen/
 tests/ci/*/target/
