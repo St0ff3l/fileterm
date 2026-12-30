@@ -442,7 +442,7 @@ pub(super) fn expanded(
                 } else {
                     p.text.opacity(0.12)
                 });
-            for part in &parts {
+            for (index, part) in parts.iter().enumerate() {
                 let ratio = transition(
                     (("meter", state.entity_id()), part.key),
                     part.ratio,
@@ -450,7 +450,18 @@ pub(super) fn expanded(
                     w,
                     cx,
                 );
-                bar = bar.child(div().h_full().w(relative(ratio)).bg(part.color));
+                bar = bar.child(
+                    div()
+                        .h_full()
+                        .w(relative(ratio))
+                        .bg(part.color)
+                        .when(index == 0, |d| d.rounded_l(unit(4.)))
+                        .when(
+                            index + 1 == parts.len()
+                                && parts.iter().map(|p| p.ratio).sum::<f32>() >= 1.,
+                            |d| d.rounded_r(unit(4.)),
+                        ),
+                );
             }
             if parts.is_empty() {
                 if fill > 0. {

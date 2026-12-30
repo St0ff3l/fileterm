@@ -2,11 +2,7 @@ use super::{Tab, close_revisions, order::TabSnapshot};
 use crate::{Page, Workspace, tr};
 use fileterm_lib::commands;
 use gpui_kit::{
-    component::{
-        WindowExt,
-        button::ButtonVariant,
-        menu::{PopupMenu, PopupMenuItem},
-    },
+    component::{WindowExt, button::ButtonVariant, menu::PopupMenu},
     prelude::*,
     *,
 };
@@ -65,7 +61,7 @@ impl Workspace {
                 let view = owner.clone();
                 let order = order.clone();
                 let label = label.clone();
-                PopupMenuItem::new(title)
+                crate::ui::menu_item(title, String::new())
                     .disabled(!enabled)
                     .on_click(move |_, w, cx| {
                         let _ = view.update(cx, |ws, cx| {
@@ -76,7 +72,8 @@ impl Workspace {
                         });
                     })
             };
-            menu.item(item(tr(zh, "复制标签", "Copy Tab"), Action::Copy, true))
+            menu.min_w(crate::ui::unit(120.))
+                .item(item(tr(zh, "复制标签", "Copy Tab"), Action::Copy, true))
                 .item(item(
                     tr(zh, "克隆连接", "Clone Connection"),
                     Action::Clone,
@@ -95,7 +92,7 @@ impl Workspace {
                 ))
                 .separator()
                 .item(item(
-                    tr(zh, "断开连接", "Disconnect"),
+                    tr(zh, "断开", "Disconnect"),
                     Action::Disconnect,
                     status.as_deref() == Some("connected"),
                 ))

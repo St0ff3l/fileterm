@@ -504,7 +504,10 @@ impl Workspace {
                             self.host_width()
                         }
                     } else if in_session {
-                        if desktop || self.session_sidebar_width() == 44. {
+                        if desktop
+                            || self.sessions.is_local()
+                            || self.session_sidebar_width() == 44.
+                        {
                             220.
                         } else {
                             self.session_sidebar_width().max(44.)
@@ -527,6 +530,7 @@ impl Workspace {
                             && (self.server_mode()
                                 || !in_session
                                 || desktop
+                                || self.sessions.is_local()
                                 || self.session_sidebar_width() >= 120.),
                         |d| {
                             d.child(
@@ -640,10 +644,8 @@ impl Workspace {
                         d.child(
                             tool("app-server", tr(zh, "主机工具", "Host tools"))
                                 .aria_expanded(self.sessions.host_tools_open)
-                                .when(self.sessions.host_tools_open, |b| b.bg(p.hover))
-                                .on_click(cx.listener(|ws, _, _, cx| {
-                                    ws.sessions.host_tools_open = !ws.sessions.host_tools_open;
-                                    cx.notify();
+                                .on_click(cx.listener(|ws, _, w, cx| {
+                                    ws.toggle_host_tools(w, cx);
                                 })),
                         )
                     })

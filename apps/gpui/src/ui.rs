@@ -613,12 +613,12 @@ impl Palette {
             t.colors.border = self.border;
             t.colors.input = self.border;
             t.colors.ring = self.focus_ring;
-            t.colors.list_hover = self.hover;
+            t.colors.list_hover = self.active;
             t.colors.list_active = self.active;
             t.colors.list_active_border = self.outline;
             t.colors.popover = self.context_menu;
             t.colors.popover_foreground = self.menu_text;
-            t.colors.accent = self.hover;
+            t.colors.accent = self.active;
             t.colors.accent_foreground = self.text;
             t.colors.muted = self.section;
             t.colors.secondary = self.chip;

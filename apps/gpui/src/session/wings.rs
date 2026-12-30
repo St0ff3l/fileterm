@@ -67,6 +67,7 @@ pub(super) struct Wings {
     ai: f32,
     tools: f32,
     drag: Option<Drag>,
+    expansion: Option<(Pixels, Pixels)>,
 }
 
 impl Wings {
@@ -83,6 +84,7 @@ impl Wings {
             ai: AI_DEFAULT,
             tools,
             drag: None,
+            expansion: None,
         }
     }
     fn resize(&mut self, x: f32, viewport: f32) {
@@ -134,6 +136,32 @@ impl Workspace {
             }
             cx.notify();
         }
+    }
+
+    pub(crate) fn toggle_host_tools(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let s = &mut self.sessions;
+        s.host_tools_open = !s.host_tools_open;
+        let mut size = w.viewport_size();
+        let expansion = s.wings.expansion.take();
+        if !w.is_maximized() && !w.is_fullscreen() {
+            if s.host_tools_open {
+                if let Some(display) = w.display(cx) {
+                    let room = display.visible_bounds().right() - w.bounds().right();
+                    let extra = unit(s.wings.tools + GAP);
+                    if room >= extra {
+                        s.wings.expansion = Some((size.width, size.width + extra));
+                        size.width += extra;
+                        w.resize(size);
+                    }
+                }
+            } else if let Some((original, expanded)) = expansion
+                && (size.width - expanded).abs() <= px(1.)
+            {
+                size.width = original;
+                w.resize(size);
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn fit_session_panes(&mut self, width: f32) {

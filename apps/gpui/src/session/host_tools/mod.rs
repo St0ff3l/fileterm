@@ -158,8 +158,8 @@ impl Tools {
             .flex_none()
             .p(unit(3.))
             .gap(unit(2.))
-            .h(unit(32.))
-            .rounded(unit(6.))
+            .h(unit(36.))
+            .rounded(unit(4.))
             .bg(p.input)
             .children(state::MODULES.map(|module| {
                 let (name, label) = module.display(zh);
@@ -188,7 +188,8 @@ impl Tools {
                         |d| d.hover(|s| s.bg(p.hover)),
                     )
                     .text_size(crate::ui::text(12.))
-                    .child(icon(name, 14., p.text))
+                    .text_color(if selected { p.text } else { p.muted })
+                    .child(icon(name, 14., if selected { p.text } else { p.muted }))
                     .child(div().truncate().child(label))
                     .on_click(move |_, w, cx| {
                         entity.update(cx, |tools, cx| tools.change(module, w, cx))
@@ -532,9 +533,8 @@ impl Workspace {
                     .bg(p.input)
                     .hover(move |s| s.bg(p.hover))
                     .child(icon("app-chevron-right", 12., p.faint))
-                    .on_click(cx.listener(|ws, _, _, cx| {
-                        ws.sessions.host_tools_open = false;
-                        cx.notify();
+                    .on_click(cx.listener(|ws, _, w, cx| {
+                        ws.toggle_host_tools(w, cx);
                     }))
                     .test_support(),
             )

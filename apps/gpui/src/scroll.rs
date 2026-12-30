@@ -204,7 +204,7 @@ impl RenderOnce for Viewport {
             );
             let p = self.p;
             let track = div()
-                .id("vertical-track")
+                .id(("vertical-track", state.entity_id()))
                 .absolute()
                 .top(unit(2.))
                 .bottom(unit(2.))

@@ -81,6 +81,7 @@ pub(crate) fn open_workspace(
         workspace = Some(view.clone());
         gpui_kit::base::Root::new(view, w, cx)
     });
+    cx.simulate_accessibility_activation();
     (workspace.unwrap(), cx, root)
 }
 
@@ -998,6 +999,9 @@ fn native_frames() {
                             ws.sessions.active=Some("terminal-demo".into());
                         });
                         w.render_frame(cx);
+                    }).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx, |_,w,cx|{
                         capture("monitor",w,cx);
                         w.scroll(("metric",2usize),gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.),px(-152.))),cx);
                         w.render_frame(cx);

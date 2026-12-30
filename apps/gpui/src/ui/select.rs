@@ -87,7 +87,7 @@ impl SelectDelegate for MenuItems {
         cx: &mut App,
     ) -> Option<AnyElement> {
         let p = *cx.global::<Palette>();
-        let color = if checked { p.accent } else { p.menu_text };
+        let color = p.menu_text;
         Some(
             div()
                 .flex()
@@ -96,11 +96,15 @@ impl SelectDelegate for MenuItems {
                 .items_center()
                 .gap(unit(8.))
                 .text_size(super::text(
-                    self.font.unwrap_or_else(|| super::field_font_size(p, w)),
+                    self.font
+                        .unwrap_or_else(|| super::field_font_size(p, w))
+                        .min(12.),
                 ))
                 .text_color(color)
                 .when(checked, |row| {
-                    row.bg(p.active).font_weight(FontWeight::MEDIUM)
+                    row.bg(p.active)
+                        .rounded(unit(6.))
+                        .font_weight(FontWeight::MEDIUM)
                 })
                 .when(item.disabled(), |row| row.opacity(0.45))
                 .child(div().size(unit(14.)).flex_none().when(checked, |slot| {

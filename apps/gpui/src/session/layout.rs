@@ -163,18 +163,17 @@ impl Workspace {
         let side = self.session_sidebar_width();
         let wide = side >= 220.;
         let wing = self.sessions.wings.layout.total_right();
+        let left_frame = local && !server;
+        let right_frame = !server && !self.sessions.copilot_open;
         let width = (crate::ui::design(w.viewport_size().width)
             - self.host_width()
             - side
             - wing
-            - if local || server || self.sessions.copilot_open {
-                0.
-            } else {
-                FRAME
-            })
+            - if left_frame { FRAME } else { 0. }
+            - if right_frame { FRAME } else { 0. })
         .max(1.);
         let height =
-            (crate::ui::design(w.viewport_size().height) - top - if local { 0. } else { STRIP })
+            (crate::ui::design(w.viewport_size().height) - top - if local { FRAME } else { STRIP })
                 .max(1.);
         let split = if can_files && terminal {
             self.panel_size(&id)
@@ -272,6 +271,15 @@ impl Workspace {
                 )),
             );
         }
+        let frame = || {
+            div()
+                .h_full()
+                .flex_none()
+                .w(unit(FRAME))
+                .border_l_1()
+                .border_r_1()
+                .border_color(p.border_default)
+        };
         let strip = (!local).then(|| self.transfer_strip(Some(&id), w, cx));
         div()
             .relative()
@@ -289,19 +297,11 @@ impl Workspace {
                     .min_h_0()
                     .overflow_hidden()
                     .when(server, |d| d.child(self.sidebar(cx)))
+                    .when(left_frame, |d| d.child(frame()))
                     .when(!server, |d| d.children(sidebar.take()))
                     .child(center.children(self.status_banner(cx)))
                     .when(server, |d| d.children(sidebar))
-                    .when(!local && !server && !self.sessions.copilot_open, |d| {
-                        d.child(
-                            div()
-                                .h_full()
-                                .w(unit(FRAME))
-                                .border_l_1()
-                                .border_r_1()
-                                .border_color(p.border_default),
-                        )
-                    })
+                    .when(right_frame, |d| d.child(frame()))
                     .when(wide, |d| {
                         let handle = div()
                             .id("session-sidebar-resizer")
@@ -339,6 +339,15 @@ impl Workspace {
                     }),
             )
             .when(!local, |d| d.opacity(opacity))
+            .when(local, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .h(unit(FRAME))
+                        .border_t_1()
+                        .border_color(p.border_default),
+                )
+            })
             .children(strip)
             .on_mouse_move(cx.listener(move |ws, e: &MouseMoveEvent, w, cx| {
                 let Some(target) = ws.sessions.dragging else {
@@ -404,6 +413,83 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{PanelSize, sidebar};
+
+    #[gpui_kit::test]
+    fn local_frame_and_host_tools_preserve_terminal_width(cx: &mut gpui_kit::TestAppContext) {
+        use gpui_kit::{px, size, test::TestWindowExt};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.simulate_resize(size(px(1000.), px(740.)));
+        let expanded = cx.update(|w, cx| {
+            crate::visual::connected_workspace(&view, w, cx);
+            view.update(cx, |ws, cx| {
+                ws.sessions
+                    .tabs
+                    .iter_mut()
+                    .find(|t| t["id"] == "terminal-demo")
+                    .unwrap()["sessionType"] = "local".into();
+                cx.notify();
+            });
+            w.render_frame(cx);
+            let area = w.find("terminal-area").bounds();
+            assert_eq!(area.left(), px(12.));
+            assert_eq!(area.right(), px(988.));
+            assert_eq!(area.bottom(), px(728.));
+            w.click("app-server", cx);
+            assert_eq!(w.bounds().size.width, px(1328.));
+            w.bounds().size
+        });
+        cx.simulate_resize(expanded);
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            assert_eq!(w.find("terminal-area").bounds().size.width, px(976.));
+            w.click("host-tools-handle", cx);
+            assert_eq!(w.bounds().size.width, px(1000.));
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn ssh_multiple_scroll_regions_keep_distinct_accessibility_nodes(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::{px, size, test::TestWindowExt};
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.simulate_resize(size(px(1280.), px(900.)));
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let mut snapshot = crate::session::monitor_fixture();
+                for files in ["/localFiles", "/sessions/terminal-demo/remoteFiles"] {
+                    let items = snapshot.pointer_mut(files).unwrap();
+                    let sample = items[0].clone();
+                    *items = serde_json::Value::Array(
+                        (0..80)
+                            .map(|i| {
+                                let mut item = sample.clone();
+                                item["name"] = format!("folder-{i}").into();
+                                item["path"] =
+                                    format!("{}-{i}", sample["path"].as_str().unwrap()).into();
+                                item
+                            })
+                            .collect(),
+                    );
+                }
+                ws.store.profiles = snapshot["profiles"].as_array().unwrap().clone();
+                ws.sessions.apply(snapshot, cx);
+                ws.sessions.active = Some("terminal-demo".into());
+                cx.notify();
+            });
+            w.render_frame(cx);
+            w.click("app-server", cx);
+            for _ in 0..3 {
+                w.render_frame(cx);
+            }
+            assert!(w.try_find("host-tools-handle").is_some());
+            assert!(w.try_find(("remote-item", 0usize)).is_some());
+            assert!(w.try_find("memory-composition").is_some());
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn split_snaps_to_resources_then_tracks_resizing() {
         let mut split = PanelSize::default();
