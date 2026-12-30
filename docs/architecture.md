@@ -17,11 +17,11 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### GPUI 迁移分支
 
-各端专属代码留在 `apps/`。GPUI 按 `ui/`、`services/`、`platform/` 与 `runtime/` 逐步分离界面、业务、系统适配与生命周期，进程内使用 Rust 类型和事件。`crates/` 仅放跨端共享的 Rust 后端，逐步解除 GPUI 对 `apps/tauri/src-tauri` 的依赖。共享 TypeScript 仍在 `packages/`。Tauri 与 Docker Web 共用 React 和 Rust 服务，IPC 与 Web 适配保留在 `apps/tauri`。
+各端专属代码留在 `apps/`。GPUI 按 `ui/`、`services/`、`platform/` 与 `runtime/` 逐步分离界面、业务、系统适配与生命周期，进程内使用 Rust 类型和事件。`crates/` 仅放跨端共享的 Rust 后端，GPUI 不再依赖 Tauri 应用 crate。共享 TypeScript 仍在 `packages/`。Tauri 与 Docker Web 共用 React 和 Rust 服务，IPC 与 Web 适配保留在 `apps/tauri`。
 
-原生桌面端位于 `apps/gpui`，旧桌面端、Rust 服务和 Docker Web 位于 `apps/tauri`。`crates/fileterm-core` 收纳两端共用且不依赖窗口、运行时和存储的 Rust 逻辑，当前提供网络协议默认端口。`packages/` 继续维护 TypeScript 共享包。`assets/` 存放可编辑图标源文件和插件图标，运行时字体、图标和主题仍从 Tauri 现有资源目录加载并打包。
+原生桌面端位于 `apps/gpui`，旧桌面端和 Docker Web 位于 `apps/tauri`。`crates/fileterm-core` 收纳两端共用且不依赖窗口、运行时和存储的 Rust 逻辑，当前提供网络协议默认端口。`packages/` 继续维护 TypeScript 共享包。`assets/` 存放可编辑图标源文件和插件图标，运行时字体、图标和主题仍从 Tauri 现有资源目录加载并打包。
 
-在 `apps/gpui` 执行 `cargo run --locked` 启动原生窗口，执行 `cargo build --release --locked` 构建发布二进制。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
+在 `apps/gpui` 执行 `cargo run --locked` 启动原生窗口，执行 `cargo build --release --locked` 构建发布二进制。GPUI 以 `fileterm_lib` 为本地别名直接依赖 `crates/fileterm-runtime`，关闭 `desktop` 功能。Tauri 保留窗口生命周期、命令注册和 IPC 通道适配，桌面端通过 `desktop::Host` 注册菜单、主窗口和退出确认回调。Docker Web 使用同一运行时，HTTP、WebSocket、认证和下载响应由 `apps/tauri/src-tauri/src/web` 处理。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
 
 GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能。只有显式构建的原生宿主可打开 RDP/VNC。GPUI 通过 `commands::native_desktop::Surface` 绑定会话实例，消费脏区域图块和 PCM 队列，使用现有会话输入通道。Tauri 保留原有 IPC 窗口校验和帧编码。GPUI 的 rodio 播放依赖在 Linux 上编译时需要 ALSA 开发包（Debian 系列为 `libasound2-dev`）。
 
@@ -87,7 +87,7 @@ GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能�
 
 ### 2.1 Rust/Tauri 迁移边界
 
-- Tauri bridge 位于 `apps/tauri/src/bridge/tauri-api.ts`，Rust commands/services/sessions 位于 `apps/tauri/src-tauri/src/`；仓库内不存在第二个运行时目录。
+- Tauri bridge 位于 `apps/tauri/src/bridge/tauri-api.ts`，共享 Rust 命令、服务和会话位于 `crates/fileterm-runtime/src/`，Tauri IPC 在 `apps/tauri/src-tauri/src/commands/tauri_ipc/`。
 - Tauri 当前已覆盖桌面壳、JSON 存储、Workspace snapshot、可迁移的 SSH 私钥库，以及 russh SSH shell/SFTP/MFA/host verification、系统指标、CWD 跟随、重连水化、自动重连、远程编码、递归 chmod、多级 Jump Host（最多 8 个跳板）、SOCKS5/HTTP CONNECT 代理和运行时 SSH `-L/-R/-D` 隧道。
 - Tauri 已覆盖 Transfer、FTP/FTPS、Telnet、Serial、WebDAV 同步及 SSH 网络能力；Phase 3/4 的真实服务、实体设备和三平台验收仍是发行候选门禁。SFTP 被服务端拒绝时，Tauri 保留 SSH shell/隧道，并将文件通道故障单独广播到 renderer，而不误报为整条 SSH 连接失败。
 - SSH shell 与 SFTP 可能处于不同的文件系统根；`shellCwd` 保留 Shell 物理路径，`remotePath` 保存当前文件通道的路径：user 模式为 SFTP 命名空间，root 模式为 Shell 物理路径。CWD 跟随先尝试原路径，遇到明确 `NoSuchFile` 后按实际 `/volumeN`、`/var/services` 和 Home chroot 候选探测，无法确认时保留最近有效的 SFTP 目录。初始 SFTP 目录明确不存在时，后台初始化保留错误提示，并依次验证服务器当前目录 `.` 与 SFTP `/`；成功目录与列表一起更新，避免缺失账号 home 导致空文件区。完整背景、群晖示例和排查方式见 [ADR-0006](./decisions/0006-ssh-sftp-path-namespaces.md)。
@@ -223,9 +223,9 @@ Renderer UI
 
 - `packages/core`
   - 只定义原始指标结构与 renderer 需要的通用字段，不承载中文或英文展示字符串。
-- `apps/tauri/src-tauri/src/sessions/*`
+- `crates/fileterm-runtime/src/sessions/*`
   - 负责按远端平台探测并采集原始指标，例如 Linux `/proc`、BusyBox 兼容命令、未来的 Windows PowerShell。
-- `apps/tauri/src-tauri/src/services/workspace/state.rs`
+- `crates/fileterm-runtime/src/services/workspace/state.rs`
   - 负责轮询、节流、网络历史合并、快照广播。
 - `renderer/features/system/*`
   - 只做展示、本地化、布局与表格格式化，不承担平台分支判断。
@@ -365,7 +365,7 @@ fileterm mcp             fileterm cli --jsonl fileterm cli <cmd>
               应用内审批对话框
 ```
 
-- 代码集中在 `apps/tauri/src-tauri/src/services/mcp/mod.rs`（手写实现，无 `rmcp` / `clap` 依赖）；审批队列在 `services/action_review/mod.rs`；入口路由在 `apps/tauri/src-tauri/src/main.rs`。
+- 代码集中在 `crates/fileterm-runtime/src/services/mcp/mod.rs`（手写实现，无 `rmcp` / `clap` 依赖）；审批队列在 `services/action_review/mod.rs`；入口路由在 `apps/tauri/src-tauri/src/main.rs`。
 - `fileterm mcp` 与 `fileterm cli --jsonl` 各自在进程启动时创建一个 `Arc<BridgeClient>`；同一进程内的 worker 通过一条已认证的 loopback TCP session 复用连接，内部 `request_id` 将乱序 response、progress 和 cancel 路由回对应调用。连接建立后不会在每条工具调用后主动关闭；客户端退出、桌面端退出或连接异常时才结束 session。
 - bridge session 使用一次性 hello/token/version 握手，之后持续处理 `request` / `cancel` / `ping` / `close` 帧，并由单一 writer 串行输出。reader 检测到断线后只允许一个 recovery 流程按有界退避恢复；在途请求不自动重放，恢复失败进入短暂 circuit breaker，避免 Agent 重试风暴。bridge 和 progress writer queue 都是有界的，满载时返回可识别的 retryable 错误或丢弃非终态 progress，不会无限积压。
 - 同一份桌面可执行文件承担 GUI、MCP server 和 CLI 两种模式：无命令参数时启动桌面 GUI；`mcp` → `run_mcp_stdio`；其他参数先进入 `run_cli`，其中 `cli --jsonl` → `run_cli_jsonl`，其余为一次性 CLI。所有非 GUI 参数都在 Tauri 初始化前处理，避免把外部客户端请求误启动成桌面窗口。
@@ -485,12 +485,12 @@ fileterm/
   - Session interface
   - 文件操作统一抽象
   - 状态定义
-- `apps/tauri/src-tauri/src/sessions`
+- `crates/fileterm-runtime/src/sessions`
   - SSH 连接、shell channel、SFTP、FTP/FTPS、Telnet 与 Serial session/service
 - `packages/storage`
   - profile repository
   - settings repository 预留
-- `apps/tauri/src-tauri/src/services`
+- `crates/fileterm-runtime/src/services`
   - 文件型 profile 存储、workspace、updates、transfers 与 profile repository
 - `packages/shared`
   - types
@@ -814,14 +814,14 @@ tokens -> theme vars -> component skins -> terminal colors
 
 上一轮重构热点（工作区、会话控制与 app.tsx 职责混合）已结束。拆分结果：
 
-- `apps/tauri/src-tauri/src/services/workspace/mod.rs`：工作区状态、会话、传输与跨窗口广播在 Rust backend 收口。
-- `apps/tauri/src-tauri/src/sessions/`：SSH、FTP/FTPS、Telnet、Serial 保持物理隔离。
+- `crates/fileterm-runtime/src/services/workspace/mod.rs`：工作区状态、会话、传输与跨窗口广播在 Rust backend 收口。
+- `crates/fileterm-runtime/src/sessions/`：SSH、FTP/FTPS、Telnet、Serial 保持物理隔离。
 - `apps/tauri/src/renderer/app.tsx`：Tauri 专用工作区入口；不依赖历史 renderer 组件或 hooks。
 
 当前阶段的关注重点已转移：
 
 - **存储策略已明确**：连接配置与密码仍采用文件型明文存储；SSH 私钥库则将 profile 引用、私钥原文和可选口令分离到独立文件，但不引入 `safeStorage`、系统钥匙串或密文存储层。详见第 12 节。该策略是有意为之，非待办债务。
-- **系统指标多平台覆盖**：Tauri 位于 `apps/tauri/src-tauri/src/sessions/system_metrics/mod.rs`，由 exec、parser 和平台 command builder 片段组成，以 Rust service 测试和三平台 CI 验收。
+- **系统指标多平台覆盖**：Tauri 位于 `crates/fileterm-runtime/src/sessions/system_metrics/mod.rs`，由 exec、parser 和平台 command builder 片段组成，以 Rust service 测试和三平台 CI 验收。
 - **Rust/Tauri 测试**：以 Rust unit/integration/contract test、协议夹具和发行候选清单为准；历史 controller 测试不再是门禁。
 - **renderer 组件测试**：Renderer 逻辑测试、浏览器验证和构建检查分开运行，入口与夹具归属见[测试目录](../tests/README.md)。
 

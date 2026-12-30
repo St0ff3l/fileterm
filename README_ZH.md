@@ -194,7 +194,10 @@ fileterm/
       src/
         bridge/              # typed Tauri command/event API
         renderer/            # React workspace UI
-      src-tauri/             # Rust commands, services, sessions and bundling
+      src-tauri/             # Tauri IPC, desktop windows and Web server
+  crates/
+    fileterm-core/           # shared domain rules
+    fileterm-runtime/        # commands, sessions, services and storage
   packages/
     core/                    # domain types
     storage/                 # repository abstractions

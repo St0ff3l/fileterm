@@ -1,7 +1,7 @@
 //! Exercise production scheduler code without loading Tauri's desktop DLLs.
 #[cfg(any(target_os = "windows", test))]
 #[allow(dead_code)]
-#[path = "../../../../apps/tauri/src-tauri/src/services/logging/windows_performance/mod.rs"]
+#[path = "../../../../crates/fileterm-runtime/src/services/logging/windows_performance/mod.rs"]
 mod windows_performance;
 
 #[cfg(target_os = "windows")]

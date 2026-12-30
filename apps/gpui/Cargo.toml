@@ -7,7 +7,7 @@ publish = false
 fileterm-core = { path = "../../crates/fileterm-core" }
 chrono = "0.4.46"
 gpui-kit = "1.2.0"
-fileterm_lib = { package = "fileterm", path = "../tauri/src-tauri", default-features = false, features = ["windows-shortcuts", "macos-dock", "linux-launcher", "remote-desktop", "browser-launcher", "portable-updater", "transfer-power"] }
+fileterm_lib = { package = "fileterm-runtime", path = "../../crates/fileterm-runtime", default-features = false, features = ["windows-shortcuts", "macos-dock", "linux-launcher", "remote-desktop", "browser-launcher", "portable-updater", "transfer-power"] }
 image = {version = "0.25.10", default-features = false}
 dirs = "7.0.0"
 regex = "1.13.2"

@@ -1007,3 +1007,10 @@ Page::Transfers 提供两侧独立目录、来源选择、路径输入、筛选�
 - 新建命令调整字段比例、参数工具栏和底栏回车选项。私钥导入复用确认框并保留来源切换、输入遮罩、文件选择和提交校验。
 - 在 apps/gpui 下单独运行 `cargo test --locked workspace_surfaces -- --ignored --nocapture`。Linux 使用隔离的 24 位 Xvfb，设置 `FILETERM_TEST_XVFB=1`。覆盖独立窗口、私钥和文件夹、SSH 选路、SSH 文件与命令及隧道、SFTP 菜单、VNC 和 RDP 画面及显示、文本和剪贴板弹层。远程桌面使用 1280 × 720 测试图，协议握手、远端输入和真实剪贴板传输未验证。
 - 本机 84 个状态中 74 个具备原版和 Windows 图，50 个同时具备 Linux 图。仅统计截图可用性。原版 SFTP 原生菜单未捕获。SSH 选路仍缺默认、标签、服务器策略编辑和切换记录。代理和隧道表单、桌面工具栏、状态栏和命令行号仍需对齐。
+
+## 共享 Rust 运行时
+
+- 三端业务命令、会话、传输、存储和运行时已移入 [fileterm-runtime](../../../crates/fileterm-runtime/src/lib.rs)。GPUI 的本地依赖名仍为 `fileterm_lib`，直接解析到共享库。Tauri 使用原库名作为应用入口，向旧调用方重新导出共享类型。两端不重复编译同一份源码到不同模块。
+- Tauri 的命令注册、IPC 通道、窗口与退出确认留在应用中。Web 的路由、登录和文件响应仍位于 `apps/tauri/src-tauri/src/web`。共享库保留按功能开关编译的原生平台集成。图标、启动器模板及更新公钥仍引用现有应用资源。
+- 三份 Cargo.lock 随版本同步。共享库独立执行测试覆盖原服务层，应用端执行 CLI、IPC 合约与 Web 测试。代码回退需同时恢复路径、Cargo 清单及锁、测试入口、CI 与 Docker 构建上下文。持久化格式未变。
+- 2026-12-30 回归覆盖 Windows GPUI、WSL Ubuntu 下的 GPUI（含 Xvfb 帧测试）、Linux Tauri 全目标编译检查和 Web 服务及合约测试。Web 下载测试曾超时一次，保持原断言和超时值连续复测通过。Docker 镜像、macOS、真实远程会话及用户数据库仍待实测。

@@ -162,10 +162,7 @@ fn menu_bar_visible(prefs: &serde_json::Value) -> bool {
 
 #[cfg(any(test, target_os = "macos"))]
 fn template_icon() -> Result<Icon, Box<dyn std::error::Error>> {
-    let image = image::load_from_memory(include_bytes!(
-        "../../../tauri/src-tauri/icons/tray/macos/template@2x.png"
-    ))?
-    .into_rgba8();
+    let image = image::load_from_memory(fileterm_lib::app_icon::TRAY_TEMPLATE)?.into_rgba8();
     let (width, height) = image.dimensions();
     Ok(Icon::from_rgba(image.into_raw(), width, height)?)
 }

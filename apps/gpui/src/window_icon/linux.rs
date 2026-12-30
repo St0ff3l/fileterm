@@ -81,7 +81,7 @@ pub fn sync(value: &serde_json::Value, w: &mut Window, cx: &mut App) {
 
 #[test]
 fn linux_icons_match_launcher_and_master_assets() {
-    let desktop = include_str!("../../../tauri/src-tauri/linux/com.fileterm.desktop.desktop");
+    let desktop = fileterm_lib::app_icon::LINUX_DESKTOP_ENTRY;
     assert!(
         desktop
             .lines()

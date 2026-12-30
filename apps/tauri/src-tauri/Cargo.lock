@@ -1855,13 +1855,57 @@ dependencies = [
 name = "fileterm"
 version = "2.3.6-beta.3"
 dependencies = [
+ "arboard",
+ "argon2",
+ "axum",
+ "block2",
+ "fileterm-runtime",
+ "flate2",
+ "futures-util",
+ "gdk",
+ "gtk",
+ "image",
+ "libc",
+ "mime_guess",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "raw-window-handle",
+ "rfd",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-updater",
+ "tokio",
+ "tokio-tungstenite",
+ "tower",
+ "tower-http",
+ "url",
+ "uuid",
+ "webview2-com",
+ "window-vibrancy 0.6.0",
+ "windows",
+ "windows-core",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "fileterm-core"
+version = "0.0.0"
+
+[[package]]
+name = "fileterm-runtime"
+version = "2.3.6-beta.3"
+dependencies = [
  "aes-gcm",
  "arboard",
  "argon2",
  "async-trait",
- "axum",
  "base64 0.22.1",
- "block2",
  "chrono",
  "data-encoding",
  "dirs",
@@ -1870,7 +1914,6 @@ dependencies = [
  "flate2",
  "futures-util",
  "gdk",
- "gio-unix",
  "gtk",
  "hmac 0.12.1",
  "hmac 0.13.0",
@@ -1888,7 +1931,6 @@ dependencies = [
  "ironrdp-tokio",
  "keepawake",
  "libc",
- "mime_guess",
  "minisign-verify",
  "native-tls",
  "objc2",
@@ -1897,8 +1939,6 @@ dependencies = [
  "objc2-quartz-core",
  "open",
  "portable-pty",
- "rand 0.10.2",
- "raw-window-handle",
  "regex",
  "reqwest 0.12.28",
  "rfd",
@@ -1913,9 +1953,7 @@ dependencies = [
  "subtle",
  "suppaftp",
  "sys-locale",
- "tar",
  "tauri",
- "tauri-build",
  "tauri-plugin-updater",
  "tempfile",
  "thiserror 2.0.18",
@@ -1923,10 +1961,7 @@ dependencies = [
  "tokio-native-tls",
  "tokio-serial",
  "tokio-socks",
- "tokio-tungstenite",
  "tokio-util",
- "tower",
- "tower-http",
  "tracing",
  "tracing-log",
  "tracing-subscriber",
@@ -1935,8 +1970,6 @@ dependencies = [
  "uuid",
  "vnc-rs",
  "webkit2gtk",
- "webview2-com",
- "window-vibrancy 0.6.0",
  "windows",
  "windows-core",
  "windows-sys 0.61.2",
@@ -1946,10 +1979,6 @@ dependencies = [
  "zune-core",
  "zune-jpeg",
 ]
-
-[[package]]
-name = "fileterm-core"
-version = "0.0.0"
 
 [[package]]
 name = "filetime"
@@ -2380,31 +2409,6 @@ dependencies = [
  "libc",
  "system-deps 9.0.1",
  "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "gio-unix"
-version = "0.22.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e099bbdf44c366ee73046d564b7ffdc8b370b69e2c082a89e49df1b5c85251b"
-dependencies = [
- "gio",
- "gio-unix-sys",
- "glib",
- "libc",
-]
-
-[[package]]
-name = "gio-unix-sys"
-version = "0.22.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7ef12a1e976cf8bdb26263fcfd5776bfd820d6dc21ce788127733cda1f50c31"
-dependencies = [
- "gio-sys",
- "glib-sys",
- "gobject-sys",
- "libc",
- "system-deps 9.0.1",
 ]
 
 [[package]]

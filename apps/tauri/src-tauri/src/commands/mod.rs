@@ -1,55 +1,8 @@
-use crate::runtime::{AppHandle, StreamChannel};
-use crate::sessions::WorkerCmd;
-use crate::storage::read_json_array;
+#[cfg(feature = "desktop")]
 use crate::AppError;
-use regex::Regex;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use std::collections::BTreeMap;
-#[cfg(target_os = "windows")]
-use std::io::Read;
-use std::path::Path;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot};
-use tokio::time::timeout;
-use tokio_util::sync::CancellationToken;
-use zeroize::Zeroize;
-
-/// 等待 worker 接收命令的最大时间。worker 主循环被 SFTP init / shell
-/// channel 写阻塞 时，mpsc 一旦满，send 会永久 await，导致前端 invoke
-/// 链路整体卡死（多窗口发送后续 tab 全部排队、Cmd+Q 退出无法完成）。
-/// 超时后返回显式 busy 错误，绝不静默吞掉输入。SSH 终端输入已经走
-/// 独立 channel；这里仍作为 Telnet / Serial 和通用 worker 命令的保护。
-const WORKER_CMD_SEND_TIMEOUT: Duration = Duration::from_millis(500);
-
-/// 文件/会话级操作（list/read/write/重连等）容忍更长延迟，但同样不能
-/// 永久阻塞——一旦 worker 卡死，应当让前端拿到明确错误。
-const WORKER_FILE_CMD_SEND_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// Worker 已接收命令后也必须在有限时间内答复。之前仅限制了 mpsc send，
-/// 但某个后台 SFTP/exec task 丢失 reply 时，oneshot 会一直 await，导致
-/// 删除、打开目录和 Root 弹窗永久 loading。
-const WORKER_FILE_RESPONSE_TIMEOUT: Duration = Duration::from_secs(20);
-
-/// 退出时给 worker 的 Disconnect 命令留 1 秒，超时直接放弃发送：worker
-/// 主循环卡死时 channel 满，send 不进去；强行 await 会让 Cmd+Q 整个
-/// 退出链路 hang 住，用户只能强制杀进程。drop sender 后 worker 的
-/// `cmd_rx.recv()` 会返回 None，自然走清理路径。
-const WORKER_DISCONNECT_TIMEOUT: Duration = Duration::from_secs(1);
-
-const SERIAL_TRANSFER_RESPONSE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
-
-/// Do not start another connection test for the same endpoint immediately
-/// after the previous one. Some SSH servers enforce a strict unauthenticated
-/// connection rate and return only `Disconnected` when that limit is hit.
-const CONNECTION_TEST_RETRY_COOLDOWN: Duration = Duration::from_secs(5);
-
-/// A local tab should become connected once its PTY transport is ready. The
-/// background startup task keeps this bounded window as a guard for a failed
-/// readiness signal; the shell's first visible prompt is not a prerequisite
-/// for a usable terminal.
-const LOCAL_TERMINAL_STARTUP_READY_TIMEOUT: Duration = Duration::from_secs(2);
+pub use fileterm_runtime::commands::*;
+#[cfg(feature = "desktop")]
+use std::time::Duration;
 
 /// Let a child-window close command resolve its IPC callback before destroying
 /// the calling WebView. Destroying synchronously makes WebView2 report a
@@ -59,38 +12,191 @@ const CHILD_WINDOW_DESTROY_DELAY: Duration = Duration::from_millis(25);
 
 #[cfg(feature = "desktop")]
 pub mod tauri_ipc;
-include!("terminal_input.rs");
-include!("connection_preferences.rs");
-include!("ui_preferences.rs");
-include!("platform_commands.rs");
-include!("serial_commands.rs");
-include!("ui_preferences_commands.rs");
-include!("ai_commands.rs");
-include!("workspace_commands.rs");
-mod path_bookmarks;
-pub use path_bookmarks::*;
-include!("import_commands.rs");
-include!("window_commands.rs");
-include!("session_runtime.rs");
-include!("session_spawn.rs");
-include!("tab_layout.rs");
-include!("tab_lifecycle.rs");
-include!("monitoring.rs");
-include!("network_connections.rs");
-include!("host_tools.rs");
-mod topology_probe;
-pub use topology_probe::*;
-include!("terminal_commands.rs");
-include!("remote_file_commands.rs");
-include!("transfer_commands.rs");
-include!("tunnel_commands.rs");
-include!("tunnel_profile_commands.rs");
-include!("proxy_commands.rs");
-include!("interaction_commands.rs");
-include!("mcp_record_commands.rs");
-include!("profile_commands.rs");
-include!("command_batch.rs");
-include!("tests/mod.rs");
 
-#[cfg(feature = "remote-desktop")]
-pub mod native_desktop;
+#[cfg(feature = "desktop")]
+pub async fn app_open_window(
+    app: tauri::AppHandle,
+    input: OpenWindowInput,
+) -> Result<(), AppError> {
+    // WebView2 can deadlock when WebviewWindowBuilder is used from a
+    // synchronous Tauri command on Windows. Keep the command asynchronous and
+    // perform the blocking builder call on a worker thread so the native event
+    // loop remains able to finish WebView2 initialization and service every
+    // other invoke request.
+    tauri::async_runtime::spawn_blocking(move || crate::open_child_window(&app, input))
+        .await
+        .map_err(|error| AppError::Window(format!("子窗口创建任务失败: {error}")))?
+}
+
+#[cfg(feature = "desktop")]
+fn renderer_approved_close_should_destroy(window_label: &str) -> bool {
+    window_label != "main"
+}
+
+#[cfg(feature = "desktop")]
+fn destroy_child_window_after_invoke_reply(window: tauri::WebviewWindow) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(CHILD_WINDOW_DESTROY_DELAY).await;
+        let _ = window.destroy();
+    });
+}
+
+#[cfg(feature = "desktop")]
+pub async fn app_window_action(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    action: String,
+) -> Result<(), AppError> {
+    use tauri::Emitter;
+    match action.as_str() {
+        "show" => {
+            if let Err(error) = window.unminimize() {
+                crate::services::logging::warn(
+                    &crate::runtime_app(&app),
+                    "window",
+                    format!(
+                        "unminimize before show failed label={}: {error}",
+                        window.label()
+                    ),
+                );
+            }
+            window
+                .show()
+                .map_err(|error| AppError::Window(error.to_string()))?;
+            window
+                .set_focus()
+                .map_err(|error| AppError::Window(error.to_string()))?;
+        }
+        "minimize" => {
+            let _ = window.minimize();
+        }
+        "toggle-maximize" => {
+            if let Ok(true) = window.is_maximized() {
+                let _ = window.unmaximize();
+            } else {
+                let _ = window.maximize();
+            }
+            let _ = app.emit(
+                "app:window-maximized-change",
+                window.is_maximized().unwrap_or(false),
+            );
+        }
+        "close" => {
+            if !renderer_approved_close_should_destroy(window.label()) {
+                // Match Electron: closing the last workspace item requests a
+                // normal main-window close. The CloseRequested guard decides
+                // whether to hide to tray, quit, or cancel.
+                let _ = window.close();
+            } else {
+                // A child renderer has already approved this close. Destroy it
+                // after this command's invoke reply so WebView2 does not try to
+                // resolve the callback in an already-destroyed renderer.
+                crate::resolve_file_editor_close(&app, &window);
+                destroy_child_window_after_invoke_reply(window);
+            }
+        }
+        "hide" => {
+            crate::hide_main_window_and_children(&app);
+        }
+        "request-quit" => {
+            crate::request_main_window_close(&app, true);
+        }
+        "reload" => {
+            window
+                .reload()
+                .map_err(|error| AppError::Window(error.to_string()))?;
+        }
+        "toggle-devtools" => {
+            #[cfg(debug_assertions)]
+            {
+                if window.is_devtools_open() {
+                    window.close_devtools();
+                } else {
+                    window.open_devtools();
+                }
+            }
+            #[cfg(not(debug_assertions))]
+            {
+                let _ = window;
+            }
+        }
+        "request-close-window" => crate::request_close_focused_window(&app),
+        "quit" => quit_application(&app).await?,
+        _ => {}
+    }
+    Ok(())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) async fn quit_application(app: &tauri::AppHandle) -> Result<(), AppError> {
+    use tauri::Manager;
+
+    let quit_registry = app.state::<crate::QuitPreparationRegistry>();
+    if !quit_registry.try_begin() {
+        return Ok(());
+    }
+    let editors_approved = match crate::request_file_editors_for_quit(app).await {
+        Ok(approved) => approved,
+        Err(error) => {
+            quit_registry.cancel();
+            return Err(error);
+        }
+    };
+    if !editors_approved {
+        quit_registry.cancel();
+        return Ok(());
+    }
+    let runtime_app = crate::runtime_app(app);
+    // Persist paused checkpoints so transfers remain resumable after exit.
+    if let Err(error) = crate::services::transfers::shutdown(&runtime_app).await {
+        quit_registry.cancel();
+        return Err(error);
+    }
+    shutdown_session_workers(&runtime_app).await;
+    // 清除持久化的 home tab UI 状态，确保下次启动只恢复一个默认新建标签页，
+    // 而不是上一次退出前残留的所有 home tab。失败仅记录警告，不阻断退出。
+    if let Err(error) = app_remove_ui_state_item(runtime_app.clone(), "main.tab-ui".to_string()) {
+        crate::services::logging::warn(
+            &runtime_app,
+            "workspace",
+            format!("failed to clear home tab ui state on quit: {error}"),
+        );
+    }
+    app.exit(0);
+    Ok(())
+}
+
+#[cfg(feature = "desktop")]
+pub fn app_is_window_maximized(window: tauri::WebviewWindow) -> bool {
+    window.is_maximized().unwrap_or(false)
+}
+
+#[cfg(feature = "desktop")]
+pub fn app_cancel_file_editor_close(app: tauri::AppHandle, window: tauri::WebviewWindow) {
+    crate::cancel_file_editor_close(&app, &window);
+}
+
+#[cfg(feature = "desktop")]
+pub fn app_show_window_menu(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    menu_type: String,
+    x: f64,
+    y: f64,
+) -> Result<(), AppError> {
+    crate::show_window_context_menu(&app, &window, menu_type.parse()?, x, y)
+}
+
+#[cfg(all(test, feature = "desktop"))]
+mod window_lifecycle_tests {
+    use super::renderer_approved_close_should_destroy;
+
+    #[test]
+    fn main_window_close_keeps_the_lifecycle_guard() {
+        assert!(!renderer_approved_close_should_destroy("main"));
+        assert!(renderer_approved_close_should_destroy(
+            "file-editor-local-1"
+        ));
+        assert!(renderer_approved_close_should_destroy("connection-manager"));
+    }
+}

@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - name: Setup Node
         uses: actions/setup-node@v5
@@ -49,6 +51,10 @@ jobs:
           npm run typecheck -w @fileterm/shared
           npm run typecheck -w @fileterm/storage
           npm run typecheck -w @fileterm/tauri
+
+      - name: Check new GPUI control violations
+        if: github.event_name == 'pull_request'
+        run: node apps/gpui/scripts/control-inventory.mjs --check-new HEAD^1
 
       - name: Lint Tauri and shared source
         run: npm run lint
@@ -130,11 +136,11 @@ jobs:
         if: runner.os != 'Windows'
         working-directory: apps/tauri/src-tauri
         run: |
-          cargo test services::ai::tests --locked -- --test-threads=1
-          cargo test services::ai_guardrails::tests --locked -- --test-threads=1
-          cargo test services::action_review::tests --locked -- --test-threads=1
-          cargo test services::profile_ops::tests --locked -- --test-threads=1
-          cargo test sessions::system_metrics::tests --locked -- --test-threads=1
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop services::ai::tests --locked -- --test-threads=1
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop services::ai_guardrails::tests --locked -- --test-threads=1
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop services::action_review::tests --locked -- --test-threads=1
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop services::profile_ops::tests --locked -- --test-threads=1
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop sessions::system_metrics::tests --locked -- --test-threads=1
 
       - name: Verify non-GUI CLI dispatch
         working-directory: apps/tauri/src-tauri
@@ -151,18 +157,18 @@ jobs:
         if: runner.os != 'Windows'
         working-directory: apps/tauri/src-tauri
         run: |
-          cargo test services::secret_crypto::tests --locked -- --test-threads=1
-          cargo test services::mcp::tests --locked -- --test-threads=1
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop services::secret_crypto::tests --locked -- --test-threads=1
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop services::mcp::tests --locked -- --test-threads=1
 
       - name: Exercise local PTY lifecycle
         if: runner.os != 'Windows'
         working-directory: apps/tauri/src-tauri
-        run: cargo test sessions::local_terminal::tests --locked -- --test-threads=1
+        run: cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop sessions::local_terminal::tests --locked -- --test-threads=1
 
       - name: Exercise signed updater routing and recovery
         if: runner.os != 'Windows'
         working-directory: apps/tauri/src-tauri
-        run: cargo test services::updates --locked -- --test-threads=1
+        run: cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop services::updates --locked -- --test-threads=1
 
       - name: Exercise local ConPTY lifecycle without desktop runtime DLLs
         if: runner.os == 'Windows'
@@ -172,7 +178,7 @@ jobs:
       - name: Verify direct Telnet socket release
         if: runner.os != 'Windows'
         working-directory: apps/tauri/src-tauri
-        run: cargo test sessions::telnet::tests::direct_transport_drop_releases_socket_on_every_desktop_platform
+        run: cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop sessions::telnet::tests::direct_transport_drop_releases_socket_on_every_desktop_platform
 
       - name: Verify direct Telnet socket release without desktop runtime DLLs
         if: runner.os == 'Windows'
@@ -450,7 +456,7 @@ jobs:
 
       - name: Exercise a kernel PTY through tokio-serial
         working-directory: apps/tauri/src-tauri
-        run: cargo test sessions::serial::tests::virtual_pty_round_trip_exercises_the_real_serial_stack
+        run: cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop sessions::serial::tests::virtual_pty_round_trip_exercises_the_real_serial_stack
 
   tauri-real-protocols:
     name: Tauri quality and real protocol fixtures (ubuntu-22.04)
@@ -492,15 +498,25 @@ jobs:
 
       - name: Check Rust formatting
         working-directory: apps/tauri/src-tauri
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path ../../../crates/fileterm-runtime/Cargo.toml -- --check
 
       - name: Run strict Clippy
         working-directory: apps/tauri/src-tauri
-        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+        run: |
+          cargo clippy --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --locked --all-targets --all-features -- -D warnings
+          cargo clippy --locked --all-targets --all-features -- -D warnings
 
       - name: Exercise Tauri protocol services
         working-directory: apps/tauri/src-tauri
-        run: cargo test --locked -- --test-threads=1
+        run: |
+          cargo test --manifest-path ../../../crates/fileterm-runtime/Cargo.toml --target-dir target --features desktop --locked -- --test-threads=1
+          cargo test --locked -- --test-threads=1
+
+      - name: Exercise standalone Web server and shared data contracts
+        working-directory: apps/tauri/src-tauri
+        run: cargo test --locked --no-default-features --features web -- --test-threads=1
 
       - name: Build Tauri production binary
         run: npm run build -w @fileterm/tauri -- --no-bundle

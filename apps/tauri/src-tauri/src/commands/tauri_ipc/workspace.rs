@@ -1,10 +1,7 @@
-use std::sync::Arc;
-
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::commands as shared;
-use crate::runtime::StreamChannel;
 use crate::AppError;
 
 #[tauri::command]
@@ -203,19 +200,14 @@ pub fn app_subscribe_terminal_data(
     let channel_id = shared::app_subscribe_terminal_data(
         runtime,
         window.label().to_string(),
-        StreamChannel::from_tauri(channel),
+        super::stream_channel(channel),
     );
-    let channels = Arc::clone(
-        &app.state::<crate::services::workspace::WorkspaceState>()
-            .terminal_output_channels,
-    );
+    let cleanup = app
+        .state::<crate::services::workspace::WorkspaceState>()
+        .terminal_channel_cleanup(channel_id);
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
-            if let Ok(mut channels) = channels.lock() {
-                if let Some(subscription) = channels.remove(&channel_id) {
-                    subscription.close();
-                }
-            }
+            cleanup();
         }
     });
 }

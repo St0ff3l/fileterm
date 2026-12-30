@@ -235,8 +235,6 @@ fn window_url(input: &OpenWindowInput) -> WebviewUrl {
     WebviewUrl::App(format!("index.html?{}", window_query(input)).into())
 }
 
-#[cfg(target_os = "linux")]
-static GTK_BACKEND: std::sync::OnceLock<gtk::gdk::Backend> = std::sync::OnceLock::new();
 
 fn is_wayland() -> bool {
     #[cfg(target_os = "linux")]

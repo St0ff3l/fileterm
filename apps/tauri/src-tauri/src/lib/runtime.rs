@@ -125,6 +125,14 @@ pub fn run() {
                     std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some()
                 ),
             );
+            app.manage(fileterm_runtime::desktop::Host {
+                show_main_window,
+                install_localized_application_menu,
+                install_localized_tray_menu,
+                request_file_editors_for_quit: |app| Box::pin(request_file_editors_for_quit(app)),
+                #[cfg(target_os="macos")]
+                schedule_macos_traffic_light_recalibration,
+            });
             app.manage(crate::services::WorkspaceState::default());
             app.manage(MainWindowGeometryPersistence::default());
             crate::services::serial_ports::start_watcher(&runtime_app);
@@ -385,7 +393,7 @@ pub fn run() {
                 }
             }
 
-            crate::services::tunnels::standalone::start_configured(&runtime_app);
+            crate::services::tunnels::start_configured(&runtime_app);
             Ok(())
         })
         .on_menu_event(|app, event| match event.id().as_ref() {

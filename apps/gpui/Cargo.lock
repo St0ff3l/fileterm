@@ -2632,7 +2632,43 @@ dependencies = [
 ]
 
 [[package]]
-name = "fileterm"
+name = "fileterm-core"
+version = "0.0.0"
+
+[[package]]
+name = "fileterm-gpui"
+version = "0.0.0"
+dependencies = [
+ "alacritty_terminal",
+ "ashpd 0.13.13",
+ "block2 0.6.2",
+ "chrono",
+ "dirs 7.0.0",
+ "fileterm-core",
+ "fileterm-runtime",
+ "futures-lite",
+ "gpui-kit",
+ "gpui_platform_linux",
+ "gpui_platform_windows",
+ "gpui_renderer_wgpu",
+ "image",
+ "ksni",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "regex",
+ "rodio",
+ "serde_json",
+ "tokio",
+ "tray-icon",
+ "windows-sys 0.101.0",
+ "x11rb",
+]
+
+[[package]]
+name = "fileterm-runtime"
 version = "2.3.6-beta.3"
 dependencies = [
  "aes-gcm",
@@ -2703,42 +2739,6 @@ dependencies = [
  "zmodem2",
  "zune-core",
  "zune-jpeg",
-]
-
-[[package]]
-name = "fileterm-core"
-version = "0.0.0"
-
-[[package]]
-name = "fileterm-gpui"
-version = "0.0.0"
-dependencies = [
- "alacritty_terminal",
- "ashpd 0.13.13",
- "block2 0.6.2",
- "chrono",
- "dirs 7.0.0",
- "fileterm",
- "fileterm-core",
- "futures-lite",
- "gpui-kit",
- "gpui_platform_linux",
- "gpui_platform_windows",
- "gpui_renderer_wgpu",
- "image",
- "ksni",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
- "raw-window-handle",
- "regex",
- "rodio",
- "serde_json",
- "tokio",
- "tray-icon",
- "windows-sys 0.101.0",
- "x11rb",
 ]
 
 [[package]]

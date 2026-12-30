@@ -117,7 +117,7 @@ pub async fn initialize_runtime(app: &AppHandle) -> Result<(), AppError> {
             format!("unable to start MCP local bridge in web mode: {error}"),
         );
     }
-    crate::services::tunnels::standalone::start_configured(app);
+    crate::services::tunnels::start_configured(app);
     let staging = app.path().app_data_dir()?.join("web-staging");
     if let Err(error) = files::sweep_staging(app, &staging, true).await {
         crate::services::logging::warn(app, "web", format!("暂存文件清理失败: {error}"));

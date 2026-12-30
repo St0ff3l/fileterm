@@ -1,4 +1,4 @@
-#[path = "../../../../apps/tauri/src-tauri/src/sessions/telnet_direct.rs"]
+#[path = "../../../../crates/fileterm-runtime/src/sessions/telnet_direct.rs"]
 mod telnet_direct;
 
 use tokio::io::AsyncReadExt;

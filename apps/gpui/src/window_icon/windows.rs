@@ -95,7 +95,7 @@ pub fn sync(value: &Value, w: &mut Window, cx: &mut App) {
 
 #[test]
 fn windows_loads_all_master_icons() {
-    for (name, bytes) in ICONS {
+    for (name, bytes) in *ICONS {
         assert_eq!(&bytes[16..24], &[0, 0, 4, 0, 0, 0, 4, 0], "{name}");
         let _icon = Icon::load(bytes).unwrap();
     }

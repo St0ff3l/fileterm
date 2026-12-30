@@ -26,7 +26,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY vendor ./vendor
-COPY crates/fileterm-core ./crates/fileterm-core
+COPY crates ./crates
 COPY apps/tauri/src-tauri/Cargo.toml apps/tauri/src-tauri/Cargo.lock apps/tauri/src-tauri/build.rs ./apps/tauri/src-tauri/
 COPY apps/tauri/src-tauri/.cargo ./apps/tauri/src-tauri/.cargo
 COPY apps/tauri/src-tauri/icons ./apps/tauri/src-tauri/icons

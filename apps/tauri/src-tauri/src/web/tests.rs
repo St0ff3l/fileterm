@@ -204,16 +204,7 @@ async fn websocket_enforces_cookie_streams_terminal_and_cleans_up_per_client() {
     assert_eq!(sub2["event"], "web:terminal-subscribed");
     let chan2 = sub2["payload"]["channelId"].as_u64().unwrap() as u32;
     assert_ne!(chan1, chan2);
-    assert_eq!(
-        state
-            .runtime
-            .workspace
-            .terminal_output_channels
-            .lock()
-            .unwrap()
-            .len(),
-        2
-    );
+    assert_eq!(state.runtime.workspace.terminal_channel_ids().len(), 2);
 
     // Emit an event and verify broadcast + terminal output delivery.
     state
@@ -253,15 +244,7 @@ async fn websocket_enforces_cookie_streams_terminal_and_cleans_up_per_client() {
     // Closing client 1 cleans up only client 1's terminal subscription.
     drop(ws1);
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while state
-            .runtime
-            .workspace
-            .terminal_output_channels
-            .lock()
-            .unwrap()
-            .len()
-            != 1
-        {
+        while state.runtime.workspace.terminal_channel_ids().len() != 1 {
             tokio::task::yield_now().await;
         }
     })
@@ -270,10 +253,8 @@ async fn websocket_enforces_cookie_streams_terminal_and_cleans_up_per_client() {
     assert!(state
         .runtime
         .workspace
-        .terminal_output_channels
-        .lock()
-        .unwrap()
-        .contains_key(&chan2));
+        .terminal_channel_ids()
+        .contains(&chan2));
 
     drop(ws2);
     server.abort();

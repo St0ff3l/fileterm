@@ -6,17 +6,9 @@ use std::sync::{Arc, LazyLock};
 macro_rules! image_variant {
     ($name:literal,$zh:literal,$en:literal) => {{
         #[cfg(target_os = "macos")]
-        let bytes = include_bytes!(concat!(
-            "../../../tauri/src/renderer/assets/app-icons/dock-",
-            $name,
-            ".png"
-        ));
+        let bytes = fileterm_lib::app_icon::macos_icon_bytes($name);
         #[cfg(not(target_os = "macos"))]
-        let bytes = include_bytes!(concat!(
-            "../../../tauri/src-tauri/icons/app/shared/",
-            $name,
-            "-512.png"
-        ));
+        let bytes = fileterm_lib::app_icon::platform_icon_bytes($name, 512);
         (
             $name,
             $zh,
