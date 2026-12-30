@@ -397,6 +397,7 @@ impl Panel {
             None
         };
         let pasted = matches!(&action,Operation::Change(_,ops) if matches!(ops.first(),Some(Change::Paste(_,true))));
+        self.opening_remote = matches!(action, Operation::Open(_));
         let job = ws.store.runtime.spawn(action.execute(
             ws.store.app.clone(),
             self.id.clone(),
@@ -413,6 +414,7 @@ impl Panel {
                 .and_then(|r| r.map_err(|e| e.to_string()));
             let _ = panel.update_in(cx, |panel, w, cx| {
                 panel.busy = false;
+                panel.opening_remote = false;
                 if owner.read(cx).store.locked
                     || connection != panel.connection
                     || (preview && scope != panel.file_scope())

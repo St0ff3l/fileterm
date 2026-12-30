@@ -309,7 +309,7 @@ mod tests {
         cx.simulate_resize(size(px(1580.), px(1060.)));
         cx.update(|w, cx| {
             let _ = fixture_panel(&ws, w, cx);
-            w.render_frame(cx);
+            super::super::tests::settle_panel(w, cx);
             let row = |i: usize| ("remote-item", i);
             let name = |i: usize| ("remote-name", i);
             let down = |position| {

@@ -70,14 +70,14 @@ pub(super) fn labels(zh: bool) -> [&'static str; 6] {
     ]
 }
 impl Panel {
-    pub(super) fn pane(&self, side: Side, width: f32, cx: &Context<Self>) -> Div {
+    pub(super) fn pane(&self, side: Side, width: f32, cover: bool, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let pane = &self[side];
         let state = if side == Remote && self.remote_state.is_some() {
             self.remote_state.clone()
-        } else if pane.loading {
-            Some(tr(zh, "正在加载目录…", "Loading directory…").to_string())
+        } else if pane.loading || (side == Remote && self.opening_remote) {
+            None
         } else if pane.visible.is_empty() {
             Some(
                 if !pane.query.is_empty() {
@@ -186,6 +186,7 @@ impl Panel {
             .min_h_0()
             .min_w_0()
             .overflow_hidden()
+            .relative()
             .when(!self.tree_mode, |d| d.child(self.header(side, width, cx)))
             .child(
                 div()
@@ -202,6 +203,24 @@ impl Panel {
                             .child(header)
                             .child(listing),
                     ),
+            )
+            .when(
+                !cover
+                    && if side == Local {
+                        pane.loading
+                    } else {
+                        self.remote_state.is_none() && (pane.loading || self.opening_remote)
+                    },
+                |d| {
+                    d.child(self.loading_mask(
+                        if side == Local {
+                            "local-loading"
+                        } else {
+                            "remote-loading"
+                        },
+                        cx,
+                    ))
+                },
             )
     }
     fn table_head(&self, side: Side, widths: [f32; 6], cx: &Context<Self>) -> Div {

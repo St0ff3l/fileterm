@@ -110,7 +110,7 @@ fn tree_keys_locate_and_external_drop_are_isolated_from_the_file_table(cx: &mut 
             ws.sessions.active = Some("terminal-demo".into());
             cx.notify();
         });
-        w.render_frame(cx);
+        super::super::tests::settle_panel(w, cx);
         let item = |i: usize| ("tree-item", i);
         assert_eq!(w.find(item(2)).selected(), Some(true));
         assert_eq!(w.find(item(3)).label(), Some("backup"));

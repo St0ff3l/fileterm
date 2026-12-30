@@ -1,0 +1,126 @@
+# FileTerm 界面区域对比
+
+在[区域索引](index.html)或[控件圆角预览](form-control-radius.html)顶部选择 Tauri、GPUI 或左右对比。对比模式左侧为 Tauri，右侧为 GPUI。两页共用 [preview.js](preview.js)，可离线打开。筛选框支持中文名称和场景 ID。切换客户端保留当前筛选、深浅色和按钮形状。点击图片可查看原图。
+
+## 对照范围
+
+- Tauri 的 59 组场景各有深浅色与胶囊、经典圆角四种组合，共 236 张。
+- 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
+- GPUI 有 58 组直接对应截图，共 232 张原生截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
+- 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
+- 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
+- 本地终端设置的 Tauri 基准在浏览器中录制，Shell 检测不可用。GPUI 展示桌面端的可执行文件输入、检测和保存入口。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
+
+## SSH 底部区域的动态检查
+
+[原版文件管理器](../../../apps/tauri/src/renderer/features/files/file-manager.tsx)在工作区挂载时展示 240 ms 遮罩，底部切换文件、命令和隧道时展示 180 ms。重复点击当前项不重播。连接中或整区刷新时，遮罩覆盖内容并保留工具栏。单侧读目录时仅覆盖对应栏。
+
+[GPUI 切换测试](../../../apps/gpui/src/session/files/tests.rs)使用模拟时钟检查边界、快速切换、返回工作区和点击拦截。Windows 下在 `apps/gpui` 运行 `cargo test --locked workspace_surfaces -- --ignored --nocapture`，对照 `target/frames/ssh-commands-loading.png` 与 `ssh-commands.png`。GPUI 使用半透明背景，没有复刻 CSS 背景模糊。
+
+## 原索引之外的窗口
+
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 59 组。
+
+| 入口                                                                                                                     | 待录场景                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 使用 sudo 查看容器、主机操作确认。容器提权与通用 sudo 密码提示的触发条件不同 |
+| [远程桌面](../../../apps/gpui/src/session/desktop/shares.rs)                                                             | RDP 共享文件夹移除确认                                                       |
+| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴、清空串口缓冲区确认                                                 |
+| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹编辑、拓扑节点和连线移除                                           |
+| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据                                     |
+| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 整批覆盖或跳过的确认。需另核对逐文件冲突策略                                 |
+
+## 配色和尺寸核对
+
+左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 Windows 125% 录制。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
+
+核对表单时，在 [GPUI 输入框](../../../apps/gpui/src/ui.rs) 和 [下拉框](../../../apps/gpui/src/ui/select.rs) 检查 36 逻辑像素的高度、10 像素的水平内边距、4 像素圆角和主题焦点色。使用 SSH 登录的认证方式和用户名检查两种控件的左右边缘，使用 SMB 共享选择和 MFA 验证码检查焦点。运行时隧道的类型下拉框占一列，名称占两列。工具栏和紧凑选择器保留独立尺寸。
+
+依据[弹窗一致性记录](../../plans/completed/dialog-visual-consistency.md)、[通用组件规范](../../../.agents/skills/fileterm-common-components/SKILL.md)和 [Tauri 测量记录](metrics.json)核对。普通表单标题区高 44，左右内边距 16，标题字号 13，图标 16。深色下普通弹窗和命令编辑器使用弹窗底色 `#1e1e1e`，代理、隧道、连接编辑器、管理器和设置的标题区使用侧栏色 `#242424`。底栏延续正文底色，上沿使用 1 像素分隔线。浅色标题区跟随弹窗底色。文件编辑器有自己的工具栏。
+
+代理和隧道在深色下初始尺寸为 900 × 680，浅色为 860 × 680。命令编辑器分别为 660 × 502 和 660 × 506。这里使用逻辑像素，Windows GPUI 截图按实际显示缩放保存。历史浅色截图为纯白，当前 FileTerm 浅色主题的弹窗色为 `#fafafa`，自定义主题继续读取主题色。
+
+### 圆角
+
+按 [Tauri 测量记录](metrics.json) 核对弹窗外框。普通表单为 16 逻辑像素，路径收藏和批量命令为 14，确认框和导入私钥为 18，窄屏确认框为 16。独立窗口的系统边框由操作系统绘制，需在对应平台另行核对。
+
+[GPUI 截图测试](../../../apps/gpui/src/visual/dialogs.rs) 检查 SSH 登录、SMB 共享、导入私钥、运行时隧道、路径收藏、批量命令和 MCP 审批的四角，防止标题栏底色盖住外框。设置副标签的外框和选中块分别为 10 和 7，普通分段控件分别为 4 和 2。切换胶囊按钮时，这两组半径保持不变。
+
+### 胶囊开关核对表
+
+先查 [Tauri 圆角变量](../../../apps/tauri/src/renderer/styles/tokens/foundations.css) 和[公共按钮样式](../../../apps/tauri/src/renderer/components/common/button/button.css)，再看对应页面有没有覆盖。GPUI 在 [Palette](../../../apps/gpui/src/ui.rs) 读取 `pillButtons`。下表的单位为逻辑像素。
+
+| 类型                               | 开启     | 关闭     | 核对入口                                                                                                                     |
+| ---------------------------------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 文字操作及图文操作 `action_button` | 胶囊     | 4        | 保存、取消、测试、连接、确认、退出、添加隧道、命令操作、导入私钥、清除指纹、刷新网卡和设备、代理关联、网络工具栏的用户和刷新 |
+| 设置操作 `action_button`           | 胶囊     | 4        | 保存和删除主题、导入字体、AI 配置操作、同步、安全设置和更新检查                                                              |
+| 指定的图标操作 `icon_button`       | 12       | 4        | 路径收藏星标与行内操作、跳板机操作、隧道刷新、拓扑添加、锁屏提交、MCP 复制、更新线路移除与取消                               |
+| 独立样式                           | 保持原值 | 保持原值 | 输入框、下拉触发器、分段选项、菜单项、命令参数标签、窗口控制键、文件编辑器状态栏、远程桌面工具栏、连接抽屉选项               |
+
+例如[路径收藏](../../../apps/tauri/src/renderer/features/files/path-bookmarks-button.css)的星标走图标圆角，[远程桌面工具栏](../../../apps/tauri/src/renderer/features/workspace/remote-desktop-workspace.css)的图文按钮固定 6，[文件编辑器](../../../apps/tauri/src/renderer/styles/features/file-editor.css)的编码、换行和语言选择固定 4。检查切换前后文字基线、按钮宽高和交互区域是否一致。
+
+### 颜色与状态
+
+对照 [Tauri 语义色](../../../apps/tauri/src/renderer/styles/tokens/semantic.css) 核对背景、文字、边框、悬停和按下状态。次按钮深色默认透明，浅色 FileTerm 主题默认底色为 `#f1f2f4`，边框透明，悬停为 `#e5e7eb`。[网络工具栏](../../../apps/tauri/src/renderer/features/system/network-connections-workspace.css)仅将静止底色改为输入框底色。公共按钮禁用时不透明度为 55%，旧式扁平按钮为 50%，确认对话框按钮为 60%。
+
+[文件编辑器](../../../apps/gpui/src/file_editor/view.rs)用同一背景绘制行号栏和正文。以 `app.yaml` 为样本，默认深色背景为 `#181818`，当前行为 `#161b22`，普通与当前行号分别为 `#5f6875` 和 `#9faab8`。浅色按 [Tauri 编辑器](../../../apps/tauri/src/renderer/features/files/file-editor-modal.tsx) 的 Monaco `vs` 主题检查白底和蓝色行号。GPUI 使用 gpui-component 的 Editor 和本地语法高亮，行号栏与当前行交界、缩进线及折叠图标需单独核对。
+
+### 按钮文字
+
+对照 [Tauri 字号变量](../../../apps/tauri/src/renderer/styles/tokens/foundations.css)、[文字对齐](../../../apps/tauri/src/renderer/components/common/icon-label/icon-label.tsx)和 [GPUI 按钮](../../../apps/gpui/src/ui/button.rs)。先按系统缩放和界面缩放换算逻辑高度，再核对独立的界面字号。以 Windows 中文 125% 为例，32px 弹窗按钮在原图高 40 个物理像素，默认界面字号下文字为 12.5 逻辑像素。
+
+在连接、代理和命令编辑器中检查页脚文字的上下留白。在路径收藏中切换收藏状态，检查图标和文字是否挤动相邻按钮。英文并排按钮共用大写字母和小写字母的基线参考，快捷键按组合键整体居中。Linux 字体后端缺少可靠的字形边界时保留原生基线。
+
+## Tauri 总览
+
+- [深色 · 胶囊圆角](overview-dark.png)
+- [浅色 · 胶囊圆角](overview-light.png)
+- [深色 · 经典小圆角](overview-dark-classic.png)
+- [浅色 · 经典小圆角](overview-light-classic.png)
+
+## 重录 Tauri 截图
+
+在仓库根目录执行以下命令。
+
+```bash
+node apps/tauri/tests/browser/capture-dialog-previews.mjs
+```
+
+脚本用 Vite 打包当前 renderer 组件，在 Chromium 中注入合成数据，逐一截图深浅色和两种按钮形状。它会更新四个截图目录、四份总览图与 [metrics.json](metrics.json)。
+
+只重录某一个界面时，可传入界面 ID，例如：
+
+```bash
+node apps/tauri/tests/browser/capture-dialog-previews.mjs --only form-control-radius
+node apps/tauri/tests/browser/capture-dialog-previews.mjs --only session-files session-commands session-command-list session-temporary session-tunnels session-tunnel-list
+```
+
+截图脚本需要 Python Playwright 与本机 Chromium/Chrome；可用 `PYTHON` 和 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定解释器及浏览器路径。
+
+## 重录 GPUI 截图
+
+Windows 桌面会话中，从仓库根目录执行。测试用临时配置、模拟会话和隐藏的 GPUI 窗口，渲染真实控件。每种组合单独运行并检查场景名唯一性和数量。输出位于 `apps/gpui/target/dialog-previews`。先核对画面再更新文档。
+
+```powershell
+Push-Location apps/gpui
+try {
+    foreach ($variant in 'dark', 'light', 'dark-classic', 'light-classic') {
+        $env:FILETERM_PREVIEW_VARIANT = $variant
+        cargo test --locked dialog_previews -- --ignored --nocapture
+        if ($LASTEXITCODE -ne 0) { throw "截图失败 $variant" }
+    }
+} finally {
+    Remove-Item Env:FILETERM_PREVIEW_VARIANT -ErrorAction SilentlyContinue
+    Pop-Location
+}
+```
+
+核对合成数据和画面后，按目录复制每套截图。
+
+```powershell
+foreach ($variant in 'dark', 'light', 'dark-classic', 'light-classic') {
+    Copy-Item "apps/gpui/target/dialog-previews/$variant/*.png" -Destination "docs/quality/region-previews/gpui/$variant/"
+}
+```
+
+运行桌面开发版时遵循[开发版识别与预览说明](../desktop-ui-preview.md)。

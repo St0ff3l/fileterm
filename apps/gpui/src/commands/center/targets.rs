@@ -201,47 +201,60 @@ impl Center {
                 tr(zh, "选择会话", "Choose Sessions").into(),
             ),
         ];
-        let popup = self.checklist(cx);
         let count = self.recipients().len();
-        div()
-            .flex()
-            .items_center()
-            .gap(unit(4.))
-            .child(
-                div().w(unit(150.)).child(
-                    select(
-                        "cmd-send-scope",
-                        json!(self.preferences.send_scope),
-                        options,
-                        p,
-                        cx,
-                        |s, v, _, cx| {
-                            if s.busy.is_some() {
-                                return;
-                            }
-                            if let Some(scope) = v.as_str() {
-                                s.preferences.send_scope = scope.into();
-                                s.persist_targets(cx);
-                            }
-                        },
-                    )
-                    .compact(busy),
-                ),
+        let label = match self.preferences.send_scope.as_str() {
+            "current" => format!(
+                "{} (#{})",
+                tr(zh, "当前会话", "Current Session"),
+                self.targets
+                    .iter()
+                    .find(|t| t.id == self.source.id)
+                    .map_or_else(|| "-".to_string(), |t| t.index.to_string())
+            ),
+            "all-ssh" => format!("{} ({count})", tr(zh, "所有 SSH 会话", "All SSH Sessions")),
+            _ => format!("{} ({count})", tr(zh, "选择会话", "Choose Sessions")),
+        };
+        let popup = self.checklist(cx).child(
+            select(
+                "cmd-send-scope",
+                json!(self.preferences.send_scope),
+                options,
+                p,
+                cx,
+                |s, v, _, cx| {
+                    if s.busy.is_some() {
+                        return;
+                    }
+                    if let Some(scope) = v.as_str() {
+                        s.preferences.send_scope = scope.into();
+                        s.persist_targets(cx);
+                    }
+                },
             )
-            .child(
-                Popover::new("cmd-target-popover")
-                    .when(busy, |popup| popup.open(false))
-                    .anchor(Anchor::TopRight)
-                    .offset(unit(4.))
-                    .trigger_with(move |_, _, _| {
-                        p.action_button("cmd-targets")
-                            .xsmall()
-                            .ghost()
-                            .disabled(busy)
-                            .toolbar_label(format!("{} {count} ▾", tr(zh, "目标", "Targets")))
-                            .into_any_element()
-                    })
-                    .content(move |_, _, _| popup),
-            )
+            .compact(busy),
+        );
+        div().flex_none().child(
+            Popover::new("cmd-target-popover")
+                .when(busy, |popup| popup.open(false))
+                .anchor(Anchor::TopRight)
+                .offset(unit(4.))
+                .trigger_with(move |_, _, _| {
+                    p.action_button("cmd-targets")
+                        .xsmall()
+                        .ghost()
+                        .disabled(busy)
+                        .h(unit(18.))
+                        .px(unit(6.))
+                        .min_w(unit(108.))
+                        .rounded(unit(4.))
+                        .bg(p.bg)
+                        .border_1()
+                        .border_color(p.border)
+                        .toolbar_label(label.clone())
+                        .child(crate::ui::icon("app-chevron-down", 10., p.muted))
+                        .into_any_element()
+                })
+                .content(move |_, _, _| popup),
+        )
     }
 }

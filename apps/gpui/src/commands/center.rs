@@ -16,7 +16,7 @@ use delivery::{Request, Target};
 use fileterm_lib::commands::{self, CommandSendPreferences as Preferences};
 use gpui_kit::{
     App, Context, Div, Entity, SharedString, WeakEntity, Window,
-    component::input::{EditorState, InputEvent, InputState},
+    component::input::{InputEvent, InputState, TextareaState},
     div,
     prelude::*,
 };
@@ -37,8 +37,8 @@ struct Center {
     templates: Vec<Value>,
     selected: Option<String>,
     params: BTreeMap<usize, Entity<InputState>>,
-    template: Entity<EditorState>,
-    temporary: Entity<EditorState>,
+    template: Entity<TextareaState>,
+    temporary: Entity<TextareaState>,
     editing: bool,
     edit_source: Option<Value>,
     append: bool,
@@ -101,10 +101,10 @@ impl Center {
             Preferences::default()
         };
         let history = History::load(ws, &source.profile);
-        let template = cx.new(|cx| EditorState::new(w, cx).line_number(true).soft_wrap(true));
+        let template = cx.new(|cx| TextareaState::new(w, cx).rows(14).soft_wrap(true));
         let temporary = cx.new(|cx| {
-            EditorState::new(w, cx)
-                .line_number(true)
+            TextareaState::new(w, cx)
+                .rows(14)
                 .soft_wrap(true)
                 .placeholder(tr(
                     ws.zh,
@@ -113,12 +113,7 @@ impl Center {
                 ))
         });
         for input in [&template, &temporary] {
-            cx.subscribe(input, |_, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    cx.notify();
-                }
-            })
-            .detach();
+            cx.observe(input, |_, _, cx| cx.notify()).detach();
         }
         let mut center = Self {
             owner,
@@ -174,8 +169,9 @@ impl Center {
             let previous = self.row().cloned();
             self.folders = folders;
             self.templates = templates;
-            if !matches!(self.folder.as_str(), "all" | "ungrouped" | TEMPORARY)
-                && !self.folders.iter().any(|v| v["id"] == self.folder)
+            if (self.folder == "ungrouped" && self.visible().next().is_none())
+                || (!matches!(self.folder.as_str(), "all" | "ungrouped" | TEMPORARY)
+                    && !self.folders.iter().any(|v| v["id"] == self.folder))
             {
                 self.folder = "all".into();
             }

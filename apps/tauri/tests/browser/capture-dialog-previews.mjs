@@ -11,11 +11,11 @@ import react from '@vitejs/plugin-react'
 
 const require = createRequire(import.meta.url)
 const root = realpathSync(fileURLToPath(new URL('../../../../', import.meta.url)))
-const previewDir = join(root, 'docs/quality/dialog-previews')
+const previewDir = join(root, 'docs/quality/region-previews')
 const fixturePath = join(root, 'apps/tauri/tests/browser/fixtures/dialog-preview-gallery.tsx')
 const tempDir = realpathSync(mkdtempSync(join(tmpdir(), 'fileterm-dialog-previews-')))
 const distDir = join(tempDir, 'dist')
-const sourceHtml = `<html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body,#root{width:100%;height:100%;margin:0}body{overflow:auto}</style></head><body><div id="root"></div><script type="module" src="${fixturePath}"></script></body></html>`
+const sourceHtml = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body,#root{width:100%;height:100%;margin:0}body{overflow:auto}</style></head><body><div id="root"></div><script type="module" src="${fixturePath}"></script></body></html>`
 writeFileSync(join(tempDir, 'index.html'), sourceHtml)
 
 const inventory = [
@@ -25,10 +25,21 @@ const inventory = [
       .split('\n')
       .filter((path) => path.endsWith('.png'))
       .map((path) => path.slice(path.lastIndexOf(sep) + 1).replace(/\.png$/, ''))
-      .concat(['batch-command', 'batch-history', 'settings-updates', 'settings-agent'])
+      .concat([
+        'session-files',
+        'session-commands',
+        'session-command-list',
+        'session-tunnel-list',
+        'session-temporary',
+        'session-tunnels',
+        'batch-command',
+        'batch-history',
+        'settings-updates',
+        'settings-agent'
+      ])
   )
 ].sort()
-assert.equal(inventory.length, 53, `Expected 53 preview images, found ${inventory.length}`)
+assert.equal(inventory.length, 59, `Expected 59 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
@@ -100,7 +111,13 @@ const captureTargets = {
   'error-dialog': '.error-boundary-dialog',
   'network-toolbar': '.network-connections-toolbar',
   'network-toolbar-hover': '.network-connections-toolbar',
-  'ai-composer': '.ai-preview-shell'
+  'ai-composer': '.ai-preview-shell',
+  'session-files': '.session-preview-region',
+  'session-commands': '.session-preview-region',
+  'session-command-list': '.session-preview-region',
+  'session-tunnel-list': '.session-preview-region',
+  'session-temporary': '.session-preview-region',
+  'session-tunnels': '.session-preview-region'
 }
 
 assert.deepEqual(

@@ -72,6 +72,96 @@ fn payload(
     }))
 }
 
+pub(super) fn code_area(
+    input: &Entity<TextareaState>,
+    command: &'static str,
+    inline: bool,
+    readonly: bool,
+    w: &Window,
+    cx: &App,
+) -> gpui_kit::Div {
+    let p = *cx.global::<crate::Palette>();
+    let state = input.read(cx);
+    let value = state.value();
+    let mono = crate::ui::mono(cx);
+    let padding = unit(if inline { 4. } else { 8. });
+    let line_height = text(20.).to_pixels(w.rem_size());
+    let scroll = state.scroll_offset().y;
+    let first = (-f32::from(scroll) / f32::from(line_height)).floor() as usize;
+    let count = (1 + value.matches('\n').count()).max(if inline { 14 } else { 12 });
+    let limit = (f32::from(w.viewport_size().height) / f32::from(line_height)).ceil() as usize + 1;
+    let gutter = div()
+        .id(if inline {
+            "command-preview-lines"
+        } else {
+            "command-lines"
+        })
+        .test_support()
+        .relative()
+        .flex_none()
+        .w(unit(if inline { 40. } else { 36. }))
+        .overflow_hidden()
+        .border_r_1()
+        .border_color(p.border.opacity(0.7))
+        .bg(if inline {
+            p.bg
+        } else {
+            p.terminal_surface.blend(p.sidebar.opacity(0.28))
+        })
+        .child(
+            div()
+                .absolute()
+                .top(padding + scroll + line_height * first as f32)
+                .right(unit(if inline { 10. } else { 8. }))
+                .font(mono.clone())
+                .text_size(text(11.))
+                .text_color(if inline {
+                    p.muted
+                } else {
+                    p.faint.opacity(0.65)
+                })
+                .line_height(line_height)
+                .text_right()
+                .children(
+                    (first..count.min(first + limit))
+                        .map(|i| div().h(line_height).child((i + 1).to_string())),
+                ),
+        );
+    // Textarea already applies its kit padding inside the scrolling text layer.
+    let size = if inline {
+        gpui_kit::component::Size::Small
+    } else {
+        gpui_kit::component::Size::Medium
+    };
+    div()
+        .flex()
+        .flex_1()
+        .min_h(unit(if inline { 44. } else { 150. }))
+        .overflow_hidden()
+        .bg(if inline { p.input } else { p.terminal_surface })
+        .child(gutter)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .py((padding - size.input_py()).max(gpui_kit::px(0.)))
+                .px((unit(12.) - size.input_px()).max(gpui_kit::px(0.)))
+                .child(
+                    Textarea::new(input)
+                        .readonly(readonly)
+                        .with_size(size)
+                        .aria_label(command)
+                        .appearance(false)
+                        .bordered(false)
+                        .h(gpui_kit::relative(1.))
+                        .font(mono.clone())
+                        .text_size(text(if inline { 13. } else { 12. }))
+                        .line_height(line_height)
+                        .text_color(p.text),
+                ),
+        )
+}
+
 impl CommandForm {
     pub fn new(
         source: Option<&Value>,
@@ -311,66 +401,8 @@ impl Render for CommandForm {
                     .when(!self.append_cr, |d| d.opacity(0.5))
                     .child("↵ CR"),
             );
-        let line_height = text(20.).to_pixels(w.rem_size());
-        let scroll = state.scroll_offset().y;
-        let first = (-f32::from(scroll) / f32::from(line_height)).floor() as usize;
-        let count = (1 + value.matches('\n').count()).max(12);
-        let limit =
-            (f32::from(w.viewport_size().height) / f32::from(line_height)).ceil() as usize + 1;
-        let gutter = div()
-            .id("command-lines")
-            .test_support()
-            .relative()
-            .flex_none()
-            .w(unit(36.))
-            .overflow_hidden()
-            .border_r_1()
-            .border_color(p.border.opacity(0.7))
-            .bg(p.terminal_surface.blend(p.sidebar.opacity(0.28)))
-            .child(
-                div()
-                    .absolute()
-                    .top(unit(8.) + scroll + line_height * first as f32)
-                    .right(unit(8.))
-                    .font(mono.clone())
-                    .text_size(text(11.))
-                    .text_color(p.faint.opacity(0.65))
-                    .line_height(line_height)
-                    .text_right()
-                    .children(
-                        (first..count.min(first + limit))
-                            .map(|i| div().h(line_height).child((i + 1).to_string())),
-                    ),
-            );
         let focused = state.focus_handle(cx).is_focused(w);
-        // Textarea already applies its kit padding inside the scrolling text layer.
-        let size = gpui_kit::component::Size::Medium;
-        let area = div()
-            .flex()
-            .flex_1()
-            .min_h(unit(150.))
-            .overflow_hidden()
-            .bg(p.terminal_surface)
-            .child(gutter)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .py((unit(8.) - size.input_py()).max(gpui_kit::px(0.)))
-                    .px((unit(12.) - size.input_px()).max(gpui_kit::px(0.)))
-                    .child(
-                        Textarea::new(&self.text)
-                            .with_size(size)
-                            .aria_label(command)
-                            .appearance(false)
-                            .bordered(false)
-                            .h(gpui_kit::relative(1.))
-                            .font(mono.clone())
-                            .text_size(text(12.))
-                            .line_height(line_height)
-                            .text_color(p.text),
-                    ),
-            );
+        let area = code_area(&self.text, command, false, false, w, cx);
         let workbench = div()
             .flex()
             .flex_col()

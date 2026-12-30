@@ -77,10 +77,19 @@ impl Panel {
             (
                 match self.view {
                     View::Commands => tr(zh, "命令预览", "Command preview").into(),
-                    View::Tunnels => tr(zh, "会话隧道", "Session tunnels").into(),
+                    View::Tunnels => tr(
+                        zh,
+                        "当前 SSH 工作区的运行时隧道",
+                        "Runtime tunnels for the current SSH workspace",
+                    )
+                    .into(),
                     _ => self.remote.path.clone(),
                 },
-                p.text,
+                if self.view == View::Files {
+                    p.text
+                } else {
+                    p.muted
+                },
             )
         };
         let text = hint.clone();
@@ -110,9 +119,11 @@ impl Panel {
             if self.view == View::Commands {
                 bar =
                     bar.child(
-                        Button::new("files-command-manager")
+                        p.action_button("files-command-manager")
                             .xsmall()
                             .ghost()
+                            .text_color(p.muted)
+                            .mr(unit(12.))
                             .toolbar_label(tr(zh, "命令管理器", "Command manager"))
                             .on_click(cx.listener(|panel, _, _, cx| {
                                 panel.navigate(crate::Page::Commands, cx)
@@ -171,6 +182,7 @@ impl Panel {
                             panel.open_path(Local, panel.local.path.clone(), w, cx);
                         }
                         panel.open_path(Remote, panel.remote.path.clone(), w, cx);
+                        panel.refreshing = panel.local.loading || panel.opening_remote;
                     }))
                 }),
             )

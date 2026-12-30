@@ -57,7 +57,7 @@ fn open(
         });
         w.render_frame(cx);
         w.click("file-tab-tunnels", cx);
-        w.render_frame(cx);
+        super::super::tests::settle_panel(w, cx);
     });
     cx.run_until_parked();
     drop(observer);
@@ -210,7 +210,7 @@ fn remote_tunnel_rejects_zero_and_abandoned_requests_cannot_close_a_new_dialog(
         w.render_frame(cx);
         assert!(!w.has_active_dialog(cx));
         w.click("file-tab-tunnels", cx);
-        w.render_frame(cx);
+        super::super::tests::settle_panel(w, cx);
     });
     cx.run_until_parked();
     cx.update(|w, cx| {
@@ -403,7 +403,7 @@ fn tunnel_generation_expires_on_switch_reconnect_capability_loss_and_lock(cx: &m
         w.render_frame(cx);
         assert!(panel.read(cx).tunnels.pending.is_none());
         w.click("file-tab-tunnels", cx);
-        w.render_frame(cx);
+        super::super::tests::settle_panel(w, cx);
         ticket
     });
     cx.run_until_parked();

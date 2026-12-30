@@ -48,6 +48,7 @@ fn dialog_previews() {
                             "ssh-login" | "ssh-keyboard" | "key-passphrase" | "host-verification"
                             | "host-changed" => Some("interaction-card"),
                             "mcp-approval" => Some("approval-card"),
+                            id if id.starts_with("session-") => Some("session-file-region"),
                             "ai-composer" => Some("copilot-panel"),
                             "network-toolbar" | "network-toolbar-hover" => Some("network-toolbar"),
                             _ => None,
@@ -339,6 +340,47 @@ fn dialog_previews() {
                     })
                     .unwrap();
                 cx.background_executor().timer(settle).await;
+                window.update(cx, |_,w,cx| {
+                    let bounds = w.find("session-file-region").bounds();
+                    let from = gpui_kit::point(bounds.center().x, bounds.top());
+                    w.drag(from, gpui_kit::point(from.x,bounds.bottom()-px(420.)),cx);
+                    w.render_frame(cx);
+                }).unwrap();
+                for name in ["session-files","session-commands","session-temporary","session-tunnels","session-command-list","session-tunnel-list"] {
+                    window.update(cx, |_,w,cx| {
+                        match name {
+                            "session-commands" => w.click("file-tab-commands",cx),
+                            "session-temporary" => w.click(("cmd-folder",0usize),cx),
+                            "session-command-list" => {
+                                // Switching to Commands reloads the isolated store before rendering.
+                                w.click("file-tab-commands",cx);
+                                let data: serde_json::Value = serde_json::from_str(include_str!("session_regions.json")).unwrap();
+                                view.update(cx, |ws,cx| {
+                                    ws.commands.folders = data["folders"].as_array().unwrap().clone();
+                                    ws.commands.templates = data["templates"].as_array().unwrap().clone();
+                                    ws.sessions.snapshot["previewTunnels"] = data["tunnels"].clone();
+                                    cx.notify();
+                                });
+                                w.render_frame(cx);
+                            }
+                            "session-tunnels" | "session-tunnel-list" => w.click("file-tab-tunnels",cx),
+                            _ => {}
+                        }
+                    }).unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window.update(cx,|_,w,cx|{
+                        w.render_frame(cx);
+                        assert!(w.try_find("workspace-loading").is_none());
+                        if name == "session-command-list" { w.find(("cmd-item",1usize)); }
+                        if name == "session-tunnel-list" { w.find(("runtime-endpoint",1usize)); }
+                        shot(name,w,cx);
+                    }).unwrap();
+                }
+                window.update(cx,|_,w,cx| {
+                    w.click("file-tab-files",cx);
+                    w.render_frame(cx);
+                }).unwrap();
+                cx.background_executor().timer(settle).await;
                 for name in [
                     "file-conflict",
                     "file-permissions",
@@ -455,7 +497,7 @@ fn dialog_previews() {
                         });
                     })
                     .unwrap();
-                assert_eq!(recorded.len(), 52);
+                assert_eq!(recorded.len(), 58);
             }
             window
                 .update(cx, |_, w, cx| {

@@ -1,13 +1,10 @@
 use super::super::icon;
 use super::{Action, Panel, endpoint, name, running, tr};
 use crate::ui::PanelButton as _;
-use crate::{
-    Page,
-    ui::{text, unit},
-};
+use crate::ui::{text, unit};
 use gpui_kit::{
     Context, Div, FontWeight, Role, TestSupportExt,
-    component::{Disableable, button::ButtonVariants, scroll::ScrollableElement},
+    component::{Disableable, button::ButtonVariants},
     div,
     prelude::*,
 };
@@ -27,23 +24,29 @@ impl Panel {
         let mut list = div()
             .id("session-tunnels")
             .test_support()
-            .flex_1()
-            .min_h_0()
+            .flex_none()
             .flex()
             .flex_col()
             .gap(unit(8.))
-            .pt(unit(14.));
-        if state.scope.is_none() || loading {
+            .pt(unit(if state.rows.is_empty() && !loading {
+                2.
+            } else {
+                14.
+            }));
+        if loading {
+            list = list.child(
+                div()
+                    .relative()
+                    .h(unit(44.))
+                    .child(self.loading_mask("tunnel-status", cx)),
+            );
+        } else if state.scope.is_none() {
             list = list.child(
                 div()
                     .id("tunnel-status")
                     .test_support()
                     .text_color(p.muted)
-                    .child(if loading {
-                        tr(zh, "正在加载隧道状态…", "Loading tunnel status…")
-                    } else {
-                        tr(zh, "SSH 会话未连接", "SSH session disconnected")
-                    }),
+                    .child(tr(zh, "SSH 会话未连接", "SSH session disconnected")),
             );
         } else if state.rows.is_empty() {
             let hint = tr(
@@ -56,6 +59,8 @@ impl Panel {
                 .h(unit(36.))
                 .disabled(blocked)
                 .regular_label(tr(zh, "创建第一个隧道", "Create your first tunnel"))
+                .px(unit(12.))
+                .mt(unit(3.))
                 .on_click(cx.listener(|panel, _, w, cx| panel.new_tunnel(w, cx)));
             list = list.items_center().child(
                 div()
@@ -64,16 +69,27 @@ impl Panel {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(unit(6.))
+                    .w_full()
+                    .max_w(unit(720.))
+                    .min_h(unit(176.))
+                    .justify_center()
+                    .px(unit(24.))
+                    .py(unit(20.))
+                    .gap(unit(5.))
+                    .rounded(unit(8.))
+                    .border_1()
+                    .border_color(p.border)
+                    .bg(p.bg.opacity(0.42))
                     .text_color(p.muted)
-                    .child(icon("app-connections", 22., p.muted))
+                    .child(icon("app-connections", 22., p.highlight))
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(p.text)
+                            .text_size(text(12.))
+                            .text_color(p.muted)
                             .child(tr(zh, "还没有运行时隧道", "No runtime tunnels")),
                     )
-                    .child(hint)
+                    .child(div().text_center().line_height(text(16.)).child(hint))
                     .child(add),
             );
         } else {
@@ -84,7 +100,7 @@ impl Panel {
         let subtitle = tr(
             zh,
             "把端口接入当前 SSH 的加密通道，关闭标签后自动回收。",
-            "Route ports through the current SSH connection until the tab closes.",
+            "Route ports through the current SSH encryption channel and clean them up when the tab closes.",
         );
         let title = div()
             .flex()
@@ -94,32 +110,36 @@ impl Panel {
             .child(
                 div()
                     .text_size(text(10.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::BOLD)
                     .text_color(p.highlight)
+                    .line_height(text(20.))
                     .child("SSH RUNTIME"),
             )
             .child(
                 div()
                     .text_size(text(14.))
+                    .line_height(text(20.))
+                    .mt(unit(1.))
+                    .mb(unit(3.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr(zh, "SSH 隧道", "SSH Tunnels")),
             )
-            .child(div().text_color(p.muted).child(subtitle));
+            .child(
+                div()
+                    .line_height(text(16.))
+                    .text_size(text(11.))
+                    .text_color(p.muted)
+                    .child(subtitle),
+            );
         let header = div()
             .flex()
             .flex_wrap()
             .gap(unit(8.))
             .items_center()
             .pb(unit(10.))
+            .border_b_1()
+            .border_color(p.border)
             .child(title)
-            .child(
-                p.action_button("session-proxies")
-                    .ghost()
-                    .h(unit(36.))
-                    .disabled(blocked)
-                    .regular_label(tr(zh, "代理与隧道", "Proxies & tunnels"))
-                    .on_click(cx.listener(|panel, _, _, cx| panel.navigate(Page::Proxies, cx))),
-            )
             .child(
                 p.icon_button("reload-tunnels")
                     .size(unit(36.))
@@ -136,23 +156,28 @@ impl Panel {
                     .primary()
                     .h(unit(36.))
                     .disabled(blocked)
-                    .child(icon("app-plus", 14., p.text))
+                    .child(icon("app-plus", 14., p.on_accent))
                     .regular_label(tr(zh, "新增隧道", "Add Tunnel"))
+                    .px(unit(12.))
                     .on_click(cx.listener(|panel, _, w, cx| panel.new_tunnel(w, cx))),
             );
         let help = tr(
             zh,
-            "本地 -L 访问服务端网络，远程 -R 回连本机，动态 -D 建立本机 SOCKS5 代理。",
+            "本地 -L：本机访问服务器内网服务；远程 -R：远端回连本机；动态 -D：本机 SOCKS5 代理。",
             "Local -L reaches services from the server. Remote -R connects back to this machine. Dynamic -D provides a local SOCKS5 proxy.",
         );
         let purpose = div()
             .flex()
             .gap(unit(9.))
-            .items_center()
+            .mt(unit(10.))
+            .items_start()
             .px(unit(10.))
             .py(unit(8.))
-            .rounded(unit(8.))
-            .bg(p.panel)
+            .border_l(unit(2.))
+            .border_color(p.outline)
+            .line_height(text(15.4))
+            .bg(p.hover.opacity(0.55))
+            .text_color(p.muted)
             .child(icon("app-connections", 18., p.highlight))
             .child(
                 div()
@@ -162,17 +187,17 @@ impl Panel {
                     .min_w_0()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(
                         zh,
-                        "端口通过当前 SSH 连接转发",
-                        "Route ports through the current SSH connection",
+                        "把一个端口安全地穿过 SSH 连接。",
+                        "Safely route a port through the SSH connection.",
                     )))
                     .child(div().text_color(p.muted).child(help)),
             );
-        div()
+        let content = div()
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h_0()
-            .px(unit(18.))
+            .pl(unit(18.))
+            .pr(unit(26.))
+            .line_height(text(14.))
             .pt(unit(12.))
             .pb(unit(16.))
             .text_size(text(11.))
@@ -194,7 +219,12 @@ impl Panel {
                         )
                     }),
             )
-            .child(list.overflow_y_scrollbar())
+            .child(list);
+        div().flex_1().min_h_0().child(crate::scroll::pane(
+            format!("ssh-tunnels:{}", self.id),
+            content,
+            p,
+        ))
     }
 
     fn tunnel_row(&self, index: usize, row: &Value, blocked: bool, cx: &Context<Self>) -> Div {
@@ -205,7 +235,7 @@ impl Panel {
             "running" => p.success,
             "starting" | "stopping" => p.warning,
             "error" => p.danger,
-            _ => p.faint,
+            _ => p.muted,
         };
         let live = running(row);
         let title = name(row);
@@ -239,8 +269,27 @@ impl Panel {
             .rounded(unit(8.))
             .border_1()
             .border_color(p.border)
-            .bg(p.card)
-            .child(div().flex_none().rounded_full().size(unit(7.)).bg(color))
+            .bg(p.bg.opacity(0.75))
+            .child(
+                div()
+                    .flex_none()
+                    .relative()
+                    .mr(unit(2.))
+                    .size(unit(7.))
+                    .rounded_full()
+                    .bg(color)
+                    .when(status == "running", |dot| {
+                        dot.child(
+                            div()
+                                .absolute()
+                                .top(unit(-3.))
+                                .left(unit(-3.))
+                                .size(unit(13.))
+                                .rounded_full()
+                                .bg(color.opacity(0.18)),
+                        )
+                    }),
+            )
             .child(
                 div()
                     .flex_1()
@@ -251,6 +300,7 @@ impl Panel {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(13.))
                             .truncate()
                             .child(title),
                     )
@@ -274,13 +324,14 @@ impl Panel {
                         },
                     ),
             )
-            .child(div().text_color(p.muted).child(status.to_owned()))
+            .child(div().text_color(p.muted).child(status.to_uppercase()))
             .child(
                 p.action_button(("file-tunnel", index))
                     .h(unit(36.))
-                    .min_w(unit(76.))
+                    .min_w(unit(62.))
                     .disabled(blocked)
                     .regular_label(label)
+                    .px(unit(12.))
                     .on_click(cx.listener(move |panel, _, w, cx| {
                         let action = if live {
                             Action::Stop(expected.clone())
@@ -297,10 +348,11 @@ impl Panel {
                 d.child(
                     p.action_button(("delete-tunnel", index))
                         .h(unit(36.))
-                        .ghost()
+                        .ml(unit(-4.))
                         .disabled(blocked)
                         .text_color(p.danger)
                         .regular_label(tr(zh, "删除", "Delete"))
+                        .px(unit(12.))
                         .on_click(cx.listener(move |panel, _, w, cx| {
                             if panel.tunnels.generation == generation {
                                 panel.delete_tunnel(&row, w, cx);

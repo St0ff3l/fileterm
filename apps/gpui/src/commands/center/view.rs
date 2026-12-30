@@ -1,17 +1,14 @@
 use super::*;
-use crate::ui::PanelButton as _;
+use crate::ui::{PanelButton as _, button::Size, icon};
 use crate::{
     scroll,
     ui::{design, text, unit},
 };
+use gpui_kit::{Focusable, FontWeight};
 use gpui_kit::{
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Role, TestSupportExt,
     component::{
-        ActiveTheme, Disableable, Sizable,
-        button::ButtonVariants,
-        checkbox::Checkbox,
-        input::{Editor, Input},
-        scroll::ScrollableElement,
+        Disableable, Sizable, button::ButtonVariants, input::Input, scroll::ScrollableElement,
     },
 };
 
@@ -39,45 +36,104 @@ impl Center {
         let mut items = vec![
             (TEMPORARY, tr(zh, "临时编辑", "Temporary Editor")),
             ("all", tr(zh, "全部", "All")),
-            ("ungrouped", tr(zh, "未分类", "Uncategorized")),
         ];
         items.extend(
             self.folders
                 .iter()
                 .filter_map(|v| Some((v["id"].as_str()?, v["name"].as_str()?))),
         );
+        if self.templates.iter().any(|v| belongs(v, "ungrouped")) {
+            items.push(("ungrouped", tr(zh, "未分类", "Uncategorized")));
+        }
         let mut bar = div()
             .flex()
             .flex_none()
-            .items_center()
-            .gap(unit(8.))
-            .pl(unit(12.))
+            .items_end()
+            .gap(unit(4.))
             .h(unit(24.));
         for (i, (id, label)) in items.into_iter().enumerate() {
             let active = self.folder == id;
-            let title = if id == TEMPORARY {
-                label.to_string()
+            let temporary = id == TEMPORARY;
+            let color = if active {
+                p.info
+            } else if temporary {
+                p.accent
             } else {
-                format!(
-                    "{label} {}",
-                    self.templates.iter().filter(|v| belongs(v, id)).count()
-                )
+                p.muted
             };
+            let mut tab = div()
+                .id(("cmd-folder", i))
+                .role(Role::Tab)
+                .aria_selected(active)
+                .aria_label(label.to_owned())
+                .tab_index(0)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .gap(unit(6.))
+                .min_w(unit(if temporary { 106. } else { 80. }))
+                .max_w(unit(160.))
+                .h(unit(22.))
+                .px(unit(10.))
+                .rounded_t(unit(6.))
+                .border_1()
+                .border_b_0()
+                .border_color(p.border)
+                .text_color(color)
+                .when(active, |d| {
+                    if temporary {
+                        d.bg(p.info.opacity(0.14))
+                            .border_color(p.info.opacity(0.55))
+                    } else {
+                        d.bg(p.hover)
+                    }
+                })
+                .focus_visible(|d| d.border_color(p.outline));
+            if temporary {
+                tab = tab.child(icon("material-edit_note", 15., color));
+            }
+            tab = tab.child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(Size::Small.label(label.to_owned())),
+            );
+            if !temporary {
+                let count = self.templates.iter().filter(|v| belongs(v, id)).count();
+                tab = tab.child(
+                    div()
+                        .flex_none()
+                        .bg(p.chip)
+                        .text_color(p.muted)
+                        .rounded_full()
+                        .text_size(text(9.))
+                        .line_height(text(10.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .px(unit(5.))
+                        .py(unit(1.))
+                        .opacity(0.8)
+                        .child(count.to_string()),
+                );
+            }
             let id = id.to_owned();
             bar = bar.child(
-                p.action_button(("cmd-folder", i))
-                    .ghost()
-                    .xsmall()
-                    .h(unit(23.))
-                    .flex_none()
-                    .toolbar_label(title)
-                    .disabled(self.busy.is_some())
-                    .when(active, |b| b.text_color(p.accent).bg(p.active))
-                    .on_click(cx.listener(move |s, _, w, cx| s.change_folder(id.clone(), w, cx))),
+                tab.when(self.busy.is_none(), |b| {
+                    b.cursor_pointer()
+                        .hover(|d| {
+                            d.bg(p.hover)
+                                .text_color(if active { color } else { p.text })
+                        })
+                        .on_click(
+                            cx.listener(move |s, _, w, cx| s.change_folder(id.clone(), w, cx)),
+                        )
+                })
+                .test_support(),
             );
         }
         div()
-            .h(unit(25.))
+            .h(unit(24.))
+            .pl(unit(12.))
             .flex_none()
             .min_w_0()
             .overflow_hidden()
@@ -91,49 +147,96 @@ impl Center {
                     .child(bar),
             )
     }
+
+    fn empty(&self) -> Div {
+        div()
+            .m(unit(12.))
+            .min_h(unit(180.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_1()
+            .border_dashed()
+            .border_color(self.p.border_default)
+            .rounded(unit(6.))
+            .text_size(text(11.))
+            .text_color(self.p.muted)
+            .child(tr(
+                self.zh,
+                "当前分类下还没有命令",
+                "No commands in this category yet.",
+            ))
+    }
+
     fn library(&self, cx: &Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
         let busy = self.busy.is_some();
         let mut title = div()
             .flex()
             .items_center()
-            .px(unit(8.))
-            .h(unit(26.))
+            .pl(unit(12.))
+            .pr(unit(8.))
+            .h(unit(24.))
             .gap(unit(5.))
             .flex_none()
-            .bg(p.sidebar)
+            .bg(p.bg)
+            .border_b_1()
+            .border_color(p.border)
+            .text_size(text(10.))
             .text_color(p.muted);
         let mut rows = div().flex().flex_col().min_w_0();
         if self.temporary_mode() {
             title = title
-                .child(div().flex_1().truncate().child(format!(
-                    "{} {}",
-                    tr(zh, "历史", "History"),
-                    self.history.items.len()
-                )))
+                .child(icon("app-history", 16., p.accent))
+                .child(div().text_color(p.text).child(tr(zh, "历史", "History")))
                 .child(
-                    p.action_button("cmd-clear-history")
-                        .ghost()
-                        .xsmall()
-                        .toolbar_label(tr(zh, "清空", "Clear"))
-                        .disabled(busy || self.history.items.is_empty())
-                        .on_click(cx.listener(|s, _, w, cx| s.confirm_clear(w, cx))),
+                    div()
+                        .rounded_full()
+                        .bg(p.chip)
+                        .text_size(text(9.))
+                        .px(unit(5.))
+                        .child(self.history.items.len().to_string()),
                 )
-                .child(
-                    p.action_button("cmd-new")
+                .child(div().flex_1());
+            for (id, glyph, label, clear) in [
+                (
+                    "cmd-clear-history",
+                    "app-trash",
+                    tr(zh, "清空", "Clear"),
+                    true,
+                ),
+                ("cmd-new", "app-plus", tr(zh, "新增", "New"), false),
+            ] {
+                title = title.child(
+                    p.action_button(id)
                         .ghost()
                         .xsmall()
-                        .toolbar_label(tr(zh, "新增", "New"))
-                        .disabled(busy)
-                        .on_click(cx.listener(|s, _, w, cx| s.set_history(None, w, cx))),
+                        .h(unit(18.))
+                        .px(unit(6.))
+                        .accessibility_label(label)
+                        .tooltip(label)
+                        .child(icon(glyph, 14., p.muted))
+                        .when(self.split > 220., |b| b.toolbar_label(label))
+                        .disabled(busy || clear && self.history.items.is_empty())
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            if clear {
+                                s.confirm_clear(w, cx)
+                            } else {
+                                s.set_history(None, w, cx)
+                            }
+                        })),
                 );
+            }
             for (i, item) in self.history.items.iter().enumerate() {
                 rows =
                     rows.child(
                         div()
                             .flex()
                             .items_center()
-                            .h(unit(32.))
+                            .h(unit(24.))
+                            .border_b_1()
+                            .border_color(p.border)
+                            .when(i % 2 == 1, |d| d.bg(p.sidebar))
                             .gap(unit(4.))
                             .px(unit(6.))
                             .when(self.history.index == Some(i), |d| d.bg(p.selected))
@@ -144,8 +247,20 @@ impl Center {
                                     .ghost()
                                     .xsmall()
                                     .disabled(busy)
-                                    .child(div().flex_1().truncate().child(item.command.clone()))
-                                    .child(div().text_color(p.faint).child(item.date()))
+                                    .child(
+                                        div()
+                                            .w(unit(76.))
+                                            .text_size(text(10.))
+                                            .text_color(p.muted)
+                                            .child(item.date()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .truncate()
+                                            .text_size(text(11.))
+                                            .child(item.command.clone()),
+                                    )
                                     .on_click(cx.listener(move |s, _, w, cx| {
                                         s.set_history(Some(i), w, cx)
                                     })),
@@ -164,11 +279,24 @@ impl Center {
                     );
             }
             if self.history.items.is_empty() {
-                rows = rows.child(div().p(unit(12.)).text_color(p.muted).child(tr(
-                    zh,
-                    "还没有临时命令历史",
-                    "No temporary command history yet",
-                )));
+                rows = rows.min_h_full().child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .flex_1()
+                        .min_h(unit(180.))
+                        .gap(unit(8.))
+                        .text_size(text(10.))
+                        .text_color(p.muted)
+                        .child(icon("app-history", 24., p.accent))
+                        .child(tr(
+                            zh,
+                            "还没有临时命令历史",
+                            "No temporary command history yet",
+                        )),
+                );
             }
         } else {
             title = title.child(tr(zh, "名称", "Name"));
@@ -187,11 +315,14 @@ impl Center {
                         .tab_index(0)
                         .flex()
                         .items_center()
-                        .h(unit(28.))
+                        .h(unit(26.))
+                        .text_size(text(11.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .when(i % 2 == 1, |d| d.bg(p.sidebar))
                         .px(unit(12.))
                         .cursor_pointer()
-                        .when(selected, |d| d.bg(p.selected))
-                        .hover(|d| d.bg(p.hover))
+                        .when(selected, |d| d.bg(p.active))
+                        .when(!selected, |d| d.hover(|d| d.bg(p.hover)))
                         .focus_visible(|d| d.bg(p.active))
                         .child(div().truncate().child(name))
                         .on_click(cx.listener(move |s, _, w, cx| {
@@ -203,11 +334,7 @@ impl Center {
                 );
             }
             if self.visible().next().is_none() {
-                rows = rows.child(div().p(unit(12.)).text_color(p.muted).child(tr(
-                    zh,
-                    "暂无命令",
-                    "No commands yet",
-                )));
+                rows = rows.child(self.empty());
             }
         }
         div()
@@ -224,7 +351,7 @@ impl Center {
             )))
     }
 
-    fn preview(&self, cx: &Context<Self>) -> Div {
+    fn preview(&self, w: &Window, cx: &Context<Self>) -> Div {
         let (zh, p) = (self.zh, self.p);
         let temporary = self.temporary_mode();
         let busy = self.busy.is_some();
@@ -252,74 +379,88 @@ impl Center {
             .flex()
             .flex_col()
             .overflow_hidden();
-        if !temporary && self.row().is_none() {
-            return panel
-                .items_center()
-                .justify_center()
-                .text_color(p.muted)
-                .child(tr(zh, "请选择命令", "Select a command"));
-        }
         let mut tools = div()
             .flex()
             .items_center()
-            .flex_wrap()
-            .gap(unit(6.))
-            .px(unit(8.))
-            .py(unit(4.))
+            .min_h(unit(24.))
             .flex_none()
-            .child(div().text_size(text(13.)).child(title))
+            .gap(unit(8.))
+            .px(unit(8.))
+            .border_b_1()
+            .border_color(p.border)
+            .text_size(text(11.))
             .child(
-                p.action_button("cmd-edit")
-                    .xsmall()
-                    .ghost()
-                    .toolbar_label(tr(zh, "编辑", "Edit"))
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .flex_none()
+                    .child(title),
+            );
+        if !temporary && self.row().is_none() {
+            return panel.child(tools).child(self.empty());
+        }
+        let edit_button = |id, glyph, label: &'static str| {
+            p.action_button(id)
+                .xsmall()
+                .ghost()
+                .h(unit(18.))
+                .px(unit(7.))
+                .rounded(unit(5.))
+                .gap(unit(3.))
+                .border_1()
+                .border_color(p.border)
+                .child(icon(glyph, 13., p.muted))
+                .toolbar_label(label)
+        };
+        tools = tools
+            .gap(unit(5.))
+            .when(self.width - self.split <= 490., |d| d.flex_wrap())
+            .child(
+                edit_button("cmd-edit", "app-edit", tr(zh, "编辑", "Edit"))
                     .disabled(busy || editing)
                     .on_click(cx.listener(|s, _, w, cx| s.edit(w, cx))),
             )
             .child(
-                p.action_button("cmd-save")
-                    .xsmall()
-                    .ghost()
-                    .toolbar_label(tr(zh, "保存", "Save"))
+                edit_button("cmd-save", "app-save", tr(zh, "保存", "Save"))
                     .disabled(busy || empty || !temporary && !editing)
                     .on_click(cx.listener(|s, _, w, cx| s.save(w, cx))),
             );
         if temporary {
             tools = tools
                 .child(
-                    p.action_button("cmd-to-manager")
-                        .xsmall()
-                        .ghost()
-                        .disabled(empty || busy)
-                        .toolbar_label(tr(zh, "保存到命令管理器", "Save to Manager"))
-                        .on_click(cx.listener(|s, _, w, cx| s.to_library(w, cx))),
+                    edit_button(
+                        "cmd-to-manager",
+                        "app-save",
+                        tr(zh, "保存到命令管理器", "Save to Manager"),
+                    )
+                    .disabled(empty || busy)
+                    .on_click(cx.listener(|s, _, w, cx| s.to_library(w, cx))),
                 )
-                .child(
-                    p.action_button("cmd-clear")
-                        .xsmall()
-                        .ghost()
-                        .disabled(empty || busy)
-                        .toolbar_label(tr(zh, "清空", "Clear"))
-                        .on_click(cx.listener(|s, _, w, cx| s.set_history(None, w, cx))),
-                );
+                .child(div().flex_1());
         } else {
             let description = self
                 .row()
                 .and_then(|v| v["description"].as_str())
                 .filter(|s| !s.is_empty())
-                .unwrap_or(tr(zh, "暂无描述", "No description"));
+                .unwrap_or(tr(zh, "暂无说明", "No description yet."));
             tools = tools.child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .text_color(p.muted)
-                    .child(description.to_owned()),
+                    .flex()
+                    .items_center()
+                    .gap(unit(6.))
+                    .child(div().text_size(text(10.)).text_color(p.muted).child(tr(
+                        zh,
+                        "说明",
+                        "Description",
+                    )))
+                    .child(div().min_w_0().truncate().child(description.to_owned())),
             );
         }
         tools = tools
             .child(
-                Checkbox::new("cmd-cr")
+                crate::ui::selection::SelectionControl::new("cmd-cr")
+                    .target()
                     .checked(self.append)
                     .disabled(busy)
                     .label(tr(zh, "发送后附加回车 CR", "Append CR"))
@@ -330,11 +471,24 @@ impl Center {
                         }
                     })),
             )
+            .when(temporary, |d| {
+                d.child(
+                    p.action_button("cmd-clear")
+                        .xsmall()
+                        .ghost()
+                        .h(unit(18.))
+                        .px(unit(7.))
+                        .disabled(empty || busy)
+                        .toolbar_label(tr(zh, "清空", "Clear"))
+                        .on_click(cx.listener(|s, _, w, cx| s.set_history(None, w, cx))),
+                )
+            })
             .child(
                 p.action_button(if busy { "cmd-sending" } else { "cmd-send" })
                     .xsmall()
                     .primary()
-                    .h(unit(24.))
+                    .h(unit(18.))
+                    .px(unit(7.))
                     .disabled(!self.ready(cx))
                     .toolbar_label(if busy {
                         tr(zh, "发送中…", "Sending…")
@@ -355,11 +509,14 @@ impl Center {
             panel = panel.child(div().px(unit(10.)).text_color(tone).child(body.clone()));
         }
         panel = panel.child(
-            div()
-                .flex_1()
-                .min_h(unit(44.))
-                .px(unit(8.))
-                .pb(unit(4.))
+            super::super::editor::code_area(code, title, true, !editing || busy, w, cx)
+                .rounded(unit(4.))
+                .border_1()
+                .border_color(if code.read(cx).focus_handle(cx).is_focused(w) {
+                    p.input_focus_inset
+                } else {
+                    p.border
+                })
                 .when(temporary, |d| {
                     d.capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                         let k = &e.keystroke;
@@ -373,15 +530,7 @@ impl Center {
                             s.send(w, cx);
                         }
                     }))
-                })
-                .child(
-                    Editor::new(code)
-                        .aria_label(title)
-                        .h_full()
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .text_size(text(13.))
-                        .readonly(!editing || busy),
-                ),
+                }),
         );
         if !temporary && !self.params.is_empty() {
             let mut fields = div().flex().items_center().gap(unit(8.)).px(unit(8.));
@@ -416,7 +565,7 @@ impl Center {
 }
 
 impl Render for Center {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.p;
         let max = (self.width - 326.).max(180.);
         let left = self.split.clamp(180., max);
@@ -449,7 +598,7 @@ impl Render for Center {
                     .flex()
                     .child(self.library(cx).w(unit(left)).flex_none())
                     .child(split)
-                    .child(self.preview(cx))
+                    .child(self.preview(w, cx))
                     .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, _, cx| {
                         if !event.dragging() {
                             s.drag = None;

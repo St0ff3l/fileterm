@@ -10,7 +10,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 
-config = json.loads(Path(sys.argv[1]).read_text())
+config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 base = config["base"]
 preview_dir = Path(config["previewDir"])
 inventory = config["captureInventory"]
@@ -153,7 +153,16 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id in {"bookmarks", "bookmarks-saved"}:
+                if case_id.startswith("session-"):
+                    page.locator(".workspace-loading-state").first.wait_for(state="hidden")
+                    if case_id == "session-command-list":
+                        page.locator(".command-template-select").nth(1).wait_for(state="visible")
+                    if case_id == "session-tunnel-list":
+                        page.locator(".ssh-tunnel-row").nth(1).wait_for(state="visible")
+                    if case_id == "session-temporary":
+                        page.locator(".command-folder-tab-temporary").click()
+                        page.locator(".command-temporary-history").wait_for(state="visible")
+                elif case_id in {"bookmarks", "bookmarks-saved"}:
                     page.locator(".path-bookmarks-trigger").click()
                     page.locator(".path-bookmarks-dialog").wait_for(state="visible")
                     page.wait_for_timeout(100)
@@ -244,11 +253,11 @@ if errors:
 
 metrics_path = preview_dir / "metrics.json"
 if partial and metrics_path.exists():
-    existing_metrics = json.loads(metrics_path.read_text())
+    existing_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     captured_ids = set(inventory)
     metrics = [entry for entry in existing_metrics if entry["id"] not in captured_ids] + metrics
 expected_total = len(full_inventory) * 4
 if len(metrics) != expected_total:
     raise RuntimeError(f"Expected {expected_total} total metrics entries, got {len(metrics)}")
-metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n")
+metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f"Captured {len(metrics)} renderer previews and refreshed all four overview images.")

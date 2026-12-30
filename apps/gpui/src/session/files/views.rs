@@ -6,16 +6,17 @@ impl Panel {
         let _ = self.owner.update(cx, |ws, cx| ws.navigate(page, cx));
     }
     pub(super) fn switch(&mut self, tab: View, w: &mut Window, cx: &mut Context<Self>) {
-        if !self
-            .owner
-            .upgrade()
-            .is_some_and(|ws| self.current(ws.read(cx)))
+        if self.view == tab
+            || !self
+                .owner
+                .upgrade()
+                .is_some_and(|ws| self.current(ws.read(cx)))
             || (tab == View::Commands && !self.ssh)
             || (tab == View::Tunnels && !self.can_tunnel)
         {
             return;
         }
-        if self.view == View::Tunnels && tab != View::Tunnels {
+        if self.view == View::Tunnels {
             self.tunnels.invalidate(w, cx);
         }
         self.view = tab;
@@ -38,6 +39,7 @@ impl Panel {
         let _ = self
             .owner
             .update(cx, |ws, _| ws.remember_section(self.view));
+        self.transition_until = cx.background_executor().now() + super::loading::VIEW_SWITCH;
         cx.notify();
     }
 }

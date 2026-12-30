@@ -7,6 +7,7 @@ mod classification;
 pub(super) mod columns;
 mod drop_zone;
 mod gesture;
+mod loading;
 mod menu;
 mod model;
 mod permissions;
@@ -135,6 +136,9 @@ struct Panel {
     ssh: bool,
     can_tunnel: bool,
     view: View,
+    transition_until: std::time::Instant,
+    refreshing: bool,
+    opening_remote: bool,
     local: Pane,
     remote: Pane,
     remote_rev: Option<u64>,
@@ -190,21 +194,63 @@ impl Workspace {
         area: Size<Pixels>,
         w: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> impl IntoElement + use<> {
         let owner = cx.weak_entity();
         let panel = w.use_keyed_state(
             SharedString::from(format!("file-panel:{id}")),
             cx,
             |w, cx| Panel::new(owner, self, id, session, w, cx),
         );
-        let frame = panel.update(cx, |panel, cx| {
-            panel.sync(self, session, w, cx);
-            panel.content(area, self.panel_layout().width, cx)
-        });
-        if panel.read(cx).view == View::Commands {
-            return frame.child(self.command_center(crate::ui::design(area.width), w, cx));
-        }
-        frame
+        panel.update(cx, |panel, cx| panel.sync(self, session, w, cx));
+        let width = crate::ui::design(area.width);
+        let commands =
+            (panel.read(cx).view == View::Commands).then(|| self.command_center(width, w, cx));
+        let connecting = self
+            .sessions
+            .tabs
+            .iter()
+            .any(|tab| tab["id"] == id && tab["status"] == "connecting");
+        panel.update(cx, |panel, cx| {
+            let switching = cx.background_executor().now() < panel.transition_until;
+            if switching {
+                w.request_animation_frame();
+            }
+            let cover =
+                switching || (panel.view == View::Files && (connecting || panel.refreshing));
+            let left = self.panel_layout().width;
+            let body = div()
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .child(match panel.view {
+                    View::Commands => commands.unwrap(),
+                    View::Tunnels => panel.tunnel_view(cx),
+                    View::Files => panel.file_panes(width, left, cover, cx),
+                })
+                .when(cover, |d| {
+                    d.child(panel.loading_mask("workspace-loading", cx))
+                });
+            div()
+                .id("session-file-region")
+                .test_support()
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .flex_shrink_0()
+                .w(area.width)
+                .h(area.height)
+                .bg(panel.palette.card)
+                .text_color(panel.palette.text)
+                .text_size(crate::ui::text(12.))
+                .child(panel.toolbar(width, left, cx))
+                .child(body)
+        })
     }
 }
 
@@ -249,6 +295,9 @@ impl Panel {
             ssh: false,
             can_tunnel: false,
             view: ws.panel_layout().section,
+            transition_until: cx.background_executor().now() + loading::WORKSPACE_SWITCH,
+            refreshing: false,
+            opening_remote: false,
             follow: false,
             root: false,
             user: String::new(),
@@ -327,6 +376,7 @@ impl Panel {
         let offline = self.remote_state.is_some();
         self.remote_state = unavailable(session, self.zh).map(str::to_owned);
         self.remote.loading = session["remoteFilesLoading"] == true;
+        self.refreshing &= self.local.loading || self.opening_remote || self.remote.loading;
         self.follow = session["followShellCwd"] != false;
         let root = session["fileAccessMode"] == "root";
         let profile = session["profileId"].as_str().unwrap_or_default();
@@ -336,6 +386,7 @@ impl Panel {
             || self.profile != profile
         {
             self.connection += 1;
+            self.refreshing = false;
             self.session_revision = session["aiSessionRevision"].clone();
             if self.profile != profile {
                 self.profile = profile.to_owned();
@@ -438,8 +489,7 @@ impl Panel {
         !self.busy && !self[side].loading && (side == Local || self.remote_state.is_none())
     }
 
-    fn content(&self, area: Size<Pixels>, desired: f32, cx: &Context<Self>) -> Div {
-        let width = crate::ui::design(area.width);
+    fn file_panes(&self, width: f32, desired: f32, cover: bool, cx: &Context<Self>) -> Div {
         let (min, max, remote) = file_columns(width);
         let left = desired.clamp(min, max);
         let p = self.palette;
@@ -449,26 +499,14 @@ impl Panel {
             .min_h_0()
             .min_w_0()
             .overflow_hidden()
-            .flex_shrink_0()
-            .w(area.width)
-            .h(area.height)
-            .bg(p.card)
-            .text_color(p.text)
-            .text_size(crate::ui::text(12.))
-            .child(self.toolbar(width, left, cx));
-        if self.view == View::Commands {
-            return frame;
-        }
-        if self.view == View::Tunnels {
-            return frame.child(self.tunnel_view(cx));
-        }
+            .flex_1();
         if self.tree_mode {
             frame = frame.child(self.header(Remote, width, cx))
         }
         let local = if self.tree_mode {
             self.directory_tree(cx)
         } else {
-            self.pane(Local, left, cx)
+            self.pane(Local, left, cover, cx)
         };
         let split = div()
             .id("file-split-resizer")
@@ -490,6 +528,7 @@ impl Panel {
         frame.child(
             div()
                 .id("file-panes")
+                .test_support()
                 .overflow_x_scroll()
                 .flex()
                 .flex_1()
@@ -503,7 +542,7 @@ impl Panel {
                 .child(local.w(unit(left)).flex_shrink_0())
                 .child(split)
                 .child(
-                    self.pane(Remote, (width - left - 6.).max(remote), cx)
+                    self.pane(Remote, (width - left - 6.).max(remote), cover, cx)
                         .min_w(unit(remote))
                         .flex_1(),
                 )

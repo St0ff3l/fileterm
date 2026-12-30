@@ -2,6 +2,82 @@ use super::{is_folder, item_path, parent_path, unavailable};
 use gpui_kit::test::TestWindowExt;
 use serde_json::json;
 
+pub(super) fn settle_panel(w: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
+    w.render_frame(cx);
+    cx.background_executor()
+        .advance_clock(super::loading::WORKSPACE_SWITCH);
+    w.render_frame(cx);
+    assert!(w.try_find("workspace-loading").is_none());
+}
+
+#[gpui_kit::test]
+fn file_workspace_masks_switches_and_blocks_rows_until_ready(cx: &mut gpui_kit::TestAppContext) {
+    use std::time::Duration;
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let tick = |cx: &mut gpui_kit::VisualTestContext, ms| {
+        cx.cx.executor().advance_clock(Duration::from_millis(ms));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            w.try_find("workspace-loading").is_some()
+        })
+    };
+    cx.update(|w, cx| crate::visual::connected_workspace(&ws, w, cx));
+    assert!(tick(cx, 239));
+    cx.update(|w, cx| {
+        assert_eq!(
+            w.find("workspace-loading").bounds(),
+            w.find("file-panes").bounds()
+        );
+        w.click(("remote-item", 0usize), cx);
+        assert_ne!(w.find(("remote-item", 0usize)).selected(), Some(true));
+    });
+    assert!(!tick(cx, 1));
+    cx.update(|w, cx| w.click("file-tab-files", cx));
+    assert!(!tick(cx, 0));
+    cx.update(|w, cx| w.click("file-tab-commands", cx));
+    assert!(tick(cx, 120));
+    cx.update(|w, cx| w.click("file-tab-tunnels", cx));
+    assert!(tick(cx, 179));
+    assert!(!tick(cx, 1));
+    cx.update(|w, cx| w.click("file-tab-files", cx));
+    assert!(!tick(cx, 180));
+    cx.update(|w, cx| {
+        w.click(("tab", 0usize), cx);
+        assert!(w.try_find("file-panes").is_none());
+        w.click(("tab", 1usize), cx);
+    });
+    assert!(tick(cx, 239));
+    assert!(!tick(cx, 1));
+    cx.update(|_, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.sessions
+                .tabs
+                .iter_mut()
+                .find(|tab| tab["id"] == "terminal-demo")
+                .unwrap()["status"] = json!("connecting");
+            cx.notify();
+        });
+    });
+    assert!(tick(cx, 500));
+    cx.update(|_, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.sessions
+                .tabs
+                .iter_mut()
+                .find(|tab| tab["id"] == "terminal-demo")
+                .unwrap()["status"] = json!("connected");
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["remoteFilesLoading"] = json!(true);
+            cx.notify();
+        });
+    });
+    assert!(!tick(cx, 0));
+    cx.update(|w, _| {
+        assert!(w.try_find("remote-loading").is_some());
+        assert!(w.try_find("local-loading").is_none());
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 pub(super) fn fixture_panel(
     ws: &gpui_kit::Entity<super::Workspace>,
     w: &mut gpui_kit::Window,
@@ -51,7 +127,7 @@ fn split_panes_navigation_sort_and_selection(cx: &mut gpui_kit::TestAppContext) 
             ws.sessions.apply(snapshot, cx);
             ws.sessions.active = Some("terminal-demo".into());
         });
-        w.render_frame(cx);
+        settle_panel(w, cx);
         let local = w.find(("local-column", 0usize)).bounds();
         let remote = w.find(("remote-column", 0usize)).bounds();
         assert_eq!(local.size.width, px(300.));
@@ -75,6 +151,7 @@ fn split_panes_navigation_sort_and_selection(cx: &mut gpui_kit::TestAppContext) 
         assert_eq!(w.find("file-tab-tunnels").selected(), Some(true));
         w.click("file-tab-files", cx);
         assert_eq!(w.find("file-tab-files").selected(), Some(true));
+        settle_panel(w, cx);
         let before = w.find(("remote-column", 0usize)).bounds().size.width;
         w.click(("remote-resize", 0usize), cx);
         w.press("right", cx);
@@ -107,14 +184,14 @@ fn shared_split_drag_survives_switching_from_files_to_commands_and_back(
             ws.sessions.active = Some("terminal-demo".into());
             cx.notify();
         });
-        w.render_frame(cx);
+        settle_panel(w, cx);
         let file = w.find("file-split-resizer").bounds().center();
         w.drag(file, file + point(px(54.), px(0.)), cx);
         w.render_frame(cx);
         assert!((ws.read(cx).panel_layout().width - 354.).abs() < 1.1);
         assert!((w.find(("local-column", 0usize)).bounds().size.width - px(354.)).abs() < px(1.1));
         w.click("file-tab-commands", cx);
-        w.render_frame(cx);
+        settle_panel(w, cx);
         let cmd = w.find("cmd-resize").bounds().center();
         assert!((cmd.x - file.x - px(54.)).abs() < px(1.1));
         w.drag(cmd, cmd - point(px(30.), px(0.)), cx);
@@ -144,7 +221,7 @@ fn file_context_menu_disables_single_item_edits_for_a_batch(cx: &mut gpui_kit::T
             );
             ws.sessions.active = Some("terminal-demo".into());
         });
-        w.render_frame(cx);
+        settle_panel(w, cx);
         w.click(("remote-item", 0usize), cx);
         w.press("ctrl-a", cx);
         w.render_frame(cx);
@@ -350,7 +427,7 @@ fn remote_listing_and_unavailable_state(cx: &mut gpui_kit::TestAppContext) {
             }}});
             cx.notify();
         });
-        w.render_frame(cx);
+        settle_panel(w, cx);
         w.click(("remote-item", 0usize), cx);
         assert!(w.try_find(("remote-item", 1usize)).is_some());
         workspace.update(cx, |ws, cx| {
@@ -364,7 +441,6 @@ fn remote_listing_and_unavailable_state(cx: &mut gpui_kit::TestAppContext) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(windows)]
 impl super::Workspace {
     pub(crate) fn preview_file_dialog(
         ws: &gpui_kit::Entity<Self>,

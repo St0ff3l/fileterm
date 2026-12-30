@@ -1,4 +1,8 @@
 import React from 'react'
+import { withParentRow } from '../../../src/renderer/app/app-utils'
+import { FileManager } from '../../../src/renderer/features/files/file-manager'
+import sessionRegions from '../../../../gpui/src/visual/session_regions.json'
+import sessionFixture from '../../../../gpui/src/session/fixture.json'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { applyThemeVariables } from '../../../src/renderer/app/theme-config.ts'
@@ -173,6 +177,33 @@ function settings(theme, initialTab) {
 }
 
 function renderContent(id, theme) {
+  if (id.startsWith('session-')) {
+    const { tabs, sessions, localFiles, localPath } = sessionFixture
+    return (
+      <div
+        className="session-preview-region session-bottom-panel"
+        style={{ width: 1048, height: 427, display: 'flex', flexDirection: 'column' }}
+      >
+        <FileManager
+          activeSession={sessions['terminal-demo']}
+          activeTab={tabs[0]}
+          activeView={id.startsWith('session-tunnel') ? 'tunnel' : id === 'session-files' ? 'file' : 'command'}
+          localItems={withParentRow(localPath, localFiles)}
+          localPath={localPath}
+          localPanePath={localPath}
+          localCutPaths={[]}
+          remoteCutPaths={[]}
+          remoteFileAccessMode="user"
+          filePaneMode="local"
+          commandPaneWidth={300}
+          commandFolders={id === 'session-command-list' ? sessionRegions.folders : []}
+          commandTemplates={id === 'session-command-list' ? sessionRegions.templates : []}
+          sendTargets={[{ tabId: tabs[0].id, index: 2, title: tabs[0].title }]}
+          onCommandPaneWidthChange={noop}
+        />
+      </div>
+    )
+  }
   const base = shared()
   if (id === 'smb-credentials')
     return <SmbCredentialsModal {...base} path="smb://nas.example/team" onCancel={noop} onSubmit={noop} />
@@ -697,6 +728,7 @@ window.renderPreview = (id, mode, shape) => {
   setLocale('zhCN')
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))
   window.__previewBookmarks = id === 'bookmarks-saved' ? bookmarks : undefined
+  previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
   window.fileterm = id.startsWith('settings') ? undefined : previewFileterm
   flushSync(() => reactRoot.render(<React.Fragment key={`${id}-${mode}`}>{renderContent(id, theme)}</React.Fragment>))
 }

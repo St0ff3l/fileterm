@@ -200,7 +200,11 @@ impl Panel {
         if cfg!(test) {
             #[cfg(all(test, windows))]
             if matches!(action, Action::List) && cx.has_global::<crate::visual::PreviewDialogs>() {
-                self.finish_tunnel(ticket, Ok(Vec::new()), w, cx);
+                let rows = owner.read(cx).sessions.snapshot["previewTunnels"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                self.finish_tunnel(ticket, Ok(rows), w, cx);
             }
             return;
         }

@@ -220,8 +220,15 @@ fn files_command_tab_switches_to_temporary_history_without_sending(
         w.render_frame(cx);
         w.click("file-tab-commands", cx);
         assert!(w.try_find("command-center").is_some());
+        cx.background_executor()
+            .advance_clock(std::time::Duration::from_millis(180));
+        w.render_frame(cx);
+        assert!(w.try_find("workspace-loading").is_none());
+        assert!(w.try_find(("cmd-folder", 2usize)).is_none());
+        assert_eq!(w.find(("cmd-folder", 1usize)).selected(), Some(true));
         w.click(("cmd-folder", 0usize), cx);
         assert!(w.try_find("cmd-new").is_some());
+        assert!(w.try_find("command-preview-lines").is_some());
         w.click("cmd-targets", cx);
         w.render_frame(cx);
         assert!(w.try_find("cmd-select-all-targets").is_some());

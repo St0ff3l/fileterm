@@ -211,6 +211,10 @@ fn workspace_surfaces() {
                         .update(cx, |_, w, cx| {
                             w.click(tab, cx);
                             w.render_frame(cx);
+                            if name == "ssh-commands" {
+                                assert!(w.try_find("workspace-loading").is_some());
+                                capture("ssh-commands-loading", w, cx);
+                            }
                         })
                         .unwrap();
                     cx.background_executor().timer(settle).await;
@@ -229,6 +233,7 @@ fn workspace_surfaces() {
                                 w.render_frame(cx);
                                 assert!(w.try_find("popup-menu").is_some());
                             }
+                            assert!(w.try_find("workspace-loading").is_none());
                             capture(name, w, cx);
                             if name == "sftp-menu" {
                                 w.press("escape", cx);
