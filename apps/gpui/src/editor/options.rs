@@ -165,7 +165,7 @@ impl Form<'_, '_> {
                 }
             }),
         }
-        .render(self.palette, zh, self.cx);
+        .render(self.palette, zh, self.window, self.cx);
         let interval = div()
             .flex()
             .items_center()

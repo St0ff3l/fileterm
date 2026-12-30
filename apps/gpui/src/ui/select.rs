@@ -171,6 +171,9 @@ impl Dropdown {
     }
     pub(crate) fn compact(mut self, disabled: bool) -> Self {
         self.compact = true;
+        self.disabled(disabled)
+    }
+    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }

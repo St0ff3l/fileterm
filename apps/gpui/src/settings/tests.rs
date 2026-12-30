@@ -342,3 +342,36 @@ fn settings_use_full_width_fields_and_inline_languages(cx: &mut gpui_kit::TestAp
     });
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn sidebar_metrics_grid_collapses_without_hiding_independent_panels(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    use gpui_kit::{px, size};
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(size(px(1450.), px(1800.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.navigate(Page::Settings, cx);
+            ws.settings.select("connections");
+        });
+        w.render_frame(cx);
+        let first = w.find("load").bounds();
+        assert_eq!(first.origin.y, w.find("memory").bounds().origin.y);
+        assert!(first.origin.y < w.find("swap").bounds().origin.y);
+        w.click("all-meters", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("cpu").is_none());
+        assert!(w.try_find("processes").is_some() && w.try_find("network").is_some());
+        let prefs = &view.read(cx).store.preferences["connectionDefaults"];
+        assert_eq!(
+            prefs["resourceMonitoringMetrics"],
+            json!(["processes", "network"])
+        );
+        assert_eq!(prefs["enableResourceMonitoring"], true);
+        w.click("all-meters", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("cpu").is_some());
+    });
+    cleanup(root);
+}

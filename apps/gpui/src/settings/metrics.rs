@@ -103,7 +103,9 @@ impl SortList {
         if !self.enabled {
             return body;
         }
-        let mut buttons = line().gap(unit(2.));
+        let mut buttons = line()
+            .gap(unit(2.))
+            .when(self.field == ORDER, |d| d.absolute().right(unit(28.)));
         let field = self.field;
         for (step, glyph) in [(-1, "app-arrow-up"), (1, "app-arrow-down")] {
             if let Some(target) = index
@@ -120,6 +122,11 @@ impl SortList {
                 buttons = buttons.child(
                     p.icon_button((glyph, index))
                         .ghost()
+                        .when(field == ORDER, |b| {
+                            b.opacity(0.)
+                                .group_hover("metric-card", |s| s.opacity(1.))
+                                .focus_visible(|s| s.opacity(1.))
+                        })
                         .size(unit(24.))
                         .p_0()
                         .accessibility_label(format!("{a11y} · {title}"))
@@ -134,7 +141,8 @@ impl SortList {
         let keys = self.keys.clone();
         let change = self.update.clone();
         div().child(
-            body.child(buttons)
+            body.when(field == ORDER, |d| d.group("metric-card"))
+                .child(buttons)
                 .id((field, index))
                 .on_drag(
                     Drag {
@@ -195,7 +203,13 @@ pub(crate) struct Cards<'a> {
     pub update: Change,
 }
 impl Cards<'_> {
-    pub(crate) fn render(&self, p: Palette, zh: bool, cx: &Context<Workspace>) -> Div {
+    pub(crate) fn render(
+        &self,
+        p: Palette,
+        zh: bool,
+        w: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Div {
         let field = |k: &str| {
             if self.values[k].is_array() {
                 &self.values[k]
@@ -220,8 +234,7 @@ impl Cards<'_> {
             .copied()
             .filter(|&k| !matches!(k, "processes" | "network"))
             .collect();
-        let mut sorted = meters.clone();
-        sorted.extend(["processes", "network"]);
+
         let list = SortList {
             zh,
             owner: self.owner.clone(),
@@ -238,57 +251,103 @@ impl Cards<'_> {
                 })
             },
         };
-        let checkbox = |id: &'static str, title: &'static str, group: Vec<&'static str>| {
+        let mut checkbox = |cx: &mut Context<Workspace>,
+                            id: &'static str,
+                            title: &'static str,
+                            group: Vec<&'static str>| {
             let values = all.clone();
             let change = self.update.clone();
             let active = values.iter().any(|v| group.iter().any(|key| v == key));
+            let listener = cx.listener(move |ws, on: &bool, w, cx| {
+                change(ws, VISIBLE, toggle(&values, &group, *on), w, cx)
+            });
             crate::ui::selection::SelectionControl::new(id)
                 .label(title)
                 .checked(active)
                 .disabled(!self.enabled)
-                .on_change(cx.listener(move |ws, on: &bool, w, cx| {
-                    change(ws, VISIBLE, toggle(&values, &group, *on), w, cx)
-                }))
-        };
-        let reset = self.update.clone();
-        let mut body = div().flex().flex_col().w_full().gap(unit(8.)).child(
-            line()
-                .justify_between()
-                .child(checkbox(
-                    "all-meters",
-                    tr(zh, "资源指标", "Resource meters"),
-                    meters,
-                ))
+                .into_checkbox(w, cx, listener)
+                .flex_1()
+                .min_w_0()
+                .flex_row_reverse()
+                .items_center()
+                .gap(unit(8.))
                 .child(
-                    p.action_button("reset-metrics")
-                        .small()
-                        .disabled(!self.enabled)
-                        .label(tr(zh, "重置顺序", "Reset order"))
-                        .on_click(cx.listener(move |ws, _, w, cx| {
-                            reset(ws, ORDER, json!(METRICS.map(|m| m.0)), w, cx)
-                        })),
-                ),
-        );
-        let mut cards = div().flex().flex_wrap().gap(unit(10.));
-        for key in sorted {
-            let Some((_, cn, en)) = METRICS.iter().find(|item| item.0 == key) else {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(crate::ui::text(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title),
+                )
+        };
+        let row = || {
+            line()
+                .gap(unit(4.))
+                .min_h(unit(34.))
+                .px(unit(10.))
+                .border_1()
+                .border_color(p.border)
+                .rounded(unit(6.))
+                .bg(p.card)
+                .when(self.enabled, |d| d.hover(|s| s.bg(p.hover)))
+        };
+        let visible = meters.iter().any(|key| all.iter().any(|v| v == key));
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(unit(6.))
+            .child(row().child(checkbox(
+                cx,
+                "all-meters",
+                tr(zh, "侧栏监控项", "Sidebar metrics"),
+                meters.clone(),
+            )));
+        let processes = row().child(checkbox(
+            cx,
+            "processes",
+            tr(zh, "进程", "Processes"),
+            vec!["processes"],
+        ));
+        let network = row().child(checkbox(
+            cx,
+            "network",
+            tr(zh, "网络", "Network"),
+            vec!["network"],
+        ));
+        let mut cards = div().grid().grid_cols(3).gap_x(unit(8.)).gap_y(unit(6.));
+        for key in meters.into_iter().filter(|_| visible) {
+            let Some((_, cn, en)) = METRICS.iter().find(|m| m.0 == key) else {
                 continue;
             };
             let title = tr(zh, cn, en);
-            let control = checkbox(key, title, vec![key]);
-            if matches!(key, "processes" | "network") {
-                body = body.child(control)
-            } else {
-                cards = cards.child(list.item(
-                    line().w(unit(188.)).justify_between().child(control),
-                    key,
-                    title,
-                    p,
-                    cx,
-                ))
-            }
+            let control = checkbox(cx, key, title, vec![key]);
+            let handle = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(unit(2.))
+                .w(unit(18.))
+                .children((0..3).map(|_| {
+                    line()
+                        .gap(unit(3.))
+                        .children((0..2).map(|_| div().size(unit(1.)).rounded_full().bg(p.faint)))
+                }));
+            let card = row()
+                .min_h(unit(38.))
+                .px(unit(8.))
+                .gap(unit(8.))
+                .child(handle)
+                .child(control);
+            cards = cards.child(list.item(card, key, title, p, cx));
         }
-        body.child(cards)
+        let reset = self.update.clone();
+        body = body.when(visible, |d|d.child(line().justify_between()
+            .child(hint(p,tr(zh,"选择侧栏显示的指标；这里只影响显示，不会改变资源采集开关。","Choose which metrics appear in the sidebar. This does not change data collection.")).flex_1().text_size(crate::ui::text(11.)))
+            .child(p.action_button("reset-metrics").small().rounded(unit(4.)).text_size(crate::ui::text(11.)).disabled(!self.enabled)
+                .child(icon("app-refresh",13.,p.muted)).child(tr(zh,"重置顺序","Reset order"))
+                .on_click(cx.listener(move |ws,_,w,cx|reset(ws, ORDER, json!(METRICS.map(|m| m.0)), w, cx)))))
+            .child(cards));
+        body.child(processes).child(network)
     }
 }
 

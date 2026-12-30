@@ -263,7 +263,14 @@ impl Workspace {
                     .flex_col()
                     .gap(unit(4.))
                     .px(unit(12.))
-                    .py(unit(10.))
+                    .pt(unit(10.))
+                    .pb(unit(
+                        if path == "connectionDefaults.enableResourceMonitoring" {
+                            4.
+                        } else {
+                            10.
+                        },
+                    ))
                     .font_weight(FontWeight::MEDIUM)
                     .when(!detail.is_empty(), |d| {
                         d.child(
