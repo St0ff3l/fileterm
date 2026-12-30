@@ -13,13 +13,39 @@ use crate::services::profile_ops;
 use crate::services::workspace::ConnectionImportPlanEntry;
 use crate::AppError;
 
+mod svn;
+pub(crate) use svn::parse_svn_url;
+
+pub(crate) fn normalize_svn_profile(
+    profile: &mut serde_json::Map<String, Value>,
+) -> Result<(), String> {
+    if profile.get("type").and_then(Value::as_str) != Some("svn") {
+        return Ok(());
+    }
+    // Repository URLs are authoritative, including when importing another client's JSON.
+    let url = parse_svn_url(
+        profile
+            .get("remotePath")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    )?;
+    let host = normalize_host(url.host_str().unwrap_or("localhost"));
+    let port = url
+        .port_or_known_default()
+        .unwrap_or(if url.scheme() == "svn" { 3690 } else { 0 });
+    profile.insert("host".into(), Value::String(host));
+    profile.insert("port".into(), Value::from(port));
+    profile.insert("remotePath".into(), Value::String(url.into()));
+    Ok(())
+}
+
 fn command_error(message: impl Into<String>) -> AppError {
     AppError::Command(message.into())
 }
 
 fn profile_type(value: Option<&str>) -> String {
     let value = value.unwrap_or("ssh").to_ascii_lowercase();
-    if matches!(value.as_str(), "rdp" | "vnc") {
+    if matches!(value.as_str(), "rdp" | "vnc" | "svn") {
         value
     } else if value.contains("sftp") {
         "sftp".to_string()
@@ -148,7 +174,9 @@ fn normalize_external_profile(raw: &Value, fallback_name: &str) -> Result<Value,
         .get("port")
         .and_then(Value::as_u64)
         .unwrap_or_else(|| default_port(&kind));
-    if kind != "serial" && (valid_host(&host).is_none() || !(1..=65535).contains(&port)) {
+    if !matches!(kind.as_str(), "serial" | "svn")
+        && (valid_host(&host).is_none() || !(1..=65535).contains(&port))
+    {
         return Err("缺少有效 Host 或 Port".to_string());
     }
     if kind == "serial" && safe_string(source.get("devicePath")).is_empty() {
@@ -202,6 +230,7 @@ fn normalize_external_profile(raw: &Value, fallback_name: &str) -> Result<Value,
                 .to_string(),
         ),
     );
+    normalize_svn_profile(object)?;
     if kind == "ssh" || kind == "sftp" {
         let auth = source
             .get("authType")
@@ -230,6 +259,14 @@ fn normalize_external_profile(raw: &Value, fallback_name: &str) -> Result<Value,
 }
 
 fn fingerprint(profile: &Value) -> Option<(String, String, u64, String)> {
+    if profile["type"] == "svn" {
+        return Some((
+            "svn".to_string(),
+            profile["remotePath"].as_str()?.to_string(),
+            profile["port"].as_u64()?,
+            safe_string(profile.get("username")),
+        ));
+    }
     Some((
         profile.get("type")?.as_str()?.to_ascii_lowercase(),
         profile
@@ -621,7 +658,7 @@ pub fn export_bundle(app: &AppHandle, format: &str) -> Result<Vec<u8>, AppError>
 }
 
 pub fn build_compatible_profile_payload(profile: &Value) -> Value {
-    serde_json::json!({
+    let mut payload = serde_json::json!({
         "id": profile.get("id"), "name": profile.get("name"),
         "description": profile.get("note"), "conection_type": profile.get("type"),
         "host": profile.get("host"), "port": profile.get("port"),
@@ -634,7 +671,11 @@ pub fn build_compatible_profile_payload(profile: &Value) -> Value {
         "deleteKey": profile.get("deleteKey"), "sshInputCompatibility": profile.get("sshInputCompatibility"),
         "exec_channel_enable": profile.get("enableExecChannel"),
         "port_forwarding_list": profile.get("forwards"),
-    })
+    });
+    if profile["type"] == "svn" {
+        payload["remotePath"] = profile["remotePath"].clone();
+    }
+    payload
 }
 
 fn build_export_payload(profiles: &[Value], format: &str) -> Result<Value, AppError> {

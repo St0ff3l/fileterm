@@ -302,6 +302,15 @@ fn ensure_object(value: &Value) -> Map<String, Value> {
 /// for bridge/import callers that need one.
 const COPY_LOGIN_PASSWORD_FIELD: &str = "copyPasswordFromProfileId";
 
+fn svn_credentials_match(profile: &Map<String, Value>, source: &Value) -> bool {
+    if profile.get("type").and_then(Value::as_str) != Some("svn") && source["type"] != "svn" {
+        return true;
+    }
+    ["type", "remotePath", "username"]
+        .iter()
+        .all(|key| profile.get(*key) == source.get(*key))
+}
+
 fn inherit_copied_login_password(
     profile: &mut Map<String, Value>,
     profiles: &[Value],
@@ -324,7 +333,9 @@ fn inherit_copied_login_password(
         .ok_or_else(|| {
             AppError::Storage("Source connection for saved password not found".to_string())
         })?;
-    if source.get("type") != profile.get("type") || source["useEmptyPassword"] == Value::Bool(true)
+    if source.get("type") != profile.get("type")
+        || source["useEmptyPassword"] == Value::Bool(true)
+        || !svn_credentials_match(profile, source)
     {
         return Ok(());
     }
@@ -478,11 +489,12 @@ fn preserve_trusted_host_fingerprint(
 pub fn profile_for_connection_test(
     app: &AppHandle,
     profile_id: Option<&str>,
-    input: Value,
+    mut input: Value,
 ) -> Result<Value, AppError> {
     let input_object = input
-        .as_object()
+        .as_object_mut()
         .ok_or_else(|| AppError::Command("Connection profile is invalid".to_string()))?;
+    normalize_svn_profile(input_object).map_err(AppError::Command)?;
     let profile_id = profile_id.map(str::trim).filter(|value| !value.is_empty());
     let (profiles, _) = read_and_heal_profiles(app)?;
     let previous = profile_id.and_then(|id| {
@@ -496,6 +508,7 @@ pub fn profile_for_connection_test(
         return Err(AppError::Storage("Profile not found".to_string()));
     }
 
+    let previous = previous.filter(|source| svn_credentials_match(input_object, source));
     let mut profile = previous
         .clone()
         .unwrap_or_else(|| Value::Object(Map::new()));

@@ -1,4 +1,4 @@
-export type SessionType = 'ssh' | 'sftp' | 'ftp' | 'telnet' | 'serial' | 'rdp' | 'vnc'
+export type SessionType = 'ssh' | 'sftp' | 'ftp' | 'svn' | 'telnet' | 'serial' | 'rdp' | 'vnc'
 
 /** Runtime workspace sessions may also be a local shell; connection profiles never are. */
 export type WorkspaceSessionType = SessionType | 'local'
@@ -28,7 +28,7 @@ export type SshTerminalType = 'auto' | 'xterm-256color' | 'xterm' | 'vt100' | 'v
 export type SshNetworkDeviceVendor = 'auto' | 'generic' | 'cisco' | 'huawei' | 'h3c-comware' | 'custom'
 export type TelnetNewlineMode = 'none' | 'lf' | 'cr' | 'crlf'
 
-export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only' | 'desktop'
+export type TabLayout = 'terminal-file' | 'file-only' | 'terminal-only' | 'desktop' | 'svn'
 
 /** 分屏方向：row = 左右分（垂直分屏），column = 上下分（水平分屏） */
 export type SplitDirection = 'row' | 'column'
@@ -589,6 +589,97 @@ export interface FtpProfile extends NetworkProfile {
   remotePath: string
 }
 
+export interface SvnProfile extends NetworkProfile {
+  type: 'svn'
+  /** Repository URL without embedded credentials. */
+  remotePath: string
+  /** Optional path to a working copy on this device. */
+  localPath?: string
+  password?: string
+  note?: string
+}
+
+export interface SvnEntry {
+  name: string
+  kind: 'dir' | 'file'
+  size?: number
+  revision: number
+  author: string
+  date: string
+}
+
+export interface SvnLog {
+  revision: number
+  author: string
+  date: string
+  message: string
+}
+
+export interface SvnChange {
+  path: string
+  status: string
+  conflicted: boolean
+}
+
+export type SvnRequest =
+  | { action: 'compare'; workingCopy: string; path: string }
+  | { action: 'list' | 'cat' | 'log'; path: string; revision?: number }
+  | { action: 'export' | 'checkout'; path: string; revision?: number; destination: string }
+  | { action: 'status' | 'update'; workingCopy: string }
+  | { action: 'diff' | 'add' | 'delete' | 'revert'; workingCopy: string; paths: string[] }
+  | { action: 'commit'; workingCopy: string; paths: string[]; message: string }
+
+export type SvnResult<Action extends SvnRequest['action']> = Action extends 'compare'
+  ? FileComparison
+  : Action extends 'list'
+    ? { entries: SvnEntry[] }
+    : Action extends 'log'
+      ? { logs: SvnLog[] }
+      : Action extends 'status'
+        ? { changes: SvnChange[] }
+        : { output: string }
+
+export type FileComparison = { original: string; modified: string }
+export type VersionControlKind = 'git' | 'svn'
+export type VersionControlTarget = { workingCopy: string } & (
+  { tabId?: never; expectedSessionRevision?: never } | { tabId: string; expectedSessionRevision: string }
+)
+export interface VersionControlChange extends SvnChange {
+  staged?: boolean
+  unstaged?: boolean
+  stagedStatus?: string
+}
+export type VersionControlRequest =
+  | { action: 'compare'; path: string; staged: boolean }
+  | { action: 'locate' | 'status' | 'update' }
+  | { action: 'log'; limit?: number; skip?: number }
+  | { action: 'push'; branch: string; upstream: string }
+  | { action: 'diff'; paths: string[]; staged?: boolean }
+  | { action: 'add' | 'delete' | 'unstage' | 'revert'; paths: string[] }
+  | { action: 'commit'; paths: string[]; message: string }
+export interface VersionControlRef {
+  kind: 'head' | 'branch' | 'remote' | 'tag'
+  name: string
+  remote?: string
+}
+
+export interface VersionControlLog extends Omit<SvnLog, 'revision'> {
+  revision: string
+  hash?: string
+  parents?: string[]
+  refs?: VersionControlRef[]
+}
+
+export type VersionControlResult<Action extends VersionControlRequest['action']> = Action extends 'compare'
+  ? FileComparison
+  : Action extends 'locate'
+    ? { kind: VersionControlKind; workingCopy: string }
+    : Action extends 'status'
+      ? { changes: VersionControlChange[]; branch?: string; upstream?: string }
+      : Action extends 'log'
+        ? { logs: VersionControlLog[]; hasMore?: boolean }
+        : { output: string }
+
 export interface TelnetProfile extends NetworkProfile {
   type: 'telnet'
   note?: string
@@ -763,9 +854,12 @@ export type RdpShareStatus = {
 }
 
 export type ConnectionProfile =
-  SshProfile | SftpProfile | FtpProfile | TelnetProfile | SerialProfile | RemoteDesktopProfile
+  SshProfile | SftpProfile | FtpProfile | SvnProfile | TelnetProfile | SerialProfile | RemoteDesktopProfile
 
 export const isRemoteDesktop = (type: string | undefined): type is 'rdp' | 'vnc' => type === 'rdp' || type === 'vnc'
+
+export const isDesktopOnlySession = (type: string | undefined): type is 'rdp' | 'vnc' | 'svn' =>
+  type === 'svn' || isRemoteDesktop(type)
 
 export type DesktopInput =
   | { kind: 'key'; code: number; extended: boolean; keysym: number; down: boolean }
@@ -811,7 +905,7 @@ export const getConnectionCapabilities = (profile: {
     }
   }
   return {
-    terminal: !isRemoteDesktop(profile.type),
+    terminal: !isDesktopOnlySession(profile.type),
     files: false,
     resourceMonitoring: false,
     shellIntegration: false,
@@ -1262,6 +1356,8 @@ export interface SessionSnapshot {
   profileId: string
   /** Monotonic terminal-target identity; unchanged by ordinary output chunks. */
   aiSessionRevision?: string
+  /** Replaced on SSH reconnect, stable across shell directory changes. */
+  sshConnectionId?: string
   /** Effective SSH mode after banner resolution; absent while auto is connecting. */
   deviceMode?: SshDeviceMode
   accessHost?: string
@@ -3308,6 +3404,12 @@ export interface FileTermDesktopApi {
   setProfileDefaultDirectory(profileId: string, pane: 'local' | 'remote', path: string): Promise<WorkspaceSnapshot>
   clearTrustedHostFingerprint(profileId: string): Promise<WorkspaceSnapshot>
   testConnection(input: CreateProfileInput, profileId?: string): Promise<void>
+  versionControl<T extends VersionControlRequest>(
+    target: VersionControlTarget,
+    kind: VersionControlKind | 'detect',
+    request: T
+  ): Promise<VersionControlResult<T['action']>>
+  svn<T extends SvnRequest>(tabId: string, request: T): Promise<SvnResult<T['action']>>
   deleteProfile(profileId: string): Promise<WorkspaceSnapshot>
   openProfile(profileId: string): Promise<WorkspaceSnapshot>
   openProfileBackground(profileId: string): Promise<WorkspaceSnapshot>
@@ -3567,6 +3669,7 @@ export interface FtpSessionController extends FileSessionController {
 
 export const createTabLayout = (profile: ConnectionProfile): TabLayout => {
   if (isRemoteDesktop(profile.type)) return 'desktop'
+  if (profile.type === 'svn') return 'svn'
   return profile.type === 'ssh'
     ? 'terminal-file'
     : profile.type === 'ftp' || profile.type === 'sftp'

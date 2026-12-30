@@ -1,4 +1,6 @@
 import { RemoteDesktopWorkspace } from './remote-desktop-workspace'
+import { SvnWorkspace } from '../svn/svn-workspace'
+import { t } from '../../i18n'
 import type {
   CommandExecutionOptions,
   CommandFolder,
@@ -19,7 +21,7 @@ import type {
   WorkspaceTab,
   WorkspaceSnapshot
 } from '@fileterm/core'
-import { useEffect, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from 'react'
 import type { SendScope, SessionSendTarget } from '../common/session-send-targets'
 import { peekHomeTabTransition } from './home-transition'
 import type { TabBarProps } from '../layout/tab-bar'
@@ -45,7 +47,6 @@ type ActiveLocalTab = LocalTab | { kind: 'home'; backgroundSessionsRequest?: num
 
 function WorkspaceStageContent({
   activeLocalTab,
-  fileTransferTab,
   desktopApi,
   onApplySnapshot,
   activeHomeTabId,
@@ -111,6 +112,8 @@ function WorkspaceStageContent({
   onTerminalDockSelectedTabIdsChange,
   onOpenCommandManager,
   onOpenFileTransfers,
+  onOpenLocalVersionControl,
+  onOpenRemoteVersionControl,
   onChooseUploadFiles,
   onDownloadFiles,
   onDownloadLocalNetworkFiles,
@@ -122,7 +125,7 @@ function WorkspaceStageContent({
   onConnectProfile,
   onDisconnectSession,
   onOpenLocalTerminal,
-  onReconnectLocalTerminal,
+  onReconnectSession,
   onOpenRemoteItem,
   onOpenRemotePath,
   onPasteIntoPane,
@@ -177,7 +180,6 @@ function WorkspaceStageContent({
   onSetPaneWeights
 }: {
   activeLocalTab: ActiveLocalTab
-  fileTransferTab?: Extract<LocalTab, { kind: 'transfers' }>
   desktopApi?: FileTermDesktopApi
   onApplySnapshot?(snapshot: WorkspaceSnapshot): void
   activeHomeTabId: string | null
@@ -255,6 +257,8 @@ function WorkspaceStageContent({
   onTerminalDockSelectedTabIdsChange(tabIds: string[], rememberSelection: boolean): void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
+  onOpenLocalVersionControl?(): void
+  onOpenRemoteVersionControl?(): void
   onChooseUploadFiles(): void
   onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
@@ -266,7 +270,7 @@ function WorkspaceStageContent({
   onConnectProfile(profileId: string): void
   onDisconnectSession(tabId: string): void | Promise<void>
   onOpenLocalTerminal(): void
-  onReconnectLocalTerminal(tabId: string): Promise<void>
+  onReconnectSession(tabId: string): Promise<void>
   onOpenRemoteItem(item: RemoteFileItem): void
   onOpenRemotePath(path: string): void
   onPasteIntoPane(pane: 'local' | 'remote'): void
@@ -324,20 +328,24 @@ function WorkspaceStageContent({
   onActivatePane(paneTabId: string): void
   onSetPaneWeights(panePath: number[], weights: number[]): void
 }) {
-  if (activeLocalTab?.kind === 'transfers') {
+  // Persistent tool tabs have their own keyed surfaces in KeepAliveWorkspaceStage.
+  if (activeLocalTab?.kind === 'transfers' || activeLocalTab?.kind === 'version-control') return null
+  const activeTabProfile = profiles.find((profile) => profile.id === activeTab?.profileId) ?? null
+  if (activeTab?.sessionType === 'svn' && activeSession && !activeLocalTab) {
+    if (activeTabProfile?.type !== 'svn') return <div role="alert">{t.profileNotFound}</div>
     return (
-      <FileTransferWorkspace
-        api={desktopApi}
-        onApplySnapshot={onApplySnapshot}
-        tabs={[]}
-        sessions={sessions}
-        initialTabId={fileTransferTab?.initialTabId}
-        initialPath={fileTransferTab?.initialPath}
-        isActive={Boolean(isWorkspaceActive)}
+      <SvnWorkspace
+        key={activeTab.id}
+        tabId={activeTab.id}
+        profile={{ ...activeTabProfile, name: activeTab.title }}
+        status={activeTab.status}
+        summary={activeSession.summary}
+        isActive={isWorkspaceActive}
+        maskConnectionAddresses={maskConnectionAddresses}
+        onReconnect={() => onReconnectSession(activeTab.id)}
       />
     )
   }
-  const activeTabProfile = profiles.find((profile) => profile.id === activeTab?.profileId) ?? null
 
   if (activeLocalTab?.kind === 'system' && activeLocalTab.view === 'network') {
     return (
@@ -429,7 +437,7 @@ function WorkspaceStageContent({
               }
         }
         onCloseTab={onCloseTab}
-        onRestart={onReconnectLocalTerminal}
+        onRestart={onReconnectSession}
         splitRootTab={splitRootTab}
         splitPaneSessions={sessions}
         activePaneTabId={activePaneTabId}
@@ -497,6 +505,7 @@ function WorkspaceStageContent({
         onTerminalDockSelectedTabIdsChange={onTerminalDockSelectedTabIdsChange}
         onOpenCommandManager={onOpenCommandManager}
         onOpenFileTransfers={onOpenFileTransfers}
+        onOpenVersionControl={onOpenRemoteVersionControl}
         onChooseUploadFiles={onChooseUploadFiles}
         onDownloadFiles={onDownloadFiles}
         onDownloadLocalNetworkFiles={onDownloadLocalNetworkFiles}
@@ -548,6 +557,7 @@ function WorkspaceStageContent({
       onConnectProfile={onConnectProfile}
       onDisconnectSession={onDisconnectSession}
       onOpenFileTransfers={onOpenFileTransfers}
+      onOpenVersionControl={onOpenLocalVersionControl}
       backgroundTabs={backgroundTabs}
       sessions={sessions}
       onAttachBackgroundSession={onAttachBackgroundSession}
@@ -602,6 +612,9 @@ export function WorkspaceStage(props: Parameters<typeof WorkspaceStageContent>[0
 type WorkspaceStageProps = Parameters<typeof WorkspaceStage>[0]
 
 type KeepAliveWorkspaceStageProps = WorkspaceStageProps & {
+  fileTransferTab?: Extract<LocalTab, { kind: 'transfers' }>
+  onReturnTabToHome?(tabId: string): void
+  versionControlTabs?: ReactNode
   workspaceTabs: WorkspaceTab[]
   filePanelHeights: Record<string, number>
   filePanelRatios: Record<string, number>
@@ -621,6 +634,9 @@ type KeepAliveWorkspaceStageProps = WorkspaceStageProps & {
  * the xterm instance and its PTY event subscription stay attached to its tab.
  */
 export function KeepAliveWorkspaceStage({
+  fileTransferTab,
+  onReturnTabToHome,
+  versionControlTabs,
   workspaceTabs,
   filePanelHeights,
   filePanelRatios,
@@ -698,12 +714,14 @@ export function KeepAliveWorkspaceStage({
     )
   })
 
-  const showBaseWorkspace = stageProps.activeLocalTab !== null || !stageProps.activeTab || !stageProps.activeSession
+  const baseKind = stageProps.activeLocalTab?.kind
+  const showBaseWorkspace = baseKind
+    ? baseKind === 'home' || baseKind === 'system'
+    : !stageProps.activeTab || !stageProps.activeSession
   const homeTabIds = stageProps.tabBarProps.orderedTabs.flatMap((entry) =>
     entry.kind === 'local' && entry.tabKind === 'home' ? [entry.id] : []
   )
-  const activeHomeId =
-    showBaseWorkspace && stageProps.activeLocalTab?.kind === 'home' ? stageProps.activeHomeTabId : null
+  const activeHomeId = baseKind === 'home' ? stageProps.activeHomeTabId : null
   const [initialHomeEntrancePending, setInitialHomeEntrancePending] = useState(true)
   useEffect(() => {
     if (activeHomeId && initialHomeEntrancePending) setInitialHomeEntrancePending(false)
@@ -747,8 +765,7 @@ export function KeepAliveWorkspaceStage({
         </div>
       )
     })
-  const showUncachedBaseWorkspace =
-    showBaseWorkspace && stageProps.activeLocalTab?.kind !== 'transfers' && !homeTabIds.includes(activeHomeId ?? '')
+  const showUncachedBaseWorkspace = showBaseWorkspace && !homeTabIds.includes(activeHomeId ?? '')
 
   return (
     <div className="workspace-content-stack">
@@ -757,7 +774,8 @@ export function KeepAliveWorkspaceStage({
           <WorkspaceStage {...stageProps} />
         </div>
       ) : null}
-      {stageProps.fileTransferTab ? (
+      {versionControlTabs}
+      {fileTransferTab ? (
         <div
           className={
             'workspace-content-stack__item ' + (stageProps.activeLocalTab?.kind === 'transfers' ? 'is-active' : '')
@@ -770,9 +788,12 @@ export function KeepAliveWorkspaceStage({
             onApplySnapshot={stageProps.onApplySnapshot}
             tabs={workspaceTabs}
             sessions={stageProps.sessions}
-            initialTabId={stageProps.fileTransferTab.initialTabId}
-            initialPath={stageProps.fileTransferTab.initialPath}
+            initialTabId={fileTransferTab.initialTabId}
+            initialPath={fileTransferTab.initialPath}
             isActive={stageProps.activeLocalTab?.kind === 'transfers'}
+            onBackToHome={
+              fileTransferTab.fromHome && onReturnTabToHome ? () => onReturnTabToHome(fileTransferTab.id) : undefined
+            }
           />
         </div>
       ) : null}

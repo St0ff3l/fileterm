@@ -81,6 +81,11 @@ async fn dispatch_terminal_cmd(
             }
             Ok(false)
         }
+        #[cfg(feature = "desktop")]
+        WorkerCmd::VersionControl(command) => {
+            command.dispatch(handle, state, tab_id, exec_channel_enabled).await;
+            Ok(false)
+        }
         WorkerCmd::ExecuteRemoteCommand {
             command,
             cwd,

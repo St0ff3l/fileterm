@@ -226,7 +226,11 @@ export function profileToForm(
     otpSecret: '',
     otpPrompt: isSshTransport ? (profile.otpPrompt ?? '') : '',
     password:
-      isSshTransport || profile.type === 'ftp' || profile.type === 'rdp' || profile.type === 'vnc'
+      isSshTransport ||
+      profile.type === 'ftp' ||
+      profile.type === 'svn' ||
+      profile.type === 'rdp' ||
+      profile.type === 'vnc'
         ? (profile.password ?? '')
         : '',
     ...(profile.type === 'rdp' || profile.type === 'vnc'
@@ -248,7 +252,7 @@ export function profileToForm(
     privateKeyId: isSshTransport ? (profile.privateKeyId ?? '') : '',
     privateKeyPath: isSshTransport ? (profile.privateKeyPath ?? '') : '',
     passphrase: isSshTransport ? (profile.passphrase ?? '') : '',
-    encoding: profile.encoding ?? 'UTF-8',
+    encoding: profile.type === 'svn' ? undefined : (profile.encoding ?? 'UTF-8'),
     backspaceKey: profile.type === 'ssh' ? (profile.backspaceKey ?? 'ASCII') : 'ASCII',
     sshInputCompatibility: profile.type === 'ssh' && profile.sshInputCompatibility === true,
     deleteKey: profile.type === 'ssh' ? (profile.deleteKey ?? 'VT220') : 'VT220',

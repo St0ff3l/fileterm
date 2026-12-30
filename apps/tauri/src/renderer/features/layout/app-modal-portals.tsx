@@ -438,7 +438,9 @@ export function AppModalPortals({ model }: { model: AppViewModel }) {
                   tabContextMenu.target.kind === 'session' ? true : localTabs.length + visibleWorkspaceTabs.length > 1,
                 canCloseOthers: localTabs.length + visibleWorkspaceTabs.length > 1,
                 canSaveSessionLog:
-                  tabContextMenu.target.kind === 'session' && tabContextMenu.target.sessionType !== 'ftp',
+                  tabContextMenu.target.kind === 'session' &&
+                  tabContextMenu.target.sessionType !== 'ftp' &&
+                  tabContextMenu.target.sessionType !== 'svn',
                 isSessionTab: tabContextMenu.target.kind === 'session',
                 onAction: (action) => void handleTabContextAction(action),
                 onClose: closeTabContextMenu,

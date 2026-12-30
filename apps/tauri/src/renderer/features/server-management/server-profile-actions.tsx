@@ -1,4 +1,4 @@
-import type { ConnectionProfile, SessionSnapshot, WorkspaceTab } from '@fileterm/core'
+import { isDesktopOnlySession, type ConnectionProfile, type SessionSnapshot, type WorkspaceTab } from '@fileterm/core'
 import { Button } from '../../components/common/button/button'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import { AppIcon } from '../common/app-icon'
@@ -29,7 +29,7 @@ export function ServerProfileActions({
   const status = statusForProfile(profile.id, workspaceTabs, sessions)
   const sessionTab = status?.tab ?? null
   const sessionConnected = Boolean(sessionTab && sessions[sessionTab.id]?.connected)
-  const desktopProtocol = profile.type === 'rdp' || profile.type === 'vnc' ? profile.type : null
+  const desktopProtocol = isDesktopOnlySession(profile.type) ? profile.type : null
   const rememberedTab = [lastSessionTabIdForProfile(profile.id), focusedSessionTabId]
     .filter((tabId): tabId is string => Boolean(tabId))
     .map((tabId) => workspaceTabs.find((tab) => tab.id === tabId && tab.profileId === profile.id))
@@ -70,7 +70,11 @@ export function ServerProfileActions({
         }}
         size="panel"
       >
-        {desktopProtocol ? t.serverInspectorDesktop : t.serverInspectorTerminal}
+        {desktopProtocol === 'svn'
+          ? t.svnRepository
+          : desktopProtocol
+            ? t.serverInspectorDesktop
+            : t.serverInspectorTerminal}
       </Button>
       <Button icon={<MaterialIcon name="edit" />} onClick={() => onEditConnection(profile)} size="panel">
         {t.edit}

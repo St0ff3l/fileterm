@@ -18,10 +18,12 @@ export function FileManagerToolbar({
   canUseRemoteFiles,
   clipboardStatusText,
   isSshSession,
+  isRemoteDirectoryLoading,
   onChooseUploadFiles,
   onDownloadFiles,
   onOpenCommandManager,
   onOpenFileTransfers,
+  onOpenVersionControl,
   onOpenRemoteItem,
   onRefresh,
   onToggleRemoteFileAccessMode,
@@ -40,10 +42,12 @@ export function FileManagerToolbar({
   canUseRemoteFiles: boolean
   clipboardStatusText: string | null
   isSshSession: boolean
+  isRemoteDirectoryLoading: boolean
   onChooseUploadFiles(): void
   onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
+  onOpenVersionControl?(): void
   onOpenRemoteItem(item: RemoteFileItem): void
   onRefresh(): void
   onToggleRemoteFileAccessMode(): void
@@ -110,6 +114,26 @@ export function FileManagerToolbar({
           >
             <AppIcon name="refresh" />
           </button>
+          {desktop && isSshSession && onOpenVersionControl && activeSession.deviceMode !== 'network-device' ? (
+            <button
+              className="file-version-control-launch"
+              type="button"
+              title={t.versionControl}
+              aria-label={t.versionControl}
+              disabled={
+                !activeSession.connected ||
+                activeTab?.status !== 'connected' ||
+                !activeSession.sshConnectionId ||
+                isRemoteDirectoryLoading
+              }
+              onClick={onOpenVersionControl}
+            >
+              <AppIcon name="svn" />
+              <AlignedLabel className="file-version-control-label" alignTo="button">
+                {t.versionControl}
+              </AlignedLabel>
+            </button>
+          ) : null}
           <button
             className="file-transfer-launch"
             type="button"

@@ -1,4 +1,5 @@
 import { DIAGNOSTIC_SCOPES, writeDiagnosticLog } from '../lib/diagnostic-log'
+import { isDesktopOnlySession } from '@fileterm/core'
 import {
   useCallback,
   useEffect,
@@ -209,6 +210,8 @@ export function useAppWorkspace({
     openNetworkConnections,
     openProcesses,
     openFileTransfers,
+    openVersionControl,
+    returnTabToHome,
     splitPane,
     closePane,
     closeActiveWorkspaceItem,
@@ -292,14 +295,14 @@ export function useAppWorkspace({
       : resourceMonitoringMetricOrder
   // Monitoring availability controls the meters, not whether the user can open the sidebar.
   const isSystemSidebarCollapsed = isSystemSidebarUserCollapsed || isWorkspaceFocusMode
-  const isRemoteDesktopWorkspace = activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
   const hasDesktopSystemSidebar = false
-  const shouldShowSystemSidebar = showSidebar && !isLocalTerminalWorkspace && !isRemoteDesktopWorkspace
+  const shouldShowSystemSidebar =
+    showSidebar && !isLocalTerminalWorkspace && !isDesktopOnlySession(activeTab?.sessionType)
   const activeTabId = activeTab?.id ?? null
   const aiCopilotTargetTab = activePaneTab ?? activeTab
   const aiCopilotTargetSession = activePaneSession ?? activeSession
   const isAiCopilotAvailable = Boolean(activeTab)
-  const shouldShowAiCopilot = isAiCopilotOpen && !isHomeWorkspaceVisible
+  const shouldShowAiCopilot = isAiCopilotOpen && !isHomeWorkspaceVisible && activeLocalTab?.kind !== 'version-control'
 
   useEffect(() => {
     if (!desktopApi || !activeTab) {
@@ -402,6 +405,7 @@ export function useAppWorkspace({
     form,
     formError,
     openCreateConnection,
+    openCreateSvnConnection,
     openEditConnection,
     requestWindowCloseConfirmation,
     resolveWindowCloseConfirmation,
@@ -753,6 +757,8 @@ export function useAppWorkspace({
     openNetworkConnections,
     openProcesses,
     openFileTransfers,
+    openVersionControl,
+    returnTabToHome,
     splitPane,
     closePane,
     closeActiveWorkspaceItem,
@@ -789,6 +795,7 @@ export function useAppWorkspace({
     formError,
     closeConnectionForm,
     openCreateConnection,
+    openCreateSvnConnection,
     openEditConnection,
     requestWindowCloseConfirmation,
     resolveWindowCloseConfirmation,

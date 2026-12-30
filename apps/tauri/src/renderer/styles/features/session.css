@@ -1154,14 +1154,26 @@
   background: transparent;
   color: var(--text-muted);
   font-size: var(--ui-font-size-11px, 11px);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.follow-shell-cwd-toggle:hover:not(:disabled),
-.follow-shell-cwd-toggle.is-active {
+.follow-shell-cwd-toggle:hover:not(:disabled) {
   border-color: var(--focus-outline);
-  color: var(--accent-highlight);
+  color: var(--accent-secondary);
+}
+
+.follow-shell-cwd-toggle.is-active {
+  border-color: var(--action-primary-bg);
+  background: var(--action-primary-bg);
+  color: var(--action-primary-text);
+}
+
+.follow-shell-cwd-toggle.is-active:hover:not(:disabled) {
+  border-color: var(--action-primary-hover);
+  background: var(--action-primary-hover);
+  color: var(--action-primary-text);
 }
 
 .follow-shell-cwd-toggle:disabled {
@@ -1186,7 +1198,7 @@
   font-size: var(--ui-font-size-12px, 12px);
 }
 
-.pane-path-bar span {
+.pane-path-bar > span {
   min-width: 0;
   overflow: hidden;
   font-size: var(--ui-font-size-12px, 12px);

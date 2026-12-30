@@ -124,10 +124,10 @@ fn validate_profile_key_references(profiles: &[Value], ssh_keys: &[Value]) -> Re
 
 fn profile_fingerprint(profile: &Value) -> Option<(String, String, String, u64, String)> {
     let kind = profile.get("type")?.as_str()?.to_ascii_lowercase();
-    let endpoint_field = if kind == "serial" {
-        "devicePath"
-    } else {
-        "host"
+    let endpoint_field = match kind.as_str() {
+        "serial" => "devicePath",
+        "svn" => "remotePath",
+        _ => "host",
     };
     Some((
         kind,
@@ -160,7 +160,7 @@ fn sanitize_import_profile(value: &Value) -> Result<Value, String> {
         .to_ascii_lowercase();
     if !matches!(
         kind.as_str(),
-        "ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc"
+        "ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc" | "svn"
     ) {
         return Err("不支持的连接类型".to_string());
     }
@@ -172,7 +172,7 @@ fn sanitize_import_profile(value: &Value) -> Result<Value, String> {
     if name.is_empty() {
         return Err("连接名称为空".to_string());
     }
-    if kind != "serial" {
+    if !matches!(kind.as_str(), "serial" | "svn") {
         let host = object
             .get("host")
             .and_then(Value::as_str)
@@ -182,16 +182,18 @@ fn sanitize_import_profile(value: &Value) -> Result<Value, String> {
         if host.is_empty() || !(1..=65535).contains(&port) {
             return Err("主机或端口无效".to_string());
         }
-    } else if object
-        .get("devicePath")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .is_empty()
+    } else if kind == "serial"
+        && object
+            .get("devicePath")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .is_empty()
     {
         return Err("串口设备路径为空".to_string());
     }
     object.insert("type".to_string(), Value::String(kind));
+    crate::services::connections::normalize_svn_profile(&mut object)?;
     object
         .entry("group".to_string())
         .or_insert_with(|| Value::String("默认".to_string()));

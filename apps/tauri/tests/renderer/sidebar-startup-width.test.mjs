@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { isDesktopOnlySession } from '@fileterm/core'
 
 function load(path, context = {}) {
   const exports = {}
@@ -274,6 +275,7 @@ function renderWorkspace({
         }
       }
       if (name.endsWith('/use-host-navigation')) return { useHostNavigation: () => ({ groups: [] }) }
+      if (name === '@fileterm/core') return { isDesktopOnlySession }
       if (name.endsWith('/use-workspace-tab-shortcuts')) return { useWorkspaceTabShortcuts() {} }
       if (name.endsWith('/tauri-api')) return { setHostToolsMinimumWidth: async () => 0 }
       if (name === './host-tools-wing') {
@@ -367,8 +369,8 @@ test('the workspace close shortcut dismisses host tools before closing a tab', (
   assert.deepEqual(actions, ['host tools', 'tab'])
 })
 
-test('remote desktop tabs hide the host tools entry and request closing the open wing', () => {
-  for (const sessionType of ['ssh', 'rdp', 'vnc']) {
+test('desktop-only tabs hide the host tools entry and request closing the open wing', () => {
+  for (const sessionType of ['ssh', 'rdp', 'vnc', 'svn']) {
     const hidden = sessionType !== 'ssh'
     const hostTools = { open: true, expanded: true, width: 320 }
     const shell = renderWorkspace({
@@ -379,6 +381,53 @@ test('remote desktop tabs hide the host tools entry and request closing the open
     const tabBar = shell.children.find((child) => child?.type === 'TabBar')
     assert.equal(tabBar.props.hostTools, hidden ? undefined : hostTools)
     assert.equal(shell.props['data-host-tools-expanded'], hidden ? undefined : '')
+  }
+})
+
+test('switching SVN tabs keeps both workspaces mounted with their own profile, session and stable key', () => {
+  const { KeepAliveWorkspaceStage } = load('../../src/renderer/features/workspace/workspace-stage.tsx', {
+    require(name) {
+      if (name === 'react') return { useState: (value) => [value], useEffect() {} }
+      if (name === 'react/jsx-runtime') {
+        const jsx = (type, props, key) => (typeof type === 'function' ? type(props) : { type, props, key })
+        return { jsx, jsxs: jsx }
+      }
+      if (name === '../common/table-column-layout/table-column-layout')
+        return { TableColumnLayoutProvider: ({ children }) => children }
+      if (name === '../svn/svn-workspace') return { SvnWorkspace: 'SVN' }
+      return {}
+    }
+  })
+  const workspaceTabs = ['a', 'b'].map((id) => ({ id, sessionType: 'svn', profileId: 'p' + id, status: 'connected' }))
+  const profiles = workspaceTabs.map((tab) => ({ id: tab.profileId, type: 'svn' }))
+  const sessions = { a: { summary: 'svn://a' }, b: { summary: 'svn://b' } }
+  for (const activeTab of workspaceTabs) {
+    const stack = KeepAliveWorkspaceStage({
+      workspaceTabs,
+      profiles,
+      sessions,
+      activeTab,
+      activeLocalTab: null,
+      activeSession: sessions[activeTab.id],
+      tabBarProps: { orderedTabs: [] },
+      filePanelHeights: {},
+      filePanelRatios: {},
+      filePanelSnapTargets: {},
+      commandPaneWidths: {},
+      workspaceFocusModes: {},
+      workspaceViews: {}
+    })
+    const items = stack.props.children.flat().filter(Boolean)
+    assert.equal(items.length, 2)
+    for (const { key, props } of items) {
+      const workspace = props.children
+      assert.equal(workspace.type, 'SVN')
+      assert.equal(workspace.key, key)
+      assert.equal(workspace.props.profile.id, 'p' + key)
+      assert.equal(workspace.props.summary, sessions[key].summary)
+      assert.equal(workspace.props.isActive, activeTab.id === key)
+      assert.equal(props['aria-hidden'], activeTab.id !== key)
+    }
   }
 })
 

@@ -63,6 +63,7 @@ export function ConnectionIdentitySection({
           />
         </div>
         {form.type !== 'serial' &&
+          form.type !== 'svn' &&
           (form.type === 'ssh' && form.authType === 'sshConfig' ? (
             <SshConfigHostField form={form} setForm={setForm} />
           ) : (

@@ -25,6 +25,8 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 - React 工作台主界面
 - 标签页工作区模型
 - SSH / FTP 连接配置的新增、编辑、删除、持久化
+- 桌面端的 SVN 仓库连接独立于 SSH 和 FTP。连接保存完整仓库 URL，凭据按仓库地址和用户名匹配。主窗口通过 `app_svn` 使用对应标签的会话，关闭标签时取消操作。
+- 「版本控制」是本机或 SSH 目录对应的工作区标签。主窗口通过 `app_version_control` 传递结构化操作、仓库根目录和可选的 SSH 标签及连接标识。Rust 在本机调用 Git 或 SVN 命令行，远端使用已连接 SSH worker 的独立非交互通道。重连会替换 `sshConnectionId`，旧标签无法再执行操作。两种来源复用工作副本视图和只读 Monaco 差异编辑器。详见 [版本控制与 SVN 连接](./plans/completed/svn-connections.md)。
 - 基于文件的 profile 存储（`profiles.json`）
 - 本地目录浏览
 - 本地文件读写

@@ -79,6 +79,7 @@ export function FileManager({
   onUpdateCommand,
   onOpenCommandManager,
   onOpenFileTransfers,
+  onOpenVersionControl,
   onCopyItems,
   onCutItems,
   onClearCutState,
@@ -145,6 +146,7 @@ export function FileManager({
   onUpdateCommand(commandId: string, input: CommandTemplateInput): Promise<boolean> | boolean | void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
+  onOpenVersionControl?(): void
   onCopyItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onCutItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onClearCutState(): void
@@ -759,6 +761,8 @@ export function FileManager({
             onDownloadFiles={onDownloadFiles}
             onOpenCommandManager={onOpenCommandManager}
             onOpenFileTransfers={onOpenFileTransfers}
+            onOpenVersionControl={onOpenVersionControl}
+            isRemoteDirectoryLoading={showRemoteDirectoryLoading}
             onOpenRemoteItem={onOpenRemoteItem}
             onRefresh={onRefresh}
             onToggleRemoteFileAccessMode={onToggleRemoteFileAccessMode}

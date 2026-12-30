@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { isDesktopOnlySession } from '@fileterm/core'
 
 // Exercise the workspace's public state/actions while isolating unrelated IPC hooks.
 function fixture(options = {}) {
@@ -24,6 +25,7 @@ function fixture(options = {}) {
   let userCollapsed = collapsed
   let focusModes = { [tab.id]: focus, other: true }
   const dependencies = {
+    '@fileterm/core': { isDesktopOnlySession },
     react: {
       useCallback: (fn) => fn,
       useMemo: (fn) => fn(),
@@ -153,8 +155,8 @@ test('expanding the sidebar exits focus mode only for the active workspace', () 
   assert.equal(view.focusModes().other, true)
 })
 
-test('remote desktop sessions completely disable the system sidebar and its toggle', () => {
-  for (const sessionType of ['rdp', 'vnc']) {
+test('desktop-only sessions completely disable the system sidebar and its toggle', () => {
+  for (const sessionType of ['rdp', 'vnc', 'svn']) {
     const view = fixture({ sessionType, collapsed: false })
     assert.equal(view.render().hasDesktopSystemSidebar, false)
     assert.equal(view.render().shouldShowSystemSidebar, false)

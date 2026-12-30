@@ -263,6 +263,7 @@
   color: var(--type-telnet);
 }
 
+.recent-icon-svn,
 .recent-icon-ftp {
   background: transparent;
   color: var(--type-ftp);
@@ -307,6 +308,7 @@
   color: var(--type-telnet);
 }
 
+.type-badge-svn,
 .type-badge-ftp {
   background: transparent;
   color: var(--type-ftp);

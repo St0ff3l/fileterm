@@ -1,6 +1,6 @@
 .server-management-sidebar-content {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, max-content) minmax(88px, 1fr) auto;
   gap: 12px;
   min-width: 0;
   min-height: 0;
@@ -14,10 +14,22 @@
   border-top: 1px solid var(--border-light);
 }
 
+.server-management-nav-region {
+  position: relative;
+  min-height: 0;
+}
+
 .server-management-sidebar-content .server-management-nav {
   display: grid;
   gap: 3px;
   min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.server-management-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .server-management-nav .sidebar-nav-link {

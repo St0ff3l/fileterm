@@ -94,6 +94,7 @@ export function SessionWorkspace({
   onTerminalDockSelectedTabIdsChange,
   onOpenCommandManager,
   onOpenFileTransfers,
+  onOpenVersionControl,
   onOpenLocalItem,
   onOpenLocalPath,
   onBackToLocalComputer,
@@ -183,6 +184,7 @@ export function SessionWorkspace({
   onTerminalDockSelectedTabIdsChange(tabIds: string[], rememberSelection: boolean): void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
+  onOpenVersionControl?(): void
   onOpenLocalItem(item: LocalFileItem): void
   onOpenLocalPath(path: string): void
   onBackToLocalComputer(): void
@@ -741,6 +743,7 @@ export function SessionWorkspace({
               onUpdateCommand={onUpdateCommand}
               onOpenCommandManager={onOpenCommandManager}
               onOpenFileTransfers={onOpenFileTransfers}
+              onOpenVersionControl={onOpenVersionControl}
               onOpenLocalItem={onOpenLocalItem}
               onOpenLocalPath={onOpenLocalPath}
               onBackToLocalComputer={onBackToLocalComputer}

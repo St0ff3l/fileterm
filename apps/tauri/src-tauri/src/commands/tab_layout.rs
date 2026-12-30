@@ -638,6 +638,9 @@ pub async fn app_hide_session_to_background(
         if tab.layout == "desktop" {
             return Err(AppError::Storage("Remote desktop tabs cannot be hidden in the background".into()));
         }
+        if tab.layout == "svn" {
+            return Err(AppError::Storage("SVN tabs must stay in the foreground".into()));
+        }
         tab.is_background = true;
         let next_active_tab_id = (active_tab_id.as_deref() == Some(top_level_tab_id.as_str()))
             .then(|| next_visible_top_level_tab_id(&tabs, &top_level_tab_id))

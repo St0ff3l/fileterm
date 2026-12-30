@@ -593,6 +593,8 @@ async fn run_ftp_worker(
                 .await;
                 respond_ftp_result!(respond_to, result);
             }
+            #[cfg(feature = "desktop")]
+            Some(WorkerCmd::VersionControl(command)) => command.reject(),
             Some(WorkerCmd::ReadNetworkConnections { respond_to })
             | Some(WorkerCmd::ReadRootHostTool { respond_to, .. })
             | Some(WorkerCmd::ExecuteRemoteCommand { respond_to, .. }) => {

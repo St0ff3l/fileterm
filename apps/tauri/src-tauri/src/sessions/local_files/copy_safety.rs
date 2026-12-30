@@ -1,4 +1,4 @@
-fn validate_local_name(name: &str) -> Result<(), AppError> {
+pub(crate) fn validate_local_name(name: &str) -> Result<(), AppError> {
     use std::path::Component;
 
     if name.is_empty() || name.contains('/') || name.chars().any(|character| character.is_control())

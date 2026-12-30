@@ -136,6 +136,8 @@ export type DesktopOnlyApiKeys =
   | 'onTerminalData'
   | 'selectLocalFiles'
   | 'selectLocalDirectory'
+  | 'svn'
+  | 'versionControl'
   | 'importFont'
   | 'selectSshKeyFile'
   | 'previewConnectionImport'

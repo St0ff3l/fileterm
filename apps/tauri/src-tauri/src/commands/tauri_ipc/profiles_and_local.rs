@@ -4,7 +4,41 @@ use tauri::{AppHandle, WebviewWindow};
 
 use crate::commands as shared;
 use crate::sessions::local_files;
+use crate::sessions::version_control;
 use crate::AppError;
+
+#[tauri::command]
+pub(crate) async fn app_version_control(
+    app: AppHandle,
+    window: WebviewWindow,
+    target: version_control::Target,
+    kind: version_control::Kind,
+    request: version_control::Request,
+) -> Result<serde_json::Value, AppError> {
+    if window.label() != "main" {
+        return Err(AppError::Command(
+            "Version control requires the main window".into(),
+        ));
+    }
+    version_control::execute(&crate::runtime_app(&app), target, kind, request)
+        .await
+        .map_err(AppError::Command)
+}
+
+#[tauri::command]
+pub async fn app_svn(
+    app: AppHandle,
+    window: WebviewWindow,
+    tab_id: String,
+    request: serde_json::Value,
+) -> Result<serde_json::Value, AppError> {
+    if window.label() != "main" {
+        return Err(AppError::Command("SVN requires the main window".into()));
+    }
+    crate::sessions::svn::execute(&crate::runtime_app(&app), &tab_id, request)
+        .await
+        .map_err(AppError::Command)
+}
 
 #[tauri::command]
 pub async fn app_resolve_ssh_interaction(

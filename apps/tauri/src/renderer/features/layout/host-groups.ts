@@ -38,8 +38,7 @@ export function entryHostGroupKey(entry: OrderedTabEntry, sessionTabs: readonly 
   if (entry.kind === 'session') {
     return sessionHostGroupKey(entry.tab)
   }
-  const sourceTabId =
-    entry.tabKind === 'system' ? entry.sessionTabId : entry.tabKind === 'transfers' ? entry.initialTabId : undefined
+  const sourceTabId = entry.tabKind === 'transfers' ? entry.initialTabId : entry.sessionTabId
   if (sourceTabId) {
     const sessionTab = sessionTabs.find((tab) => tab.id === sourceTabId)
     if (sessionTab) {

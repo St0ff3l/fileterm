@@ -5,6 +5,10 @@ import vm from 'node:vm'
 import * as filetermCore from '@fileterm/core'
 import * as React from 'react'
 import ts from 'typescript'
+import {
+  changeConnectionProtocol,
+  switchConnectionProtocolDraft
+} from '../../src/renderer/features/connections/connection-modal-utils.ts'
 
 function load(path, globals = {}) {
   const exports = {}
@@ -18,7 +22,6 @@ function load(path, globals = {}) {
 }
 
 test('switching from SSH to a desktop protocol resets the endpoint port and credentials', () => {
-  const { changeConnectionProtocol } = load('connections/connection-modal-utils.ts')
   const ssh = {
     type: 'ssh',
     host: 'example.test',
@@ -54,7 +57,6 @@ test('keyboard mapping keeps RDP scan codes and VNC keysyms distinct', () => {
 })
 
 test('switching away from a desktop draft preserves its independent credentials and pin', () => {
-  const { switchConnectionProtocolDraft } = load('connections/connection-modal-utils.ts')
   const drafts = new Map()
   const ssh = { type: 'ssh', host: 'host.test', name: 'Server', port: 22, username: 'ssh-user', password: 'ssh-pass' }
   const rdp = {

@@ -8,6 +8,7 @@
 //!   follow the same cascade rules as the Electron side.
 
 use crate::runtime::AppHandle;
+use crate::services::connections::normalize_svn_profile;
 use crate::storage::{new_id, read_json_array, workspace_file, write_json_array};
 use crate::AppError;
 use serde_json::{Map, Value};

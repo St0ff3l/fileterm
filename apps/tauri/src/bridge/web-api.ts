@@ -217,6 +217,12 @@ export async function createWebApi(): Promise<FileTermDesktopApi> {
         return result.paths
       },
       selectLocalDirectory: async () => null,
+      versionControl: async () => {
+        throw new Error('Version control requires FileTerm desktop')
+      },
+      svn: async () => {
+        throw new Error('SVN requires FileTerm desktop')
+      },
       importFont: async () => {
         const files = await pickBrowserFiles({ accept: '.ttf,.otf', multiple: false })
         if (!files.length) return null

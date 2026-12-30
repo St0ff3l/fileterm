@@ -1,3 +1,13 @@
+.ssh-svn-url-field {
+  display: grid;
+  gap: 4px;
+}
+
+.ssh-svn-url-field > .ssh-field-hint {
+  margin-top: 0;
+  margin-left: 78px;
+}
+
 .ssh-device-mode {
   display: grid;
   gap: 6px;

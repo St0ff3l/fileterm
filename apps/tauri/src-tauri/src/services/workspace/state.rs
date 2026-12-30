@@ -10,6 +10,8 @@ impl Default for WorkspaceState {
             #[cfg(feature = "desktop")]
             desktop_frames: RwLock::new(HashMap::new()),
             #[cfg(feature = "desktop")]
+            svn_sessions: RwLock::new(HashMap::new()),
+            #[cfg(feature = "desktop")]
             webcodecs_h264: AtomicBool::new(false),
             #[cfg(feature = "desktop")]
             desktop_deflate_raw: AtomicBool::new(false),

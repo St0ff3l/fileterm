@@ -130,6 +130,11 @@ async fn run_sftp_only_worker_loop(
                 };
                 match command {
                     WorkerCmd::Disconnect => return Ok(SshWorkerExit::explicit_disconnect()),
+                    #[cfg(feature = "desktop")]
+                    WorkerCmd::VersionControl(command) => {
+                        command.reject();
+                        continue;
+                    }
                     WorkerCmd::WriteTerminal(_) | WorkerCmd::ResizeTerminal { .. } => continue,
                     WorkerCmd::ReadRootHostTool { respond_to, .. }
                     | WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {

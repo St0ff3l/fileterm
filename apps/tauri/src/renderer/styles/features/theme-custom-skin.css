@@ -107,7 +107,7 @@
 
 :root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .pane-title span,
 :root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .pane-path-bar strong,
-:root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .pane-path-bar span,
+:root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .pane-path-bar > span,
 :root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .file-current-path.is-status-hint,
 :root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-']) .transfer-strip {
   color: var(--text-secondary) !important;

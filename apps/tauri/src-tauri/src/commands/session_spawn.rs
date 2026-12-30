@@ -33,10 +33,18 @@ async fn spawn_session_for_profile(
         .get("type")
         .and_then(|t| t.as_str())
         .unwrap_or("ssh");
-    if matches!(profile_type, "rdp" | "vnc")
-        && (options.is_background || options.source.is_some() || pane_root_tab_id.is_some() || app.is_web())
+    if matches!(profile_type, "rdp" | "vnc" | "svn")
+        && (options.is_background
+            || options.source.is_some()
+            || pane_root_tab_id.is_some()
+            || app.is_web())
     {
-        return Err(AppError::Command("Remote desktops require a visible desktop tab".into()));
+        let message = if profile_type == "svn" {
+            "SVN requires a visible desktop tab"
+        } else {
+            "Remote desktops require a visible desktop tab"
+        };
+        return Err(AppError::Command(message.into()));
     }
     let name = profile
         .get("name")
@@ -72,8 +80,7 @@ async fn spawn_session_for_profile(
         "vnc" => crate::sessions::reconnect::port_from_profile(profile, 5900, "VNC").map_err(AppError::Command)?,
         "telnet" => crate::sessions::reconnect::port_from_profile(profile, 23, "Telnet")
             .map_err(AppError::Command)?,
-        // Serial profiles do not use the network port field. Keep the legacy
-        // snapshot value for display without allowing it to affect opening.
+        // Serial opens a device, SVN uses its validated URL. The port is display-only here.
         _ => profile
             .get("port")
             .and_then(Value::as_u64)
@@ -105,6 +112,7 @@ async fn spawn_session_for_profile(
                 transfer_endpoint: None,
                 profile_id: profile_id.to_string(),
                 ai_session_revision: "0".to_string(),
+                ssh_connection_id: None,
                 device_mode: crate::services::workspace::configured_device_mode_for_profile(
                     profile,
                 ),
@@ -236,6 +244,7 @@ async fn spawn_local_terminal_tab(
                 transfer_endpoint: None,
                 profile_id: "__local_terminal__".to_string(),
                 ai_session_revision: "0".to_string(),
+                ssh_connection_id: None,
                 device_mode: None,
                 access_host: launch.cwd.clone(),
                 summary: launch.shell.clone(),

@@ -9,14 +9,17 @@
   padding: 0;
 }
 
-.file-manager .file-tabs .file-tab-actions :is(.command-manager-launch, .file-transfer-launch) {
+.file-manager
+  .file-tabs
+  .file-tab-actions
+  :is(.command-manager-launch, .file-transfer-launch, .file-version-control-launch) {
   color: var(--file-tab-label-color, var(--action-secondary-text));
 }
 
 :root:not([data-theme*='light'])
   .file-tabs
   .file-tab-actions
-  :is(.command-manager-launch, .file-transfer-launch):not(:hover) {
+  :is(.command-manager-launch, .file-transfer-launch, .file-version-control-launch):is(:not(:hover), :disabled) {
   --file-tab-label-color: var(--text-secondary);
 }
 
@@ -28,8 +31,20 @@
   background: var(--action-secondary-hover);
 }
 
-.file-manager .file-tab-actions .file-transfer-launch {
+.file-manager .file-tab-actions :is(.file-transfer-launch, .file-version-control-launch) {
   gap: 6px;
+}
+
+@container file-manager (max-width: 880px) {
+  .file-manager .file-tab-actions .file-version-control-launch {
+    width: 24px;
+    min-width: 24px;
+    padding: 0;
+  }
+
+  .file-manager .file-version-control-launch .file-version-control-label {
+    display: none;
+  }
 }
 
 .file-manager .file-tabs .file-tab-actions .file-pane-mode-select.dropdown-select-trigger {
