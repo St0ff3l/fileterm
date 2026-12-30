@@ -35,6 +35,48 @@ impl Default for Grid {
     }
 }
 
+pub(super) fn terminal_font(preferences: &Value, fonts: &TextSystem) -> Font {
+    let configured = preferences["themeConfig"]["theme"]["fonts"]["code"]
+        .as_str()
+        .unwrap_or("");
+    let (family, fallbacks) = match configured {
+        // Chromium's default monospace stack reaches NSimSun before bundled CJK fonts.
+        "" if cfg!(windows) => ("Consolas", ["Liberation Mono", "Courier New", "NSimSun"]),
+        "" | "SF Mono" if cfg!(target_os = "macos") => {
+            // CoreText doesn't always expose the face behind CSS ui-monospace.
+            static NATIVE: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
+            let family = *NATIVE.get_or_init(|| {
+                let names = fonts.all_font_names();
+                ["SF Mono", "SFMono-Regular"]
+                    .into_iter()
+                    .find(|name| names.iter().any(|n| n.as_str() == *name))
+                    .unwrap_or("Menlo")
+            });
+            (family, ["Menlo", "Monaco", "PingFang SC"])
+        }
+        _ => return crate::ui::code_font(crate::ui::code_family(preferences)),
+    };
+    let names = fallbacks
+        .into_iter()
+        .filter(|name| *name != family)
+        .chain(["JetBrains Mono", "Noto Sans SC"])
+        .map(Into::into)
+        .collect();
+    Font {
+        fallbacks: Some(FontFallbacks::from_fonts(names)),
+        ..font(family)
+    }
+}
+
+fn cell_height(ascent: Pixels, descent: Pixels, factor: f64, scale: f32) -> f32 {
+    // xterm measures the CSS font box first, then snaps the scaled line to device pixels.
+    let height = f32::from(ascent).round() + f32::from(descent).abs().round();
+    (f64::from((height * scale).ceil()) * factor)
+        .floor()
+        .max(1.) as f32
+        / scale
+}
+
 pub(super) fn font_weight(preferences: &Value) -> FontWeight {
     match preferences["terminalFontWeight"].as_u64() {
         Some(500) => FontWeight::MEDIUM,
@@ -51,19 +93,22 @@ impl Grid {
         face: &mut Font,
         w: &Window,
     ) -> Self {
-        face.weight = font_weight(preferences);
-        // The renderer cancels UI zoom for terminal text. Only the insets use unit().
+        // xterm measures a regular W even when terminal text uses a heavier weight.
         let fonts = w.text_system();
+        let id = fonts.resolve_font(face);
+        let size = px(font_size);
         let width = fonts
-            .ch_advance(fonts.resolve_font(face), px(font_size))
-            .map(f32::from)
+            .advance(id, size, 'W')
+            .map(|advance| f32::from(advance.width))
             .unwrap_or(font_size * 0.6)
             .max(1.);
-        let factor = preferences["terminalLineHeight"].as_f64().unwrap_or(1.05) as f32;
-        // Xterm rounds the line box to device pixels. Its default 12px font
-        // occupies 18 device pixels on a 125% display.
-        let scale = w.scale_factor();
-        let height = (font_size * 1.2 * factor / 1.05 * scale).round().max(1.) / scale;
+        let height = cell_height(
+            fonts.ascent(id, size),
+            fonts.descent(id, size),
+            preferences["terminalLineHeight"].as_f64().unwrap_or(1.05),
+            w.scale_factor(),
+        );
+        face.weight = font_weight(preferences);
         let cols = ((f32::from(area.width) - f32::from(unit(LEFT * 2. + SCROLLBAR))) / width)
             .floor() as u16;
         // The shell has already reserved the 40px dock within the 44px inset.
@@ -610,6 +655,64 @@ mod tests {
         assert!(widths(8).is_empty());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_terminal_matches_xterm_default_grid_and_respects_overrides() {
+        use gpui_kit::{FontRun, PlatformTextSystem, TextSystem, px};
+        use serde_json::json;
+        use std::{borrow::Cow, sync::Arc};
+
+        let system = Arc::new(gpui_platform_windows::isolated_text_system().unwrap());
+        system
+            .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
+            .unwrap();
+        let fonts = TextSystem::new(system.clone());
+        let face = super::terminal_font(&json!({}), &fonts);
+        let id = system.font_id(&face).unwrap();
+        let size = px(12.);
+        assert_eq!(face.family.as_ref(), "Consolas");
+        for (scale, height) in [(1., 14.), (1.25, 18.), (1.5, 22.), (2., 29.)] {
+            assert_eq!(
+                super::cell_height(fonts.ascent(id, size), fonts.descent(id, size), 1.05, scale)
+                    * scale,
+                height
+            );
+        }
+        if let Ok(cjk) = system.font_id(&gpui_kit::font("NSimSun")) {
+            let line = system.layout_line(
+                "界",
+                size,
+                &[FontRun {
+                    font_id: id,
+                    len: "界".len(),
+                }],
+            );
+            assert_eq!(
+                line.runs[0].glyphs[0].id,
+                system.glyph_for_char(cjk, '界').unwrap()
+            );
+        }
+        for (name, width, height) in [
+            ("Consolas", 6.597_656_3, 14.),
+            ("JetBrains Mono", 7.2, 16.),
+            ("Cascadia Code", 7.03125, 14.),
+        ] {
+            let prefs = json!({"themeConfig":{"theme":{"fonts":{"code": name}}}});
+            let font = super::terminal_font(&prefs, &fonts);
+            assert_eq!(font, crate::ui::code_font(name.into()));
+            let id = system.font_id(&font).unwrap();
+            assert!(
+                (f32::from(fonts.advance(id, size, 'W').unwrap().width) - width).abs() < 0.001,
+                "{name}"
+            );
+            assert_eq!(
+                super::cell_height(fonts.ascent(id, size), fonts.descent(id, size), 1.05, 1.),
+                height,
+                "{name}"
+            );
+        }
+    }
+
     #[gpui_kit::test]
     fn terminal_cells_ignore_ui_zoom_but_follow_device_pixels(cx: &mut gpui_kit::TestAppContext) {
         use super::{Grid, px, size};
@@ -617,13 +720,13 @@ mod tests {
         cx.update(|w, cx| {
             let palette = view.read(cx).palette;
             let mut prefs = view.read(cx).store.preferences.clone();
-            for dpi in [1., 1.25, 1.5] {
+            for dpi in [1., 1.25, 1.5, 2.] {
                 w.set_scale_factor(dpi);
                 let mut baseline = None;
                 for zoom in [100, 125, 200] {
                     prefs["uiZoomPercent"] = zoom.into();
                     palette.install(&prefs, cx);
-                    let mut face = crate::ui::code_font(crate::ui::code_family(&prefs));
+                    let mut face = super::terminal_font(&prefs, w.text_system());
                     let grid = Grid::new(size(px(800.), px(600.)), 12., &prefs, &mut face, w);
                     assert_eq!(grid.font_size, 12.);
                     assert_eq!(grid.height * dpi, (grid.height * dpi).round());

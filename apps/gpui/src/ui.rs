@@ -82,6 +82,10 @@ pub fn ui_font(prefs: &Value) -> Font {
         });
     let mut fallback = Vec::new();
     let family = match name {
+        "SF Pro Text" | "FileTerm.SystemUI." if cfg!(target_os = "macos") => {
+            fallback.push("PingFang SC".into());
+            ".SystemUIFont"
+        }
         "FileTerm.SystemUI." => {
             if cfg!(windows) {
                 fallback.extend(["Microsoft YaHei UI".into(), "Microsoft YaHei".into()]);
@@ -90,7 +94,6 @@ pub fn ui_font(prefs: &Value) -> Font {
             }
             ".SystemUIFont"
         }
-        "SF Pro Text" if cfg!(target_os = "macos") => ".SystemUIFont",
         "HarmonyOS Sans" => {
             fallback.push("HarmonyOS Sans SC".into());
             name
@@ -704,7 +707,13 @@ mod tests {
             super::ui_font(&prefs("Custom UI")).family.as_ref(),
             "Custom UI"
         );
-        if !cfg!(target_os = "macos") {
+        if cfg!(target_os = "macos") {
+            for p in [json!({}), prefs("SF Pro Text"), prefs("FileTerm.SystemUI.")] {
+                let font = super::ui_font(&p);
+                assert_eq!(font.family.as_ref(), ".SystemUIFont");
+                assert_eq!(font.fallbacks.unwrap().fallback_list()[0], "PingFang SC");
+            }
+        } else {
             for p in [json!({}), prefs(""), prefs("HarmonyOS Sans")] {
                 let font = super::ui_font(&p);
                 assert_eq!(font.family.as_ref(), "HarmonyOS Sans");

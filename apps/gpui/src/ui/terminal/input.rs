@@ -415,7 +415,7 @@ impl Workspace {
             .grid
             .cell_bounds(bounds, row, col.min(term.grid.cols.get() - 1));
         let prefs = &self.store.preferences;
-        let mut family = crate::ui::code_font(crate::ui::code_family(prefs));
+        let mut family = super::paint::terminal_font(prefs, w.text_system());
         family.weight = super::paint::font_weight(prefs);
         Some(term.grid.preedit(
             term.composition.clone(),

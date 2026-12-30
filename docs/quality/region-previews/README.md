@@ -22,6 +22,8 @@
 | AI 助手（3）    | 模拟已配置模型的两条消息及代码块、会话历史、删除确认                     | 两端加载相同对话。历史记录的删除入口可见性、模型选择和部分图标仍有差异。                                                                            |
 
 - [Tauri 布局计算](../../../apps/tauri/src/renderer/app/app-shell-utils.ts)与 [GPUI 侧栏](../../../apps/gpui/src/session/wings.rs)都优先压缩侧栏的额外宽度，监控展开最小 220，AI 最小 340，中央常规宽度下限为 430。Tauri 在紧凑窗口中将中央区下限降到 400。GPUI 的[文件区高度](../../../apps/gpui/src/session/layout.rs)与原版同样支持默认 30%、上限 70% 及吸附。原版按页面元素定位，GPUI 按侧栏预设位置计算，隐藏监控项后仍需实测。
+- 在“SSH 工作区 · 连接中”对照中文和英文标点。Windows 上用原版 xterm 的默认字体栈测得英文为 Consolas，中文为新宋体（NSimSun）。[GPUI 终端](../../../apps/gpui/src/ui/terminal/paint.rs)和[输入法预编辑](../../../apps/gpui/src/ui/terminal/input.rs)共用终端字体。手动指定代码字体后沿用该字体及其回退顺序。
+- 默认字号 12px、行高 1.05 时，Windows 下 Consolas 的字格宽约 6.598 逻辑像素，100%、125%、150%、200% 缩放的行高依次为 14、18、22、29 物理像素。切换到 JetBrains Mono 后，100% 下应为 7.2 × 16 像素。检查时用原图和相同缩放倍率，左右预览会等比缩小两张截图。
 - [GPUI 分屏](../../../apps/gpui/src/session/panes.rs)按整个终端区分配权重，除去 8 像素分隔条后，各 SSH 窗格在内部为命令栏留空间。本地窗格不需要这段留白。
 - Tauri 扩展同一窗口，空间不足时工具区可缩至 280。GPUI 打开[独立工具窗口](../../../apps/gpui/src/form_window.rs)，优先在主窗口右侧，相隔 8 像素，空间不足时尝试左侧或工作区右沿。组合图按右侧有空间的情况拼接两张原生截图，不能验证真实桌面上的移动、多屏定位和缩放。
 - 在 `workspace-ai` 中，中央区域宽 692 像素。Tauri 保留“文件传输”和 SFTP 版本选择。GPUI 的[文件工具栏](../../../apps/gpui/src/session/files/toolbar.rs)在总宽不足 720 时只显示传输图标，远程栏宽度不超过 430 时隐藏协议选择器。两端窄屏下仍有差异。

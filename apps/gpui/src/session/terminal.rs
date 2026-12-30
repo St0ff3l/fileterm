@@ -334,7 +334,7 @@ impl Workspace {
             .screens
             .entry(id.to_owned())
             .or_insert_with(|| parser(limit));
-        let mut face = crate::ui::code_font(crate::ui::code_family(&self.store.preferences));
+        let mut face = paint::terminal_font(&self.store.preferences, w.text_system());
         let mut grid = Grid::new(
             area,
             font_size as f32,
