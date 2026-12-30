@@ -17,15 +17,17 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ### GPUI 迁移分支
 
+各端专属代码留在 `apps/`。GPUI 按 `ui/`、`services/`、`platform/` 与 `runtime/` 逐步分离界面、业务、系统适配与生命周期，进程内使用 Rust 类型和事件。`crates/` 仅放跨端共享的 Rust 后端，逐步解除 GPUI 对 `apps/tauri/src-tauri` 的依赖。共享 TypeScript 仍在 `packages/`。Tauri 与 Docker Web 共用 React 和 Rust 服务，IPC 与 Web 适配保留在 `apps/tauri`。
+
 原生桌面端位于 `apps/gpui`，旧桌面端、Rust 服务和 Docker Web 位于 `apps/tauri`。`crates/fileterm-core` 收纳两端共用且不依赖窗口、运行时和存储的 Rust 逻辑，当前提供网络协议默认端口。`packages/` 继续维护 TypeScript 共享包。`assets/` 存放可编辑图标源文件和插件图标，运行时字体、图标和主题仍从 Tauri 现有资源目录加载并打包。
 
-根目录的 `npm run dev` 和 `npm run build` 在 `apps/gpui` 中构建原生窗口。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
+在 `apps/gpui` 执行 `cargo run --locked` 启动原生窗口，执行 `cargo build --release --locked` 构建发布二进制。GPUI 直接依赖 `fileterm_lib`，关闭默认的 `desktop` feature。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `WebRuntime` 提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
 
 GPUI 单独启用 `remote-desktop`，Tauri 通过 `desktop` 启用同一功能。只有显式构建的原生宿主可打开 RDP/VNC。GPUI 通过 `commands::native_desktop::Surface` 绑定会话实例，消费脏区域图块和 PCM 队列，使用现有会话输入通道。Tauri 保留原有 IPC 窗口校验和帧编码。GPUI 的 rodio 播放依赖在 Linux 上编译时需要 ALSA 开发包（Debian 系列为 `libasound2-dev`）。
 
 优先迁移标准模式的概览和连接成功后的完整工作区。连接管理器与独立连接编辑器提供会话入口。数据沿用原配置目录，测试用 `FILETERM_DATA_DIR` 指向临时目录。完整迁移范围见[迁移计划](plans/active/gpui-frontend.md)。下文的 Tauri、IPC 和 React 部分描述原版功能与发布基线。
 
-在 `apps/gpui/src/session.rs` 中，`Sessions` 统一订阅工作区快照、监控、传输和终端数据。界面通过标签 ID 隔离终端屏幕、命令栏和文件区布局。终端先根据实际可用空间确定行列数，再把收到的字节交给 vt100。SSH 与串口输入携带会话版本号，本地终端和 Telnet 复用各自的普通输入通道。文件区从会话快照获取远端目录和跟随状态，文件操作继续通过 Rust 服务执行。连接测试的交互输入属于显示提示的原生窗口。
+在 `apps/gpui/src/session.rs` 中，`Sessions` 统一订阅工作区快照、监控、传输和终端数据。界面通过标签 ID 隔离终端屏幕、命令栏和文件区布局。每个窗格由 `services/terminal` 中的 Alacritty 网格独立解析输出。`ui/terminal` 负责绘制与交互，协议应答复用来源窗格的输入队列。SSH 与串口输入携带会话版本号，本地终端和 Telnet 复用各自的普通输入通道。文件区从会话快照获取远端目录和跟随状态，文件操作继续通过 Rust 服务执行。连接测试的交互输入属于显示提示的原生窗口。
 
 ### 现有发布版
 

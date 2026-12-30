@@ -9,7 +9,6 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "node ./apps/gpui/scripts/run-gpui.mjs run",
     "dev:web": "node ./scripts/dev-web.mjs",
     "lint": "eslint apps/tauri apps/gpui/scripts packages/core packages/shared packages/storage --max-warnings=0",
     "lint:md": "markdownlint-cli2",
@@ -18,7 +17,6 @@
     "format:check": "prettier --check .",
     "sync:version": "node ./scripts/sync-version-from-root.mjs",
     "build:packages": "node ./scripts/workspace-run.mjs build packages/core packages/shared packages/storage",
-    "build": "node ./apps/gpui/scripts/run-gpui.mjs build --release",
     "test:gpui": "node ./apps/gpui/scripts/run-gpui.mjs test",
     "typecheck": "node ./scripts/workspace-run.mjs typecheck apps/tauri",
     "test": "npm run test:gpui",

@@ -151,25 +151,28 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 # On Ubuntu 22.04, replace 4.1 with 4.0
 ```
 
-`npm run dev` requires a local graphical session. Set `FILETERM_DATA_DIR` to a separate absolute directory to try the migration with an empty library.
+`cargo run --locked` requires a local graphical session. Set `FILETERM_DATA_DIR` to a separate absolute directory to try the migration with an empty library.
 
 ### Install and Run
 
 ```bash
 npm install
-npm run dev
+cd apps/gpui
+cargo run --locked
+cargo test --locked
+cargo build --release --locked
 ```
 
-`dev` and `build` use the native GPUI binary. `typecheck` still builds the shared TypeScript packages for release regression checks.
+On Windows, put NASM on PATH. For a per-user install, run this in PowerShell first `$env:Path += ";$env:LOCALAPPDATA\bin\NASM"`.
 
-### Common Commands
+### Commands from the repository root
 
 ```bash
-npm run dev
-npm run test
+npm run dev -w @fileterm/tauri
+npm run build -w @fileterm/tauri
+docker compose -f apps/tauri/web/compose.yaml up -d
 npm run test:tauri
 npm run typecheck
-npm run build
 npm run release:mac
 npm run release:win
 npm run release:linux

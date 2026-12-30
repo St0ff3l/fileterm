@@ -149,25 +149,28 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 # Ubuntu 22.04 请将 4.1 替换为 4.0
 ```
 
-`npm run dev` 需要本地图形会话。如需使用空白连接库预览迁移版，将 `FILETERM_DATA_DIR` 设为独立的绝对目录。
+`cargo run --locked` 需要本地图形会话。如需使用空白连接库预览迁移版，将 `FILETERM_DATA_DIR` 设为独立的绝对目录。
 
 ### 安装与启动
 
 ```bash
 npm install
-npm run dev
+cd apps/gpui
+cargo run --locked
+cargo test --locked
+cargo build --release --locked
 ```
 
-`dev` 和 `build` 使用原生 GPUI 入口。现有发布版的 `typecheck` 仍会先构建共享 TypeScript 包。
+Windows 需将 NASM 加入 PATH。若安装在默认用户目录，先在 PowerShell 执行 `$env:Path += ";$env:LOCALAPPDATA\bin\NASM"`。
 
-### 常用命令
+### 根目录命令
 
 ```bash
-npm run dev          # 原生 GPUI
-npm run test         # GPUI 工作区与交互测试
+npm run dev -w @fileterm/tauri
+npm run build -w @fileterm/tauri
+docker compose -f apps/tauri/web/compose.yaml up -d
 npm run test:tauri   # 共享 Rust 服务与原版回归测试
 npm run typecheck
-npm run build        # GPUI 生产二进制
 npm run release:mac
 npm run release:win
 npm run release:linux

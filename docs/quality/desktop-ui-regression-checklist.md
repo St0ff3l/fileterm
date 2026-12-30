@@ -58,8 +58,9 @@
 
 ```bash
 npm run typecheck
-npm run test:gpui
-npm run build
+cd apps/gpui
+cargo test --locked
+cargo build --release --locked
 ```
 
 如果只改文档或纯 CSS，可至少运行：
