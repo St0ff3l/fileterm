@@ -64,8 +64,9 @@ async fn cancel_and_wait_all_transfer_runs(app: &AppHandle) -> Result<(), AppErr
     Ok(())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum TransferStart {
+    #[cfg(feature = "desktop")]
+    Archive(archive::Job),
     Fresh,
     Resume,
 }
@@ -131,7 +132,7 @@ async fn run(
             task.total_bytes.unwrap_or(0)
         ),
     );
-    let resume_requested = mode == TransferStart::Resume;
+    let resume_requested = matches!(mode, TransferStart::Resume);
     let profile_id = task
         .profile_id
         .clone()
@@ -156,13 +157,18 @@ async fn run(
         |task| {
             task.tab_id = Some(tab_id.clone());
             task.status = "running".to_string();
-            task.message = Some("正在检查断点...".to_string());
+            task.message = task.resumable.then(|| "正在检查断点...".to_string());
             task.speed = None;
         },
         PatchDelivery::PersistedEvent,
     )
     .await?
     .ok_or_else(|| transfer_error("传输任务不存在"))?;
+
+    #[cfg(feature = "desktop")]
+    if let TransferStart::Archive(job) = mode {
+        return job.run(&app, &task, &tab_id, cancel).await;
+    }
 
     // Snapshot once per start/resume so every file and retry in a directory uses the same mode.
     let sftp_concurrent_reads = if task.direction == "download"

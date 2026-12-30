@@ -6,7 +6,8 @@ import ts from 'typescript'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as jsxRuntime from 'react/jsx-runtime'
-import { DEFAULT_OVERVIEW_SECTION_ORDER } from '@fileterm/core'
+import { DEFAULT_OVERVIEW_SECTION_ORDER, isDesktopOnlySession } from '@fileterm/core'
+import * as connectionModalUtils from '../../src/renderer/features/connections/connection-modal-utils.ts'
 
 const exports = {}
 vm.runInNewContext(
@@ -36,7 +37,13 @@ test('network connection summaries retain their user and host', () => {
   }
 })
 
-function loadComponent(path, dependencies) {
+test('SVN connection summaries distinguish repositories sharing one host', () => {
+  const repo = { type: 'svn', username: '', host: 'repo.test', port: 443, remotePath: 'https://repo.test/trunk' }
+  assert.equal(summary(repo), repo.remotePath)
+  assert.equal(summary(repo, true), repo.remotePath)
+})
+
+function loadComponent(path, dependencies, platform) {
   const moduleExports = {}
   vm.runInNewContext(
     ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
@@ -44,6 +51,7 @@ function loadComponent(path, dependencies) {
     }).outputText,
     {
       exports: moduleExports,
+      window: { fileterm: { platform } },
       require(name) {
         if (name === 'react/jsx-runtime') return jsxRuntime
         if (name.endsWith('.css')) return {}
@@ -55,10 +63,37 @@ function loadComponent(path, dependencies) {
   return moduleExports
 }
 
+test('new SVN connections are available in the desktop Other menu and absent on Web', () => {
+  for (const platform of ['win32', 'darwin', 'linux', 'browser']) {
+    let options
+    const { ConnectionProtocolSection } = loadComponent(
+      '../../src/renderer/features/connections/connection-protocol-section.tsx',
+      {
+        '../../i18n': { t: { svnRepositoryConnection: 'SVN repository' } },
+        '../../components/common/segmented-control/segmented-control': { SegmentedControl: () => null },
+        '../common/app-icon': { AppIcon: () => null },
+        '../common/dropdown-select': {
+          DropdownSelect: (props) => {
+            options = props.options
+            return null
+          }
+        },
+        './connection-modal-utils': connectionModalUtils
+      },
+      platform
+    )
+    renderToStaticMarkup(createElement(ConnectionProtocolSection, { form: { type: 'ftp' } }))
+    assert.equal(
+      options.some(({ value, label }) => value === 'svn' && label === 'SVN repository'),
+      platform !== 'browser'
+    )
+  }
+})
+
 test('recent and all-connection cards display serial framing instead of network credentials', () => {
   const tree = loadComponent('../../src/renderer/features/connections/connection-tree.ts', {})
   const { OverviewPage } = loadComponent('../../src/renderer/features/workspace/overview-page.tsx', {
-    '@fileterm/core': { DEFAULT_OVERVIEW_SECTION_ORDER },
+    '@fileterm/core': { DEFAULT_OVERVIEW_SECTION_ORDER, isDesktopOnlySession },
     '../../i18n': { t: new Proxy({}, { get: (_target, key) => key }) },
     '../../app/connection-profile-summary': exports,
     '../../app/device-role': { deviceRoleIcon: () => 'server' },

@@ -53,6 +53,10 @@ type InterfaceDisplaySettingsContext = {
   isSavingFileIconTheme: boolean
   fileIconThemeError: string | null
   setFileIconThemePreference(nextValue: FileIconTheme): Promise<void>
+  versionControlFileIconTheme: FileIconTheme
+  isSavingVersionControlFileIconTheme: boolean
+  versionControlFileIconThemeError: string | null
+  setVersionControlFileIconThemePreference(nextValue: FileIconTheme): Promise<void>
   maskConnectionAddresses: boolean
   isSavingMaskConnectionAddresses: boolean
   maskConnectionAddressesError: string | null
@@ -162,6 +166,10 @@ export function InterfaceDisplaySettingsSections() {
     isSavingFileIconTheme,
     fileIconThemeError,
     setFileIconThemePreference,
+    versionControlFileIconTheme,
+    isSavingVersionControlFileIconTheme,
+    versionControlFileIconThemeError,
+    setVersionControlFileIconThemePreference,
     maskConnectionAddresses,
     isSavingMaskConnectionAddresses,
     maskConnectionAddressesError,
@@ -222,23 +230,55 @@ export function InterfaceDisplaySettingsSections() {
           sourceKey="settings.interface.font-scale-percent"
           tone="error"
         />
-        <div aria-busy={isSavingFileIconTheme} className="theme-config-control" inert={isSavingFileIconTheme}>
-          <span className="theme-config-label">{t.fileIconTheme}</span>
-          <DropdownSelect
-            ariaLabel={t.fileIconTheme}
-            className="theme-config-select"
-            disabled={!desktopApi || isSavingFileIconTheme}
-            onChange={(value) => {
-              if (value === 'fileterm' || value === 'jetbrains') void setFileIconThemePreference(value)
-            }}
-            options={[
-              { value: 'fileterm', label: t.fileIconThemeFileTerm },
-              { value: 'jetbrains', label: t.fileIconThemeJetBrains }
-            ]}
-            value={fileIconTheme}
-          />
+        <div className="interface-display-select-grid">
+          <div className="interface-display-select-cell">
+            <div aria-busy={isSavingFileIconTheme} className="theme-config-control" inert={isSavingFileIconTheme}>
+              <span className="theme-config-label">{t.fileIconTheme}</span>
+              <DropdownSelect
+                ariaLabel={t.fileIconTheme}
+                className="theme-config-select"
+                disabled={!desktopApi || isSavingFileIconTheme}
+                onChange={(value) => {
+                  if (value === 'fileterm' || value === 'jetbrains') void setFileIconThemePreference(value)
+                }}
+                options={[
+                  { value: 'fileterm', label: t.fileIconThemeFileTerm },
+                  { value: 'jetbrains', label: t.fileIconThemeJetBrains }
+                ]}
+                value={fileIconTheme}
+              />
+            </div>
+            <FeedbackBubble message={fileIconThemeError} sourceKey="settings.interface.file-icon-theme" tone="error" />
+          </div>
+          <div className="interface-display-select-cell">
+            <div
+              aria-busy={isSavingVersionControlFileIconTheme}
+              className="theme-config-control"
+              inert={isSavingVersionControlFileIconTheme}
+            >
+              <span className="theme-config-label">{t.versionControlFileIconTheme}</span>
+              <DropdownSelect
+                ariaLabel={t.versionControlFileIconTheme}
+                className="theme-config-select"
+                disabled={!desktopApi || isSavingVersionControlFileIconTheme}
+                onChange={(value) => {
+                  if (value === 'fileterm' || value === 'jetbrains')
+                    void setVersionControlFileIconThemePreference(value)
+                }}
+                options={[
+                  { value: 'fileterm', label: t.fileIconThemeFileTerm },
+                  { value: 'jetbrains', label: t.fileIconThemeJetBrains }
+                ]}
+                value={versionControlFileIconTheme}
+              />
+            </div>
+            <FeedbackBubble
+              message={versionControlFileIconThemeError}
+              sourceKey="settings.interface.vc-file-icon-theme"
+              tone="error"
+            />
+          </div>
         </div>
-        <FeedbackBubble message={fileIconThemeError} sourceKey="settings.interface.file-icon-theme" tone="error" />
         <div className="overview-preference-list">
           <div
             aria-busy={isSavingUiZoomPreference}

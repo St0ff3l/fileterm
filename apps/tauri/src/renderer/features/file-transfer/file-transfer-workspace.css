@@ -79,9 +79,30 @@
   gap: 8px;
 }
 
-.file-transfer-workspace__toolbar > div:first-child {
+.file-transfer-workspace__heading {
   flex: 1;
-  min-width: 240px;
+  min-width: 200px;
+}
+
+.file-transfer-workspace__back-home.ft-btn {
+  flex: none;
+  height: 28px;
+  min-width: 0;
+  padding-inline: 8px;
+  gap: 5px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+
+.file-transfer-workspace__back-home.ft-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.file-transfer-workspace__divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
 }
 
 .file-transfer-workspace__toolbar .file-transfer-workspace__policy {
@@ -97,12 +118,11 @@
 }
 
 .file-transfer-workspace__toolbar h2 {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: var(--ui-font-size-14px, 14px);
   font-weight: 600;
 }
 
-.file-transfer-workspace__toolbar p,
 .file-transfer-workspace__hint,
 .file-transfer-workspace__message {
   margin: 0;

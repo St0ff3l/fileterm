@@ -78,6 +78,7 @@ let state = startup.state;
                 .unwrap_or("")
                 .to_string(),
             ai_session_revision: state.ai_session_revision(tab_id).await.to_string(),
+            ssh_connection_id: Some(uuid::Uuid::new_v4().to_string()),
             device_mode: crate::services::workspace::configured_device_mode_for_profile(
                 profile,
             ),

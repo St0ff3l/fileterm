@@ -25,6 +25,8 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 - React 工作台主界面
 - 标签页工作区模型
 - SSH / FTP 连接配置的新增、编辑、删除、持久化
+- 桌面端的 SVN 仓库连接独立于 SSH 和 FTP。连接保存完整仓库 URL，凭据按仓库地址和用户名匹配。主窗口通过 `app_svn` 使用对应标签的会话，关闭标签时取消操作。
+- 「版本控制」是本机或 SSH 目录对应的工作区标签。主窗口通过 `app_version_control` 传递结构化操作、仓库根目录和可选的 SSH 标签及连接标识。Rust 在本机调用 Git 或 SVN 命令行，远端使用已连接 SSH worker 的独立非交互通道。重连会替换 `sshConnectionId`，旧标签无法再执行操作。两种来源复用工作副本视图和只读 Monaco 差异编辑器。详见 [版本控制与 SVN 连接](./plans/completed/svn-connections.md)。
 - 基于文件的 profile 存储（`profiles.json`）
 - 本地目录浏览
 - 本地文件读写
@@ -301,7 +303,8 @@ Renderer 只显示遮罩、倒计时和操作反馈，`app_retry_monitoring` 只
 
 - `packages/core` 的 `TransferTask.tabId` 记录任务创建时所属的连接标签，renderer 据此隔离同一 profile 下的并行标签任务。
 - 标签关闭后，历史断点仍归属原 profile。继续传输前还要核对实际线路与访问身份。仍然存在的其他连接标签任务不会串入当前标签。
-- 主动暂停、标签关闭、连接断开、应用退出和重启恢复都只保留断点并进入 `paused`，不会自动续传；继续传输只能由用户显式触发。
+- 桌面端普通用户 SSH 的打包上传、下载复用传输队列。每批通过绑定会话的独立 exec 通道发送 TAR 流，可选 GZIP。文件名通过标准输入传递。仅在私有临时目录完成校验后逐项移入目标，不覆盖同名项。打包任务可停止，不支持断点续传。
+- 可续传任务主动暂停、标签关闭、连接断开、应用退出和重启恢复都只保留断点并进入 `paused`，不会自动续传；继续传输只能由用户显式触发。
 - 单次传输取消通过 controller 调用参数中的 `AbortSignal` 传播。该信号只属于运行时，不进入 `TransferTask` 或传输日志。
 - 真正退出应用时，Rust backend 必须先等待活动任务停止并刷新 transfer journal，再放行窗口关闭和应用退出；macOS 隐藏窗口不触发 workspace shutdown。
 - Tauri SSH 在同一个已认证 russh transport 上拆分浏览 SFTP 与传输 SFTP channel；传输 channel 失效后按任务重建，服务端拒绝额外 channel 时才回退主 SFTP。FTP/FTPS 则保留一条控制/浏览连接，并为每条上传下载建立独立协议连接，避免大文件数据流阻塞目录操作。

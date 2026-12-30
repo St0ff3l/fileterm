@@ -25,6 +25,8 @@ export function ServerManagementSidebar({
   page,
   selectedFolderId,
   activeSessionTabId,
+  isVersionControlActive,
+  onOpenVersionControl,
   collapsed,
   onNavigate,
   onActivateSession
@@ -36,6 +38,8 @@ export function ServerManagementSidebar({
   page: Page
   selectedFolderId: string | null
   activeSessionTabId: string | null
+  isVersionControlActive: boolean
+  onOpenVersionControl?(): void
   collapsed: boolean
   onNavigate(page: Page, folderId?: string | null): void
   onActivateSession(tabId: string): void
@@ -58,6 +62,7 @@ export function ServerManagementSidebar({
     return filterConnected(buildConnectionTree(profiles, folders).roots)
   }, [connectedTabs, folders, profiles])
   const treeRef = useRef<HTMLUListElement>(null)
+  const navRef = useRef<HTMLElement>(null)
   const tabsByProfile = useMemo(() => {
     const grouped = new Map<string, WorkspaceTab[]>()
     connectedTabs.forEach((tab) => grouped.set(tab.profileId, [...(grouped.get(tab.profileId) ?? []), tab]))
@@ -156,7 +161,11 @@ export function ServerManagementSidebar({
     )
   }
 
-  const navItems: Array<{ page: Page; label: string; icon: MaterialIconName | 'history' | 'log' }> = [
+  const navItems: Array<{
+    page: Page | 'version-control'
+    label: string
+    icon: MaterialIconName | 'history' | 'log' | 'svn'
+  }> = [
     { page: 'overview', label: t.serverDashboardTitle, icon: 'dashboard' },
     { page: 'server-topology', label: t.serverTopology, icon: 'edit_note' },
     { page: 'connection-manager', label: t.connectionManager, icon: 'settings_ethernet' },
@@ -164,38 +173,49 @@ export function ServerManagementSidebar({
     { page: 'command-manager', label: t.commandManager, icon: 'terminal' },
     { page: 'ssh-key-manager', label: t.sshKeyManager, icon: 'key' },
     { page: 'background-sessions', label: t.backgroundSessions, icon: 'history' },
-    { page: 'mcp-call-log', label: t.mcpCallRecordsTitle, icon: 'log' },
-    { page: 'settings', label: t.settings, icon: 'settings' }
+    { page: 'mcp-call-log', label: t.mcpCallRecordsTitle, icon: 'log' }
   ]
+  if (onOpenVersionControl) navItems.push({ page: 'version-control', label: t.versionControl, icon: 'svn' })
+  navItems.push({ page: 'settings', label: t.settings, icon: 'settings' })
   // A session tab in front means no management page is visible, so the nav
   // should not keep claiming one of its entries is current.
-  const navActive = !activeSessionTabId
+  const activePage = isVersionControlActive ? 'version-control' : activeSessionTabId ? undefined : page
 
   return (
     <div className="server-management-sidebar-content">
-      <nav aria-label={t.serverManagementNavigation} className="server-management-nav">
-        {navItems.map(({ page: itemPage, label, icon }) => (
-          <button
-            aria-current={navActive && page === itemPage ? 'page' : undefined}
-            className={`sidebar-nav-link ${navActive && page === itemPage ? 'active' : ''}`}
-            key={itemPage}
-            onClick={() => onNavigate(itemPage, itemPage === 'overview' ? null : selectedFolderId)}
-            title={label}
-            type="button"
-          >
-            {icon === 'history' ? (
-              <AppIcon name="history" size={18} strokeWidth={1.4} />
-            ) : icon === 'log' ? (
-              <AppIcon name="log" size={18} />
-            ) : (
-              <MaterialIcon name={icon} />
-            )}
-            {!collapsed ? (
-              <SidebarAlignedLabel className="server-management-nav-label">{label}</SidebarAlignedLabel>
-            ) : null}
-          </button>
-        ))}
-      </nav>
+      <div className="server-management-nav-region">
+        <nav ref={navRef} aria-label={t.serverManagementNavigation} className="server-management-nav">
+          {navItems.map(({ page: itemPage, label, icon }) => (
+            <button
+              aria-current={activePage === itemPage ? 'page' : undefined}
+              aria-label={label}
+              className={`sidebar-nav-link ${activePage === itemPage ? 'active' : ''}`}
+              key={itemPage}
+              onClick={
+                itemPage === 'version-control'
+                  ? onOpenVersionControl
+                  : () => onNavigate(itemPage, itemPage === 'overview' ? null : selectedFolderId)
+              }
+              title={itemPage === 'version-control' ? `${label} · ${t.localComputer}` : label}
+              type="button"
+            >
+              {icon === 'history' ? (
+                <AppIcon name="history" size={18} strokeWidth={1.4} />
+              ) : icon === 'svn' ? (
+                <AppIcon name="svn" size={18} strokeWidth={1.4} />
+              ) : icon === 'log' ? (
+                <AppIcon name="log" size={18} />
+              ) : (
+                <MaterialIcon name={icon} />
+              )}
+              {!collapsed ? (
+                <SidebarAlignedLabel className="server-management-nav-label">{label}</SidebarAlignedLabel>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+        <VerticalScrollbar ariaLabel={t.serverManagementNavigation} scrollRef={navRef} />
+      </div>
 
       <section aria-label={t.serverConnections} className="server-management-connections">
         {!collapsed ? <h3>{t.serverConnections}</h3> : null}

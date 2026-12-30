@@ -8,6 +8,7 @@ import type {
   SshConnectionDefaults
 } from '@fileterm/core'
 import { defaultForm, profileToCopyForm, profileToForm } from '../app/app-data'
+import { changeConnectionProtocol } from '../features/connections/connection-modal-utils'
 import { t } from '../i18n'
 import { invalidateChangedConnectionHostTrust } from './connection-host-trust'
 
@@ -146,9 +147,11 @@ export function useWorkspaceModals({
     []
   )
 
-  const openCreateModal = () => {
+  const openCreateModal = (protocol?: 'svn') => {
+    const defaults = connectionDefaultsRef.current
+    const initial = createDefaultForm(defaults)
     setEditingProfileId(null)
-    setForm(createDefaultForm(connectionDefaultsRef.current))
+    setForm(protocol ? changeConnectionProtocol(initial, protocol, defaults) : initial)
     setFormError(null)
     setShowConnectionForm(true)
   }
@@ -225,6 +228,7 @@ export function useWorkspaceModals({
     openConnectionManager,
     openCreateConnection,
     openCreateModal,
+    openCreateSvnConnection: () => openCreateModal('svn'),
     openEditConnection,
     openEditModal,
     requestWindowCloseConfirmation,

@@ -313,6 +313,8 @@ fn contract_commands_use_app_prefix() {
         "app_delete_local_path",
         "app_change_local_permissions",
         "app_select_local_files",
+        "app_svn",
+        "app_version_control",
         "app_select_local_directory",
     ];
     for name in &commands {

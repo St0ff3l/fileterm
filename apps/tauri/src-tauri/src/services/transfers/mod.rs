@@ -21,6 +21,8 @@ include!("directory_entry.rs");
 include!("cleanup.rs");
 include!("tests/mod.rs");
 
+#[cfg(feature = "desktop")]
+pub(crate) mod archive;
 mod journal;
 mod power;
 

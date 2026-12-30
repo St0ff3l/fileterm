@@ -18,6 +18,10 @@ export function formatSystemInfoTabTitle(sourceTabTitle: string, view?: HostInfo
   return `${title} · ${sourceTabTitle || t.untitledTab}`
 }
 
+export function formatVersionControlTabTitle(remote: boolean) {
+  return `${t.versionControl} · ${remote ? 'SSH' : t.localComputer}`
+}
+
 export function isTemporarySshTab(tabId?: string | null) {
   return tabId?.startsWith('temporary-ssh-') === true
 }
@@ -92,7 +96,8 @@ export function buildOrderedTabs(
       title: tab.title,
       tabKind: tab.kind,
       backgroundSessionsRequest: tab.kind === 'home' ? tab.backgroundSessionsRequest : undefined,
-      sessionTabId: tab.kind === 'system' ? tab.sessionTabId : undefined,
+      sessionTabId:
+        tab.kind === 'system' ? tab.sessionTabId : tab.kind === 'version-control' ? tab.remote?.tabId : undefined,
       initialTabId: tab.kind === 'transfers' ? tab.initialTabId : undefined
     })),
     ...sessionTabs.map((tab) => ({ key: `session:${tab.id}`, kind: 'session' as const, tab }))
@@ -225,7 +230,8 @@ export function parseStoredMainTabUiState(raw: string | null | undefined): Store
             if (tab.kind === 'transfers') {
               return (
                 (tab.initialTabId === undefined || typeof tab.initialTabId === 'string') &&
-                (tab.initialPath === undefined || typeof tab.initialPath === 'string')
+                (tab.initialPath === undefined || typeof tab.initialPath === 'string') &&
+                (tab.fromHome === undefined || typeof tab.fromHome === 'boolean')
               )
             }
             if (tab.kind === 'home') {

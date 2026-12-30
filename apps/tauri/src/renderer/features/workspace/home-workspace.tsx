@@ -61,6 +61,7 @@ export function HomeWorkspace({
   onConnectProfile,
   onDisconnectSession,
   onOpenFileTransfers,
+  onOpenVersionControl,
   onOpenLocalTerminal,
   onCreateConnection,
   onEditConnection,
@@ -117,6 +118,7 @@ export function HomeWorkspace({
   onConnectProfile(profileId: string): void
   onDisconnectSession(tabId: string): void | Promise<void>
   onOpenFileTransfers(): void
+  onOpenVersionControl?(): void
   onOpenLocalTerminal(): void
   onCreateConnection(): void
   onEditConnection(profile: ConnectionProfile, copy?: boolean): Promise<unknown> | void
@@ -408,6 +410,18 @@ export function HomeWorkspace({
               <AppIcon name="transfer" size={18} strokeWidth={1.4} />
               <SidebarAlignedLabel>{t.fileTransferWorkspace}</SidebarAlignedLabel>
             </button>
+            {onOpenVersionControl ? (
+              <button
+                className="sidebar-nav-link"
+                onClick={onOpenVersionControl}
+                aria-label={t.versionControl}
+                title={t.versionControl}
+                type="button"
+              >
+                <AppIcon name="svn" size={18} strokeWidth={1.4} />
+                <SidebarAlignedLabel>{t.versionControl}</SidebarAlignedLabel>
+              </button>
+            ) : null}
             <button
               className={`sidebar-nav-link ${currentPage === 'settings' ? 'active' : ''}`}
               onClick={() => selectTab('settings')}
@@ -504,7 +518,7 @@ export function HomeWorkspace({
           {currentPage === 'server-topology' && (
             <div key={pageEntryKey('server-topology')} className="page-transition" data-nav-direction={navDirection}>
               <ServerTopologyPage
-                profiles={profiles}
+                profiles={profiles.filter((profile) => profile.type !== 'svn')}
                 sessions={sessions}
                 workspaceTabs={managementTabs}
                 focusedSessionTabId={lastActiveSessionTab?.id ?? null}

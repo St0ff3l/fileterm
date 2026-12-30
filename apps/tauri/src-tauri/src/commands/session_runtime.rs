@@ -429,6 +429,7 @@ fn create_tab_layout(profile: &serde_json::Value) -> String {
         }
         "ssh" => "terminal-file".to_string(),
         "ftp" | "sftp" => "file-only".to_string(),
+        "svn" => "svn".to_string(),
         "rdp" | "vnc" => "desktop".to_string(),
         _ => "terminal-only".to_string(),
     }
@@ -445,8 +446,10 @@ fn start_session_worker(
     match profile.get("type").and_then(Value::as_str).unwrap_or("ssh") {
         #[cfg(feature = "desktop")]
         "rdp" | "vnc" => crate::sessions::desktop::start(tab_id, profile, app, cancellation),
+        #[cfg(feature = "desktop")]
+        "svn" => crate::sessions::svn::start(tab_id, profile, app, cancellation),
         #[cfg(not(feature = "desktop"))]
-        "rdp" | "vnc" => {}
+        "rdp" | "vnc" | "svn" => {}
         "ftp" => {
             crate::sessions::ftp::start_ftp_worker(tab_id, profile, receiver, app, cancellation)
         }

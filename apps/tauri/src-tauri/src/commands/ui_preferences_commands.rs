@@ -38,6 +38,7 @@ pub fn app_get_ui_preferences(app: AppHandle) -> Result<UiPreferences, AppError>
             compact_tab_bar: default_compact_tab_bar(),
             pill_buttons: default_pill_buttons(),
             file_icon_theme: Default::default(),
+            version_control_file_icon_theme: default_version_control_file_icon_theme(),
             mask_connection_addresses: default_mask_connection_addresses(),
             legacy_file_list_font_size: None,
             show_local_terminal_commands: false,
@@ -175,6 +176,9 @@ pub fn app_set_ui_preferences(
     }
     if let Some(file_icon_theme) = input.file_icon_theme {
         preferences.file_icon_theme = file_icon_theme;
+    }
+    if let Some(version_control_file_icon_theme) = input.version_control_file_icon_theme {
+        preferences.version_control_file_icon_theme = version_control_file_icon_theme;
     }
     if let Some(mask_connection_addresses) = input.mask_connection_addresses {
         preferences.mask_connection_addresses = mask_connection_addresses;
@@ -460,6 +464,7 @@ pub fn app_toggle_terminal_zoom_lock(app: AppHandle) -> Result<UiPreferences, Ap
             compact_tab_bar: None,
             pill_buttons: None,
             file_icon_theme: None,
+            version_control_file_icon_theme: None,
             mask_connection_addresses: None,
             show_local_terminal_commands: None,
             local_terminal_shells: None,
@@ -513,6 +518,7 @@ pub fn app_toggle_ui_zoom_lock(app: AppHandle) -> Result<UiPreferences, AppError
             compact_tab_bar: None,
             pill_buttons: None,
             file_icon_theme: None,
+            version_control_file_icon_theme: None,
             mask_connection_addresses: None,
             show_local_terminal_commands: None,
             local_terminal_shells: None,
@@ -573,6 +579,7 @@ pub fn app_adjust_ui_zoom(app: AppHandle, operation: &str) -> Result<UiPreferenc
             compact_tab_bar: None,
             pill_buttons: None,
             file_icon_theme: None,
+            version_control_file_icon_theme: None,
             mask_connection_addresses: None,
             show_local_terminal_commands: None,
             local_terminal_shells: None,

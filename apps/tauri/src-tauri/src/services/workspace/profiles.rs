@@ -17,7 +17,7 @@ pub(crate) fn session_summary(tab_id: &str, username: &str, host: &str) -> Strin
 /// reconnect action; local sessions deliberately have no network policy.
 pub fn reconnect_mode_for_profile(profile: &serde_json::Value) -> Option<String> {
     let profile_type = profile.get("type").and_then(serde_json::Value::as_str);
-    if !matches!(profile_type, Some("ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc")) {
+    if !matches!(profile_type, Some("ssh" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc" | "svn")) {
         return None;
     }
 
@@ -164,6 +164,8 @@ pub struct WorkspaceState {
     pub sessions: Arc<RwLock<HashMap<String, SessionSnapshot>>>,
     #[cfg(feature = "desktop")]
     pub(crate) desktop_frames: RwLock<HashMap<String, crate::sessions::desktop::DesktopHandle>>,
+    #[cfg(feature = "desktop")]
+    pub(crate) svn_sessions: RwLock<HashMap<String, Arc<crate::sessions::svn::Session>>>,
     #[cfg(feature = "desktop")]
     pub(crate) webcodecs_h264: AtomicBool,
     #[cfg(feature = "desktop")]

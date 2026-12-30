@@ -1,10 +1,12 @@
-import { useEffect, useEffectEvent, type DragEvent } from 'react'
+import type { DownloadSelection } from '@fileterm/core'
+import { useEffect, useEffectEvent, useRef, type DragEvent } from 'react'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { getFileDropTarget } from '../features/files/file-drop-target'
 import { createUploadBatch } from './upload-batch'
 import { APP_EVENT, onAppEvent, type AppEventDetailMap } from '../lib/app-events'
 import { t } from '../i18n'
 import { WINDOWS_DRIVES_PATH } from '../app/app-utils'
+import { FILE_VIEW_TRANSITION_LOADING_MS } from '../app/app-shell-utils'
 import type {
   FileOperationsRuntime,
   FilePane,
@@ -76,12 +78,17 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     refreshCurrentPane
   } = { ...context, ...navigation }
 
-  const uploadLocalPaths = async (paths: string[], targetDirectory?: string) => {
+  const uploadLocalPaths = async (paths: string[], targetDirectory?: string, gzip?: boolean) => {
     if (!desktopApi || !activeTab || !activeSession || !ensureActiveRemoteSessionConnected()) {
       return
     }
 
     const destination = targetDirectory ?? activeSession.remotePath
+    if (gzip !== undefined) {
+      if (!desktopApi.isDesktop || !paths.length) return
+      onApplySnapshot(await desktopApi.uploadFile(activeTab.id, paths[0]!, destination, { archive: { paths, gzip } }))
+      return
+    }
     const { latestSnapshot, failures } = await createUploadBatch(paths, (sourcePath) =>
       desktopApi.uploadFile(activeTab.id, sourcePath, destination)
     )
@@ -158,7 +165,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     }
   }
 
-  const handleUploadFiles = (items: LocalFileItem[], targetDirectory?: string) => {
+  const handleUploadFiles = (items: LocalFileItem[], targetDirectory?: string, gzip?: boolean) => {
     if (!desktopApi) {
       return
     }
@@ -167,8 +174,9 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
       try {
         onBusyChange(true)
         await uploadLocalPaths(
-          items.map((item) => item.path),
-          targetDirectory
+          items.filter((item) => item.name !== '..').map((item) => item.path),
+          targetDirectory,
+          gzip
         )
       } catch (error) {
         reportStatusError('上传文件', error)
@@ -178,7 +186,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     })()
   }
 
-  const handleChooseUploadFiles = () => {
+  const handleChooseUploadFiles = (gzip?: boolean) => {
     if (!desktopApi) {
       return
     }
@@ -193,7 +201,7 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
 
         onBusyChange(true)
         markedBusy = true
-        await uploadLocalPaths(filePaths)
+        await uploadLocalPaths(filePaths, undefined, gzip)
       } catch (error) {
         reportStatusError('上传文件', error)
       } finally {
@@ -220,7 +228,11 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
   }, [isMainWorkspaceWindow, desktopApi, localPath])
 
   // Undefined uses the current local directory. Null requests the directory picker.
-  const handleDownloadFiles = (items: RemoteFileItem[], targetDirectory?: string | null) => {
+  const handleDownloadFiles = (
+    items: RemoteFileItem[],
+    targetDirectory?: string | null,
+    selection?: DownloadSelection
+  ) => {
     if (!desktopApi || !activeTab || !ensureActiveRemoteSessionConnected()) {
       return
     }
@@ -235,8 +247,14 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
         localPath &&
         localPath !== WINDOWS_DRIVES_PATH &&
         !(localNetworkShareSource?.shares.length && isNetworkShareHostPath(localNetworkShareSource, localPath))
-      let downloadDirectory =
-        targetDirectory === undefined ? (desktopApi.isDesktop && hasLocalDirectory ? localPath : '') : targetDirectory
+      const { format, systemDownloads } = selection ?? {}
+      let downloadDirectory = systemDownloads
+        ? ''
+        : targetDirectory === undefined
+          ? desktopApi.isDesktop && hasLocalDirectory
+            ? localPath
+            : ''
+          : targetDirectory
       if (!desktopApi.isDesktop) downloadDirectory ??= ''
       const skipExisting = desktopApi.isDesktop && (targetDirectory === undefined || targetDirectory === null)
       let markedBusy = false
@@ -245,20 +263,29 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
           downloadDirectory = await desktopApi.selectLocalDirectory(hasLocalDirectory ? localPath : undefined)
           if (!downloadDirectory) return
         }
-        if (desktopApi.isDesktop && !downloadDirectory) {
+        if (desktopApi.isDesktop && !systemDownloads && !downloadDirectory) {
           onStatusMessage(t.downloadChooseLocalDirectory)
           return
         }
 
         onBusyChange(true)
         markedBusy = true
-        for (const item of downloadableItems) {
+        const archive = format
+          ? { paths: downloadableItems.map((item) => item.path), gzip: format === 'gzip' }
+          : undefined
+        for (const item of archive ? downloadableItems.slice(0, 1) : downloadableItems) {
           const snapshot = await desktopApi.downloadRemotePath(
             activeTab.id,
             item.path,
             item.type,
             downloadDirectory,
-            skipExisting ? { conflictPolicy: 'skip' } : undefined
+            archive
+              ? { archive, systemDownloads }
+              : systemDownloads
+                ? { systemDownloads: true, conflictPolicy: 'skip' }
+                : skipExisting
+                  ? { conflictPolicy: 'skip' }
+                  : undefined
           )
           onApplySnapshot(snapshot)
         }
@@ -319,22 +346,55 @@ export function useFileOperationsTransfers(context: FileOperationsRuntime, navig
     })()
   }
 
+  const refreshSequenceRef = useRef(0)
+  const refreshTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current)
+        refreshTimerRef.current = null
+      }
+    }
+  }, [])
+
   const handleRefreshWorkspace = () => {
     if (!activeTab || !activeSession || !ensureActiveRemoteSessionConnected()) {
       return
     }
 
+    const refreshTabId = activeTab.id
+    const refreshRemotePath = activeSession.remotePath
+    const refreshSequence = ++refreshSequenceRef.current
+    if (refreshTimerRef.current !== null) {
+      window.clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = null
+    }
+    const startedAt = Date.now()
+
     void (async () => {
       try {
         setIsWorkspaceRefreshing(true)
-        setRemoteDirectoryLoadingTabId(activeTab.id)
+        setRemoteDirectoryLoadingTabId(refreshTabId)
         setFileClipboard(null)
-        await Promise.all([openLocalDirectory(localPath), openRemoteDirectory(activeTab.id, activeSession.remotePath)])
+        await Promise.all([openLocalDirectory(localPath), openRemoteDirectory(refreshTabId, refreshRemotePath)])
       } catch (error) {
-        reportStatusError('刷新工作区', error, { targetPath: activeSession.remotePath })
+        reportStatusError('刷新工作区', error, { targetPath: refreshRemotePath })
       } finally {
-        setIsWorkspaceRefreshing(false)
-        setRemoteDirectoryLoadingTabId((current) => (current === activeTab.id ? null : current))
+        if (refreshSequence === refreshSequenceRef.current) {
+          setRemoteDirectoryLoadingTabId((current) => (current === refreshTabId ? null : current))
+          const remainingMs = FILE_VIEW_TRANSITION_LOADING_MS - (Date.now() - startedAt)
+          if (remainingMs > 0) {
+            refreshTimerRef.current = window.setTimeout(() => {
+              refreshTimerRef.current = null
+              if (refreshSequence === refreshSequenceRef.current) {
+                setIsWorkspaceRefreshing(false)
+              }
+            }, remainingMs)
+          } else {
+            setIsWorkspaceRefreshing(false)
+          }
+        }
       }
     })()
   }

@@ -18,10 +18,12 @@ export function FileManagerToolbar({
   canUseRemoteFiles,
   clipboardStatusText,
   isSshSession,
+  isRemoteDirectoryLoading,
   onChooseUploadFiles,
   onDownloadFiles,
   onOpenCommandManager,
   onOpenFileTransfers,
+  onOpenVersionControl,
   onOpenRemoteItem,
   onRefresh,
   onToggleRemoteFileAccessMode,
@@ -40,10 +42,12 @@ export function FileManagerToolbar({
   canUseRemoteFiles: boolean
   clipboardStatusText: string | null
   isSshSession: boolean
+  isRemoteDirectoryLoading: boolean
   onChooseUploadFiles(): void
   onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
+  onOpenVersionControl?(): void
   onOpenRemoteItem(item: RemoteFileItem): void
   onRefresh(): void
   onToggleRemoteFileAccessMode(): void
@@ -110,6 +114,23 @@ export function FileManagerToolbar({
           >
             <AppIcon name="refresh" />
           </button>
+          {desktop && isSshSession && onOpenVersionControl && activeSession.deviceMode !== 'network-device' ? (
+            <button
+              className="file-tab-icon-action"
+              type="button"
+              title={t.versionControl}
+              aria-label={t.versionControl}
+              disabled={
+                !activeSession.connected ||
+                activeTab?.status !== 'connected' ||
+                !activeSession.sshConnectionId ||
+                isRemoteDirectoryLoading
+              }
+              onClick={onOpenVersionControl}
+            >
+              <AppIcon name="svn" />
+            </button>
+          ) : null}
           <button
             className="file-transfer-launch"
             type="button"
@@ -177,7 +198,7 @@ export function FileManagerToolbar({
             title={t.upload}
             type="button"
             disabled={!canUseRemoteFiles}
-            onClick={onChooseUploadFiles}
+            onClick={() => onChooseUploadFiles()}
           >
             <AppIcon name="upload" />
           </button>

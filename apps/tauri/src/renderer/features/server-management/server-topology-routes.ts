@@ -23,7 +23,7 @@ export function configuredTopologyRoutes(profiles: ConnectionProfile[], proxies:
   }
 
   for (const target of profiles) {
-    if (target.type === 'serial') continue
+    if (target.type === 'serial' || target.type === 'svn') continue
     const route = target.type === 'ssh' ? resolveSshJumpRoute(target, profiles) : null
     if (route?.error) continue
     const hops = route?.jumpHosts ?? []

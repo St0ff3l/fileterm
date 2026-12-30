@@ -14,6 +14,7 @@ const controls = new Set([
   'SegmentedControl',
   'SubtabBar',
   'SelectionControl',
+  'Checkbox',
   'SegmentRadio',
   'RadioCardGroup',
   'ToggleSwitch',
@@ -205,7 +206,7 @@ const inputs = scan(
     <input type="search"/><Input placeholder={t.networkFilter}/><input value={findQuery}/>
     <Input type="number"/><input inputMode="numeric"/><Input inputMode={'decimal'}/>
     <TerminalFindBar/><PaneFilterBar/><ConnectionSecretField/><CommandCodeEditor/>
-    <TagInput/><SelectionControl type="radio"/><input type="submit"/><input type="image"/>
+    <TagInput/><SelectionControl type="radio"/><Checkbox/><input type="submit"/><input type="image"/>
     <input hidden/><Input hidden={true}/><textarea hidden/><input type={'hidden'}/>
     <input type="checkbox" onClick={toggle}/><Input type="file"/><input type="range"/>
     <input type="color"/><input type={selected ? 'radio' : 'checkbox'}/><input type={type}/>
@@ -229,6 +230,7 @@ assert.deepEqual(
     'field',
     'field',
     'field',
+    'control',
     'control',
     'control',
     'text',

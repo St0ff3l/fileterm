@@ -3,6 +3,12 @@ import terminalIcon from '../../assets/icons/network/app-terminal.svg?raw'
 import telnetIcon from '../../assets/icons/network/app-telnet.svg?raw'
 import rdpIcon from '../../assets/icons/network/app-rdp.svg?raw'
 import vncIcon from '../../assets/icons/network/app-vnc.svg?raw'
+import compareSplitIcon from '../../assets/icons/actions/app-compare-split.svg?raw'
+import wordWrapIcon from '../../assets/icons/actions/app-word-wrap.svg?raw'
+import listTreeIcon from '../../assets/icons/actions/app-list-tree.svg?raw'
+import tagIcon from '../../assets/icons/actions/app-tag.svg?raw'
+import homeIcon from '../../assets/icons/navigation/app-home.svg?raw'
+import svnIcon from '../../assets/icons/network/app-svn.svg?raw'
 import gridIcon from '../../assets/icons/navigation/app-grid.svg?raw'
 import menuIcon from '../../assets/icons/system/app-menu.svg?raw'
 import serverIcon from '../../assets/icons/network/app-server.svg?raw'
@@ -35,6 +41,7 @@ import historyIcon from '../../assets/icons/system/app-history.svg?raw'
 import refreshIcon from '../../assets/icons/actions/app-refresh.svg?raw'
 import searchIcon from '../../assets/icons/actions/app-search.svg?raw'
 import plusIcon from '../../assets/icons/actions/app-plus.svg?raw'
+import minusIcon from '../../assets/icons/actions/app-minus.svg?raw'
 import editIcon from '../../assets/icons/actions/app-edit.svg?raw'
 import saveIcon from '../../assets/icons/actions/app-save.svg?raw'
 import trashIcon from '../../assets/icons/actions/app-trash.svg?raw'
@@ -99,6 +106,12 @@ const sources = {
   telnet: telnetIcon,
   rdp: rdpIcon,
   vnc: vncIcon,
+  svn: svnIcon,
+  'compare-split': compareSplitIcon,
+  'word-wrap': wordWrapIcon,
+  'list-tree': listTreeIcon,
+  tag: tagIcon,
+  home: homeIcon,
   grid: gridIcon,
   menu: menuIcon,
   server: serverIcon,
@@ -131,6 +144,7 @@ const sources = {
   refresh: refreshIcon,
   search: searchIcon,
   plus: plusIcon,
+  minus: minusIcon,
   edit: editIcon,
   save: saveIcon,
   trash: trashIcon,

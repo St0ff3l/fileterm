@@ -12,6 +12,7 @@ import { normalizeConnectionHost, validateConnectionHost } from '@fileterm/share
 import { settledResultsError } from '../app/app-utils'
 import type { ErrorDetails } from '../app/app-error-utils'
 import { t } from '../i18n'
+import { svnProfileInput } from '../features/connections/connection-modal-utils'
 import { resolveSelectedTabIds, type SendScope, type SessionSendTarget } from '../features/common/session-send-targets'
 import { useWorkspaceDataOps } from './use-workspace-data-ops'
 
@@ -92,7 +93,7 @@ export function useAppDataOperations({
 
   const buildProfilePayload = (requireSaveFields: boolean): CreateProfileInput | null => {
     const normalizedHost = normalizeConnectionHost(form.host)
-    const requiresHost = form.type !== 'serial'
+    const requiresHost = form.type !== 'serial' && form.type !== 'svn'
     const requiresRemotePath =
       form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
 
@@ -113,6 +114,11 @@ export function useAppDataOperations({
     if (requireSaveFields && (!form.name || !form.group)) {
       setFormError(t.connectionNameAndGroupRequired)
       return null
+    }
+    if (form.type === 'svn') {
+      const payload = svnProfileInput(form)
+      if (!payload) setFormError(t.svnRepositoryUrlInvalid)
+      return payload
     }
     if (requireSaveFields && requiresRemotePath && !form.remotePath) {
       setFormError(t.connectionRemotePathRequired)

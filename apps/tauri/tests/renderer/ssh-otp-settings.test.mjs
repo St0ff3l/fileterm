@@ -6,6 +6,7 @@ import ts from 'typescript'
 import * as react from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as jsxRuntime from 'react/jsx-runtime'
+import * as connectionModalUtils from '../../src/renderer/features/connections/connection-modal-utils.ts'
 
 function loadComponent(path, dependencies) {
   const exports = {}
@@ -52,7 +53,7 @@ const { ConnectionSshAuthSection } = loadComponent(
     '../common/dropdown-select': { DropdownSelect: () => null },
     './connection-secret-field': { ConnectionSecretField },
     './ssh-private-key-field': { SshPrivateKeyField: () => null },
-    './connection-modal-utils': loadComponent('../../src/renderer/features/connections/connection-modal-utils.ts', {})
+    './connection-modal-utils': connectionModalUtils
   }
 )
 

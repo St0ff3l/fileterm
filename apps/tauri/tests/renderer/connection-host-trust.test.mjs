@@ -4,6 +4,12 @@ import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
 import * as shared from '@fileterm/shared'
+import { createTabLayout, getConnectionCapabilities } from '@fileterm/core'
+import {
+  changeConnectionProtocol,
+  svnProfileInput,
+  switchConnectionProtocolDraft
+} from '../../src/renderer/features/connections/connection-modal-utils.ts'
 import * as queue from '../../src/renderer/hooks/ssh-interaction-queue.ts'
 import {
   acceptConnectionTestHostTrust,
@@ -94,6 +100,8 @@ function hookHarness(file, dependencies) {
       require(name) {
         if (name === 'react') return react
         if (name === '@fileterm/shared') return shared
+        if (name === '../features/connections/connection-modal-utils')
+          return { changeConnectionProtocol, svnProfileInput }
         if (name === '../i18n') return dependencies[name] ?? { t: {} }
         if (name in dependencies) return dependencies[name]
         throw new Error('Unexpected dependency: ' + name)
@@ -308,6 +316,64 @@ test('saving an open new connection twice creates once and updates the returned 
   await saveForm(draft, null, true)
 })
 
+test('SVN saves derive the endpoint from the repository URL and isolate unrelated protocol settings', async () => {
+  for (const [remotePath, host, port] of [
+    ['https://repo.test/project/trunk', 'repo.test', 443],
+    ['http://repo.test/project', 'repo.test', 80],
+    ['svn://repo.test/project', 'repo.test', 3690],
+    ['svn://repo.test:3691/team@host', 'repo.test', 3691],
+    ['https://[2001:db8::1]:9443/trunk', '2001:db8::1', 9443],
+    ['file:///C:/Repositories/project', 'localhost', 0]
+  ]) {
+    const payload = await saveForm({ ...draft, type: 'svn', remotePath, localPath: '/tmp/wc', proxyPassword: 'unused' })
+    assert.equal(payload.host, host)
+    assert.equal(payload.port, port)
+    assert.equal(payload.remotePath, remotePath)
+    assert.equal(payload.localPath, '/tmp/wc')
+    assert.equal(payload.proxyPassword, undefined)
+    assert.equal(payload.trustedHostFingerprint, undefined)
+    assert.equal(createTabLayout(payload), 'svn')
+    assert.ok(Object.values(getConnectionCapabilities(payload)).every((value) => !value))
+  }
+})
+
+test('SVN rejects credentials in URLs, unsupported schemes, remote file hosts and invalid ports', () => {
+  for (const remotePath of [
+    '',
+    'svn+ssh://repo.test/project',
+    'https://user:secret@repo.test/project',
+    'https://@repo.test',
+    'https://repo.test/project?token=value',
+    'https://repo.test/#fragment',
+    'file://other/share',
+    'file:////other/share',
+    'file://',
+    'file://localhost',
+    'file:///a%2Fb',
+    'file:///a%5Cb',
+    'file:///a%00b',
+    'svn:///repo',
+    'svn://host:0/project',
+    'http://host:65536',
+    'https://host/project\nname',
+    'https://host\\name'
+  ]) {
+    assert.equal(svnProfileInput({ ...draft, type: 'svn', remotePath }), null)
+  }
+})
+
+test('changing protocols keeps SVN URL, local working copy and credentials separate from SSH', () => {
+  const drafts = new Map()
+  const ssh = { ...draft, localPath: '/home/ssh' }
+  const initial = switchConnectionProtocolDraft(drafts, ssh, 'svn', {})
+  assert.equal(initial.remotePath, '')
+  assert.equal(initial.localPath, '')
+  assert.equal(initial.password, null)
+  const svn = { ...initial, remotePath: 'https://repo.test/project', localPath: '/tmp/wc', password: 'other' }
+  assert.equal(switchConnectionProtocolDraft(drafts, svn, 'ssh', {}), ssh)
+  assert.equal(switchConnectionProtocolDraft(drafts, ssh, 'svn', {}), svn)
+})
+
 test('new connection: accept-and-save includes the tested key in the actual create payload', async () => {
   const fixture = await interactionFixture()
   await fixture.hook.acceptHostAndSave()
@@ -429,6 +495,25 @@ test('form setter clears changed destinations and fresh drafts do not inherit tr
   modals.closeConnectionForm()
   modals.openCreateModal()
   assert.equal(render('useWorkspaceModals', options).form.trustedHostFingerprint, '')
+})
+
+test('the version control panel starts a fresh SVN repository without reusing an edited SSH draft', () => {
+  const render = hookHarness('use-workspace-modals', {
+    '../app/app-data': { defaultForm: draft },
+    './connection-host-trust': { invalidateChangedConnectionHostTrust }
+  })
+  const options = { folders: [], profiles: [], connectionDefaults: {} }
+  const modals = render('useWorkspaceModals', options)
+  modals.setEditingProfileId('ssh-profile')
+  modals.setForm({ ...draft, password: 'previous', remotePath: '/old' })
+  modals.openCreateSvnConnection()
+  const next = render('useWorkspaceModals', options)
+  assert.equal(next.showConnectionForm, true)
+  assert.equal(next.editingProfileId, null)
+  assert.equal(next.form.type, 'svn')
+  assert.equal(next.form.username, '')
+  assert.equal(next.form.password, null)
+  assert.equal(next.form.remotePath, '')
 })
 
 test('RDP certificate approval pins only the matching form and only when saving trust', async () => {

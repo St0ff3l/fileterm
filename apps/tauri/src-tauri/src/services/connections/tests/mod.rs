@@ -19,6 +19,65 @@ fn parses_ssh_config_and_skips_wildcards() {
 }
 
 #[test]
+fn svn_urls_determine_endpoints_and_round_trip_without_merging_repositories() {
+    for (url, host, port) in [
+        ("https://Example.org/svn/Project", "example.org", 443),
+        ("http://example.org/repo", "example.org", 80),
+        ("svn://Example.org:3690/Repo", "example.org", 3690),
+        ("svn://[2001:db8::1]:1234/Repo", "2001:db8::1", 1234),
+        ("file:///C:/repos/Local%20Project", "localhost", 0),
+    ] {
+        let profile = normalize_external_profile(
+            &json!({"type":"svn","host":"incorrect","port":22,"remotePath":url,"username":"Dev"}),
+            "repo",
+        )
+        .unwrap();
+        assert_eq!(profile["host"], host);
+        assert_eq!(profile["port"], port);
+        let compatible = build_compatible_profile_payload(&profile);
+        let roundtrip = normalize_external_profile(&compatible, "repo").unwrap();
+        assert_eq!(roundtrip["type"], "svn");
+        assert_eq!(roundtrip["remotePath"], profile["remotePath"]);
+        assert_eq!(fingerprint(&roundtrip), fingerprint(&profile));
+        let mut other = profile.clone();
+        other["remotePath"] = json!(url.to_lowercase() + "/another");
+        assert_ne!(fingerprint(&profile), fingerprint(&other));
+    }
+}
+
+#[test]
+fn svn_rejects_untrusted_and_credential_bearing_urls_without_echoing_them() {
+    for url in [
+        "svn+ssh://host/repo",
+        "https://user:secret@host/repo",
+        "svn://@host/repo",
+        "http://host/repo?token=secret",
+        "svn://host/repo#secret",
+        "file://server/share",
+        "file:////server/share",
+        "file:///%2Fserver/share",
+        "file:///%5Cserver/share",
+        "https:///missing-host",
+        "svn://host:0/repo",
+        "svn://host:65536/repo",
+        "svn://host/\nrepo",
+        "C:\\repos\\local",
+    ] {
+        let error = super::parse_svn_url(url).unwrap_err();
+        assert!(!error.contains("secret"));
+    }
+    let entries = parse_json(
+        r#"{"type":"svn","remotePath":"https://user:secret@host/repo"}"#,
+        "svn.json",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(entries[0].preview["status"], "invalid");
+    assert!(!entries[0].preview.to_string().contains("secret"));
+    assert!(entries[0].input.is_none());
+}
+
+#[test]
 fn normalizes_compatible_json() {
     let profile = normalize_external_profile(&json!({"name":"dev","conection_type":"ssh","host":"dev.example","port":22,"user_name":"ops","authentication_type":"key"}), "fallback").unwrap();
     assert_eq!(profile["type"], "ssh");

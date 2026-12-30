@@ -107,6 +107,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     setFileIconTheme,
     fileIconThemeError,
     setFileIconThemeError,
+    versionControlFileIconTheme,
+    setVersionControlFileIconTheme,
+    versionControlFileIconThemeError,
+    setVersionControlFileIconThemeError,
     connectionDefaults,
     setConnectionDefaults,
     isSavingConnectionDefaults,
@@ -447,6 +451,23 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     }
   }
 
+  const [pendingVersionControlFileIconTheme, setPendingVersionControlFileIconTheme] = useState<FileIconTheme | null>(
+    null
+  )
+  const setVersionControlFileIconThemePreference = async (nextValue: FileIconTheme) => {
+    if (!desktopApi || pendingVersionControlFileIconTheme !== null || nextValue === versionControlFileIconTheme) return
+    setPendingVersionControlFileIconTheme(nextValue)
+    setVersionControlFileIconThemeError(null)
+    try {
+      const saved = await desktopApi.setUiPreferences({ versionControlFileIconTheme: nextValue })
+      setVersionControlFileIconTheme(saved.versionControlFileIconTheme)
+    } catch {
+      setVersionControlFileIconThemeError(t.versionControlFileIconThemeSaveFailed)
+    } finally {
+      setPendingVersionControlFileIconTheme(null)
+    }
+  }
+
   const setMaskConnectionAddressesPreference = (nextValue: boolean) => {
     if (!desktopApi || isSavingMaskConnectionAddresses || nextValue === maskConnectionAddresses) {
       return
@@ -591,6 +612,10 @@ export function useSettingsPreferencesController({ state }: { state: SettingsMod
     isSavingFileIconTheme: pendingFileIconTheme !== null,
     fileIconThemeError,
     setFileIconThemePreference,
+    versionControlFileIconTheme: pendingVersionControlFileIconTheme ?? versionControlFileIconTheme,
+    isSavingVersionControlFileIconTheme: pendingVersionControlFileIconTheme !== null,
+    versionControlFileIconThemeError,
+    setVersionControlFileIconThemePreference,
     maskConnectionAddresses,
     isSavingMaskConnectionAddresses,
     maskConnectionAddressesError,

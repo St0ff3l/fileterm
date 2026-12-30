@@ -328,7 +328,6 @@
   border-radius: 8px;
   border: 1px solid var(--border-light);
   background: var(--input-bg);
-  color: var(--focus-outline);
   flex: 0 0 auto;
 }
 

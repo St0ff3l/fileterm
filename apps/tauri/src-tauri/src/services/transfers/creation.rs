@@ -429,6 +429,10 @@ async fn enqueue_transfer(
 
 // Caller holds transfer_lifecycle until the job is durable and started.
 async fn insert_and_start_transfer(app: &AppHandle, task: TransferTask) -> Result<String, AppError> {
+    insert_transfer_with_mode(app, task, TransferStart::Fresh).await
+}
+
+async fn insert_transfer_with_mode(app: &AppHandle, task: TransferTask, mode: TransferStart) -> Result<String, AppError> {
     let state = app.state::<crate::services::workspace::WorkspaceState>();
     {
         let mut tasks = state.transfers.write().await;
@@ -444,6 +448,6 @@ async fn insert_and_start_transfer(app: &AppHandle, task: TransferTask) -> Resul
         return Err(error);
     }
     emit_task(app, &task).await;
-    start(app.clone(), task.id.clone(), TransferStart::Fresh).await?;
+    start(app.clone(), task.id.clone(), mode).await?;
     Ok(task.id)
 }

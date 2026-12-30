@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import {
   COMMAND_BATCH_TARGET_LIMIT,
+  isDesktopOnlySession,
   type CommandTemplate,
   type CommandFolder,
   type ConnectionFolder,
@@ -241,9 +242,14 @@ export function ServerManagementOverview({
   const matchingProfiles = baseProfiles.filter(
     (profile) =>
       (!tagFilter || profile.tags?.includes(tagFilter)) &&
-      [profile.name, profile.host, profile.note, profile.username, ...(profile.tags ?? [])].some((value) =>
-        value?.toLocaleLowerCase().includes(search)
-      )
+      [
+        profile.name,
+        profile.host,
+        profile.note,
+        profile.username,
+        profile.type === 'svn' ? profile.remotePath : '',
+        ...(profile.tags ?? [])
+      ].some((value) => value?.toLocaleLowerCase().includes(search))
   )
   statusCounts.all = matchingProfiles.length
   for (const profile of matchingProfiles) {
@@ -763,13 +769,9 @@ export function ServerManagementOverview({
                     }
                   >
                     {maskConnectionAddresses && selectedProfile.type !== 'serial' ? (
-                      <MaskedAddressText
-                        value={`${selectedProfile.username}@${selectedProfile.host}:${selectedProfile.port}`}
-                      />
-                    ) : selectedProfile.type === 'serial' ? (
-                      connectionProfileSummary(selectedProfile)
+                      <MaskedAddressText value={connectionProfileSummary(selectedProfile, true)} />
                     ) : (
-                      `${selectedProfile.username}@${selectedProfile.host}:${selectedProfile.port}`
+                      connectionProfileSummary(selectedProfile, true)
                     )}
                   </p>
                   <div className="server-inspector-meta">
@@ -804,7 +806,7 @@ export function ServerManagementOverview({
                   onEditConnection={onEditConnection}
                 />
 
-                {selectedProfile.type !== 'rdp' && selectedProfile.type !== 'vnc' && (
+                {!isDesktopOnlySession(selectedProfile.type) && (
                   <section className="server-inspector-card">
                     <header className="server-inspector-card-header">
                       <MaterialIcon name="dns" />

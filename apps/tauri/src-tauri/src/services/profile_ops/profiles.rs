@@ -91,6 +91,7 @@ fn create_profile_inner(
 
     let id = new_id("profile");
     let mut profile = ensure_object(&input);
+    normalize_svn_profile(&mut profile).map_err(AppError::Command)?;
     profile.remove(BACKUP_IDENTITY_FIELD);
     let ssh_route_draft = profile.remove("sshRouteRule");
     if profile.get("sshNetworkInterface") == Some(&Value::Null) {
@@ -153,6 +154,7 @@ pub(crate) fn replace_library(
 
     for (index, input) in inputs.into_iter().enumerate() {
         let mut profile = ensure_object(&input);
+        normalize_svn_profile(&mut profile).map_err(AppError::Command)?;
         profile.remove(COPY_LOGIN_PASSWORD_FIELD);
         crate::services::totp::validate_profile(&profile)?;
         normalize_profile_secret_input(&mut profile, None);
@@ -199,6 +201,7 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
         .unwrap_or(Value::Null);
 
     let mut profile = ensure_object(&input);
+    normalize_svn_profile(&mut profile).map_err(AppError::Command)?;
     profile.remove(BACKUP_IDENTITY_FIELD);
     profile.remove(COPY_LOGIN_PASSWORD_FIELD);
     if profile.get("sshNetworkInterface") == Some(&Value::Null) {
@@ -209,7 +212,9 @@ pub fn update_profile(app: &AppHandle, profile_id: &str, input: Value) -> Result
             profile.get("type").and_then(Value::as_str),
             Some("rdp" | "vnc")
         ) || matches!(previous["type"].as_str(), Some("rdp" | "vnc")));
-    let previous_credentials = (!changes_desktop_protocol).then_some(&previous);
+    let previous_credentials = (!changes_desktop_protocol
+        && svn_credentials_match(&profile, &previous))
+    .then_some(&previous);
     for key in [
         "desktopViewMode",
         "desktopResolution",
@@ -376,6 +381,11 @@ fn set_default_directory_in_profile(
     }
     let field = match pane {
         "local" => "localPath",
+        "remote" if profile["type"] == "svn" => {
+            return Err(AppError::Command(
+                "Edit the SVN connection to change its repository URL".into(),
+            ));
+        }
         "remote" => "remotePath",
         _ => return Err(AppError::Command("Invalid file pane".to_string())),
     };

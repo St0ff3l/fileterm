@@ -2,6 +2,7 @@ import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import './tab-bar.css'
 import { useRef, type MouseEvent, type ReactNode } from 'react'
 import type { WorkspaceTab } from '@fileterm/core'
+import type { LocalTab } from '../../hooks/workspace-tabs-types'
 import { tabStatusClass } from '../../app/app-utils'
 import { t } from '../../i18n'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
@@ -17,7 +18,7 @@ export type OrderedTabEntry =
       kind: 'local'
       id: string
       title: string
-      tabKind: 'home' | 'system' | 'transfers'
+      tabKind: LocalTab['kind']
       backgroundSessionsRequest?: number
       sessionTabId?: string
       initialTabId?: string
@@ -220,6 +221,7 @@ export function TabBar({
                 tabIndex={0}
               >
                 <AlignedLabel>{String(index + 1)}</AlignedLabel>
+                {entry.tabKind === 'version-control' && <AppIcon name="svn" size={14} />}
                 <AlignedLabel as="strong">{entry.title}</AlignedLabel>
                 <CloseButton
                   aria-label={`${t.closeTab} ${entry.title}`}
@@ -264,6 +266,7 @@ export function TabBar({
                 tabIndex={0}
               >
                 <AlignedLabel>{String(index + 1)}</AlignedLabel>
+                {entry.tab.sessionType === 'svn' && <AppIcon name="svn" size={14} />}
                 <AlignedLabel as="strong">{getSessionTabTitle(entry.tab)}</AlignedLabel>
                 <StatusIndicator aria-hidden="true" status={tabStatusClass(entry.tab.status)} />
                 <CloseButton

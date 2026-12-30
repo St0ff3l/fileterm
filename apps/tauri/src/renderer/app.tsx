@@ -1,7 +1,13 @@
 import { useEffect } from 'react'
-import type { ConnectionFormMode, FileContentSnapshot, TunnelProfileType } from '@fileterm/core'
+import {
+  DEFAULT_FILE_ICON_THEME,
+  DEFAULT_VERSION_CONTROL_FILE_ICON_THEME,
+  type ConnectionFormMode,
+  type FileContentSnapshot,
+  type TunnelProfileType
+} from '@fileterm/core'
 import { profileToForm } from './app/app-data'
-import { FileIconThemeProvider, resolveFileIconTheme } from './app/file-icon-theme'
+import { FileIconThemeProvider, VersionControlFileIconThemeProvider, resolveFileIconTheme } from './app/file-icon-theme'
 import { useAppDataOperations } from './hooks/use-app-data-operations'
 import { useAppResize } from './hooks/use-app-resize'
 import { useAppShellState, type InitialUiPreferences } from './hooks/use-app-shell-state'
@@ -170,41 +176,52 @@ export function App({ initialUiPreferences }: { initialUiPreferences?: InitialUi
     sessionSendTargets: workspaceState.sessionSendTargets
   })
 
-  const fileIconTheme = resolveFileIconTheme(shell.settingsUiPreferences?.fileIconTheme, shell.themeConfig.variant)
+  const fileIconTheme = resolveFileIconTheme(
+    shell.settingsUiPreferences?.fileIconTheme,
+    shell.themeConfig.variant,
+    DEFAULT_FILE_ICON_THEME
+  )
+  const versionControlFileIconTheme = resolveFileIconTheme(
+    shell.settingsUiPreferences?.versionControlFileIconTheme,
+    shell.themeConfig.variant,
+    DEFAULT_VERSION_CONTROL_FILE_ICON_THEME
+  )
   return (
     <FileIconThemeProvider value={fileIconTheme}>
-      <AppView
-        model={{
-          route: {
-            isConnectionManagerWindow,
-            isCommandManagerWindow,
-            isConnectionFormWindow,
-            isCommandFormWindow,
-            isProxyFormWindow,
-            isTunnelFormWindow,
-            isFileEditorWindow,
-            isMainWorkspaceWindow,
-            formWindowMode,
-            formWindowProfileId,
-            formWindowProxyType,
-            formWindowTunnelType,
-            formWindowCommandId,
-            formWindowFolderId,
-            formWindowCommand,
-            fileEditorWindowSource,
-            fileEditorWindowPath,
-            fileEditorWindowName,
-            fileEditorWindowTabId,
-            fileEditorWindowEncoding
-          },
-          shell,
-          workspace: workspaceState,
-          data: dataOperations,
-          resize: resizeState,
-          isWindowsDesktop,
-          usesCustomWindowChrome
-        }}
-      />
+      <VersionControlFileIconThemeProvider value={versionControlFileIconTheme}>
+        <AppView
+          model={{
+            route: {
+              isConnectionManagerWindow,
+              isCommandManagerWindow,
+              isConnectionFormWindow,
+              isCommandFormWindow,
+              isProxyFormWindow,
+              isTunnelFormWindow,
+              isFileEditorWindow,
+              isMainWorkspaceWindow,
+              formWindowMode,
+              formWindowProfileId,
+              formWindowProxyType,
+              formWindowTunnelType,
+              formWindowCommandId,
+              formWindowFolderId,
+              formWindowCommand,
+              fileEditorWindowSource,
+              fileEditorWindowPath,
+              fileEditorWindowName,
+              fileEditorWindowTabId,
+              fileEditorWindowEncoding
+            },
+            shell,
+            workspace: workspaceState,
+            data: dataOperations,
+            resize: resizeState,
+            isWindowsDesktop,
+            usesCustomWindowChrome
+          }}
+        />
+      </VersionControlFileIconThemeProvider>
     </FileIconThemeProvider>
   )
 }

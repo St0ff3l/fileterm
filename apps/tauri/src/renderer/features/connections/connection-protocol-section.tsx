@@ -66,6 +66,7 @@ export function ConnectionProtocolSection({
     { value: SSH_CONFIG_CONNECTION_TYPE, label: t.sshConfigConnectionType },
     { value: 'sftp', label: 'SFTP' },
     { value: 'ftp', label: 'FTP / FTPS' },
+    ...(native ? [{ value: 'svn', label: t.svnRepositoryConnection }] : []),
     { value: 'serial', label: t.serial }
   ]
 

@@ -78,7 +78,7 @@ export const SETTINGS_SIDEBAR_ITEMS: SettingsSidebarItem[] = [
 export const SETTINGS_TAB_SEARCH_TERMS: Record<SettingsTab, string> = {
   'web-login': 'docker web login username password 登录 账号 用户名 密码',
   interface:
-    'appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel file icon theme fileterm monochrome jetbrains 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 文件图标主题 单色 彩色',
+    'appearance theme follow system 跟随系统 浅色 深色 color font ui window startup size menu bar tray icon macos layout tab tabs host group row compact height titlebar file panel file icon theme fileterm monochrome jetbrains version control git svn 外观 界面 主题 颜色 字体 窗口 启动 大小 菜单栏 托盘 图标 布局 标签 标签页 二级 主机 分组 单行 紧凑 高度 标题栏 文件区域 文件图标主题 版本控制 版本控制图标主题 单色 彩色',
   'workspace-mode':
     'work mode workspace mode standard mode server management multi-server overview recent connections quick actions 默认模式 多服务器管理模式 概览内容 连接统计 最近使用 所有连接 快速操作',
   'local-terminal':

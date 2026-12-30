@@ -15,9 +15,19 @@ import type { AppLocale } from '../i18n'
 
 export type HostInfoView = 'network' | 'processes'
 
+export type VersionControlTab = {
+  id: string
+  kind: 'version-control'
+  title: string
+  initialPath: string
+  fromHome?: boolean
+  remote?: { tabId: string; hostName: string; expectedSessionRevision: string }
+}
+
 export type LocalTab =
+  | VersionControlTab
   | { id: string; kind: 'home'; title: string; backgroundSessionsRequest?: number }
-  | { id: string; kind: 'transfers'; title: string; initialTabId?: string; initialPath?: string }
+  | { id: string; kind: 'transfers'; title: string; initialTabId?: string; initialPath?: string; fromHome?: boolean }
   | {
       id: string
       kind: 'system'
@@ -57,7 +67,7 @@ export type ShortcutCloseConfirm = {
 export type WorkspaceTabContextAction =
   'copy' | 'clone' | 'connect' | 'connectAll' | 'disconnect' | 'saveSessionLog' | 'close' | 'closeOthers' | 'closeAll'
 
-export type WorkspaceStageKind = 'home' | 'session' | 'system' | 'transfers'
+export type WorkspaceStageKind = LocalTab['kind'] | 'session'
 export type WorkspaceNavigationDirection = 'up' | 'down'
 
 export type UseWorkspaceTabsOptions = {

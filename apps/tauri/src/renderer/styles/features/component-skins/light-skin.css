@@ -635,7 +635,7 @@
   box-shadow: var(--input-focus-shadow);
 }
 
-:root[data-theme*='light'] .pane-path-bar span {
+:root[data-theme*='light'] .pane-path-bar > span {
   color: var(--text-muted);
 }
 

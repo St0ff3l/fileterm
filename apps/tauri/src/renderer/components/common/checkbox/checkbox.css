@@ -1,0 +1,155 @@
+/*
+ * Standard Common Rounded-Square Checkbox Styles
+ * Strictly consumes semantic tokens. Zero hardcoded colors.
+ */
+
+.ft-checkbox {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-hover) var(--ease-out),
+    background-color var(--duration-hover) var(--ease-out),
+    box-shadow var(--duration-hover) var(--ease-out),
+    opacity var(--duration-hover) var(--ease-out);
+}
+
+.ft-checkbox--sm {
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  min-height: 12px;
+  border-radius: var(--radius-xs);
+}
+
+.ft-checkbox--md {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
+  border-radius: var(--radius-sm);
+}
+
+.ft-checkbox--lg {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: var(--radius-sm);
+}
+
+.ft-checkbox:hover:not(:disabled):not(:checked):not(:indeterminate) {
+  border-color: var(--text-muted);
+}
+
+.ft-checkbox:checked,
+.ft-checkbox:indeterminate {
+  border-color: var(--action-primary-bg);
+  background: var(--action-primary-bg);
+}
+
+.ft-checkbox:checked:hover:not(:disabled),
+.ft-checkbox:indeterminate:hover:not(:disabled) {
+  border-color: var(--action-primary-hover);
+  background: var(--action-primary-hover);
+}
+
+.ft-checkbox::after {
+  position: absolute;
+  content: '';
+  left: 4px;
+  top: 1.5px;
+  width: 4px;
+  height: 7px;
+  border-right: 1.6px solid var(--action-primary-text);
+  border-bottom: 1.6px solid var(--action-primary-text);
+  transform: rotate(45deg) scale(0);
+  transition: transform var(--duration-hover) var(--ease-out);
+}
+
+.ft-checkbox--sm::after {
+  left: 3.5px;
+  top: 1px;
+  width: 3px;
+  height: 6px;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
+}
+
+.ft-checkbox--lg::after {
+  left: 5px;
+  top: 2px;
+  width: 4.5px;
+  height: 8px;
+  border-right-width: 1.8px;
+  border-bottom-width: 1.8px;
+}
+
+.ft-checkbox:checked::after {
+  transform: rotate(45deg) scale(1);
+}
+
+.ft-checkbox:indeterminate::after {
+  left: 2.5px;
+  right: 2.5px;
+  top: 50%;
+  width: auto;
+  height: 1.5px;
+  margin-top: -0.75px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--action-primary-text);
+  transform: none;
+}
+
+.ft-checkbox--sm:indeterminate::after {
+  left: 2px;
+  right: 2px;
+}
+
+.ft-checkbox:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-focus-ring);
+}
+
+.ft-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft-checkbox,
+  .ft-checkbox::after {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ft-checkbox {
+    border-color: CanvasText;
+  }
+  .ft-checkbox:checked,
+  .ft-checkbox:indeterminate {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .ft-checkbox:checked::after {
+    border-color: HighlightText;
+  }
+  .ft-checkbox:indeterminate::after {
+    background: HighlightText;
+  }
+  .ft-checkbox:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
+  }
+}

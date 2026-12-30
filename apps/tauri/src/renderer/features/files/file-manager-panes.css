@@ -68,6 +68,13 @@
   background: var(--surface-input);
 }
 
+.file-manager .pane-path-bar-actions .follow-shell-cwd-toggle:hover:not(:disabled),
+.file-manager .pane-path-bar-actions .follow-shell-cwd-toggle.is-active {
+  border-color: var(--focus-outline);
+  background: var(--surface-input);
+  color: var(--accent-secondary);
+}
+
 :root:is([data-theme-base='codex'], [data-theme-preset^='iterm2-'])
   .file-manager
   :is(.pane-path-bar, .pane-filter-bar, .remote-directory-tree-header, .fs-file-table th) {

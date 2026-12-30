@@ -8,6 +8,7 @@ import type {
 } from '@fileterm/core'
 import { StableButtonLabel } from '../common/stable-button-content'
 import { Button } from '../../components/common/button/button'
+import { AppIcon } from '../common/app-icon'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { DropdownSelect } from '../common/dropdown-select'
 import { TransferPane } from './transfer-pane'
@@ -27,7 +28,8 @@ export function FileTransferWorkspace({
   sessions,
   initialTabId,
   initialPath,
-  isActive
+  isActive,
+  onBackToHome
 }: {
   api?: FileTermDesktopApi
   onApplySnapshot?(snapshot: WorkspaceSnapshot): void
@@ -36,6 +38,7 @@ export function FileTransferWorkspace({
   initialTabId?: string
   initialPath?: string
   isActive: boolean
+  onBackToHome?(): void
 }) {
   const left = useTransferPane(api, sessions, initialTabId, initialPath)
   const right = useTransferPane(api, sessions)
@@ -242,9 +245,23 @@ export function FileTransferWorkspace({
       }}
     >
       <header className="file-transfer-workspace__toolbar">
-        <div>
+        {onBackToHome ? (
+          <>
+            <Button
+              variant="ghost"
+              size="compact"
+              className="file-transfer-workspace__back-home"
+              icon={<AppIcon name="home" size={14} />}
+              title={t.backToHome}
+              onClick={onBackToHome}
+            >
+              {t.backToHome}
+            </Button>
+            <span className="file-transfer-workspace__divider" aria-hidden="true" />
+          </>
+        ) : null}
+        <div className="file-transfer-workspace__heading">
           <h2>{t.fileTransferWorkspace}</h2>
-          <p>{t.fileTransferRelayHint}</p>
         </div>
         <DropdownSelect
           className="file-transfer-workspace__policy"

@@ -30,7 +30,11 @@ import { ConnectionTransferAdvancedSection } from './connection-transfer-advance
 import { ConnectionSshSection } from './connection-ssh-section'
 import { ConnectionRdpAdvancedSection } from './connection-desktop-section'
 import { ConnectionTerminalSection } from './connection-terminal-section'
-import { isValidFtpCertificateFingerprint, type SshConnectionSettingKey } from './connection-modal-utils'
+import {
+  isValidFtpCertificateFingerprint,
+  svnProfileInput,
+  type SshConnectionSettingKey
+} from './connection-modal-utils'
 
 const CONNECTION_TEST_RETRY_COOLDOWN_MS = 5000
 
@@ -87,7 +91,16 @@ export function ConnectionModal({
   const tagSuggestions = useMemo(() => collectKnownConnectionTags(profiles), [profiles])
   const editingType = editingProfileId ? profiles.find((profile) => profile.id === editingProfileId)?.type : undefined
   const createAdditional = Boolean(editingType && form.type !== editingType)
-  const usesSavedCredentials = !createAdditional
+  const svnCredentialsChanged =
+    form.type === 'svn' &&
+    profiles.some(
+      (profile) =>
+        profile.id === (editingProfileId ?? form.copyPasswordFromProfileId) &&
+        profile.type === 'svn' &&
+        profile.hasSavedPassword &&
+        (profile.remotePath !== svnProfileInput(form)?.remotePath || profile.username !== form.username.trim())
+    )
+  const usesSavedCredentials = !createAdditional && !svnCredentialsChanged
   const hasCopiedPassword =
     Boolean(form.copyPasswordFromProfileId) &&
     profiles.some(
@@ -110,7 +123,7 @@ export function ConnectionModal({
     graphical || form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
   const supportsFilePaneMode =
     form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
-  const supportsTerminal = !graphical && form.type !== 'ftp' && form.type !== 'sftp'
+  const supportsTerminal = form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial'
   const supportsSessionLogs = supportsTerminal
   const supportsAdvanced = form.type === 'ssh' || form.type === 'ftp' || form.type === 'sftp' || form.type === 'rdp'
   const supportsReliability =
@@ -176,17 +189,18 @@ export function ConnectionModal({
     supportsSessionLogs
   ])
 
-  const connectionTabTitle = graphical
-    ? form.type.toUpperCase()
-    : form.type === 'sftp'
-      ? 'SFTP'
-      : form.type === 'ftp'
-        ? t.ftpConnection
-        : form.type === 'telnet'
-          ? t.telnetConnection
-          : form.type === 'serial'
-            ? t.serialConnection
-            : t.sshConnection
+  const connectionTabTitle =
+    graphical || form.type === 'svn'
+      ? form.type.toUpperCase()
+      : form.type === 'sftp'
+        ? 'SFTP'
+        : form.type === 'ftp'
+          ? t.ftpConnection
+          : form.type === 'telnet'
+            ? t.telnetConnection
+            : form.type === 'serial'
+              ? t.serialConnection
+              : t.sshConnection
 
   const isFormBusy = isSubmitting || isTestingConnection
   const isTestBusy = isFormBusy || isTestRetryCoolingDown
@@ -493,6 +507,11 @@ export function ConnectionModal({
                     supportsExtendedParity={supportsExtendedParity}
                   />
                 ) : null}
+                {section === 'ssh' && svnCredentialsChanged && !form.password && (
+                  <p className="ssh-field-hint" role="status">
+                    {t.svnCredentialsChanged}
+                  </p>
+                )}
                 {section === 'files' && supportsFilePaneMode ? (
                   <ConnectionFilePaneSection form={form} setForm={setForm} />
                 ) : null}

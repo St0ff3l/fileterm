@@ -1,3 +1,4 @@
+import type { DownloadSelection } from '@fileterm/core'
 import { useAddPathBookmark } from './path-bookmark-provider'
 import type { LocalFileItem, RemoteFileItem } from '@fileterm/core'
 import { WINDOWS_DRIVES_PATH } from '../../app/app-utils'
@@ -6,6 +7,7 @@ import type { FileContextMenuState } from './file-manager-types'
 import { FileContextMenu } from './file-context-menu'
 
 export function FileManagerContextMenuHost({
+  archiveAvailable,
   activeSessionRemotePath,
   canChangeContextPermissions,
   canCopyContextItems,
@@ -48,6 +50,7 @@ export function FileManagerContextMenuHost({
   setResetColumnsTrigger
 }: {
   activeSessionRemotePath: string
+  archiveAvailable?: boolean
   canChangeContextPermissions: boolean
   canCopyContextItems: boolean
   canCopyContextPath: boolean
@@ -66,12 +69,12 @@ export function FileManagerContextMenuHost({
   contextRemoteSelection: RemoteFileItem[]
   localPath: string
   localPaneVisible: boolean
-  onChooseUploadFiles(): void
+  onChooseUploadFiles(gzip?: boolean): void
   onClose(): void
   onCopyItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onCopyPath(): void
   onCutItems(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null, selection?: DownloadSelection): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
   onOpenLocalItem(item: LocalFileItem): void
   onOpenRemoteItem(item: RemoteFileItem): void
@@ -84,15 +87,34 @@ export function FileManagerContextMenuHost({
   onRequestNewFolder(pane: 'local' | 'remote', directoryPath: string): void
   onRequestQuickDelete(pane: 'local' | 'remote', items: Array<LocalFileItem | RemoteFileItem>): void
   onRequestRename(pane: 'local' | 'remote', item: LocalFileItem | RemoteFileItem): void
-  onUploadFiles(items: LocalFileItem[]): void
+  onUploadFiles(items: LocalFileItem[], targetDirectory?: string, gzip?: boolean): void
   setResetColumnsTrigger: (value: number | ((previous: number) => number)) => void
   singleContextItem: LocalFileItem | RemoteFileItem | null | undefined
 }) {
   const addBookmark = useAddPathBookmark()
+  const remote = contextMenu.pane === 'remote'
+  const uploadSelection = !remote && contextLocalSelection.some((item) => item.name !== '..')
+  const archiveUpload =
+    archiveAvailable && (remote || uploadSelection)
+      ? (gzip: boolean) => {
+          if (remote) onChooseUploadFiles(gzip)
+          else onUploadFiles(contextLocalSelection, undefined, gzip)
+        }
+      : undefined
   const chooseRemoteDownload = contextMenu.pane === 'remote' && window.fileterm?.isDesktop
   const showLocalDownload = chooseRemoteDownload && localPaneVisible && localPath && localPath !== WINDOWS_DRIVES_PATH
   return (
     <FileContextMenu
+      onArchiveUpload={archiveUpload}
+      downloadMenu={
+        chooseRemoteDownload
+          ? {
+              archives: Boolean(archiveAvailable),
+              local: Boolean(showLocalDownload),
+              start: (directory, selection) => onDownloadFiles(contextRemoteSelection, directory, selection)
+            }
+          : undefined
+      }
       onBookmark={(item) => addBookmark(contextMenu.pane, item)}
       canChangePermissions={canChangeContextPermissions}
       canCopy={canCopyContextItems}
@@ -105,7 +127,7 @@ export function FileManagerContextMenuHost({
       canPaste={canPasteIntoContextPane}
       canQuickDelete={canQuickDelete}
       canRename={canRenameContextItem}
-      canUpload={canUploadContextItems}
+      canUpload={canUploadContextItems || Boolean(archiveUpload)}
       item={singleContextItem ?? contextLocalItem ?? contextRemoteItem}
       pane={contextMenu.pane}
       position={{ x: contextMenu.x, y: contextMenu.y }}
@@ -154,14 +176,6 @@ export function FileManagerContextMenuHost({
         }
         onClose()
       }}
-      onDownloadToLocalFolder={
-        showLocalDownload
-          ? () => {
-              onDownloadFiles(contextRemoteSelection)
-              onClose()
-            }
-          : undefined
-      }
       onNewFile={() => {
         onRequestNewFile(contextMenu.pane, contextMenu.pane === 'local' ? localPath : activeSessionRemotePath)
         onClose()
@@ -188,7 +202,7 @@ export function FileManagerContextMenuHost({
         onClose()
       }}
       onUpload={() => {
-        if (contextLocalItem) {
+        if (!remote && contextLocalItem) {
           if (contextLocalSelection.length) {
             onUploadFiles(contextLocalSelection)
           }

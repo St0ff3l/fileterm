@@ -275,6 +275,10 @@ pub(crate) fn reject_unsupported(command: WorkerCmd, message: &str) {
         WorkerCmd::ReadRemoteFile { respond_to, .. } => {
             let _ = respond_to.send(Err(message.to_string()));
         }
+        #[cfg(feature = "desktop")]
+        WorkerCmd::ArchiveChannel(reply) => { let _ = reply.send(Err("打包传输需要 SSH 命令通道".into())); }
+        #[cfg(feature = "desktop")]
+        WorkerCmd::VersionControl(command) => command.reject(),
         WorkerCmd::ReadNetworkConnections { respond_to }
         | WorkerCmd::ReadRootHostTool { respond_to, .. }
         | WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {
