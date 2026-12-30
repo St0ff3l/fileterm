@@ -45,6 +45,57 @@ static ICONS: LazyLock<[AppIcon; 9]> = LazyLock::new(|| {
     ]
 });
 
+// Downsample once per physical size so the GPU does not skip fine strokes in 512px icons.
+struct IconPreview;
+
+fn thumbnail(bytes: &[u8], side: u32) -> image::ImageResult<image::RgbaImage> {
+    let mut pixels = image::load_from_memory(bytes)?
+        .thumbnail_exact(side, side)
+        .into_rgba8();
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2); // GPUI uploads BGRA.
+    }
+    Ok(pixels)
+}
+
+impl Asset for IconPreview {
+    type Source = (Arc<Image>, u32);
+    type Output = Result<Arc<RenderImage>, ImageCacheError>;
+
+    fn load(
+        source: Self::Source,
+        _: &mut App,
+    ) -> impl Future<Output = Self::Output> + Send + 'static {
+        let (icon, side) = source;
+        async move {
+            let pixels = thumbnail(&icon.bytes, side)?;
+            Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
+        }
+    }
+}
+
+#[::core::prelude::v1::test]
+fn icon_previews_keep_partial_coverage() {
+    for (name, _, _, icon) in ICONS.iter() {
+        let pixels = thumbnail(&icon.bytes, 50).unwrap();
+        assert_eq!(pixels.dimensions(), (50, 50));
+        assert!(pixels.pixels().any(|p| (1..255).contains(&p[3])), "{name}");
+    }
+}
+
+// Draw one continuous outline instead of overlapping a border and a zero-blur shadow.
+fn outline(color: Hsla, radius: f32, outset: f32, width: f32) -> Div {
+    div()
+        .absolute()
+        .top(unit(-outset))
+        .bottom(unit(-outset))
+        .left(unit(-outset))
+        .right(unit(-outset))
+        .rounded(unit(radius))
+        .border(unit(width))
+        .border_color(color)
+}
+
 fn preview(p: Palette, theme: &str, light: bool, split: bool) -> Div {
     let mode = if light { "light" } else { "dark" };
     let color = |part: &str| Palette::preview_color(theme, &format!("preview-{mode}-{part}"));
@@ -55,6 +106,7 @@ fn preview(p: Palette, theme: &str, light: bool, split: bool) -> Div {
         .flex_none()
         .relative()
         .bg(sidebar)
+        .rounded_t(unit(5.))
         .border_b_1()
         .border_color(divider)
         .flex()
@@ -96,6 +148,7 @@ fn preview(p: Palette, theme: &str, light: bool, split: bool) -> Div {
                     div()
                         .w(unit(34.))
                         .bg(sidebar)
+                        .rounded_bl(unit(5.))
                         .border_r_1()
                         .border_color(divider),
                 )
@@ -163,13 +216,15 @@ impl Workspace {
                     .pt(unit(10.))
                     .pb(unit(12.))
                     .border_1()
-                    .border_color(if selected { p.highlight } else { p.border })
+                    .border_color(if selected {
+                        p.border.opacity(0.)
+                    } else {
+                        p.border
+                    })
                     .rounded(unit(10.))
                     .hover(|d| d.bg(p.hover))
                     .when(selected, |d| {
-                        d.bg(p.hover).shadow(vec![
-                            BoxShadow::new(unit(0.), unit(0.), p.highlight).spread_radius(unit(2.)),
-                        ])
+                        d.bg(p.hover).child(outline(p.highlight, 12., 3., 3.))
                     })
                     .focus_visible(|d| d.border_color(p.highlight))
                     .child(div().w_full().h(unit(72.)).child(preview(
@@ -220,7 +275,8 @@ impl Workspace {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(unit(20.))
+            .gap_x(unit(24.))
+            .gap_y(unit(12.))
             .pb(unit(4.));
         for (title, range) in [
             (tr(zh, "液态玻璃", "Liquid Glass"), 0..2),
@@ -228,6 +284,7 @@ impl Workspace {
             (tr(zh, "旧版", "Legacy"), 6..9),
         ] {
             let mut group = div().flex().items_center().gap(unit(9.));
+            let divider = range.start > 0;
             for (key, cn, en, image) in &ICONS[range] {
                 let selected = active == *key;
                 let label = tr(zh, cn, en);
@@ -243,13 +300,15 @@ impl Workspace {
                         .rounded(unit(11.))
                         .hover(|d| d.bg(p.hover))
                         .focus_visible(|d| d.bg(p.active))
-                        .when(selected, |d| {
-                            d.shadow(vec![
-                                BoxShadow::new(unit(0.), unit(0.), p.highlight)
-                                    .spread_radius(unit(3.)),
-                            ])
-                        })
-                        .child(img(image.clone()).size_full())
+                        .when(selected, |d| d.child(outline(p.highlight, 15., 4., 2.)))
+                        .child(
+                            img(ImageSource::Custom(Arc::new(move |w, cx| {
+                                let side = (f32::from(unit(40.)) * w.scale_factor()).round().max(1.)
+                                    as u32;
+                                w.use_asset::<IconPreview>(&(image.clone(), side), cx)
+                            })))
+                            .size_full(),
+                        )
                         .on_click(cx.listener(move |ws, _, w, cx| {
                             if ws.settings_current(generation) {
                                 ws.set_preference(json!({"appIcon":key}), w, cx)
@@ -262,7 +321,18 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(unit(8.))
+                    .gap(unit(9.))
+                    .when(divider, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .left(unit(-12.))
+                                .bottom(unit(2.))
+                                .h(unit(36.))
+                                .w(unit(1.))
+                                .bg(p.border_default),
+                        )
+                    })
                     .child(
                         div()
                             .text_size(crate::ui::text(12.))
@@ -281,10 +351,12 @@ impl Workspace {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(unit(20.))
+            .gap_x(unit(20.))
+            .gap_y(unit(12.))
             .child(
                 div()
                     .flex_1()
+                    .flex_basis(unit(202.))
                     .min_w(unit(140.))
                     .flex()
                     .flex_col()

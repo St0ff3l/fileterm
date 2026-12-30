@@ -36,6 +36,11 @@ fn settings_tabs_filter_and_persist(cx: &mut gpui_kit::TestAppContext) {
         });
         w.render_frame(cx);
         assert_eq!(view.read(cx).store.preferences["pillButtons"], true);
+        let first = w.find("settings-icon-glass-light").bounds();
+        let second = w.find("settings-icon-glass-dark").bounds();
+        let next = w.find("settings-icon-folder-straight").bounds();
+        assert_eq!(second.left() - first.right(), crate::ui::unit(9.));
+        assert_eq!(next.left() - second.right(), crate::ui::unit(24.));
         w.click("settings-theme-light", cx);
         assert_eq!(view.read(cx).store.preferences["theme"], "fileterm-light");
         w.click("settings-theme-dark", cx);
