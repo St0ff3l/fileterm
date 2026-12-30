@@ -1,0 +1,27 @@
+name: Desktop package scope
+
+on:
+  workflow_call:
+    outputs:
+      targets:
+        value: ${{ jobs.scope.outputs.targets }}
+      linux:
+        value: ${{ jobs.scope.outputs.linux }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+      linux: ${{ steps.plan.outputs.linux }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 tests/ci/package-scope.py
+      - id: plan
+        run: python3 .github/scripts/package-scope.py >> "$GITHUB_OUTPUT"

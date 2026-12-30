@@ -183,38 +183,17 @@ jobs:
         timeout-minutes: 5
         run: cargo test --manifest-path tests/ci/tauri-windows-scheduler/Cargo.toml --locked --features windows-scheduler-fixture -- --test-threads=1
 
+  package-scope:
+    uses: ./.github/workflows/package-scope.yml
+
   tauri-package-smoke:
+    needs: package-scope
+    if: needs.package-scope.outputs.targets != '[]'
     name: Tauri unsigned package smoke (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos
-            os: macos-26
-            rust_target: aarch64-apple-darwin
-            build_script: release:mac
-          - platform: macos-intel
-            os: macos-26-intel
-            rust_target: x86_64-apple-darwin
-            build_script: release:mac:x64
-          - platform: windows
-            os: windows-2022
-            rust_target: x86_64-pc-windows-msvc
-            build_script: release:win
-          - platform: windows-arm64
-            os: windows-11-vs2026-arm
-            rust_target: aarch64-pc-windows-msvc
-            build_script: release:win:arm64
-          - platform: linux
-            os: ubuntu-22.04
-            rust_target: x86_64-unknown-linux-gnu
-            build_script: release:linux
-            arch: x86_64
-          - platform: linux-arm64
-            os: ubuntu-22.04-arm
-            rust_target: aarch64-unknown-linux-gnu
-            build_script: release:linux:arm64
-            arch: arm64
+        include: ${{ fromJSON(needs.package-scope.outputs.targets) }}
     runs-on: ${{ matrix.os }}
     env:
       TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
@@ -392,7 +371,8 @@ jobs:
 
   tauri-arch-package-smoke:
     name: Tauri Arch package smoke
-    needs: tauri-package-smoke
+    needs: [package-scope, tauri-package-smoke]
+    if: needs.package-scope.outputs.linux == 'true'
     runs-on: ubuntu-22.04
 
     steps:
@@ -514,6 +494,7 @@ jobs:
     needs:
       - tauri-renderer-and-shared-quality
       - tauri-socket-lifecycle
+      - package-scope
       - tauri-package-smoke
       - tauri-arch-package-smoke
       - tauri-serial-virtual
@@ -525,6 +506,9 @@ jobs:
         env:
           RENDERER_RESULT: "${{ needs['tauri-renderer-and-shared-quality'].result }}"
           SOCKET_RESULT: "${{ needs['tauri-socket-lifecycle'].result }}"
+          SCOPE_RESULT: ${{ needs.package-scope.result }}
+          EXPECT_PACKAGE: ${{ needs.package-scope.outputs.targets == '[]' && 'skipped' || 'success' }}
+          EXPECT_ARCH: ${{ needs.package-scope.outputs.linux == 'false' && 'skipped' || 'success' }}
           PACKAGE_RESULT: "${{ needs['tauri-package-smoke'].result }}"
           ARCH_PACKAGE_RESULT: "${{ needs['tauri-arch-package-smoke'].result }}"
           SERIAL_RESULT: "${{ needs['tauri-serial-virtual'].result }}"
@@ -542,8 +526,9 @@ jobs:
 
           if [ "$RENDERER_RESULT" != success ] ||
             [ "$SOCKET_RESULT" != success ] ||
-            [ "$PACKAGE_RESULT" != success ] ||
-            [ "$ARCH_PACKAGE_RESULT" != success ] ||
+            [ "$SCOPE_RESULT" != success ] ||
+            [ "$PACKAGE_RESULT" != "$EXPECT_PACKAGE" ] ||
+            [ "$ARCH_PACKAGE_RESULT" != "$EXPECT_ARCH" ] ||
             [ "$SERIAL_RESULT" != success ] ||
             [ "$PROTOCOL_RESULT" != success ] ||
             [ "$SECURITY_RESULT" != success ]; then
