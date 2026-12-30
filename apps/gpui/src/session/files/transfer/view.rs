@@ -110,6 +110,12 @@ impl Render for Board {
                     .accessibility_label(copy)
                     .loading(self.busy)
                     .disabled(!ready)
+                    .when(!ready, |button| {
+                        // CSS fades the entire button over the workspace, including its label.
+                        let alpha = if self.busy { 0.8 } else { 0.55 };
+                        button.bg(p.accent.opacity(alpha))
+                            .text_color(p.bg.blend(p.on_accent.opacity(alpha)))
+                    })
                     .child(div().text_size(copy_font).font_weight(FontWeight::SEMIBOLD).child(copy))
                     .on_click(cx.listener(|b, _, w, cx| {
                         if let Some(i) = b.active {

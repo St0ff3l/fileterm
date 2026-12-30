@@ -624,7 +624,11 @@ fn native_frames() {
                         let pixel =
                             image.get_pixel(at(bounds.left() + px(5.)), at(bounds.center().y));
                         // The floating menu casts a translucent shadow on the active dock button.
-                        let tolerance = if matches!(name,"session-history"|"session-options") {2} else {0};
+                        let tolerance = match name {
+                            "session-history" | "session-options" => 2,
+                            "transfers" | "transfers-busy" => 1, // alpha blend rounding
+                            _ => 0,
+                        };
                         assert!(pixel.0[..3].iter().zip(expected).all(|(a,b)|a.abs_diff(b)<=tolerance),
                             "{name} / {bounds:?}: {:?}, expected {expected:?}",pixel.0);
                     };
@@ -682,6 +686,9 @@ fn native_frames() {
                                 pixel[2] > 180 && pixel[2] > pixel[0]
                             }), "missing keyboard focus outline");
                         }
+                        // 55% primary fill over the dark workspace before display color management.
+                        "transfers" => check("transfer-copy", [31, 68, 122]),
+                        "transfers-busy" => check("transfer-copy", [35, 90, 167]),
                         "editor-advanced" => {
                             check("editor-section-general", [36; 3]);
                             check("editor-section-advanced", [42; 3]);
@@ -728,6 +735,11 @@ fn native_frames() {
                         assert_eq!(view.read(cx).page, page);
                         capture(name, w, cx);
                         if page == Page::Transfers {
+                            view.update(cx, |ws, cx| ws.set_transfer_busy_fixture(true, cx));
+                            capture("transfers-busy", w, cx);
+                            assert_eq!(w.find("transfer-copy").disabled(), Some(true));
+                            view.update(cx, |ws, cx| ws.set_transfer_busy_fixture(false, cx));
+                            w.render_frame(cx);
                             w.click(("close", 1usize), cx);
                             assert_eq!(view.read(cx).sessions.order.len(), 1);
                         }

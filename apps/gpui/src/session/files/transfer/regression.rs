@@ -49,6 +49,15 @@ fn transfer_toolbar_and_columns_stay_aligned_when_wrapped(cx: &mut TestAppContex
                 assert_eq!(w.find("copy-policy").bounds(), policy);
                 assert_eq!(w.find("transfer-copy").bounds(), copy);
             }
+            for busy in [true, false] {
+                board.update(cx, |b, cx| {
+                    b.busy = busy;
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                assert_eq!(w.find("transfer-copy").disabled(), Some(true));
+                assert_eq!(w.find("transfer-copy").bounds(), copy);
+            }
             assert!(w.find("transfer-queue").bounds().top() > left.bottom());
             let old = board.read(cx).ends[0].files.sort;
             w.click(("transfer-heading", 0usize), cx);

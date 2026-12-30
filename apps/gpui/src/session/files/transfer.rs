@@ -71,6 +71,18 @@ impl Workspace {
         self.sessions.transfer_source = None;
         self.sessions.transfer_queue = false;
     }
+    #[cfg(all(test, windows))]
+    pub(crate) fn set_transfer_busy_fixture(&self, busy: bool, cx: &mut App) {
+        self.sessions
+            .transfer
+            .as_ref()
+            .unwrap()
+            .update(cx, |board, cx| {
+                board.busy = busy;
+                cx.notify();
+            });
+    }
+
     pub(crate) fn transfer_page(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
