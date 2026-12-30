@@ -27,6 +27,24 @@ fn compact(width: Pixels) -> bool {
 }
 
 impl Confirmation {
+    pub fn child(mut self, child: impl IntoElement) -> Self {
+        self.dialog = self.dialog.child(child);
+        self
+    }
+
+    pub fn keyboard(mut self, enabled: bool) -> Self {
+        self.dialog = self.dialog.keyboard(enabled);
+        self
+    }
+
+    pub fn on_cancel(
+        mut self,
+        callback: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        self.dialog = self.dialog.on_cancel(callback);
+        self
+    }
+
     pub fn in_window(mut self, w: &Window) -> Self {
         if compact(w.viewport_size().width) {
             self.dialog = self

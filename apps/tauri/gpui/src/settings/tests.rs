@@ -61,7 +61,7 @@ fn settings_tabs_filter_and_persist(cx: &mut gpui_kit::TestAppContext) {
         w.click("topologyServiceProbeIntervalSeconds", cx);
         w.render_frame(cx);
     });
-    cx.simulate_keystrokes("down enter");
+    cx.simulate_keystrokes("end enter");
     cx.update(|w, cx| {
         w.render_frame(cx);
         assert_eq!(

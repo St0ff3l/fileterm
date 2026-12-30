@@ -324,6 +324,14 @@ fn monitor_tabs_follow_their_session_and_do_not_disconnect_it(cx: &mut gpui_kit:
         assert_eq!(workspace.read(cx).sessions.selected(), 2);
         workspace.update(cx, |ws, cx| ws.close_tab(2, w, cx));
         w.render_frame(cx);
+        // Closing a monitor selects its right neighbor until only the terminal remains.
+        assert_eq!(workspace.read(cx).sessions.selected(), 2);
+        assert!(w.try_find(("processes-row", 0usize)).is_some());
+        workspace.update(cx, |ws, cx| ws.close_tab(2, w, cx));
+        w.render_frame(cx);
+        assert!(w.try_find(("network-sockets", 0usize)).is_some());
+        workspace.update(cx, |ws, cx| ws.close_tab(2, w, cx));
+        w.render_frame(cx);
         assert!(w.try_find("terminal-area").is_some());
         assert_eq!(workspace.read(cx).sessions.selected(), 1);
         workspace.update(cx, |ws, cx| {

@@ -282,6 +282,8 @@ mod tests {
                 .update(cx, |_, w, cx| {
                     w.render_frame(cx);
                     w.click("file-ending", cx);
+                    w.press("down", cx);
+                    w.press("enter", cx);
                     view.update(cx, |ws, cx| ws.close_form(w, cx));
                 })
                 .unwrap()
@@ -341,6 +343,8 @@ mod tests {
                 .update(cx, |_, w, cx| {
                     w.render_frame(cx);
                     w.click("file-ending", cx);
+                    w.press("down", cx);
+                    w.press("enter", cx);
                     view.update(cx, |ws, cx| ws.close_form(w, cx));
                     assert!(w.has_active_dialog(cx));
                 })
@@ -393,7 +397,20 @@ mod tests {
                 child
                     .update(cx, |_, w, cx| {
                         w.render_frame(cx);
-                        w.click("file-ending", cx);
+                        if dirty {
+                            w.click("file-ending", cx);
+                            w.press("down", cx);
+                            w.press("enter", cx);
+                        } else {
+                            w.press(
+                                if cfg!(target_os = "macos") {
+                                    "cmd-z"
+                                } else {
+                                    "ctrl-z"
+                                },
+                                cx,
+                            );
+                        }
                     })
                     .unwrap();
             });
@@ -430,6 +447,8 @@ mod tests {
                 .update(cx, |_, w, cx| {
                     w.render_frame(cx);
                     w.click("file-ending", cx);
+                    w.press("down", cx);
+                    w.press("enter", cx);
                 })
                 .unwrap();
             view.update(cx, |ws, cx| {
