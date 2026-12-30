@@ -1,5 +1,5 @@
 import React from 'react'
-import { ServerPreview, serverApi } from './server-preview'
+import { ServerPreview, serverApi, updatePreviews } from './server-preview'
 import { WorkspacePreview, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
@@ -184,7 +184,11 @@ function renderContent(id, theme) {
     return (
       <ServerPreview
         id={id}
-        settings={settings(theme, id === 'server-security' ? 'security' : 'local-terminal', true)}
+        settings={settings(
+          theme,
+          updatePreviews[id] ? 'updates' : id === 'server-security' ? 'security' : 'local-terminal',
+          true
+        )}
       />
     )
   if (/^(workspace|tools|copilot)-/.test(id)) return <WorkspacePreview id={id} />
@@ -742,8 +746,12 @@ window.renderPreview = (id, mode, shape) => {
   previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
   window.fileterm =
     id.startsWith('server-') ||
-    ['settings-security', 'settings-security-actions', 'settings-local-terminal'].includes(id)
-      ? { ...previewFileterm, ...serverApi }
+    ['settings-security', 'settings-security-actions', 'settings-local-terminal', 'settings-updates'].includes(id)
+      ? {
+          ...previewFileterm,
+          ...serverApi,
+          getUpdateStatus: async () => updatePreviews[id] ?? { state: 'idle', updateMode: 'release-page' }
+        }
       : id.startsWith('settings')
         ? undefined
         : /^(workspace|tools|copilot)-/.test(id)

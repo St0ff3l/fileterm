@@ -226,6 +226,10 @@
       "path": "C:\\Windows\\System32\\bash.exe"
     }
   ],
+  "updates": {
+    "server-updates": { "state": "not-available", "updateMode": "release-page" },
+    "server-update-available": { "state": "available", "updateMode": "release-page", "availableVersion": "3.0.0" }
+  },
   "security": {
     "hasLockPassword": true,
     "hasBackupPassword": true,

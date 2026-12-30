@@ -16,7 +16,7 @@ pub(super) async fn record(
     window.update(cx,|_,w,cx|{
         w.resize(size(px(1280.),px(820.)));
         view.update(cx,|ws,cx|{
-            let preferences=json!({"workspaceMode":"server-management","compactTabBar":true,"localTerminalShells":{"win32":"pwsh.exe"}});
+            let preferences=json!({"workspaceMode":"server-management","compactTabBar":true,"autoCheckUpdates":true,"updateChannel":"beta","localTerminalShells":{"win32":"pwsh.exe"}});
             ws.set_preference(preferences,w,cx);
             ws.sessions.clear_copilot();
             ws.store.profiles=data["profiles"].as_array().unwrap().clone();
@@ -34,6 +34,8 @@ pub(super) async fn record(
         "server-scrollback",
         "server-shell",
         "server-security",
+        "server-updates",
+        "server-update-available",
     ] {
         window
             .update(cx, |_, w, cx| match name {
@@ -54,6 +56,10 @@ pub(super) async fn record(
                         &data,
                     );
                     cx.notify();
+                }),
+                "server-updates" | "server-update-available" => view.update(cx, |ws, cx| {
+                    ws.settings.preview_tab("updates", &data);
+                    assert!(ws.update_status_changed(data["updates"][name].clone(), cx));
                 }),
                 _ => {}
             })

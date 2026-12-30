@@ -4,18 +4,18 @@
 
 ## 对照范围
 
-- Tauri 的 91 组场景各有深浅色与胶囊、经典圆角四种组合，共 364 张。
+- Tauri 的 93 组场景各有深浅色与胶囊、经典圆角四种组合，共 372 张。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 90 组直接对应截图，共 360 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 92 组直接对应截图，共 368 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
 
 ## 服务器管理与设置
 
-在[左右对比](index.html?client=compare)中筛选 `server-`，可查看总览卡片、列表、选中节点的拓扑画板、回看与鼠标操作、本地 Shell、已配置密码的会话安全页。两端共用[合成主机和设置样本](../../../apps/gpui/src/visual/server_regions.json)。对照范围为标签栏下方的 1280 × 756 逻辑像素，包含主机导航、详情和页脚。样本仅提供密码是否存在的标记，不包含密码，也不连接主机。
+在[左右对比](index.html?client=compare)中筛选 `server-`，可查看总览卡片、列表、选中节点的拓扑画板、回看与鼠标操作、本地 Shell、已配置密码的会话安全页，以及应用更新的“已是最新版本”和“发现新版”两种状态。两端共用[合成主机和设置样本](../../../apps/gpui/src/visual/server_regions.json)。对照范围为标签栏下方的 1280 × 756 逻辑像素，包含主机导航、详情和页脚。样本仅提供密码是否存在的标记，不包含密码，也不连接主机。
 
-仅重录这六组时，GPUI 可设置 `FILETERM_SERVER_PREVIEWS_ONLY=1`，录制后移除。Tauri 可用 `--only server-overview server-list server-topology server-scrollback server-shell server-security`。独立窗口的 `settings-local-terminal`、`settings-security` 和 `settings-security-actions` 需另外录制。
+仅重录这八组时，GPUI 可设置 `FILETERM_SERVER_PREVIEWS_ONLY=1`，录制后移除。Tauri 可用 `--only server-overview server-list server-topology server-scrollback server-shell server-security server-updates server-update-available`。独立窗口的 `settings-local-terminal`、`settings-security`、`settings-security-actions` 和 `settings-updates` 需另外录制。应用更新截图使用合成状态，独立设置窗口展示尚未检查的状态，录制过程中不访问发布页或下载更新。
 
 ## SSH 工作区、主机工具与 AI
 
@@ -53,7 +53,7 @@
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 91 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 93 组。
 
 | 入口                                                                                                                     | 待录场景                                                                     |
 | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |

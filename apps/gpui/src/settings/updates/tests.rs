@@ -174,6 +174,27 @@ fn update_controls_keep_their_width_and_respect_distribution(cx: &mut gpui_kit::
                 assert!(w.try_find("route-selected").is_none());
             }
         }
+        for (state, mode, release, download, check) in [
+            ("not-available", "release-page", false, false, true),
+            ("available", "release-page", true, false, true),
+            ("available", "in-app", false, true, true),
+            ("downloading", "in-app", false, false, false),
+            ("downloaded", "in-app", false, false, false),
+            ("idle", "release-page", false, false, true),
+        ] {
+            view.update(cx, |ws, cx| {
+                assert!(ws.update_status_changed(json!({"state":state,"updateMode":mode}), cx))
+            });
+            w.render_frame(cx);
+            for (id, visible) in [
+                ("release-page", release),
+                ("download-update", download),
+                ("check-update", check),
+                ("install-update", state == "downloaded"),
+            ] {
+                assert_eq!(w.try_find(id).is_some(), visible, "{id} for {state}/{mode}");
+            }
+        }
         w.click("autoCheckUpdates", cx);
         w.render_frame(cx);
         w.render_frame(cx);

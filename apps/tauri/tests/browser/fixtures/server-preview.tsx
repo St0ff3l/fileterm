@@ -12,7 +12,11 @@ const subscribe = () => noop
 export const serverApi = {
   platform: 'win32',
   isDesktop: true,
-  getUiPreferences: async () => ({ localTerminalShells: { win32: 'pwsh.exe' } }),
+  getUiPreferences: async () => ({
+    localTerminalShells: { win32: 'pwsh.exe' },
+    autoCheckUpdates: true,
+    updateChannel: 'beta'
+  }),
   getUiStateItem: async (key) =>
     key === 'server-management.insights.v1'
       ? JSON.stringify(data.config)
@@ -24,9 +28,10 @@ export const serverApi = {
   getSecuritySettings: async () => data.security,
   onSecuritySettingsChanged: subscribe,
   onUpdateStatus: subscribe,
-  onUiPreferencesChanged: subscribe,
-  getUpdateStatus: async () => ({ status: 'idle' })
+  onUiPreferencesChanged: subscribe
 }
+export const updatePreviews = data.updates
+
 const common = {
   profiles: data.profiles,
   workspaceTabs: [],

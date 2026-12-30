@@ -3844,48 +3844,8 @@
     }
   },
   {
-    "id": "settings-updates",
-    "title": "设置：应用更新",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "settings-agent",
     "title": "设置：MCP / CLI",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-updates",
-    "title": "设置：应用更新",
     "variant": "dark",
     "shape": "classic",
     "target": ".settings-modal",
@@ -3924,26 +3884,6 @@
     }
   },
   {
-    "id": "settings-updates",
-    "title": "设置：应用更新",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "settings-agent",
     "title": "设置：MCP / CLI",
     "variant": "light",
@@ -3964,3069 +3904,3449 @@
     }
   },
   {
+    "id": "session-commands",
+    "title": "SSH 底部区域 · 命令预览",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-files",
+    "title": "SSH 底部区域 · 文件",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-temporary",
+    "title": "SSH 底部区域 · 命令 · 临时编辑",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnels",
+    "title": "SSH 底部区域 · 隧道",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-commands",
+    "title": "SSH 底部区域 · 命令预览",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-files",
+    "title": "SSH 底部区域 · 文件",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-temporary",
+    "title": "SSH 底部区域 · 命令 · 临时编辑",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnels",
+    "title": "SSH 底部区域 · 隧道",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-commands",
+    "title": "SSH 底部区域 · 命令预览",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-files",
+    "title": "SSH 底部区域 · 文件",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-temporary",
+    "title": "SSH 底部区域 · 命令 · 临时编辑",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnels",
+    "title": "SSH 底部区域 · 隧道",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-commands",
+    "title": "SSH 底部区域 · 命令预览",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-files",
+    "title": "SSH 底部区域 · 文件",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-temporary",
+    "title": "SSH 底部区域 · 命令 · 临时编辑",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnels",
+    "title": "SSH 底部区域 · 隧道",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-command-list",
+    "title": "SSH 底部区域 · 命令列表与选中预览",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnel-list",
+    "title": "SSH 底部区域 · 运行中与已停止的隧道",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-command-list",
+    "title": "SSH 底部区域 · 命令列表与选中预览",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnel-list",
+    "title": "SSH 底部区域 · 运行中与已停止的隧道",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-command-list",
+    "title": "SSH 底部区域 · 命令列表与选中预览",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnel-list",
+    "title": "SSH 底部区域 · 运行中与已停止的隧道",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-command-list",
+    "title": "SSH 底部区域 · 命令列表与选中预览",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "session-tunnel-list",
+    "title": "SSH 底部区域 · 运行中与已停止的隧道",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".session-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1048,
+    "height": 427,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-chat",
+    "title": "AI 助手 · 模拟对话与代码块",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-delete",
+    "title": "AI 助手 · 历史会话删除确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 330,
+    "y": 373.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers",
+    "title": "主机工具 · 容器",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-detail",
+    "title": "主机工具 · 容器详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes",
+    "title": "主机工具 · 进程",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes-detail",
+    "title": "主机工具 · 进程详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services",
+    "title": "主机工具 · 服务",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services-detail",
+    "title": "主机工具 · 服务详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux",
+    "title": "主机工具 · tmux",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-detail",
+    "title": "主机工具 · tmux详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-ai",
+    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1608,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1608,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-compact",
+    "title": "SSH 工作区 · 收起监控",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-connecting",
+    "title": "SSH 工作区 · 连接中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-ready",
+    "title": "SSH 工作区 · 监控、终端与文件",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-split",
+    "title": "SSH 工作区 · 左右分屏",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "copilot-chat",
+    "title": "AI 助手 · 模拟对话与代码块",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-delete",
+    "title": "AI 助手 · 历史会话删除确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 330,
+    "y": 373.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers",
+    "title": "主机工具 · 容器",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-detail",
+    "title": "主机工具 · 容器详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes",
+    "title": "主机工具 · 进程",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes-detail",
+    "title": "主机工具 · 进程详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services",
+    "title": "主机工具 · 服务",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services-detail",
+    "title": "主机工具 · 服务详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux",
+    "title": "主机工具 · tmux",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-detail",
+    "title": "主机工具 · tmux详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-ai",
+    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1608,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1608,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-compact",
+    "title": "SSH 工作区 · 收起监控",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-connecting",
+    "title": "SSH 工作区 · 连接中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-ready",
+    "title": "SSH 工作区 · 监控、终端与文件",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-split",
+    "title": "SSH 工作区 · 左右分屏",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "copilot-chat",
+    "title": "AI 助手 · 模拟对话与代码块",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-delete",
+    "title": "AI 助手 · 历史会话删除确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".confirm-action-dialog",
+    "x": 330,
+    "y": 373.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers",
+    "title": "主机工具 · 容器",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-detail",
+    "title": "主机工具 · 容器详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes",
+    "title": "主机工具 · 进程",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes-detail",
+    "title": "主机工具 · 进程详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services",
+    "title": "主机工具 · 服务",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services-detail",
+    "title": "主机工具 · 服务详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux",
+    "title": "主机工具 · tmux",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-detail",
+    "title": "主机工具 · tmux详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-ai",
+    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1608,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1608,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-compact",
+    "title": "SSH 工作区 · 收起监控",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-connecting",
+    "title": "SSH 工作区 · 连接中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-ready",
+    "title": "SSH 工作区 · 监控、终端与文件",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-split",
+    "title": "SSH 工作区 · 左右分屏",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "copilot-chat",
+    "title": "AI 助手 · 模拟对话与代码块",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "copilot-delete",
+    "title": "AI 助手 · 历史会话删除确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".confirm-action-dialog",
+    "x": 330,
+    "y": 373.15625,
+    "width": 540,
+    "height": 153.6875,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers",
+    "title": "主机工具 · 容器",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-detail",
+    "title": "主机工具 · 容器详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes",
+    "title": "主机工具 · 进程",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-processes-detail",
+    "title": "主机工具 · 进程详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services",
+    "title": "主机工具 · 服务",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-services-detail",
+    "title": "主机工具 · 服务详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux",
+    "title": "主机工具 · tmux",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-tmux-detail",
+    "title": "主机工具 · tmux详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-ai",
+    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1608,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1608,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-compact",
+    "title": "SSH 工作区 · 收起监控",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-connecting",
+    "title": "SSH 工作区 · 连接中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-ready",
+    "title": "SSH 工作区 · 监控、终端与文件",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-split",
+    "title": "SSH 工作区 · 左右分屏",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "copilot-history",
+    "title": "AI 助手 · 会话历史",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-nested",
+    "title": "SSH 工作区 · 右侧再次上下分屏",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "copilot-history",
+    "title": "AI 助手 · 会话历史",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-nested",
+    "title": "SSH 工作区 · 右侧再次上下分屏",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "copilot-history",
+    "title": "AI 助手 · 会话历史",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-nested",
+    "title": "SSH 工作区 · 右侧再次上下分屏",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "copilot-history",
+    "title": "AI 助手 · 会话历史",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 368,
+    "height": 780,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "tools-containers-logs",
+    "title": "主机工具 · 容器日志",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 320,
+    "height": 808,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "workspace-nested",
+    "title": "SSH 工作区 · 右侧再次上下分屏",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-menu",
+    "title": "SSH 交互 · 远程目录右键菜单",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-filter-focus",
+    "title": "SSH 交互 · 远程筛选聚焦",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-path-focus",
+    "title": "SSH 交互 · 本地路径聚焦",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-process-tip",
+    "title": "SSH 交互 · 进程完整命令提示",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-scope",
+    "title": "SSH 交互 · 命令发送范围",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-send-selected",
+    "title": "SSH 交互 · 选择会话与记住选择",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-sftp",
+    "title": "SSH 交互 · SFTP 能力详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(36, 36, 36)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "workspace-file-mode",
+    "title": "SSH 交互 · 文件区域模式下拉框",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(240, 240, 242)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "server-list",
+    "title": "服务器总览 · 列表与连接历史",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-overview",
+    "title": "服务器总览 · 卡片与连接详情",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-scrollback",
+    "title": "终端设置 · 回看与鼠标操作",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-security",
+    "title": "会话安全 · 已配置主密码与远程备份密码",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-shell",
+    "title": "终端设置 · 本地 Shell 与检测结果",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-topology",
+    "title": "拓扑画板 · 选中节点与关联节点",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "settings-local-terminal",
+    "title": "设置：本地终端",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security",
+    "title": "设置：会话安全按钮",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security-actions",
+    "title": "设置：安全密码操作",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "server-list",
+    "title": "服务器总览 · 列表与连接历史",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-overview",
+    "title": "服务器总览 · 卡片与连接详情",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-scrollback",
+    "title": "终端设置 · 回看与鼠标操作",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-security",
+    "title": "会话安全 · 已配置主密码与远程备份密码",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-shell",
+    "title": "终端设置 · 本地 Shell 与检测结果",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-topology",
+    "title": "拓扑画板 · 选中节点与关联节点",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "settings-local-terminal",
+    "title": "设置：本地终端",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security",
+    "title": "设置：会话安全按钮",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security-actions",
+    "title": "设置：安全密码操作",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "server-list",
+    "title": "服务器总览 · 列表与连接历史",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-overview",
+    "title": "服务器总览 · 卡片与连接详情",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-scrollback",
+    "title": "终端设置 · 回看与鼠标操作",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-security",
+    "title": "会话安全 · 已配置主密码与远程备份密码",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-shell",
+    "title": "终端设置 · 本地 Shell 与检测结果",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-topology",
+    "title": "拓扑画板 · 选中节点与关联节点",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "settings-local-terminal",
+    "title": "设置：本地终端",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security",
+    "title": "设置：会话安全按钮",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security-actions",
+    "title": "设置：安全密码操作",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "server-list",
+    "title": "服务器总览 · 列表与连接历史",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-overview",
+    "title": "服务器总览 · 卡片与连接详情",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-scrollback",
+    "title": "终端设置 · 回看与鼠标操作",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-security",
+    "title": "会话安全 · 已配置主密码与远程备份密码",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-shell",
+    "title": "终端设置 · 本地 Shell 与检测结果",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-topology",
+    "title": "拓扑画板 · 选中节点与关联节点",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "settings-local-terminal",
+    "title": "设置：本地终端",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security",
+    "title": "设置：会话安全按钮",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "settings-security-actions",
+    "title": "设置：安全密码操作",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "server-update-available",
+    "title": "应用更新 · 发现新版与下载入口",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-updates",
+    "title": "应用更新 · 已是最新版本",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "settings-updates",
+    "title": "设置：应用更新",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "server-update-available",
+    "title": "应用更新 · 发现新版与下载入口",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-updates",
+    "title": "应用更新 · 已是最新版本",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "settings-updates",
+    "title": "设置：应用更新",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "server-update-available",
+    "title": "应用更新 · 发现新版与下载入口",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
+    "id": "server-updates",
+    "title": "应用更新 · 已是最新版本",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".workspace-preview-region",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 756,
+    "background": "rgba(0, 0, 0, 0)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 756
+    }
+  },
+  {
     "id": "settings-updates",
     "title": "设置：应用更新",
     "variant": "light",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "session-commands",
-    "title": "SSH 底部区域 · 命令预览",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-files",
-    "title": "SSH 底部区域 · 文件",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-temporary",
-    "title": "SSH 底部区域 · 命令 · 临时编辑",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnels",
-    "title": "SSH 底部区域 · 隧道",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-commands",
-    "title": "SSH 底部区域 · 命令预览",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-files",
-    "title": "SSH 底部区域 · 文件",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-temporary",
-    "title": "SSH 底部区域 · 命令 · 临时编辑",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnels",
-    "title": "SSH 底部区域 · 隧道",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-commands",
-    "title": "SSH 底部区域 · 命令预览",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-files",
-    "title": "SSH 底部区域 · 文件",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-temporary",
-    "title": "SSH 底部区域 · 命令 · 临时编辑",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnels",
-    "title": "SSH 底部区域 · 隧道",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-commands",
-    "title": "SSH 底部区域 · 命令预览",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-files",
-    "title": "SSH 底部区域 · 文件",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-temporary",
-    "title": "SSH 底部区域 · 命令 · 临时编辑",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnels",
-    "title": "SSH 底部区域 · 隧道",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-command-list",
-    "title": "SSH 底部区域 · 命令列表与选中预览",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnel-list",
-    "title": "SSH 底部区域 · 运行中与已停止的隧道",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-command-list",
-    "title": "SSH 底部区域 · 命令列表与选中预览",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnel-list",
-    "title": "SSH 底部区域 · 运行中与已停止的隧道",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-command-list",
-    "title": "SSH 底部区域 · 命令列表与选中预览",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnel-list",
-    "title": "SSH 底部区域 · 运行中与已停止的隧道",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-command-list",
-    "title": "SSH 底部区域 · 命令列表与选中预览",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "session-tunnel-list",
-    "title": "SSH 底部区域 · 运行中与已停止的隧道",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".session-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1048,
-    "height": 427,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "copilot-chat",
-    "title": "AI 助手 · 模拟对话与代码块",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "copilot-delete",
-    "title": "AI 助手 · 历史会话删除确认",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".confirm-action-dialog",
-    "x": 330,
-    "y": 373.15625,
-    "width": 540,
-    "height": 153.6875,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers",
-    "title": "主机工具 · 容器",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-detail",
-    "title": "主机工具 · 容器详情",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes",
-    "title": "主机工具 · 进程",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes-detail",
-    "title": "主机工具 · 进程详情",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services",
-    "title": "主机工具 · 服务",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services-detail",
-    "title": "主机工具 · 服务详情",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux",
-    "title": "主机工具 · tmux",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux-detail",
-    "title": "主机工具 · tmux详情",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-ai",
-    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1608,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1608,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-compact",
-    "title": "SSH 工作区 · 收起监控",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-connecting",
-    "title": "SSH 工作区 · 连接中",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-ready",
-    "title": "SSH 工作区 · 监控、终端与文件",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-split",
-    "title": "SSH 工作区 · 左右分屏",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "copilot-chat",
-    "title": "AI 助手 · 模拟对话与代码块",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "copilot-delete",
-    "title": "AI 助手 · 历史会话删除确认",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".confirm-action-dialog",
-    "x": 330,
-    "y": 373.15625,
-    "width": 540,
-    "height": 153.6875,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers",
-    "title": "主机工具 · 容器",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-detail",
-    "title": "主机工具 · 容器详情",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes",
-    "title": "主机工具 · 进程",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes-detail",
-    "title": "主机工具 · 进程详情",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services",
-    "title": "主机工具 · 服务",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services-detail",
-    "title": "主机工具 · 服务详情",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux",
-    "title": "主机工具 · tmux",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux-detail",
-    "title": "主机工具 · tmux详情",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-ai",
-    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1608,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1608,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-compact",
-    "title": "SSH 工作区 · 收起监控",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-connecting",
-    "title": "SSH 工作区 · 连接中",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-ready",
-    "title": "SSH 工作区 · 监控、终端与文件",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-split",
-    "title": "SSH 工作区 · 左右分屏",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "copilot-chat",
-    "title": "AI 助手 · 模拟对话与代码块",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "copilot-delete",
-    "title": "AI 助手 · 历史会话删除确认",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".confirm-action-dialog",
-    "x": 330,
-    "y": 373.15625,
-    "width": 540,
-    "height": 153.6875,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers",
-    "title": "主机工具 · 容器",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-detail",
-    "title": "主机工具 · 容器详情",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes",
-    "title": "主机工具 · 进程",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes-detail",
-    "title": "主机工具 · 进程详情",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services",
-    "title": "主机工具 · 服务",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services-detail",
-    "title": "主机工具 · 服务详情",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux",
-    "title": "主机工具 · tmux",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux-detail",
-    "title": "主机工具 · tmux详情",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-ai",
-    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1608,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1608,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-compact",
-    "title": "SSH 工作区 · 收起监控",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-connecting",
-    "title": "SSH 工作区 · 连接中",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-ready",
-    "title": "SSH 工作区 · 监控、终端与文件",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-split",
-    "title": "SSH 工作区 · 左右分屏",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "copilot-chat",
-    "title": "AI 助手 · 模拟对话与代码块",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "copilot-delete",
-    "title": "AI 助手 · 历史会话删除确认",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".confirm-action-dialog",
-    "x": 330,
-    "y": 373.15625,
-    "width": 540,
-    "height": 153.6875,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "18px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "650 18px / 21.6px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers",
-    "title": "主机工具 · 容器",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-detail",
-    "title": "主机工具 · 容器详情",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes",
-    "title": "主机工具 · 进程",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-processes-detail",
-    "title": "主机工具 · 进程详情",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services",
-    "title": "主机工具 · 服务",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-services-detail",
-    "title": "主机工具 · 服务详情",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux",
-    "title": "主机工具 · tmux",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-tmux-detail",
-    "title": "主机工具 · tmux详情",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-ai",
-    "title": "SSH 工作区 · 同时打开 AI 与主机工具",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1608,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1608,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-compact",
-    "title": "SSH 工作区 · 收起监控",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-connecting",
-    "title": "SSH 工作区 · 连接中",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-ready",
-    "title": "SSH 工作区 · 监控、终端与文件",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-split",
-    "title": "SSH 工作区 · 左右分屏",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "copilot-history",
-    "title": "AI 助手 · 会话历史",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-nested",
-    "title": "SSH 工作区 · 右侧再次上下分屏",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "copilot-history",
-    "title": "AI 助手 · 会话历史",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-nested",
-    "title": "SSH 工作区 · 右侧再次上下分屏",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "copilot-history",
-    "title": "AI 助手 · 会话历史",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-nested",
-    "title": "SSH 工作区 · 右侧再次上下分屏",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "copilot-history",
-    "title": "AI 助手 · 会话历史",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 368,
-    "height": 780,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "tools-containers-logs",
-    "title": "主机工具 · 容器日志",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 320,
-    "height": 808,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "workspace-nested",
-    "title": "SSH 工作区 · 右侧再次上下分屏",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-filter-focus",
-    "title": "SSH 交互 · 远程筛选聚焦",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-path-focus",
-    "title": "SSH 交互 · 本地路径聚焦",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-process-tip",
-    "title": "SSH 交互 · 进程完整命令提示",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-filter-focus",
-    "title": "SSH 交互 · 远程筛选聚焦",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-path-focus",
-    "title": "SSH 交互 · 本地路径聚焦",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-process-tip",
-    "title": "SSH 交互 · 进程完整命令提示",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-filter-focus",
-    "title": "SSH 交互 · 远程筛选聚焦",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-path-focus",
-    "title": "SSH 交互 · 本地路径聚焦",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-process-tip",
-    "title": "SSH 交互 · 进程完整命令提示",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-menu",
-    "title": "SSH 交互 · 远程目录右键菜单",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-filter-focus",
-    "title": "SSH 交互 · 远程筛选聚焦",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-path-focus",
-    "title": "SSH 交互 · 本地路径聚焦",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-process-tip",
-    "title": "SSH 交互 · 进程完整命令提示",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-scope",
-    "title": "SSH 交互 · 命令发送范围",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-selected",
-    "title": "SSH 交互 · 选择会话与记住选择",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-scope",
-    "title": "SSH 交互 · 命令发送范围",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-selected",
-    "title": "SSH 交互 · 选择会话与记住选择",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-scope",
-    "title": "SSH 交互 · 命令发送范围",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-selected",
-    "title": "SSH 交互 · 选择会话与记住选择",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-scope",
-    "title": "SSH 交互 · 命令发送范围",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-send-selected",
-    "title": "SSH 交互 · 选择会话与记住选择",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-sftp",
-    "title": "SSH 交互 · SFTP 能力详情",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-sftp",
-    "title": "SSH 交互 · SFTP 能力详情",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-sftp",
-    "title": "SSH 交互 · SFTP 能力详情",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-sftp",
-    "title": "SSH 交互 · SFTP 能力详情",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(36, 36, 36)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "workspace-file-mode",
-    "title": "SSH 交互 · 文件区域模式下拉框",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(240, 240, 242)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "server-list",
-    "title": "服务器总览 · 列表与连接历史",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-overview",
-    "title": "服务器总览 · 卡片与连接详情",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-scrollback",
-    "title": "终端设置 · 回看与鼠标操作",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-security",
-    "title": "会话安全 · 已配置主密码与远程备份密码",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-shell",
-    "title": "终端设置 · 本地 Shell 与检测结果",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-topology",
-    "title": "拓扑画板 · 选中节点与关联节点",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "settings-local-terminal",
-    "title": "设置：本地终端",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-security",
-    "title": "设置：会话安全按钮",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-security-actions",
-    "title": "设置：安全密码操作",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "server-list",
-    "title": "服务器总览 · 列表与连接历史",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-overview",
-    "title": "服务器总览 · 卡片与连接详情",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-scrollback",
-    "title": "终端设置 · 回看与鼠标操作",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-security",
-    "title": "会话安全 · 已配置主密码与远程备份密码",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-shell",
-    "title": "终端设置 · 本地 Shell 与检测结果",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-topology",
-    "title": "拓扑画板 · 选中节点与关联节点",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "settings-local-terminal",
-    "title": "设置：本地终端",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-security",
-    "title": "设置：会话安全按钮",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-security-actions",
-    "title": "设置：安全密码操作",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "server-list",
-    "title": "服务器总览 · 列表与连接历史",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-overview",
-    "title": "服务器总览 · 卡片与连接详情",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-scrollback",
-    "title": "终端设置 · 回看与鼠标操作",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-security",
-    "title": "会话安全 · 已配置主密码与远程备份密码",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-shell",
-    "title": "终端设置 · 本地 Shell 与检测结果",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-topology",
-    "title": "拓扑画板 · 选中节点与关联节点",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "settings-local-terminal",
-    "title": "设置：本地终端",
-    "variant": "light",
     "shape": "pill",
     "target": ".settings-modal",
     "x": 200,
@@ -7044,88 +7364,8 @@
     }
   },
   {
-    "id": "settings-security",
-    "title": "设置：会话安全按钮",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-security-actions",
-    "title": "设置：安全密码操作",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "server-list",
-    "title": "服务器总览 · 列表与连接历史",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-overview",
-    "title": "服务器总览 · 卡片与连接详情",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-scrollback",
-    "title": "终端设置 · 回看与鼠标操作",
+    "id": "server-update-available",
+    "title": "应用更新 · 发现新版与下载入口",
     "variant": "light",
     "shape": "classic",
     "target": ".workspace-preview-region",
@@ -7144,8 +7384,8 @@
     }
   },
   {
-    "id": "server-security",
-    "title": "会话安全 · 已配置主密码与远程备份密码",
+    "id": "server-updates",
+    "title": "应用更新 · 已是最新版本",
     "variant": "light",
     "shape": "classic",
     "target": ".workspace-preview-region",
@@ -7164,88 +7404,8 @@
     }
   },
   {
-    "id": "server-shell",
-    "title": "终端设置 · 本地 Shell 与检测结果",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "server-topology",
-    "title": "拓扑画板 · 选中节点与关联节点",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".workspace-preview-region",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 756,
-    "background": "rgba(0, 0, 0, 0)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 756
-    }
-  },
-  {
-    "id": "settings-local-terminal",
-    "title": "设置：本地终端",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-security",
-    "title": "设置：会话安全按钮",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".settings-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(240, 240, 242)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(46, 46, 50)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
-    "id": "settings-security-actions",
-    "title": "设置：安全密码操作",
+    "id": "settings-updates",
+    "title": "设置：应用更新",
     "variant": "light",
     "shape": "classic",
     "target": ".settings-modal",

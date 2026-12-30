@@ -289,10 +289,11 @@ impl Settings {
     #[cfg(all(test, windows))]
     pub(crate) fn preview_tab(&mut self, tab: &'static str, data: &Value) {
         self.select(tab);
-        self.draft = if tab == "security" {
-            data["security"].clone()
-        } else {
-            json!({"shells":data["shells"]})
+        self.draft = match tab {
+            "security" => data["security"].clone(),
+            "terminal" => json!({"shells":data["shells"]}),
+            "updates" => json!({}),
+            _ => unreachable!(),
         };
     }
     fn select(&mut self, key: &'static str) {

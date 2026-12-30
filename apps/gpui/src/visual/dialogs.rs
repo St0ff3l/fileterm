@@ -118,7 +118,7 @@ fn dialog_previews() {
                         .update(cx, |_, w, cx| {
                             view.update(cx, |s, cx| match kind {
                                 "editor" => s.edit_profile(None, false, w, cx),
-                                "settings" => {s.set_preference(json!({"localTerminalShells":{"win32":"pwsh.exe"}}),w,cx); s.open_settings_window(w, cx)},
+                                "settings" => {s.set_preference(json!({"autoCheckUpdates":true,"updateChannel":"beta","localTerminalShells":{"win32":"pwsh.exe"}}),w,cx); s.open_settings_window(w, cx)},
                                 "connection-manager" => s.open_manager_window(Page::Connections, w, cx),
                                 "command-manager" => s.open_manager_window(Page::Commands, w, cx),
                                 "command-form" => {
@@ -175,6 +175,10 @@ fn dialog_previews() {
                             cx.background_executor().timer(settle).await;
                             child
                                 .update(cx, |_, w, cx| {
+                                    if tab == "updates" {
+                                        w.render_frame(cx);
+                                        view.update(cx, |s, cx| s.load_update_fixture(cx));
+                                    }
                                     if tab == "ai" {
                                         view.update(cx, |s, cx| s.load_empty_provider_fixture(cx));
                                     }
@@ -515,7 +519,7 @@ fn dialog_previews() {
                 }
                 if !server_only {workspace::record(window, &view, cx, &mut shot).await;}
                 server::record(window,&view,cx,&mut shot).await;
-                assert_eq!(recorded.len(), if server_only {6} else if regions_only {32} else {90});
+                assert_eq!(recorded.len(), if server_only {8} else if regions_only {34} else {92});
             }
             window
                 .update(cx, |_, w, cx| {
