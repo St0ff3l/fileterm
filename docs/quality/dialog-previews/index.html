@@ -144,14 +144,17 @@
         background: var(--card);
         box-shadow: 0 5px 18px rgb(0 0 0 / 9%);
       }
-      .preview-card[hidden] {
-        display: none;
-      }
       h2 {
         min-height: 24px;
         margin: 0 0 10px;
         font-size: 15px;
         font-weight: 600;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      a {
+        color: var(--accent);
       }
       .preview-image-link {
         display: grid;
@@ -202,11 +205,19 @@
         <div>
           <h1>弹窗、设置与独立窗口预览</h1>
           <p class="intro">
-            51 个当前 renderer 界面 · 深浅色 × 胶囊圆角开关状态，共 204 张截图。使用合成数据，点击图片可查看原图。
+            51 个场景，使用合成数据。切换客户端保留当前筛选、主题与按钮形状。点击图片查看原图。<a
+              data-other
+              href="form-control-radius.html"
+              >控件圆角预览</a
+            >
           </p>
         </div>
         <div class="status" id="preview-status" aria-live="polite">深色 · 胶囊按钮</div>
         <div class="toolbar" aria-label="预览筛选">
+          <div class="switcher" role="group" aria-label="客户端">
+            <button type="button" data-client-option="tauri" aria-pressed="true">Tauri</button>
+            <button type="button" data-client-option="gpui" aria-pressed="false">GPUI</button>
+          </div>
           <span class="control-label">主题</span>
           <div class="switcher" role="group" aria-label="主题">
             <button type="button" data-theme-option="dark" aria-pressed="true">深色</button>
@@ -218,7 +229,7 @@
             <button type="button" data-shape-option="classic" aria-pressed="false">经典小圆角（关闭）</button>
           </div>
           <label class="control-label" for="preview-search">筛选</label>
-          <input id="preview-search" type="search" placeholder="按名称筛选" autocomplete="off" />
+          <input id="preview-search" type="search" placeholder="名称、ID 或“未覆盖”" autocomplete="off" />
         </div>
       </div>
     </header>
@@ -593,63 +604,6 @@
         <p class="preview-meta">深色 · 胶囊按钮</p>
       </article>
     </main>
-    <script>
-      const state = { theme: 'dark', shape: 'pill' }
-      const query = new URLSearchParams(location.search)
-      if (query.get('theme') === 'light') state.theme = 'light'
-      if (query.get('shape') === 'classic') state.shape = 'classic'
-      const updatePreview = () => {
-        document.body.classList.toggle('light-mode', state.theme === 'light')
-        document.querySelectorAll('[data-theme-option]').forEach((button) => {
-          button.setAttribute('aria-pressed', String(button.dataset.themeOption === state.theme))
-        })
-        document.querySelectorAll('[data-shape-option]').forEach((button) => {
-          button.setAttribute('aria-pressed', String(button.dataset.shapeOption === state.shape))
-        })
-        const folder = state.shape === 'pill' ? state.theme : state.theme + '-classic'
-        document.querySelectorAll('[data-preview-id]').forEach((card) => {
-          const id = card.dataset.previewId
-          const path = folder + '/' + id + '.png'
-          const image = card.querySelector('img')
-          card.querySelector('a').href = path
-          image.src = path
-          image.alt =
-            card.querySelector('h2').textContent +
-            ' · ' +
-            (state.theme === 'dark' ? '深色' : '浅色') +
-            ' · ' +
-            (state.shape === 'pill' ? '胶囊圆角（开启）' : '经典小圆角（关闭）')
-          card.querySelector('.preview-meta').textContent =
-            (state.theme === 'dark' ? '深色' : '浅色') +
-            ' · ' +
-            (state.shape === 'pill' ? '胶囊圆角（开启）' : '经典小圆角（关闭）')
-        })
-        document.querySelector('#preview-status').textContent =
-          (state.theme === 'dark' ? '深色' : '浅色') +
-          ' · ' +
-          (state.shape === 'pill' ? '胶囊圆角（开启）' : '经典小圆角（关闭）')
-      }
-      document.querySelectorAll('[data-theme-option]').forEach((button) =>
-        button.addEventListener('click', () => {
-          state.theme = button.dataset.themeOption
-          updatePreview()
-        })
-      )
-      document.querySelectorAll('[data-shape-option]').forEach((button) =>
-        button.addEventListener('click', () => {
-          state.shape = button.dataset.shapeOption
-          updatePreview()
-        })
-      )
-      document.querySelector('#preview-search').addEventListener('input', (event) => {
-        const value = event.target.value.trim().toLocaleLowerCase()
-        document.querySelectorAll('[data-preview-id]').forEach((card) => {
-          card.hidden = !(card.dataset.previewId + ' ' + card.querySelector('h2').textContent)
-            .toLocaleLowerCase()
-            .includes(value)
-        })
-      })
-      updatePreview()
-    </script>
+    <script src="preview.js"></script>
   </body>
 </html>

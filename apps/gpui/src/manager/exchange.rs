@@ -7,13 +7,7 @@ use fileterm_lib::{
 };
 use gpui_kit::{
     Context, PathPromptOptions, Window,
-    component::{
-        Disableable, WindowExt,
-        button::{ButtonVariant, ButtonVariants},
-        checkbox::Checkbox,
-        dialog::DialogFooter,
-        scroll::ScrollableElement,
-    },
+    component::{WindowExt, button::ButtonVariant, scroll::ScrollableElement},
     div,
     prelude::*,
 };
@@ -132,10 +126,10 @@ impl Render for Preview {
             .child(div().flex().flex_col().gap(unit(8.)).max_h(unit(248.)).py(unit(8.))
                 .children(self.items.iter().enumerate().map(|(index,item)|{
                     let id=ready_id(item).map(str::to_owned);
-                    Checkbox::new(("connection-import-item",index))
+                    crate::ui::selection::SelectionControl::new(("connection-import-item",index))
                         .label(item_label(item,self.masked,zh))
                         .checked(id.as_ref().is_some_and(|id|self.selected.contains(id)))
-                        .disabled(id.is_none()).flex_shrink_0()
+                        .disabled(id.is_none())
                         .on_change(cx.listener(move|s,on:&bool,w,cx|{
                             let Some(id)=id.as_ref() else{return;};
                             if *on{s.selected.insert(id.clone());}else{s.selected.remove(id);}
@@ -221,7 +215,12 @@ impl Workspace {
         .detach();
     }
 
-    fn preview_import(&mut self, mut plan: Value, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn preview_import(
+        &mut self,
+        mut plan: Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let id = plan["id"].as_str().unwrap_or_default().to_owned();
         let items = plan["items"]
             .as_array_mut()
@@ -267,50 +266,37 @@ impl Workspace {
             }
         });
         let view = cx.weak_entity();
-        window.open_alert_dialog(cx, move |dialog, _, cx| {
+        window.open_alert_dialog(cx, move |dialog, w, cx| {
             let preview = preview.clone();
             let disabled = preview.read(cx).options().is_none();
-            let palette = *cx.global::<Palette>();
             let view = view.clone();
-            dialog
-                .confirm()
-                .width(unit(630.))
-                .title(tr(zh, "导入预览", "Import Preview"))
-                .ok_text(tr(zh, "确认导入", "Confirm Import"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .child(preview.clone())
-                .when(disabled, |dialog| {
-                    dialog.footer(
-                        DialogFooter::new()
-                            .child(
-                                palette
-                                    .action_button("cancel")
-                                    .label(tr(zh, "取消", "Cancel"))
-                                    .on_click(|_, w, cx| w.close_dialog(cx)),
-                            )
-                            .child(
-                                palette
-                                    .action_button("ok")
-                                    .primary()
-                                    .label(tr(zh, "确认导入", "Confirm Import"))
-                                    .disabled(true),
-                            ),
-                    )
-                })
-                .on_ok(move |_, window, cx| {
-                    let Some(options) = preview.read(cx).options() else {
-                        return false;
-                    };
-                    let _ = view.update(cx, |ws, cx| {
-                        if ws.store.locked || ws.manager.exchanging {
-                            return;
-                        }
-                        if let Some(id) = preview.update(cx, |preview, _| preview.plan_id.take()) {
-                            ws.commit_import(id, options, window, cx);
-                        }
-                    });
-                    true
-                })
+            crate::ui::confirm::form(
+                dialog,
+                w,
+                cx,
+                tr(zh, "导入预览", "Import Preview"),
+                Some("app-connections"),
+                760.,
+                false,
+            )
+            .ok_disabled(disabled)
+            .ok_text(tr(zh, "确认导入", "Confirm Import"))
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .child(preview.clone())
+            .on_ok(move |_, window, cx| {
+                let Some(options) = preview.read(cx).options() else {
+                    return false;
+                };
+                let _ = view.update(cx, |ws, cx| {
+                    if ws.store.locked || ws.manager.exchanging {
+                        return;
+                    }
+                    if let Some(id) = preview.update(cx, |preview, _| preview.plan_id.take()) {
+                        ws.commit_import(id, options, window, cx);
+                    }
+                });
+                true
+            })
         });
     }
 

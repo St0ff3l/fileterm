@@ -1,0 +1,426 @@
+use super::*;
+use gpui_kit::InputEvent;
+use gpui_kit::component::WindowExt;
+use std::time::Duration;
+
+#[test]
+#[ignore = "requires Windows GPUI renderer, writes isolated native dialog previews"]
+fn dialog_previews() {
+    let (store, root) = fixture();
+    let app = gpui_kit::application().with_assets(gpui_kit::assets::Assets);
+    app.run(move |cx| {
+        let mut options = crate::initialize(cx, &store);
+        cx.set_global(PreviewDialogs);
+        options.show = false;
+        options.focus = false;
+        let opening = gpui_kit::open_window(options, cx, move |w, cx| {
+            cx.new(|cx| Workspace::new(store, w, cx))
+        });
+        cx.spawn(async move |cx| {
+            let (window, view) = opening.await.unwrap();
+            let settle = Duration::from_millis(265);
+            window
+                .update(cx, |_, w, _| w.resize(size(px(1200.), px(780.))))
+                .unwrap();
+            {
+                let variant = std::env::var("FILETERM_PREVIEW_VARIANT").unwrap_or_else(|_| "dark".into());
+                let variant = variant.as_str();
+                assert!(matches!(
+                    variant,
+                    "dark" | "light" | "dark-classic" | "light-classic"
+                ));
+                let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("target/dialog-previews")
+                    .join(variant);
+                std::fs::create_dir_all(&dir).unwrap();
+                let mut recorded=std::collections::HashSet::new();
+                let mut shot = |name: &str, w: &mut Window, cx: &mut App| {
+                    assert!(recorded.insert(name.to_owned()), "duplicate preview {name}");
+                    eprintln!("{variant}/{name}");
+                    w.render_frame(cx);
+                    let img = w.render_to_image().unwrap();
+                    assert!(img.width() > 300 && img.height() > 150);
+                    let file = dir.join(format!("{name}.png"));
+                    let region = if w.has_active_dialog(cx) {
+                        Some("surface")
+                    } else {
+                        match name {
+                            "ssh-login" | "ssh-keyboard" | "key-passphrase" | "host-verification"
+                            | "host-changed" => Some("interaction-card"),
+                            "mcp-approval" => Some("approval-card"),
+                            "ai-composer" => Some("copilot-panel"),
+                            "network-toolbar" | "network-toolbar-hover" => Some("network-toolbar"),
+                            _ => None,
+                        }
+                    };
+                    if let Some(id) = region {
+                        let bounds = w.find(id).bounds();
+                        let pixel = |n| (f32::from(n) * w.scale_factor()).round() as u32;
+                        let (x, y) = (pixel(bounds.left()), pixel(bounds.top()));
+                        let (right, bottom) = (
+                            pixel(bounds.right()).min(img.width()),
+                            pixel(bounds.bottom()).min(img.height()),
+                        );
+                        assert!(right > x + 240 && bottom > y + 24, "{name} {bounds:?}");
+                        image::imageops::crop_imm(&img, x, y, right - x, bottom - y)
+                            .to_image()
+                            .save(file)
+                            .unwrap();
+                    } else {
+                        img.save(file).unwrap();
+                    }
+                };
+                window.update(cx,|_,w,cx|view.update(cx,|s,cx|{
+                            s.navigate(Page::Connections,cx);
+                            s.set_preference(json!({"locale":"zhCN","followSystemTheme":false,"theme":if variant.starts_with("dark"){"fileterm-dark"}else{"fileterm-light"},"pillButtons":!variant.ends_with("classic")}),w,cx);
+                        })).unwrap();
+                cx.background_executor().timer(settle).await;
+                let dark = variant.starts_with("dark");
+                let route_width = if dark { 900. } else { 860. };
+                for (kind, name, x, y) in [
+                    ("proxy-form", "proxy-profile", route_width, 680.),
+                    ("tunnel-form", "tunnel-profile", route_width, 680.),
+                    (
+                        "command-form",
+                        "command-editor",
+                        660.,
+                        if dark { 502. } else { 506. },
+                    ),
+                    ("connection-manager", "connection-manager", 1040., 680.),
+                    ("command-manager", "command-manager", 1040., 680.),
+                    ("settings", "settings", 1040., 680.),
+                    ("file-editor", "file-editor", 1164., 764.),
+                    ("editor", "connection-editor", 900., 852.),
+                ] {
+                    window
+                        .update(cx, |_, w, cx| {
+                            view.update(cx, |s, cx| match kind {
+                                "editor" => s.edit_profile(None, false, w, cx),
+                                "settings" => s.open_settings_window(w, cx),
+                                "connection-manager" => s.open_manager_window(Page::Connections, w, cx),
+                                "command-manager" => s.open_manager_window(Page::Commands, w, cx),
+                                "command-form" => s.edit_command(None, w, cx),
+                                "file-editor" => s.open_file_editor(
+                                    None,
+                                    "demo.rs".into(),
+                                    Ok("fn main() {\n    println!(\"你好，FileTerm\");\n}\n".into()),
+                                    w,
+                                    cx,
+                                ),
+                                _ => {
+                                    s.navigate(Page::Proxies, cx);
+                                    s.add_library_item(kind == "tunnel-form", w, cx);
+                                }
+                            })
+                        })
+                        .unwrap();
+                    cx.background_executor().timer(settle).await;
+                    let child = cx
+                        .update(|cx| {
+                            let s = view.read(cx);
+                            if kind == "editor" {
+                                s.editor_window
+                            } else {
+                                s.forms
+                                    .iter()
+                                    .find(|f| f.kind == kind)
+                                    .and_then(|f| f.handle)
+                            }
+                        })
+                        .unwrap_or_else(|| panic!("missing {kind}"));
+                    child
+                        .update(cx, |_, w, _| w.resize(size(px(x), px(y))))
+                        .unwrap();
+                    cx.background_executor().timer(settle).await;
+                    child.update(cx, |_, w, cx| shot(name, w, cx)).unwrap();
+                    if kind == "settings" {
+                        for tab in ["terminal", "security", "ai", "sync", "updates", "agent"] {
+                            child
+                                .update(cx, |_, w, cx| w.click(format!("settings-{tab}"), cx))
+                                .unwrap();
+                            cx.background_executor().timer(settle).await;
+                            child
+                                .update(cx, |_, w, cx| {
+                                    if tab == "ai" {
+                                        view.update(cx, |s, cx| s.load_empty_provider_fixture(cx));
+                                    }
+                                    w.render_frame(cx);
+                                    if tab != "terminal" {
+                                        shot(&format!("settings-{tab}"), w, cx);
+                                    }
+                                    if matches!(tab, "terminal" | "security" | "ai") {
+                                        w.dispatch_event(
+                                            gpui_kit::ScrollEvent {
+                                                position: gpui_kit::point(px(570.), px(312.)),
+                                                delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(
+                                                    px(0.),
+                                                    px(-4000.),
+                                                )),
+                                                ..Default::default()
+                                            }
+                                            .to_platform_input(),
+                                            cx,
+                                        );
+                                    }
+                                })
+                                .unwrap();
+                            if matches!(tab, "terminal" | "security" | "ai") {
+                                cx.background_executor().timer(settle).await;
+                                child
+                                    .update(cx, |_, w, cx| {
+                                        shot(
+                                            if tab == "terminal" {
+                                                "settings-local-terminal"
+                                            } else if tab == "ai" {
+                                                "settings-ai-actions"
+                                            } else {
+                                                "settings-security-actions"
+                                            },
+                                            w,
+                                            cx,
+                                        )
+                                    })
+                                    .unwrap();
+                            }
+                        }
+                    }
+                    if kind == "editor" {
+                        child
+                            .update(cx, |_, w, cx| {
+                                w.resize(size(px(900.), px(688.)));
+                                w.click("editor-section-network", cx);
+                            })
+                            .unwrap();
+                        cx.background_executor().timer(settle).await;
+                        child
+                            .update(cx, |_, w, cx| shot("connection-network", w, cx))
+                            .unwrap();
+                    }
+                    child
+                        .update(cx, |_, w, cx| {
+                            view.update(cx, |s, cx| {
+                                if kind == "editor" {
+                                    s.close_editor(w, cx)
+                                } else {
+                                    s.close_form(w, cx)
+                                }
+                            })
+                        })
+                        .unwrap();
+                }
+                window
+                    .update(cx, |_, w, cx| {
+                        view.update(cx, |s, cx| s.request_close(true, w, cx))
+                    })
+                    .unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        shot("close-confirm", w, cx);
+                        w.hover("cancel", cx);
+                        shot("close-confirm-hover", w, cx);
+                        w.hover("ok", cx);
+                        shot("close-confirm-danger-hover", w, cx);
+                        w.click("cancel", cx);
+                    })
+                    .unwrap();
+                for name in ["connection-import", "key-import", "key-note", "call-detail"] {
+                    window.update(cx, |_, w, cx| {
+                        view.update(cx, |s, cx| {
+                            if name == "connection-import" {
+                                s.preview_import(json!({"id":"test","items":[
+                                    {"id":"1","type":"ssh","host":"server.example.test","name":"Production","username":"deploy","status":"ready"},
+                                    {"id":"2","type":"ssh","host":"staging.example.test","name":"Staging","username":"deploy","status":"ready"},
+                                    {"id":"3","type":"ssh","host":"legacy.example.test","name":"Legacy","status":"error","error":"Unsupported authentication method"}
+                                ]}), w, cx)
+                            } else {
+                                s.preview_library_dialog(name, w, cx)
+                            }
+                        })
+                    }).unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window
+                        .update(cx, |_, w, cx| {
+                            assert!(w.has_active_dialog(cx));
+                            shot(name, w, cx);
+                            w.close_all_dialogs(cx);
+                        })
+                        .unwrap();
+                }
+                window.update(cx,|_,_,cx|view.update(cx,|s,cx|{
+                            s.navigate(Page::Connections,cx);
+                            s.update_status=json!({"state":"available","availableVersion":"3.0.0","updateMode":"release-page","isPortable":true});cx.notify();
+                        })).unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("sidebar-update", cx);
+                    })
+                    .unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        assert!(w.has_active_dialog(cx));
+                        shot("portable-update", w, cx);
+                        w.click("cancel", cx);
+                        view.update(cx, |s, cx| {
+                            s.update_status = json!({"state":"idle","updateMode":"in-app"});
+                            cx.notify();
+                        });
+                    })
+                    .unwrap();
+                for (name, kind) in [
+                    ("ssh-login", "credentials"),
+                    ("ssh-keyboard", "keyboard-interactive"),
+                    ("host-verification", "host-verification"),
+                    ("host-changed", "host-verification"),
+                    ("key-passphrase", "key-passphrase"),
+                ] {
+                    window.update(cx,|_,w,cx|view.update(cx,|s,cx|s.request_interaction(json!({
+                                "requestId":name,"flowId":"test","kind":kind,"username":"demo","host":"ssh.example.test","port":22,"connectionName":"开发主机","prompts":[{"prompt":"验证码","echo":false}],
+                                "fingerprint":"SHA256:ExampleHostKey","knownFingerprint":if name=="host-changed"{"SHA256:PreviousHostKey"}else{""}
+                            }),w,cx))).unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window
+                        .update(cx, |_, w, cx| {
+                            assert!(w.try_find("interaction-card").is_some());
+                            shot(name, w, cx);
+                            view.update(cx, |s, cx| s.end_interaction_flow("test", w, cx));
+                        })
+                        .unwrap();
+                }
+                window
+                    .update(cx, |_, w, cx| {
+                        connected_workspace(&view, w, cx);
+                        view.update(cx, |s, cx| {
+                            s.sessions.snapshot["sessions"]["terminal-demo"]["aiSessionRevision"] =
+                                "1".into();
+                            cx.notify();
+                        });
+                    })
+                    .unwrap();
+                cx.background_executor().timer(settle).await;
+                for name in [
+                    "file-permissions",
+                    "new-file",
+                    "rename-file",
+                    "delete-confirm",
+                    "bookmarks",
+                    "bookmarks-saved",
+                    "root-access",
+                    "smb-credentials",
+                    "smb-shares",
+                ] {
+                    let _panel = window
+                        .update(cx, |_, w, cx| {
+                            Workspace::preview_file_dialog(&view, name, w, cx)
+                        })
+                        .unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window
+                        .update(cx, |_, w, cx| {
+                            assert!(w.has_active_dialog(cx), "{name}");
+                            shot(name, w, cx);
+                            w.close_all_dialogs(cx);
+                        })
+                        .unwrap();
+                }
+                window
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("file-tab-tunnels", cx);
+                        w.render_frame(cx);
+                    })
+                    .unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("add-tunnel", cx);
+                    })
+                    .unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        assert!(w.has_active_dialog(cx));
+                        shot("runtime-tunnel", w, cx);
+                        w.close_all_dialogs(cx);
+                    })
+                    .unwrap();
+                window
+                    .update(cx, |_, w, cx| {
+                        w.render_frame(cx);
+                        w.click("material-auto_awesome", cx);
+                    })
+                    .unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        Workspace::preview_composer(&view,cx);
+                        w.render_frame(cx);
+                        assert!(w.try_find("chat-model").is_some());
+                        shot("ai-composer", w, cx);
+                        w.click("close-copilot", cx);
+                    })
+                    .unwrap();
+                window
+                    .update(cx, |_, w, cx| {
+                        view.update(cx, |s, cx| {
+                            let mut snapshot = crate::session::monitor_fixture();
+                            snapshot["workspaceRevision"] =
+                                (s.sessions.snapshot["workspaceRevision"].as_u64().unwrap() + 1).into();
+                            s.sessions.apply(snapshot, cx);
+                            s.sessions.active = Some("terminal-demo".into());
+                            cx.notify();
+                        });
+                        w.render_frame(cx);
+                        w.click("network-rates", cx);
+                    })
+                    .unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        shot("network-toolbar", w, cx);
+                        w.hover("socket-refresh", cx);
+                        shot("network-toolbar-hover", w, cx);
+                    })
+                    .unwrap();
+                for name in ["batch-command", "batch-history"] {
+                    window
+                        .update(cx, |_, w, cx| Workspace::preview_batch(&view, name, w, cx))
+                        .unwrap();
+                    cx.background_executor().timer(settle).await;
+                    window
+                        .update(cx, |_, w, cx| {
+                            assert!(w.has_active_dialog(cx));
+                            shot(name, w, cx);
+                            w.close_all_dialogs(cx);
+                        })
+                        .unwrap();
+                }
+                window.update(cx,|_,w,cx|view.update(cx,|s,cx|{
+                            s.queue_approval(json!({"source":"mcp","title":"读取远程文件","summary":"允许工具读取当前会话中的文件？","details":"cat /home/demo/demo.txt","action":"read_file","requestId":"preview","requiresRiskAcknowledgement":true,"params":{"path":"/home/demo/demo.txt"}}),w,cx);
+                        })).unwrap();
+                cx.background_executor().timer(settle).await;
+                window
+                    .update(cx, |_, w, cx| {
+                        shot("mcp-approval", w, cx);
+                        view.update(cx, |s, cx| {
+                            s.approvals.clear();
+                            cx.notify();
+                        });
+                    })
+                    .unwrap();
+                assert_eq!(recorded.len(), 46);
+            }
+            window
+                .update(cx, |_, w, cx| {
+                    w.remove_window();
+                    cx.quit();
+                })
+                .unwrap();
+        }).detach();
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

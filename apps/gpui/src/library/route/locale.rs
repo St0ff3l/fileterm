@@ -2,9 +2,9 @@ use super::*;
 
 pub(super) fn rules(zh: bool) -> Vec<Choice> {
     choices(&[
-        ("local", tr(zh, "本地转发", "Local")),
-        ("remote", tr(zh, "远程转发", "Remote")),
-        ("dynamic", tr(zh, "动态转发", "Dynamic")),
+        ("local", tr(zh, "本地 (−L)", "Local (-L)")),
+        ("remote", tr(zh, "远程 (−R)", "Remote (-R)")),
+        ("dynamic", tr(zh, "动态 (−D)", "Dynamic (-D)")),
     ])
 }
 pub(super) fn kinds(tunnel: bool, ssh_only: bool, zh: bool) -> Vec<Choice> {
@@ -16,7 +16,10 @@ pub(super) fn kinds(tunnel: bool, ssh_only: bool, zh: bool) -> Vec<Choice> {
             ("http", tr(zh, "HTTP 隧道", "HTTP tunnel")),
         ])
     } else {
-        choices(&[("socks5", "SOCKS5"), ("http", "HTTP CONNECT")])
+        choices(&[
+            ("socks5", tr(zh, "SOCKS5 代理", "SOCKS5 proxy")),
+            ("http", "HTTP CONNECT"),
+        ])
     }
 }
 pub(super) fn hosts(ws: &Workspace, current: &str) -> Vec<Choice> {
@@ -60,6 +63,9 @@ impl Route {
         relabel(&self.connection, hosts, w, cx);
         for rule in &self.rules {
             relabel(&rule.kind, rules(zh), w, cx);
+            rule.name.update(cx, |input, cx| {
+                input.set_placeholder(tr(zh, "规则名称", "Rule name"), w, cx)
+            });
         }
         if self.saved {
             self.secret.update(cx, |input, cx| {

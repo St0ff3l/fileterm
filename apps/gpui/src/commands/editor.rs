@@ -234,7 +234,7 @@ impl Render for CommandForm {
         div()
             .flex()
             .flex_col()
-            .gap(unit(12.)).h_full().min_h(unit(422.))
+            .gap(unit(12.)).h_full().min_h(unit(378.))
             .text_size(crate::ui::text(13.))
 
             .child(
@@ -251,7 +251,7 @@ impl Render for CommandForm {
                                 .max_h(unit(36.)),
                         ),
                     )
-                    .child(field(category).flex_none().w(gpui_kit::relative(0.272)).min_w(unit(160.)).child(picker)),
+                    .child(field(category).flex_none().w(gpui_kit::relative(0.27)).min_w(unit(160.)).child(picker)),
             )
             .child(
                 field(note).flex_none().child(
@@ -261,7 +261,7 @@ impl Render for CommandForm {
                         .max_h(unit(36.)),
                 ),
             )
-            .child(div().flex().flex_col().flex_1().min_h(unit(220.)).overflow_hidden().rounded(unit(8.)).border_1().border_color(p.border).child(toolbar.flex_shrink_0())
+            .child(div().flex().flex_col().flex_1().min_h(unit(214.)).overflow_hidden().rounded(unit(8.)).border_1().border_color(p.border).child(toolbar.flex_shrink_0())
             .child(
                 Editor::new(&self.text)
                     .aria_label(command)

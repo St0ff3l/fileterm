@@ -166,7 +166,7 @@ impl Panel {
             .disabled(!self.available(side) || side == Remote && self.profile.is_empty())
             .on_click(cx.listener(move |panel, _, w, cx| panel.show_bookmarks(side, w, cx)))
     }
-    fn show_bookmarks(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_bookmarks(&mut self, side: Side, w: &mut Window, cx: &mut Context<Self>) {
         let Some(owner) = self.owner.upgrade() else {
             return;
         };
@@ -190,8 +190,15 @@ impl Panel {
         w.open_dialog(cx, move |d, w, cx| {
             d.centered()
                 .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(600.)))
-                .bg(cx.global::<crate::Palette>().card)
-                .title(tr(zh, "路径收藏", "Bookmarks"))
+                .bg(cx.global::<crate::Palette>().modal)
+                .pt(unit(0.))
+                .px(unit(16.))
+                .overflow_hidden()
+                .title(crate::ui::confirm::heading(
+                    *cx.global::<crate::Palette>(),
+                    tr(zh, "路径收藏", "Bookmarks"),
+                    Some("app-star"),
+                ))
                 .child(content.clone())
         });
         cx.notify();
@@ -270,12 +277,30 @@ impl Render for Bookmarks {
                     .flex()
                     .items_center()
                     .gap(unit(8.))
+                    .border_1()
+                    .border_color(p.border)
+                    .p(unit(12.))
+                    .rounded(unit(8.))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .flex()
+                            .flex_col()
+                            .text_color(p.muted)
+                            .child(tr(zh, "当前目录", "Current folder"))
+                            .child(div().text_color(p.text).truncate().child(path.clone())),
+                    )
                     .child(
                         p.action_button("bookmark-current")
                             .small()
                             .primary()
                             .disabled(disabled || pane.bookmarks.iter().any(|e| e["path"] == path))
-                            .child(tr(zh, "收藏当前路径", "Bookmark this path"))
+                            .child(if pane.bookmarks.iter().any(|e| e["path"] == path) {
+                                tr(zh, "已收藏当前目录", "Bookmarked")
+                            } else {
+                                tr(zh, "收藏当前目录", "Bookmark this path")
+                            })
                             .on_click(cx.listener(move |b, _, _, cx| {
                                 let _ = b.panel.update(cx, |panel, cx| {
                                     if panel[side].path == item["path"] {

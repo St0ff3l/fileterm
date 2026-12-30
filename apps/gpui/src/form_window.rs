@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 const TOOLS_WIDTH: &str = "fileterm.hostToolsWingWidth.v2";
 
-type Footer = Box<dyn Fn(&App) -> AnyElement>;
+pub(crate) type Footer = Box<dyn Fn(&App) -> AnyElement>;
 type Save = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 type Build = Box<dyn FnOnce(&Workspace, &mut Window, &mut Context<Workspace>) -> Content>;
 
@@ -398,11 +398,7 @@ impl Workspace {
             let p = self.palette;
             let linux = cfg!(target_os = "linux");
             let close = div()
-                .id(if tools {
-                    "host-tools-handle"
-                } else {
-                    "settings-close"
-                })
+                .id("host-tools-handle")
                 .role(Role::Button)
                 .aria_label(tr(self.zh, "关闭", "Close"))
                 .focusable()
@@ -447,7 +443,7 @@ impl Workspace {
                 .size_full()
                 .flex()
                 .flex_col()
-                .child(bar)
+                .when(tools, |d| d.child(bar))
                 .child(div().flex_1().min_h_0().child(body))
                 .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
                     if e.keystroke.key == "escape"
@@ -487,11 +483,17 @@ impl Workspace {
                 ws.close_form(w, cx);
             }
         };
+        let command = form.kind == "command-form";
+        let (leading, test) = if command {
+            (footer, None)
+        } else {
+            (None, footer)
+        };
         let shell = div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(p.panel)
+            .bg(p.modal)
             .on_key_down(cx.listener(move |ws, e: &KeyDownEvent, w, cx| {
                 if e.keystroke.key == "escape"
                     && !w.default_prevented()
@@ -509,16 +511,24 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .flex_none()
-                    .h(unit(48.))
-                    .px(unit(18.))
-                    .bg(p.sidebar)
-                    .when(form.kind == "command-form", |d| {
-                        d.h(unit(44.))
-                            .px(unit(16.))
-                            .bg(p.modal)
-                            .gap(unit(8.))
-                            .child(crate::icon("app-terminal", 14., p.muted))
+                    .h(unit(44.))
+                    .px(unit(16.))
+                    .text_size(crate::ui::text(13.))
+                    .bg(if command || !p.dark {
+                        p.modal
+                    } else {
+                        p.sidebar
                     })
+                    .gap(unit(8.))
+                    .child(crate::icon(
+                        match form.kind {
+                            "command-form" => "app-terminal",
+                            "tunnel-form" => "app-connections",
+                            _ => "app-shield",
+                        },
+                        16.,
+                        p.faint,
+                    ))
                     .border_b_1()
                     .border_color(p.border)
                     .child(
@@ -541,58 +551,79 @@ impl Workspace {
             );
         shell
             .child(
-                div().flex_1().min_h_0().child(scroll::pane(
-                    format!("{}-{id}", form.kind),
-                    div()
-                        .when(form.kind == "command-form", |d| {
-                            d.h_full().px(unit(16.)).py(unit(14.))
-                        })
-                        .when(form.kind != "command-form", |d| d.p(unit(24.)))
-                        .child(body.clone()),
-                    p,
-                )),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .when(command, |d| {
+                        d.child(scroll::pane(
+                            format!("{}-{id}", form.kind),
+                            div()
+                                .h_full()
+                                .px(unit(16.))
+                                .py(unit(14.))
+                                .child(body.clone()),
+                            p,
+                        ))
+                    })
+                    .when(!command, |d| d.child(body.clone())),
             )
             .child(
                 div()
                     .flex()
                     .flex_none()
-                    .justify_end()
-                    .gap(unit(10.))
-                    .px(unit(18.))
-                    .py(unit(12.))
-                    .items_center()
-                    .when_some(footer, |d, element| {
-                        d.px(unit(16.))
-                            .py(unit(8.))
-                            .child(div().flex_1().child(element))
+                    .when(!command, |d| {
+                        d.child(
+                            div()
+                                .w(unit(190.))
+                                .bg(p.sidebar)
+                                .border_r_1()
+                                .border_color(p.border),
+                        )
                     })
-                    .border_t_1()
-                    .border_color(p.border)
                     .child(
-                        crate::ui::confirm::dialog_button(
-                            cx,
-                            p,
-                            "form-cancel",
-                            tr(self.zh, "取消", "Cancel"),
-                            ButtonVariant::Secondary,
-                        )
-                        .disabled(busy)
-                        .on_click(cx.listener(cancel)),
-                    )
-                    .child(
-                        crate::ui::confirm::dialog_button(
-                            cx,
-                            p,
-                            "form-save",
-                            tr(self.zh, "保存", "Save"),
-                            ButtonVariant::Primary,
-                        )
-                        .disabled(busy)
-                        .on_click(cx.listener(move |ws, _, w, cx| {
-                            if !ws.store.locked && ws.current_form(w.window_handle(), id) {
-                                save(ws, w, cx)
-                            }
-                        })),
+                        div()
+                            .flex()
+                            .flex_1()
+                            .justify_end()
+                            .gap(unit(10.))
+                            .px(unit(if command { 16. } else { 20. }))
+                            .pt(unit(if command { 8. } else { 10. }))
+                            .pb(unit(if command { 8. } else { 26. }))
+                            .items_center()
+                            .border_t_1()
+                            .border_color(p.border)
+                            .when_some(leading, |d, f| d.child(div().flex_1().child(f)))
+                            .child(
+                                crate::ui::confirm::dialog_button(
+                                    cx,
+                                    p,
+                                    "form-cancel",
+                                    tr(self.zh, "取消", "Cancel"),
+                                    ButtonVariant::Secondary,
+                                )
+                                .disabled(busy)
+                                .on_click(cx.listener(cancel)),
+                            )
+                            .children(test)
+                            .child(
+                                crate::ui::confirm::dialog_button(
+                                    cx,
+                                    p,
+                                    "form-save",
+                                    tr(self.zh, "保存", "Save"),
+                                    ButtonVariant::Primary,
+                                )
+                                .disabled(busy)
+                                .on_click(cx.listener(
+                                    move |ws, _, w, cx| {
+                                        if !ws.store.locked
+                                            && ws.current_form(w.window_handle(), id)
+                                        {
+                                            save(ws, w, cx)
+                                        }
+                                    },
+                                )),
+                            ),
                     ),
             )
     }

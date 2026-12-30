@@ -350,24 +350,29 @@ impl Workspace {
         let input = self.settings.search.clone();
         let query = input.read(cx).value().trim().to_lowercase();
         let search = self.manager_search(&input, width, filter, w, cx);
-        let header = div()
-            .flex()
-            .items_center()
-            .pt(unit(8.))
-            .pb(unit(16.))
-            .pr(unit(if narrow { 0. } else { 12. }))
-            .gap(unit(12.))
-            .flex_shrink_0()
-            .child(icon("material-settings", 26., p.highlight))
-            .child(
-                div()
-                    .flex_1()
-                    .truncate()
-                    .text_size(crate::ui::text(if narrow { 20. } else { 24. }))
-                    .line_height(crate::ui::text(30.))
-                    .child(tr(zh, "设置", "Settings")),
-            )
-            .child(search);
+        let standalone = w.window_handle() != self.main_window;
+        let header = if standalone {
+            self.standalone_header(Page::Settings, search, cx)
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .pt(unit(8.))
+                .pb(unit(16.))
+                .pr(unit(if narrow { 0. } else { 12. }))
+                .gap(unit(12.))
+                .flex_shrink_0()
+                .child(icon("material-settings", 26., p.highlight))
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(crate::ui::text(if narrow { 20. } else { 24. }))
+                        .line_height(crate::ui::text(30.))
+                        .child(tr(zh, "设置", "Settings")),
+                )
+                .child(search)
+        };
         let mut links = div()
             .flex()
             .flex_col()
@@ -522,15 +527,21 @@ impl Workspace {
                         .child(msg),
                 )
             });
+        let no_motion = crate::motion::Entrance::default();
+        let motion = if standalone {
+            &no_motion
+        } else {
+            &self.entrance
+        };
         div()
             .size_full()
             .min_h_0()
             .min_w_0()
             .flex()
             .flex_col()
-            .px(unit(outer))
-            .pt(unit(18.))
-            .pb(unit(12.))
+            .when(!standalone, |d| {
+                d.px(unit(outer)).pt(unit(18.)).pb(unit(12.))
+            })
             .text_color(p.text)
             .text_size(crate::ui::text(13.))
             .capture_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
@@ -547,10 +558,14 @@ impl Workspace {
                     cx.notify();
                 }
             }))
-            .child(self.entrance.section(0, header))
+            .child(motion.section(0, header))
             .child(
-                self.entrance
-                    .section(1, self.manager_card())
+                motion
+                    .section(
+                        1,
+                        self.manager_card()
+                            .when(standalone, |d| d.rounded_none().border_0()),
+                    )
                     .child(sidebar)
                     .child(body)
                     .test_support(),

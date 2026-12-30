@@ -1,6 +1,6 @@
 mod credentials;
 mod draft;
-mod fields;
+pub(crate) mod fields;
 mod forwards;
 mod indicator;
 pub(crate) mod interfaces;

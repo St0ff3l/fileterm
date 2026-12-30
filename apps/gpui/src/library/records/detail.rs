@@ -172,26 +172,34 @@ impl Workspace {
                 body(&safe, hide, zh, ws.palette, crate::ui::mono(cx)),
                 ws.palette,
             );
-            confirm::action(dialog, cx, tr(zh, "调用详情", "Call detail"), Some(content))
-                .in_window(w)
-                .cancel_text(tr(zh, "关闭", "Close"))
-                .ok_text(if hide {
-                    tr(zh, "复制脱敏 JSON", "Copy masked JSON")
-                } else {
-                    tr(zh, "复制 JSON", "Copy JSON")
-                })
-                .ok_variant(ButtonVariant::Primary)
-                .on_ok(move |_, _, cx| {
-                    if let Some(view) = owner.upgrade() {
-                        let ws = view.read(cx);
-                        if !ws.store.locked
-                            && (hide || ws.store.preferences["maskConnectionAddresses"] != true)
-                        {
-                            cx.write_to_clipboard(ClipboardItem::new_string(format!("{safe:#}")));
-                        }
+            confirm::form(
+                dialog,
+                w,
+                cx,
+                tr(zh, "调用详情", "Call detail"),
+                Some("app-terminal"),
+                620.,
+                false,
+            )
+            .child(content)
+            .cancel_text(tr(zh, "关闭", "Close"))
+            .ok_text(if hide {
+                tr(zh, "复制脱敏 JSON", "Copy masked JSON")
+            } else {
+                tr(zh, "复制 JSON", "Copy JSON")
+            })
+            .ok_variant(ButtonVariant::Primary)
+            .on_ok(move |_, _, cx| {
+                if let Some(view) = owner.upgrade() {
+                    let ws = view.read(cx);
+                    if !ws.store.locked
+                        && (hide || ws.store.preferences["maskConnectionAddresses"] != true)
+                    {
+                        cx.write_to_clipboard(ClipboardItem::new_string(format!("{safe:#}")));
                     }
-                    true
-                })
+                }
+                true
+            })
         });
     }
 }

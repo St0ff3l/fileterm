@@ -588,20 +588,6 @@ impl Workspace {
         w.open_alert_dialog(cx, move |dialog, w, cx| {
             let (form, view) = (form.clone(), view.clone());
             let cancel = form.clone();
-            let p = *cx.global::<crate::ui::Palette>();
-            let title = div()
-                .flex()
-                .items_center()
-                .gap(unit(8.))
-                .h(unit(44.))
-                .mx(-unit(16.))
-                .px(unit(16.))
-                .bg(p.modal)
-                .border_b_1()
-                .border_color(p.border)
-                .text_size(font_size(14.))
-                .child(crate::icon("app-key", 16., p.muted))
-                .child(title);
             let draft = form.read(cx);
             let disabled = draft.saving
                 || draft.choosing
@@ -611,21 +597,27 @@ impl Workspace {
                     Source::Text(input) => input.read(cx).value().trim().is_empty(),
                     Source::Edit(_) => false,
                 };
-            crate::ui::confirm::action(dialog, cx, title, None::<gpui_kit::Div>)
-                .ok_disabled(disabled)
-                .in_window(w)
-                .flush_header()
-                .child(form.clone())
-                .ok_text(tr(zh, "保存", "Save"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .on_cancel(move |_, _, cx| !cancel.read(cx).saving)
-                .on_ok(move |_, w, cx| {
-                    let _ = view.update(cx, |ws, cx| {
-                        let view = cx.weak_entity();
-                        form.update(cx, |form, cx| form.submit(ws, view, w, cx));
-                    });
-                    false
-                })
+            crate::ui::confirm::form(
+                dialog,
+                w,
+                cx,
+                title,
+                Some("app-key"),
+                540.,
+                draft.saving || draft.choosing,
+            )
+            .ok_disabled(disabled)
+            .child(form.clone())
+            .ok_text(tr(zh, "保存", "Save"))
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .on_cancel(move |_, _, cx| !cancel.read(cx).saving)
+            .on_ok(move |_, w, cx| {
+                let _ = view.update(cx, |ws, cx| {
+                    let view = cx.weak_entity();
+                    form.update(cx, |form, cx| form.submit(ws, view, w, cx));
+                });
+                false
+            })
         });
     }
 }

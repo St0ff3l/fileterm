@@ -35,7 +35,7 @@ pub(super) struct Form<'a, 'b> {
     pub cx: &'a mut Context<'b, Workspace>,
 }
 
-pub(super) fn row() -> Div {
+pub(crate) fn row() -> Div {
     div()
         .flex()
         .items_center()
@@ -45,7 +45,7 @@ pub(super) fn row() -> Div {
         .flex_shrink_0()
 }
 
-pub(super) fn group(p: Palette, label: &'static str) -> Div {
+pub(crate) fn group(p: Palette, label: &'static str) -> Div {
     let surface = if p.dark { p.panel } else { p.section };
     let radius = unit(if p.dark { 0. } else { 6. });
     div()
@@ -89,7 +89,7 @@ pub(super) fn group(p: Palette, label: &'static str) -> Div {
         )
 }
 
-pub(super) fn field(label: &'static str) -> Div {
+pub(crate) fn field(label: &'static str) -> Div {
     field_with_label(label, false, true)
 }
 

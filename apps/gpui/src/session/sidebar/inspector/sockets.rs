@@ -171,6 +171,11 @@ impl Workspace {
         let ticket = net.sequence;
         cx.notify();
         // Test contexts finish the same request with a synthetic result.
+        #[cfg(all(test, windows))]
+        if cx.has_global::<crate::visual::PreviewDialogs>() {
+            self.finish_sockets(&scope, ticket, Ok(serde_json::json!({"sockets":[]})), cx);
+            return;
+        }
         if cfg!(test) {
             return;
         }
@@ -586,7 +591,9 @@ impl Workspace {
                     .gap(unit(8.))
                     .when(width < 640., |d| d.flex_col())
                     .child(search)
-                    .child(buttons),
+                    .child(buttons)
+                    .id("network-toolbar")
+                    .test_support(),
             )
             .child(
                 div()

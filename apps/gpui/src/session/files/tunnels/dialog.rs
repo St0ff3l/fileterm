@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         Disableable, WindowExt,
         button::{ButtonVariant, ButtonVariants},
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
     },
     div,
     prelude::*,
@@ -273,8 +273,15 @@ impl Panel {
                     .centered()
                     .width((w.viewport_size().width - unit(40.)).clamp(unit(240.), unit(560.)))
                     .bg(p.modal)
-                    .title(tr(zh, "新增运行时隧道", "Add Runtime Tunnel"))
-                    .child(panel.tunnel_fields(key, cx))
+                    .title(crate::ui::confirm::heading(
+                        p,
+                        tr(zh, "新增运行时隧道", "Add Runtime Tunnel"),
+                        Some("app-connections"),
+                    ))
+                    .pt(unit(0.))
+                    .px(unit(16.))
+                    .overflow_hidden()
+                    .child(panel.tunnel_fields(key, w, cx))
                     .footer(buttons)
                     .close_button(!busy)
                     .keyboard(!busy)
@@ -293,7 +300,7 @@ impl Panel {
         cx.notify();
     }
 
-    fn tunnel_fields(&self, key: u64, cx: &Context<Self>) -> Div {
+    fn tunnel_fields(&self, key: u64, w: &Window, cx: &Context<Self>) -> Div {
         let draft = self.tunnels.draft.as_ref().unwrap();
         let busy = self.tunnels.pending.is_some();
         let (p, zh) = (self.palette, self.zh);
@@ -307,7 +314,7 @@ impl Panel {
                 .child(label)
                 .child(
                     div().id(("tunnel-field", i)).test_support().child(
-                        Input::new(&draft.fields[i])
+                        crate::ui::form_input(&draft.fields[i], p, w, cx)
                             .accessibility_id(id)
                             .aria_label(label)
                             .disabled(busy)

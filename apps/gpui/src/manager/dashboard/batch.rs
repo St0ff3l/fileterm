@@ -199,9 +199,16 @@ impl Workspace {
                 _ => 640.,
             };
             d.centered()
-                .title(state.title(zh))
+                .title(crate::ui::confirm::heading(
+                    *cx.global::<crate::Palette>(),
+                    state.title(zh),
+                    None,
+                ))
+                .pt(unit(0.))
+                .px(unit(16.))
+                .overflow_hidden()
                 .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(size)))
-                .bg(cx.global::<crate::Palette>().card)
+                .bg(cx.global::<crate::Palette>().modal)
                 .close_button(!busy)
                 .overlay_closable(!busy)
                 .keyboard(!busy)

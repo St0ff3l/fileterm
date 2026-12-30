@@ -427,7 +427,7 @@ impl Palette {
             .rounded(unit(radius))
             .size(unit(side))
             .p_0()
-            .child(inherited_icon("tab-app-close", glyph))
+            .child(icon("window-app-close", glyph - 4., self.faint))
     }
 
     fn base_css(name: &str) -> &'static str {

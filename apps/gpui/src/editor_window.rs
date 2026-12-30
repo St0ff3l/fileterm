@@ -23,6 +23,9 @@ fn child_bounds(
 }
 
 pub(crate) fn form_minimum(kind: &str) -> Size<Pixels> {
+    if kind == "command-form" {
+        return size(px(500.), px(400.));
+    }
     if kind == "host-tools" {
         return size(px(280.), px(360.));
     }
@@ -48,13 +51,24 @@ pub(crate) fn form_options(
         .then(|| main.update(cx, |_, w, cx| (w.bounds(), w.display(cx))).ok())
         .flatten()
         .unwrap_or_else(|| (parent.bounds(), parent.display(cx)));
+    let dark = cx.global::<crate::Palette>().dark;
     let (bounds, minimum) = child_bounds(
         anchor,
         display.as_ref().map(|d| d.visible_bounds()),
         if kind == "host-tools" {
             size(crate::ui::unit(320.), anchor.size.height)
-        } else if kind == "settings" {
-            size(crate::ui::unit(980.), crate::ui::unit(720.))
+        } else if kind == "command-form" {
+            size(
+                crate::ui::unit(660.),
+                crate::ui::unit(if dark { 502. } else { 506. }),
+            )
+        } else if matches!(kind, "proxy-form" | "tunnel-form") {
+            size(
+                crate::ui::unit(if dark { 900. } else { 860. }),
+                crate::ui::unit(680.),
+            )
+        } else if matches!(kind, "settings" | "connection-manager" | "command-manager") {
+            size(crate::ui::unit(1040.), crate::ui::unit(680.))
         } else if kind == "file-editor" {
             size(px(1220.), px(780.))
         } else {

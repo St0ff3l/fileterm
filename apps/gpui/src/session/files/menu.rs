@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         WindowExt,
         button::ButtonVariant,
-        input::{Input, InputState},
+        input::InputState,
         menu::{PopupMenu, PopupMenuItem},
     },
     prelude::*,
@@ -472,7 +472,7 @@ impl Panel {
             })
         });
     }
-    fn edit_name(
+    pub(super) fn edit_name(
         &self,
         side: Side,
         row: Option<Entry>,
@@ -495,14 +495,33 @@ impl Panel {
         });
         let actor = cx.weak_entity();
         let scope = self.file_scope();
-        w.open_alert_dialog(cx, move |dlg, _, _| {
+        w.open_alert_dialog(cx, move |dlg, w, cx| {
             let input = input.clone();
             let actor = actor.clone();
             let row = row.clone();
-            dlg.confirm()
-                .title(title)
-                .child(Input::new(&input).aria_label(title))
-                .ok_text(tr(zh, "确定", "OK"))
+            let label = if folder {
+                tr(zh, "文件夹名", "Folder name")
+            } else {
+                tr(zh, "文件名", "File name")
+            };
+            crate::ui::confirm::form(dlg, w, cx, title, None, 440., false)
+                .child(
+                    gpui_kit::div()
+                        .flex()
+                        .flex_col()
+                        .gap(crate::ui::unit(8.))
+                        .text_size(crate::ui::text(13.))
+                        .child(label)
+                        .child(
+                            crate::ui::form_input(&input, *cx.global::<crate::Palette>(), w, cx)
+                                .aria_label(label),
+                        ),
+                )
+                .ok_text(if row.is_some() {
+                    title
+                } else {
+                    tr(zh, "新建", "Create")
+                })
                 .cancel_text(tr(zh, "取消", "Cancel"))
                 .on_ok(move |_, w, cx| {
                     let name = input.read(cx).value().to_string();

@@ -2,9 +2,8 @@ use super::{Entry, Operation, Panel, Side, Side::*, actions::Change, icon, tr};
 use crate::ui::unit;
 use gpui_kit::{
     component::{
-        Disableable, WindowExt,
-        checkbox::Checkbox,
-        input::{Input, InputEvent, InputState},
+        WindowExt,
+        input::{InputEvent, InputState},
         radio::Radio,
     },
     prelude::*,
@@ -185,22 +184,23 @@ fn show<T: 'static>(
         move |dialog, w, cx| {
             let busy = form.read(cx).submitting;
             let submit = form.clone();
-            dialog
-                .confirm()
-                .centered()
-                .width((w.viewport_size().width - unit(72.)).clamp(unit(240.), unit(560.)))
-                .bg(cx.global::<crate::Palette>().card)
-                .title(tr(zh, "修改文件权限", "Change file permissions"))
-                .child(form.clone())
-                .ok_text(tr(zh, "应用更改", "Apply changes"))
-                .cancel_text(tr(zh, "取消", "Cancel"))
-                .close_button(!busy)
-                .keyboard(!busy)
-                .on_cancel(move |_, _, _| !busy)
-                .on_ok(move |_, w, cx| {
-                    submit.update(cx, |form, cx| form.apply(w, cx));
-                    false
-                })
+            crate::ui::confirm::form(
+                dialog,
+                w,
+                cx,
+                tr(zh, "修改文件权限", "Change file permissions"),
+                Some("app-lock"),
+                560.,
+                busy,
+            )
+            .child(form.clone())
+            .ok_text(tr(zh, "应用更改", "Apply changes"))
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .on_cancel(move |_, _, _| !busy)
+            .on_ok(move |_, w, cx| {
+                submit.update(cx, |form, cx| form.apply(w, cx));
+                false
+            })
         }
     });
     let source = cx.entity();
@@ -319,8 +319,12 @@ impl Render for Permissions {
                 .bg(p.input)
         };
         let row = || div().flex().items_center().gap(unit(8.));
-        let cell = || div().flex_1().flex().justify_center();
-        let mut head = row().child(div().flex_1());
+        let cell = || div().w(unit(32.)).flex_none().flex().justify_center();
+        let mut head = row()
+            .text_color(p.faint)
+            .text_size(crate::ui::text(11.))
+            .px(unit(10.))
+            .child(div().flex_1());
         let columns = [
             tr(zh, "读取", "Read"),
             tr(zh, "写入", "Write"),
@@ -329,7 +333,10 @@ impl Render for Permissions {
         for label in columns {
             head = head.child(cell().child(label));
         }
-        let mut matrix = card().child(head);
+        let mut matrix = crate::ui::confirm::group(p, tr(zh, "访问权限矩阵", "Access permissions"))
+            .px(unit(24.))
+            .gap(unit(8.))
+            .child(head);
         for (i, label) in [
             tr(zh, "所有者", "Owner"),
             tr(zh, "组", "Group"),
@@ -338,36 +345,48 @@ impl Render for Permissions {
         .into_iter()
         .enumerate()
         {
-            let mut r = row().child(div().flex_1().child(label));
+            let mut r = row()
+                .bg(p.input)
+                .border_1()
+                .border_color(p.border)
+                .px(unit(10.))
+                .py(unit(9.))
+                .child(div().flex_1().child(label));
             for (j, col) in columns.iter().enumerate() {
                 let index = i * 3 + j;
                 let mask = 1 << (8 - index);
+                let change = cx.listener(move |form, checked: &bool, w, cx| {
+                    if form.submitting {
+                        return;
+                    }
+                    if *checked {
+                        form.bits |= mask
+                    } else {
+                        form.bits &= !mask
+                    }
+                    let old = form.mode.read(cx).value();
+                    let width = if valid(&old) && old.trim().len() == 4 {
+                        4
+                    } else {
+                        3
+                    };
+                    let next = format!("{:0width$o}", form.bits);
+                    form.mode
+                        .update(cx, |input, cx| input.set_value(next, w, cx));
+                    cx.notify();
+                });
+                let description = format!("{label} {col}");
                 r = r.child(
                     cell().child(
-                        Checkbox::new(("mode-bit", index))
+                        crate::ui::selection::SelectionControl::new(("mode-bit", index))
+                            .label(description.clone())
                             .checked(self.bits & mask != 0)
                             .disabled(busy)
-                            .tooltip(format!("{label} {col}"))
-                            .on_click(cx.listener(move |form, checked: &bool, w, cx| {
-                                if form.submitting {
-                                    return;
-                                }
-                                if *checked {
-                                    form.bits |= mask
-                                } else {
-                                    form.bits &= !mask
-                                }
-                                let old = form.mode.read(cx).value();
-                                let width = if valid(&old) && old.trim().len() == 4 {
-                                    4
-                                } else {
-                                    3
-                                };
-                                let next = format!("{:0width$o}", form.bits);
-                                form.mode
-                                    .update(cx, |input, cx| input.set_value(next, w, cx));
-                                cx.notify();
-                            })),
+                            .into_checkbox(w, cx, change)
+                            .tooltip(move |w, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(description.clone())
+                                    .build(w, cx)
+                            }),
                     ),
                 );
             }
@@ -382,9 +401,19 @@ impl Render for Permissions {
             .text_color(p.text)
             .child(
                 card()
+                    .bg(p.modal)
+                    .border_color(p.border_default)
                     .flex_row()
                     .items_center()
-                    .child(icon(self.source.item.icon(), 24., p.accent))
+                    .child(
+                        div()
+                            .p(unit(9.))
+                            .rounded(unit(8.))
+                            .border_1()
+                            .border_color(p.border)
+                            .bg(p.input)
+                            .child(icon(self.source.item.icon(), 22., p.accent)),
+                    )
                     .child(
                         div()
                             .min_w_0()
@@ -404,25 +433,14 @@ impl Render for Permissions {
                             ),
                     ),
             )
-            .child(tr(zh, "访问权限矩阵", "Access permissions"))
-            .child(matrix)
-            .child(
-                row()
-                    .child(title)
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(Input::new(&self.mode).aria_label(title).disabled(busy)),
-                    )
-                    .child(self.source.item.owner.clone()),
-            );
+            .child(matrix);
         if self.source.supports_recursive {
             let mut options = card().child(
-                Checkbox::new("permission-recursive")
+                crate::ui::selection::SelectionControl::new("permission-recursive")
                     .label(tr(zh, "递归设置子目录", "Recurse into subdirectories"))
                     .checked(self.recursive)
                     .disabled(busy)
-                    .on_click(cx.listener(|form, value: &bool, _, cx| {
+                    .on_change(cx.listener(|form, value: &bool, _, cx| {
                         form.recursive = *value;
                         cx.notify();
                     })),
@@ -448,6 +466,73 @@ impl Render for Permissions {
             }
             body = body.child(options);
         }
+        body = body.child(
+            crate::ui::confirm::group(p, tr(zh, "高级设置", "Advanced"))
+                .px(unit(24.))
+                .gap(unit(8.))
+                .child(
+                    card()
+                        .flex_row()
+                        .items_center()
+                        .p(unit(10.))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_w_0()
+                                .flex_col()
+                                .gap(unit(4.))
+                                .child(tr(zh, "八进制表示", "Octal mode"))
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::text(11.))
+                                        .text_color(p.faint)
+                                        .child(tr(
+                                            zh,
+                                            "手动输入权限代码",
+                                            "Enter permissions manually",
+                                        )),
+                                )
+                                .child(
+                                    row()
+                                        .text_size(crate::ui::text(11.))
+                                        .text_color(p.faint)
+                                        .child(title)
+                                        .child(
+                                            div()
+                                                .text_color(p.cyan)
+                                                .child(format!("{:03o}", self.bits)),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(crate::ui::text(11.))
+                                        .text_color(p.faint)
+                                        .child(tr(
+                                            zh,
+                                            "支持 644、755、775 这类八进制写法。",
+                                            "Use octal values such as 644, 755 or 775.",
+                                        )),
+                                ),
+                        )
+                        .child(
+                            div().w(unit(76.)).child(
+                                crate::ui::form_input(&self.mode, p, w, cx)
+                                    .aria_label(title)
+                                    .text_color(p.cyan)
+                                    .text_size(crate::ui::text(16.))
+                                    .disabled(busy),
+                            ),
+                        ),
+                )
+                .child(
+                    card()
+                        .gap(unit(4.))
+                        .p(unit(10.))
+                        .child(tr(zh, "用户/用户组", "User/group"))
+                        .child(self.source.item.owner.clone()),
+                ),
+        );
         let error = if valid(&value) {
             self.error.clone()
         } else {

@@ -17,7 +17,6 @@ use gpui_kit::{
     AnyWindowHandle, BoxShadow, Context, Div, Entity, Focusable, FontWeight, MouseButton, Pixels,
     ScrollHandle, Size, TestSupportExt, Window,
     component::{
-        button::ButtonVariants,
         input::{Input, InputEvent, InputState},
         scroll::ScrollableElement,
     },
@@ -317,6 +316,68 @@ impl Workspace {
         }))
     }
 
+    pub(crate) fn standalone_header(
+        &self,
+        page: Page,
+        search: impl IntoElement,
+        cx: &Context<Self>,
+    ) -> Div {
+        let (glyph, title, id) = match page {
+            Page::Settings => (
+                "material-settings",
+                tr(self.zh, "设置", "Settings"),
+                "settings-close",
+            ),
+            Page::Commands => (
+                "app-terminal",
+                tr(self.zh, "命令管理器", "Command Manager"),
+                "manager-close",
+            ),
+            _ => (
+                "app-connections",
+                tr(self.zh, "连接管理器", "Connection Manager"),
+                "manager-close",
+            ),
+        };
+        let p = self.palette;
+        div()
+            .flex()
+            .items_center()
+            .flex_none()
+            .h(unit(44.))
+            .px(unit(16.))
+            .gap(unit(8.))
+            .bg(if p.dark { p.sidebar } else { p.modal })
+            .border_b_1()
+            .border_color(p.border)
+            .child(icon(glyph, 16., p.faint))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .window_control_area(gpui_kit::WindowControlArea::Drag)
+                    .text_size(crate::ui::text(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(title),
+            )
+            .child(search)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .window_control_area(gpui_kit::WindowControlArea::Drag),
+            )
+            .child(
+                p.close_button(id, false, cx)
+                    .accessibility_label(tr(self.zh, "关闭", "Close"))
+                    .on_click(cx.listener(|ws, _, w, cx| ws.close_form(w, cx))),
+            )
+    }
+
     fn manager_content(&self, page: Page, width: f32, window: &Window, cx: &Context<Self>) -> Div {
         let standalone = window.window_handle() != self.main_window;
         let viewport_width = crate::ui::design(window.viewport_size().width);
@@ -324,7 +385,13 @@ impl Workspace {
         let p = self.palette;
         let commands = page == Page::Commands;
         let narrow = width < 740.;
-        let inset = if narrow { 12. } else { 24. };
+        let inset = if standalone {
+            0.
+        } else if narrow {
+            12.
+        } else {
+            24.
+        };
         let sidebar_width = if narrow {
             (width * 0.25).max(148.)
         } else {
@@ -435,51 +502,41 @@ impl Workspace {
             window,
             cx,
         );
-        let title = div()
-            .when(standalone, |d| {
-                d.window_control_area(gpui_kit::WindowControlArea::Drag)
-            })
-            .flex()
-            .flex_shrink_0()
-            .items_center()
-            .pt(unit(8.))
-            .pb(unit(16.))
-            .pr(unit(if narrow { 0. } else { 12. }))
-            .gap(unit(12.))
-            .child(icon(
-                if commands {
-                    "material-terminal"
-                } else {
-                    "material-settings_ethernet"
-                },
-                26.,
-                p.highlight,
-            ))
-            .child(
-                div()
-                    .flex_1()
-                    .truncate()
-                    .text_size(crate::ui::text(if narrow { 20. } else { 24. }))
-                    .font_weight(FontWeight::NORMAL)
-                    .line_height(crate::ui::text(30.))
-                    .child(if commands {
-                        tr(zh, "命令管理器", "Command Manager")
+        let title = if standalone {
+            self.standalone_header(page, search, cx)
+        } else {
+            div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .pt(unit(8.))
+                .pb(unit(16.))
+                .pr(unit(if narrow { 0. } else { 12. }))
+                .gap(unit(12.))
+                .child(icon(
+                    if commands {
+                        "material-terminal"
                     } else {
-                        tr(zh, "连接管理器", "Connection Manager")
-                    }),
-            )
-            .child(search)
-            .when(standalone, |d| {
-                d.child(
-                    p.icon_button("manager-close")
-                        .ghost()
-                        .size(unit(28.))
-                        .p_0()
-                        .accessibility_label(tr(zh, "关闭", "Close"))
-                        .child(icon("material-close", 18., p.faint))
-                        .on_click(cx.listener(|ws, _, w, cx| ws.close_form(w, cx))),
+                        "material-settings_ethernet"
+                    },
+                    26.,
+                    p.highlight,
+                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_size(crate::ui::text(if narrow { 20. } else { 24. }))
+                        .font_weight(FontWeight::NORMAL)
+                        .line_height(crate::ui::text(30.))
+                        .child(if commands {
+                            tr(zh, "命令管理器", "Command Manager")
+                        } else {
+                            tr(zh, "连接管理器", "Connection Manager")
+                        }),
                 )
-            });
+                .child(search)
+        };
         let entrance = crate::motion::Entrance::default();
         let motion = if standalone {
             &entrance
@@ -493,17 +550,46 @@ impl Workspace {
             .min_h_0()
             .min_w_0()
             .px(unit(inset))
-            .pt(unit(18.))
-            .pb(unit(12.))
+            .when(!standalone, |d| d.pt(unit(18.)).pb(unit(12.)))
             .text_color(p.text)
             .child(motion.section(0, title))
             .child(
                 motion
-                    .section(1, self.manager_card())
+                    .section(
+                        1,
+                        self.manager_card()
+                            .when(standalone, |d| d.rounded_none().border_0()),
+                    )
                     .child(side)
                     .child(table)
                     .test_support(),
             )
+            .when(standalone, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .border_t_1()
+                        .border_color(p.border)
+                        .bg(p.bg)
+                        .h(unit(28.))
+                        .px(unit(12.))
+                        .text_size(crate::ui::text(12.))
+                        .text_color(p.muted)
+                        .child(format!(
+                            "{} {}",
+                            items.len(),
+                            if commands {
+                                tr(zh, "个命令", "commands")
+                            } else {
+                                tr(zh, "个连接", "connections")
+                            }
+                        ))
+                        .child(format!("{} {}", groups.len(), tr(zh, "个分组", "groups"))),
+                )
+            })
     }
 
     pub(crate) fn manager_search(
@@ -514,7 +600,17 @@ impl Workspace {
         window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        self.workspace_search(field, (width * 0.4).min(280.), label, window, cx)
+        self.workspace_search(
+            field,
+            (width * 0.4).min(if window.window_handle() != self.main_window {
+                260.
+            } else {
+                280.
+            }),
+            label,
+            window,
+            cx,
+        )
     }
 
     pub(crate) fn workspace_search(

@@ -5,7 +5,7 @@ use crate::ui::{select::select, text, unit};
 use crate::{Workspace, session::MonitorPage};
 use fileterm_lib::{commands, sessions::local_files as local};
 use gpui_kit::{
-    component::{Disableable, WindowExt, button::ButtonVariants, input::Input},
+    component::{Disableable, WindowExt, button::ButtonVariant},
     prelude::*,
     *,
 };
@@ -76,6 +76,31 @@ impl Panel {
         }
     }
 
+    #[cfg(all(test, windows))]
+    pub(super) fn preview_access(&self, name: &str, w: &mut Window, cx: &mut Context<Self>) {
+        let purpose = if name == "root-access" {
+            Purpose::Elevated {
+                login: "demo".into(),
+                saved: [false, false],
+            }
+        } else {
+            Purpose::Share {
+                path: "smb://server.example.test".into(),
+                shares: if name == "smb-shares" {
+                    vec!["public".into(), "archive".into()]
+                } else {
+                    vec![]
+                },
+            }
+        };
+        let form = self.access_dialog(purpose, w, cx);
+        if name == "smb-shares" {
+            form.update(cx, |f, cx| {
+                f.choice = "public".into();
+                cx.notify();
+            });
+        }
+    }
     fn access_dialog(
         &self,
         purpose: Purpose,
@@ -194,26 +219,59 @@ impl Access {
                 } else {
                     tr(zh, "连接 SMB 网络共享", "Connect to an SMB share")
                 };
-                dialog
-                    .confirm()
-                    .centered()
-                    .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(560.)))
-                    .bg(cx.global::<crate::Palette>().card)
-                    .title(title)
-                    .child(form.clone())
-                    .ok_text(if elevated {
-                        tr(zh, "进入 root 视角", "Enable root access")
+                crate::ui::confirm::form(
+                    dialog,
+                    w,
+                    cx,
+                    title,
+                    Some(if elevated {
+                        "app-shield"
                     } else {
-                        tr(zh, "连接并打开", "Connect and open")
-                    })
-                    .cancel_text(tr(zh, "取消", "Cancel"))
-                    .close_button(!busy)
-                    .keyboard(!busy)
-                    .on_cancel(move |_, _, _| !busy)
-                    .on_ok(move |_, w, cx| {
-                        submit.update(cx, |form, cx| form.submit(w, cx));
-                        false
-                    })
+                        "manager-app-folder"
+                    }),
+                    if elevated { 560. } else { 500. },
+                    busy,
+                )
+                .child(form.clone())
+                .when(select_share, |dialog| {
+                    let change = form.clone();
+                    dialog.extra(
+                        crate::ui::confirm::dialog_button(
+                            cx,
+                            *cx.global::<crate::Palette>(),
+                            "file-smb-change-user",
+                            tr(zh, "更换账号", "Change credentials"),
+                            ButtonVariant::Secondary,
+                        )
+                        .disabled(busy)
+                        .on_click(move |_, w, cx| {
+                            change.update(cx, |form, cx| {
+                                if !form.busy
+                                    && let Purpose::Share { shares, .. } = &mut form.purpose
+                                {
+                                    shares.clear();
+                                    form.choice.clear();
+                                    form.error = None;
+                                    form.reset_password(w, cx);
+                                    cx.notify();
+                                }
+                            })
+                        }),
+                    )
+                })
+                .ok_text(if elevated {
+                    tr(zh, "进入 root 视角", "Enable root access")
+                } else if select_share {
+                    tr(zh, "打开文件夹", "Open folder")
+                } else {
+                    tr(zh, "连接并打开", "Connect and open")
+                })
+                .cancel_text(tr(zh, "取消", "Cancel"))
+                .on_cancel(move |_, _, _| !busy)
+                .on_ok(move |_, w, cx| {
+                    submit.update(cx, |form, cx| form.submit(w, cx));
+                    false
+                })
             }
         });
         cx.observe_in(&form, w, move |_, form, w, cx| {
@@ -454,7 +512,7 @@ impl Access {
 }
 
 impl Render for Access {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = *cx.global::<crate::Palette>();
         let zh = self.zh;
         let busy = self.busy;
@@ -462,102 +520,141 @@ impl Render for Access {
             .flex()
             .flex_col()
             .min_w_0()
-            .pt(unit(16.))
+            .pt(unit(6.))
             .gap(unit(8.))
             .text_size(text(12.))
             .text_color(p.text);
-        let info = |s: String| div().text_color(p.muted).child(s);
+        let info = |s: &'static str| div().text_color(p.muted).whitespace_normal().child(s);
+        let mut general = crate::ui::confirm::group(p, tr(zh, "常规", "General")).gap(unit(6.));
+        let mut auth = crate::ui::confirm::group(p, tr(zh, "认证", "Authentication")).gap(unit(6.));
         let user_label = match &self.purpose {
             Purpose::Elevated { login, .. } => {
-                content=content
-                    .child(info(format!("{} · {login}",tr(zh,"当前 SSH 登录用户","SSH login"))))
-                    .child(tr(zh,"提权方式","Access method"))
-                    .child(select("file-root-method",json!(self.choice),vec![(json!("sudo"),"sudo".into()),(json!("su"),"su".into())],p,cx,|form,value,w,cx|{
-                        if !form.busy && let Some(method @ ("sudo"|"su"))=value.as_str() && method!=form.choice {
-                            form.choice=method.into();
-                            form.reset_password(w,cx);
-                            form.error=None;
+                general = general
+                    .child(info(tr(
+                        zh,
+                        "选择 sudo 或 su，输入目标用户和认证密码。目标用户默认 root。",
+                        "Choose sudo or su and enter the target user (default root) and password.",
+                    )))
+                    .child(
+                        div()
+                            .flex()
+                            .justify_between()
+                            .items_center()
+                            .gap(unit(8.))
+                            .p(unit(9.))
+                            .bg(p.input)
+                            .rounded(unit(4.))
+                            .border_1()
+                            .border_color(p.border)
+                            .child(info(tr(zh, "当前 SSH 登录用户", "SSH login")))
+                            .child(div().min_w_0().truncate().child(login.clone())),
+                    );
+                let method = select(
+                    "file-root-method",
+                    json!(self.choice),
+                    vec![(json!("sudo"), "sudo".into()), (json!("su"), "su".into())],
+                    p,
+                    cx,
+                    |form, value, w, cx| {
+                        if !form.busy
+                            && let Some(method @ ("sudo" | "su")) = value.as_str()
+                            && method != form.choice
+                        {
+                            form.choice = method.into();
+                            form.reset_password(w, cx);
+                            form.error = None;
                             cx.notify();
                         }
-                    }).compact(busy))
-                    .child(info(tr(zh,"具体认证规则以服务器 sudo/PAM 配置为准，免密时可留空。","Follow the server's sudo/PAM policy. Leave blank for passwordless access.").into()));
+                    },
+                );
+                auth = auth
+                    .child(tr(zh, "提权方式", "Access method"))
+                    .child(method.disabled(busy))
+                    .child(info(tr(
+                        zh,
+                        "sudo/su 的密码要求由服务器 sudo/PAM 策略决定。",
+                        "Password requirements depend on the server's sudo/PAM policy.",
+                    )));
                 tr(zh, "目标用户", "Target user")
             }
             Purpose::Share { path, shares } => {
-                content = content.child(info(path.clone()));
-                if self.selecting_share() {
-                    content = content
-                        .child(tr(zh, "共享文件夹", "Shared folder"))
-                        .child(
-                            select(
-                                "file-smb-share",
-                                json!(self.choice),
-                                shares.iter().map(|s| (json!(s), s.clone())).collect(),
-                                p,
-                                cx,
-                                |form, value, _, cx| {
-                                    if !form.busy
-                                        && let Some(name) = value.as_str()
-                                    {
-                                        form.choice = name.into();
-                                        form.error = None;
-                                        cx.notify();
-                                    }
-                                },
-                            )
-                            .compact(busy),
-                        )
-                        .child(
-                            p.action_button("file-smb-change-user")
-                                .ghost()
-                                .disabled(busy)
-                                .child(tr(zh, "更换账号", "Change credentials"))
-                                .on_click(cx.listener(|form, _, w, cx| {
-                                    if !form.busy
-                                        && let Purpose::Share { shares, .. } = &mut form.purpose
-                                    {
-                                        shares.clear();
-                                        form.choice.clear();
-                                        form.error = None;
-                                        form.reset_password(w, cx);
-                                        cx.notify();
-                                    }
-                                })),
-                        );
+                let hint = if self.selecting_share() {
+                    tr(
+                        zh,
+                        "账号验证成功，请选择要打开的共享文件夹。",
+                        "Authenticated. Choose a share to open.",
+                    )
                 } else {
-                    content = content.child(info(
-                        tr(
-                            zh,
-                            "账号和密码只用于本次连接，不会保存到连接配置。",
-                            "Credentials are used for this connection only.",
+                    tr(
+                        zh,
+                        "账号和密码只用于本次连接，不会保存到连接配置。",
+                        "Credentials are used for this connection only.",
+                    )
+                };
+                general = general.child(info(hint)).child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .gap(unit(8.))
+                        .child(info(tr(zh, "网络路径", "Network path")))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .whitespace_normal()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(path.clone()),
+                        ),
+                );
+                if self.selecting_share() {
+                    general = general.child(tr(zh, "共享文件夹", "Shared folder")).child(
+                        select(
+                            "file-smb-share",
+                            json!(self.choice),
+                            shares.iter().map(|s| (json!(s), s.clone())).collect(),
+                            p,
+                            cx,
+                            |form, value, _, cx| {
+                                if !form.busy
+                                    && let Some(name) = value.as_str()
+                                {
+                                    form.choice = name.into();
+                                    form.error = None;
+                                    cx.notify();
+                                }
+                            },
                         )
-                        .into(),
-                    ));
+                        .disabled(busy),
+                    );
                 }
                 tr(zh, "账号", "Username")
             }
         };
+        content = content.child(general);
         if !self.selecting_share() {
             let password = tr(zh, "认证密码", "Password");
-            content = content
-                .child(user_label)
-                .child(
-                    Input::new(&self.user)
-                        .id("file-access-user")
-                        .accessibility_id("file-access-user")
-                        .aria_label(user_label)
-                        .disabled(busy),
-                )
-                .child(password)
-                .child(
-                    Input::new(&self.password)
-                        .id("file-access-password")
-                        .accessibility_id("file-access-password")
-                        .aria_label(password)
-                        .disabled(busy),
-                );
+            content = content.child(
+                auth.child(user_label)
+                    .child(
+                        crate::ui::form_input(&self.user, p, w, cx)
+                            .id("file-access-user")
+                            .accessibility_id("file-access-user")
+                            .aria_label(user_label)
+                            .disabled(busy),
+                    )
+                    .child(password)
+                    .child(
+                        crate::ui::form_input(&self.password, p, w, cx)
+                            .id("file-access-password")
+                            .accessibility_id("file-access-password")
+                            .aria_label(password)
+                            .disabled(busy),
+                    ),
+            );
         }
-        content.when_some(self.error.clone(), |d, e| {
+        content.when(matches!(self.purpose,Purpose::Elevated{..}),|d|d.child(
+            div().flex().flex_col().gap(unit(8.)).p(unit(10.)).border_1().border_color(p.outline.opacity(0.25)).bg(p.outline.opacity(0.07))
+                .child(tr(zh,"说明","Note")).child(info(tr(zh,"具体认证规则以服务器 sudo/PAM 配置为准。免密时可留空。","Follow the server's sudo/PAM policy. Leave blank for passwordless access.")))
+        )).when_some(self.error.clone(), |d, e| {
             d.child(div().text_color(p.danger).child(e))
         })
     }

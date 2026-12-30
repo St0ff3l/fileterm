@@ -267,9 +267,70 @@
           grid-template-columns: 1fr;
         }
       }
+      .preview-tools {
+        position: sticky;
+        z-index: 2;
+        top: 0;
+        background: var(--surface-canvas);
+        padding-block: 10px;
+        width: min(100%, 1060px);
+        margin: 0 auto 16px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        font-size: 14px;
+      }
+      .preview-tools .switcher {
+        display: flex;
+        gap: 4px;
+      }
+      .preview-tools button {
+        color: inherit;
+        background: var(--surface-panel);
+        border: 1px solid var(--border-subtle);
+        font: inherit;
+        border-radius: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      .preview-tools button[aria-pressed='true'] {
+        background: var(--action-primary-bg);
+        color: var(--action-primary-text);
+      }
+      .preview-tools a {
+        color: inherit;
+        margin-left: auto;
+      }
+      #native-controls img {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        margin-inline: auto;
+      }
+      [hidden] {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
+    <nav class="preview-tools" aria-label="预览筛选">
+      <div class="switcher" role="group" aria-label="客户端">
+        <button type="button" data-client-option="tauri" aria-pressed="true">Tauri</button>
+        <button type="button" data-client-option="gpui" aria-pressed="false">GPUI</button>
+      </div>
+      <span class="control-label">主题</span>
+      <div class="switcher" role="group" aria-label="主题">
+        <button type="button" data-theme-option="dark" aria-pressed="true">深色</button>
+        <button type="button" data-theme-option="light" aria-pressed="false">浅色</button>
+      </div>
+      <span class="control-label">按钮形状</span>
+      <div class="switcher" role="group" aria-label="按钮形状">
+        <button type="button" data-shape-option="pill" aria-pressed="true">胶囊圆角（开启）</button>
+        <button type="button" data-shape-option="classic" aria-pressed="false">经典小圆角（关闭）</button>
+      </div>
+      <a data-other href="index.html">全部弹窗</a>
+    </nav>
     <main>
       <header>
         <p class="eyebrow">设置 / 连接表单</p>
@@ -279,6 +340,7 @@
           4px（--radius-sm）；公共按钮跟随设置中的按钮圆角开关，在胶囊形与经典小圆角之间切换。
         </p>
       </header>
+      <div id="native-controls" hidden aria-label="GPUI 原生控件截图"></div>
       <section class="controls-grid" aria-label="基础表单控件">
         <div class="field">
           <label for="file-name">文本输入框 <span class="token">--radius-sm · 4px</span></label>
@@ -573,9 +635,7 @@
           option.classList.toggle('is-selected', option.contains(event.target))
         })
       })
-      if (new URLSearchParams(location.search).get('theme') === 'light') {
-        document.documentElement.dataset.theme = 'light'
-      }
     </script>
+    <script src="preview.js"></script>
   </body>
 </html>

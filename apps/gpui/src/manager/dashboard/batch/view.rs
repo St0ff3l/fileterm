@@ -25,11 +25,11 @@ fn result_status(value: &Value, p: Palette, zh: bool) -> (&'static str, Hsla) {
 impl Dialog {
     pub(super) fn title(&self, zh: bool) -> &'static str {
         if matches!(self.mode, Mode::History) {
-            tr(zh, "执行历史", "Batch history")
+            tr(zh, "批量运行记录", "Batch history")
         } else if self.run.is_some() {
             tr(zh, "执行结果", "Batch results")
         } else {
-            tr(zh, "批量执行", "Run batch")
+            tr(zh, "批量执行命令", "Run batch")
         }
     }
 
@@ -283,6 +283,8 @@ impl Render for Dialog {
                 body = body.child(
                     line()
                         .id("batch-prepare")
+                        .text_color(p.faint)
+                        .py(unit(8.))
                         .test_support()
                         .child(icon("material-dns", 18., p.muted))
                         .child(*message),
@@ -290,38 +292,42 @@ impl Render for Dialog {
                 if let Some((key, name)) = connect {
                     let key = key.clone();
                     let owner = self.owner.clone();
-                    footer = footer.child(
-                        p.action_button("batch-connect")
-                            .primary()
-                            .label(format!("{} {name}", tr(zh, "连接", "Connect")))
-                            .on_click(move |_, w, cx| {
-                                let _ = owner.update(cx, |ws, cx| {
-                                    if !ws.batch_live(w)
-                                        || !ws.store.profiles.iter().any(|p| {
-                                            p["id"] == key
-                                                && p["type"] == "ssh"
-                                                && p["deviceMode"] != "network-device"
-                                        })
-                                        || super::super::live_tabs(
-                                            &ws.sessions.tabs,
-                                            &ws.sessions.snapshot["sessions"],
-                                        )
-                                        .contains_key(key.as_str())
-                                    {
-                                        return;
-                                    }
-                                    w.close_dialog(cx);
-                                    if ws.dashboard.status == 3 {
-                                        ws.dashboard.status = 0;
-                                    }
-                                    ws.dashboard.selected = Some(key.clone());
-                                    if !cfg!(test) {
-                                        ws.open_profile(key.clone(), w, cx);
-                                    }
-                                    cx.notify();
-                                });
-                            }),
-                    );
+                    footer = footer
+                        .border_t_1()
+                        .border_color(p.border)
+                        .pt(unit(12.))
+                        .child(
+                            p.action_button("batch-connect")
+                                .primary()
+                                .label(format!("{} {name}", tr(zh, "连接", "Connect")))
+                                .on_click(move |_, w, cx| {
+                                    let _ = owner.update(cx, |ws, cx| {
+                                        if !ws.batch_live(w)
+                                            || !ws.store.profiles.iter().any(|p| {
+                                                p["id"] == key
+                                                    && p["type"] == "ssh"
+                                                    && p["deviceMode"] != "network-device"
+                                            })
+                                            || super::super::live_tabs(
+                                                &ws.sessions.tabs,
+                                                &ws.sessions.snapshot["sessions"],
+                                            )
+                                            .contains_key(key.as_str())
+                                        {
+                                            return;
+                                        }
+                                        w.close_dialog(cx);
+                                        if ws.dashboard.status == 3 {
+                                            ws.dashboard.status = 0;
+                                        }
+                                        ws.dashboard.selected = Some(key.clone());
+                                        if !cfg!(test) {
+                                            ws.open_profile(key.clone(), w, cx);
+                                        }
+                                        cx.notify();
+                                    });
+                                }),
+                        );
                 }
             }
             Mode::Run(hosts) if self.run.is_none() => {
@@ -354,7 +360,7 @@ impl Render for Dialog {
                     .child(
                         p.action_button("batch-submit")
                             .primary()
-                            .label(tr(zh, "批量执行", "Run batch"))
+                            .label(tr(zh, "批量执行命令", "Run batch"))
                             .disabled(busy || empty)
                             .on_click(cx.listener(|d, _, w, cx| d.start(w, cx))),
                     );
@@ -411,6 +417,12 @@ impl Render for Dialog {
         }
         if let Some(run) = &self.run {
             body = body.child(self.results(run, p, zh, cx));
+            if matches!(self.mode, Mode::History) {
+                body = body.child(div().text_color(p.faint).text_size(text(12.)).whitespace_normal().child(tr(
+                    zh, "保留最近 30 次运行记录。命令输出和参数仅在当次会话显示。",
+                    "The last 30 runs are kept. Output and arguments are only shown during the current session."
+                )));
+            }
         }
         column()
             .child(scroll::bounded(

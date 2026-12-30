@@ -60,7 +60,9 @@ impl Workspace {
             error: None,
         });
         #[cfg(any(windows, target_os = "linux"))]
-        crate::tray::restore(w, cx);
+        if !cfg!(test) {
+            crate::tray::restore(w, cx);
+        }
         #[cfg(not(any(windows, target_os = "linux")))]
         w.activate_window();
         cx.notify();
@@ -140,18 +142,7 @@ impl Workspace {
             let id = item.id.clone();
             cx.listener(move |ws, _: &ClickEvent, w, cx| ws.resolve_approval(&id, approved, w, cx))
         };
-        let group = |label: &'static str| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(unit(8.))
-                .px(unit(16.))
-                .pt(unit(8.))
-                .pb(unit(12.))
-                .border_1()
-                .border_color(p.border_default)
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
-        };
+        let group = |label| crate::ui::confirm::group(p, label).gap(unit(8.));
         let mut body = div()
             .flex()
             .flex_col()
@@ -186,7 +177,7 @@ impl Workspace {
                         .id(format!("command-{}", item.id))
                         .focusable()
                         .tab_stop(true)
-                        .max_h(unit(180.))
+                        .h((w.viewport_size().height - unit(392.)).clamp(unit(72.), unit(192.)))
                         .bg(p.bg)
                         .p(unit(10.))
                         .font(crate::ui::mono(cx))
@@ -203,19 +194,21 @@ impl Workspace {
                 "I understand that this operation may modify the system or data and confirm that I want to continue.",
             );
             body = body.child(
-                SelectionControl::new("approval-risk")
-                    .checked(item.acknowledged)
-                    .disabled(item.busy)
-                    .label(warning)
-                    .on_change(cx.listener(move |ws, checked: &bool, _, cx| {
-                        if !ws.store.locked
-                            && let Some(item) =
-                                ws.approvals.front_mut().filter(|i| i.id == id && !i.busy)
-                        {
-                            item.acknowledged = *checked;
-                            cx.notify();
-                        }
-                    })),
+                div().text_color(p.danger).child(
+                    SelectionControl::new("approval-risk")
+                        .checked(item.acknowledged)
+                        .disabled(item.busy)
+                        .label(warning)
+                        .on_change(cx.listener(move |ws, checked: &bool, _, cx| {
+                            if !ws.store.locked
+                                && let Some(item) =
+                                    ws.approvals.front_mut().filter(|i| i.id == id && !i.busy)
+                            {
+                                item.acknowledged = *checked;
+                                cx.notify();
+                            }
+                        })),
+                ),
             );
         }
         if let Some(error) = &item.error {
@@ -245,6 +238,7 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_col()
+                    .id("approval-card")
                     .w(unit(620.))
                     .max_w(w.viewport_size().width - unit(32.))
                     .max_h(w.viewport_size().height - unit(48.))
@@ -260,10 +254,10 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .flex_none()
-                            .px(unit(14.))
+                            .px(unit(16.))
                             .gap(unit(8.))
                             .h(unit(44.))
-                            .bg(p.sidebar)
+                            .bg(p.modal)
                             .border_b_1()
                             .border_color(p.border)
                             .child(icon("app-shield-check", 16., p.text))
@@ -311,7 +305,8 @@ impl Workspace {
                                     .disabled(!item.allowed())
                                     .on_click(respond(true)),
                             ),
-                    ),
+                    )
+                    .test_support(),
             )
     }
 }

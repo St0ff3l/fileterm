@@ -198,6 +198,10 @@ impl Panel {
         let runtime = ws.store.runtime.handle().clone();
         cx.notify();
         if cfg!(test) {
+            #[cfg(all(test, windows))]
+            if matches!(action, Action::List) && cx.has_global::<crate::visual::PreviewDialogs>() {
+                self.finish_tunnel(ticket, Ok(Vec::new()), w, cx);
+            }
             return;
         }
         let job = runtime.spawn(async move {

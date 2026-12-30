@@ -3,40 +3,7 @@ use crate::{Palette, ui};
 use gpui_kit::{App, Div, FontWeight, TestSupportExt, div, prelude::*};
 use serde_json::Value;
 
-pub(super) fn group(p: Palette, title: &'static str) -> Div {
-    div()
-        .relative()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .min_w_0()
-        .pb(unit(10.))
-        .px(unit(16.))
-        .gap(unit(10.))
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .top(ui::text(9.))
-                .border_1()
-                .border_color(p.border_default),
-        )
-        .child(
-            div()
-                .id(title)
-                .self_start()
-                .flex_none()
-                .whitespace_normal()
-                .max_w_full()
-                .px(unit(8.))
-                .bg(p.card)
-                .text_size(ui::text(14.))
-                .line_height(ui::text(18.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title)
-                .test_support(),
-        )
-}
+pub(super) use crate::ui::confirm::group;
 
 pub(super) fn general(
     request: &Value,
@@ -123,7 +90,7 @@ pub(super) fn challenge(
             .items_center()
             .justify_between()
             .gap(unit(6.))
-            .bg(p.card)
+            .bg(p.modal)
             .child(div().text_color(p.faint).child(label))
             .child(
                 div()

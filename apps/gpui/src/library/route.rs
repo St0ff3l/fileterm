@@ -11,10 +11,9 @@ use fileterm_lib::{
 use gpui_kit::{
     App, Context, Div, Entity, Window,
     component::{
-        ActiveTheme, Disableable, IndexPath, Sizable,
+        Disableable, IndexPath, Sizable,
         button::{Button, ButtonVariants},
         input::InputState,
-        scroll::ScrollableElement,
         select::{SelectEvent, SelectState},
     },
     div,
@@ -46,6 +45,8 @@ mod locale;
 mod saved;
 pub(super) use saved::Saved;
 struct Route {
+    section: usize,
+    probe: Option<String>,
     ssh_only: bool,
     zh: bool,
     id: Option<String>,
@@ -148,7 +149,11 @@ impl Rule {
                 .as_str()
                 .map(str::to_owned)
                 .unwrap_or_else(|| storage::new_id("forward")),
-            name: text(source, "name", "", w, cx),
+            name: cx.new(|cx| {
+                InputState::new(w, cx)
+                    .default_value(field(source, "name").to_owned())
+                    .placeholder(tr(zh, "规则名称", "Rule name"))
+            }),
             kind: picker(locale::rules(zh), field(source, "kind"), w, cx),
             bind_host: text(source, "bindHost", "127.0.0.1", w, cx),
             bind_port: text(source, "bindPort", "8080", w, cx),
@@ -204,21 +209,48 @@ impl Route {
             }
         }
         let saved = source["hasPassword"] == true || source["hasToken"] == true;
+        let name = text(source, "name", "", w, cx);
+        let username = text(source, "username", "", w, cx);
+        let optional = tr(
+            zh,
+            "可选，留空表示无认证",
+            "Optional, leave empty for no authentication",
+        );
+        name.update(cx, |s, cx| {
+            s.set_placeholder(
+                if tunnel {
+                    tr(
+                        zh,
+                        "例如：生产环境 SSH 转发",
+                        "e.g. Production SSH forwarding",
+                    )
+                } else {
+                    tr(zh, "如：本地 Clash、开发跳板代理", "e.g. Development proxy")
+                },
+                w,
+                cx,
+            )
+        });
+        username.update(cx, |s, cx| s.set_placeholder(optional, w, cx));
         let hint = if saved {
             tr(zh, "留空保持不变", "Leave blank to keep existing")
+        } else if !tunnel {
+            optional
         } else {
             ""
         };
         Self {
+            section: 0,
+            probe: None,
             ssh_only,
             zh,
             tunnel,
             id: source["id"].as_str().map(str::to_owned),
-            name: text(source, "name", "", w, cx),
+            name,
             kind: picker(kinds, field(source, "type"), w, cx),
             host: text(source, "host", "127.0.0.1", w, cx),
             port: text(source, "port", "1080", w, cx),
-            username: text(source, "username", "", w, cx),
+            username,
             secret: cx.new(|cx| InputState::new(w, cx).masked(true).placeholder(hint)),
             saved,
             clear_secret: false,
@@ -319,190 +351,7 @@ impl Route {
     }
 }
 
-impl Render for Route {
-    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let zh = self.zh;
-        let palette = *cx.global::<crate::Palette>();
-        let p = cx.theme();
-        let busy = self.saving;
-        let input = |label: &'static str, state: &Text| {
-            control(
-                label,
-                crate::ui::form_input(state, palette, w, cx)
-                    .aria_label(label)
-                    .disabled(busy),
-            )
-        };
-        let select = |label: &'static str, state: &Picker, disabled: bool| {
-            control(
-                label,
-                crate::ui::select::form_field(state, palette, label, "", busy || disabled),
-            )
-        };
-        let mut body = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(unit(10.))
-            .py(unit(6.))
-            .pr(unit(6.))
-            .child(
-                lined()
-                    .child(input(tr(zh, "名称", "Name"), &self.name))
-                    .child(select(
-                        tr(zh, "类型", "Type"),
-                        &self.kind,
-                        self.tunnel && self.id.is_some(),
-                    )),
-            );
-        if self.tunnel && selected(&self.kind, cx) == "ssh" {
-            body = body.child(
-                lined()
-                    .child(select(
-                        tr(zh, "独立隧道连接", "Standalone connection"),
-                        &self.connection,
-                        false,
-                    ))
-                    .when(!selected(&self.connection, cx).is_empty(), |d| {
-                        d.child(
-                            SelectionControl::new("route-standalone-auto")
-                                .label(tr(zh, "随应用启动", "Start with app"))
-                                .checked(self.auto)
-                                .disabled(busy)
-                                .on_change(cx.listener(|form, checked: &bool, _, cx| {
-                                    form.auto = *checked;
-                                    cx.notify();
-                                })),
-                        )
-                    }),
-            );
-            for (i, r) in self.rules.iter().enumerate() {
-                let item = div()
-                    .flex()
-                    .flex_col()
-                    .gap(unit(8.))
-                    .p(unit(10.))
-                    .rounded(unit(8.))
-                    .border_1()
-                    .border_color(p.border)
-                    .bg(p.sidebar)
-                    .flex_shrink_0()
-                    .child(
-                        lined()
-                            .child(input(tr(zh, "规则名称", "Rule name"), &r.name))
-                            .child(select(tr(zh, "转发类型", "Forwarding"), &r.kind, false)),
-                    )
-                    .child(
-                        lined()
-                            .child(input(tr(zh, "监听地址", "Bind address"), &r.bind_host))
-                            .child(input(tr(zh, "监听端口", "Bind port"), &r.bind_port)),
-                    )
-                    .when(selected(&r.kind, cx) != "dynamic", |d| {
-                        d.child(
-                            lined()
-                                .child(input(tr(zh, "目标地址", "Destination"), &r.target_host))
-                                .child(input(tr(zh, "目标端口", "Target port"), &r.target_port)),
-                        )
-                    })
-                    .child(
-                        lined()
-                            .justify_between()
-                            .child(
-                                SelectionControl::new(format!("auto-{}", r.id))
-                                    .label(tr(zh, "连接时自动启动", "Start on connect"))
-                                    .checked(r.auto)
-                                    .disabled(busy)
-                                    .on_change(cx.listener(move |form, checked: &bool, _, cx| {
-                                        form.rules[i].auto = *checked;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new(format!("remove-{}", r.id))
-                                    .ghost()
-                                    .small()
-                                    .accessibility_label(tr(zh, "移除规则", "Remove rule"))
-                                    .child(icon("app-trash", 14., p.danger))
-                                    .disabled(busy)
-                                    .on_click(cx.listener(move |form, _, _, cx| {
-                                        form.rules.remove(i);
-                                        cx.notify();
-                                    })),
-                            ),
-                    );
-                body = body.child(item);
-            }
-            body = body.child(
-                Button::new("forward-rule")
-                    .label(tr(zh, "添加规则", "Add rule"))
-                    .disabled(busy)
-                    .on_click(cx.listener(|route, _, w, cx| {
-                        route.rules.push(Rule::new(&Value::Null, route.zh, w, cx));
-                        cx.notify();
-                    })),
-            );
-        } else {
-            let secret_label = if self.tunnel {
-                "Token"
-            } else {
-                tr(zh, "密码", "Password")
-            };
-            if self.tunnel {
-                body = body
-                    .child(lined().child(input(tr(zh, "脚本 URL", "Script URL"), &self.script_url)))
-                    .child(lined().child(input(
-                        tr(zh, "超时（秒）", "Timeout (seconds)"),
-                        &self.timeout,
-                    )));
-            } else {
-                body = body
-                    .child(
-                        lined()
-                            .child(input(tr(zh, "代理地址", "Proxy host"), &self.host))
-                            .child(input(tr(zh, "端口", "Port"), &self.port)),
-                    )
-                    .child(lined().child(input(tr(zh, "用户名", "Username"), &self.username)));
-            }
-            body = body.child(
-                lined().child(control(
-                    secret_label,
-                    crate::ui::form_input(&self.secret, palette, w, cx)
-                        .aria_label(secret_label)
-                        .disabled(busy || self.clear_secret),
-                )),
-            );
-            if self.saved {
-                body = body.child(
-                    SelectionControl::new("route-clear-secret")
-                        .checked(self.clear_secret)
-                        .label(tr(zh, "清除已保存的凭据", "Clear saved credential"))
-                        .disabled(busy)
-                        .on_change(cx.listener(|route, checked: &bool, _, cx| {
-                            route.clear_secret = *checked;
-                            cx.notify();
-                        })),
-                );
-            }
-        }
-        if !self.bound.is_empty() {
-            body = body.child(div().text_color(p.muted_foreground).child(format!(
-                "{}   {}",
-                tr(zh, "绑定连接", "Connections"),
-                self.bound.join(", ")
-            )));
-        }
-        div()
-            .flex()
-            .flex_col()
-            .text_size(crate::ui::text(13.))
-            .gap(unit(8.))
-            .child(body.max_h(unit(410.)).overflow_y_scrollbar())
-            .when_some(self.error.clone(), |d, e| {
-                d.child(div().text_color(p.danger).child(e))
-            })
-            .when(busy, |d| d.child(tr(zh, "保存中…", "Saving…")))
-    }
-}
+mod view;
 
 impl Workspace {
     pub(super) fn edit_route(
@@ -556,9 +405,10 @@ impl Workspace {
         use crate::form_window::FormTitle::Localized;
         let title = match (tunnel, source["id"].is_string()) {
             (true, true) => Localized("编辑隧道", "Edit tunnel"),
-            (true, false) => Localized("新建隧道", "New tunnel"),
+            (true, false) if source["type"] != "ssh" => Localized("新建隧道", "New tunnel"),
+            (true, false) => Localized("新建 SSH 隧道", "New SSH tunnel"),
             (false, true) => Localized("编辑代理", "Edit proxy"),
-            (false, false) => Localized("新建代理", "New proxy"),
+            (false, false) => Localized("新建代理配置", "New proxy profile"),
         };
         let kind = if tunnel { "tunnel-form" } else { "proxy-form" };
         let target = source["id"]
@@ -592,7 +442,7 @@ impl Workspace {
                 });
                 let busy = form.clone();
                 crate::form_window::Content::Form {
-                    footer: None,
+                    footer: (!tunnel).then(|| view::test_button(form.clone(), owner.clone())),
                     body: form.clone().into(),
                     busy: Box::new(move |cx| busy.read(cx).saving),
                     save: std::rc::Rc::new(move |ws, w, cx| {

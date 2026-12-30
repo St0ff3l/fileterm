@@ -70,18 +70,7 @@ fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::Tes
         assert!(w.has_active_dialog(cx));
         w.close_all_dialogs(cx);
         assert_eq!(chat.read(cx).conversation.as_ref().unwrap().messages.len(),1);
-        chat.update(cx,|chat,cx|{
-            use fileterm_lib::services::ai::{AiProviderKind,AiProviderSummary};
-            let provider=AiProviderSummary{
-                id:"test".into(),name:"Local".into(),kind:AiProviderKind::OpenaiCompatibleChat,
-                base_url:"https://example.invalid".into(),model:"first".into(),models:vec!["first".into(),"second".into()],
-                model_capabilities:Default::default(),enabled:true,has_api_key:false,usable:true,is_default:true,
-                allow_no_auth:false,allow_insecure_http:false
-            };
-            chat.providers=vec![provider.clone()];
-            chat.provider=Some(provider);
-            cx.notify();
-        });
+        chat.update(cx, super::Chat::use_test_provider);
         w.render_frame(cx);
         assert_eq!(w.find("chat-model").bounds().size.height,gpui_kit::px(27.));
         w.click("chat-model",cx);
@@ -357,4 +346,36 @@ fn request(chat: &super::Chat, id: &str) -> fileterm_lib::services::ai::AiChatRe
 fn cleanup(root: std::path::PathBuf) {
     fileterm_lib::services::logging::flush();
     std::fs::remove_dir_all(root).unwrap();
+}
+
+impl super::Chat {
+    fn use_test_provider(&mut self, cx: &mut gpui_kit::Context<Self>) {
+        use fileterm_lib::services::ai::{AiProviderKind, AiProviderSummary};
+        let provider = AiProviderSummary {
+            id: "test".into(),
+            name: "Local".into(),
+            kind: AiProviderKind::OpenaiCompatibleChat,
+            base_url: "https://example.invalid".into(),
+            model: "first".into(),
+            models: vec!["first".into(), "second".into()],
+            model_capabilities: Default::default(),
+            enabled: true,
+            has_api_key: false,
+            usable: true,
+            is_default: true,
+            allow_no_auth: false,
+            allow_insecure_http: false,
+        };
+        self.providers = vec![provider.clone()];
+        self.provider = Some(provider);
+        cx.notify();
+    }
+}
+
+#[cfg(windows)]
+impl crate::Workspace {
+    pub(crate) fn preview_composer(view: &gpui_kit::Entity<Self>, cx: &mut gpui_kit::App) {
+        let chat = view.read(cx).sessions.chat.clone().unwrap();
+        chat.update(cx, super::Chat::use_test_provider);
+    }
 }

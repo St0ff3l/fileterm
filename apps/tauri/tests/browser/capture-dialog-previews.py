@@ -121,7 +121,7 @@ with sync_playwright() as playwright:
 
                 if case_id == "form-control-radius":
                     page.goto(f"{base}/preview/form-control-radius.html?theme={mode}", wait_until="domcontentloaded")
-                    page.evaluate("shape => { document.documentElement.dataset.buttonShape = shape; }", shape)
+                    page.evaluate("shape => { document.querySelector('.preview-tools').hidden = true; document.documentElement.dataset.buttonShape = shape; }", shape)
                     page.evaluate("async () => { await document.fonts.ready; return true; }")
                     main = page.locator("main")
                     box = main.evaluate(

@@ -59,10 +59,6 @@ impl Confirmation {
         self
     }
 
-    pub fn flush_header(mut self) -> Self {
-        self.dialog = self.dialog.pt(unit(0.)).px(unit(16.)).overflow_hidden();
-        self
-    }
     pub fn ok_disabled(mut self, disabled: bool) -> Self {
         self.footer.disabled = disabled;
         self
@@ -90,6 +86,82 @@ impl Confirmation {
     ) -> AlertDialog {
         self.dialog.footer(self.footer).on_ok(callback)
     }
+}
+
+pub(crate) fn group(p: Palette, title: &'static str) -> Div {
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .min_w_0()
+        .pb(unit(10.))
+        .px(unit(16.))
+        .gap(unit(10.))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .top(text(9.))
+                .border_1()
+                .border_color(p.border_default),
+        )
+        .child(
+            div()
+                .id(title)
+                .self_start()
+                .flex_none()
+                .whitespace_normal()
+                .max_w_full()
+                .px(unit(8.))
+                .bg(p.modal)
+                .text_size(text(14.))
+                .line_height(text(18.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title)
+                .test_support(),
+        )
+}
+
+pub(crate) fn heading(p: Palette, title: &'static str, glyph: Option<&'static str>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(unit(8.))
+        .h(unit(44.))
+        .mx(-unit(16.))
+        .px(unit(16.))
+        .bg(p.modal)
+        .border_b_1()
+        .border_color(p.border)
+        .text_color(p.text)
+        .text_size(text(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .when_some(glyph, |d, g| d.child(crate::icon(g, 16., p.faint)))
+        .child(title)
+}
+pub(crate) fn form(
+    dialog: AlertDialog,
+    w: &Window,
+    cx: &App,
+    title: &'static str,
+    glyph: Option<&'static str>,
+    width: f32,
+    busy: bool,
+) -> Confirmation {
+    let p = *cx.global::<Palette>();
+    let header = heading(p, title, glyph);
+    let mut result = action(dialog, cx, header, None::<Div>);
+    result.dialog = result
+        .dialog
+        .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(width)))
+        .pt(unit(0.))
+        .px(unit(16.))
+        .rounded(unit(12.))
+        .overflow_hidden()
+        .close_button(!busy)
+        .keyboard(!busy);
+    result.ok_disabled(busy)
 }
 
 pub(crate) fn dialog_button(

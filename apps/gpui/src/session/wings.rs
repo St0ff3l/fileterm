@@ -138,6 +138,8 @@ impl Workspace {
                     .w(unit(widths.ai))
                     .h_full()
                     .flex_none()
+                    .id("copilot-panel")
+                    .test_support()
                     .child(self.copilot(w, cx))
                     .child(self.resize_strip(cx)),
             );

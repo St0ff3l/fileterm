@@ -449,6 +449,10 @@
 - **控件与文案**　核对 `i18n.ts`、`styles/features/{file-editor,commands,session,modals,modal-components,security,ai-copilot}.css`、各功能目录同名 CSS 及 `features/common/{motion-duration,operation-timing,use-exit-presence}.ts`。按钮、输入、分段、开关、选择、危险确认、滚动和单位换算沿用 GPUI 公共接口。静态核对现有 `app-` 与 `material-` 图标键和本地 SVG，动态主题及实际显色留给主线。
 - **契约**　`apps/tauri/src/bridge/{shared-api,tauri-api}.ts` 对照订阅与传输接口，`packages/core/src/index.ts` 核对 `ConnectionProfile`、`TransferTask`、`ResourceMonitoringState`、`UiPreferences` 和 AI 类型。事件名称、负载形状和授权复核到 `apps/tauri/src-tauri/src/{commands,services,sessions}`。GPUI 继续复用 Rust 命令和服务。
 
+## 弹窗与控件的双端对照
+
+[弹窗预览及重录方法](../../quality/dialog-previews/README.md)记录原版 51 组场景、原生截图、三段配色及未覆盖项。新增弹窗时同步检查两端的展示状态、按钮形状、危险操作悬停和窄窗口可用性。当前仍需逐项核对备份密码、单项和多项敏感输入、sudo 密码、文件冲突和错误详情的交互及独立窗口需求。
+
 ## 主线接入与验收
 
 下列改动位于主线负责的文件。此分支已提供接收方法、状态校验与模拟用例。以下片段供集成时使用，尚未编入主线。

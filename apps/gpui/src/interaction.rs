@@ -596,7 +596,7 @@ impl Workspace {
             .flex_none()
             .justify_end()
             .gap(unit(10.))
-            .px(unit(if login { 14. } else { 16. }))
+            .px(unit(16.))
             .pt(unit(8.))
             .pb(unit(10.))
             .border_t_1()
@@ -657,7 +657,7 @@ impl Workspace {
                     .rounded(unit(10.))
                     .border_1()
                     .border_color(p.border)
-                    .bg(p.card)
+                    .bg(p.modal)
                     .shadow_lg()
                     .text_size(crate::ui::text(13.))
                     .text_color(p.text)
@@ -670,22 +670,30 @@ impl Workspace {
                             .justify_between()
                             .flex_none()
                             .min_h(unit(44.))
-                            .px(unit(if login { 14. } else { 16. }))
+                            .px(unit(16.))
                             .gap(unit(12.))
-                            .bg(p.sidebar)
+                            .bg(p.modal)
                             .border_b_1()
                             .border_color(p.border)
                             .font_weight(FontWeight::MEDIUM)
-                            .text_size(crate::ui::text(if login { 13. } else { 14. }))
+                            .text_size(crate::ui::text(13.))
                             .child(
                                 div()
                                     .flex()
                                     .min_w_0()
                                     .items_center()
                                     .gap(unit(8.))
-                                    .when(login, |d| {
-                                        d.child(crate::ui::icon("app-server", 16., p.muted))
-                                    })
+                                    .child(crate::ui::icon(
+                                        if host {
+                                            "app-shield"
+                                        } else if login {
+                                            "app-server"
+                                        } else {
+                                            "app-key"
+                                        },
+                                        16.,
+                                        p.muted,
+                                    ))
                                     .child(title),
                             )
                             .child(

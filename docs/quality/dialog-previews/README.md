@@ -1,19 +1,43 @@
 # FileTerm 界面预览
 
-预览覆盖 51 个弹窗、设置页面和独立窗口，包括“批量执行命令”与“批量运行记录”。每个界面都提供深色/浅色及胶囊圆角开启/经典小圆角四种组合，共 204 张截图。截图使用合成数据，不会启动桌面应用、建立真实连接或写入用户数据。
+在[弹窗索引](index.html)或[控件圆角预览](form-control-radius.html)顶部切换 Tauri 和 GPUI。两页共用 [preview.js](preview.js)，可离线打开。筛选框支持中文名称、场景 ID 和“未覆盖”。切换客户端保留当前筛选、深浅色和按钮形状。点击图片可查看原图。
 
-打开[可筛选预览索引](index.html)，可切换主题和按钮形状，也可按界面名称筛选。胶囊圆角开关关闭时，按钮恢复经典小圆角。
+## 对照范围
 
-四份总览图：
+- Tauri 保留原有 51 组浏览器截图，每组含深浅色与胶囊、经典圆角四种组合，共 204 张。
+- GPUI 有 44 组直接对应截图，另录应用更新和 MCP / CLI 两组设置页，共 184 张原生截图。索引的第 45 组为控件圆角合集，打开后可查看 9 个界面的实际控件。Tauri 侧保留可交互的 HTML 示例。
+- 另外 6 组缺少独立 GPUI 预览。备份密码在会话安全页内设置，单项和多项敏感输入、sudo 密码、文件冲突、错误详情缺少对应的独立弹窗截图。索引保留缺口说明，切回 Tauri 可查看基准。
+- 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
+
+## 原索引之外的窗口
+
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 51 组。
+
+| 入口                                                                                                                     | 待录场景                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| [主机工具](../../../apps/gpui/src/session/host_tools/actions.rs)                                                         | 使用 sudo 查看容器、主机操作确认。容器提权与通用 sudo 密码提示的触发条件不同 |
+| [远程桌面](../../../apps/gpui/src/session/desktop/shares.rs)                                                             | RDP 共享文件夹移除确认                                                       |
+| [终端粘贴](../../../apps/gpui/src/session/terminal/paste.rs)与[串口控制](../../../apps/gpui/src/session/serial/lines.rs) | 逐行粘贴、清空串口缓冲区确认                                                 |
+| [密钥管理](../../../apps/gpui/src/library/key_folders.rs)与[拓扑](../../../apps/gpui/src/topology/details.rs)            | 密钥文件夹编辑、拓扑节点和连线移除                                           |
+| [会话安全](../../../apps/gpui/src/settings/security.rs)                                                                  | 移除主密码、重置备份密码。需使用隔离数据                                     |
+| [文件复制](../../../apps/gpui/src/session/files/transfer/copy.rs)                                                        | 整批覆盖或跳过的确认。需另核对逐文件冲突策略                                 |
+
+## 配色和尺寸核对
+
+依据[弹窗一致性记录](../../plans/completed/dialog-visual-consistency.md)、[通用组件规范](../../../.agents/skills/fileterm-common-components/SKILL.md)和 [Tauri 测量记录](metrics.json)核对。普通表单标题区高 44，左右内边距 16，标题字号 13，图标 16。深色下普通弹窗和命令编辑器使用弹窗底色 `#1e1e1e`，代理、隧道、连接编辑器、管理器和设置的标题区使用侧栏色 `#242424`。底栏延续正文底色，上沿使用 1 像素分隔线。浅色标题区跟随弹窗底色。文件编辑器有自己的工具栏。
+
+代理和隧道在深色下初始尺寸为 900 × 680，浅色为 860 × 680。命令编辑器分别为 660 × 502 和 660 × 506。这里使用逻辑像素，Windows GPUI 截图按实际显示缩放保存。历史浅色截图为纯白，当前 FileTerm 浅色主题的弹窗色为 `#fafafa`，自定义主题继续读取主题色。
+
+## Tauri 总览
 
 - [深色 · 胶囊圆角](overview-dark.png)
 - [浅色 · 胶囊圆角](overview-light.png)
 - [深色 · 经典小圆角](overview-dark-classic.png)
 - [浅色 · 经典小圆角](overview-light-classic.png)
 
-## 重录截图
+## 重录 Tauri 截图
 
-仓库根目录运行：
+在仓库根目录执行以下命令。
 
 ```bash
 node apps/tauri/tests/browser/capture-dialog-previews.mjs
@@ -29,6 +53,30 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only form-control-ra
 
 截图脚本需要 Python Playwright 与本机 Chromium/Chrome；可用 `PYTHON` 和 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定解释器及浏览器路径。
 
-独立的[表单控件圆角预览](form-control-radius.html)更详细地展示输入框、下拉框、按钮与设置卡片半径；深浅色和按钮形状也包含在四套 PNG 中。
+## 重录 GPUI 截图
 
-预览页面属于质量文档，截图以浏览器组件 fixture 展示 renderer，不是原生窗口截图。桌面运行和原生窗口验证遵循[开发版识别与预览说明](../desktop-ui-preview.md)。
+Windows 桌面会话中，从仓库根目录执行。测试用临时配置、模拟会话和隐藏的 GPUI 窗口，渲染真实控件。每种组合单独运行并检查场景名唯一性和数量。输出位于 `apps/gpui/target/dialog-previews`。先核对画面再更新文档。
+
+```powershell
+Push-Location apps/gpui
+try {
+    foreach ($variant in 'dark', 'light', 'dark-classic', 'light-classic') {
+        $env:FILETERM_PREVIEW_VARIANT = $variant
+        cargo test --locked dialog_previews -- --ignored --nocapture
+        if ($LASTEXITCODE -ne 0) { throw "截图失败 $variant" }
+    }
+} finally {
+    Remove-Item Env:FILETERM_PREVIEW_VARIANT -ErrorAction SilentlyContinue
+    Pop-Location
+}
+```
+
+核对合成数据和画面后，按目录复制每套截图。
+
+```powershell
+foreach ($variant in 'dark', 'light', 'dark-classic', 'light-classic') {
+    Copy-Item "apps/gpui/target/dialog-previews/$variant/*.png" -Destination "docs/quality/dialog-previews/gpui/$variant/"
+}
+```
+
+运行桌面开发版时遵循[开发版识别与预览说明](../desktop-ui-preview.md)。

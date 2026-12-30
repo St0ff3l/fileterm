@@ -2,6 +2,28 @@ use crate::{Page, Workspace};
 use serde_json::json;
 
 impl Workspace {
+    #[cfg(windows)]
+    pub(crate) fn preview_library_dialog(
+        &mut self,
+        name: &str,
+        w: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::Context<Self>,
+    ) {
+        if name == "call-detail" {
+            self.set_library_fixture(Page::Records);
+            self.open_record_detail(&self.library.items[1], w, cx);
+        } else {
+            self.set_library_fixture(Page::Keys);
+            fileterm_lib::commands::app_set_ui_state_item(
+                self.store.app.clone(),
+                super::keys::UI_KEY.into(),
+                json!({"folders":[{"id":"demo","name":"测试"}],"assignments":{}}).to_string(),
+            )
+            .unwrap();
+            self.key_dialog((name == "key-note").then_some("k0"), w, cx);
+        }
+        cx.notify();
+    }
     pub(crate) fn set_library_fixture(&mut self, page: Page) {
         self.page = page;
         self.sessions.active = None;

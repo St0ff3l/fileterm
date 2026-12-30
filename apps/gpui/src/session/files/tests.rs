@@ -363,3 +363,32 @@ fn remote_listing_and_unavailable_state(cx: &mut gpui_kit::TestAppContext) {
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(windows)]
+impl super::Workspace {
+    pub(crate) fn preview_file_dialog(
+        ws: &gpui_kit::Entity<Self>,
+        name: &str,
+        w: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::App,
+    ) -> impl Sized + use<> {
+        use super::{Entry, Operation, Remote, actions::Change};
+        let panel = fixture_panel(ws, w, cx);
+        panel.update(cx,|p,cx|{
+            p.ssh=true;
+            let item=Entry::parse(Remote,"/home/demo",&json!({"type":"file","name":"demo.txt","permission":"754","ownerGroup":"deploy:ops"})).unwrap();
+            match name{
+                "file-permissions"=>p.permissions(Remote,item,w,cx),
+                "new-file"|"rename-file"=>p.edit_name(Remote,(name=="rename-file").then_some(item),false,w,cx),
+                "delete-confirm"=>p.confirm("删除文件","确定要删除 demo.txt 吗？".into(),Operation::Change(Remote,vec![Change::Delete(item)]),true,w,cx),
+                "bookmarks"|"bookmarks-saved"=>{
+                    p.remote.path=if name=="bookmarks-saved"{"/srv/config"}else{"/srv/projects"}.into();
+                    p.remote.bookmarks=["config","backups"].map(|dir|json!({"name":dir,"type":"folder","path":format!("/srv/{dir}"),"id":dir,"scope":p.scope(Remote)})).to_vec();
+                    p.show_bookmarks(Remote,w,cx);
+                }
+                _=>p.preview_access(name,w,cx)
+            }
+        });
+        panel
+    }
+}

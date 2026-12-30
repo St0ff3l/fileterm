@@ -1,3 +1,9 @@
+#[cfg(windows)]
+mod dialogs;
+#[cfg(windows)]
+pub(crate) struct PreviewDialogs;
+#[cfg(windows)]
+impl gpui_kit::Global for PreviewDialogs {}
 #[cfg(target_os = "linux")]
 mod linux_fonts;
 #[cfg(target_os = "linux")]

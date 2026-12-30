@@ -152,3 +152,27 @@ fn batch_history_omits_output_checks_shape_and_discards_locked_callbacks(
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(windows)]
+impl crate::Workspace {
+    pub(crate) fn preview_batch(owner: &Entity<Self>, name: &str, w: &mut Window, cx: &mut App) {
+        if name == "batch-command" {
+            owner.update(cx, |ws, _| ws.sessions.active = None);
+            dashboard(owner, w, cx);
+            owner.update(cx, |ws, cx| {
+                ws.open_batch(
+                    Mode::Prepare(
+                        "连接支持命令执行的 SSH 主机后，即可勾选。",
+                        Some(("a".into(), "开发主机".into())),
+                    ),
+                    w,
+                    cx,
+                )
+                .unwrap()
+            });
+        } else {
+            let dialog = owner.update(cx, |ws, cx| ws.open_batch(Mode::History, w, cx).unwrap());
+            dialog.update(cx,|d,cx|{let token=d.begin();d.finish(token,Ok(json!([{"id":"demo","templateName":"docker ps","startedAt":1795228026000i64,"results":[{"name":"开发主机","status":"error","exitCode":1}]}])),cx);});
+        }
+    }
+}
