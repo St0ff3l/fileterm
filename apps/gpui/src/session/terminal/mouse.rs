@@ -1,4 +1,5 @@
 mod wheel;
+use super::engine::{MouseProtocolEncoding as Encoding, MouseProtocolMode as Mode};
 use super::{
     Selection, Terminal,
     paint::{LEFT, TOP},
@@ -7,7 +8,6 @@ use super::{
 use crate::Workspace;
 use crate::ui::unit;
 use gpui_kit::{prelude::*, *};
-use vt100::{MouseProtocolEncoding as Encoding, MouseProtocolMode as Mode};
 
 #[derive(Clone, Copy)]
 pub(super) enum Granularity {
@@ -70,7 +70,7 @@ impl Terminal {
             && self
                 .screen()
                 .cell(row, col)
-                .is_some_and(vt100::Cell::is_wide_continuation)
+                .is_some_and(|c| c.is_wide_continuation())
         {
             col = if nearest && x >= f32::from(col) {
                 col.saturating_add(1)
@@ -345,8 +345,7 @@ impl Workspace {
                 let track = (bounds.size.height - unit(4.) - len).max(px(1.));
                 let ratio =
                     f32::from(e.position.y - bounds.top() - unit(2.) - delta) / f32::from(track);
-                term.parser
-                    .screen_mut()
+                term.screen
                     .set_scrollback(((1. - ratio.clamp(0., 1.)) * history as f32).round() as usize);
             }
             Some(Drag::Selection { .. }) if e.pressed_button == Some(MouseButton::Left) => {

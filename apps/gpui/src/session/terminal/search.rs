@@ -269,9 +269,7 @@ impl Terminal {
                 let Some(cell) = screen.cell(row, col) else {
                     continue;
                 };
-                if cell.is_wide_continuation()
-                    || (!cell.has_contents() && col == cols.get() - 1 && screen.row_wrapped(row))
-                {
+                if cell.is_wide_continuation() {
                     continue;
                 }
                 if cell.has_contents() {
@@ -416,7 +414,7 @@ impl Terminal {
                 .screen()
                 .scrollback_len()
                 .saturating_sub(line.saturating_sub(rows / 2));
-            self.parser.screen_mut().set_scrollback(offset);
+            self.screen.set_scrollback(offset);
         }
     }
 }

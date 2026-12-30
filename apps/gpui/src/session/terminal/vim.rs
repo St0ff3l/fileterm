@@ -1,4 +1,4 @@
-use vt100::{Color, MouseProtocolMode, Screen};
+use super::engine::{Color, MouseProtocolMode, Screen};
 
 // Match the localized labels in renderer/xterm-adapters/terminal-vim-selection.ts.
 // Character and line modes both span the full intervening rows.
@@ -176,24 +176,24 @@ mod tests {
     use super::selection;
     #[test]
     fn localized_block_and_linear_selection_keep_wide_characters() {
-        let mut p = vt100::Parser::default();
+        let mut p = super::Screen::new(0);
         p.process(
             "a\x1b[7m中文\x1b[0mb\r\nc\x1b[44mxy\x1b[0mz\x1b[8;1H-- 可视 块 --\x1b[1;2H".as_bytes(),
         );
-        assert_eq!(selection(p.screen()), None);
+        assert_eq!(selection(&p), None);
         p.process(b"\x1b[?1000h");
-        assert_eq!(selection(p.screen()).as_deref(), Some("中文\nxy"));
+        assert_eq!(selection(&p).as_deref(), Some("中文\nxy"));
         p.process(b"\x1b[8;1H\x1b[K-- VISUAL LINE -- 2\x1b[1;2H");
-        assert_eq!(selection(p.screen()).as_deref(), Some("中文b\ncxy"));
+        assert_eq!(selection(&p).as_deref(), Some("中文b\ncxy"));
         p.process(b"\x1b[8;1H\x1b[K-- INSERT --\x1b[1;2H");
-        assert_eq!(selection(p.screen()), None);
+        assert_eq!(selection(&p), None);
     }
     #[test]
     fn cursor_only_does_not_copy_an_unrelated_panel() {
-        let mut p = vt100::Parser::default();
+        let mut p = super::Screen::new(0);
         p.process(
             "\x1b[?1002h界\x1b[5;1H\x1b[7mpanel\x1b[0m\x1b[8;1H-- VISUAL --\x1b[H".as_bytes(),
         );
-        assert_eq!(selection(p.screen()).as_deref(), Some("界"));
+        assert_eq!(selection(&p).as_deref(), Some("界"));
     }
 }

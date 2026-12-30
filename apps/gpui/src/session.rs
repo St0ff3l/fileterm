@@ -190,7 +190,7 @@ impl Sessions {
                         if msg.skipped_bytes_before != 0 {
                             screen.process(b"\r\n[...]\r\n");
                         }
-                        screen.process(msg.chunk.as_bytes());
+                        this.terminal_output(&msg.tab_id, msg.chunk.as_bytes(), cx);
                         commands::app_ack_terminal_data(
                             this.store.app.clone(),
                             "main".into(),

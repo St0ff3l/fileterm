@@ -1,5 +1,6 @@
 mod actions;
 pub(super) mod connection;
+mod engine;
 mod highlight;
 mod input;
 mod mouse;
@@ -9,6 +10,7 @@ pub(super) mod paste;
 mod pty;
 #[cfg(test)]
 mod replay;
+mod replies;
 mod search;
 mod selection;
 mod vim;
@@ -43,7 +45,7 @@ pub(super) fn history_limit(preferences: &Value) -> usize {
 }
 
 pub(super) struct Terminal {
-    parser: vt100::Parser<selection::Trim>,
+    screen: engine::Screen,
     pending_output: Option<Vec<u8>>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     grid: Grid,
@@ -68,12 +70,7 @@ pub(super) struct Terminal {
 
 pub(super) fn parser(limit: usize) -> Terminal {
     Terminal {
-        parser: vt100::Parser::new_with_callbacks(
-            nonzero(24),
-            nonzero(80),
-            limit,
-            selection::Trim::default(),
-        ),
+        screen: engine::Screen::new(limit),
         pending_output: Some(Vec::new()),
         bounds: Rc::default(),
         grid: Grid::default(),
@@ -100,7 +97,7 @@ pub(super) fn parser(limit: usize) -> Terminal {
 impl Terminal {
     pub(super) fn process(&mut self, bytes: &[u8]) {
         // The first snapshot can arrive before the terminal has bounds. Do
-        // not wrap it at 80 columns: vt100 cannot reflow on the first resize.
+        // not wrap it at 80 columns: wait for the first measured grid.
         // Background tabs may stay hidden indefinitely, so bound the queue.
         if let Some(pending) = &mut self.pending_output {
             if pending.len().saturating_add(bytes.len()) <= 512 * 1024 {
@@ -110,8 +107,9 @@ impl Terminal {
             self.flush_output();
         }
         let alt = self.screen().alternate_screen();
-        self.parser.process(bytes);
-        let removed = std::mem::take(self.parser.callbacks_mut());
+        let removed = self
+            .screen
+            .advance(bytes, self.selection.is_some() || self.drag.is_some());
         self.trim_selection(removed);
         if let Some(search) = &mut self.search {
             search.dirty = true;
@@ -137,7 +135,7 @@ impl Terminal {
         if self.screen().size() == (rows, cols) && self.pending_output.is_none() {
             return false;
         }
-        self.parser.screen_mut().set_size(rows, cols);
+        self.screen.set_size(rows, cols);
         if let Some(search) = &mut self.search {
             search.dirty = true;
         }
@@ -147,13 +145,13 @@ impl Terminal {
         true
     }
 
-    fn screen(&self) -> &vt100::Screen {
-        self.parser.screen()
+    fn screen(&self) -> &engine::Screen {
+        &self.screen
     }
 
     fn scroll(&mut self, rows: isize) {
         let offset = self.screen().scrollback().saturating_add_signed(rows);
-        self.parser.screen_mut().set_scrollback(offset);
+        self.screen.set_scrollback(offset);
     }
 
     fn viewport(&self) -> usize {
@@ -163,13 +161,9 @@ impl Terminal {
     }
 
     fn blink(&self) -> bool {
-        use vt100::CursorStyle::*;
         !self.screen().hide_cursor()
             && self.screen().scrollback() == 0
-            && matches!(
-                self.screen().cursor_style(),
-                Default | BlinkBlock | BlinkUnderline | BlinkVerticalBar
-            )
+            && self.screen().cursor_style().blinking
     }
 }
 
@@ -306,7 +300,7 @@ impl Workspace {
                 cx,
             );
         } else if reset && let Some(term) = self.sessions.screens.get_mut(id) {
-            term.parser.screen_mut().set_scrollback(0);
+            term.screen.set_scrollback(0);
             term.cursor_visible = true;
             term.selection = None;
             cx.notify();
@@ -737,6 +731,11 @@ mod tests {
             view.update(cx, |ws, cx| {
                 assert_eq!(ws.sessions.tabs.len(), 1);
                 assert_eq!(ws.active_terminal().unwrap().screen().contents(), "second");
+                ws.terminal_output("terminal-demo", b"\x1b[6n", cx);
+                let reply = rx.try_recv().unwrap();
+                assert_eq!(reply.id, "terminal-demo");
+                assert_eq!(reply.revision.as_deref(), Some("root-revision"));
+                assert!(reply.data.starts_with("\x1b[") && reply.data.ends_with('R'));
                 ws.terminal_input("x".into(), false, cx);
                 let write = rx.try_recv().unwrap();
                 assert_eq!(write.id, "child");

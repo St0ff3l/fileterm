@@ -1,11 +1,12 @@
+use super::engine::Color;
 use super::{Terminal, nonzero};
 use crate::ui::TerminalColors;
 use crate::ui::unit;
 use crate::{Palette, Workspace};
+use alacritty_terminal::vte::ansi::CursorShape;
 use gpui_kit::{prelude::*, *};
 use serde_json::Value;
 use std::num::NonZeroU16;
-use vt100::{Color, CursorStyle};
 
 pub(super) const LEFT: f32 = 14.;
 pub(super) const TOP: f32 = 10.;
@@ -69,7 +70,7 @@ impl Grid {
         let rows = ((f32::from(area.height) - f32::from(unit(TOP + 4.))) / height).floor() as u16;
         Self {
             rows: nonzero(rows),
-            cols: nonzero(cols),
+            cols: nonzero(cols.max(2)),
             width,
             height,
             font_size,
@@ -122,7 +123,7 @@ impl Grid {
     }
 }
 
-fn color(color: Color, p: &TerminalColors, default: Hsla) -> Hsla {
+pub(super) fn color(color: Color, p: &TerminalColors, default: Hsla) -> Hsla {
     match color {
         Color::Default => default,
         Color::Rgb(r, g, b) => rgb(u32::from_be_bytes([0, r, g, b])).into(),
@@ -394,8 +395,8 @@ pub(super) fn surface(
     let cursor =
         (!screen.hide_cursor() && screen.scrollback() == 0 && (!blinking || term.cursor_visible))
             .then(|| screen.cursor_position());
-    let style = screen.cursor_style();
-    let block = focused && matches!(style, CursorStyle::BlinkBlock | CursorStyle::SteadyBlock);
+    let style = screen.cursor_style().shape;
+    let block = focused && matches!(style, CursorShape::Block | CursorShape::HollowBlock);
     let spans = runs(term, &colors, cursor.filter(|_| block));
     let cursor_color = colors.cursor;
     let bounds_cell = term.bounds.clone();
@@ -478,10 +479,7 @@ pub(super) fn surface(
             if cursor.is_some() && !block {
                 if !focused {
                     w.paint_quad(outline(caret, cursor_color, BorderStyle::Solid));
-                } else if matches!(
-                    style,
-                    CursorStyle::BlinkUnderline | CursorStyle::SteadyUnderline
-                ) {
+                } else if matches!(style, CursorShape::Underline) {
                     w.paint_quad(fill(
                         Bounds::new(
                             point(caret.left(), caret.bottom() - unit(2.)),

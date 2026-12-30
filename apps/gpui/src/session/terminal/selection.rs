@@ -3,23 +3,6 @@ use crate::Workspace;
 use gpui_kit::{ClipboardItem, Context};
 use std::ops::Range;
 
-// After history reaches capacity its length no longer tells us how many rows moved.
-#[derive(Default)]
-pub(super) struct Trim {
-    normal: usize,
-    alternate: usize,
-}
-
-impl vt100::Callbacks for Trim {
-    fn on_scroll(&mut self, _: vt100::capture::RowContents<'_>, alternate: bool) {
-        if alternate {
-            self.alternate += 1;
-        } else {
-            self.normal += 1;
-        }
-    }
-}
-
 pub(super) type Position = (usize, u16);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -68,19 +51,10 @@ impl Selection {
 
 impl Terminal {
     pub(in crate::session) fn set_history_limit(&mut self, limit: usize) {
-        let normal = self.parser.screen_mut().set_scrollback_capacity(limit);
-        self.trim_selection(Trim {
-            normal,
-            alternate: 0,
-        });
+        let n = self.screen.set_scrollback_capacity(limit);
+        self.trim_selection(n);
     }
-
-    pub(super) fn trim_selection(&mut self, trim: Trim) {
-        let n = if self.screen().alternate_screen() {
-            trim.alternate
-        } else {
-            trim.normal
-        };
+    pub(super) fn trim_selection(&mut self, n: usize) {
         if n == 0 {
             return;
         }
@@ -162,9 +136,6 @@ impl Terminal {
                         continue;
                     }
                     let text = cell.contents();
-                    if !cell.has_contents() && x == cols - 1 && i < end {
-                        continue;
-                    }
                     let boundary = if spaces {
                         !matches!(text, "" | " ")
                     } else {
@@ -189,7 +160,7 @@ impl Terminal {
     pub(super) fn visit_rows(
         &mut self,
         range: Range<usize>,
-        mut visit: impl FnMut(&vt100::Screen, usize, u16),
+        mut visit: impl FnMut(&super::engine::Screen, usize, u16),
     ) {
         self.visit_rows_while(range, |screen, index, row| {
             visit(screen, index, row);
@@ -200,9 +171,9 @@ impl Terminal {
     pub(super) fn visit_rows_while(
         &mut self,
         range: Range<usize>,
-        mut visit: impl FnMut(&vt100::Screen, usize, u16) -> bool,
+        mut visit: impl FnMut(&super::engine::Screen, usize, u16) -> bool,
     ) {
-        let screen = self.parser.screen_mut();
+        let screen = &mut self.screen;
         let original = screen.scrollback();
         let history = screen.scrollback_len();
         let rows = usize::from(screen.size().0.get());

@@ -7,21 +7,11 @@ use gpui_kit::{
 impl Terminal {
     pub(super) fn clear_display(&mut self) {
         self.flush_output();
-        self.parser.screen_mut().set_scrollback(0);
+        self.screen.set_scrollback(0);
         let (row, col) = self.screen().cursor_position();
         // Preserve the cursor line like xterm.clear(). A separate decoder keeps
         // incomplete remote escape sequences and UTF-8 in the live parser intact.
-        let mut local = vt100::Parser::default();
-        std::mem::swap(local.screen_mut(), self.parser.screen_mut());
-        if row > 0 {
-            local.process(format!("\x1b[{row}S").as_bytes());
-        }
-        if local.screen().size().0.get() > 1 {
-            local.process(b"\x1b[2;1H\x1b[J");
-        }
-        local.process(format!("\x1b[1;{}H", col.saturating_add(1)).as_bytes());
-        std::mem::swap(local.screen_mut(), self.parser.screen_mut());
-        self.parser.screen_mut().clear_scrollback();
+        self.screen.clear_display(row, col);
         self.selection = None;
         self.drag = None;
         self.search = None;

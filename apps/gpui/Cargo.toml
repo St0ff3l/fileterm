@@ -14,7 +14,7 @@ regex = "1.13.2"
 rodio = { version = "0.21.1", default-features = false, features = ["playback"] }
 serde_json = "1.0.157"
 tokio = { version = "1.55.1", features = ["rt-multi-thread"] }
-vt100 = { path = "../../vendor/vt100" }
+alacritty_terminal = { version = "0.26.0", default-features = false }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.27.0", default-features = false }
