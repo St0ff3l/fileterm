@@ -45,7 +45,7 @@ description: 准备或发布 FileTerm 版本说明、release 分支、tag 和 Gi
 
 ### 3. PR 合入 main
 
-- 提交 PR 后等待所有必需 CI 通过。
+- 提交 PR 后等待必需的质量检查通过。PR 和 main 推送均不自动打包桌面安装包或构建 Docker 镜像。无需在发版前另跑一轮试打包。
 - 默认使用 GitHub 普通 Merge（保留 merge commit），不要自行 Squash/Rebase。
 - 合并后执行 `git fetch origin main`，确认 `origin/main` 包含发布说明和目标版本号。
 
@@ -86,7 +86,7 @@ gh release create "$TAG" \
   --prerelease
 ```
 
-如果仓库 workflow 已经负责创建 Release，不要手动重复创建；应只推送正确 tag，然后监督 workflow。每次发布 tag 同时触发桌面构建和 Docker 构建，详见 `.github/workflows/docker-web.yml`。Docker Hub 与 GHCR 各发布一个 `v<version>` 多架构镜像 tag（内含 Linux AMD64 和 ARM64），并同步更新滚动频道 tag：预发布版（含 `-` 后缀）更新 `beta`（不移动 `latest`），正式版同时更新 `latest` 与 `beta`；不要为两个架构分别发布版本 tag，也不要把 Docker 写成两个独立下载包。Docker 镜像版本 tag 使用与 GitHub Release 完全相同的 tag。不要改成只使用 `--notes-file`，也不要用自定义正文替代 `--generate-notes`。
+如果仓库 workflow 已经负责创建 Release，不要手动重复创建；应只推送正确 tag，然后监督 workflow。发布 tag 通过来源校验后，`.github/workflows/release.yml` 直接构建桌面发布包，并调用 `.github/workflows/docker-web-publish.yml` 构建和测试 Docker 镜像。Docker Hub 与 GHCR 各发布一个 `v<version>` 多架构镜像 tag（内含 Linux AMD64 和 ARM64），并同步更新滚动频道 tag：预发布版（含 `-` 后缀）更新 `beta`（不移动 `latest`），正式版同时更新 `latest` 与 `beta`；不要为两个架构分别发布版本 tag，也不要把 Docker 写成两个独立下载包。Docker 镜像版本 tag 使用与 GitHub Release 完全相同的 tag。不要改成只使用 `--notes-file`，也不要用自定义正文替代 `--generate-notes`。
 
 ### 6. 监督并验收
 
@@ -114,7 +114,8 @@ gh release view "v$VERSION"
 
 ## 失败处理
 
-- CI 失败：先读取失败 job 的日志，修复必须进入普通分支并 PR 合入 `main`；不要在 `release/*` 上直接修。
+- 先查看失败任务的日志。确认是临时故障后，用 `gh run rerun <run-id> --failed` 只重跑失败任务。若发布步骤已部分执行，先核对现有 Release 和产物，避免覆盖已发布内容。
+- 代码或配置问题通过普通分支和 PR 修复后合入 `main`，按新版本流程发布。不要直接修改 `release/*` 或移动已有标签。
 - tag 指向错误提交：停止推进，先查远端 ref、发布状态与已有产物；不得把已发布版本静默改指。仅在用户已授权对应删除/重建操作后恢复；否则报告具体目标和状态。
 - release notes 缺失：回到普通分支补文件并合入 `main`，再重新切 release 分支；不要直接修改已推送的 release 快照。
 - 生成区缺失：检查 `--generate-notes`、GitHub 权限、tag 是否有对应前一版本和 PR 历史；不要手写头像或 Contributors。
