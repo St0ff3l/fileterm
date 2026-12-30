@@ -231,7 +231,7 @@ impl Sessions {
         .detach();
         Self {
             entrance: Default::default(),
-            wings: wings::Wings::new(store),
+            wings: wings::Wings::new(),
             desktop: None,
             desktop_fullscreen: Default::default(),
             desktop_settings: HashMap::new(),

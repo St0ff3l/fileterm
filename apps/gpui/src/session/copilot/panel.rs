@@ -111,18 +111,99 @@ impl Chat {
 
     pub(super) fn setup(&self, p: Palette, cx: &Context<Self>) -> Div {
         let zh = self.zh;
-        div()
+        let principle = |name, title: &'static str, detail: &'static str| {
+            div()
+                .flex()
+                .items_center()
+                .gap(unit(9.))
+                .p(unit(10.))
+                .w_full()
+                .border_1()
+                .border_color(p.border)
+                .rounded(unit(10.))
+                .bg(p.panel.opacity(0.76))
+                .child(icon(name, 16., p.faint))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(unit(3.))
+                        .child(
+                            div()
+                                .text_size(crate::ui::text(11.))
+                                .line_height(crate::ui::text(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_color(p.muted)
+                                .text_size(crate::ui::text(10.))
+                                .line_height(crate::ui::text(14.5))
+                                .child(detail),
+                        ),
+                )
+        };
+        let configure = Button::new("configure-provider")
+            .ghost()
+            .w_full()
+            .h(unit(38.))
+            .rounded(unit(10.))
+            .border_1()
+            .border_color(p.border.blend(p.outline.opacity(0.58)))
+            .bg(p.accent_muted)
+            .accessibility_label(tr(zh, "配置 AI Provider", "Configure AI Provider"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(unit(8.))
+                    .w_full()
+                    .text_color(p.highlight)
+                    .child(icon("material-tune", 16., p.highlight))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(crate::ui::text(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr(zh, "配置 AI Provider", "Configure AI Provider")),
+                    )
+                    .child(icon("app-arrow-right", 15., p.highlight)),
+            )
+            .on_click(cx.listener(|chat, _, w, cx| chat.configure(w, cx)));
+        let cards = div()
+            .mt(unit(22.))
+            .w_full()
             .flex()
             .flex_col()
-            .gap(unit(12.))
-            .px(unit(18.))
-            .py(unit(24.))
-            .min_h_0()
-            .flex_1()
-            .text_size(crate::ui::text(13.))
+            .gap(unit(8.))
+            .child(principle(
+                "app-shield",
+                tr(zh, "上下文始终由你授权", "You control the context"),
+                tr(
+                    zh,
+                    "默认不读取、不上传终端内容。",
+                    "Terminal contents stay private by default.",
+                ),
+            ))
+            .child(principle(
+                "material-terminal",
+                tr(zh, "执行权限由模式决定", "Execution permissions"),
+                tr(
+                    zh,
+                    "纯对话模式不会执行终端命令。",
+                    "Chat mode cannot run terminal commands.",
+                ),
+            ));
+        let content = div()
+            .w_full()
+            .max_w(unit(300.))
+            .flex_none()
+            .flex()
+            .flex_col()
             .items_center()
-            .justify_center()
-            .text_center()
             .child(
                 div()
                     .size(unit(48.))
@@ -130,73 +211,55 @@ impl Chat {
                     .items_center()
                     .justify_center()
                     .rounded(unit(16.))
-                    .bg(p.highlight.opacity(0.1))
+                    .border_1()
+                    .border_color(p.border.blend(p.outline.opacity(0.38)))
+                    .bg(p.accent_muted)
                     .child(icon("material-auto_awesome", 22., p.highlight)),
             )
             .child(
                 div()
+                    .mt(unit(16.))
                     .text_size(crate::ui::text(10.))
+                    .line_height(crate::ui::text(14.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(p.highlight)
                     .child(tr(zh, "开始使用", "Get started")),
             )
             .child(
                 div()
-                    .text_size(crate::ui::text(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .mt(unit(7.))
+                    .text_center()
+                    .text_size(crate::ui::text(17.))
+                    .line_height(crate::ui::text(21.25))
+                    .font_weight(FontWeight::BOLD)
                     .child(tr(zh, "还没有配置 AI 服务", "No AI provider configured")),
             )
-            .child(div().text_color(p.muted).child(tr(
-                zh,
-                "添加你自己的 API Provider 后，再决定是否让 AI 协助处理当前会话。",
-                "Add an API provider to get started.",
-            )))
             .child(
-                Button::new("configure-provider")
-                    .ghost()
-                    .w(unit(300.))
-                    .max_w_full()
-                    .h(unit(38.))
-                    .rounded(unit(10.))
-                    .bg(p.highlight.opacity(0.1))
-                    .child(div().text_color(p.highlight).child(tr(
+                div()
+                    .mt(unit(9.))
+                    .mb(unit(18.))
+                    .text_center()
+                    .text_color(p.muted)
+                    .text_size(crate::ui::text(12.))
+                    .line_height(crate::ui::text(19.2))
+                    .child(tr(
                         zh,
-                        "配置 AI Provider",
-                        "Configure AI Provider",
-                    )))
-                    .on_click(cx.listener(|chat, _, w, cx| chat.configure(w, cx))),
+                        "添加你自己的 API Provider 后，再决定是否让 AI 协助处理当前会话。",
+                        "Add an API provider, then decide whether AI can help with this session.",
+                    )),
             )
-            .child(
-                div()
-                    .mt(unit(12.))
-                    .text_left()
-                    .child(tr(zh, "上下文始终由你授权", "You control the context"))
-                    .child(
-                        div()
-                            .text_size(crate::ui::text(12.))
-                            .text_color(p.muted)
-                            .child(tr(
-                                zh,
-                                "默认不读取、不上传终端内容。",
-                                "Terminal contents stay private by default.",
-                            )),
-                    ),
-            )
-            .child(
-                div()
-                    .text_left()
-                    .child(tr(zh, "执行权限由模式决定", "Execution permissions"))
-                    .child(
-                        div()
-                            .text_size(crate::ui::text(12.))
-                            .text_color(p.muted)
-                            .child(tr(
-                                zh,
-                                "纯对话模式不会执行终端命令。",
-                                "Chat mode cannot run terminal commands.",
-                            )),
-                    ),
-            )
+            .child(configure)
+            .child(cards);
+        div()
+            .w_full()
+            .min_h_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .px(unit(18.))
+            .py(unit(24.))
+            .child(content)
     }
 
     pub(super) fn compose(&self, p: Palette, available: bool, cx: &Context<Self>) -> Div {

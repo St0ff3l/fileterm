@@ -162,7 +162,7 @@ impl Workspace {
         let server = self.server_mode();
         let side = self.session_sidebar_width();
         let wide = side >= 220.;
-        let wing = self.sessions.wings.layout.total_right();
+        let wing = self.sessions.wings.layout.ai;
         let left_frame = local && !server;
         let right_frame = !server && !self.sessions.copilot_open;
         let width = (crate::ui::design(w.viewport_size().width)
@@ -388,7 +388,6 @@ impl Workspace {
     }
 
     pub(crate) fn connected_view(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
-        let id = self.sessions.active.clone().unwrap();
         if self.sessions.desktop_expanded() {
             return div()
                 .flex()
@@ -406,7 +405,7 @@ impl Workspace {
                 .child(self.tabs(cx))
                 .child(self.session_view(w, cx)),
         );
-        self.with_wings(row, &id, w, cx)
+        self.with_wings(row, w, cx)
     }
 }
 
@@ -419,7 +418,7 @@ mod tests {
         use gpui_kit::{px, size, test::TestWindowExt};
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.simulate_resize(size(px(1000.), px(740.)));
-        let expanded = cx.update(|w, cx| {
+        cx.update(|w, cx| {
             crate::visual::connected_workspace(&view, w, cx);
             view.update(cx, |ws, cx| {
                 ws.sessions
@@ -435,14 +434,21 @@ mod tests {
             assert_eq!(area.right(), px(988.));
             assert_eq!(area.bottom(), px(728.));
             w.click("app-server", cx);
-            assert_eq!(w.bounds().size.width, px(1328.));
-            w.bounds().size
+            assert_eq!(w.bounds().size.width, px(1000.));
         });
-        cx.simulate_resize(expanded);
+        cx.run_until_parked();
         cx.update(|w, cx| {
             w.render_frame(cx);
             assert_eq!(w.find("terminal-area").bounds().size.width, px(976.));
-            w.click("host-tools-handle", cx);
+            let child = view.read(cx).forms[0].handle.unwrap();
+            assert_ne!(child, w.window_handle());
+            child
+                .update(cx, |_, w, cx| {
+                    w.render_frame(cx);
+                    w.click("host-tools-handle", cx);
+                })
+                .unwrap();
+            assert!(view.read(cx).forms.is_empty());
             assert_eq!(w.bounds().size.width, px(1000.));
         });
         std::fs::remove_dir_all(root).unwrap();
@@ -483,7 +489,8 @@ mod tests {
             for _ in 0..3 {
                 w.render_frame(cx);
             }
-            assert!(w.try_find("host-tools-handle").is_some());
+            assert!(view.read(cx).sessions.host_tools_open);
+            assert!(w.try_find("host-tools-handle").is_none());
             assert!(w.try_find(("remote-item", 0usize)).is_some());
             assert!(w.try_find("memory-composition").is_some());
         });

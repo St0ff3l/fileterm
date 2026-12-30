@@ -24,7 +24,7 @@ fn title(action: &str, zh: bool) -> &'static str {
 }
 impl Workspace {
     fn save_binding(&mut self, action: &str, key: String, cx: &mut Context<Self>) {
-        if self.store.locked || self.page != Page::Settings || self.settings.tab != "shortcuts" {
+        if self.store.locked || !self.settings_visible() || self.settings.tab != "shortcuts" {
             return;
         }
         let zh = self.zh;
@@ -73,7 +73,7 @@ impl Workspace {
             return false;
         };
         if self.store.locked
-            || self.page != Page::Settings
+            || !self.settings_visible()
             || self.settings.tab != "shortcuts"
             || !self.shortcuts.focus.is_focused(w)
         {

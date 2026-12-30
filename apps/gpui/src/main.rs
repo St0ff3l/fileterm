@@ -549,6 +549,16 @@ impl Render for Workspace {
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, w, cx| {
                 this.last_input = Instant::now();
                 if w.window_handle() != this.main_window {
+                    if !this.store.locked
+                        && this
+                            .forms
+                            .iter()
+                            .any(|f| f.kind == "settings" && f.handle == Some(w.window_handle()))
+                    {
+                        let shortcut =
+                            shortcuts::shortcut_event(event, cfg!(windows) && w.modifiers().shift);
+                        this.record_shortcut(&shortcut, w, cx);
+                    }
                     return;
                 }
                 this.sessions.line_paste = None;

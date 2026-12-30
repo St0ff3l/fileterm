@@ -7,6 +7,8 @@ use gpui_kit::{
 };
 use std::rc::Rc;
 
+const TOOLS_WIDTH: &str = "fileterm.hostToolsWingWidth.v2";
+
 type Footer = Box<dyn Fn(&App) -> AnyElement>;
 type Save = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 type Build = Box<dyn FnOnce(&Workspace, &mut Window, &mut Context<Workspace>) -> Content>;
@@ -80,6 +82,63 @@ impl Workspace {
         if previous.read(cx) != &title {
             w.set_window_title(&title);
             previous.update(cx, |last, _| *last = title);
+        }
+    }
+
+    fn remember_tools_width(&self, w: &Window) {
+        if w.is_maximized() || w.is_fullscreen() {
+            return;
+        }
+        let width = crate::ui::design(w.viewport_size().width)
+            .round()
+            .clamp(320., 480.);
+        if let Err(e) = fileterm_lib::commands::app_set_ui_state_item(
+            self.store.app.clone(),
+            TOOLS_WIDTH.into(),
+            width.to_string(),
+        ) {
+            fileterm_lib::services::logging::warn(&self.store.app, "host-tools", e.to_string());
+        }
+    }
+
+    pub(crate) fn toggle_host_tools(&mut self, parent: &Window, cx: &mut Context<Self>) {
+        if self.store.locked {
+            return;
+        }
+        if let Some(i) = self.forms.iter().position(|f| f.kind == "host-tools") {
+            if let Some(child) = self.forms[i].handle {
+                let _ = child.update(cx, |_, w, _| {
+                    self.remember_tools_width(w);
+                    w.remove_window();
+                });
+                self.forms.remove(i);
+                self.sessions.host_tools_open = false;
+                cx.notify();
+            }
+            return;
+        }
+        self.sessions.host_tools_open = true;
+        self.open_child(
+            "host-tools",
+            None,
+            FormTitle::Localized("主机工具", "Host tools"),
+            parent,
+            cx,
+            None,
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn open_settings_window(&mut self, parent: &Window, cx: &mut Context<Self>) {
+        if self.can_navigate() {
+            self.open_child(
+                "settings",
+                None,
+                FormTitle::Localized("设置", "Settings"),
+                parent,
+                cx,
+                None,
+            );
         }
     }
 
@@ -158,7 +217,38 @@ impl Workspace {
         }
         let title = next.title.label(self.zh);
         self.forms.push(next);
-        let options = form_options(self.main_window, parent, title, kind, cx);
+        let mut options = form_options(self.main_window, parent, title, kind, cx);
+        if kind == "host-tools"
+            && let Some(display) = parent.display(cx)
+            && let Some(WindowBounds::Windowed(bounds)) = &mut options.window_bounds
+        {
+            let area = display.visible_bounds();
+            let anchor = parent.bounds();
+            let width = fileterm_lib::commands::app_get_ui_state_item(
+                self.store.app.clone(),
+                TOOLS_WIDTH.into(),
+            )
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(320.)
+            .clamp(320., 480.);
+            bounds.size.width = unit(width).max(px(280.)).min(area.size.width);
+            let right = anchor.right() + unit(8.);
+            let left = anchor.left() - unit(8.) - bounds.size.width;
+            bounds.origin.x = if right + bounds.size.width <= area.right() {
+                right.max(area.left())
+            } else if left >= area.left() {
+                left.min(area.right() - bounds.size.width)
+            } else {
+                area.right() - bounds.size.width
+            };
+            bounds.origin.y = anchor.top().clamp(
+                area.top(),
+                (area.bottom() - bounds.size.height).max(area.top()),
+            );
+        }
         let opening_key = same.clone();
         let view = cx.entity();
         cx.spawn(async move |this, cx| {
@@ -187,6 +277,9 @@ impl Workspace {
             if let Err(e) = opening.await {
                 let _ = this.update(cx, |ws, cx| {
                     ws.forms.retain(|f| !same(f));
+                    if kind == "host-tools" {
+                        ws.sessions.host_tools_open = false;
+                    }
                     ws.show_error(e.to_string(), cx);
                 });
             }
@@ -265,6 +358,17 @@ impl Workspace {
             });
             return;
         }
+        match self.forms[index].kind {
+            "host-tools" => {
+                self.remember_tools_width(w);
+                self.sessions.host_tools_open = false;
+            }
+            "settings" => {
+                self.settings.clear_secrets();
+                self.shortcuts.recording = None;
+            }
+            _ => {}
+        }
         self.forms.remove(index);
         w.remove_window();
         cx.notify();
@@ -289,6 +393,74 @@ impl Workspace {
         }
         let form = &self.forms[index];
 
+        if matches!(form.kind, "host-tools" | "settings") {
+            let tools = form.kind == "host-tools";
+            let p = self.palette;
+            let linux = cfg!(target_os = "linux");
+            let close = div()
+                .id(if tools {
+                    "host-tools-handle"
+                } else {
+                    "settings-close"
+                })
+                .role(Role::Button)
+                .aria_label(tr(self.zh, "关闭", "Close"))
+                .focusable()
+                .tab_stop(true)
+                .focus_visible(move |s| s.border_1().border_color(p.focus_ring))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .when(linux, |d| d.size(unit(20.)).rounded_full().mr(unit(6.)))
+                .when(!linux, |d| d.w(unit(40.)).h(unit(28.)))
+                .on_click(cx.listener(|ws, _, w, cx| {
+                    cx.stop_propagation();
+                    ws.close_form(w, cx);
+                }));
+            let bar = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .bg(p.sidebar)
+                .border_b_1()
+                .border_color(p.border_default)
+                .h(unit(28.))
+                .child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .window_control_area(WindowControlArea::Drag),
+                )
+                .child(crate::chrome::HoverButton::new(close, move |d, t| {
+                    let (bg, fg) = p.caption_colors(linux, true, t);
+                    d.bg(bg).child(crate::icon("window-app-close", 12., fg))
+                }));
+            let body = if tools {
+                self.host_tools(self.sessions.active.as_deref().unwrap_or_default(), w, cx)
+                    .into_any_element()
+            } else {
+                self.settings(w, cx).into_any_element()
+            };
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .child(div().flex_1().min_h_0().child(body))
+                .on_key_down(cx.listener(|ws, e: &KeyDownEvent, w, cx| {
+                    if e.keystroke.key == "escape"
+                        && !e.is_held
+                        && !e.prefer_character_input
+                        && !w.default_prevented()
+                        && !w.has_active_dialog(cx)
+                    {
+                        cx.stop_propagation();
+                        ws.close_form(w, cx);
+                    }
+                }));
+        }
         let Some(content) = &form.content else {
             let page = if form.kind == "connection-manager" {
                 Page::Connections

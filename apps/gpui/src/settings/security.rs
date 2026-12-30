@@ -181,7 +181,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.store.locked
-            || self.page != Page::Settings
+            || !self.settings_visible()
             || self.settings.tab != "security"
             || self.settings.pending()
         {
@@ -249,7 +249,7 @@ impl Workspace {
         }
         if let Ok(next) = &reply {
             self.apply_security_flags(next);
-            if !current && self.page == Page::Settings && self.settings.tab == "security" {
+            if !current && self.settings_visible() && self.settings.tab == "security" {
                 // A new page may have read the old flags before this write completed.
                 self.settings.draft = Value::Null;
             }
@@ -331,7 +331,7 @@ impl Workspace {
             idle_lock_minutes,
         };
         self.apply_security_flags(&flags);
-        if self.page == Page::Settings
+        if self.settings_visible()
             && self.settings.tab == "security"
             && self.settings.draft != json!(flags)
         {

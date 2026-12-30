@@ -74,7 +74,7 @@ impl Workspace {
                 .on_ok(move |_, w, cx| {
                     let _ = view.update(cx, |ws, cx| {
                         if !ws.store.locked
-                            && ws.page == Page::Settings
+                            && ws.settings_visible()
                             && ws.settings.generation == generation
                         {
                             action(ws, w, cx);

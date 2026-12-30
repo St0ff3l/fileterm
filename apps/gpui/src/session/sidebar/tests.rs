@@ -278,6 +278,11 @@ fn sidebar_collapses_and_stale_controls_are_removed(cx: &mut gpui_kit::TestAppCo
         w.render_frame(cx);
         assert!(w.try_find("system-info").is_none());
         assert!(workspace.read(cx).sessions.sidebar_collapsed);
+        assert_eq!(w.find("terminal-area").bounds().left(), px(44.));
+        assert_eq!(
+            w.find("toggle-system-sidebar").bounds().center().x,
+            px(21.5)
+        );
         w.click("toggle-system-sidebar", cx);
         workspace.update(cx, |ws, cx| {
             let event = json!({

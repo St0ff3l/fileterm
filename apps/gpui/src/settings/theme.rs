@@ -64,7 +64,7 @@ pub(super) fn preset_patch(prefs: &Value, key: &str, mode: &str) -> Option<Value
 impl Workspace {
     pub(super) fn theme_current(&self, epoch: u64) -> bool {
         !self.store.locked
-            && self.page == Page::Settings
+            && self.settings_visible()
             && self.settings.tab == "interface"
             && self.settings.theme_epoch == epoch
     }

@@ -17,7 +17,7 @@ fn history_filters_local_titles_and_requires_confirmation(cx: &mut gpui_kit::Tes
         w.render_frame(cx);
         assert!(view.read(cx).sessions.copilot_open);
         assert!(view.read(cx).sessions.host_tools_open);
-        w.click("host-tools-handle", cx);
+        w.click("app-server", cx);
         w.render_frame(cx);
         assert!(view.read(cx).sessions.copilot_open);
         w.click("chat-history", cx);
@@ -239,9 +239,27 @@ fn title_search_provider_change_and_deletion_are_scoped_to_the_local_chat(
         );
         w.render_frame(cx);
         w.click("configure-provider", cx);
-        assert!(view.read(cx).page == crate::Page::Settings);
-        w.render_frame(cx);
-        assert!(w.try_find("load-providers").is_some());
+        assert!(view.read(cx).sessions.active.is_some());
+    });
+    cx.run_until_parked();
+    cx.update(|main, cx| {
+        let child = view
+            .read(cx)
+            .forms
+            .iter()
+            .find(|f| f.kind == "settings")
+            .unwrap()
+            .handle
+            .unwrap();
+        assert_ne!(child, main.window_handle());
+        child
+            .update(cx, |_, w, cx| {
+                w.render_frame(cx);
+                assert!(w.try_find("load-providers").is_some());
+                w.click("settings-close", cx);
+            })
+            .unwrap();
+        assert!(view.read(cx).sessions.copilot_open);
     });
     cx.run_until_parked();
     fileterm_lib::services::logging::flush();

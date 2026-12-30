@@ -23,6 +23,9 @@ fn child_bounds(
 }
 
 pub(crate) fn form_minimum(kind: &str) -> Size<Pixels> {
+    if kind == "host-tools" {
+        return size(px(280.), px(360.));
+    }
     size(
         px(if kind == "file-editor" { 1040. } else { 760. }),
         px(if kind == "connection-manager" {
@@ -48,7 +51,11 @@ pub(crate) fn form_options(
     let (bounds, minimum) = child_bounds(
         anchor,
         display.as_ref().map(|d| d.visible_bounds()),
-        if kind == "file-editor" {
+        if kind == "host-tools" {
+            size(crate::ui::unit(320.), anchor.size.height)
+        } else if kind == "settings" {
+            size(crate::ui::unit(980.), crate::ui::unit(720.))
+        } else if kind == "file-editor" {
             size(px(1220.), px(780.))
         } else {
             size(px(860.), px(680.))

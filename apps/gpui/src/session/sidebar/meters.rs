@@ -522,6 +522,7 @@ pub(super) fn collapsed(
                 .min_h_0()
                 .w_full()
                 .id(("compact-meter", i))
+                .justify_center()
                 .gap(unit(8.))
                 .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
                 .child(
@@ -530,6 +531,7 @@ pub(super) fn collapsed(
                         .flex_col()
                         .justify_end()
                         .h(unit((0.12 * viewport).clamp(78., 120.)))
+                        .min_h(unit(78.))
                         .w(unit(8.))
                         .rounded_full()
                         .overflow_hidden()
@@ -547,7 +549,7 @@ pub(super) fn collapsed(
                 )
                 .child(
                     div()
-                        .max_w(unit(40.))
+                        .w(unit(40.))
                         .flex_shrink_0()
                         .items_center()
                         .gap(unit(3.))

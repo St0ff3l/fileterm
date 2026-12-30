@@ -324,7 +324,7 @@ impl Workspace {
         if !self.can_navigate() {
             return;
         }
-        self.navigate(Page::Settings, cx);
+        self.open_settings_window(w, cx);
         self.settings
             .search
             .update(cx, |s, cx| s.set_value("", w, cx));

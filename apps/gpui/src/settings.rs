@@ -299,8 +299,11 @@ impl Settings {
 }
 
 impl Workspace {
+    pub(crate) fn settings_visible(&self) -> bool {
+        self.page == Page::Settings || self.forms.iter().any(|f| f.kind == "settings")
+    }
     fn settings_current(&self, generation: u64) -> bool {
-        self.page == Page::Settings && !self.store.locked && self.settings.generation == generation
+        self.settings_visible() && !self.store.locked && self.settings.generation == generation
     }
     pub(crate) fn set_preference(&mut self, patch: Value, w: &mut Window, cx: &mut Context<Self>) {
         self.persist_preference(patch, w, cx);
@@ -336,7 +339,7 @@ impl Workspace {
         let zh = self.zh;
         let p = self.palette;
         let width = crate::ui::design(w.viewport_size().width)
-            - if self.focus_mode || self.collapsed {
+            - if w.window_handle() != self.main_window || self.focus_mode || self.collapsed {
                 0.
             } else {
                 self.sidebar_width

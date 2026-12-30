@@ -698,7 +698,7 @@ impl Workspace {
                     })
                     .child(
                         tool("material-settings", Page::Settings.title(zh)).on_click(
-                            cx.listener(|this, _, _, cx| this.navigate(Page::Settings, cx)),
+                            cx.listener(|this, _, w, cx| this.open_settings_window(w, cx)),
                         ),
                     ),
             );

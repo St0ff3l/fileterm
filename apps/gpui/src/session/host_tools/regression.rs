@@ -150,3 +150,25 @@ fn container_authorization_is_explicit_cancellable_and_separate_from_regular_cac
     });
     std::fs::remove_dir_all(root).unwrap();
 }
+
+pub(super) fn preview_services() -> List {
+    List {
+        rows: (0..40)
+            .map(|i| {
+                let name = format!("demo-worker-{i:02}.service");
+                Row {
+                    id: name.clone(),
+                    name,
+                    summary: if i % 3 == 0 {
+                        "inactive · dead"
+                    } else {
+                        "active · running"
+                    }
+                    .into(),
+                    ..Default::default()
+                }
+            })
+            .collect(),
+        ..Default::default()
+    }
+}

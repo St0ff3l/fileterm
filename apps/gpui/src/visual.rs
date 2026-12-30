@@ -480,9 +480,31 @@ fn workspace_tool_labels_follow_their_actions(cx: &mut gpui_kit::TestAppContext)
         assert_eq!(ws.read(cx).session_sidebar_width(), 0.);
         w.click("app-server", cx);
         w.render_frame(cx);
-        assert!(w.try_find("host-tools-handle").is_some());
-        w.click("host-tools-handle", cx);
+        assert!(w.try_find("host-tools-handle").is_none());
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.click("app-server", cx);
         assert!(!ws.read(cx).sessions.host_tools_open);
+        w.click("material-settings", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        let child = ws.read(cx).forms[0].handle.unwrap();
+        assert_ne!(child, w.window_handle());
+        w.click("material-settings", cx);
+        assert_eq!(ws.read(cx).forms.len(), 1);
+        child
+            .update(cx, |_, w, cx| {
+                w.render_frame(cx);
+                w.click("settings-close", cx);
+            })
+            .unwrap();
+        assert!(ws.read(cx).forms.is_empty());
+        assert_eq!(
+            ws.read(cx).sessions.active.as_deref(),
+            Some("terminal-demo")
+        );
     });
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -970,14 +992,51 @@ fn native_frames() {
                         w.click("file-panel-drawer-toggle",cx);
                         capture("session-collapsed",w,cx);
                         w.click("file-panel-drawer-toggle",cx);
+                        view.update(cx,|ws,cx|{
+                            let session=&mut ws.sessions.snapshot["sessions"]["terminal-demo"];
+                            session["aiSessionRevision"]="native-service-preview".into();
+                            session["capabilities"]["shellIntegration"]=true.into();
+                            cx.notify();
+                        });
                         w.click("app-server",cx);
                         assert!(view.read(cx).sessions.host_tools_open);
-                        capture("session-host",w,cx);
+                    }).unwrap();
+                cx.background_executor().timer(settle).await;
+                let host=cx.update(|cx|view.read(cx).forms.iter().find(|f|f.kind=="host-tools").unwrap().handle.unwrap());
+                // Hidden Windows previews need an explicit resize before readback.
+                host.update(cx,|_,w,_| w.resize(size(px(320.),px(796.)))).unwrap();
+                cx.background_executor().timer(settle).await;
+                host.update(cx,|_,w,cx|{
+                    capture("session-host",w,cx);
+                    assert!(w.try_find(("host-tool-row",0usize)).is_some());
+                    assert!((w.viewport_size().width-px(320.)).abs()<=px(1.));
+                }).unwrap();
+                window.update(cx, |_,w,cx|{
+                        w.click("app-server",cx);
+                        w.click("material-settings",cx);
+                }).unwrap();
+                cx.background_executor().timer(settle).await;
+                let settings=cx.update(|cx|view.read(cx).forms.iter().find(|f|f.kind=="settings").unwrap().handle.unwrap());
+                settings.update(cx,|_,w,_| w.resize(size(px(980.),px(720.)))).unwrap();
+                cx.background_executor().timer(settle).await;
+                settings.update(cx,|_,w,cx|{
+                    capture("session-settings",w,cx);
+                    w.click("settings-close",cx);
+                }).unwrap();
+                window.update(cx, |_,w,cx|{
+                        w.render_frame(cx);
                         w.click("material-auto_awesome",cx);
                         assert!(view.read(cx).sessions.copilot_open);
+                    }).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx, |_,w,cx|{
                         capture("session-ai",w,cx);
                         w.click("close-copilot",cx);
                         assert!(!view.read(cx).sessions.copilot_open);
+                        w.render_frame(cx);
+                        w.click("toggle-system-sidebar",cx);
+                        capture("session-sidebar-compact",w,cx);
+                        w.click("toggle-system-sidebar",cx);
                         w.render_frame(cx);
                         w.click(("process-sort",0usize),cx);
                         w.click(("remote-item",0usize),cx);

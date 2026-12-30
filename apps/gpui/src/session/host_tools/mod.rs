@@ -145,6 +145,12 @@ impl Tools {
         let weak = cx.weak_entity();
         cx.defer(move |cx| {
             let _ = weak.update(cx, |tools, cx| {
+                #[cfg(test)]
+                if tools.revision == "native-service-preview" {
+                    tools.lists[Module::Services as usize] = Some(regression::preview_services());
+                    cx.notify();
+                    return;
+                }
                 if tools.request == 0 {
                     tools.restore(cx)
                 }
@@ -467,7 +473,7 @@ impl Tools {
 }
 
 impl Workspace {
-    pub(super) fn host_tools(&self, id: &str, w: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn host_tools(&self, id: &str, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let height = if self.store.preferences["compactTabBar"] == true {
@@ -506,38 +512,6 @@ impl Workspace {
                     .child(tr(zh, "主机工具", "Host tools")),
             )
             .child(self.host_tools_body(id, w, cx))
-            .child(
-                div()
-                    .id("host-tools-handle")
-                    .role(Role::Button)
-                    .focusable()
-                    .tab_stop(true)
-                    .aria_label(tr(zh, "收起主机工具", "Close host tools"))
-                    .absolute()
-                    .left(unit(-13.))
-                    .top(relative(0.5))
-                    .mt(unit(if cfg!(target_os = "macos") {
-                        -21.
-                    } else {
-                        -34.
-                    }))
-                    .w(unit(17.))
-                    .h(unit(42.))
-                    .rounded(unit(10.))
-                    .border_1()
-                    .border_color(p.border_default)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .bg(p.input)
-                    .hover(move |s| s.bg(p.hover))
-                    .child(icon("app-chevron-right", 12., p.faint))
-                    .on_click(cx.listener(|ws, _, w, cx| {
-                        ws.toggle_host_tools(w, cx);
-                    }))
-                    .test_support(),
-            )
     }
 
     fn host_tools_body(&self, id: &str, w: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -675,8 +649,13 @@ mod tests {
                 session["capabilities"] = serde_json::json!({"shellIntegration":false});
                 ws.sessions.apply(snapshot, cx);
                 ws.sessions.active = Some("terminal-demo".into());
-                ws.sessions.host_tools_open = true;
+                ws.toggle_host_tools(w, cx);
             });
+        });
+        cx.run_until_parked();
+        cx.update(|_,cx|{
+            let child=view.read(cx).forms[0].handle.unwrap();
+            child.update(cx,|_,w,cx|{
             w.render_frame(cx);
             let services = ("host-module", 0usize);
             let processes = ("host-module", 2usize);
@@ -703,7 +682,7 @@ mod tests {
             assert_eq!(w.find(services).selected(), Some(true));
             w.click("host-tools-handle", cx);
             assert!(!view.read(cx).sessions.host_tools_open);
-            assert!(w.try_find(services).is_none());
+            }).unwrap();
         });
         std::fs::remove_dir_all(root).unwrap();
     }
