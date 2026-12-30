@@ -345,6 +345,7 @@ impl Form<'_, '_> {
                     "browse-sessionLogDirectory",
                     tr(zh, "选择目录", "Choose folder"),
                 )
+                .disabled(self.editor.testing || self.editor.picker.is_some())
                 .on_click(
                     self.cx
                         .listener(move |view, _, _, cx| view.choose_directory(key, cx)),

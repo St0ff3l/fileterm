@@ -1,95 +1,168 @@
 use super::*;
 use crate::Palette;
-use crate::ui::unit;
 use gpui_kit::component::{
-    input::{Redo, Undo},
-    menu::{DropdownMenu, PopupMenuItem},
+    WindowExt,
+    input::{Input, InputState, Position, RopeExt},
+    menu::{DropdownMenu, PopupMenu, PopupMenuItem},
 };
 
-const ENCODINGS: [(&str, &str); 15] = [
-    ("utf-8", "UTF-8"),
-    ("utf-8-bom", "UTF-8 BOM"),
-    ("utf-16le", "UTF-16 LE"),
-    ("utf-16be", "UTF-16 BE"),
-    ("gb18030", "GB18030"),
-    ("gbk", "GBK"),
-    ("big5", "Big5"),
-    ("shift_jis", "Shift_JIS"),
-    ("euc-jp", "EUC-JP"),
-    ("iso-2022-jp", "ISO-2022-JP"),
-    ("euc-kr", "EUC-KR"),
-    ("cp949", "CP949"),
-    ("windows-1252", "Windows-1252"),
-    ("iso-8859-1", "ISO-8859-1"),
-    ("windows-1251", "Windows-1251"),
+const ENCODINGS: [(&str, &str, &str); 15] = [
+    ("utf-8", "Unicode", "UTF-8"),
+    ("utf-8-bom", "Unicode", "UTF-8 with BOM"),
+    ("utf-16le", "Unicode", "UTF-16 LE"),
+    ("utf-16be", "Unicode", "UTF-16 BE"),
+    ("gb18030", "Simplified Chinese", "GB18030"),
+    ("gbk", "Simplified Chinese", "GBK"),
+    ("big5", "Traditional Chinese", "Big5"),
+    ("shift_jis", "Japanese", "Shift_JIS"),
+    ("euc-jp", "Japanese", "EUC-JP"),
+    ("iso-2022-jp", "Japanese", "ISO-2022-JP"),
+    ("euc-kr", "Korean", "EUC-KR"),
+    ("cp949", "Korean", "CP949"),
+    ("windows-1252", "Western", "Windows-1252"),
+    ("iso-8859-1", "Western", "ISO-8859-1"),
+    ("windows-1251", "Cyrillic", "Windows-1251"),
 ];
+fn encoding_label(id: &str, zh: bool) -> String {
+    let &(_, family, codec) = ENCODINGS
+        .iter()
+        .find(|item| item.0 == id)
+        .unwrap_or(&ENCODINGS[0]);
+    let name = match (family, zh) {
+        ("Simplified Chinese", true) => "简体中文",
+        ("Traditional Chinese", true) => "繁体中文",
+        ("Japanese", true) => "日文",
+        ("Korean", true) => "韩语",
+        _ => family,
+    };
+    format!("{name} ({codec})")
+}
+fn encoding_items(
+    mut menu: PopupMenu,
+    owner: &WeakEntity<Document>,
+    current: &str,
+    zh: bool,
+) -> PopupMenu {
+    for (id, _, _) in ENCODINGS {
+        let owner = owner.clone();
+        menu = menu.item(
+            PopupMenuItem::new(encoding_label(id, zh))
+                .checked(id == current)
+                .on_click(move |_, w, cx| {
+                    let _ = owner.update(cx, |doc, cx| doc.reload(id, w, cx));
+                }),
+        );
+    }
+    menu.scrollable(true).max_h(unit(360.))
+}
 
-#[derive(Clone, Copy)]
-enum Action {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Action {
     Save,
+    Reload,
     Undo,
     Redo,
     Select,
+    Traditional,
+    Simplified,
     Find,
     Replace,
+    GoTo,
     Wrap,
     Numbers,
+    Minimap,
+    Whitespace,
 }
+use self::Action::*;
 
 impl Document {
     pub(super) fn menu_bar(&self, p: Palette, zh: bool, cx: &Context<Self>) -> Div {
-        let mut bar = div().flex().items_center().gap(unit(2.));
-        let blocked = self.saving || self.loading || !self.dirty(cx);
+        let mut bar = div().flex().items_center().gap(unit(4.));
+        let editable = self.editable(cx);
+        let dirty = self.dirty(cx);
+        let can_reload = !dirty && !self.saving && !self.loading && self.source_available(cx);
+        let current = self.encoding;
+        let toggles = [
+            (Wrap, self.wrap),
+            (Numbers, self.numbers),
+            (Whitespace, self.whitespace),
+            (Minimap, self.minimap),
+        ];
         for (key, title, items) in [
             (
                 "file",
                 tr(zh, "文件", "File"),
-                vec![(Action::Save, tr(zh, "保存", "Save"))],
+                vec![
+                    (Save, tr(zh, "保存", "Save")),
+                    (Reload, tr(zh, "重新按编码打开", "Reopen with Encoding")),
+                ],
             ),
             (
                 "edit",
                 tr(zh, "编辑", "Edit"),
                 vec![
-                    (Action::Undo, tr(zh, "撤销", "Undo")),
-                    (Action::Redo, tr(zh, "重做", "Redo")),
-                    (Action::Select, tr(zh, "全选", "Select all")),
+                    (Undo, tr(zh, "撤销", "Undo")),
+                    (Redo, tr(zh, "重做", "Redo")),
+                    (Select, tr(zh, "全选", "Select All")),
+                    (
+                        Traditional,
+                        tr(zh, "转换为繁体中文", "Convert to Traditional Chinese"),
+                    ),
+                    (
+                        Simplified,
+                        tr(zh, "转换为简体中文", "Convert to Simplified Chinese"),
+                    ),
                 ],
             ),
             (
                 "search",
                 tr(zh, "搜索", "Search"),
                 vec![
-                    (Action::Find, tr(zh, "查找", "Find")),
-                    (Action::Replace, tr(zh, "替换", "Replace")),
+                    (Find, tr(zh, "查找", "Find")),
+                    (Replace, tr(zh, "替换", "Replace")),
+                    (GoTo, tr(zh, "跳转到行", "Go to Line")),
                 ],
             ),
             (
                 "preferences",
                 tr(zh, "偏好设置", "Preferences"),
                 vec![
-                    (Action::Wrap, tr(zh, "自动换行", "Word wrap")),
-                    (Action::Numbers, tr(zh, "显示行号", "Show line numbers")),
+                    (Wrap, tr(zh, "自动换行", "Word Wrap")),
+                    (Numbers, tr(zh, "显示行号", "Show Line Numbers")),
+                    (Minimap, tr(zh, "显示缩略图", "Show Minimap")),
+                    (Whitespace, tr(zh, "显示空白字符", "Show Whitespace")),
                 ],
             ),
         ] {
             let owner = cx.weak_entity();
-            let (wrap, numbers) = (self.wrap, self.numbers);
             bar = bar.child(
                 p.action_button(key)
                     .ghost()
-                    .h(unit(28.))
-                    .px(unit(8.))
+                    .h(unit(26.))
+                    .px(unit(9.))
+                    .text_size(crate::ui::text(12.))
                     .label(title)
-                    .dropdown_menu(move |mut menu, _, _| {
+                    .dropdown_menu(move |mut menu, w, cx| {
                         for &(action, label) in &items {
                             let owner = owner.clone();
-                            let item = PopupMenuItem::new(label);
-                            let item = match action {
-                                Action::Save => item.disabled(blocked),
-                                Action::Wrap => item.checked(wrap),
-                                Action::Numbers => item.checked(numbers),
-                                _ => item,
-                            };
+                            if action == Reload && can_reload {
+                                menu = menu.submenu(label, w, cx, move |popup, _, _| {
+                                    encoding_items(popup, &owner, current, zh)
+                                });
+                                continue;
+                            }
+                            if matches!(action, Select | Traditional) {
+                                menu = menu.separator();
+                            }
+                            let mut item = PopupMenuItem::new(label).disabled(match action {
+                                Save => !editable || !dirty,
+                                Reload => !can_reload,
+                                Undo | Redo | Traditional | Simplified | Replace => !editable,
+                                _ => false,
+                            });
+                            if let Some((_, on)) = toggles.iter().find(|(id, _)| *id == action) {
+                                item = item.checked(*on);
+                            }
                             menu = menu.item(item.on_click(move |_, w, cx| {
                                 let _ = owner.update(cx, |doc, cx| doc.act(action, w, cx));
                             }));
@@ -101,60 +174,242 @@ impl Document {
         bar
     }
 
-    fn act(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
-        if matches!(action, Action::Save) {
-            self.save(w, cx);
+    pub(super) fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let key = &event.keystroke;
+        let mut main = if cfg!(target_os = "macos") {
+            Modifiers::command()
+        } else {
+            Modifiers::control()
+        };
+        let action = if key.modifiers == main {
+            match key.key.as_str() {
+                "s" => Save,
+                "f" => Find,
+                "h" if !cfg!(target_os = "macos") => Replace,
+                "g" => GoTo,
+                "z" => Undo,
+                "y" => Redo,
+                _ => return,
+            }
+        } else {
+            main.shift = true;
+            if key.modifiers == main && key.key == "z" {
+                Redo
+            } else if cfg!(target_os = "macos")
+                && key.modifiers == Modifiers::control()
+                && key.key == "g"
+            {
+                GoTo
+            } else {
+                return;
+            }
+        };
+        if w.has_active_dialog(cx) {
             return;
+        }
+        if matches!(action, Undo | Redo) {
+            if !self.input.read(cx).focus_handle(cx).is_focused(w)
+                || !self.undo_ending(action == Redo, cx)
+            {
+                return;
+            }
+        } else {
+            self.act(action, w, cx);
+        }
+        cx.stop_propagation();
+        w.prevent_default();
+    }
+
+    pub(super) fn act(&mut self, action: Action, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(owner) = self.owner.upgrade() else {
+            return;
+        };
+        if owner.read(cx).store.locked {
+            return;
+        }
+        if !self.editable(cx) && matches!(action, Undo | Redo | Traditional | Simplified | Replace)
+        {
+            return;
+        }
+        match action {
+            Save => return self.save(w, cx),
+            Reload => return,
+            Traditional | Simplified => return self.convert(action == Traditional, w, cx),
+            GoTo => return self.go_to(owner.read(cx).zh, w, cx),
+            Undo | Redo if self.undo_ending(action == Redo, cx) => return,
+            Whitespace => {
+                self.whitespace = !self.whitespace;
+                if let Err(e) = commands::app_set_ui_state_item(
+                    owner.read(cx).store.app.clone(),
+                    WHITESPACE.into(),
+                    self.whitespace.to_string(),
+                ) {
+                    self.error = Some(e.to_string());
+                }
+            }
+            _ => {}
         }
         self.input.update(cx, |input, cx| {
             input.focus(w, cx);
             match action {
-                Action::Undo => w.dispatch_action(Box::new(Undo), cx),
-                Action::Redo => w.dispatch_action(Box::new(Redo), cx),
-                Action::Select => input.select_all(w, cx),
-                Action::Find | Action::Replace => {
-                    input.open_search(matches!(action, Action::Replace), cx)
-                }
-                Action::Wrap => {
+                Undo => w.dispatch_action(Box::new(gpui_kit::component::input::Undo), cx),
+                Redo => w.dispatch_action(Box::new(gpui_kit::component::input::Redo), cx),
+                Select => input.select_all(w, cx),
+                Find | Replace => input.open_search(action == Replace, cx),
+                Wrap => {
                     self.wrap = !self.wrap;
-                    input.set_soft_wrap(self.wrap, w, cx)
+                    input.set_soft_wrap(self.wrap, w, cx);
                 }
-                Action::Numbers => {
+                Numbers => {
                     self.numbers = !self.numbers;
-                    input.set_line_number(self.numbers, w, cx)
+                    input.set_line_number(self.numbers, w, cx);
                 }
-                Action::Save => unreachable!(),
+                Whitespace => input.set_show_whitespaces(self.whitespace, w, cx),
+                Minimap => self.minimap = !self.minimap,
+                _ => unreachable!(),
             }
         });
         cx.notify();
     }
 
-    pub(super) fn encoding_menu(
+    fn go_to(&self, zh: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let title = tr(zh, "跳转到行", "Go to Line");
+        let lines = self.counts(cx).0;
+        let current = self.cursor(cx).0;
+        let entry = cx.new(|cx| InputState::new(w, cx).default_value(current.to_string()));
+        let owner = cx.weak_entity();
+        let field = entry.clone();
+        w.open_alert_dialog(cx, move |dialog, _, cx| {
+            let entry = field.clone();
+            let owner = owner.clone();
+            let valid = location(&entry.read(cx).value(), lines).is_some();
+            crate::ui::confirm::action(
+                dialog,
+                cx,
+                title,
+                Some(format!(
+                    "{} 1–{lines}  ({})",
+                    tr(zh, "行", "Line"),
+                    tr(zh, "行:列", "line:column")
+                )),
+            )
+            .child(Input::new(&entry).aria_label(title))
+            .when(!valid, |d| {
+                d.child(div().text_color(cx.global::<Palette>().danger).child(tr(
+                    zh,
+                    "行号超出范围",
+                    "Line number out of range",
+                )))
+            })
+            .ok_text(title)
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .on_ok(move |_, w, cx| {
+                let Some((row, col)) = location(&entry.read(cx).value(), lines) else {
+                    return false;
+                };
+                let _ = owner.update(cx, |doc, cx| doc.jump(row, col, w, cx));
+                true
+            })
+        });
+        w.defer(cx, move |w, cx| {
+            entry.update(cx, |s, cx| {
+                s.focus(w, cx);
+                s.select_all(w, cx);
+            })
+        });
+    }
+    pub(super) fn jump(&self, row: usize, col: usize, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.loaded || !self.source_available(cx) {
+            return;
+        }
+        self.input.update(cx, |state, cx| {
+            let text = state.text();
+            if row >= text.lines_len() {
+                return;
+            }
+            let line = text.slice_line(row);
+            let offset = line.utf16_to_byte_idx(col.min(line.len_utf16()));
+            let chars = line.byte_to_char_idx(offset);
+            state.set_cursor_position(Position::new(row as u32, chars as u32), w, cx);
+        });
+    }
+    pub(super) fn status_menus(
         &self,
         p: Palette,
+        zh: bool,
         dirty: bool,
         cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> Div {
         let current = self.encoding;
+        let crlf = self.crlf;
         let owner = cx.weak_entity();
-        p.action_button("file-encoding")
-            .ghost()
-            .h(unit(26.))
-            .label(ENCODINGS.iter().find(|e| e.0 == current).unwrap().1)
-            .disabled(dirty || self.loading || self.saving)
-            .dropdown_menu(move |mut menu, _, _| {
-                for (id, title) in ENCODINGS {
-                    let owner = owner.clone();
-                    menu = menu.item(PopupMenuItem::new(title).checked(id == current).on_click(
-                        move |_, w, cx| {
-                            let _ = owner.update(cx, |doc, cx| doc.reload(id, w, cx));
-                        },
-                    ));
-                }
-                menu
-            })
+        let endings = owner.clone();
+        let syntax = owner.clone();
+        let language = self.input.read(cx).language_name();
+        let name = languages::LANGUAGES
+            .iter()
+            .find(|l| l.0 == language.as_ref())
+            .map_or("Plain Text", |l| l.1);
+        let button = |id: &'static str| {
+            p.action_button(id)
+                .ghost()
+                .h(unit(24.))
+                .px(unit(8.))
+                .text_size(crate::ui::text(11.))
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(unit(6.))
+            .child(
+                button("file-ending")
+                    .label(if crlf { "CRLF" } else { "LF" })
+                    .disabled(!self.editable(cx))
+                    .dropdown_menu(move |mut menu, _, _| {
+                        for (ending, label) in [(false, "LF"), (true, "CRLF")] {
+                            let owner = endings.clone();
+                            menu = menu.item(
+                                PopupMenuItem::new(label).checked(ending == crlf).on_click(
+                                    move |_, w, cx| {
+                                        let _ =
+                                            owner.update(cx, |doc, cx| doc.ending(ending, w, cx));
+                                    },
+                                ),
+                            );
+                        }
+                        menu
+                    }),
+            )
+            .child(
+                button("file-encoding")
+                    .label(encoding_label(current, zh))
+                    .disabled(dirty || self.loading || self.saving || !self.source_available(cx))
+                    .dropdown_menu(move |menu, _, _| encoding_items(menu, &owner, current, zh)),
+            )
+            .child(
+                button("file-language")
+                    .label(name)
+                    .dropdown_menu(move |mut menu, _, _| {
+                        for &(id, label, _, _) in languages::LANGUAGES {
+                            let owner = syntax.clone();
+                            menu = menu.item(
+                                PopupMenuItem::new(label)
+                                    .checked(id == language.as_ref())
+                                    .on_click(move |_, w, cx| {
+                                        let _ = owner.update(cx, |doc, cx| {
+                                            doc.input.update(cx, |input, cx| {
+                                                input.set_highlighter(id, cx);
+                                                input.focus(w, cx);
+                                            });
+                                            cx.notify();
+                                        });
+                                    }),
+                            );
+                        }
+                        menu.scrollable(true).max_h(unit(360.))
+                    }),
+            )
     }
-
     fn reload(&mut self, encoding: &'static str, w: &mut Window, cx: &mut Context<Self>) {
         if self.dirty(cx) || self.saving || self.loading {
             return;
@@ -163,7 +418,7 @@ impl Document {
             return;
         };
         let ws = owner.read(cx);
-        if ws.store.locked {
+        if !self.source_available(cx) || !ENCODINGS.iter().any(|item| item.0 == encoding) {
             return;
         }
         let app = ws.store.app.clone();
@@ -183,39 +438,47 @@ impl Document {
             }
         });
         self.loading = true;
+        self.saved = None;
         cx.notify();
         cx.spawn_in(w, async move |this, cx| {
             let result = job.await.map_err(|e| e.to_string()).and_then(|v| v);
             let _ = this.update_in(cx, |doc, w, cx| {
-                doc.loading = false;
-                if !doc.dirty(cx) && !owner.read(cx).store.locked {
-                    match result {
-                        Ok(text) => {
-                            let contents = text
-                                .strip_prefix('\u{feff}')
-                                .unwrap_or(&text)
-                                .replace("\r\n", "\n");
-                            doc.input
-                                .update(cx, |input, cx| input.set_value(contents, w, cx));
-                            doc.baseline = doc.input.read(cx).value();
-                            doc.counts = counts(&doc.baseline);
-                            doc.crlf = text.contains("\r\n");
-                            doc.encoding = if encoding == "utf-8" && text.starts_with('\u{feff}') {
-                                "utf-8-bom"
-                            } else {
-                                encoding
-                            };
-                            doc.original = text;
-                            doc.loaded = true;
-                            doc.saved = false;
-                            doc.error = None;
-                        }
-                        Err(e) => doc.error = Some(e),
-                    }
-                }
-                cx.notify();
+                doc.finish_reload(result, encoding, w, cx);
             });
         })
         .detach();
+    }
+}
+
+fn location(s: &str, lines: usize) -> Option<(usize, usize)> {
+    let (line, col) = s.trim().split_once(':').unwrap_or((s, "1"));
+    let row = line.trim().parse::<usize>().ok()?.checked_sub(1)?;
+    let column = col.trim().parse::<usize>().ok()?.checked_sub(1)?;
+    (row < lines).then_some((row, column))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ENCODINGS, encoding_label, location};
+    #[test]
+    fn go_to_validation_and_encoding_families() {
+        assert_eq!(location(" 2:3 ", 2), Some((1, 2)));
+        assert_eq!(location("1", 1), Some((0, 0)));
+        for value in ["", "0", "3", "2:0", "1:1:2", "-1", "1:"] {
+            assert_eq!(location(value, 2), None);
+        }
+        assert_eq!(encoding_label("gbk", true), "简体中文 (GBK)");
+        assert_eq!(
+            encoding_label("utf-8-bom", false),
+            "Unicode (UTF-8 with BOM)"
+        );
+        assert_eq!(
+            ENCODINGS
+                .iter()
+                .map(|e| e.0)
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            15
+        );
     }
 }

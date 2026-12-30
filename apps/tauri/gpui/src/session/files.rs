@@ -1,5 +1,12 @@
+mod access;
 mod actions;
+mod batch;
+mod bookmarks;
 mod capabilities;
+mod classification;
+pub(super) mod columns;
+mod drop_zone;
+mod gesture;
 mod menu;
 mod model;
 mod permissions;
@@ -9,16 +16,18 @@ mod tests;
 mod toolbar;
 pub(super) mod transfer;
 mod tree;
+mod tunnels;
 mod views;
 
 use super::{Workspace, icon, tr};
 use crate::Palette;
+use crate::commands::layout::Section as View;
 use crate::ui::unit;
 use actions::Operation;
 pub(super) use actions::set_access;
 use gpui_kit::{
     Context, Div, Entity, FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    SharedString, Size, UniformListScrollHandle, WeakEntity, Window,
+    SharedString, Size, TestSupportExt, UniformListScrollHandle, WeakEntity, Window,
     component::input::{InputEvent, InputState},
     div,
     prelude::*,
@@ -94,17 +103,33 @@ fn item_path(file: &Value, current: &str) -> Option<String> {
     )
 }
 
+// file-manager-panes.css uses a compact grid up to 415 design pixels.
+fn file_columns(width: f32) -> (f32, f32, f32) {
+    let (local, remote): (f32, f32) = if width <= 415. {
+        (140., 174.)
+    } else {
+        (180., 230.)
+    };
+    (local, local.max(width - remote - 6.), remote)
+}
+
+// A modal or a drag may outlive the directory or the connection that created it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum View {
-    Files,
-    Commands,
-    Tunnels,
+struct FileScope {
+    connection: u64,
+    local: u64,
+    remote: u64,
 }
 
 struct Panel {
     owner: WeakEntity<Workspace>,
     id: String,
     profile: String,
+    connection: u64,
+    session_revision: Value,
+    can_quick_delete: bool,
+    bookmark_request: u64,
+    bookmark_busy: bool,
     palette: Palette,
     zh: bool,
     ssh: bool,
@@ -118,18 +143,20 @@ struct Panel {
     root: bool,
     user: String,
     capabilities: Value,
+    incoming: drop_zone::Incoming,
+    selection: Option<gesture::Selection>,
     tree_mode: bool,
     tree: tree::Tree,
-    local_width: f32,
-    column_widths: Option<[f32; 6]>,
-    resizing: Option<(f32, f32)>,
+    tree_focus: FocusHandle,
+    tree_scroll: gpui_kit::ScrollHandle,
+    column_widths: columns::Columns,
+    resizing: Option<(f32, f32, f32, f32)>,
     resizing_column: Option<(usize, f32, [f32; 6])>,
     focus: FocusHandle,
     active: Side,
     busy: bool,
     feedback: Option<Result<String, String>>,
-    commands: Vec<Value>,
-    tunnels: Vec<Value>,
+    tunnels: tunnels::Tunnels,
     clipboard: Option<(Side, bool, Vec<Entry>)>,
 }
 
@@ -152,6 +179,10 @@ impl IndexMut<Side> for Panel {
 }
 
 impl Workspace {
+    pub(crate) fn command_pane_id(&self) -> Option<&str> {
+        self.sessions.pane_id()
+    }
+
     pub(super) fn file_panel(
         &self,
         id: &str,
@@ -166,10 +197,14 @@ impl Workspace {
             cx,
             |w, cx| Panel::new(owner, self, id, session, w, cx),
         );
-        panel.update(cx, |panel, cx| {
+        let frame = panel.update(cx, |panel, cx| {
             panel.sync(self, session, w, cx);
-            panel.content(area, cx)
-        })
+            panel.content(area, self.panel_layout().width, cx)
+        });
+        if panel.read(cx).view == View::Commands {
+            return frame.child(self.command_center(crate::ui::design(area.width), w, cx));
+        }
+        frame
     }
 }
 
@@ -185,10 +220,26 @@ impl Panel {
         let zh = ws.zh;
         let profile = session["profileId"].as_str().unwrap_or_default().to_owned();
         let source = ws.store.profiles.iter().find(|v| v["id"] == profile);
+        cx.on_release_in(w, |panel, w, cx| panel.tunnels.invalidate(w, cx))
+            .detach();
+        if let Some(ws) = owner.upgrade() {
+            cx.observe_in(&ws, w, |panel, ws, w, cx| {
+                if panel.tunnels.scope_active() && !panel.tunnel_session(ws.read(cx)) {
+                    panel.tunnels.invalidate(w, cx);
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
         let mut panel = Self {
             owner,
             id: id.to_owned(),
             profile,
+            connection: 0,
+            session_revision: session["aiSessionRevision"].clone(),
+            can_quick_delete: false,
+            bookmark_request: 0,
+            bookmark_busy: false,
             palette: ws.palette,
             zh,
             local: Pane::new(Local, String::new(), zh, w, cx),
@@ -197,23 +248,31 @@ impl Panel {
             remote_rev: None,
             ssh: false,
             can_tunnel: false,
-            view: View::Files,
+            view: ws.panel_layout().section,
             follow: false,
             root: false,
             user: String::new(),
             capabilities: Value::Null,
+            incoming: Default::default(),
+            selection: None,
             tree_mode: source.is_some_and(|v| v["filePaneMode"] == "remote-tree"),
             tree: Default::default(),
-            local_width: 300.,
-            column_widths: None,
+            tree_focus: cx.focus_handle().tab_stop(true),
+            tree_scroll: Default::default(),
+            column_widths: columns::Columns::load(
+                ws,
+                session["profileId"].as_str().unwrap_or_default(),
+                "remote-files",
+                6,
+                cx,
+            ),
             resizing: None,
             resizing_column: None,
             focus: cx.focus_handle(),
             active: Remote,
             busy: false,
             feedback: None,
-            commands: vec![],
-            tunnels: vec![],
+            tunnels: Default::default(),
             clipboard: None,
         };
         // A visual test must never enumerate the developer's home directory.
@@ -258,31 +317,107 @@ impl Panel {
             .tabs
             .iter()
             .any(|tab| tab["id"] == self.id && tab["sessionType"] == "ssh");
-        self.can_tunnel = self.ssh && session["capabilities"]["tunnels"] != false;
+        self.can_tunnel = self.ssh && session["capabilities"]["tunnels"] == true;
+        if !self.ssh || (self.view == View::Tunnels && !self.can_tunnel) {
+            self.view = View::Files;
+        }
+        self.can_quick_delete = ws.sessions.tabs.iter().any(|t| {
+            t["id"] == self.id && matches!(t["sessionType"].as_str(), Some("ssh" | "sftp"))
+        });
+        let offline = self.remote_state.is_some();
         self.remote_state = unavailable(session, self.zh).map(str::to_owned);
         self.remote.loading = session["remoteFilesLoading"] == true;
         self.follow = session["followShellCwd"] != false;
         let root = session["fileAccessMode"] == "root";
-        if self.root != root {
+        let profile = session["profileId"].as_str().unwrap_or_default();
+        if self.root != root
+            || offline != self.remote_state.is_some()
+            || self.session_revision != session["aiSessionRevision"]
+            || self.profile != profile
+        {
+            self.connection += 1;
+            self.session_revision = session["aiSessionRevision"].clone();
+            if self.profile != profile {
+                self.profile = profile.to_owned();
+                self.resizing_column = None;
+                self.column_widths = columns::Columns::load(ws, profile, "remote-files", 6, cx);
+                self.remote.bookmarks.clear();
+                self.load_bookmarks(ws, cx);
+            }
+            self.feedback = None;
             self.root = root;
             self.remote.clear();
+            self.remote.update_rows(&[]);
             self.remote_rev = None;
             self.tree = tree::Tree::default();
             self.clipboard = None;
         }
+        self.sync_tunnels(ws, w, cx);
         self.user = session["sudoUser"]
             .as_str()
             .filter(|s| !s.is_empty())
             .unwrap_or("root")
             .to_owned();
         self.capabilities = session["remoteCapabilities"].clone();
+        if self.remote_state.is_some() {
+            return;
+        }
         let revision = ws.sessions.snapshot["workspaceRevision"].as_u64();
         let path = remote_path(session);
         if self.remote_rev.is_none() || self.remote_rev != revision || self.remote.path != path {
             self.remote_rev = revision;
             self.remote
                 .replace(path.to_string(), files(session), self.zh, w, cx);
-            self.tree.update(path, &self.remote.items);
+            if self.tree_mode {
+                self.tree.update(path, &self.remote.items);
+            }
+        }
+        self.sync_tree(ws, cx);
+    }
+
+    fn commit_columns(&mut self, cx: &mut Context<Self>) {
+        if let Some(owner) = self.owner.upgrade()
+            && self.current(owner.read(cx))
+        {
+            self.column_widths
+                .commit(&owner.read(cx).store, &self.profile);
+        }
+    }
+    fn resize_panes(&mut self, pos: Pixels, cx: &mut Context<Self>) {
+        if let Some((x, old, min, max)) = self.resizing {
+            let next = (old + crate::ui::design(pos) - x).clamp(min, max);
+            let _ = self.owner.update(cx, |ws, cx| {
+                if self.current(ws)
+                    && ws.panel_layout().width != next
+                    && ws.resize_session_panel(next)
+                {
+                    cx.notify();
+                }
+            });
+        }
+    }
+
+    fn finish_column_drag(
+        &mut self,
+        event: &gpui_kit::MouseUpEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selection = None;
+        self.resize_panes(event.position.x, cx);
+        self.resizing = None;
+        if let Some((i, x, widths)) = self.resizing_column.take() {
+            self.column_widths
+                .resize(&widths, i, crate::ui::design(event.position.x) - x);
+            self.commit_columns(cx);
+            cx.notify();
+        }
+    }
+    fn file_scope(&self) -> FileScope {
+        FileScope {
+            connection: self.connection,
+            local: self.local.listing,
+            remote: self.remote.listing,
         }
     }
 
@@ -303,13 +438,10 @@ impl Panel {
         !self.busy && !self[side].loading && (side == Local || self.remote_state.is_none())
     }
 
-    fn content(&self, area: Size<Pixels>, cx: &Context<Self>) -> Div {
+    fn content(&self, area: Size<Pixels>, desired: f32, cx: &Context<Self>) -> Div {
         let width = crate::ui::design(area.width);
-        let left = if width < 490. {
-            (width * 0.38).max(100.)
-        } else {
-            self.local_width.clamp(200., width - 276.)
-        };
+        let (min, max, remote) = file_columns(width);
+        let left = desired.clamp(min, max);
         let p = self.palette;
         let mut frame = div()
             .flex()
@@ -325,7 +457,7 @@ impl Panel {
             .text_size(crate::ui::text(12.))
             .child(self.toolbar(width, left, cx));
         if self.view == View::Commands {
-            return frame.child(self.command_view(cx));
+            return frame;
         }
         if self.view == View::Tunnels {
             return frame.child(self.tunnel_view(cx));
@@ -340,6 +472,7 @@ impl Panel {
         };
         let split = div()
             .id("file-split-resizer")
+            .test_support()
             .flex_shrink_0()
             .w(unit(6.))
             .h_full()
@@ -350,49 +483,49 @@ impl Panel {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |panel, event: &MouseDownEvent, _, cx| {
-                    panel.resizing = Some((crate::ui::design(event.position.x), left));
+                    panel.resizing = Some((crate::ui::design(event.position.x), left, min, max));
                     cx.stop_propagation()
                 }),
             );
         frame.child(
             div()
                 .id("file-panes")
+                .overflow_x_scroll()
                 .flex()
                 .flex_1()
                 .min_h_0()
                 .min_w_0()
                 .track_focus(&self.focus)
                 .on_key_down(cx.listener(Self::keys))
+                .on_drag_move(cx.listener(Self::track_upload))
+                .on_drag_move(|event, _, cx| gesture::Drag::hint(event, None, cx))
+                .child(self.clear_incoming_on_exit())
                 .child(local.w(unit(left)).flex_shrink_0())
                 .child(split)
-                .child(self.pane(Remote, (width - left - 6.).max(0.), cx).flex_1())
+                .child(
+                    self.pane(Remote, (width - left - 6.).max(remote), cx)
+                        .min_w(unit(remote))
+                        .flex_1(),
+                )
                 .on_mouse_move(cx.listener(move |panel, event: &MouseMoveEvent, _, cx| {
                     if !event.dragging() {
+                        panel.selection = None;
                         panel.resizing = None;
                         panel.resizing_column = None;
                         return;
                     }
-                    if let Some((x, old)) = panel.resizing {
-                        panel.local_width = (old + crate::ui::design(event.position.x) - x)
-                            .clamp(200., (width - 276.).max(200.));
-                        cx.notify()
-                    }
-                    if let Some((i, x, mut widths)) = panel.resizing_column {
-                        let delta = (crate::ui::design(event.position.x) - x)
-                            .clamp((40. - widths[i]).min(0.), (widths[i + 1] - 40.).max(0.));
-                        widths[i] += delta;
-                        widths[i + 1] -= delta;
-                        panel.column_widths = Some(widths);
+                    panel.resize_panes(event.position.x, cx);
+                    if let Some((i, x, widths)) = panel.resizing_column {
+                        panel.column_widths.resize(
+                            &widths,
+                            i,
+                            crate::ui::design(event.position.x) - x,
+                        );
                         cx.notify();
                     }
                 }))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|panel, _, _, _| {
-                        panel.resizing = None;
-                        panel.resizing_column = None;
-                    }),
-                ),
+                .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_column_drag))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_column_drag)),
         )
     }
 }

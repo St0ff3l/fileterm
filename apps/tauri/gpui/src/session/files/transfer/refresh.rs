@@ -50,7 +50,12 @@ impl Workspace {
                 } else {
                     &end.files.path
                 };
-                if end.error.is_none() && affected(task, &end.id, profile, path) {
+                if !end.detached
+                    && super::connected(self, &end.id)
+                    && end.revision == super::revision(self, &end.id)
+                    && end.error.is_none()
+                    && affected(task, &end.id, profile, path)
+                {
                     end.refresh_pending = true;
                     cx.notify();
                 }

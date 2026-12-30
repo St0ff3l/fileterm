@@ -2,6 +2,28 @@ use super::{masked, model::*, snap_heights};
 use gpui_kit::{ScrollDelta, component::WindowExt, point, px, size, test::TestWindowExt};
 use serde_json::{Value, json};
 
+#[test]
+fn legacy_uptime_preserves_unknown_formats_and_prefers_seconds() {
+    for (raw, zh, en) in [
+        (" 2 Days, 03:07 ", "2天 3小时 7分钟", "2d 3h 7m"),
+        ("1 day", "1天", "1d"),
+        ("00:00", "刚刚", "just now"),
+        ("0:08", "8分钟", "8m"),
+        ("unknown", "unknown", "unknown"),
+        (" ", "-", "-"),
+    ] {
+        let v = json!({"uptime":raw,"uptimeSeconds":0});
+        assert_eq!(display_uptime(&v, true), zh);
+        assert_eq!(display_uptime(&v, false), en);
+    }
+    let v = json!({"uptime":"1 day","uptimeSeconds":3601});
+    assert_eq!(display_uptime(&v, false), "1h");
+    assert_eq!(
+        uptime(&json!({"uptime":"2 days, 03:07"}), true),
+        "2 days, 03:07"
+    );
+}
+
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../fixture.json")).unwrap()
 }
@@ -22,6 +44,9 @@ pub(crate) fn monitor_fixture() -> Value {
         "network"
     ]);
     let metrics = &mut snapshot["sessions"]["terminal-demo"]["systemMetrics"];
+    metrics["memoryAppUsage"] = "1 GB".into();
+    metrics["memoryCacheUsage"] = "512 MB".into();
+    metrics["memoryKernelUsage"] = "256 MB".into();
     metrics["gpuInfoRows"] = json!([
         {"model":"Intel Corporation UHD Graphics","usagePercent":27,"memory":"4 GB",
          "memoryUsed":"2 GB","memoryPercent":50,"temperatureCelsius":51,"powerUsage":"12 W","powerLimit":"35 W"},
@@ -70,6 +95,7 @@ fn scrolling_gpu_metrics_keeps_percentages_clear_and_process_tabs_fixed(
         let first = w.find(("metric", 0usize)).bounds();
         let cpu = w.find(("metric", 2usize)).bounds();
         let tabs = w.find("process-tabs").bounds();
+        assert!(w.try_find("memory-composition").is_some());
         assert_eq!(cpu.top() - first.top(), px(40.));
         assert_eq!(tabs.top() - first.top(), px(171.));
         assert_eq!(cpu.right(), px(207.));
@@ -84,6 +110,78 @@ fn scrolling_gpu_metrics_keeps_percentages_clear_and_process_tabs_fixed(
         assert_eq!(gpu.right(), cpu.right());
         assert_eq!(w.find(("metric", 10usize)).bounds().size.height, px(28.));
         assert_eq!(w.find("process-tabs").bounds(), tabs);
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn partial_samples_keep_disks_pad_empty_interfaces_and_bound_history() {
+    let mut s = fixture();
+    let id = "terminal-demo";
+    let before = &mut s["sessions"][id]["systemMetrics"];
+    before["diskRows"] = json!([{"name":"one"}]);
+    before["fileSystemRows"] = json!([{"mountPoint":"/","size":"1G"}]);
+    before["networkSamples"] = json!(vec![json!({"rx":2,"tx":1}); 600]);
+    before["networkSamplesByInterface"] = json!({"eth0":[{"rx":5,"tx":1}],"old":[{"rx":1}]});
+    let event = json!({"tabId":id,"mode":"append","monitoring":{"phase":"healthy","generation":1,"revision":2},
+        "systemMetrics":{"networkSamples":[],"networkSamplesByInterface":{"eth0":[],"eth1":[{"rx":2},{"rx":4}]},"diskRows":[]}});
+    assert!(merge_event(&mut s, event.clone()));
+    let metrics = &s["sessions"][id]["systemMetrics"];
+    assert_eq!(metrics["diskRows"][0]["name"], "one");
+    assert_eq!(metrics["fileSystemRows"][0]["size"], "1G");
+    assert_eq!(metrics["networkSamples"].as_array().unwrap().len(), 600);
+    assert_eq!(metrics["networkSamples"][599], json!({"rx":0,"tx":0}));
+    assert_eq!(
+        metrics["networkSamplesByInterface"]["eth0"][1],
+        json!({"rx":0,"tx":0})
+    );
+    assert_eq!(
+        metrics["networkSamplesByInterface"]["eth1"],
+        json!([{"rx":4}])
+    );
+    assert!(metrics["networkSamplesByInterface"].get("old").is_none());
+    let mut newer = event.clone();
+    newer["monitoring"]["generation"] = json!(2);
+    s["sessions"][id]["connected"] = json!(false);
+    assert!(!merge_event(&mut s, newer.clone()));
+    s["sessions"][id]["connected"] = json!(true);
+    assert!(!merge_event(&mut s, json!({"tabId":id,"systemMetrics":{}})));
+    assert!(merge_event(&mut s, newer.clone()));
+    assert_eq!(s["sessions"][id]["systemMetrics"]["diskRows"], json!([]));
+    s["sessions"][id]["monitoring"] = Value::Null;
+    assert!(!merge_event(&mut s, newer));
+    assert!(merge_event(
+        &mut s,
+        json!({"tabId":id,"systemMetrics":{"cpuPercent":16}})
+    ));
+    assert_eq!(s["sessions"][id]["systemMetrics"]["cpuPercent"], 16);
+}
+
+#[gpui_kit::test]
+fn monitoring_snapshots_reject_previous_revisions_but_allow_explicit_clear_and_reconnect(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (owner, cx, root) = crate::visual::open_workspace(cx);
+    cx.update(|_, cx| {
+        owner.update(cx, |ws, _| {
+            let mut prior = fixture();
+            let id = "terminal-demo";
+            let mut incoming = prior.clone();
+            prior["sessions"][id]["monitoring"]["revision"] = json!(8);
+            prior["sessions"][id]["monitoring"]["phase"] = json!("unsupported");
+            prior["sessions"][id]["systemMetrics"]["cpuPercent"] = json!(77);
+            ws.sessions.snapshot = prior;
+            ws.sessions.merge_monitoring_snapshot(&mut incoming);
+            assert_eq!(incoming["sessions"][id]["monitoring"]["revision"], 8);
+            assert_eq!(incoming["sessions"][id]["systemMetrics"]["cpuPercent"], 77);
+            incoming["sessions"][id]["systemMetrics"] = Value::Null;
+            ws.sessions.merge_monitoring_snapshot(&mut incoming);
+            assert!(incoming["sessions"][id]["systemMetrics"].is_null());
+            incoming["sessions"][id]["monitoring"]["revision"] = json!(1);
+            incoming["sessions"][id]["aiSessionRevision"] = json!("reconnected");
+            ws.sessions.merge_monitoring_snapshot(&mut incoming);
+            assert_eq!(incoming["sessions"][id]["monitoring"]["revision"], 1);
+        })
     });
     std::fs::remove_dir_all(root).unwrap();
 }

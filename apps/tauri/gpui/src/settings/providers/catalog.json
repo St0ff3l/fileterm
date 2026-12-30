@@ -1,0 +1,213 @@
+{
+  "defaults": {
+    "openai-compatible-chat": [
+      "deepseek-flash",
+      "deepseek-v4-pro",
+      "kimi-k3.1-pro",
+      "kimi-k3.1-pro-highspeed",
+      "kimi-k3",
+      "glm-5.3-flash",
+      "glm-5.3-flashx",
+      "glm-5.2",
+      "glm-5.1",
+      "glm-5",
+      "glm-4.7",
+      "doubao-seed-evolving",
+      "doubao-seed-2-1-pro-260915",
+      "doubao-seed-2-1-lite-260915",
+      "doubao-seed-2-1-turbo-260628"
+    ],
+    "openai-responses": [
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6-luna",
+      "gpt-5.6",
+      "gpt-5.6-sol",
+      "gpt-5.6-terra",
+      "gpt-5.6-luna",
+      "gpt-5.5",
+      "gpt-5.5-pro",
+      "gpt-5.4",
+      "gpt-5.4-pro",
+      "gpt-5.4-mini",
+      "gpt-5.3-codex",
+      "gpt-5.2"
+    ],
+    "anthropic-messages": [
+      "claude-fable-5-2",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+      "claude-fable-5",
+      "claude-opus-5",
+      "claude-opus-4-8",
+      "claude-opus-4-7",
+      "claude-opus-4-6",
+      "claude-opus-4-5-20251101",
+      "claude-sonnet-5",
+      "claude-sonnet-4-6",
+      "claude-sonnet-4-5-20250929",
+      "claude-haiku-4-5-20251001"
+    ]
+  },
+  "presets": [
+    {
+      "id": "anthropic-official",
+      "name": "Anthropic",
+      "kind": "anthropic-messages",
+      "baseUrl": "https://api.anthropic.com/v1",
+      "model": "claude-opus-5-5",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": [
+        "claude-fable-5-2",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-opus-4-5-20251101",
+        "claude-sonnet-5",
+        "claude-sonnet-4-6",
+        "claude-sonnet-4-5-20250929",
+        "claude-haiku-4-5-20251001"
+      ]
+    },
+    {
+      "id": "openai-responses",
+      "name": "OpenAI Responses",
+      "kind": "openai-responses",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "gpt-6.2-sol",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": [
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+        "gpt-5.6",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
+        "gpt-5.5",
+        "gpt-5.5-pro",
+        "gpt-5.4",
+        "gpt-5.4-pro",
+        "gpt-5.4-mini",
+        "gpt-5.3-codex",
+        "gpt-5.2",
+        "o3"
+      ]
+    },
+    {
+      "id": "deepseek-chat",
+      "name": "DeepSeek",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "https://api.deepseek.com",
+      "model": "deepseek-flash",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": ["deepseek-flash", "deepseek-v4-pro"]
+    },
+    {
+      "id": "kimi-moonshot",
+      "name": "Kimi (Moonshot)",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "https://api.moonshot.ai/v1",
+      "model": "kimi-k3.1-pro",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"]
+    },
+    {
+      "id": "glm-zhipu",
+      "name": "GLM (智谱)",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "model": "glm-5.3-flash",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": [
+        "glm-5.3-flash",
+        "glm-5.3-flashx",
+        "glm-5.2",
+        "glm-5.1",
+        "glm-5-turbo",
+        "glm-5",
+        "glm-5v-turbo",
+        "glm-4.7",
+        "glm-4.6",
+        "glm-4.6v",
+        "glm-4.6v-flash",
+        "glm-4.1v-thinking-flashx",
+        "glm-4.1v-thinking-flash",
+        "glm-4.5-air",
+        "glm-4.5-airx",
+        "glm-4.5-flash",
+        "glm-4v-flash",
+        "glm-ocr"
+      ]
+    },
+    {
+      "id": "volcengine-ark",
+      "name": "火山方舟 (Ark)",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "model": "doubao-seed-2-1-pro-260915",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": [
+        "doubao-seed-evolving",
+        "doubao-seed-2-1-pro-260915",
+        "doubao-seed-2-1-lite-260915",
+        "doubao-seed-2-1-pro-260628",
+        "doubao-seed-2-1-turbo-260628",
+        "doubao-seed-2-0-lite-260428"
+      ]
+    },
+    {
+      "id": "siliconflow",
+      "name": "硅基流动 (SiliconFlow)",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "https://api.siliconflow.cn/v1",
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "allowNoAuth": false,
+      "allowInsecureHttp": false,
+      "models": [
+        "deepseek-ai/DeepSeek-V4.1-Flash",
+        "deepseek-ai/DeepSeek-V3.2",
+        "deepseek-ai/DeepSeek-V3.1-Terminus",
+        "deepseek-ai/DeepSeek-R1",
+        "moonshotai/Kimi-K2.7-Code",
+        "moonshotai/Kimi-K2.6",
+        "zai-org/GLM-5.1",
+        "Qwen/Qwen3-VL-235B-A22B-Instruct"
+      ]
+    },
+    {
+      "id": "ollama-local",
+      "name": "Ollama (本地)",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "model": "",
+      "allowNoAuth": true,
+      "allowInsecureHttp": true,
+      "models": []
+    },
+    {
+      "id": "lm-studio-local",
+      "name": "LM Studio (本地)",
+      "kind": "openai-compatible-chat",
+      "baseUrl": "http://127.0.0.1:1234/v1",
+      "model": "",
+      "allowNoAuth": true,
+      "allowInsecureHttp": true,
+      "models": []
+    }
+  ]
+}

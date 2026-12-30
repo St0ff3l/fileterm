@@ -1,5 +1,4 @@
 use serde_json::{Value, json};
-use std::collections::HashSet;
 
 pub(super) const KEY: &str = "fileterm:server-topology:v2";
 pub(super) const LEGACY: &str = "fileterm:server-topology:v1";
@@ -10,6 +9,7 @@ pub(super) const METRICS: [&str; 7] =
 pub(super) struct Board {
     pub nodes: Vec<Value>,
     pub links: Vec<Value>,
+    pub(super) extra: serde_json::Map<String, Value>,
 }
 
 #[derive(Clone, Copy)]
@@ -21,6 +21,7 @@ pub(super) struct Rect {
 }
 impl Rect {
     pub fn new(node: &Value, scale: f32) -> Self {
+        let scale = if scale.is_finite() { scale.max(1.) } else { 1. };
         let (w, h) = match node["size"].as_str() {
             Some("standard") => (256., 184.),
             Some("expanded") => (344., 344.),
@@ -57,34 +58,6 @@ impl Rect {
 }
 
 impl Board {
-    pub fn decode(raw: &str) -> Option<Self> {
-        let mut data: Value = serde_json::from_str(raw).ok()?;
-        let nodes = data["nodes"].as_array_mut()?;
-        let mut ids = HashSet::new();
-        for n in nodes.iter() {
-            let id = n["id"].as_str()?;
-            if id.is_empty()
-                || !ids.insert(id)
-                || ["x", "y"]
-                    .iter()
-                    .any(|k| !n[*k].as_f64().is_some_and(|v| (0.0..=200000.).contains(&v)))
-            {
-                return None;
-            }
-        }
-        let nodes = std::mem::take(nodes);
-        let links = std::mem::take(data["links"].as_array_mut()?);
-        if links
-            .iter()
-            .any(|l| !l["from"].is_string() || !l["to"].is_string())
-        {
-            return None;
-        }
-        Some(Self { nodes, links })
-    }
-    pub fn encode(&self) -> String {
-        json!({"nodes":self.nodes,"links":self.links}).to_string()
-    }
     pub fn add(&mut self, id: &str, scale: f32) -> bool {
         if id.is_empty() || self.nodes.iter().any(|n| n["id"] == id) {
             return false;
@@ -142,11 +115,11 @@ mod tests {
         // The renderer caps the inset at half the distance between centers.
         assert_eq!(a.endpoints(c, true)[0].0, 346.);
         b.links.push(json!({"from":"a","to":"b"}));
-        let mut board = Board::decode(&b.encode()).unwrap();
+        let mut board = Board::decode(&b.encode(), 1.).unwrap();
         assert_eq!(board.nodes[0]["memo"], "test");
         assert_eq!(board.link("b", "a"), Some(0));
         board.remove("a");
         assert!(board.links.is_empty());
-        assert!(Board::decode("{}").is_none());
+        assert!(Board::decode("{}", 1.).is_none());
     }
 }

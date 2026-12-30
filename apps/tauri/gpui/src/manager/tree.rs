@@ -306,15 +306,28 @@ impl<'a> Tree<'a> {
         target: &str,
         placement: Placement,
     ) -> Option<(&'a str, f64)> {
-        if dragged == target {
+        let lookup = |id: &str| {
+            self.children
+                .values()
+                .flatten()
+                .find(|n| n.id == id)
+                .copied()
+        };
+        if dragged == target || lookup(dragged).is_none() {
             return None;
         }
-        let node = self
-            .children
-            .values()
-            .flatten()
-            .find(|n| n.id == target)
-            .copied();
+        let node = lookup(target);
+        if placement == Placement::Inside && node.is_some_and(|n| !n.folder()) {
+            return None;
+        }
+        let mut ancestor = node;
+        let mut visited = HashSet::new();
+        while let Some(current) = ancestor {
+            if current.id == dragged || !visited.insert(current.id) {
+                return None;
+            }
+            ancestor = lookup(current.parent);
+        }
         let parent = if target.is_empty() {
             ""
         } else if placement == Placement::Inside && node?.folder() {
@@ -340,6 +353,12 @@ impl<'a> Tree<'a> {
             (None, Some(b)) => b.order - 1000.,
             (None, None) => 1000.,
         };
+        if !order.is_finite()
+            || siblings[..index].last().is_some_and(|n| order <= n.order)
+            || siblings.get(index).is_some_and(|n| order >= n.order)
+        {
+            return None;
+        }
         Some((parent, order))
     }
 }
@@ -436,5 +455,18 @@ mod tests {
         assert_eq!(tree.target("z", "x", Placement::After), Some(("b", 500.)));
         assert_eq!(tree.target("z", "b", Placement::Inside), Some(("b", 2000.)));
         assert_eq!(tree.target("x", "", Placement::Inside), Some(("", 3000.)));
+        for (from, to, place) in [
+            ("a", "b", Placement::Inside),
+            ("a", "x", Placement::Before),
+            ("x", "z", Placement::Inside),
+            ("missing", "z", Placement::After),
+            ("x", "gone", Placement::Before),
+        ] {
+            assert_eq!(tree.target(from, to, place), None);
+        }
+        assert_eq!(
+            tree.target("z", "x", Placement::Before),
+            Some(("b", -1000.))
+        );
     }
 }

@@ -1,217 +1,271 @@
+//! Config drafts are separate from the saved targets used by backup commands.
+//! Only a fresh confirmation for the displayed provider and mode starts a transfer.
 use super::{controls::*, *};
 use gpui_kit::component::Disableable;
+pub(super) use model::SyncState;
+use model::{Operation, failure, feedback, input, provider, public, validate};
+
+mod model;
+#[cfg(test)]
+mod tests;
+mod view;
 
 impl Workspace {
     fn sync_input(&self, cx: &App) -> Value {
-        let mut input = self.settings.draft.clone();
-        for (key, field) in &self.settings.fields {
-            let value = field.read(cx).value();
-            // Omitting a password preserves the existing value. An empty
-            // WebDAV password explicitly erases it in the backend contract.
-            if matches!(*key, "password" | "secretAccessKey") && value.is_empty() {
-                continue;
-            }
-            input[*key] = value.to_string().into();
-        }
-        input
+        input(self.settings.sync.s3, &self.settings.draft, |key| {
+            self.settings
+                .fields
+                .get(key)
+                .map(|f| f.read(cx).value().to_string())
+        })
     }
-    fn save_sync(&mut self, cx: &mut Context<Self>) {
+
+    fn sync_active(&self, generation: u64, s3: bool) -> bool {
+        self.settings_current(generation)
+            && self.settings.tab == "sync"
+            && self.settings.sync.s3 == s3
+            && !self.settings.pending()
+    }
+
+    fn sync_ready(&self, cx: &App) -> bool {
+        let sync = &self.settings.sync;
+        self.settings.draft["enabled"] == true
+            && sync.saved["enabled"] == true
+            && self.sync_input(cx) == input(sync.s3, &sync.saved, |_| None)
+    }
+
+    fn read_sync_config(&mut self) -> bool {
         let app = self.store.app.clone();
-        let input = self.sync_input(cx);
-        let result = if self.settings.s3 {
-            commands::app_set_s3_backup_config(app, input)
+        let result = if self.settings.sync.s3 {
+            commands::app_get_s3_backup_config(app)
         } else {
-            commands::app_set_webdav_sync_config(app, input)
+            commands::app_get_webdav_sync_config(app)
         };
-        match result {
-            Ok(data) => {
-                self.settings.clear_secrets();
-                self.settings.draft = data;
-                self.settings.feedback =
-                    Some(tr(self.zh, "配置已保存", "Configuration saved").into());
-                cx.notify();
-            }
-            Err(e) => self.show_error(e.to_string(), cx),
-        }
+        let Some(v) = result.ok().and_then(public) else {
+            return false;
+        };
+        self.settings.sync.saved = v.clone();
+        self.settings.draft = v;
+        true
     }
-    fn run_sync(&mut self, mode: Option<String>, cx: &mut Context<Self>) {
-        if self.settings.busy || self.store.locked {
+
+    fn open_backup_security(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.settings
+            .search
+            .update(cx, |f, cx| f.set_value("", w, cx));
+        self.settings.select("security");
+        self.settings.focus_backup = true;
+        self.settings.feedback = Some(
+            tr(
+                self.zh,
+                "请先设置远程备份密码。",
+                "Set a remote backup password first.",
+            )
+            .into(),
+        );
+        cx.notify();
+    }
+
+    fn sync_confirm(&self, op: Operation, w: &mut Window, cx: &mut Context<Self>) {
+        if !op.transfer() || !self.sync_ready(cx) || self.settings.pending() {
             return;
         }
-        let generation = self.settings.generation;
-        let s3 = self.settings.s3;
-        let app = self.store.app.clone();
-        let input = if mode.is_none() {
-            self.sync_input(cx)
+        let s3 = self.settings.sync.s3;
+        let saved = self.settings.sync.saved.clone();
+        let title = if op.download() {
+            tr(self.zh, "下载", "Download")
         } else {
-            Value::Null
+            tr(self.zh, "上传", "Upload")
         };
-        let download = mode.as_deref().is_some_and(|k| k.ends_with("-local"));
-        let job = self.store.runtime.spawn(async move {
-            match (s3, mode.is_some(), download) {
-                (true, false, _) => commands::app_test_s3_backup(app, input).await,
-                (false, false, _) => commands::app_test_webdav_sync(app, input).await,
-                (true, true, false) => commands::app_upload_s3_backup(app, mode).await,
-                (false, true, false) => commands::app_upload_webdav_sync(app, mode).await,
-                (true, true, true) => commands::app_download_s3_backup(app, mode).await,
-                (false, true, true) => commands::app_download_webdav_sync(app, mode).await,
+        self.confirm_settings(title, op.warning(self.zh), w, cx, move |ws, w, cx| {
+            if ws.settings.sync.s3 == s3 && ws.settings.sync.saved == saved {
+                ws.start_sync(op, w, cx);
             }
         });
-        self.settings.busy = true;
+    }
+
+    fn start_sync(&mut self, op: Operation, w: &mut Window, cx: &mut Context<Self>) {
+        let s3 = self.settings.sync.s3;
+        if !self.sync_active(self.settings.generation, s3) || self.settings.draft.is_null() {
+            return;
+        }
+        let input = if op.transfer() {
+            if !self.sync_ready(cx) || self.settings.sync.mode(op.download()) != op {
+                return;
+            }
+            Value::Null
+        } else {
+            let draft = self.sync_input(cx);
+            if let Err(e) = validate(s3, &draft, self.zh) {
+                self.settings.feedback = Some(e.into());
+                cx.notify();
+                return;
+            }
+            draft
+        };
+        let Some(ticket) = self.settings.begin(op.key()) else {
+            return;
+        };
         self.settings.feedback = Some(tr(self.zh, "请求处理中…", "Working…").into());
         cx.notify();
-        cx.spawn(async move |view, cx| {
-            let result = job
+        if cfg!(test) {
+            return;
+        }
+        let started = std::time::Instant::now();
+        let app = self.store.app.clone();
+        let job = if op == Operation::Save {
+            self.store.runtime.spawn_blocking(move || {
+                if s3 {
+                    commands::app_set_s3_backup_config(app, input)
+                } else {
+                    commands::app_set_webdav_sync_config(app, input)
+                }
+            })
+        } else {
+            let mode = op.transfer().then(|| op.key().to_owned());
+            self.store.runtime.spawn(async move {
+                match (s3, op) {
+                    (true, Operation::Test) => commands::app_test_s3_backup(app, input).await,
+                    (false, Operation::Test) => commands::app_test_webdav_sync(app, input).await,
+                    (true, Operation::MergeLocal | Operation::ReplaceLocal) => {
+                        commands::app_download_s3_backup(app, mode).await
+                    }
+                    (false, Operation::MergeLocal | Operation::ReplaceLocal) => {
+                        commands::app_download_webdav_sync(app, mode).await
+                    }
+                    (true, Operation::MergeCloud | Operation::ReplaceCloud) => {
+                        commands::app_upload_s3_backup(app, mode).await
+                    }
+                    (false, Operation::MergeCloud | Operation::ReplaceCloud) => {
+                        commands::app_upload_webdav_sync(app, mode).await
+                    }
+                    (_, Operation::Save) => unreachable!(),
+                }
+            })
+        };
+        cx.spawn_in(w, async move |view, cx| {
+            let reply = job
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(|_| String::new())
                 .and_then(|r| r.map_err(|e| e.to_string()));
-            let _ = view.update(cx, |ws, cx| {
-                ws.settings.busy = false;
-                if ws.store.locked {
-                    return;
-                }
-                if result.is_ok()
-                    && download
-                    && let Err(e) = ws.store.reload()
-                {
-                    ws.show_error(e, cx);
-                }
-                if ws.settings.generation == generation {
-                    ws.settings.feedback = Some(match result {
-                        Ok(v) => v["message"]
-                            .as_str()
-                            .unwrap_or(tr(ws.zh, "操作完成", "Done"))
-                            .to_string(),
-                        Err(e) => e,
-                    });
-                }
-                cx.notify();
-            });
+            if let Some(wait) = std::time::Duration::from_millis(360).checked_sub(started.elapsed())
+            {
+                cx.background_executor().timer(wait).await;
+            }
+            let _ = view.update_in(cx, |ws, w, cx| ws.sync_reply(ticket, s3, op, reply, w, cx));
         })
         .detach();
     }
-    pub(super) fn sync_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
-        let zh = self.zh;
-        let p = self.palette;
-        let s3 = self.settings.s3;
-        let mut buttons = line();
-        for (flag, title) in [(false, "WebDAV"), (true, "S3")] {
-            buttons = buttons.child(
-                Button::new(title)
-                    .label(title)
-                    .when(flag == s3, |d| d.primary())
-                    .on_click(cx.listener(move |ws, _, _, cx| {
-                        if ws.settings.s3 != flag {
-                            ws.settings.clear_secrets();
-                            ws.settings.s3 = flag;
-                            cx.notify();
-                        }
-                    })),
-            );
+
+    fn sync_reply(
+        &mut self,
+        ticket: Ticket,
+        s3: bool,
+        op: Operation,
+        result: Result<Value, String>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.settings.pending.get("sync") != Some(&ticket) || ticket.action != op.key() {
+            return;
         }
-        if self.settings.draft.is_null() {
-            let app = self.store.app.clone();
-            match if s3 {
-                commands::app_get_s3_backup_config(app)
-            } else {
-                commands::app_get_webdav_sync_config(app)
-            } {
-                Ok(v) => self.settings.draft = v,
-                Err(e) => return panel().child(buttons).child(hint(p, e.to_string())),
+        let current = self.settings.release(ticket);
+        cx.notify();
+        if self.store.locked {
+            return;
+        }
+        let reload_failed = op.download() && result.is_ok() && self.store.reload().is_err();
+        if !current || !self.sync_active(ticket.generation, s3) {
+            if self.settings.tab == "sync"
+                && self.settings.sync.s3 == s3
+                && result.is_ok()
+                && op != Operation::Test
+            {
+                self.settings.draft = Value::Null;
+                self.settings.fields.clear();
+            }
+            return;
+        }
+        match result {
+            Err(e) if e.contains("SECURITY_BACKUP_PASSWORD_REQUIRED") => {
+                self.open_backup_security(w, cx)
+            }
+            Err(e) => self.settings.feedback = Some(failure(&e, self.zh).into()),
+            Ok(data) => {
+                let mut text = feedback(op, &data, self.zh);
+                if op == Operation::Save {
+                    let Some(saved) = public(data) else {
+                        self.settings.feedback = Some(
+                            tr(
+                                self.zh,
+                                "返回的配置无效，请重新加载。",
+                                "Invalid configuration response. Reload this page.",
+                            )
+                            .into(),
+                        );
+                        return;
+                    };
+                    self.settings.sync.saved = saved.clone();
+                    self.settings.draft = saved;
+                    self.forget_sync_inputs();
+                } else if op.transfer() && !self.read_sync_config() {
+                    text.push_str(tr(
+                        self.zh,
+                        " 未能读回同步状态。",
+                        " Could not refresh sync status.",
+                    ));
+                }
+                if reload_failed {
+                    text.push_str(tr(
+                        self.zh,
+                        " 备份已恢复，但工作区刷新失败，请重新载入。",
+                        " Backup restored but workspace refresh failed. Reload the workspace.",
+                    ));
+                }
+                self.settings.feedback = Some(text);
             }
         }
-        let mut config=section(p,if s3{tr(zh,"S3 配置同步","S3 sync")}else{tr(zh,"WebDAV 配置同步","WebDAV sync")})
-            .child(hint(p,tr(zh,"远程备份使用「会话安全」中的密码加密。备份包含 SSH 密钥库和已保存口令。","The backup password from Session Security protects your SSH keys and saved passwords.")));
-        if s3 {
-            config = config
-                .child(self.draft_field("endpoint", "Endpoint", false, w, cx))
-                .child(self.draft_field("region", "Region", false, w, cx))
-                .child(self.draft_field("bucket", "Bucket", false, w, cx))
-                .child(self.draft_field("accessKeyId", "Access Key ID", false, w, cx))
-                .child(self.draft_field("secretAccessKey", "Secret Access Key", true, w, cx))
-                .child(self.draft_checkbox(
-                    "pathStyleAccessEnabled",
-                    tr(zh, "路径式访问", "Path style access"),
-                    cx,
-                ));
+    }
+
+    fn forget_sync_inputs(&mut self) {
+        let fields: &[&str] = if self.settings.sync.s3 {
+            &[
+                "endpoint",
+                "region",
+                "bucket",
+                "accessKeyId",
+                "object-path",
+                "secretAccessKey",
+            ]
         } else {
-            config = config
-                .child(self.draft_field("url", tr(zh, "WebDAV 地址", "WebDAV URL"), false, w, cx))
-                .child(self.draft_field("username", tr(zh, "用户名", "Username"), false, w, cx))
-                .child(self.draft_field(
-                    "password",
-                    tr(
-                        zh,
-                        "登录密码（留空保留原密码）",
-                        "Password (blank keeps saved password)",
-                    ),
-                    true,
-                    w,
-                    cx,
-                ));
+            &["url", "username", "remotePath", "password"]
+        };
+        for key in fields {
+            self.settings.fields.remove(key);
         }
-        config = config
-            .child(self.draft_field(
-                "remotePath",
-                tr(zh, "远端文件", "Remote file"),
-                false,
-                w,
-                cx,
-            ))
-            .child(self.draft_checkbox("enabled", tr(zh, "启用配置同步", "Enable sync"), cx))
-            .child(
-                line()
-                    .child(
-                        p.action_button("save-sync")
-                            .primary()
-                            .disabled(self.settings.busy)
-                            .label(tr(zh, "保存", "Save"))
-                            .on_click(cx.listener(|ws, _, _, cx| ws.save_sync(cx))),
-                    )
-                    .child(
-                        p.action_button("test-sync")
-                            .disabled(self.settings.busy)
-                            .label(tr(zh, "测试连接", "Test connection"))
-                            .on_click(cx.listener(|ws, _, _, cx| ws.run_sync(None, cx))),
-                    ),
-            );
-        let mut transfer = section(p, tr(zh, "手动数据同步", "Manual backup")).child(hint(
-            p,
-            tr(
-                zh,
-                "上传和恢复使用已保存的配置。修改后请先保存。",
-                "Uploads and restores use saved settings. Save any changes first.",
-            ),
-        ));
-        for (id, label, merge, replace) in [
-            (
-                "upload",
-                tr(zh, "上传", "Upload"),
-                "merge-cloud",
-                "overwrite-cloud",
-            ),
-            (
-                "download",
-                tr(zh, "下载", "Download"),
-                "merge-local",
-                "overwrite-local",
-            ),
+    }
+
+    fn choose_s3_provider(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.settings.sync.s3 || self.settings.pending() {
+            return;
+        }
+        let mut draft = self.sync_input(cx);
+        draft.as_object_mut().unwrap().remove("secretAccessKey");
+        if !provider(&mut draft, id) {
+            return;
+        }
+        for key in [
+            "endpoint",
+            "region",
+            "provider",
+            "pathStyleAccessEnabled",
+            "allowInvalidCertificates",
         ] {
-            let current = self.settings.draft[id].as_str().unwrap_or(merge).to_owned();
-            transfer=transfer.child(line()
-                .child(select(id,json!(current),vec![(json!(merge),tr(zh,"合并","Merge").into()),(json!(replace),tr(zh,"覆盖","Overwrite").into())],p,cx,
-                    move|ws,v,_,cx|{ws.settings.draft[id]=v;cx.notify();}))
-                .child(p.action_button(format!("sync-{id}")).label(label).disabled(self.settings.busy).on_click(cx.listener(move|ws,_,w,cx|{
-                    let mode=current.clone();
-                    let warning=match mode.as_str(){
-                        "merge-local"=>tr(zh,"将远端备份合并到本地配置，匹配的记录可能更新。","Merge the remote backup into the local workspace? Matching records may be updated."),
-                        "overwrite-local"=>tr(zh,"覆盖会替换本地连接及文件夹，确认继续？","Replace local connections and folders with the remote backup?"),
-                        "merge-cloud"=>tr(zh,"将本地加密配置合并至已保存的远端位置。","Merge the encrypted workspace into the saved remote backup?"),
-                        _=>tr(zh,"使用当前加密配置覆盖远端备份，确认继续？","Overwrite the remote backup with the current encrypted workspace?"),
-                    };
-                    ws.confirm_settings(label,warning,w,cx,move|ws,cx|ws.run_sync(Some(mode.clone()),cx));
-                }))));
+            self.settings.draft[key] = draft[key].take();
         }
-        panel().child(buttons).child(config).child(transfer)
+        self.settings.fields.remove("endpoint");
+        self.settings.fields.remove("region");
+        self.settings.feedback = None;
+        cx.notify();
     }
 }

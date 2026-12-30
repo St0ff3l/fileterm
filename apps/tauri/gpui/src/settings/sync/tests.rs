@@ -1,0 +1,138 @@
+use super::model::{Operation, SyncState, feedback, input, provider, public, validate};
+use crate::{Page, visual::open_workspace};
+use fileterm_lib::commands;
+use gpui_kit::{component::WindowExt, test::TestWindowExt};
+use serde_json::json;
+
+#[test]
+fn provider_defaults_and_explicit_plaintext_options_only() {
+    let mut s3 = json!({"endpoint":"https://object.invalid","bucket":"example","allowInvalidCertificates":true,"remotePath":"test/backup.json","secretAccessKey":"do-not-echo"});
+    assert!(!provider(&mut s3, "other"));
+    assert!(provider(&mut s3, "cloudflare-r2"));
+    assert_eq!(s3["region"], "auto");
+    assert_eq!(s3["pathStyleAccessEnabled"], true);
+    assert_eq!(s3["allowInvalidCertificates"], false);
+    assert!(provider(&mut s3, "custom"));
+    assert_eq!(s3["region"], "us-east-1");
+    assert!(provider(&mut s3, "bitiful-s4"));
+    assert_eq!(s3["region"], "cn-east-1");
+    assert_eq!(s3["endpoint"], "https://s3.bitiful.net");
+    assert_eq!(s3["pathStyleAccessEnabled"], false);
+    let payload = input(true, &s3, |k| {
+        (k == "password").then(|| "different".to_string())
+    });
+    assert!(payload.get("secretAccessKey").is_none() && payload.get("password").is_none());
+    assert!(validate(true, &payload, false).is_ok());
+    let mut dav = json!({"url":"http://dav.invalid","password":"not-read","remotePath":"workspace.json","enabled":true});
+    assert!(validate(false, &dav, false).is_err());
+    dav["allowInsecureTls"] = true.into();
+    assert!(validate(false, &dav, false).is_ok());
+    let safe = public(dav.clone()).unwrap();
+    assert!(safe.get("password").is_none());
+    let payload = input(false, &dav, |k| (k == "password").then(String::new));
+    assert!(payload.get("password").is_none());
+    dav["url"] = "https://name@dav.invalid".into();
+    assert!(validate(false, &dav, false).is_err());
+    dav["url"] = "https://dav.invalid".into();
+    dav["remotePath"] = "dir/../test".into();
+    assert!(validate(false, &dav, false).is_err());
+    let state = SyncState::default();
+    assert_eq!(state.mode(false), Operation::ReplaceCloud);
+    assert_eq!(state.mode(true), Operation::MergeLocal);
+    let result = feedback(
+        Operation::MergeLocal,
+        &json!({"imported":2,"updated":3,"sshKeysImported":1,"legacyPlaintext":true,"message":"untrusted"}),
+        false,
+    );
+    assert!(
+        result.contains("added 2") && result.contains("Legacy") && !result.contains("untrusted")
+    );
+}
+
+#[gpui_kit::test]
+fn drafts_read_back_independently_and_backup_requires_a_current_confirmation(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w,cx|{
+        view.update(cx,|ws,cx|{
+            ws.page=Page::Settings;
+            ws.settings.select("sync");
+            let app=ws.store.app.clone();
+            // Empty synthetic credentials. The setters persist local JSON only.
+            commands::app_set_webdav_sync_config(app.clone(),json!({"enabled":true,"url":"https://dav.invalid","remotePath":"one.json"})).unwrap();
+            commands::app_set_s3_backup_config(app,json!({"provider":"custom","enabled":false,"endpoint":"https://object.invalid","region":"us-east-1","bucket":"synthetic","remotePath":"two.json"})).unwrap();
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(view.read(cx).sync_ready(cx));
+        view.update(cx,|ws,cx|ws.sync_confirm(Operation::ReplaceCloud,w,cx));
+        w.render_frame(cx);
+        w.click("cancel",cx);
+        assert!(!w.has_active_dialog(cx));
+        view.update(cx,|ws,cx|{
+            assert!(!ws.settings.pending());
+            ws.settings.fields["password"].update(cx,|f,cx|f.set_value("draft-only",w,cx));
+            assert!(!ws.sync_ready(cx));
+            ws.start_sync(Operation::MergeLocal,w,cx);
+            assert!(!ws.settings.pending());
+        });
+        w.render_frame(cx);
+        w.click("S3",cx);
+        w.render_frame(cx);
+        view.update(cx,|ws,cx|{
+            assert_eq!(ws.sync_input(cx)["remotePath"],"two.json");
+            assert!(ws.sync_input(cx).get("password").is_none());
+            ws.choose_s3_provider("cloudflare-r2",cx);
+            assert_eq!(ws.sync_input(cx)["region"],"auto");
+            ws.choose_s3_provider("bitiful-s4",cx);
+            assert_eq!(ws.sync_input(cx)["endpoint"],"https://s3.bitiful.net");
+        });
+        w.render_frame(cx);
+        w.click("WebDAV",cx);
+        w.render_frame(cx);
+        view.update(cx,|ws,cx|{
+            assert_eq!(ws.sync_input(cx)["password"],"draft-only");
+            assert_eq!(ws.sync_input(cx)["remotePath"],"one.json");
+            ws.start_sync(Operation::Test,w,cx);
+            let test=ws.settings.pending["sync"];
+            ws.start_sync(Operation::Save,w,cx);
+            assert_eq!(ws.settings.pending["sync"],test);
+            ws.sync_reply(test,false,Operation::Test,Err("401: draft-only".into()),w,cx);
+            assert!(!ws.settings.feedback.as_ref().unwrap().contains("draft-only"));
+            ws.start_sync(Operation::Save,w,cx);
+            let save=ws.settings.pending["sync"];
+            let echo=ws.sync_input(cx);
+            ws.sync_reply(save,false,Operation::Save,Ok(echo),w,cx);
+            assert!(!ws.settings.fields.contains_key("password"));
+            assert!(ws.settings.draft.get("password").is_none());
+            assert!(ws.sync_ready(cx));
+            ws.start_sync(Operation::MergeCloud,w,cx);
+            assert!(!ws.settings.pending());
+            ws.start_sync(Operation::ReplaceCloud,w,cx);
+            let live=ws.settings.pending["sync"];
+            ws.sync_reply(test,false,Operation::Test,Ok(json!({})),w,cx);
+            assert_eq!(ws.settings.pending["sync"],live);
+            ws.sync_reply(live,false,Operation::ReplaceCloud,Err("SECURITY_BACKUP_PASSWORD_REQUIRED".into()),w,cx);
+            assert_eq!(ws.settings.tab,"security");
+            assert!(ws.settings.focus_backup);
+            assert!(ws.settings.fields.is_empty());
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("backupPassword").is_some());
+        view.update(cx,|ws,cx|{
+            ws.settings.select("sync");
+            assert!(ws.read_sync_config());
+            ws.start_sync(Operation::Test,w,cx);
+            let ticket=ws.settings.pending["sync"];
+            ws.settings.select("ai");
+            ws.settings.feedback=Some("keep".into());
+            ws.sync_reply(ticket,false,Operation::Test,Err("SECURITY_BACKUP_PASSWORD_REQUIRED".into()),w,cx);
+            assert_eq!(ws.settings.tab,"ai");
+            assert_eq!(ws.settings.feedback.as_deref(),Some("keep"));
+            assert!(ws.settings.pending.is_empty());
+        });
+    });
+    cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
+}
