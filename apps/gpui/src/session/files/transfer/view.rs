@@ -24,8 +24,23 @@ impl Render for Board {
         }
         let narrow = w.viewport_size().width <= unit(850.);
         let (p, zh) = (ws.palette, ws.zh);
+        let right_label = tr(zh, "复制到右侧 →", "Copy to right →");
+        // Reserve the directional label before either pane becomes active.
+        let mut style = w.text_style();
+        style.font_weight = FontWeight::SEMIBOLD;
+        let copy_font = text(crate::ui::small_control_font_size(p, w));
+        let reserve = w
+            .text_system()
+            .shape_line(
+                right_label.into(),
+                copy_font.to_pixels(w.rem_size()),
+                &[style.to_run(right_label.len())],
+                None,
+            )
+            .width()
+            .ceil();
         let copy = match self.active {
-            Some(0) => tr(zh, "复制到右侧 →", "Copy to right →"),
+            Some(0) => right_label,
             Some(_) => tr(zh, "← 复制到左侧", "← Copy to left"),
             None => tr(zh, "复制", "Copy"),
         };
@@ -73,7 +88,7 @@ impl Render for Board {
                             .child(tr(
                                 zh,
                                 "服务器间复制通过本机中转，请保持 FileTerm 运行。",
-                                "Server copies pass through this computer. Keep FileTerm running.",
+                                "Copies between servers pass through this computer. Keep FileTerm running.",
                             )),
                     ),
             )
@@ -88,13 +103,14 @@ impl Render for Board {
                     .primary()
                     .small()
                     .h(unit(28.))
-                    .min_w(unit(90.))
+                    .min_w(unit(90.).max(reserve + unit(18.)))
+                    .px(unit(8.))
+                    .flex_none()
                     .rounded(unit(4.))
-                    .text_size(text(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .accessibility_label(copy)
                     .loading(self.busy)
                     .disabled(!ready)
-                    .child(copy)
+                    .child(div().text_size(copy_font).font_weight(FontWeight::SEMIBOLD).child(copy))
                     .on_click(cx.listener(|b, _, w, cx| {
                         if let Some(i) = b.active {
                             b.confirm(i, w, cx)
@@ -132,7 +148,7 @@ impl Render for Board {
                 let help = tr(
                     zh,
                     "选中文件后复制到另一侧，也可以拖拽；双击目录进入，路径栏可直接输入。",
-                    "Select files to copy or drag across. Double-click folders or enter a path.",
+                    "Select files and copy to the other pane, or drag them across. Double-click folders; enter paths directly.",
                 );
                 let mut message = help.to_owned();
                 if self.ends[0].id == self.ends[1].id {
@@ -213,6 +229,7 @@ impl Board {
             .py(unit(6.))
             .flex_none()
             .bg(p.section)
+            .rounded_t(unit(9.))
             .child(
                 div()
                     .min_w_0()
@@ -235,7 +252,7 @@ impl Board {
                     .loading(files.loading)
                     .disabled(self.busy || !available || files.loading)
                     .tooltip(tr(zh, "刷新", "Refresh"))
-                    .child(icon("app-refresh", 16., p.muted))
+                    .child(icon("app-refresh", 14., p.muted))
                     .on_click(cx.listener(move |b, _, w, cx| {
                         b.refresh(i, w, cx);
                     })),

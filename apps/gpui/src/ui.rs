@@ -42,6 +42,14 @@ pub fn menu_item(label: &'static str, shortcut: String) -> component::menu::Popu
     .accessibility_label(label)
 }
 
+pub(crate) fn small_control_font_size(p: Palette, w: &Window) -> f32 {
+    if p.zh && cfg!(any(windows, target_os = "linux")) && control_dpr(w.scale_factor()) == 1.25 {
+        11.5
+    } else {
+        11.
+    }
+}
+
 fn field_font_size(p: Palette, w: &Window) -> f32 {
     if p.zh && !cfg!(target_os = "macos") && control_dpr(w.scale_factor()) == 1. {
         13.5

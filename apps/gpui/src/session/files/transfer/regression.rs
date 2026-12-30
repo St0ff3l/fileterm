@@ -25,7 +25,8 @@ fn transfer_toolbar_and_columns_stay_aligned_when_wrapped(cx: &mut TestAppContex
     use gpui_kit::{px, size};
     let (ws, cx, root) = crate::visual::open_workspace(cx);
     let board = cx.update(|w, cx| open(&ws, w, cx));
-    for width in [1280., 760.] {
+    for (width, scale) in [(1280., 1.), (1280., 1.25), (760., 1.25)] {
+        cx.simulate_scale_factor_change(scale);
         cx.simulate_resize(size(px(width), px(700.)));
         cx.update(|w, cx| {
             w.render_frame(cx);
@@ -37,6 +38,17 @@ fn transfer_toolbar_and_columns_stay_aligned_when_wrapped(cx: &mut TestAppContex
             let policy = w.find("copy-policy").bounds();
             assert_eq!(policy.size.height, px(28.));
             assert!(policy.size.width >= px(128.));
+            let copy = w.find("transfer-copy").bounds();
+            assert_eq!(copy.size.height, px(28.));
+            for active in [Some(0), Some(1), None] {
+                board.update(cx, |b, cx| {
+                    b.active = active;
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                assert_eq!(w.find("copy-policy").bounds(), policy);
+                assert_eq!(w.find("transfer-copy").bounds(), copy);
+            }
             assert!(w.find("transfer-queue").bounds().top() > left.bottom());
             let old = board.read(cx).ends[0].files.sort;
             w.click(("transfer-heading", 0usize), cx);

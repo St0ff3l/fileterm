@@ -200,7 +200,9 @@ impl RenderOnce for Dropdown {
         let title = index
             .map(|i| self.options[i.row].1.clone())
             .unwrap_or_else(|| self.current.as_str().unwrap_or("—").to_owned());
-        let font = if self.header.is_some() || self.style == FieldStyle::Toolbar {
+        let font = if self.style == FieldStyle::Toolbar {
+            Some(super::small_control_font_size(self.palette, w))
+        } else if self.header.is_some() {
             Some(11.)
         } else {
             (self.style == FieldStyle::Compact).then_some(12.)
