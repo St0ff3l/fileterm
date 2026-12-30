@@ -104,8 +104,10 @@ impl SortList {
             return body;
         }
         let mut buttons = line()
+            .occlude()
             .gap(unit(2.))
-            .when(self.field == ORDER, |d| d.absolute().right(unit(28.)));
+            .absolute()
+            .right(unit(if self.field == ORDER { 28. } else { 40. }));
         let field = self.field;
         for (step, glyph) in [(-1, "app-arrow-up"), (1, "app-arrow-down")] {
             if let Some(target) = index
@@ -122,18 +124,17 @@ impl SortList {
                 buttons = buttons.child(
                     p.icon_button((glyph, index))
                         .ghost()
-                        .when(field == ORDER, |b| {
-                            b.opacity(0.)
-                                .group_hover("metric-card", |s| s.opacity(1.))
-                                .focus_visible(|s| s.opacity(1.))
-                        })
+                        .opacity(0.)
+                        .group_hover("metric-card", |s| s.opacity(1.))
+                        .focus_visible(|s| s.opacity(1.))
                         .size(unit(24.))
                         .p_0()
                         .accessibility_label(format!("{a11y} · {title}"))
                         .child(icon(glyph, 13., p.muted))
-                        .on_click(
-                            cx.listener(move |ws, _, w, cx| change(ws, field, json!(next), w, cx)),
-                        ),
+                        .on_click(cx.listener(move |ws, _, w, cx| {
+                            cx.stop_propagation();
+                            change(ws, field, json!(next), w, cx)
+                        })),
                 );
             }
         }
@@ -141,7 +142,8 @@ impl SortList {
         let keys = self.keys.clone();
         let change = self.update.clone();
         div().child(
-            body.when(field == ORDER, |d| d.group("metric-card"))
+            body.group("metric-card")
+                .when(field != ORDER, |d| d.relative().flex().items_center())
                 .child(buttons)
                 .id((field, index))
                 .on_drag(

@@ -453,3 +453,32 @@ fn workspace_modes_stack_at_640(cx: &mut gpui_kit::TestAppContext) {
     }
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn overview_sort_buttons_do_not_toggle_the_card(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(1500.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.settings.select("workspace");
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let before = view.read(cx).store.preferences["overviewShowStats"].clone();
+        let first = w.find(("overviewSectionOrder", 0usize)).bounds();
+        let second = w.find(("overviewSectionOrder", 1usize)).bounds();
+        assert_eq!(second.top() - first.bottom(), crate::ui::unit(10.));
+        w.hover(("overviewSectionOrder", 0usize), cx);
+        w.render_frame(cx);
+        w.click(("app-arrow-down", 0usize), cx);
+        w.render_frame(cx);
+        let prefs = &view.read(cx).store.preferences;
+        assert_eq!(prefs["overviewSectionOrder"][1], "stats");
+        assert_eq!(prefs["overviewShowStats"], before);
+        w.click("overviewShowStats", cx);
+        w.render_frame(cx);
+        assert_ne!(view.read(cx).store.preferences["overviewShowStats"], before);
+    });
+    cleanup(root);
+}

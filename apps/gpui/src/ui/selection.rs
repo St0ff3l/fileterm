@@ -14,6 +14,7 @@ pub struct SelectionControl {
     disabled: bool,
     target: bool,
     mixed: bool,
+    sortable: bool,
     card_detail: Option<SharedString>,
 }
 
@@ -26,8 +27,14 @@ impl SelectionControl {
             disabled: false,
             target: false,
             mixed: false,
+            sortable: false,
             card_detail: None,
         }
+    }
+
+    pub(crate) fn sortable(mut self) -> Self {
+        self.sortable = true;
+        self
     }
 
     pub(crate) fn card(mut self, detail: impl Into<SharedString>) -> Self {
@@ -73,6 +80,7 @@ impl<F: Fn(&bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
         let Control(control, change) = self;
         let label = control.label.clone();
         let target = control.target;
+        let sortable = control.sortable;
         let detail = control.card_detail.clone();
         let checkbox = control.into_checkbox(w, cx, change);
         if let Some(detail) = detail {
@@ -92,6 +100,7 @@ impl<F: Fn(&bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
                 .child(
                     div()
                         .flex_1()
+                        .when(sortable, |d| d.pr(unit(52.)))
                         .min_w_0()
                         .flex()
                         .flex_col()
@@ -112,7 +121,27 @@ impl<F: Fn(&bool, &mut Window, &mut App) + 'static> RenderOnce for Control<F> {
                                     .child(detail),
                             )
                         }),
-                );
+                )
+                .when(sortable, |card| {
+                    card.rounded(unit(8.)).child(
+                        div()
+                            .size(unit(18.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(unit(2.))
+                            .children((0..2).map(|_| {
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(unit(2.))
+                                    .children((0..3).map(|_| {
+                                        div().size(unit(2.)).rounded_full().bg(p.faint.opacity(0.8))
+                                    }))
+                            })),
+                    )
+                });
         }
         if target {
             return checkbox

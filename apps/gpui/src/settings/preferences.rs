@@ -8,20 +8,21 @@ impl Workspace {
         let zh = self.zh;
         let p = self.palette;
         let items = [
-            ("stats", "显示连接统计", "Connection statistics"),
-            ("recent", "显示最近使用", "Recent connections"),
-            ("allConnections", "显示所有连接", "All connections"),
-            ("quickActions", "显示快速操作", "Quick actions"),
+            ("stats", "显示连接统计", "Show connection statistics"),
+            ("recent", "显示最近使用", "Show recently used"),
+            ("allConnections", "显示所有连接", "Show all connections"),
+            ("quickActions", "显示快速操作", "Show quick actions"),
         ];
         let keys = order(&self.store.preferences["overviewSectionOrder"], &items);
-        let mut list = section(p, tr(zh, "概览内容", "Overview content")).child(hint(
+        let overview = section(p, tr(zh, "概览内容", "Overview Content")).child(hint(
             p,
             tr(
                 zh,
-                "选择概览页显示的内容，并调整模块顺序。",
-                "Choose and reorder the sections shown on the overview.",
+                "选择概览页显示的内容，并拖动卡片调整模块顺序。",
+                "Choose what appears on the overview page and drag cards to reorder the sections.",
             ),
-        ));
+        ).mt(unit(-4.)));
+        let mut list = div().flex().flex_col().gap(unit(10.));
         let generation = self.settings.generation;
         let sortable = SortList {
             zh,
@@ -42,14 +43,42 @@ impl Workspace {
             let Some((_, cn, en)) = items.iter().find(|v| v.0 == *key) else {
                 continue;
             };
-            let field = match *key {
-                "stats" => "overviewShowStats",
-                "recent" => "overviewShowRecent",
-                "allConnections" => "overviewShowAllConnections",
-                _ => "overviewShowQuickActions",
+            let (field, detail) = match *key {
+                "stats" => (
+                    "overviewShowStats",
+                    tr(
+                        zh,
+                        "显示总连接数、SSH、Secure FTP 和 FTP 统计卡片。",
+                        "Show the total, SSH, Secure FTP, and FTP statistic cards.",
+                    ),
+                ),
+                "recent" => (
+                    "overviewShowRecent",
+                    tr(
+                        zh,
+                        "在概览页显示最近连接过的主机，最多显示 6 个。",
+                        "Show up to 6 hosts recently connected to on the overview page.",
+                    ),
+                ),
+                "allConnections" => (
+                    "overviewShowAllConnections",
+                    tr(
+                        zh,
+                        "在概览页显示全部连接，并可通过拖动调整顺序。",
+                        "Show every connection on the overview page and drag to reorder them.",
+                    ),
+                ),
+                _ => (
+                    "overviewShowQuickActions",
+                    tr(
+                        zh,
+                        "在概览页显示本地终端、管理器和文档等快捷入口。",
+                        "Show shortcuts for the local terminal, managers, and documentation.",
+                    ),
+                ),
             };
             list = list.child(sortable.item(
-                self.pref_check(field, tr(zh, cn, en), "", cx),
+                self.pref_check(field, tr(zh, cn, en), detail, cx),
                 key,
                 tr(zh, cn, en),
                 p,
@@ -58,7 +87,7 @@ impl Workspace {
         }
         panel()
             .child(self.mode_picker(crate::ui::design(w.viewport_size().width) <= 640., cx))
-            .when(!self.server_mode(), |d| d.child(list))
+            .when(!self.server_mode(), |d| d.child(overview.child(list)))
     }
     pub(super) fn commit_agent_socket(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.store.locked

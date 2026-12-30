@@ -210,7 +210,7 @@ impl Workspace {
                     }
                 })
         });
-        section(p,tr(zh,"工作模式","Workspace mode")).child(hint(p,tr(zh,"选择 FileTerm 的工作空间。切换后立即生效。","Choose the FileTerm workspace. Changes apply right away.")))
+        section(p,tr(zh,"工作模式","Workspace mode")).child(hint(p,tr(zh,"选择 FileTerm 的工作空间。切换后立即生效。","Choose the FileTerm workspace. Changes apply right away.")).mt(unit(-4.)))
         .child(div().flex().when(stacked, |d| d.flex_col()).gap(unit(16.)).children(choices))
         .when(self.server_mode(),|d|d.child(self.pref_select("topologyServiceProbeIntervalSeconds",tr(zh,"拓扑服务探测间隔","Topology service probe interval"),
             tr(zh,"打开拓扑画板或修改探测项时立即检查，之后按此间隔检查所有服务。","Checks immediately when you open the topology board or change its targets, then checks all services at this interval."),

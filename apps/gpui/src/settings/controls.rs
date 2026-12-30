@@ -276,7 +276,13 @@ impl Workspace {
         let active = expected == true;
         let grouped = path.starts_with("connectionDefaults.");
         let check = SelectionControl::new(path).label(label).checked(active);
-        let check = if grouped { check } else { check.card(detail) };
+        let check = if grouped {
+            check
+        } else if path.starts_with("overviewShow") {
+            check.card(detail).sortable()
+        } else {
+            check.card(detail)
+        };
         div()
             .w_full()
             .flex_none()
