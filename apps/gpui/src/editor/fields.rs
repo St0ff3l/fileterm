@@ -541,21 +541,44 @@ impl Form<'_, '_> {
             } else {
                 value
             };
-        super::terminal::select_field(key, label).child(
-            div().flex_1().min_w_0().child(
-                crate::ui::select::field(&state, self.palette)
-                    .accessibility_label(aria_label)
-                    .accessibility_id(key)
-                    .placeholder(placeholder)
-                    .disabled(
-                        self.editor.testing
-                            || (serial && self.editor.serial_picker_disabled())
-                            || ((key.starts_with("route") || key.starts_with("jump"))
-                                && self.editor.routing.busy())
-                            || (key == "resourceMonitoringIntervalSeconds"
-                                && self.editor.form["enableResourceMonitoring"] == false),
-                    ),
-            ),
+        let field = if key == "routeMode" {
+            div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .min_w_0()
+                .gap(unit(6.))
+                .child(
+                    div()
+                        .text_color(self.palette.muted)
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_size(crate::ui::text(12.))
+                        .line_height(crate::ui::text(15.6))
+                        .child(label),
+                )
+        } else {
+            super::terminal::select_field(key, label)
+        };
+        field.child(
+            div()
+                .when(key != "routeMode", |d| d.flex_1())
+                .min_w_0()
+                .child(
+                    crate::ui::select::field(&state, self.palette)
+                        .accessibility_label(aria_label)
+                        .accessibility_id(key)
+                        .placeholder(placeholder)
+                        .disabled(
+                            self.editor.testing
+                                || (serial && self.editor.serial_picker_disabled())
+                                || ((key.starts_with("route") || key.starts_with("jump"))
+                                    && self.editor.routing.busy())
+                                || (key == "resourceMonitoringIntervalSeconds"
+                                    && self.editor.form["enableResourceMonitoring"] == false),
+                        ),
+                )
+                .id(format!("editor-select-{}", self.field_id(key)))
+                .test_support(),
         )
     }
 

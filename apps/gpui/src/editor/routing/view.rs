@@ -34,6 +34,24 @@ pub(super) fn origin(source: Source<'_>, zh: bool) -> String {
     }
 }
 
+fn inherit_label(source: Source<'_>, zh: bool) -> String {
+    let detail = match source {
+        Source::Global => tr(zh, "跟随全局默认", "follow global default").to_owned(),
+        Source::Tag(tag) => format!("{} · {tag}", tr(zh, "跟随标签", "follow tag")),
+        Source::Conflict => tr(zh, "标签规则冲突", "conflicting tag rules").to_owned(),
+        Source::Manual => {
+            tr(zh, "使用连接代理或网卡", "use connection proxy or adapter").to_owned()
+        }
+        Source::Direct => tr(zh, "系统直连", "system direct").to_owned(),
+        Source::Server => origin(source, zh),
+    };
+    if zh {
+        format!("不单独设置（{detail}）")
+    } else {
+        format!("No custom rule ({detail})")
+    }
+}
+
 impl Form<'_, '_> {
     pub(in crate::editor) fn supports_editor_routes(&self) -> bool {
         let Some(id) = self.editor.editing_id() else {
@@ -101,23 +119,23 @@ impl Form<'_, '_> {
         let state = &self.editor.routing;
         let busy = self.editor.testing || state.busy();
         let heading = row()
-            .gap(unit(12.))
+            .flex_wrap().gap_x(unit(12.)).gap_y(unit(8.))
             .child(
                 self.hint(if existing {
                     tr(
                         zh,
-                        "此处单独保存线路。保存连接不会提交线路更改。",
-                        "Save the route here. Saving the connection does not commit route changes.",
+                        "单台选路会覆盖手动代理和网卡。选路用「保存 SSH 线路」，手动代理和网卡用窗口底部的「保存」。",
+                        "A server route overrides manual proxy and adapter settings. Use “Save SSH route” for routing rules, or the form’s “Save” for manual proxy and adapter settings.",
                     )
                 } else {
                     tr(
                         zh,
-                        "线路随新连接一起保存。",
-                        "The route saves with the new connection.",
+                        "线路随连接一起保存，可在「SSH 选路与故障切换」中统一管理。",
+                        "This route saves with the connection and appears in SSH Routing and Failover.",
                     )
                 })
-                .text_color(p.faint)
-                .flex_1(),
+                .text_color(p.faint).line_height(text(17.4))
+                .flex_grow(1.).flex_basis(unit(200.)).min_w_0(),
             )
             .child(
                 self.network_action(
@@ -152,12 +170,9 @@ impl Form<'_, '_> {
             return body;
         }
         let mode = self.editor.route_mode();
-        let inherit = origin(rules::resolve(form, &state.policy, None).0, zh);
+        let inherit = inherit_label(rules::resolve(form, &state.policy, None).0, zh);
         let options = vec![
-            Choice(
-                "inherit".into(),
-                format!("{} · {inherit}", tr(zh, "继承", "Inherit")),
-            ),
+            Choice("inherit".into(), inherit),
             Choice("auto".into(), tr(zh, "自动择优", "Automatic").into()),
             Choice(
                 "preferred".into(),
@@ -211,7 +226,7 @@ impl Form<'_, '_> {
                         p.action_button("editor-route-save")
                             .small()
                             .primary()
-                            .label(tr(zh, "保存线路", "Save route"))
+                            .label(tr(zh, "保存 SSH 线路", "Save SSH route"))
                             .disabled(self.editor.route_request(Action::Save).is_none())
                             .on_click(
                                 self.cx
@@ -307,5 +322,30 @@ impl Form<'_, '_> {
             );
         }
         body
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inherited_route_label_identifies_the_source() {
+        assert_eq!(
+            inherit_label(Source::Direct, true),
+            "不单独设置（系统直连）"
+        );
+        assert_eq!(
+            inherit_label(Source::Tag("lab"), false),
+            "No custom rule (follow tag · lab)"
+        );
+        assert_eq!(
+            inherit_label(Source::Conflict, true),
+            "不单独设置（标签规则冲突）"
+        );
+        assert_ne!(
+            inherit_label(Source::Manual, false),
+            inherit_label(Source::Global, false)
+        );
     }
 }

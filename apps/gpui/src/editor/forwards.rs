@@ -149,7 +149,10 @@ impl Editor {
 impl Form<'_, '_> {
     pub(super) fn tunnel_choices(&self) -> Vec<Choice> {
         let zh = self.zh;
-        let mut choices = vec![Choice(String::new(), tr(zh, "不使用隧道", "Direct").into())];
+        let mut choices = vec![Choice(
+            String::new(),
+            tr(zh, "不使用共享隧道", "No shared tunnel").into(),
+        )];
         for saved in &self.editor.tunnels {
             if let (Some(id), Some(name)) = (saved["id"].as_str(), saved["name"].as_str()) {
                 let n = saved["forwards"].as_array().map_or(0, Vec::len);

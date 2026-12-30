@@ -314,13 +314,13 @@ impl Form<'_, '_> {
         let p = self.palette;
         let mut body = div().flex().flex_col().gap(unit(14.))
             .child(row().w_auto().ml(unit(-2.)).mr(unit(2.)).gap(unit(10.))
-                .px(unit(13.)).py(unit(9.)).rounded(unit(6.))
+                .px(unit(13.)).py(unit(9.)).min_h(unit(38.)).rounded(unit(8.))
                 .bg(p.panel.blend(p.cyan.opacity(0.07)))
                 .border_1().border_color(p.border.blend(p.cyan.opacity(0.22)))
                 .child(icon("app-info", 14., p.cyan))
                 .child(self.hint(tr(zh,
-                    "可在此新建配置，也可从首页的「代理与隧道」管理共享配置。",
-                    "Create a profile here or manage shared profiles in Proxies & Tunnels on the home page."
+                    "代理和隧道请前往首页左侧边栏的「代理与隧道」中配置；此处仅选择已保存的配置。",
+                    "Configure proxies and tunnels from “Proxies & Tunnels” in the home sidebar; this page only selects saved profiles."
                 )).flex_1()));
         let form = &self.editor.form;
         let hosts: Vec<_> = self
@@ -420,6 +420,12 @@ mod tests {
             view.update(cx, |ws, cx| ws.edit_profile(None, false, w, cx));
             w.render_frame(cx);
             w.click("editor-section-network", cx);
+            w.render_frame(cx);
+            let route = w.find("editor-select-routeMode").bounds();
+            let refresh = w.find("editor-route-refresh").bounds();
+            assert!(route.top() - refresh.bottom() >= unit(32.));
+            assert!((route.right() - refresh.right()).abs() <= unit(1.));
+            assert!(route.size.width > unit(550.));
             w.click("editor-route-jump", cx);
             assert!(w.try_find("editor-new-proxy").is_none());
             w.click("editor-route-direct", cx);
