@@ -471,7 +471,7 @@ impl Workspace {
         let content = match self.settings.tab {
             "interface" => self.appearance_settings(w, cx),
             "terminal" => self.terminal_settings(w, cx),
-            "workspace" => self.workspace_settings(cx),
+            "workspace" => self.workspace_settings(w, cx),
             "connections" => self.connection_settings(w, cx),
             "agent" => self.agent_settings(w, cx),
             "security" => self.security_settings(w, cx),

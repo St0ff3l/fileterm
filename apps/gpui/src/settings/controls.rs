@@ -345,3 +345,19 @@ impl Workspace {
             .when(!detail.is_empty(), |d| d.child(hint(self.palette, detail)))
     }
 }
+
+pub(super) fn radio_mark(p: Palette, checked: bool) -> Div {
+    div()
+        .flex_none()
+        .size(unit(14.))
+        .rounded_full()
+        .border_1()
+        .border_color(if checked { p.highlight } else { p.border })
+        .bg(p.bg)
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(checked, |d| {
+            d.child(div().size(unit(7.)).rounded_full().bg(p.highlight))
+        })
+}

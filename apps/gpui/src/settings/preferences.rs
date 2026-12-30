@@ -4,7 +4,7 @@ use crate::ui::unit;
 use super::metrics::{Cards, SortList, order};
 use std::rc::Rc;
 impl Workspace {
-    pub(super) fn workspace_settings(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn workspace_settings(&self, w: &Window, cx: &Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
         let items = [
@@ -57,7 +57,7 @@ impl Workspace {
             ));
         }
         panel()
-            .child(self.mode_picker(cx))
+            .child(self.mode_picker(crate::ui::design(w.viewport_size().width) <= 640., cx))
             .when(!self.server_mode(), |d| d.child(list))
     }
     pub(super) fn commit_agent_socket(&mut self, w: &mut Window, cx: &mut Context<Self>) {

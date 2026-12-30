@@ -425,3 +425,31 @@ fn settings_scrollbar_space_tracks_content_overflow(cx: &mut gpui_kit::TestAppCo
     assert_eq!(positions[0], positions[2]);
     cleanup(root);
 }
+
+#[gpui_kit::test]
+fn workspace_modes_stack_at_640(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{px, size};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |ws, cx| {
+            ws.page = Page::Settings;
+            ws.settings.select("workspace");
+            cx.notify();
+        })
+    });
+    for width in [1280., 640., 641.] {
+        cx.simulate_resize(size(px(width), px(1000.)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let a = w.find(("mode-radio", 0usize)).bounds();
+            let b = w.find(("mode-radio", 1usize)).bounds();
+            assert!(a.size.height > px(80.));
+            if width <= 640. {
+                assert!(a.bottom() < b.top());
+            } else {
+                assert!(a.right() < b.left());
+            }
+        });
+    }
+    cleanup(root);
+}

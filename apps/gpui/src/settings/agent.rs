@@ -286,21 +286,7 @@ impl Workspace {
                     .when(checked, |card| {
                         card.border_color(p.highlight).bg(p.accent_muted)
                     })
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(unit(14.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(if checked { p.highlight } else { p.border })
-                            .bg(p.bg)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .when(checked, |d| {
-                                d.child(div().size(unit(7.)).rounded_full().bg(p.highlight))
-                            }),
-                    )
+                    .child(radio_mark(p, checked))
                     .child(
                         div()
                             .flex_1()
