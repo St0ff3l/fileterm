@@ -51,6 +51,10 @@ fn client_discovery_cancel_scope_and_isolated_preferences(cx: &mut gpui_kit::Tes
             assert_eq!(ws.store.preferences["mcpAgent"]["allowedProfileIds"],json!(["a"]));
         });
         w.render_frame(cx);
+        let first = w.find(("agent-policy",0usize)).bounds();
+        let last = w.find(("agent-policy",2usize)).bounds();
+        assert_eq!(first.origin.y,last.origin.y);
+        assert!(last.origin.x > first.origin.x);
         w.click(("agent-policy",2usize),cx);
         w.render_frame(cx);
         assert!(w.has_active_dialog(cx));

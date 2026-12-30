@@ -191,11 +191,11 @@ impl Workspace {
     pub(super) fn terminal_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
-        let mut display = section(p, tr(zh, "终端显示", "Terminal display"))
+        let display = section(p, tr(zh, "终端显示", "Terminal display"))
             .child(self.pref_select(
                 "terminalFontWeight",
                 tr(zh, "终端字重", "Terminal font weight"),
-                "",
+                tr(zh,"字体偏细时可调高字重。立即应用到所有终端，不改变界面字体或终端字号；实际效果取决于字体支持的字重。","Increase the weight if text looks thin. Applies to all terminals without changing the interface font or terminal size. Results depend on the available font weights."),
                 vec![
                     (json!(400), tr(zh, "常规（400）", "Regular (400)").into()),
                     (json!(500), tr(zh, "中等（500）", "Medium (500)").into()),
@@ -222,14 +222,8 @@ impl Workspace {
                     cx,
                 ),
             )
-            .child(self.pref_check(
-                "terminalZoomLocked",
-                tr(zh, "锁定终端缩放", "Lock terminal zoom"),
-                "",
-                cx,
-            ));
-
-        display = display.child(self.pref_select(
+            .child(hint(p,tr(zh,"控制终端字号缩放行为，适用于 macOS、Windows 和 Linux。","Control terminal font scaling on macOS, Windows and Linux.")))
+            .child(self.pref_select(
             "terminalRenderer",
             tr(zh, "终端渲染器", "Terminal renderer"),
             tr(
@@ -242,7 +236,14 @@ impl Workspace {
                 (json!("webgl"), "WebGL".into()),
             ],
             cx,
-        ));
+        ))
+            .child(self.pref_check(
+                "terminalZoomLocked",
+                tr(zh, "锁定终端缩放", "Lock terminal zoom"),
+                tr(zh,"开启后，终端缩放快捷键、菜单操作和触控板手势不会改变字号；关闭后恢复缩放。","Prevent shortcuts, menus and trackpad gestures from changing the terminal font size."),
+                cx,
+            ));
+
         let lines = self.store.preferences["terminalInteraction"]["scrollbackLines"]
             .as_u64()
             .unwrap_or(6000)

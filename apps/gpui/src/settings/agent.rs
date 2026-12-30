@@ -240,90 +240,203 @@ impl Workspace {
         let details = [
             tr(
                 zh,
-                "只允许查询，不允许更改远端。",
-                "Query access only. Remote changes are blocked.",
+                "仅查询状态；不执行命令、提权、变更或传输。",
+                "Query state only. No commands, privilege escalation, changes or transfers.",
             ),
             tr(
                 zh,
-                "允许基础命令、文件修改和隧道，受审批和风险限制。",
-                "Basic commands, file changes and tunnels are subject to review and risk checks.",
+                "普通安全命令和查询自动执行；危险/提权命令、会话或文件变更、传输、隧道及未知操作回主窗口确认。",
+                "Safe commands and queries run automatically. Other operations require confirmation in the main window.",
             ),
             tr(
                 zh,
-                "可执行高风险操作并跳过审批，仅限可信客户端。",
-                "High-risk actions may skip approval. Use only for trusted clients.",
+                "在已授权的连接上，所有支持的操作均免审批，包括使用 sudo/su 和删除文件。",
+                "All supported actions on authorized connections skip approval, including sudo/su and file deletion.",
             ),
         ];
         let selected = POLICY.iter().position(|key| policy == *key);
-        let cards = gpui_kit::component::radio::RadioGroup::horizontal("mcpAgent.operationPolicy")
-            .gap(unit(10.))
+        let cards = gpui_kit::base::RadioGroup::new("mcpAgent.operationPolicy")
+            .axis(Axis::Horizontal)
+            .flex()
+            .gap(unit(6.))
             .w_full()
             .flex_wrap()
-            .selected_index(selected)
             .children(titles.into_iter().enumerate().map(|(i, title)| {
-                gpui_kit::component::radio::Radio::new(("agent-policy", i))
-                    .min_w(unit(160.))
+                let checked = selected == Some(i);
+                let change = cx.listener(move |ws, _: &ClickEvent, w, cx| {
+                    if ws.agent_page(generation) {
+                        ws.choose_agent("operationPolicy", json!(POLICY[i]), w, cx)
+                    }
+                });
+                gpui_kit::base::Radio::new(("agent-policy", i))
+                    .set_position(i + 1, titles.len())
+                    .accessibility_label(title)
+                    .checked(checked)
+                    .flex()
                     .flex_1()
-                    .p(unit(12.))
+                    .min_w(unit(160.))
+                    .min_h(unit(58.))
+                    .gap(unit(9.))
+                    .p(unit(9.))
                     .rounded(unit(8.))
                     .border_1()
                     .border_color(p.border)
                     .bg(p.card)
-                    .when(selected == Some(i), |card| {
+                    .cursor_pointer()
+                    .when(checked, |card| {
                         card.border_color(p.highlight).bg(p.accent_muted)
                     })
-                    .label(title)
-                    .child(hint(p, details[i]))
-            }))
-            .on_change(cx.listener(move |ws, i: &usize, w, cx| {
-                if ws.agent_page(generation)
-                    && let Some(key) = POLICY.get(*i)
-                {
-                    ws.choose_agent("operationPolicy", json!(key), w, cx)
-                }
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(unit(14.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(if checked { p.highlight } else { p.border })
+                            .bg(p.bg)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(checked, |d| {
+                                d.child(div().size(unit(7.)).rounded_full().bg(p.highlight))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(unit(3.))
+                            .child(
+                                div()
+                                    .text_size(crate::ui::text(11.))
+                                    .line_height(crate::ui::text(13.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(title),
+                            )
+                            .child(
+                                hint(p, details[i])
+                                    .text_size(crate::ui::text(10.))
+                                    .line_height(crate::ui::text(13.)),
+                            ),
+                    )
+                    .on_change(move |value, ev, w, cx| {
+                        if value {
+                            change(ev, w, cx)
+                        }
+                    })
             }));
         let header = section(p, "MCP / CLI")
             .child(hint(
                 p,
                 tr(
                     zh,
-                    "设置外部客户端可访问的连接和操作权限。此处不会自动修改任何客户端配置文件。",
+                    "配置外部客户端通过 MCP 或 FileTerm CLI 使用当前应用。不会导出连接凭据，也不会自动修改任何客户端配置文件。",
                     "Choose the connections and operations available to external clients. Client configuration files are not modified automatically.",
                 ),
             ))
             ;
-        let mut table = div().flex().flex_col().gap(unit(10.)).rounded(unit(8.)).border_1().border_color(p.border).p(unit(12.))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(zh,"MCP / CLI 共用执行权限","MCP / CLI execution permissions")))
-            .child(hint(p,tr(zh,"MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。","Both clients share this policy. Operations require an authorized connection and protocol support.")))
-            .child(cards);
-        let cell = |label: &'static str| {
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(crate::ui::text(12.))
-                .child(label)
+        let boundary = if policy == "full-access" {
+            tr(
+                zh,
+                "Agent 只能访问已授权的连接，无法通过 MCP 或 CLI 导出 FileTerm 保存的登录密码和私钥。需要凭据时，FileTerm 会提示你输入。",
+                "Agents can only access authorized connections. FileTerm prompts for credentials when needed and never exports saved passwords or private keys.",
+            )
+        } else {
+            tr(
+                zh,
+                "FileTerm 不会向 MCP 或 CLI 返回已保存的登录密码或私钥。",
+                "FileTerm never returns saved passwords or private keys to MCP or CLI.",
+            )
         };
-        table = table.child(
+        let row = || {
             line()
-                .child(cell(tr(zh, "权限", "Capability")))
-                .children(titles.map(cell)),
-        );
+                .gap_0()
+                .min_h(unit(32.))
+                .text_color(p.muted)
+                .text_size(crate::ui::text(11.))
+                .px(unit(10.))
+        };
+        let cell = || div().flex_1().min_w(unit(68.)).flex().justify_center();
+        let mut matrix = div()
+            .rounded(unit(8.))
+            .border_1()
+            .border_color(p.border)
+            .overflow_hidden()
+            .child(
+                row()
+                    .bg(p.card)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(div().w(relative(0.506)).child(tr(zh, "能力", "Capability")))
+                    .children(titles.map(|title| cell().child(title))),
+            );
         for (name, min) in [
-            (tr(zh, "查询", "Query"), 0),
-            (tr(zh, "远程命令", "Commands"), 1),
-            (tr(zh, "远端修改", "Changes"), 1),
-            (tr(zh, "隧道", "Tunnels"), 1),
-            (tr(zh, "高风险命令", "High risk"), 2),
-            (tr(zh, "跳过审批", "Skip approval"), 2),
+            (
+                tr(
+                    zh,
+                    "查询连接、会话和文件状态",
+                    "Query connections, sessions and file state",
+                ),
+                0,
+            ),
+            (tr(zh, "普通命令执行", "Ordinary command execution"), 1),
+            (
+                tr(
+                    zh,
+                    "文件/目录变更与上传/下载",
+                    "File and directory changes and transfers",
+                ),
+                1,
+            ),
+            (
+                tr(zh, "创建和管理 SSH 隧道", "Create and manage SSH tunnels"),
+                1,
+            ),
+            (
+                tr(
+                    zh,
+                    "危险/提权命令（sudo、rm、reboot 等）",
+                    "Dangerous or privileged commands (sudo, rm, reboot)",
+                ),
+                2,
+            ),
+            (
+                tr(
+                    zh,
+                    "跳过逐次确认（包括 sudo/su）",
+                    "Skip per-action approval (including sudo/su)",
+                ),
+                2,
+            ),
         ] {
-            table = table.child(line().child(cell(name)).children((0..3).map(|n| {
-                if n >= min {
-                    cell(tr(zh, "允许", "Yes"))
-                } else {
-                    cell(tr(zh, "拒绝", "No")).text_color(p.muted)
-                }
-            })));
+            matrix = matrix.child(
+                row()
+                    .border_t_1()
+                    .border_color(p.border)
+                    .child(div().w(relative(0.506)).child(name))
+                    .children((0..3).map(|n| {
+                        let (label, glyph, color) = if n >= min {
+                            (tr(zh, "已允许", "Allowed"), "app-check", p.success)
+                        } else {
+                            (tr(zh, "未允许", "Not allowed"), "material-close", p.muted)
+                        };
+                        cell()
+                            .id((name, n))
+                            .aria_label(format!("{name} · {} · {label}", titles[n]))
+                            .child(icon(glyph, 13., color))
+                    })),
+            );
         }
+        let table = div().flex().flex_col().gap(unit(9.)).rounded(unit(10.)).border_1().border_color(p.border).p(unit(12.))
+            .child(div().text_size(crate::ui::text(12.)).font_weight(FontWeight::SEMIBOLD).child(tr(zh,"MCP / CLI 共用执行权限","MCP / CLI execution permissions")))
+            .child(hint(p,tr(zh,"MCP 和 CLI 共用此设置。只能在已授权的连接上执行该协议支持的操作。","Both clients share this policy. Operations require an authorized connection and protocol support.")).text_size(crate::ui::text(10.)).line_height(crate::ui::text(13.)))
+            .child(cards)
+            .child(line().gap(unit(8.)).p(unit(8.)).border_1().border_color(p.highlight.opacity(0.3)).rounded(unit(6.)).bg(p.highlight.opacity(0.04))
+                .child(icon("app-shield-check",13.,p.highlight))
+                .child(hint(p,boundary).flex_1().text_size(crate::ui::text(10.)).line_height(crate::ui::text(13.))))
+            .child(div().font_weight(FontWeight::SEMIBOLD).text_size(crate::ui::text(12.)).child(tr(zh,"权限能力对照","Permission capability matrix")))
+            .child(matrix);
         header.child(table)
     }
     fn agent_profiles(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {

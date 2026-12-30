@@ -124,6 +124,8 @@ pub(super) fn field_label(p: Palette, title: &'static str) -> Div {
             div()
                 .text_color(p.muted)
                 .text_size(crate::ui::text(11.))
+                .line_height(crate::ui::text(13.))
+                .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
 }

@@ -143,7 +143,7 @@ impl Workspace {
             )
             .when(active, |b| b.track_focus(&self.shortcuts.focus))
             .min_w(unit(136.))
-            .h(unit(32.))
+            .h(unit(36.))
             .font_weight(FontWeight::NORMAL)
             .px(unit(10.))
             .rounded(unit(4.))
@@ -153,7 +153,7 @@ impl Workspace {
             .bg(if active { p.input_focus } else { p.input })
             .accessibility_label(format!("{name} · {text}"))
             .aria_selected(active)
-            .child(text)
+            .child(div().min_w(unit(114.)).child(text))
             .on_click(cx.listener(move |ws, _, w, cx| {
                 if !ws.settings_current(generation) {
                     return;
@@ -222,7 +222,8 @@ impl Workspace {
             row(p, label, "")
                 .flex_wrap()
                 .justify_end()
-                .px(unit(12.))
+                .pl(unit(12.))
+                .pr(unit(20.))
                 .py(unit(6.))
                 .when(a != "newTab" && a != "close", |d| {
                     d.border_t_1().border_color(p.border)

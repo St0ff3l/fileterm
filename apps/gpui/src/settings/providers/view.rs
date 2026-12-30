@@ -50,7 +50,7 @@ impl Workspace {
     fn provider_setup(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let (zh, p, busy) = (self.zh, self.palette, self.settings.pending());
         let generation = self.settings.generation;
-        let mut providers = vec![(json!(""), tr(zh, "新服务商", "New provider").into())];
+        let mut providers = vec![(json!(""), tr(zh, "新建 Provider", "New provider").into())];
         providers.extend(self.settings.providers.iter().flatten().map(|saved| {
             let label = if saved.is_default {
                 format!("{} · {}", saved.name, tr(zh, "默认", "Default"))
@@ -73,7 +73,10 @@ impl Workspace {
                 }
             },
         );
-        let mut suggestions = vec![(json!(""), tr(zh, "选择预设", "Choose preset").into())];
+        let mut suggestions = vec![(
+            json!(""),
+            tr(zh, "自定义配置", "Custom configuration").into(),
+        )];
         suggestions.extend(capabilities::presets().iter().map(|preset| {
             let label = match preset["id"].as_str() {
                 Some("ollama-local") => tr(zh, "Ollama（本地）", "Ollama (local)"),
@@ -111,27 +114,77 @@ impl Workspace {
                 }
             },
         );
-        let current = self.settings.draft["name"]
-            .as_str()
-            .filter(|v| !v.is_empty())
-            .unwrap_or(tr(zh, "尚未配置服务商", "No provider configured"))
-            .to_owned();
+        let saved = self
+            .settings
+            .providers
+            .iter()
+            .flatten()
+            .find(|item| self.settings.draft["id"] == item.id);
+        let status = match saved {
+            Some(provider) if provider.usable => tr(zh, "Provider 已就绪", "Provider ready"),
+            Some(_) => tr(zh, "Provider 需要补全配置", "Provider needs configuration"),
+            None => tr(zh, "尚未配置 Provider", "No provider configured"),
+        };
+        let preview = model::preview(&self.settings.text("baseUrl", cx), self.settings.draft["kind"].as_str().unwrap_or_default())
+            .map(|url| format!("{} · {url}", tr(zh,"请求地址预览","Request URL")))
+            .unwrap_or_else(|| tr(zh,"支持 OpenAI-compatible Chat、OpenAI Responses 和 Anthropic Messages 的配置与连通性测试。","Configure and test OpenAI-compatible Chat, OpenAI Responses and Anthropic Messages.").to_owned());
+        let keyed = self.settings.ai.has_key;
+        let summary = line()
+            .p(unit(12.))
+            .rounded(unit(8.))
+            .border_1()
+            .border_color(p.border)
+            .bg(p.card)
+            .child(
+                div()
+                    .size(unit(32.))
+                    .rounded(unit(10.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(p.accent_muted)
+                    .child(icon("material-auto_awesome", 18., p.highlight)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(unit(4.))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(status))
+                    .child(
+                        hint(p, preview)
+                            .truncate()
+                            .line_height(crate::ui::text(15.))
+                            .text_size(crate::ui::text(11.)),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(crate::ui::text(11.))
+                    .text_color(if keyed { p.success } else { p.muted })
+                    .child(if keyed {
+                        tr(zh, "Key 已保存", "Key saved")
+                    } else {
+                        tr(zh, "界面预览", "UI preview")
+                    }),
+            );
         section(p,"AI Provider")
-            .child(hint(p,tr(zh,"服务商配置保存在本机，供 AI 助手调用。","Provider settings are stored locally for the AI assistant.")))
-            .child(div().flex().items_center().gap(unit(12.)).p(unit(14.)).rounded(unit(8.)).border_1().border_color(p.border).bg(p.card)
-                .child(icon("material-auto_awesome",18.,p.highlight))
-                .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(current)))
-            .child(field_label(p,tr(zh,"切换服务商","Switch provider")).flex_none().child(line()
+            .child(hint(p,tr(zh,"Provider 配置和连接测试由本机服务处理；API Key 不会返回给界面。","The local service handles provider configuration and connection tests. API keys are never returned to the UI.")))
+            .child(summary)
+            .child(field_label(p,tr(zh,"已配置的 Provider","Configured providers")).flex_none().child(line()
                 .child(div().flex_1().min_w_0().child(if busy{choose.compact(true)}else{choose}))
                 .child(p.action_button("new-provider").disabled(busy).label(tr(zh,"+ 新建 Provider","+ New provider"))
                     .on_click(cx.listener(move|ws,_,_,cx|if ws.ai_current(generation){ws.select_provider(None,cx)})))))
-            .child(section(p,tr(zh,"配置详情","Configuration"))
-                .child(field_label(p,tr(zh,"服务商预设","Preset")).flex_none()
+            .child(div().flex().flex_col().gap(unit(16.)).mt(unit(8.))
+                .child(field_label(p,tr(zh,"快速预设","Preset")).flex_none()
                     .child(if busy{preset.compact(true)}else{preset})
-                    .child(hint(p,tr(zh,"应用预设会重置已选模型，保留待保存的密钥和启用状态。","A preset resets the model list and keeps the pending key and enabled state."))))
+                    .child(hint(p,tr(zh,"选择常用模板后会填入名称、类型、Endpoint 与推荐模型，替换已选模型。API Key 仍需手动填写。","A preset resets the model list and keeps the pending key and enabled state."))))
                 .child(line().flex_wrap().items_end()
-                    .child(div().min_w(unit(180.)).flex_1().child(self.draft_field("name",tr(zh,"名称","Name"),false,w,cx)))
-                    .child(field_label(p,tr(zh,"接口类型","API type")).min_w(unit(180.)).child(if busy{kind.compact(true)}else{kind}))))
+                    .child(div().min_w(unit(180.)).flex_1().child(self.draft_field("name",tr(zh,"Provider 名称","Provider name"),false,w,cx)))
+                    .child(field_label(p,tr(zh,"Provider 类型","Provider type")).min_w(unit(180.)).child(if busy{kind.compact(true)}else{kind}))))
     }
 
     fn provider_credentials(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -234,9 +287,9 @@ impl Workspace {
         }
         panel()
             .child(setup)
-            .child(credentials)
             .child(models)
             .children(caps)
+            .child(credentials)
             .child(
                 actions
                     .child(self.provider_button(
