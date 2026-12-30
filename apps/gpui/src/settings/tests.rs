@@ -392,6 +392,9 @@ fn theme_toolbar_stacks_at_the_desktop_breakpoint(cx: &mut gpui_kit::TestAppCont
             w.render_frame(cx);
             let preset = w.find("theme-family").bounds();
             let save = w.find("save-theme").bounds();
+            let hint = w.find("theme-config-hint").bounds();
+            let toolbar = w.find("theme-config-toolbar").bounds();
+            assert!((toolbar.top() - hint.bottom() - crate::ui::unit(18.)).abs() <= px(1.));
             if width <= 760. {
                 assert!(preset.bottom() < save.top());
                 assert!((preset.size.width - save.size.width).abs() <= px(1.));

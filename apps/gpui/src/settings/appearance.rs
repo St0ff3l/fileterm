@@ -469,7 +469,7 @@ impl Workspace {
         let save_label = if editing {
             tr(zh, "更新自定义主题", "Update custom theme")
         } else {
-            tr(zh, "保存自定义主题", "Save theme")
+            tr(zh, "保存自定义主题", "Save custom theme")
         };
         let save = p
             .action_button("save-theme")
@@ -517,14 +517,64 @@ impl Workspace {
             .child(control(tr(zh, "主题预设", "Theme preset")).child(preset))
             .child(control(name).child(field))
             .child(actions);
-        let mut custom=section(p,tr(zh,"主题自定义","Theme customization"))
-            .child(hint(p,tr(zh,"自定义主题会分别保存深色和浅色变体；未修改的颜色跟随所选基础主题。","Save separate light and dark variants. Unchanged colors follow the base theme.")).mt(-unit(4.)))
-            .child(div().flex().flex_col().gap(unit(12.)).p(unit(14.)).border_1().border_color(p.border).rounded(unit(8.)).bg(p.card)
-                .child(fields)
-                .child(self.theme_sample(display,&family)))
-            .child(div().id("appearance-advanced").role(Role::Button).tab_index(0).cursor_pointer().flex().gap(unit(6.)).items_center().text_color(p.muted)
-                .child(tr(zh,"高级","Advanced")).child(icon(if self.settings.advanced{"app-chevron-down"}else{"app-chevron-right"},14.,p.muted))
-                .on_click(cx.listener(move |ws,_,_,cx|if ws.theme_current(epoch){ws.settings.advanced = !ws.settings.advanced;cx.notify();})).test_support());
+        // The heading has an 8px bottom margin and the hint pulls up 4px.
+        let heading = section(p, tr(zh, "主题自定义", "Theme customization"))
+            .gap(unit(4.))
+            .child(hint(p, tr(
+                zh,
+                "自定义主题会分别保存深色和浅色变体；未修改的颜色跟随所选基础主题，代码语义色和终端 ANSI 调色板按需展开。",
+                "Custom themes save independent dark and light variants; unchanged colors follow the selected base theme. Expand code semantics or the terminal ANSI palette only when needed.",
+            )).id("theme-config-hint").test_support());
+        let mut custom = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .min_w_0()
+            .gap(unit(18.))
+            .child(heading)
+            .child(
+                div()
+                    .id("theme-config-toolbar")
+                    .test_support()
+                    .flex()
+                    .flex_col()
+                    .gap(unit(12.))
+                    .p(unit(14.))
+                    .border_1()
+                    .border_color(p.border)
+                    .rounded(unit(8.))
+                    .bg(p.card)
+                    .child(fields)
+                    .child(self.theme_sample(display, &family)),
+            )
+            .child(
+                div()
+                    .id("appearance-advanced")
+                    .role(Role::Button)
+                    .tab_index(0)
+                    .cursor_pointer()
+                    .flex()
+                    .gap(unit(6.))
+                    .items_center()
+                    .text_color(p.muted)
+                    .child(tr(zh, "高级", "Advanced"))
+                    .child(icon(
+                        if self.settings.advanced {
+                            "app-chevron-down"
+                        } else {
+                            "app-chevron-right"
+                        },
+                        14.,
+                        p.muted,
+                    ))
+                    .on_click(cx.listener(move |ws, _, _, cx| {
+                        if ws.theme_current(epoch) {
+                            ws.settings.advanced = !ws.settings.advanced;
+                            cx.notify();
+                        }
+                    }))
+                    .test_support(),
+            );
         if self.settings.advanced {
             custom = custom
                 .child(self.color_groups(false, cx))

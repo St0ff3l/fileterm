@@ -88,7 +88,7 @@ pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
             "Leave blank to keep the saved login password",
         )),
         "agent-socket" => Some(tr(zh, "留空使用 SSH_AUTH_SOCK", "Empty uses SSH_AUTH_SOCK")),
-        "theme-name" => Some(tr(zh, "例如，我的深色主题", "For example, My dark theme")),
+        "theme-name" => Some(tr(zh, "例如：我的深色主题", "For example: My dark theme")),
         _ => None,
     }
 }
