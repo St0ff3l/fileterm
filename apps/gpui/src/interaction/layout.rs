@@ -11,6 +11,7 @@ pub(super) fn general(
     caption: String,
     p: Palette,
     zh: bool,
+    cx: &App,
 ) -> Div {
     let row = || {
         div()
@@ -41,111 +42,58 @@ pub(super) fn general(
                 div()
                     .min_w_0()
                     .max_w_full()
+                    .font(ui::mono(cx))
+                    .text_size(ui::text(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(value),
             )
     };
-    group(p, tr(zh, "常规", "General"))
-        .child(
+    let mfa = request["kind"] == "keyboard-interactive";
+    let mut section = group(p, tr(zh, "常规", "General"))
+        .when(request["kind"] == "credentials", |d| d.pb(unit(10.)))
+        .when(mfa || request["kind"] == "key-passphrase", |d| {
+            d.gap(unit(12.))
+        });
+    let notes = if mfa {
+        [text(request, "name"), text(request, "instructions")]
+    } else {
+        [description.as_str(), ""]
+    };
+    for note in notes.into_iter().filter(|s| !s.is_empty()) {
+        section = section.child(
             div()
                 .text_size(ui::text(12.))
                 .line_height(ui::text(18.))
                 .text_color(p.muted)
                 .whitespace_normal()
-                .child(description),
-        )
-        .child(meta(
-            tr(zh, "认证连接", "Authentication connection"),
-            caption,
-        ))
-        .child(meta(
-            tr(zh, "主机", "Host"),
-            format!("{}:{}", text(request, "host"), request["port"]),
-        ))
-}
-
-pub(super) fn challenge(
-    request: &Value,
-    description: String,
-    caption: String,
-    p: Palette,
-    zh: bool,
-    cx: &App,
-) -> Div {
-    let card = || {
-        div()
-            .flex_none()
-            .min_w_0()
-            .border_1()
-            .border_color(p.border)
-            .rounded(unit(10.))
-            .px(unit(14.))
-            .py(unit(12.))
-            .whitespace_normal()
-    };
-    let meta = |label: &'static str, value: String| {
-        card()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap(unit(6.))
-            .bg(p.modal)
-            .child(div().text_color(p.faint).child(label))
-            .child(
-                div()
-                    .min_w_0()
-                    .max_w_full()
-                    .font(ui::mono(cx))
-                    .font_weight(FontWeight::BOLD)
-                    .child(value),
-            )
-    };
-    let mut general = group(p, tr(zh, "常规", "General"))
-        .px(unit(10.))
-        .gap(unit(16.));
-    let mfa = request["kind"] == "keyboard-interactive";
-    let lines = if mfa {
-        [text(request, "name"), text(request, "instructions")]
-    } else {
-        [description.as_str(), ""]
-    };
-    for line in lines.into_iter().filter(|s| !s.is_empty()) {
-        general = general.child(
-            card()
-                .bg(p.hover)
-                .text_color(p.muted)
-                .line_height(ui::text(20.8))
-                .child(line.to_owned()),
+                .child(note.to_owned()),
         );
     }
-    general = general.child(meta(
+    section = section.child(meta(
         tr(zh, "认证连接", "Authentication connection"),
         caption,
     ));
-    if mfa {
-        general
-            .child(meta(
-                tr(zh, "主机", "Host"),
-                format!("{}:{}", text(request, "host"), request["port"]),
-            ))
-            .child(
-                card()
-                    .id("challenge-round")
-                    .text_color(p.faint)
-                    .child(format!(
-                        "{} {}",
-                        tr(zh, "验证轮次", "Challenge round"),
-                        request["round"]
-                    ))
-                    .test_support(),
-            )
-    } else {
-        general.child(meta(
+    if request["kind"] == "key-passphrase" {
+        return section.child(meta(
             tr(zh, "密钥", "Key"),
             text(request, "keyName").to_owned(),
-        ))
+        ));
     }
+    section = section.child(meta(
+        tr(zh, "主机", "Host"),
+        format!("{}:{}", text(request, "host"), request["port"]),
+    ));
+    if mfa && let Some(round) = request["round"].as_u64() {
+        section = section.child(
+            row()
+                .id("challenge-round")
+                .text_size(ui::text(12.))
+                .text_color(p.faint)
+                .child(format!("{} {round}", tr(zh, "验证轮次", "Challenge round")))
+                .test_support(),
+        );
+    }
+    section
 }
 
 pub(super) fn field(label: &str, login: bool, p: Palette) -> Div {
@@ -208,6 +156,12 @@ fn narrow_challenge_keeps_actions_visible(cx: &mut gpui_kit::TestAppContext) {
         let submit = w.find("继续连接").bounds();
         assert!(submit.bottom() <= card.bottom() && submit.right() <= card.right());
         assert!(w.find("challenge-round").bounds().top() > w.find("常规").bounds().bottom());
+        ws.update(cx, |ws, cx| {
+            ws.interactions.front_mut().unwrap().request["round"] = Value::Null;
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("challenge-round").is_none());
     });
     std::fs::remove_dir_all(root).unwrap();
 }

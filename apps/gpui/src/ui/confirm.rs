@@ -18,6 +18,8 @@ struct Actions {
     ok: SharedString,
     cancel: SharedString,
     variant: ButtonVariant,
+    leading: Option<AnyElement>,
+    form: bool,
     extra: Option<AnyElement>,
     trailing: Option<AnyElement>,
     disabled: bool,
@@ -79,6 +81,10 @@ impl Confirmation {
         self.footer.trailing = Some(button.into_any_element());
         self
     }
+    pub fn leading(mut self, content: impl IntoElement) -> Self {
+        self.footer.leading = Some(content.into_any_element());
+        self
+    }
     pub fn extra(mut self, button: impl IntoElement) -> Self {
         self.footer.extra = Some(button.into_any_element());
         self
@@ -103,7 +109,7 @@ pub(crate) fn group(p: Palette, title: &'static str) -> Div {
         .flex_col()
         .flex_none()
         .min_w_0()
-        .pb(unit(10.))
+        .pb(unit(14.))
         .px(unit(16.))
         .gap(unit(10.))
         .child(
@@ -164,16 +170,34 @@ pub(crate) fn form(
     let p = *cx.global::<Palette>();
     let header = heading(p, title, glyph);
     let mut result = action(dialog, cx, header, None::<Div>);
+    result.footer.form = true;
     result.dialog = result
         .dialog
+        .gap(unit(16.))
         .width((w.viewport_size().width - unit(32.)).clamp(unit(240.), unit(width)))
         .pt(unit(0.))
         .px(unit(16.))
-        .rounded(unit(12.))
+        .rounded(unit(18.))
+        .pb(unit(10.))
         .overflow_hidden()
         .close_button(!busy)
         .keyboard(!busy);
     result.ok_disabled(busy)
+}
+
+pub(crate) fn form_actions(p: Palette) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .items_center()
+        .justify_end()
+        .gap(unit(10.))
+        .px(unit(16.))
+        .pt(unit(8.))
+        .pb(unit(10.))
+        .border_t_1()
+        .border_color(p.border)
 }
 
 pub(crate) fn dialog_button(
@@ -241,9 +265,13 @@ impl RenderOnce for Actions {
             .items_center()
             .gap(unit(10.))
             .pt(unit(16.))
+            .when(self.form, |d| {
+                d.w_auto().mx(-unit(16.)).px(unit(16.)).pt(unit(8.))
+            })
             .border_t_1()
             .border_color(p.border)
             .when(narrow, |s| s.flex_col_reverse())
+            .children(self.leading)
             .when(!self.cancel.is_empty(), |d| {
                 d.child(button(
                     "cancel",
@@ -350,6 +378,8 @@ pub fn action(
             ok: "OK".into(),
             cancel: "Cancel".into(),
             variant: ButtonVariant::Primary,
+            leading: None,
+            form: false,
             extra: None,
             trailing: None,
             disabled: false,

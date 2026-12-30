@@ -124,7 +124,7 @@ impl Document {
 }
 
 impl Render for Document {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(owner) = self.owner.upgrade() else {
             return div();
         };
@@ -144,11 +144,13 @@ impl Render for Document {
             .next()
             .unwrap_or(&self.path)
             .to_owned();
+        let center = w.viewport_size().width >= unit(820.);
         let mut status = div()
             .flex()
             .items_center()
             .gap(unit(8.))
-            .flex_1()
+            .when(!center, |d| d.flex_1())
+            .when(center, |d| d.max_w(relative(0.36)).justify_center())
             .min_w_0()
             .child(
                 div()
@@ -206,17 +208,23 @@ impl Render for Document {
                     .px(unit(12.))
                     .gap(unit(12.))
                     .bg(p.sidebar)
-                    .child(self.menu_bar(p, zh, cx))
+                    .child(self.menu_bar(p, zh, cx).when(center, |d| d.flex_1()))
                     .child(status)
                     .child(
-                        p.icon_button("file-close")
-                            .ghost()
-                            .size(unit(28.))
-                            .p_0()
-                            .disabled(self.saving)
-                            .accessibility_label(tr(zh, "关闭", "Close"))
-                            .child(icon("material-close", 18., p.faint))
-                            .on_click(cx.listener(|doc, _, w, cx| doc.close(w, cx))),
+                        div()
+                            .flex()
+                            .justify_end()
+                            .when(center, |d| d.flex_1())
+                            .child(
+                                p.icon_button("file-close")
+                                    .ghost()
+                                    .size(unit(28.))
+                                    .p_0()
+                                    .disabled(self.saving)
+                                    .accessibility_label(tr(zh, "关闭", "Close"))
+                                    .child(icon("material-close", 18., p.faint))
+                                    .on_click(cx.listener(|doc, _, w, cx| doc.close(w, cx))),
+                            ),
                     ),
             )
             .when_some(self.error.clone(), |d, error| {
@@ -227,10 +235,11 @@ impl Render for Document {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .mx(unit(10.))
-                    .mt(unit(4.))
-                    .mb(unit(8.))
-                    .pt(unit(12.))
+                    .mx(unit(12.))
+                    .bg(p.input)
+                    .border_x_1()
+                    .border_color(p.border)
+                    .pt(unit(8.))
                     .pb(unit(8.))
                     .overflow_hidden()
                     .child(
@@ -247,7 +256,7 @@ impl Render for Document {
                                     .appearance(false)
                                     .bordered(false)
                                     .font_family(cx.theme().mono_font_family.clone())
-                                    .text_size(text(13.))
+                                    .text_size(text(14.))
                                     .line_height(text(20.))
                                     .h(relative(1.)),
                             )

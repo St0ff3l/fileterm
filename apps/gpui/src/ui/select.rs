@@ -124,7 +124,7 @@ impl SelectDelegate for MenuItems {
 
 type Picker = SelectState<MenuItems>;
 
-pub(crate) fn field<D: SelectDelegate>(state: &Entity<SelectState<D>>, p: Palette) -> Select<D> {
+fn field(state: &Entity<Picker>, p: Palette) -> Select<MenuItems> {
     Select::new(state)
         .appearance(false)
         .menu_max_h(unit(280.))
@@ -160,6 +160,7 @@ enum FieldStyle {
 
 #[derive(IntoElement)]
 pub(crate) struct Dropdown {
+    autofocus: bool,
     header: Option<(String, String)>,
     style: FieldStyle,
     disabled: bool,
@@ -172,6 +173,11 @@ pub(crate) struct Dropdown {
 }
 
 impl Dropdown {
+    pub(crate) fn autofocus(mut self) -> Self {
+        self.autofocus = true;
+        self
+    }
+
     pub(crate) fn sort_header(mut self, name: &str, aria: &str) -> Self {
         self.header = Some((name.to_owned(), aria.to_owned()));
         self
@@ -233,6 +239,9 @@ impl RenderOnce for Dropdown {
         };
         let model = w.use_keyed_state(self.id, cx, |w, cx: &mut Context<Model>| {
             let picker = cx.new(|cx| SelectState::new(items(), index, w, cx));
+            if self.autofocus && !self.disabled {
+                picker.read(cx).focus_handle(cx).focus(w, cx);
+            }
             cx.subscribe_in(
                 &picker,
                 w,
@@ -314,13 +323,13 @@ struct Trigger {
     aria: SharedString,
 }
 
-pub(crate) fn form_field(
+pub(crate) fn form_field<T: Into<SharedString>>(
     picker: &Entity<Picker>,
     palette: Palette,
     label: &'static str,
-    placeholder: &'static str,
+    placeholder: T,
     disabled: bool,
-) -> impl IntoElement + use<> {
+) -> impl IntoElement + use<T> {
     Trigger {
         font: None,
         id: format!("form-select-{}", picker.entity_id()).into(),
@@ -380,9 +389,7 @@ impl RenderOnce for Trigger {
         });
         let focused = standard
             && !self.disabled
-            && (open
-                || (w.last_input_was_keyboard()
-                    && picker.read(cx).focus_handle(cx).contains_focused(w, cx)));
+            && (open || picker.read(cx).focus_handle(cx).contains_focused(w, cx));
         let font = self.font.unwrap_or_else(|| super::field_font_size(p, w));
         div()
             .id(self.id.clone())
@@ -391,15 +398,13 @@ impl RenderOnce for Trigger {
             .min_w(unit(if compact || toolbar { 0. } else { 100. }))
             .when(standard, |d| {
                 d.rounded(unit(4.))
-                    .border(unit(1.))
+                    .border_1()
                     .border_color(p.border)
                     .bg(if toolbar { p.card } else { p.input })
-                    .when(!self.disabled, |d| {
-                        d.hover(move |s| s.border_color(p.border_default))
+                    .when(!self.disabled && !focused, |d| {
+                        d.hover(move |s| s.border_color(p.field_hover_border()))
                     })
-                    .when(focused, |d| {
-                        p.focused_field(d.bg(p.input_focus), "dropdown-focus-inset")
-                    })
+                    .when(focused, |d| p.focused_field(d, "dropdown-focus-inset"))
             })
             .when(compact || toolbar, |d| d.flex_1())
             .when_some(header, |d, (label, _)| {
@@ -476,6 +481,7 @@ pub(crate) fn select<T: 'static, F: Fn(&mut T, Value, &mut Window, &mut Context<
 ) -> Dropdown {
     let view = cx.weak_entity();
     Dropdown {
+        autofocus: false,
         header: None,
         style: FieldStyle::Standard,
         unavailable: vec![],

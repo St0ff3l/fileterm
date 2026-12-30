@@ -2,7 +2,7 @@ use super::{Action, Failure, Modal, Panel, name, tr};
 use crate::ui::PanelButton as _;
 use crate::ui::{select::select, text, unit};
 use gpui_kit::{
-    App, Context, Div, Entity, FontWeight, TestSupportExt, Window,
+    App, Context, Div, Entity, TestSupportExt, Window,
     component::{
         Disableable, WindowExt,
         button::{ButtonVariant, ButtonVariants},
@@ -237,14 +237,15 @@ impl Panel {
                 let (p, zh) = (panel.palette, panel.zh);
                 let close = owner.clone();
                 let submit = owner.clone();
-                let buttons = div()
-                    .flex()
-                    .justify_end()
-                    .gap(unit(8.))
+                let buttons = crate::ui::confirm::form_actions(p)
+                    .mx(-unit(16.))
+                    .pb(unit(24.))
                     .child(
                         p.action_button("cancel-add-tunnel")
                             .disabled(busy)
                             .panel_label(tr(zh, "取消", "Cancel"))
+                            .min_w(unit(68.))
+                            .px(unit(14.))
                             .on_click(cx.listener(move |panel, _, w, cx| {
                                 if key == panel.tunnels.modal_ticket
                                     && panel.tunnels.pending.is_none()
@@ -278,6 +279,9 @@ impl Panel {
                         Some("app-connections"),
                     ))
                     .pt(unit(0.))
+                    .pb(unit(0.))
+                    .rounded(unit(18.))
+                    .gap(unit(16.))
                     .px(unit(16.))
                     .overflow_hidden()
                     .child(panel.tunnel_fields(key, w, cx))
@@ -307,10 +311,10 @@ impl Panel {
             div()
                 .flex()
                 .flex_col()
-                .gap(unit(6.))
+                .gap(unit(8.))
                 .flex_1()
                 .min_w_0()
-                .child(label)
+                .child(div().text_color(p.faint).child(label))
                 .child(
                     div().id(("tunnel-field", i)).test_support().child(
                         crate::ui::form_input(&draft.fields[i], p, w, cx)
@@ -323,17 +327,9 @@ impl Panel {
                 )
         };
         let section = |title: &'static str| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(unit(12.))
-                .rounded(unit(8.))
-                .border_1()
-                .border_color(p.border)
+            crate::ui::confirm::group(p, title)
                 .px(unit(24.))
-                .pt(unit(12.))
-                .pb(unit(14.))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                .gap(unit(12.))
         };
         let options = [
             ("local", tr(zh, "本地 -L", "Local -L")),
@@ -353,7 +349,7 @@ impl Panel {
             ),
             _ => tr(
                 zh,
-                "本机应用访问监听端口时，流量会通过 SSH 转到目标主机。",
+                "本机应用访问 127.0.0.1:监听端口时，流量会通过 SSH 转到目标主机。适合访问服务器内网的数据库或管理后台。",
                 "Local connections to the listening port are forwarded to the target through SSH.",
             ),
         };
@@ -382,7 +378,7 @@ impl Panel {
         div()
             .flex()
             .flex_col()
-            .gap(unit(12.))
+            .gap(unit(14.))
             .text_color(p.text)
             .text_size(text(12.))
             .child(
@@ -391,8 +387,10 @@ impl Panel {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(unit(6.))
-                            .child(tr(zh, "类型", "Type"))
+                            .gap(unit(8.))
+                            .w(gpui_kit::relative(0.5))
+                            .pr(unit(6.))
+                            .child(div().text_color(p.faint).child(tr(zh, "类型", "Type")))
                             .child(if busy {
                                 div()
                                     .h(unit(36.))
@@ -407,13 +405,25 @@ impl Panel {
                     )
                     .child(
                         div()
-                            .bg(p.panel)
-                            .rounded(unit(6.))
+                            .bg(p.input)
+                            .border_1()
+                            .border_color(p.border)
+                            .border_l_0()
+                            .relative()
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left_0()
+                                    .top_0()
+                                    .bottom_0()
+                                    .w(unit(2.))
+                                    .bg(p.cyan),
+                            )
                             .px(unit(12.))
                             .py(unit(10.))
                             .text_color(p.muted)
                             .whitespace_normal()
-                            .line_height(text(18.))
+                            .line_height(text(20.))
                             .child(hint),
                     )
                     .child(field(0, "tunnel-name", tr(zh, "名称", "Name"))),

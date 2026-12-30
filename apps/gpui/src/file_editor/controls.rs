@@ -355,6 +355,10 @@ impl Document {
             p.action_button(id)
                 .ghost()
                 .h(unit(24.))
+                .rounded(unit(4.))
+                .bg(p.panel)
+                .border_1()
+                .border_color(p.border)
                 .px(unit(8.))
                 .text_size(crate::ui::text(11.))
         };

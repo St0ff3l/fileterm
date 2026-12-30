@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         Disableable, IndexPath, Sizable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{InputEvent, InputState, Textarea, TextareaState},
         select::{SelectEvent, SelectState},
     },
     div,
@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{Palette, Workspace, tr};
 
-use crate::ui::select::Choice;
+use crate::ui::select::{Choice, MenuItems};
 
 pub(super) struct Form<'a, 'b> {
     pub editor: &'a Editor,
@@ -295,25 +295,13 @@ impl Form<'_, '_> {
             input.update(self.cx, |state, cx| state.set_masked(true, self.window, cx));
         }
         let p = self.palette;
-        let input = Styled::h(Input::new(&input), unit(36.))
+        let input = crate::ui::form_input(&input, p, self.window, self.cx)
             .id(format!("editor-input-{}", self.field_id(key)))
             .aria_label(if label.is_empty() { key } else { label })
             .accessibility_id(key)
             .readonly(key == "sessionLogDirectory")
             .when(masked && focused, |input| input.mask_toggle())
-            .focus_bordered(false)
-            .bg(p.input)
-            .border_color(if focused {
-                p.text.opacity(0.38)
-            } else {
-                p.border
-            })
-            .px(unit(10.))
-            .disabled(disabled)
-            .font_weight(FontWeight::NORMAL)
-            .text_size(crate::ui::text(13.))
-            .line_height(crate::ui::text(15.6))
-            .rounded(unit(4.));
+            .disabled(disabled);
         let input = div().flex_1().min_w_0().child(input);
         let button = saved.then(|| {
             let title = if cleared {
@@ -402,20 +390,17 @@ impl Form<'_, '_> {
         let p = self.palette;
         field(label).items_start().child(
             div().flex_1().min_w_0().child(
-                Textarea::new(&state)
-                    .h(unit(72.))
-                    .bordered(false)
-                    .border_1()
-                    .bg(p.input)
-                    .border_color(if focused {
-                        p.text.opacity(0.38)
-                    } else {
-                        p.border
-                    })
-                    .rounded(unit(4.))
-                    .aria_label(label)
-                    .disabled(self.editor.testing)
-                    .text_size(crate::ui::text(13.)),
+                p.input_surface(
+                    Textarea::new(&state)
+                        .h(unit(72.))
+                        .bordered(false)
+                        .border_1(),
+                    focused,
+                )
+                .rounded(unit(4.))
+                .aria_label(label)
+                .disabled(self.editor.testing)
+                .text_size(crate::ui::text(13.)),
             ),
         )
     }
@@ -481,8 +466,8 @@ impl Form<'_, '_> {
         let state = self.window.use_keyed_state(
             self.key(key),
             self.cx,
-            |window, cx: &mut Context<SelectState<Vec<Choice>>>| {
-                cx.subscribe_self(move |_, event: &SelectEvent<Vec<Choice>>, cx| {
+            |window, cx: &mut Context<SelectState<MenuItems>>| {
+                cx.subscribe_self(move |_, event: &SelectEvent<MenuItems>, cx| {
                     if let SelectEvent::Confirm(Some(selected)) = event {
                         let _ = view.update(cx, |view, cx| {
                             if let Some(editor) = &mut view.editor
@@ -513,7 +498,12 @@ impl Form<'_, '_> {
                     }
                 })
                 .detach();
-                SelectState::new(items, index.map(IndexPath::new), window, cx)
+                SelectState::new(
+                    MenuItems::from(items),
+                    index.map(IndexPath::new),
+                    window,
+                    cx,
+                )
             },
         );
         let aria_label = if serial {
@@ -564,20 +554,18 @@ impl Form<'_, '_> {
             div()
                 .when(key != "routeMode", |d| d.flex_1())
                 .min_w_0()
-                .child(
-                    crate::ui::select::field(&state, self.palette)
-                        .accessibility_label(aria_label)
-                        .accessibility_id(key)
-                        .placeholder(placeholder)
-                        .disabled(
-                            self.editor.testing
-                                || (serial && self.editor.serial_picker_disabled())
-                                || ((key.starts_with("route") || key.starts_with("jump"))
-                                    && self.editor.routing.busy())
-                                || (key == "resourceMonitoringIntervalSeconds"
-                                    && self.editor.form["enableResourceMonitoring"] == false),
-                        ),
-                )
+                .child(crate::ui::select::form_field(
+                    &state,
+                    self.palette,
+                    aria_label,
+                    placeholder,
+                    self.editor.testing
+                        || (serial && self.editor.serial_picker_disabled())
+                        || ((key.starts_with("route") || key.starts_with("jump"))
+                            && self.editor.routing.busy())
+                        || (key == "resourceMonitoringIntervalSeconds"
+                            && self.editor.form["enableResourceMonitoring"] == false),
+                ))
                 .id(format!("editor-select-{}", self.field_id(key)))
                 .test_support(),
         )

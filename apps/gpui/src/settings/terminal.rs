@@ -331,11 +331,20 @@ impl Workspace {
                 "",
                 cx,
             ))
+            .child(hint(p, tr(
+                zh,
+                "新建本地终端时使用此 Shell。各平台分别保存配置，已打开的终端不受影响。",
+                "New local terminals use this shell. Settings are per platform and do not affect open terminals.",
+            )))
             .child(
-                row(p, tr(zh, "检测本机 Shell", "Detect local shells"), status).child(
+                row(p, tr(zh, "检测本机 Shell", "Detect local shells"), status)
+                .border_1().border_color(p.border)
+                .rounded(unit(8.)).px(unit(16.)).py(unit(14.))
+                .child(
                     p.action_button("rescan-shell")
                         .disabled(scanning)
-                        .panel_label(tr(zh, "重新扫描", "Rescan"))
+                        .child(crate::ui::icon("app-refresh",14.,p.muted))
+                        .panel_label(tr(zh, "重新检测", "Rescan"))
                         .on_click(cx.listener(|ws, _, _, cx| {
                             ws.scan_shells(cx);
                             cx.notify();

@@ -31,7 +31,21 @@ fn ready_id(item: &Value) -> Option<&str> {
     item["id"].as_str().filter(|id| !id.trim().is_empty())
 }
 
-fn item_label(item: &Value, masked: bool, zh: bool) -> String {
+struct ItemLabel {
+    name: String,
+    detail: String,
+    status: String,
+    ignored: String,
+}
+impl ItemLabel {
+    fn accessible(&self) -> String {
+        format!(
+            "{} · {} · {} {}",
+            self.name, self.detail, self.status, self.ignored
+        )
+    }
+}
+fn item_label(item: &Value, masked: bool, zh: bool) -> ItemLabel {
     let name = item["name"].as_str().unwrap_or_default();
     let kind = item["type"].as_str().unwrap_or_default().to_uppercase();
     let mut address = if masked {
@@ -62,7 +76,7 @@ fn item_label(item: &Value, masked: bool, zh: bool) -> String {
     } else {
         tr(zh, "可导入", "Ready to import")
     };
-    let mut label = format!("{name}   {kind} · {address}   ·   {status}");
+    let mut label = String::new();
     let ignored = item["unsupportedFields"]
         .as_array()
         .into_iter()
@@ -76,7 +90,12 @@ fn item_label(item: &Value, masked: bool, zh: bool) -> String {
             ignored.join(", ")
         ));
     }
-    label
+    ItemLabel {
+        name: name.into(),
+        detail: format!("{kind} · {address}"),
+        status: status.into(),
+        ignored: label.trim().into(),
+    }
 }
 
 impl Preview {
@@ -96,7 +115,7 @@ impl Preview {
 }
 
 impl Render for Preview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zh = self.zh;
         let p = *cx.global::<Palette>();
         let choices = [
@@ -114,30 +133,109 @@ impl Render for Preview {
                 tr(zh, "另存为新的连接", "Create as a new connection"),
             ),
         ];
-        let total = self.items.iter().filter_map(ready_id).count();
-        div().flex().flex_col().gap(unit(10.)).text_size(crate::ui::text(13.)).w_full()
-            .child(div().text_color(p.muted).child(tr(zh,
-                "预览隐藏密码、私钥和代理密码。确认导入后，主进程才会将它们写入本地凭据存储。",
-                "Passwords, private keys and proxy passwords are hidden. Credentials are stored locally after confirmation.")))
-            .child(tr(zh,"发现重复连接时","When duplicate connections are found"))
-            .child(select("import-strategy",json!(self.strategy),choices.iter().map(|&(id,label)|(json!(id),label.into())).collect(),p,cx,move|s,value,_,cx|{
-                if let Some(&(id,_))=choices.iter().find(|(id,_)|value==*id){s.strategy=id;cx.notify();}
-            }))
-            .child(div().flex().flex_col().gap(unit(8.)).max_h(unit(248.)).py(unit(8.))
-                .children(self.items.iter().enumerate().map(|(index,item)|{
-                    let id=ready_id(item).map(str::to_owned);
-                    crate::ui::selection::SelectionControl::new(("connection-import-item",index))
-                        .label(item_label(item,self.masked,zh))
-                        .checked(id.as_ref().is_some_and(|id|self.selected.contains(id)))
-                        .disabled(id.is_none())
-                        .on_change(cx.listener(move|s,on:&bool,w,cx|{
-                            let Some(id)=id.as_ref() else{return;};
-                            if *on{s.selected.insert(id.clone());}else{s.selected.remove(id);}
-                            w.refresh();
-                            cx.notify();
-                        }))
-                })).overflow_y_scrollbar())
-            .child(format!("{} {} / {total}",tr(zh,"已选择","Selected"),self.selected.len()))
+        use crate::ui::text;
+        use gpui_kit::FontWeight;
+        let rows = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let id = ready_id(item).map(str::to_owned);
+                let label = item_label(item, self.masked, zh);
+                let invalid = id.is_none();
+                let status = div()
+                    .max_w(gpui_kit::relative(0.42))
+                    .whitespace_normal()
+                    .text_size(text(11.))
+                    .text_color(if invalid { p.danger } else { p.faint })
+                    .child(label.status.clone());
+                let checked = id.as_ref().is_some_and(|id| self.selected.contains(id));
+                let on_change = cx.listener(move |s, on: &bool, w, cx| {
+                    let Some(id) = id.as_ref() else {
+                        return;
+                    };
+                    if *on {
+                        s.selected.insert(id.clone());
+                    } else {
+                        s.selected.remove(id);
+                    }
+                    w.refresh();
+                    cx.notify();
+                });
+                crate::ui::selection::SelectionControl::new(("connection-import-item", index))
+                    .label(label.accessible())
+                    .checked(checked)
+                    .disabled(invalid)
+                    .into_checkbox(w, cx, on_change)
+                    .w_full()
+                    .flex_none()
+                    .gap(unit(12.))
+                    .items_center()
+                    .px(unit(20.))
+                    .py(unit(12.))
+                    .border_t_1()
+                    .border_color(p.border)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(unit(4.))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(label.name),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_color(p.faint)
+                                    .text_size(text(11.))
+                                    .child(label.detail),
+                            )
+                            .when(!label.ignored.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .text_size(text(11.))
+                                        .text_color(p.faint)
+                                        .whitespace_normal()
+                                        .child(label.ignored),
+                                )
+                            }),
+                    )
+                    .child(status)
+            })
+            .collect::<Vec<_>>();
+        let strategy = select(
+            "import-strategy",
+            json!(self.strategy),
+            choices
+                .iter()
+                .map(|&(id, label)| (json!(id), label.into()))
+                .collect(),
+            p,
+            cx,
+            move |s, value, _, cx| {
+                if let Some(&(id, _)) = choices.iter().find(|(id, _)| value == *id) {
+                    s.strategy = id;
+                    cx.notify();
+                }
+            },
+        );
+        let narrow = w.viewport_size().width < unit(520.);
+        div().flex().flex_col().gap(unit(12.)).text_size(text(12.)).line_height(text(17.)).mx(-unit(16.))
+            .child(div().px(unit(20.)).text_color(p.faint).whitespace_normal().child(tr(
+                zh,
+                "密码、私钥和代理密码不会显示在此预览中，它们只在确认后由主进程写入本地 secret storage。",
+                "Passwords, private keys and proxy passwords are hidden. Credentials are stored locally after confirmation.",
+            )))
+            .child(div().flex().items_center().gap(unit(12.)).px(unit(20.))
+                .when(narrow, |d| d.flex_col().items_start())
+                .child(tr(zh, "发现重复连接时", "When duplicate connections are found"))
+                .child(div().when(!narrow,|d|d.flex_1()).min_w_0().w_full().child(strategy)))
+            .child(div().flex().flex_col().max_h(unit(284.)).children(rows).overflow_y_scrollbar())
     }
 }
 
@@ -268,16 +366,31 @@ impl Workspace {
         let view = cx.weak_entity();
         window.open_alert_dialog(cx, move |dialog, w, cx| {
             let preview = preview.clone();
-            let disabled = preview.read(cx).options().is_none();
+            let state = preview.read(cx);
+            let disabled = state.options().is_none();
+            let count = format!(
+                "{} {} / {}{}",
+                tr(zh, "已选择", "Selected"),
+                state.selected.len(),
+                state.items.iter().filter_map(ready_id).count(),
+                tr(zh, " 项", "")
+            );
             let view = view.clone();
             crate::ui::confirm::form(
                 dialog,
                 w,
                 cx,
                 tr(zh, "导入预览", "Import Preview"),
-                Some("app-connections"),
+                Some("app-eye"),
                 760.,
                 false,
+            )
+            .leading(
+                div()
+                    .flex_1()
+                    .text_color(cx.global::<Palette>().faint)
+                    .text_size(crate::ui::text(12.))
+                    .child(count),
             )
             .ok_disabled(disabled)
             .ok_text(tr(zh, "确认导入", "Confirm Import"))
@@ -529,15 +642,23 @@ mod tests {
             json!({"id":"","status":"ready"}),
             json!({"id":"a","status":"ready","name":"Second","sourceLabel":"source","type":"rdp","conflictProfileId":"mock"}),
         ];
-        let label = item_label(&items[0], false, false);
+        let label = item_label(&items[0], false, false).accessible();
         assert!(
             label.contains("SSH") && label.contains("demo.test:22") && label.contains("legacy")
         );
         assert!(!label.contains("forbidden-marker"));
-        let hidden = item_label(&items[0], true, true);
+        let hidden = item_label(&items[0], true, true).accessible();
         assert!(!hidden.contains("demo.test") && !hidden.contains("synthetic"));
-        assert!(item_label(&items[1], false, false).contains("bad port"));
-        assert!(item_label(&items[3], false, false).contains("Duplicate"));
+        assert!(
+            item_label(&items[1], false, false)
+                .accessible()
+                .contains("bad port")
+        );
+        assert!(
+            item_label(&items[3], false, false)
+                .accessible()
+                .contains("Duplicate")
+        );
         let selected = items
             .iter()
             .filter_map(ready_id)

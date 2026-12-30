@@ -410,7 +410,7 @@ impl Workspace {
                 .border_1()
                 .border_color(p.border)
                 .bg(p.input)
-                .rounded(unit(4.))
+                .rounded(p.button_radius(false))
                 .text_size(crate::ui::text(13.))
                 .gap(unit(8.))
                 .role(Role::Button)
@@ -430,7 +430,11 @@ impl Workspace {
                     .w(unit(90.))
                     .aria_selected(root)
                     .child(icon("material-admin_panel_settings", 14., p.text))
-                    .child(if root { "root" } else { "user" })
+                    .child(crate::ui::button::Size::Regular.label(if root {
+                        "root"
+                    } else {
+                        "user"
+                    }))
                     .when(connected && session["remoteFilesLoading"] != true, |d| {
                         d.on_click(cx.listener(|ws, _, w, cx| ws.socket_access(w, cx)))
                     })
@@ -438,12 +442,12 @@ impl Workspace {
             )
             .child(
                 action("socket-refresh")
-                    .w(unit(68.))
-                    .child(if net.busy {
+                    .w(unit(80.))
+                    .child(crate::ui::button::Size::Regular.label(if net.busy {
                         "…"
                     } else {
                         tr(zh, "刷新", "Refresh")
-                    })
+                    }))
                     .when(connected && !net.pending, |d| {
                         d.on_click(cx.listener(|ws, _, _, cx| ws.refresh_sockets(cx)))
                     })

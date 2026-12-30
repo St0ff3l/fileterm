@@ -215,7 +215,7 @@ impl Workspace {
             let group=confirm::group(p,tr(zh,"常规","General"))
                 .text_size(text(13.)).whitespace_normal()
                 .child(div().text_color(p.muted).child(tr(zh,"备份主密码会保存在本机。已有加密备份需使用原密码，请在保存后重试同步。","The backup password is saved on this device. Use the original password for existing backups, then retry sync.")))
-                .child(crate::prompts::row(p,tr(zh,"同步目标","Sync target"),if s3{"S3"}else{"WebDAV"}))
+                .child(crate::prompts::row(cx,p,tr(zh,"同步目标","Sync target"),if s3{"S3"}else{"WebDAV"}))
                 .children(inputs.iter().zip([tr(zh,"备份主密码","Backup password"),tr(zh,"再次输入备份主密码","Confirm backup password")]).map(|(input,label)|div().flex().flex_col().gap(unit(6.)).child(label).child(form_input(input,p,w,cx).aria_label(label))))
                 .child(div().text_size(text(12.)).text_color(if hint.is_some(){p.warning}else{p.muted}).child(hint.unwrap_or(tr(zh,"密码至少 8 个字符，并同时包含大写字母和小写字母。","Use at least 8 characters with upper and lower case letters."))))
                 .child(div().text_size(text(12.)).text_color(p.muted).child(tr(zh,"忘记密码将无法恢复加密备份。","Encrypted backups cannot be recovered without this password.")));

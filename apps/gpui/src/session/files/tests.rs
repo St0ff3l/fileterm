@@ -376,7 +376,13 @@ impl super::Workspace {
         let panel = fixture_panel(ws, w, cx);
         panel.update(cx,|p,cx|{
             p.ssh=true;
-            let item=Entry::parse(Remote,"/home/demo",&json!({"type":"file","name":"demo.txt","permission":"754","ownerGroup":"deploy:ops"})).unwrap();
+            let (dir, file) = match name {
+                "file-permissions" => ("/srv/app/bin", "deploy.sh"),
+                "rename-file" => ("/srv/config", "production.yaml"),
+                _ => ("/home/demo", "demo.txt"),
+            };
+            p.remote.path=dir.into();
+            let item=Entry::parse(Remote,dir,&json!({"type":"file","name":file,"permission":"754","ownerGroup":"deploy:ops"})).unwrap();
             match name{
                 "file-conflict"=>{
                     p.local.replace("fixture".into(),&[json!({"name":"production.yaml","path":"fixture/production.yaml"})],false,w,cx);

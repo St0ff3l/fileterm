@@ -85,9 +85,9 @@ impl Panel {
             }
         } else {
             Purpose::Share {
-                path: "smb://server.example.test".into(),
+                path: "smb://nas.example".into(),
                 shares: if name == "smb-shares" {
-                    vec!["public".into(), "archive".into()]
+                    vec!["team".into(), "archive".into()]
                 } else {
                     vec![]
                 },
@@ -96,7 +96,7 @@ impl Panel {
         let form = self.access_dialog(purpose, w, cx);
         if name == "smb-shares" {
             form.update(cx, |f, cx| {
-                f.choice = "public".into();
+                f.choice = "team".into();
                 cx.notify();
             });
         }
@@ -240,7 +240,7 @@ impl Access {
                             cx,
                             *cx.global::<crate::Palette>(),
                             "file-smb-change-user",
-                            tr(zh, "更换账号", "Change credentials"),
+                            tr(zh, "更换凭据", "Change credentials"),
                             ButtonVariant::Secondary,
                         )
                         .disabled(busy)
@@ -274,6 +274,14 @@ impl Access {
                 })
             }
         });
+        if !form.read(cx).selecting_share() {
+            let input = if elevated {
+                form.read(cx).password.clone()
+            } else {
+                form.read(cx).user.clone()
+            };
+            input.update(cx, |s, cx| s.focus(w, cx));
+        }
         cx.observe_in(&form, w, move |_, form, w, cx| {
             if form.read(cx).finished {
                 w.close_dialog_by_id(dialog, cx);
@@ -606,25 +614,30 @@ impl Render for Access {
                         ),
                 );
                 if self.selecting_share() {
-                    general = general.child(tr(zh, "共享文件夹", "Shared folder")).child(
-                        select(
-                            "file-smb-share",
-                            json!(self.choice),
-                            shares.iter().map(|s| (json!(s), s.clone())).collect(),
-                            p,
-                            cx,
-                            |form, value, _, cx| {
-                                if !form.busy
-                                    && let Some(name) = value.as_str()
-                                {
-                                    form.choice = name.into();
-                                    form.error = None;
-                                    cx.notify();
-                                }
-                            },
-                        )
-                        .disabled(busy),
-                    );
+                    general = general
+                        .gap(unit(10.))
+                        .pb(unit(14.))
+                        .child(tr(zh, "共享文件夹", "Shared folder"))
+                        .child(
+                            select(
+                                "file-smb-share",
+                                json!(self.choice),
+                                shares.iter().map(|s| (json!(s), s.clone())).collect(),
+                                p,
+                                cx,
+                                |form, value, _, cx| {
+                                    if !form.busy
+                                        && let Some(name) = value.as_str()
+                                    {
+                                        form.choice = name.into();
+                                        form.error = None;
+                                        cx.notify();
+                                    }
+                                },
+                            )
+                            .autofocus()
+                            .disabled(busy),
+                        );
                 }
                 tr(zh, "账号", "Username")
             }

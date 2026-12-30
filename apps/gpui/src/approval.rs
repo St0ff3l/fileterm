@@ -1,4 +1,3 @@
-use crate::ui::PanelButton as _;
 use crate::ui::selection::SelectionControl;
 use crate::{
     Workspace, icon, tr,
@@ -9,7 +8,7 @@ use gpui_kit::{
     base::FocusTrapElement,
     component::{
         Disableable, Sizable,
-        button::{Button, ButtonVariants},
+        button::{Button, ButtonVariant, ButtonVariants},
         scroll::ScrollableElement,
     },
     prelude::*,
@@ -143,17 +142,17 @@ impl Workspace {
             let id = item.id.clone();
             cx.listener(move |ws, _: &ClickEvent, w, cx| ws.resolve_approval(&id, approved, w, cx))
         };
-        let group = |label| crate::ui::confirm::group(p, label).gap(unit(8.));
+        let group = |label| crate::ui::confirm::group(p, label);
         let mut body = div()
             .flex()
             .flex_col()
             .gap(unit(8.))
             .px(unit(16.))
-            .pt(unit(10.))
-            .pb(unit(14.))
+            .pt(unit(16.))
+            .pb(unit(16.))
             .child(
                 group(tr(zh, "常规", "General"))
-                    .child(field("summary"))
+                    .child(div().text_color(p.muted).child(field("summary")))
                     .child(
                         div()
                             .flex()
@@ -161,7 +160,11 @@ impl Workspace {
                             .child(tr(zh, "来源", "Source"))
                             .child(
                                 div()
-                                    .bg(p.chip)
+                                    .font(crate::ui::mono(cx))
+                                    .text_size(text(11.))
+                                    .text_color(p.success)
+                                    .border_1()
+                                    .border_color(p.success)
                                     .rounded_full()
                                     .px(unit(10.))
                                     .child(field("source").to_uppercase()),
@@ -179,8 +182,11 @@ impl Workspace {
                         .focusable()
                         .tab_stop(true)
                         .h((w.viewport_size().height - unit(392.)).clamp(unit(72.), unit(192.)))
-                        .bg(p.bg)
-                        .p(unit(10.))
+                        .bg(p.input)
+                        .border_1()
+                        .border_color(p.border)
+                        .rounded(unit(6.))
+                        .p(unit(12.))
                         .font(crate::ui::mono(cx))
                         .overflow_y_scroll()
                         .child(details.to_owned()),
@@ -261,7 +267,7 @@ impl Workspace {
                             .bg(p.modal)
                             .border_b_1()
                             .border_color(p.border)
-                            .child(icon("app-shield-check", 16., p.text))
+                            .child(icon("app-shield-check", 16., p.faint))
                             .child(div().flex_1().child(title))
                             .child(
                                 Button::new("approval-close")
@@ -281,30 +287,33 @@ impl Workspace {
                             .id(format!("review-{}", item.id)),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .justify_end()
-                            .gap(unit(10.))
-                            .p(unit(12.))
-                            .border_t_1()
-                            .border_color(p.border)
+                        crate::ui::confirm::form_actions(p)
                             .child(
-                                p.panel_button("approval-cancel", zh, w)
-                                    .panel_label(cancel)
-                                    .disabled(item.busy)
-                                    .on_click(respond(false)),
+                                crate::ui::confirm::dialog_button(
+                                    cx,
+                                    p,
+                                    "approval-cancel",
+                                    cancel,
+                                    ButtonVariant::Secondary,
+                                )
+                                .disabled(item.busy)
+                                .on_click(respond(false)),
                             )
                             .child(
-                                p.panel_button("approval-confirm", zh, w)
-                                    .panel_label(tr(zh, "确认", "Confirm"))
-                                    .when_else(
-                                        req["destructive"] == true,
-                                        |b| b.danger(),
-                                        |b| b.primary(),
-                                    )
-                                    .disabled(!item.allowed())
-                                    .on_click(respond(true)),
+                                crate::ui::confirm::dialog_button(
+                                    cx,
+                                    p,
+                                    "approval-confirm",
+                                    tr(zh, "确定", "Confirm"),
+                                    if req["destructive"] == true {
+                                        ButtonVariant::Danger
+                                    } else {
+                                        ButtonVariant::Primary
+                                    },
+                                )
+                                .disabled(!item.allowed())
+                                .when(!item.allowed(), |b| b.opacity(0.5))
+                                .on_click(respond(true)),
                             ),
                     )
                     .test_support(),

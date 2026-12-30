@@ -25,7 +25,7 @@ pub(crate) struct Prompts {
     invalid: bool,
 }
 
-pub(crate) fn row(p: Palette, key: &'static str, value: &str) -> Div {
+pub(crate) fn row(cx: &App, p: Palette, key: &'static str, value: &str) -> Div {
     div()
         .flex()
         .items_center()
@@ -44,6 +44,7 @@ pub(crate) fn row(p: Palette, key: &'static str, value: &str) -> Div {
             div()
                 .min_w_0()
                 .whitespace_normal()
+                .font(mono(cx))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(value.to_owned()),
         )
@@ -221,7 +222,8 @@ impl Workspace {
                 .mt(unit(10.))
                 .mb(unit(8.))
                 .text_size(text(13.))
-                .gap(unit(6.));
+                .gap(unit(if config { 10. } else { 6. }))
+                .pb(unit(if config { 14. } else { 10. }));
             let mut form = confirm::form(
                 dialog,
                 w,
@@ -253,7 +255,7 @@ impl Workspace {
                         }
                         .to_owned(),
                     ))
-                    .child(row(p, tr(zh, "执行目标", "Target"), get("host")));
+                    .child(row(cx, p, tr(zh, "执行目标", "Target"), get("host")));
                 for (key, caption) in [
                     ("path", tr(zh, "目标路径", "Path")),
                     ("service", tr(zh, "服务", "Service")),
@@ -261,7 +263,7 @@ impl Workspace {
                     ("format", tr(zh, "写入格式", "Format")),
                 ] {
                     if !get(key).is_empty() {
-                        info = info.child(row(p, caption, get(key)));
+                        info = info.child(row(cx, p, caption, get(key)));
                     }
                 }
                 if data["root"] == true {
@@ -296,7 +298,7 @@ impl Workspace {
                 );
                 form = form.child(
                     general.child(help(p, hint)).child(
-                        row(p, tr(zh, "执行目标", "Target"), &target)
+                        row(cx, p, tr(zh, "执行目标", "Target"), &target)
                             .child(help(p, get("cwd").to_owned())),
                     ),
                 );
@@ -307,8 +309,9 @@ impl Workspace {
                             140.,
                             div()
                                 .font(mono(cx))
-                                .text_size(text(12.))
-                                .p(unit(10.))
+                                .text_size(text(13.))
+                                .line_height(text(18.))
+                                .p(unit(12.))
                                 .bg(p.input)
                                 .border_1()
                                 .border_color(p.border)
@@ -321,23 +324,18 @@ impl Workspace {
             fields = fields.child(label.to_owned());
             if let Some(a) = &area {
                 fields = fields.child(
-                    div()
-                        .bg(p.input)
-                        .rounded(unit(4.))
-                        .border_1()
-                        .border_color(if a.read(cx).focus_handle(cx).is_focused(w) {
-                            p.faint
-                        } else {
-                            p.border
-                        })
-                        .child(
-                            Textarea::new(a)
-                                .appearance(false)
-                                .bordered(false)
-                                .aria_label(label.to_owned())
-                                .p(unit(8.))
-                                .h(unit(82.)),
-                        ),
+                    p.input_surface(
+                        div().rounded(unit(4.)).border_1(),
+                        a.read(cx).focus_handle(cx).is_focused(w),
+                    )
+                    .child(
+                        Textarea::new(a)
+                            .appearance(false)
+                            .bordered(false)
+                            .aria_label(label.to_owned())
+                            .p(unit(8.))
+                            .h(unit(82.)),
+                    ),
                 );
             } else {
                 fields = fields.child(form_input(&input, p, w, cx).aria_label(label.to_owned()));
@@ -376,8 +374,8 @@ impl Workspace {
                     div()
                         .mb(unit(12.))
                         .border_1()
-                        .border_color(p.border_default)
-                        .bg(p.modal.blend(p.accent.opacity(0.08)))
+                        .border_color(p.outline.opacity(0.25))
+                        .bg(p.modal.blend(p.outline.opacity(0.07)))
                         .p(unit(10.))
                         .flex()
                         .flex_col()

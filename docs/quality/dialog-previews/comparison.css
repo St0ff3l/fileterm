@@ -27,7 +27,9 @@ body.comparing main {
 }
 .comparing .preview-image-link img,
 .comparing #native-controls img {
-  width: 100%;
-  height: min(70vh, 44vw);
+  --frame-height: min(70vh, 44vw);
+  justify-self: center;
+  width: min(var(--pair-width, 100%), var(--frame-height) * var(--pair-ratio, 100));
+  height: var(--frame-height);
   object-fit: contain;
 }

@@ -495,6 +495,7 @@ impl Panel {
         });
         let actor = cx.weak_entity();
         let scope = self.file_scope();
+        let focus = input.clone();
         w.open_alert_dialog(cx, move |dlg, w, cx| {
             let input = input.clone();
             let actor = actor.clone();
@@ -509,6 +510,7 @@ impl Panel {
                     gpui_kit::div()
                         .flex()
                         .flex_col()
+                        .py(crate::ui::unit(2.))
                         .gap(crate::ui::unit(8.))
                         .text_size(crate::ui::text(13.))
                         .child(label)
@@ -558,5 +560,6 @@ impl Panel {
                         .unwrap_or(true)
                 })
         });
+        focus.update(cx, |state, cx| state.focus(w, cx));
     }
 }

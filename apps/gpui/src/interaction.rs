@@ -1,4 +1,4 @@
-use crate::ui::PanelButton as _;
+use crate::ui::confirm::dialog_button;
 use crate::ui::selection::SelectionControl;
 mod layout;
 mod queue;
@@ -13,7 +13,7 @@ use gpui_kit::{
     base::FocusTrapElement,
     component::{
         Disableable, IndexPath,
-        button::ButtonVariants,
+        button::ButtonVariant,
         input::{InputEvent, InputState},
         scroll::ScrollableElement,
         select::{SelectEvent, SelectState},
@@ -232,6 +232,11 @@ impl Workspace {
         let mut add = |label: String, initial: &str, masked: bool| {
             let input = cx.new(|cx| {
                 InputState::new(window, cx)
+                    .placeholder(if request["kind"] == "credentials" && masked {
+                        tr(zh, "输入密码", "Enter password")
+                    } else {
+                        ""
+                    })
                     .default_value(initial.to_owned())
                     .masked(masked)
             });
@@ -507,14 +512,17 @@ impl Workspace {
             div()
         } else if login {
             body = body
-                .px(unit(14.))
-                .pt(unit(10.))
-                .pb(unit(12.))
+                .px(unit(16.))
+                .pt(unit(12.))
+                .pb(unit(32.))
                 .gap(unit(8.))
-                .child(layout::general(request, description, caption, p, zh).gap(unit(6.)));
-            layout::group(p, tr(zh, "认证", "Authentication")).px(unit(18.))
+                .child(layout::general(request, description, caption, p, zh, cx).gap(unit(6.)));
+            layout::group(p, tr(zh, "认证", "Authentication"))
+                .px(unit(18.))
+                .gap(unit(12.))
+                .pb(unit(14.))
         } else {
-            layout::challenge(request, description, caption, p, zh, cx)
+            layout::general(request, description, caption, p, zh, cx)
         };
         if let Some(method) = &item.method {
             let label = tr(zh, "方法", "Method");
@@ -580,47 +588,47 @@ impl Workspace {
             })
         };
         let cancel = tr(zh, "取消", "Cancel");
-        let action = |label: &'static str, choice| {
-            p.panel_button(label, zh, window)
-                .secondary()
-                .text_color(p.text)
-                .panel_label(label)
-                .min_w(unit(68.))
-                .px(unit(14.))
-                .accessibility_id(label)
-                .disabled(item.busy)
-                .on_click(respond(choice))
+        let action = |label: &'static str, choice, primary| {
+            dialog_button(
+                cx,
+                p,
+                label,
+                label,
+                if primary {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Secondary
+                },
+            )
+            .accessibility_id(label)
+            .disabled(item.busy)
+            .on_click(respond(choice))
         };
-        let mut actions = div()
-            .flex()
-            .flex_wrap()
-            .flex_none()
-            .justify_end()
-            .gap(unit(10.))
-            .px(unit(16.))
-            .pt(unit(8.))
-            .pb(unit(10.))
-            .border_t_1()
-            .border_color(p.border)
-            .child(action(cancel, Decision::Cancel));
+        let mut actions =
+            crate::ui::confirm::form_actions(p).child(action(cancel, Decision::Cancel, false));
         if host {
-            let once = action(tr(zh, "只接受本次", "Accept Once"), Decision::Once);
-            actions = if temporary(request) {
-                actions.child(once.primary().text_color(p.on_accent))
-            } else {
-                actions.child(once).child(
-                    action(tr(zh, "接受并保存", "Accept and Save"), Decision::Trust)
-                        .primary()
-                        .text_color(p.on_accent)
-                        .loading(item.busy),
-                )
-            };
+            let temporary = temporary(request);
+            actions = actions.child(action(
+                tr(zh, "只接受本次", "Accept Once"),
+                Decision::Once,
+                temporary,
+            ));
+            if !temporary {
+                actions = actions.child(
+                    action(
+                        tr(zh, "接受并保存", "Accept and Save"),
+                        Decision::Trust,
+                        true,
+                    )
+                    .loading(item.busy),
+                );
+            }
         } else {
+            let disabled = item.busy || item.awaiting_input(cx);
             actions = actions.child(
-                action(tr(zh, "继续连接", "Continue"), Decision::Submit)
-                    .disabled(item.busy || item.awaiting_input(cx))
-                    .primary()
-                    .text_color(p.on_accent)
+                action(tr(zh, "继续连接", "Continue"), Decision::Submit, true)
+                    .disabled(disabled)
+                    .when(disabled, |b| b.opacity(0.5))
                     .loading(item.busy),
             );
         }
@@ -655,7 +663,7 @@ impl Workspace {
                     .w(unit(if login { 620. } else { 500. }))
                     .max_w(window.viewport_size().width - unit(32.))
                     .max_h(window.viewport_size().height - unit(48.))
-                    .rounded(unit(10.))
+                    .rounded(unit(18.))
                     .border_1()
                     .border_color(p.border)
                     .bg(p.modal)
@@ -684,17 +692,9 @@ impl Workspace {
                                     .min_w_0()
                                     .items_center()
                                     .gap(unit(8.))
-                                    .child(crate::ui::icon(
-                                        if host {
-                                            "app-shield"
-                                        } else if login {
-                                            "app-server"
-                                        } else {
-                                            "app-key"
-                                        },
-                                        16.,
-                                        p.muted,
-                                    ))
+                                    .when(login, |d| {
+                                        d.child(crate::ui::icon("app-server", 16., p.muted))
+                                    })
                                     .child(title),
                             )
                             .child(

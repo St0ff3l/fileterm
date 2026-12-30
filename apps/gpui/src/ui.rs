@@ -60,30 +60,15 @@ pub(crate) fn form_input(
 ) -> component::input::Input {
     let focused = state.read(cx).focus_handle(cx).is_focused(w);
     // A custom kit Size also derives the font from the control height.
-    Styled::h(component::input::Input::new(state), unit(36.))
-        .focus_bordered(false)
-        .bg(if focused { p.input_focus } else { p.input })
-        .border_color(p.border)
-        .when(focused, |field| {
-            let mut shadows = vec![
-                BoxShadow::new(unit(0.), unit(0.), p.input_focus_inset)
-                    .spread_radius(unit(1.))
-                    .inset(),
-            ];
-            if p.input_focus_outer.a > 0. {
-                shadows.push(
-                    BoxShadow::new(unit(0.), unit(2.), p.input_focus_outer)
-                        .blur_radius(unit(6.))
-                        .spread_radius(unit(1.)),
-                );
-            }
-            field.shadow(shadows)
-        })
-        .font_weight(FontWeight::NORMAL)
-        .px(unit(10.))
-        .py_0()
-        .rounded(unit(4.))
-        .text_size(text(field_font_size(p, w)))
+    p.input_surface(
+        Styled::h(component::input::Input::new(state), unit(36.)).focus_bordered(false),
+        focused,
+    )
+    .font_weight(FontWeight::NORMAL)
+    .px(unit(10.))
+    .py_0()
+    .rounded(unit(4.))
+    .text_size(text(field_font_size(p, w)))
 }
 
 pub fn ui_font(prefs: &Value) -> Font {
@@ -263,25 +248,36 @@ pub struct Palette {
 
 impl Global for Palette {}
 impl Palette {
+    pub(crate) fn input_surface<T: Styled>(self, field: T, focused: bool) -> T {
+        if !focused {
+            return field.bg(self.input).border_color(self.border);
+        }
+        // Native input widgets cannot host the inset overlay used by a select.
+        self.focus_surface(field)
+            .border_color(self.input_focus.blend(self.input_focus_inset))
+    }
+    fn focus_surface<T: Styled>(self, field: T) -> T {
+        let field = field.bg(self.input_focus);
+        if self.input_focus_outer.a == 0. {
+            return field;
+        }
+        field.shadow(vec![
+            BoxShadow::new(unit(0.), unit(2.), self.input_focus_outer)
+                .blur_radius(unit(6.))
+                .spread_radius(unit(1.)),
+        ])
+    }
     pub(crate) fn focused_field(self, field: Stateful<Div>, id: &'static str) -> Stateful<Div> {
-        field
-            .child(
-                div()
-                    .id(id)
-                    .absolute()
-                    .inset_0()
-                    .rounded(unit(3.))
-                    .border(unit(1.))
-                    .border_color(self.input_focus_inset)
-                    .test_support(),
-            )
-            .when(self.input_focus_outer.a > 0., |d| {
-                d.shadow(vec![
-                    BoxShadow::new(unit(0.), unit(2.), self.input_focus_outer)
-                        .blur_radius(unit(6.))
-                        .spread_radius(unit(1.)),
-                ])
-            })
+        self.focus_surface(field).child(
+            div()
+                .id(id)
+                .absolute()
+                .inset_0()
+                .rounded(unit(3.))
+                .border(unit(1.))
+                .border_color(self.input_focus_inset)
+                .test_support(),
+        )
     }
 
     pub(crate) fn field_hover_border(self) -> Hsla {
@@ -327,7 +323,7 @@ impl Palette {
         }
     }
 
-    fn button_radius(self, square: bool) -> Pixels {
+    pub(crate) fn button_radius(self, square: bool) -> Pixels {
         match (self.pill_buttons, square) {
             (false, _) => unit(4.),
             (true, true) => unit(12.),

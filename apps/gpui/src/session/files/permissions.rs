@@ -203,6 +203,10 @@ fn show<T: 'static>(
             })
         }
     });
+    form.read(cx)
+        .mode
+        .clone()
+        .update(cx, |input, cx| input.focus(w, cx));
     let source = cx.entity();
     form.update(cx, |_, cx| {
         cx.observe_in(&source, w, move |form, panel, w, cx| {
@@ -412,7 +416,7 @@ impl Render for Permissions {
                             .border_1()
                             .border_color(p.border)
                             .bg(p.input)
-                            .child(icon(self.source.item.icon(), 22., p.accent)),
+                            .child(icon(self.source.item.icon(), 22., p.highlight)),
                     )
                     .child(
                         div()
@@ -423,7 +427,7 @@ impl Render for Permissions {
                             .child(
                                 div()
                                     .text_size(crate::ui::text(20.))
-                                    .font_weight(FontWeight::BOLD)
+                                    .font_weight(FontWeight::MEDIUM)
                                     .child(self.source.item.name.clone()),
                             )
                             .child(
@@ -467,7 +471,7 @@ impl Render for Permissions {
             body = body.child(options);
         }
         body = body.child(
-            crate::ui::confirm::group(p, tr(zh, "高级设置", "Advanced"))
+            crate::ui::confirm::group(p, tr(zh, "高级配置", "Advanced"))
                 .px(unit(24.))
                 .gap(unit(8.))
                 .child(
@@ -519,6 +523,7 @@ impl Render for Permissions {
                             div().w(unit(76.)).child(
                                 crate::ui::form_input(&self.mode, p, w, cx)
                                     .aria_label(title)
+                                    .text_center()
                                     .text_color(p.cyan)
                                     .text_size(crate::ui::text(16.))
                                     .disabled(busy),

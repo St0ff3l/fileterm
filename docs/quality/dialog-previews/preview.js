@@ -21,6 +21,19 @@ const samples = [
   ['close-confirm-danger-hover', '危险操作悬停']
 ]
 
+// The Tauri captures are at 100%, the Windows GPUI captures at 125%.
+function fitPair(container) {
+  const images = [...container.querySelectorAll('a img')]
+  if (images.length !== 2 || images.some((img) => !img.complete || !img.naturalWidth)) return
+  const width = Math.max(images[0].naturalWidth, images[1].naturalWidth / 1.25)
+  const height = Math.max(images[0].naturalHeight, images[1].naturalHeight / 1.25)
+  images.forEach((img, i) => {
+    const logicalWidth = img.naturalWidth / (i ? 1.25 : 1)
+    img.style.setProperty('--pair-width', (logicalWidth / width) * 100 + '%')
+    img.style.setProperty('--pair-ratio', logicalWidth / height)
+  })
+}
+
 function showImages(container, id, title, url) {
   const compare = state.client === 'compare'
   const gallery = id === 'form-control-radius'
@@ -43,9 +56,11 @@ function showImages(container, id, title, url) {
     const path = folder + (gallery && (native || compare) ? samples[0][0] : id) + '.png'
     link.href = gallery && (native || compare) ? 'form-control-radius.html?' + url : path
     img.loading = 'lazy'
+    img.onload = compare && id !== 'ai-composer' ? () => fitPair(container) : null
     if (img.getAttribute('src') !== path) img.src = path
     img.alt = title + ' · ' + link.dataset.client
   })
+  if (compare && id !== 'ai-composer') fitPair(container)
 }
 
 function updatePreview() {

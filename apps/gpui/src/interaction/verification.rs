@@ -47,15 +47,21 @@ pub(super) fn body(
                     .id(id)
                     .min_w_0()
                     .font(ui::mono(cx))
-                    .font_weight(FontWeight::BOLD)
+                    .line_height(ui::text(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .child(value.to_owned())
                     .test_support(),
             )
     };
-    div().flex().flex_col().w_full().gap(unit(12.)).p(unit(16.))
-        .child(general(request, description, caption, p, zh))
+    div().flex().flex_col().w_full().gap(unit(18.)).p(unit(16.))
+        .child(general(request, description, caption, p, zh,cx))
         .when(!known.is_empty(), |body| body.child(
-            div().id("fingerprint-warning").text_color(p.danger).whitespace_normal().child(tr(
+            div().id("fingerprint-warning")
+                .bg(p.danger.opacity(0.08))
+                .border_1().border_color(p.danger.opacity(0.3))
+                .rounded(unit(4.)).p(unit(14.))
+                .text_size(ui::text(12.)).line_height(ui::text(19.))
+                .text_color(p.danger).whitespace_normal().child(tr(
                 zh, "检测到该主机保存过的指纹与当前返回值不一致，请谨慎确认。",
                 "The saved fingerprint for this host does not match the current value. Please verify carefully.",
             )).test_support()))

@@ -109,8 +109,8 @@ fn dialog_previews() {
                                 }
                                 "file-editor" => s.open_file_editor(
                                     None,
-                                    "demo.rs".into(),
-                                    Ok("fn main() {\n    println!(\"你好，FileTerm\");\n}\n".into()),
+                                    "app.yaml".into(),
+                                    Ok("server:\n  host: 0.0.0.0\n  port: 8080\n\nlogging:\n  level: info\n".into()),
                                     w,
                                     cx,
                                 ),
@@ -236,9 +236,9 @@ fn dialog_previews() {
                         view.update(cx, |s, cx| {
                             if name == "connection-import" {
                                 s.preview_import(json!({"id":"test","items":[
-                                    {"id":"1","type":"ssh","host":"server.example.test","name":"Production","username":"deploy","status":"ready"},
-                                    {"id":"2","type":"ssh","host":"staging.example.test","name":"Staging","username":"deploy","status":"ready"},
-                                    {"id":"3","type":"ssh","host":"legacy.example.test","name":"Legacy","status":"error","error":"Unsupported authentication method"}
+                                    {"id":"1","type":"ssh","host":"server.example","port":22,"name":"Production","username":"deploy","status":"ready"},
+                                    {"id":"2","type":"ssh","host":"staging.example","port":22,"conflictProfileId":"staging-existing","name":"Staging","username":"deploy","status":"ready"},
+                                    {"id":"3","type":"ssh","host":"legacy.example","name":"Legacy device","status":"invalid","reason":"Unsupported authentication format","unsupportedFields":["privateKeyPath"]}
                                 ]}), w, cx)
                             } else {
                                 s.preview_library_dialog(name, w, cx)
@@ -305,8 +305,8 @@ fn dialog_previews() {
                     ("key-passphrase", "key-passphrase"),
                 ] {
                     window.update(cx,|_,w,cx|view.update(cx,|s,cx|s.request_interaction(json!({
-                                "requestId":name,"flowId":"test","kind":kind,"username":"demo","host":"ssh.example.test","port":22,"connectionName":"开发主机","prompts":[{"prompt":"验证码","echo":false}],
-                                "fingerprint":"SHA256:ExampleHostKey","knownFingerprint":if name=="host-changed"{"SHA256:PreviousHostKey"}else{""}
+                                "requestId":name,"flowId":"test","kind":kind,"username":"deploy","host":"server.example","port":22,"connectionName":"Production","keyName":"id_ed25519","round":2,"prompts":[{"prompt":"Verification code","echo":false}],
+                                "fingerprint":"SHA256:Kj8rWQ...8V0uJw","knownFingerprint":if name=="host-changed"{"SHA256:Previous...Fingerprint"}else{""}
                             }),w,cx))).unwrap();
                     cx.background_executor().timer(settle).await;
                     window
@@ -428,11 +428,15 @@ fn dialog_previews() {
                         .unwrap();
                 }
                 window.update(cx,|_,w,cx|view.update(cx,|s,cx|{
-                            s.queue_approval(json!({"source":"mcp","title":"读取远程文件","summary":"允许工具读取当前会话中的文件？","details":"cat /home/demo/demo.txt","action":"read_file","requestId":"preview","requiresRiskAcknowledgement":true,"params":{"path":"/home/demo/demo.txt"}}),w,cx);
+                            s.queue_approval(json!({"source":"mcp","title":"Read production configuration","summary":"Allow this operation to read a file from the connected server?","details":"cat /srv/config/app.yaml","action":"read_file","requestId":"preview","requiresRiskAcknowledgement":true,"params":{"path":"/srv/config/app.yaml"}}),w,cx);
                         })).unwrap();
                 cx.background_executor().timer(settle).await;
                 window
                     .update(cx, |_, w, cx| {
+                        w.click("approval-risk",cx);
+                    }).unwrap();
+                cx.background_executor().timer(settle).await;
+                window.update(cx, |_, w, cx| {
                         shot("mcp-approval", w, cx);
                         view.update(cx, |s, cx| {
                             s.approvals.clear();
