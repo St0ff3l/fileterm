@@ -80,13 +80,7 @@ pub fn sync(value: &serde_json::Value, w: &mut Window, cx: &mut App) {
 }
 
 #[test]
-fn linux_icons_match_launcher_and_master_assets() {
-    let desktop = fileterm_lib::app_icon::LINUX_DESKTOP_ENTRY;
-    assert!(
-        desktop
-            .lines()
-            .any(|line| line == format!("StartupWMClass={}", app_id("X11")))
-    );
+fn linux_icons_match_master_assets() {
     assert_eq!(app_id("Wayland"), "com.fileterm.gpui");
     assert_eq!(super::index(&serde_json::json!("unknown")), 0);
     for (i, (key, _)) in super::ICONS.iter().enumerate() {
@@ -204,6 +198,12 @@ fn packaged_launcher_updates_both_ids_and_preserves_user_entries() {
     let companion = root.join("applications/com.fileterm.gpui.desktop");
     for path in [&visible, &companion] {
         let entry = std::fs::read_to_string(path).unwrap();
+        // The source template is shared with Tauri. Check the installed GPUI entries.
+        assert!(
+            entry
+                .lines()
+                .any(|line| line == format!("StartupWMClass={}", app_id("X11")))
+        );
         assert!(entry.contains("TryExec=/usr/lib/fileterm-gpui/fileterm-gpui"));
         assert!(entry.contains("Icon=com.fileterm.gpui.runtime"));
     }
