@@ -56,37 +56,36 @@ impl Board {
         let replace = self.replace;
         let name = |id: &str| {
             if id == LOCAL {
-                tr(zh, "本机", "Local").to_owned()
+                tr(zh, "本地", "Local").to_owned()
             } else {
                 ws.sessions
                     .tabs
                     .iter()
                     .find(|t| t["id"] == id)
-                    .and_then(|t| t["title"].as_str())
-                    .unwrap_or(id)
-                    .to_owned()
+                    .map(endpoint_label)
+                    .unwrap_or_else(|| id.to_owned())
             }
         };
         let warning = if replace {
             tr(
                 zh,
-                "将覆盖同名文件，目录合并复制，不删除目标中额外的文件。",
-                "Existing files will be replaced. Folders are merged without deleting extra files.",
+                "将覆盖同名文件；目录合并复制，不删除目标中额外的文件。",
+                "Existing files will be replaced. Folders are merged; extra destination files are kept.",
             )
         } else {
             tr(zh, "同名跳过", "Skip existing")
         };
         let details = format!(
-            "{} → {}\n{}\n{}\n{}",
-            name(&request.source),
-            name(&request.dest),
-            request.target,
+            "{}\n{} → {}\n{}\n{}",
             request
                 .items
                 .iter()
-                .map(|e| e.path.as_str())
+                .map(|e| e.name.as_str())
                 .collect::<Vec<_>>()
-                .join("\n"),
+                .join(", "),
+            name(&request.source),
+            name(&request.dest),
+            request.target,
             warning
         );
         let generation = self.ends.each_ref().map(|e| e.request);
@@ -201,7 +200,10 @@ impl Board {
             let _ = b.update(cx, |b, cx| {
                 b.busy = false;
                 b.error = error;
-                b.message = Some(format!("{} {queued}", tr(zh, "已加入传输队列", "Queued")));
+                b.message = Some(format!(
+                    "{}: {queued}",
+                    tr(zh, "已加入传输队列", "Added to transfer queue")
+                ));
                 cx.notify();
             });
         })

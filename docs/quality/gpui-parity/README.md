@@ -13,6 +13,9 @@
 | [后台会话](background.md)              | 搜索与排序、多首页隔离、接回、重连、关闭确认                                    | [五组预览](../region-previews/index.html?client=compare&q=home-background)。真实连接待验。                                       |
 | [外部操作审批](approval.md)            | 风险勾选、提交中、危险操作、拒绝、失效与锁定                                    | [四组预览](../region-previews/index.html?client=compare&q=home-approval)。不执行外部操作。                                       |
 | [独立管理器](manager-windows.md)       | 标题图标、筛选和排序、切换分组、页脚、关闭返回                                  | 两组同数据预览。右键、拖动与导入仍待核对。                                                                                       |
+| [首页与会话 → 工具标签](tool-tabs.md)  | 原位替换、邻位插入、返回、关闭、锁屏、重启与管理模式                            | [十组并排预览](../region-previews/index.html?client=compare&q=tool-)。中英文工具栏与禁用状态在四种缩放下执行点击回归。           |
+| [文件传输](transfer-home.md)           | 来源和目标、首次目录、返回按钮、选择与清除、任务入口                            | [四组入口和状态](../region-previews/index.html?client=compare&q=tool-transfer-)。未在真实远端执行复制与删除。                    |
+| [版本控制](version-tabs.md)            | 独立本机和 SSH 标签、目录、最近仓库、重连、锁定与失效                           | [六种状态](../region-previews/index.html?client=compare&q=tool-version-)。真实 SSH 断线重连仍需实机验证。                        |
 
 ## 未完成范围
 

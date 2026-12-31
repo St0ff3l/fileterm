@@ -180,24 +180,32 @@ impl Panel<'_> {
             return footer.py(unit(6.)).child(
                 row()
                     .flex_1()
-                    .p(unit(8.))
+                    .py(unit(7.))
+                    .pl(unit(10.))
+                    .pr(unit(8.))
                     .gap(unit(8.))
                     .bg(p.danger_surface)
                     .rounded(unit(6.))
                     .border(unit(1.))
                     .border_color(p.border.blend(p.danger.opacity(0.28)))
                     .items_start()
-                    .child(icon("app-circle-x", 16., p.danger))
+                    .child(icon("app-circle-x", 14., p.danger).mt(unit(2.)))
                     .child(
                         div()
                             .flex_1()
                             .max_h(unit(76.))
+                            .pr(unit(8.))
                             .overflow_y_scrollbar()
                             .id("vc-error")
                             .text_size(text(12.))
                             .line_height(text(18.))
                             .text_color(p.text)
-                            .child(crate::editor::localize_connection_error(error, zh)),
+                            .child(
+                                div()
+                                    .id("vc-error-body")
+                                    .role(Role::Alert)
+                                    .child(crate::editor::localize_connection_error(error, zh)),
+                            ),
                     )
                     .child(
                         glyph(
@@ -207,6 +215,7 @@ impl Panel<'_> {
                             tr(zh, "关闭", "Close"),
                             false,
                         )
+                        .w(unit(22.))
                         .on_click(self.edit(cx, |b, _| b.error = None)),
                     ),
             );
@@ -215,7 +224,12 @@ impl Panel<'_> {
             .when(show_busy, |d| {
                 d.child(div().size(unit(6.)).rounded_full().bg(p.info))
             })
-            .child(ellipsis(status))
+            .child(
+                ellipsis(status.clone())
+                    .id("vc-status")
+                    .role(Role::Status)
+                    .tooltip(move |w, cx| crate::ui::compact_tip(status.clone(), w, cx)),
+            )
     }
 }
 
@@ -239,6 +253,8 @@ impl Workspace {
             return div();
         };
         let available = b.source.available(self);
+        let home = (b.source == Source::Local && b.from_home && !self.server_mode())
+            .then(|| self.back_to_home(cx).into_any_element());
         let b = self.sessions.versions.get_mut(key).unwrap();
         let busy = b.foreground_busy();
         let editing = b.editing(cx);
@@ -292,7 +308,7 @@ impl Workspace {
             width: design(w.viewport_size().width),
         };
         let masked = self.store.preferences["maskConnectionAddresses"] == true;
-        let host = b.source.host_label(&self.sessions.tabs, masked, zh);
+        let host = b.source.host_label(masked, zh);
         let (mut header, body) = if let Source::Repository(id) = &b.source {
             let profile_id = self
                 .sessions
@@ -327,10 +343,14 @@ impl Workspace {
             };
             (header, body)
         } else {
-            let header = panel.source_header(&host, &self.store.profiles, available, w, cx);
+            let header = panel.source_header(&host, &self.store.profiles, available, home, w, cx);
             let body = if !available {
-                empty(p).flex_1().child(icon("app-server",24.,p.faint))
-                    .child(tr(zh,"SSH 会话已结束或重连，请从对应服务器的文件面板重新打开。","The SSH session ended or reconnected. Reopen version control from the server’s file panel."))
+                empty(p).flex_1().child(icon("app-server", 24., p.faint))
+                    .gap(unit(8.))
+                    .child(div().id("vc-disconnected").test_support().role(Role::Alert).child(tr(
+                        zh, "SSH 会话已结束或重连，请从对应服务器的文件面板重新打开。",
+                        "The SSH session ended or reconnected. Reopen version control from the server’s file panel."
+                    )))
             } else if b.root.is_empty() {
                 panel.welcome(w, cx)
             } else {
@@ -367,8 +387,15 @@ impl Workspace {
             .bg(p.panel)
             .text_color(p.text)
             .text_size(text(13.))
-            .child(header.id("version-workspace").test_support())
-            .child(body)
-            .child(panel.footer(&host, show_busy, cx))
+            // Namespace GPUI's implicit control state (e.g. popovers and
+            // copy feedback) just as React keys each workspace by tab ID.
+            .child(
+                column()
+                    .id(format!("version-tab-{key}"))
+                    .size_full()
+                    .child(header.id("version-workspace").test_support())
+                    .child(body)
+                    .child(panel.footer(&host, show_busy, cx)),
+            )
     }
 }

@@ -115,7 +115,12 @@ impl Workspace {
                 d.child(
                     p.action_button("clear-transfer-history")
                         .ghost()
-                        .h(unit(24.))
+                        .h(unit(22.))
+                        .px(unit(8.))
+                        .border_1()
+                        .border_color(p.border)
+                        .rounded_full()
+                        .text_color(p.muted)
                         .text_size(text(11.))
                         .disabled(ids.is_empty() || ids.iter().any(|id| c.pending.contains(id)))
                         .toolbar_label(tr(zh, "清理记录", "Clear History"))
@@ -137,9 +142,9 @@ impl Workspace {
             titles: [
                 all,
                 tr(zh, "进行中", "In Progress"),
-                tr(zh, "已完成", "Completed"),
+                tr(zh, "已完成/终止", "Completed/Stopped"),
             ],
-            font: 11.,
+            font: 12.,
             palette: p,
             disabled: [false; 3],
         }
@@ -162,9 +167,9 @@ impl Workspace {
                 all,
                 tr(zh, "下载", "Download"),
                 tr(zh, "上传", "Upload"),
-                tr(zh, "复制", "Copy"),
+                tr(zh, "服务器间复制", "Server-to-server copy"),
             ],
-            font: 11.,
+            font: 12.,
             palette: p,
             disabled: [false; 4],
         }
@@ -172,7 +177,7 @@ impl Workspace {
             tr(zh, "传输方向", "Transfer direction"),
             ["tasks-any", "tasks-download", "tasks-upload", "tasks-copy"],
             (width - 22.).max(1.),
-            18.,
+            24.,
             cx,
             |ws, i, cx| {
                 ws.library.transfers.direction = i;
@@ -189,7 +194,7 @@ impl Workspace {
             .border_color(p.border)
             .child(status)
             .child(direction)
-            .child(div().text_size(text(11.)).text_color(p.muted).child(tr(
+            .child(div().px(unit(2.)).text_size(text(11.)).line_height(text(15.95)).text_color(p.text.opacity(0.72)).child(tr(
                 zh,
                 "文件传输使用 .fileterm-part 断点续传，校验后替换目标。",
                 "File transfers resume from .fileterm-part and replace targets after verification.",
@@ -198,13 +203,19 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(unit(4.))
-            .p(unit(6.))
+            .p(unit(8.))
             .when(tasks.is_empty(), |d| {
-                d.child(div().p(unit(16.)).text_color(p.muted).child(tr(
-                    zh,
-                    "暂无传输任务",
-                    "No transfer tasks",
-                )))
+                d.child(
+                    div()
+                        .id("transfer-empty")
+                        .test_support()
+                        .min_h(unit(90.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(p.faint)
+                        .child(tr(zh, "暂无传输任务", "No transfer tasks")),
+                )
             })
             .children(tasks.into_iter().map(|t| self.transfer_card(t, cx)));
         Some(
@@ -219,10 +230,10 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .occlude()
-                .bg(p.modal)
+                .bg(p.card)
                 .text_color(p.text)
                 .text_size(text(12.))
-                .rounded(unit(10.))
+                .rounded(unit(6.))
                 .shadow_lg()
                 .border_1()
                 .border_color(p.border)
@@ -231,7 +242,7 @@ impl Workspace {
                 .child(filters)
                 .child(crate::scroll::bounded(
                     "transfer-list",
-                    (height - 150.).max(1.),
+                    (height - 142.).max(1.),
                     list,
                     p,
                 ))

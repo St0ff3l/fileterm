@@ -85,7 +85,7 @@ export function VersionPreview({ id, variant }: { id: string; variant: ThemeVari
           isConnected
           maskConnectionAddresses={false}
           svnProfiles={scene.profile ? [svnProfile] : []}
-          onBackToHome={noop}
+          onBackToHome={scene.ssh ? undefined : noop}
           onOpenSvn={noop}
           onCreateSvn={noop}
         />

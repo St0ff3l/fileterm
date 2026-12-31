@@ -79,7 +79,7 @@ fn version_control_tabs_preserve_home_and_reject_reconnected_ssh(
             assert!(b.preview.is_null());
             ws.sessions.tabs.push(json!({"id":"ssh-a","sessionType":"ssh","status":"connected"}));
             ws.sessions.snapshot["sessions"]["ssh-a"] = json!({"connected":true,"sshConnectionId":"1","aiSessionRevision":"unchanged","capabilities":{"shellIntegration":true}});
-            let src = Source::Remote("ssh-a".into(), "1".into());
+            let src = Source::Remote { id:"ssh-a".into(), revision:"1".into(), host:"demo".into() };
             assert!(src.available(ws));
             ws.sessions.snapshot["sessions"]["ssh-a"]["sshConnectionId"] = "2".into();
             assert!(!src.available(ws));
@@ -182,13 +182,18 @@ impl crate::Workspace {
                 self.sessions.snapshot["sessions"][id] = json!({
                     "connected":true,"sshConnectionId":revision,"capabilities":{"shellIntegration":true}
                 });
-                Source::Remote(id.to_owned(), revision.to_owned())
+                Source::Remote {
+                    id: id.to_owned(),
+                    revision: revision.to_owned(),
+                    host: string(&ssh["title"]).into(),
+                }
             } else {
                 Source::Local
             };
             assert!(source.available(self));
             let mut b = Board::new(source, self.zh, path.into(), &self.store.app, w, cx);
             b.timer = true;
+            b.from_home = b.source == Source::Local && data["fromHome"] != false;
             b.kind = if b.repo { "svn" } else { kind }.into();
             b.root = path.into();
             b.recent = list(&data["recent"]).to_vec();

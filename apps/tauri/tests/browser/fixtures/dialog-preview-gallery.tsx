@@ -3,6 +3,7 @@ import { version } from '../../../../../package.json'
 import { HomeWorkspace } from '../../../src/renderer/features/workspace/home-workspace'
 import { SessionLockScreen } from '../../../src/renderer/features/security/session-lock-screen'
 import { ServerPreview, serverApi, updatePreviews } from './server-preview'
+import { ToolPreview } from './tool-preview'
 import { VersionPreview, versionApi, svnProfile } from './version-preview'
 import { WorkspacePreview, fileMenuScenes, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
@@ -171,6 +172,7 @@ function settings(theme, initialTab, inline = false, preferences = {}) {
 }
 
 function renderContent(id, theme) {
+  if (id.startsWith('tool-')) return <ToolPreview id={id} />
   if (id.startsWith('home-')) {
     const background = id.startsWith('home-background')
     return (
@@ -843,6 +845,14 @@ window.renderPreview = (id, mode, shape) => {
         : /^(workspace|tools|copilot)-/.test(id)
           ? { ...previewFileterm, ...workspaceApi }
           : previewFileterm
+  if (id.startsWith('tool-'))
+    window.fileterm = {
+      ...previewFileterm,
+      ...versionApi('version-empty'),
+      onTransferUpdate: () => noop,
+      listLocalDirectory: async () => ({ path: 'fixture', items: [] }),
+      browseTransferDirectory: async () => []
+    }
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 
   if (fileMenuScenes.includes(id))
@@ -861,6 +871,8 @@ window.renderPreview = (id, mode, shape) => {
     }
   }
   // Set the platform before resolving fonts, even when reusing the previous scene's document.
+  if (id.startsWith('tool-')) document.documentElement.dataset.runtime = 'tauri'
+  else delete document.documentElement.dataset.runtime
   if (window.fileterm?.platform === 'darwin') document.documentElement.dataset.platform = 'darwin'
   else delete document.documentElement.dataset.platform
   applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))

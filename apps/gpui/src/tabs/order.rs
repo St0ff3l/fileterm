@@ -346,7 +346,7 @@ mod tests {
                     Tab::Home(Page::VersionControl(0)),
                     Tab::Home(Page::Transfers),
                 ];
-                s.version_targets = vec![("a".into(), "/repo".into())];
+                s.version_targets.insert(1, ("a".into(), "rev".into()));
                 s.transfer_source = Some("b".into());
                 assert_eq!(s.visible_tabs(true), [3, 4]);
                 s.home = 3;

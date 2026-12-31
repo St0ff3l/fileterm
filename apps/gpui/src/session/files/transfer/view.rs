@@ -24,6 +24,8 @@ impl Render for Board {
         }
         let narrow = w.viewport_size().width <= unit(850.);
         let (p, zh) = (ws.palette, ws.zh);
+        let from_home = ws.tool_from_home(crate::Page::Transfers);
+        let host_rail = ws.server_mode();
         let right_label = tr(zh, "复制到右侧 →", "Copy to right →");
         // Reserve the directional label before either pane becomes active.
         let size = crate::ui::button::Size::Small;
@@ -33,10 +35,21 @@ impl Render for Board {
             Some(_) => tr(zh, "← 复制到左侧", "← Copy to left"),
             None => tr(zh, "复制", "Copy"),
         };
-        let ready = self.ready(ws)
-            && self
-                .active
-                .is_some_and(|i| !self.ends[i].files.picked().is_empty());
+        let selected = self.active.is_some_and(|i| {
+            let files = &self.ends[i].files;
+            files
+                .visible_entries()
+                .any(|e| e.regular() && files.selected.contains(&e.path))
+        });
+        let ready = selected && self.ready(ws);
+        // Preserve the last valid selection's appearance during refresh. GPUI
+        // keeps the actual action disabled until both listings are current.
+        let refreshing = selected
+            && !ready
+            && self.ends[0].id != self.ends[1].id
+            && (0..2).all(|i| {
+                self.has_directory(i, ws) && self.ends[i].files.path != local::WINDOWS_DRIVES_PATH
+            });
         let policy = select(
             "copy-policy",
             json!(self.replace),
@@ -53,38 +66,68 @@ impl Render for Board {
                 }
             },
         )
-        .toolbar(self.busy);
+        .aria_label(tr(zh, "同名文件处理", "Existing files"))
+        .transfer_toolbar(self.busy);
         let header = line()
+            .flex_none()
             .when(narrow, |d| d.flex_wrap())
+            .when(from_home, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+                        .child(crate::chrome::back_to_home(
+                            self.owner.clone(),
+                            p,
+                            zh,
+                            crate::Page::Transfers,
+                        )),
+                )
+                .child(
+                    div()
+                        .id("transfer-divider")
+                        .test_support()
+                        .flex_none()
+                        .w(unit(1.))
+                        .h(unit(18.))
+                        .bg(p.border),
+                )
+            })
             .child(
                 div()
+                    .id("transfer-title")
+                    .test_support()
+                    .role(Role::Heading)
                     .flex_1()
-                    .min_w(unit(240.))
-                    .when(narrow, |d| d.flex_basis(relative(1.)))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(text(14.))
-                            .line_height(text(19.6))
-                            .mb(unit(4.))
-                            .child(tr(zh, "文件传输", "File transfer")),
-                    )
-                    .child(
-                        div()
-                            .text_color(p.muted)
-                            .text_size(text(11.))
-                            .line_height(text(15.4))
-                            .child(tr(
-                                zh,
-                                "服务器间复制通过本机中转，请保持 FileTerm 运行。",
-                                "Copies between servers pass through this computer. Keep FileTerm running.",
-                            )),
-                    ),
+                    .min_w(unit(200.))
+                    // At narrow widths only a heading that is the toolbar's
+                    // first child takes a full row.
+                    .when(narrow && !from_home, |d| d.flex_basis(relative(1.)))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(14.))
+                    .line_height(text(19.6))
+                    .child(tr(zh, "文件传输", "File transfer")),
             )
             .child(
                 div()
                     .flex()
-                    .w(unit(if zh { 128. } else { 168. }))
+                    .min_w(unit(128.))
+                    .when(zh, |d| d.flex_none().w(unit(128.)))
+                    .when(!zh, |d| {
+                        let ch = w
+                            .text_system()
+                            .shape_line(
+                                "0".into(),
+                                text(crate::ui::small_control_font_size(p, w))
+                                    .to_pixels(w.rem_size()),
+                                &[w.text_style().to_run(1)],
+                                None,
+                            )
+                            .width();
+                        d.w(ch * 16. + unit(44.))
+                    })
+                    .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
                     .child(policy),
             )
             .child(
@@ -92,20 +135,24 @@ impl Render for Board {
                     .primary()
                     .small()
                     .h(unit(28.))
-                    .min_w(unit(90.).max(reserve + unit(18.)))
+                    .min_w(reserve + unit(18.))
                     .px(unit(8.))
                     .flex_none()
-                    .rounded(unit(4.))
                     .accessibility_label(copy)
                     .loading(self.busy)
                     .disabled(!ready)
-                    .when(!ready, |button| {
+                    .when(!ready && !refreshing, |button| {
                         // CSS fades the entire button over the workspace, including its label.
                         let alpha = if self.busy { 0.8 } else { 0.55 };
-                        button.bg(p.accent.opacity(alpha))
+                        button
+                            .bg(p.accent.opacity(alpha))
                             .text_color(p.bg.blend(p.on_accent.opacity(alpha)))
                     })
+                    .when(refreshing, |button| {
+                        button.bg(p.accent).text_color(p.on_accent)
+                    })
                     .child(size.label(copy).strong())
+                    .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|b, _, w, cx| {
                         if let Some(i) = b.active {
                             b.confirm(i, w, cx)
@@ -124,21 +171,24 @@ impl Render for Board {
                 .top_0()
                 .bottom_0()
                 .w(unit(12.))
-                .bg(p.section)
+                .bg(p.toolbar)
                 .border_l_1()
                 .border_r_1()
                 .border_color(p.border_default)
         };
-        let feedback = line()
+        let feedback = div()
+            .id("transfer-feedback")
+            .test_support()
+            .flex_none()
             .text_color(p.muted)
             .text_size(text(11.))
             .line_height(text(15.4))
-            .children(self.message.clone())
-            .children(
-                self.error
-                    .clone()
-                    .map(|e| div().text_color(p.danger).child(e)),
-            )
+            .when_some(self.error.as_ref(), |d, error| {
+                d.role(Role::Alert).text_color(p.danger).child(error.clone())
+            })
+            .when_some(self.message.as_ref().filter(|_| self.error.is_none()), |d, message| {
+                d.role(Role::Status).child(message.clone())
+            })
             .when(self.message.is_none() && self.error.is_none(), |d| {
                 let help = tr(
                     zh,
@@ -162,17 +212,25 @@ impl Render for Board {
             .min_h_0()
             .gap(unit(8.))
             .relative()
-            .px(unit(24.))
+            .pl(unit(if host_rail { 12. } else { 24. }))
+            .pr(unit(24.))
             .py(unit(if narrow { 8. } else { 12. }))
             .text_color(p.text)
             .text_size(text(12.))
             .line_height(text(16.8))
             .bg(p.bg)
-            .child(frame().left_0())
+            .on_any_mouse_down(cx.listener(|b, _, _, cx| {
+                b.active = None;
+                for e in &mut b.ends {
+                    e.files.clear();
+                }
+                cx.notify();
+            }))
+            .when(!host_rail, |d| d.child(frame().left_0()))
             .child(frame().right_0())
             .child(header)
             .child(panes)
-            .child(feedback.min_h(unit(if narrow { 33.6 } else { 16.8 })))
+            .child(feedback.min_h(text(if narrow { 30.8 } else { 15.4 })))
     }
 }
 impl Board {
@@ -180,6 +238,11 @@ impl Board {
         let (p, zh) = (ws.palette, ws.zh);
         let end = &self.ends[i];
         let files = &end.files;
+        let side = if i == 0 {
+            tr(zh, "左侧连接", "Left connection")
+        } else {
+            tr(zh, "右侧连接", "Right connection")
+        };
         let mut unavailable = vec![];
         let mut options = vec![(json!(LOCAL), tr(zh, "本地", "Local").into())];
         for t in ws.sessions.tabs.iter().filter(|t| supported(t)) {
@@ -187,18 +250,7 @@ impl Board {
             if !connected(ws, id) {
                 unavailable.push(json!(id));
             }
-            options.push((
-                json!(id),
-                format!(
-                    "{} · {}",
-                    t["title"].as_str().unwrap_or(id),
-                    if t["sessionType"] == "ftp" {
-                        "FTP"
-                    } else {
-                        "SFTP"
-                    }
-                ),
-            ));
+            options.push((json!(id), endpoint_label(t)));
         }
         let select = select(
             if i == 0 {
@@ -217,25 +269,30 @@ impl Board {
             },
         )
         .unavailable(unavailable)
-        .toolbar(self.busy);
+        .aria_label(side)
+        .transfer_toolbar(self.busy);
         let available = connected(ws, &end.id);
+        // Activating a pane by mouse includes its path, filter and table but
+        // excludes the refresh button, which must not change copy direction.
+        let activate = || {
+            cx.listener(move |b, _: &MouseDownEvent, _, cx| {
+                if b.active != Some(i) {
+                    b.active = Some(i);
+                    cx.notify();
+                }
+            })
+        };
         let heading = line()
             .px(unit(8.))
             .py(unit(6.))
             .flex_none()
-            .bg(p.section)
+            .bg(p.toolbar)
             .rounded_t(unit(9.))
             .child(
                 div()
                     .min_w_0()
                     .flex_1()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |b, _, _, cx| {
-                            b.active = Some(i);
-                            cx.notify()
-                        }),
-                    )
+                    .capture_any_mouse_down(activate())
                     .child(select),
             )
             .child(
@@ -246,6 +303,7 @@ impl Board {
                     .h(unit(28.))
                     .loading(files.loading)
                     .disabled(self.busy || !available || files.loading)
+                    .accessibility_label(tr(zh, "刷新", "Refresh"))
                     .map(crate::ui::button_tip(tr(zh, "刷新", "Refresh")))
                     .child(icon("app-refresh", 14., p.muted))
                     .on_click(cx.listener(move |b, _, w, cx| {
@@ -265,14 +323,20 @@ impl Board {
             .border_b_1()
             .border_color(p.border)
             .flex_shrink_0()
-            .child(div().text_color(p.faint).text_size(text(11.)).child(label))
-            .child(FileField::path(
+            .bg(if p.dark { p.card } else { p.bg })
+            .child(
+                div()
+                    .text_color(p.faint)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(text(11.))
+                    .child(label),
+            )
+            .child(FileField::transfer_path(
                 id,
                 &files.path_input,
                 label,
                 p,
                 !available || self.busy,
-                div(),
             ));
         let filter = super::super::toolbar::FilterBar {
             id,
@@ -281,20 +345,28 @@ impl Board {
             disabled: !available || self.busy,
             transfer: true,
         }
-        .render(files, cx, move |b| &mut b.ends[i].files);
+        .render(files, cx, move |b| &mut b.ends[i].files)
+        .bg(p.panel);
         let mut head = div()
             .flex()
             .items_center()
             .h(unit(24.))
             .flex_shrink_0()
-            .bg(p.bg)
-            .text_color(p.muted)
+            .bg(if p.dark { p.bg } else { p.toolbar })
+            .text_color(if p.dark { p.muted } else { p.faint })
+            .font_weight(FontWeight::MEDIUM)
             .text_size(text(10.))
             .line_height(text(14.));
         for (col, label) in super::super::table::labels(zh).into_iter().enumerate() {
+            let sorted = files
+                .sort
+                .filter(|(key, _)| end.explicit_sort && *key == col);
             head = head.child(
                 div()
                     .id(("transfer-heading", i * 6 + col))
+                    .flex()
+                    .items_center()
+                    .gap(unit(6.))
                     .px(unit(10.))
                     .truncate()
                     .flex_shrink_0()
@@ -304,13 +376,20 @@ impl Board {
                     .role(Role::Button)
                     .aria_label(label)
                     .tab_index(0)
-                    .child(match files.sort {
-                        Some((key, desc)) if key == col => {
-                            format!("{label} {}", if desc { "↓" } else { "↑" })
-                        }
-                        _ => label.to_owned(),
+                    .child(label)
+                    .when_some(sorted, |d, (_, desc)| {
+                        d.text_color(p.text).child(icon(
+                            if desc {
+                                "app-arrow-down"
+                            } else {
+                                "app-arrow-up"
+                            },
+                            11.,
+                            p.faint,
+                        ))
                     })
                     .on_click(cx.listener(move |b, _, _, cx| {
+                        b.ends[i].explicit_sort = true;
                         let f = &mut b.ends[i].files;
                         f.sort = Some((col, f.sort == Some((col, false))));
                         f.rebuild();
@@ -320,30 +399,36 @@ impl Board {
             );
         }
         let mut body = div().flex_1().min_h_0().relative().overflow_hidden();
-        if !available || revision(ws, &end.id) != end.revision {
-            body = body.child(div().p(unit(12.)).text_color(p.warning).child(tr(
+        let error = if !available || revision(ws, &end.id) != end.revision {
+            Some(tr(
                 zh,
                 "连接已断开或处于 root 模式，请重新连接并切回普通用户文件模式。",
-                "Reconnect in normal user mode and refresh.",
-            )));
-        } else if let Some(e) = &end.error {
+                "Reconnect and use the regular user file mode to browse this connection.",
+            ))
+        } else {
+            end.error.as_deref()
+        };
+        if error.is_some() || files.visible.is_empty() {
             body = body.child(
                 div()
-                    .bg(p.section)
+                    .flex()
+                    .items_center()
+                    .h(unit(24.))
+                    .px(unit(10.))
+                    .bg(p.card)
+                    .border_b_1()
+                    .border_color(p.text.opacity(if p.dark { 0.045 } else { 0.05 }))
                     .text_size(text(11.))
-                    .px(unit(8.))
-                    .py(unit(6.))
-                    .text_color(p.danger)
-                    .child(e.clone()),
+                    .child(if files.loading {
+                        tr(zh, "正在读取目录…", "Loading directory…")
+                    } else {
+                        tr(
+                            zh,
+                            "打开连接后将在这里显示远程文件。",
+                            "Remote files will appear here after you open a connection.",
+                        )
+                    }),
             );
-        } else if files.loading && files.items.is_empty() {
-            body = body.child(tr(zh, "正在读取目录…", "Loading directory…"));
-        } else if files.visible.is_empty() {
-            body = body.child(div().p(unit(12.)).text_color(p.muted).child(tr(
-                zh,
-                "此目录为空",
-                "This directory is empty",
-            )));
         } else {
             let list = uniform_list(
                 ("transfer-list", i),
@@ -407,11 +492,8 @@ impl Board {
             );
         div()
             .id(("transfer-side", i))
-            .aria_label(if i == 0 {
-                tr(zh, "左侧", "Left pane")
-            } else {
-                tr(zh, "右侧", "Right pane")
-            })
+            .test_support()
+            .aria_label(side)
             .flex_1()
             .flex()
             .flex_col()
@@ -421,7 +503,8 @@ impl Board {
             .border_1()
             .border_color(p.border_default)
             .rounded(unit(10.))
-            .bg(p.card)
+            .bg(p.panel)
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .drag_over::<Drag>(move |s, _, _, _| s.border_color(p.accent).bg(p.active))
             .on_drop(cx.listener(move |b, drag: &Drag, w, cx| {
                 if i != drag.source
@@ -432,16 +515,36 @@ impl Board {
                 }
             }))
             .child(heading)
-            .child(inputs)
-            .child(filter)
+            .child(inputs.capture_any_mouse_down(activate()))
+            .child(filter.capture_any_mouse_down(activate()))
+            .when_some(error, |d, error| {
+                d.child(
+                    div()
+                        .id(("transfer-error", i))
+                        .capture_any_mouse_down(activate())
+                        .test_support()
+                        .role(Role::Alert)
+                        .flex_none()
+                        .bg(p.section)
+                        .text_size(text(11.))
+                        .line_height(text(15.4))
+                        .px(unit(8.))
+                        .py(unit(6.))
+                        .text_color(p.danger)
+                        .child(error.to_owned()),
+                )
+            })
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
-                    .child(div().size_full().child(table).overflow_x_scrollbar()),
+                    .capture_any_mouse_down(activate())
+                    .id(("transfer-columns", i))
+                    .overflow_x_scroll()
+                    .child(table),
             )
-            .child(footer)
+            .child(footer.capture_any_mouse_down(activate()))
     }
     fn row(
         &self,
@@ -479,15 +582,17 @@ impl Board {
             ))
             .h(unit(24.))
             .role(Role::ListBoxOption)
+            .border_b_1()
+            .border_color(p.text.opacity(if p.dark { 0.045 } else { 0.05 }))
             .bg(if selected {
                 p.active
             } else if at % 2 == 1 {
-                p.sidebar
+                if p.dark { p.sidebar } else { p.hover }
             } else {
                 p.card
             })
             .when(cut, |d| d.opacity(if selected { 0.78 } else { 0.52 }))
-            .when(!selected, |d| d.hover(move |d| d.bg(p.hover)))
+            .when(!selected, |d| d.hover(move |d| d.bg(p.active)))
             .child(
                 line()
                     .px(unit(10.))

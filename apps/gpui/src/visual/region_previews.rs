@@ -1,3 +1,4 @@
+mod tools;
 use crate::Workspace;
 use gpui_kit::component::WindowExt;
 use gpui_kit::{
@@ -538,6 +539,7 @@ fn mac_region_previews() {
         versions(&mut app, &view, &dir);
         archive(&mut app, main.into(), &view, &dir);
         managers(&mut app, &view, &dir);
+        tools::capture_tools(&mut app, &view, &dir);
         drop(app);
         fileterm_lib::services::logging::flush();
         std::fs::remove_dir_all(root).unwrap();

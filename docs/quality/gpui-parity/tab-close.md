@@ -36,5 +36,5 @@
 
 - Tauri 对照了 [workspace-tab-navigation](../../../apps/tauri/tests/renderer/workspace-tab-navigation.test.mjs)、[file-transfer](../../../apps/tauri/tests/renderer/file-transfer.test.mjs)、[network-connections](../../../apps/tauri/tests/renderer/network-connections.test.mjs) 和 [version-control-tabs](../../../apps/tauri/tests/renderer/version-control-tabs.test.mjs) 的断言。
 - GPUI 的 `tabs::close_tests`、`tabs::order::tests`、`tabs::state::tests` 覆盖按键与取消、同组与跨组邻居、监控清理、外部隐藏成功与失败、过期回包、首页身份与筛选关联、顺序恢复、版本控制与 PID 排除。测试使用隔离目录、模拟快照或 GPUI 测试窗口。邻居激活测试只写入三个模拟标签，检查关闭第一项前后，界面与后端是否都选中第二项。没有启动连接线程或断开真实机器。
-- GPUI 冷启动恢复本地状态时尚无前台工作会话，未跨进程重建监控、SSH 或分屏。传输页校验存档字段并忽略失效来源，未在此处复现原版的传输初始路径和返回首页标记。标准首页打开传输或本地版本控制时的原位替换与返回按钮仍需对照 [openFileTransfers 至 returnTabToHome](../../../apps/tauri/src/renderer/hooks/workspace-tabs-context-actions.ts#L169)。此项独立于关闭后的选中规则。
+- GPUI 冷启动时尚无前台工作会话，未跨进程重建监控、SSH 或分屏。此前传输页会丢弃失效来源和初始目录，标准首页会单独追加工具标签。后续[工具标签修复](tool-tabs.md)补上来源、路径、首页原位替换与返回，并区分关闭最后一项和显式返回。
 - GPUI 测试平台不支持原生应用隐藏，未模拟 macOS 空闲窗口隐藏。真实会话断开、系统窗口焦点以及实际跨平台动效仍需实机验证。

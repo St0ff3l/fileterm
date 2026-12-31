@@ -45,7 +45,11 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.vc_visible(key) {
+        if !self.vc_visible(key)
+            || self.sessions.versions.get(key).is_some_and(|board| {
+                matches!(board.source, Source::Remote { .. }) && !board.source.available(self)
+            })
+        {
             return;
         }
         let Some(b) = self
@@ -153,7 +157,6 @@ impl Workspace {
         }
         let zh = self.zh;
         let host = b.source.host_label(
-            &self.sessions.tabs,
             self.store.preferences["maskConnectionAddresses"] == true,
             zh,
         );
@@ -318,7 +321,15 @@ impl Workspace {
         }
     }
     pub(super) fn pick_copy(&mut self, key: String, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(b) = self.sessions.versions.get(&key) else {
+        if !self.vc_visible(&key) {
+            return;
+        }
+        let Some(b) = self
+            .sessions
+            .versions
+            .get(&key)
+            .filter(|b| !matches!(b.source, Source::Remote { .. }) && !b.foreground_busy())
+        else {
             return;
         };
         let token = b.token.clone();
@@ -362,14 +373,14 @@ mod tests {
 
     #[test]
     fn confirm_target_respects_address_mask_and_empty_start_hides_only_detection_errors() {
-        let source = Source::Remote("demo".into(), "rev".into());
-        let tabs = [json!({"id":"demo","title":"example.invalid"})];
-        assert_eq!(source.host_label(&tabs, true, true), "SSH");
-        assert_eq!(
-            source.host_label(&tabs, false, true),
-            "SSH · example.invalid"
-        );
-        assert_eq!(Source::Local.host_label(&[], false, true), "本机");
+        let source = Source::Remote {
+            id: "demo".into(),
+            revision: "rev".into(),
+            host: "example.invalid".into(),
+        };
+        assert_eq!(source.host_label(true, true), "SSH");
+        assert_eq!(source.host_label(false, true), "SSH · example.invalid");
+        assert_eq!(Source::Local.host_label(false, true), "本机");
         assert!(not_a_repository("fatal: not a git repository"));
         assert!(not_a_repository("SVN: '.' is not a working copy"));
         assert!(!not_a_repository("Working copy is too old"));

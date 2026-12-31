@@ -1,7 +1,9 @@
 mod actions;
 mod graph;
+mod recent;
 mod response;
 mod review;
+mod target;
 mod view;
 use crate::{
     Page, Workspace, tr,
@@ -26,83 +28,7 @@ use gpui_kit::{
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Debug, PartialEq)]
-enum Source {
-    Local,
-    Remote(String, String),
-    Repository(String),
-}
-impl Source {
-    fn available(&self, ws: &Workspace) -> bool {
-        if ws.store.locked {
-            return false;
-        }
-        match self {
-            Self::Local => true,
-            Self::Repository(id) => ws.sessions.tabs.iter().any(|tab| {
-                tab["id"] == *id && tab["sessionType"] == "svn" && tab["status"] == "connected"
-            }),
-            Self::Remote(id, rev) => {
-                let s = &ws.sessions.snapshot["sessions"][id];
-                s["connected"] == true
-                    && s["sshConnectionId"] == *rev
-                    && s["capabilities"]["shellIntegration"] == true
-                    && s["deviceMode"] != "network-device"
-                    && ws.sessions.tabs.iter().any(|tab| {
-                        tab["id"] == *id
-                            && tab["sessionType"] == "ssh"
-                            && tab["status"] == "connected"
-                    })
-            }
-        }
-    }
-    fn host_label(&self, tabs: &[Value], masked: bool, zh: bool) -> String {
-        let Self::Remote(id, _) = self else {
-            return tr(zh, "本机", "Local").to_owned();
-        };
-        if !masked
-            && let Some(title) = tabs
-                .iter()
-                .find(|tab| tab["id"] == *id)
-                .and_then(|tab| tab["title"].as_str())
-                .filter(|title| !title.is_empty())
-        {
-            return format!("SSH · {title}");
-        }
-        "SSH".into()
-    }
-
-    async fn call(
-        &self,
-        app: &AppHandle,
-        dir: &str,
-        kind: &str,
-        mut req: Value,
-    ) -> Result<Value, String> {
-        if let Self::Repository(id) = self {
-            if !matches!(
-                req["action"].as_str(),
-                Some("list" | "cat" | "open" | "log" | "checkout" | "export")
-            ) {
-                req["workingCopy"] = dir.into();
-            }
-            return svn::execute(app, id, req).await;
-        }
-        let mut target = json!({"workingCopy":dir});
-        if let Self::Remote(id, revision) = self {
-            target["tabId"] = id.clone().into();
-            target["expectedSessionRevision"] = revision.clone().into();
-        }
-        let decode = |err: serde_json::Error| err.to_string();
-        vcs::execute(
-            app,
-            serde_json::from_value(target).map_err(decode)?,
-            serde_json::from_value(json!(kind)).map_err(decode)?,
-            serde_json::from_value(req).map_err(decode)?,
-        )
-        .await
-    }
-}
+use target::Source;
 
 fn delay(remote: bool, git: bool, ms: u64, failures: u32) -> Duration {
     let base = match (remote, git) {
@@ -122,6 +48,7 @@ fn list(v: &Value) -> &[Value] {
 
 pub(crate) struct Board {
     source: Source,
+    from_home: bool,
     token: String,
     path: Entity<InputState>,
     message: Entity<TextareaState>,
@@ -171,7 +98,6 @@ pub(crate) struct Board {
     next: Instant,
     timer: bool,
 }
-const RECENT: &str = "fileterm:version-control:recent-paths:v1";
 impl Board {
     fn new(
         source: Source,
@@ -184,11 +110,7 @@ impl Board {
         let repo = matches!(source, Source::Repository(_));
 
         let recent = if source == Source::Local {
-            commands::app_get_ui_state_item(app.clone(), RECENT.into())
-                .ok()
-                .flatten()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default()
+            recent::load(app)
         } else {
             vec![]
         };
@@ -249,6 +171,7 @@ impl Board {
             .detach();
         Self {
             source,
+            from_home: false,
             token: new_id("vc"),
             path,
             filter,
@@ -323,49 +246,6 @@ impl Board {
             cx.notify();
         })
     }
-    fn remember(&mut self, app: &AppHandle) {
-        if self.source != Source::Local {
-            return;
-        }
-        let mut entry = self
-            .recent
-            .iter()
-            .position(|r| r["path"] == self.root)
-            .map(|i| self.recent.remove(i))
-            .unwrap_or_else(|| json!({"path":self.root}));
-        entry["kind"] = json!(self.kind);
-        entry["useCount"] = json!(
-            entry["useCount"]
-                .as_u64()
-                .unwrap_or_default()
-                .saturating_add(1)
-        );
-        entry["lastOpenedAt"] = json!(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis()
-        );
-        self.recent.insert(0, entry);
-        self.save_recent(app);
-    }
-    fn save_recent(&mut self, app: &AppHandle) {
-        self.recent.sort_by_key(|r| {
-            (
-                r["pinned"] != true,
-                std::cmp::Reverse(r["lastOpenedAt"].as_u64().unwrap_or_default()),
-                std::cmp::Reverse(r["useCount"].as_u64().unwrap_or_default()),
-            )
-        });
-        self.recent.truncate(12);
-        if let Err(e) = commands::app_set_ui_state_item(
-            app.clone(),
-            RECENT.into(),
-            json!(self.recent).to_string(),
-        ) {
-            self.error = Some(e.to_string());
-        }
-    }
     fn staged_paths(&self) -> Vec<&str> {
         list(&self.status["changes"])
             .iter()
@@ -420,7 +300,7 @@ impl Board {
             if rows.iter().any(|r| {
                 r["path"] == self.preview["path"] && (self.kind != "git" || r[side] == true)
             }) {
-                return (changed || !matches!(self.source, Source::Remote(..)))
+                return (changed || !matches!(self.source, Source::Remote { .. }))
                     .then(|| self.preview.clone());
             }
         }
@@ -431,86 +311,6 @@ impl Board {
     }
 }
 impl Workspace {
-    pub(crate) fn open_version(
-        &mut self,
-        tab: Option<String>,
-        path: String,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.can_navigate() {
-            return;
-        }
-        let index = if let Some(id) = tab {
-            let Some(rev) = self.sessions.snapshot["sessions"][&id]["sshConnectionId"].as_str()
-            else {
-                return;
-            };
-            let pair = (id, rev.to_string());
-            let sources = &mut self.sessions.version_targets;
-            sources.iter().position(|s| s == &pair).unwrap_or_else(|| {
-                sources.push(pair);
-                sources.len() - 1
-            }) + 1
-        } else {
-            0
-        };
-        self.navigate(Page::VersionControl(index), cx);
-        let key = format!("vc:{index}");
-        if let Some(b) = self.sessions.versions.get_mut(&key) {
-            if b.foreground_busy() {
-                return;
-            }
-            b.path.update(cx, |s, cx| s.set_value(path, w, cx));
-            self.run_version(&key, json!({"action":"locate"}), false, w, cx);
-        } else {
-            self.init_version(index, path, w, cx);
-        }
-    }
-    fn init_version(&mut self, index: usize, path: String, w: &mut Window, cx: &mut Context<Self>) {
-        let key = format!("vc:{index}");
-        let src = if index == 0 {
-            Source::Local
-        } else if let Some((id, rev)) = self.sessions.version_targets.get(index - 1) {
-            Source::Remote(id.clone(), rev.clone())
-        } else {
-            return;
-        };
-        let ready = !path.is_empty();
-        self.sessions.versions.insert(
-            key.clone(),
-            Board::new(src, self.zh, path, &self.store.app, w, cx),
-        );
-        if ready {
-            self.run_version(&key, json!({"action":"locate"}), index == 0, w, cx)
-        }
-    }
-    pub(crate) fn version_page(
-        &mut self,
-        index: usize,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let key = format!("vc:{index}");
-        if !self.sessions.versions.contains_key(&key) {
-            let path = if index == 0 {
-                let path = string(&self.sessions.snapshot["localPath"]);
-                if path.starts_with(r"\\")
-                    || path.starts_with("smb://")
-                    || path == fileterm_lib::sessions::local_files::WINDOWS_DRIVES_PATH
-                {
-                    String::new()
-                } else {
-                    path.to_owned()
-                }
-            } else {
-                String::new()
-            };
-            self.init_version(index, path, w, cx);
-        }
-        self.resume_version(&key, w, cx);
-        self.render_version(&key, w, cx)
-    }
     pub(super) fn svn_page(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) -> Div {
         if !self.sessions.versions.contains_key(id) {
             let profile = self
@@ -674,6 +474,7 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                let recent_changed = locate && result.is_ok() && board.source == Source::Local;
                 let follow = match result {
                     Ok(result) => {
                         if !auto || board.failures > 0 {
@@ -709,7 +510,7 @@ impl Workspace {
                 };
                 board.next = Instant::now()
                     + delay(
-                        matches!(board.source, Source::Remote(..)),
+                        matches!(board.source, Source::Remote { .. }),
                         board.kind == "git",
                         start.elapsed().as_millis() as u64,
                         board.failures,
@@ -724,6 +525,9 @@ impl Workspace {
                         // Resume only the chained read when a hidden tab becomes active.
                         board.pending_read = Some((next, auto));
                     }
+                }
+                if recent_changed {
+                    ws.sync_recent_repos(&key);
                 }
             });
         })

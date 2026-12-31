@@ -5,6 +5,7 @@ use std::collections::HashSet;
 #[derive(PartialEq)]
 enum Scope {
     All,
+    NoSession,
     Session(String),
 }
 
@@ -113,12 +114,15 @@ fn scoped<'a>(tasks: &'a [Value], tabs: &[Value], id: &str) -> Vec<&'a Value> {
 
 impl Center {
     fn observe(&mut self, scope: Option<Scope>, count: usize) {
-        if scope != self.scope {
+        // Both local tools have a null activeTabId in TransferCenter. They
+        // share the popover and filters, but never the underlying task set.
+        let local = |scope: &Option<Scope>| matches!(scope, Some(Scope::All | Scope::NoSession));
+        if scope != self.scope && !(local(&self.scope) && local(&scope)) {
             self.open = false;
-            self.scope = scope;
-        } else if count > self.count && self.scope.is_some() {
+        } else if count > self.count && scope.is_some() {
             self.open = true;
         }
+        self.scope = scope;
         if !self.open {
             self.status = 0;
             self.direction = 0;
@@ -144,6 +148,7 @@ impl Workspace {
             .unwrap_or_default();
         match scope {
             Scope::Session(id) => scoped(tasks, &self.sessions.tabs, id),
+            Scope::NoSession => vec![],
             Scope::All => tasks.iter().collect(),
         }
     }
@@ -156,6 +161,7 @@ impl Workspace {
         }
         match &self.sessions.active {
             Some(id) => Some(Scope::Session(id.clone())),
+            None if matches!(self.page, Page::VersionControl(_)) => Some(Scope::NoSession),
             None if self.page == Page::Transfers => Some(Scope::All),
             None => None,
         }
@@ -348,6 +354,14 @@ mod tests {
             assert!(w.try_find("transfer-center").is_none());
             w.click("session-transfers",cx);
             assert!(w.try_find("transfer-center").is_some());
+            view.update(cx,|ws,cx|ws.open_version(None,String::new(),w,cx));
+            w.render_frame(cx);
+            assert_eq!(view.read(cx).transfer_count(),0);
+            assert!(view.read(cx).transfer_by_id("terminal-demo").is_none());
+            assert!(w.try_find("transfer-empty").is_some());
+            w.click("close-transfer-center",cx);
+            w.click("transfer-queue",cx);
+            assert!(!view.read(cx).sessions.transfer_queue);
         });
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -407,6 +421,22 @@ mod tests {
         assert_eq!(items[2]["id"], 4);
         assert_eq!(items.last().unwrap()["status"], "paused");
     }
+    #[test]
+    fn local_tools_keep_the_filter_until_the_center_unmounts() {
+        use super::Scope;
+        let mut c = Center::default();
+        c.observe(Some(Scope::NoSession), 0);
+        c.observe(Some(Scope::All), 2);
+        assert!(c.open);
+        c.direction = 3;
+        c.observe(Some(Scope::NoSession), 0);
+        assert!(c.open);
+        assert_eq!(c.direction, 3);
+        c.observe(None, 0);
+        assert!(!c.open);
+        assert_eq!(c.direction, 0);
+    }
+
     #[test]
     fn filters_before_limit_and_closes_on_switch() {
         let mut c = Center::default();

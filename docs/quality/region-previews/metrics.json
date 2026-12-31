@@ -8564,26 +8564,6 @@
     }
   },
   {
-    "id": "version-ssh-diff",
-    "title": "版本控制 · SSH 远程工作副本",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".svn-workspace",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
     "id": "version-svn-export",
     "title": "版本控制 · SVN 导出",
     "variant": "dark",
@@ -8606,26 +8586,6 @@
   {
     "id": "version-git-inline",
     "title": "版本控制 · Git 单栏差异",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".svn-workspace",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "version-ssh-diff",
-    "title": "版本控制 · SSH 远程工作副本",
     "variant": "dark",
     "shape": "classic",
     "target": ".svn-workspace",
@@ -8684,26 +8644,6 @@
     }
   },
   {
-    "id": "version-ssh-diff",
-    "title": "版本控制 · SSH 远程工作副本",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".svn-workspace",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
     "id": "version-svn-export",
     "title": "版本控制 · SVN 导出",
     "variant": "light",
@@ -8726,26 +8666,6 @@
   {
     "id": "version-git-inline",
     "title": "版本控制 · Git 单栏差异",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".svn-workspace",
-    "x": 0,
-    "y": 0,
-    "width": 1280,
-    "height": 720,
-    "background": "rgb(250, 250, 250)",
-    "borderRadius": "0px",
-    "headerBackground": null,
-    "titleFont": null,
-    "titleColor": null,
-    "viewport": {
-      "width": 1280,
-      "height": 720
-    }
-  },
-  {
-    "id": "version-ssh-diff",
-    "title": "版本控制 · SSH 远程工作副本",
     "variant": "light",
     "shape": "classic",
     "target": ".svn-workspace",
@@ -11021,6 +10941,886 @@
     "viewport": {
       "width": 1440,
       "height": 760
+    }
+  },
+  {
+    "id": "tool-transfer-home",
+    "title": "文件传输 · 从首页进入",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-hover",
+    "title": "文件传输 · 悬停回到首页",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-session",
+    "title": "文件传输 · 从 SSH 文件面板进入",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-home",
+    "title": "版本控制 · 从首页进入",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-hover",
+    "title": "版本控制 · 悬停回到首页",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-multiple",
+    "title": "版本控制 · 两个独立标签",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-offline",
+    "title": "版本控制 · 原 SSH 已断开",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-tasks",
+    "title": "版本控制 · 展开传输任务",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "tool-transfer-home",
+    "title": "文件传输 · 从首页进入",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-hover",
+    "title": "文件传输 · 悬停回到首页",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-session",
+    "title": "文件传输 · 从 SSH 文件面板进入",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-home",
+    "title": "版本控制 · 从首页进入",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-hover",
+    "title": "版本控制 · 悬停回到首页",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-multiple",
+    "title": "版本控制 · 两个独立标签",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-offline",
+    "title": "版本控制 · 原 SSH 已断开",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-tasks",
+    "title": "版本控制 · 展开传输任务",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "tool-transfer-home",
+    "title": "文件传输 · 从首页进入",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-hover",
+    "title": "文件传输 · 悬停回到首页",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-session",
+    "title": "文件传输 · 从 SSH 文件面板进入",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-home",
+    "title": "版本控制 · 从首页进入",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-hover",
+    "title": "版本控制 · 悬停回到首页",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-multiple",
+    "title": "版本控制 · 两个独立标签",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-offline",
+    "title": "版本控制 · 原 SSH 已断开",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-tasks",
+    "title": "版本控制 · 展开传输任务",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "tool-transfer-home",
+    "title": "文件传输 · 从首页进入",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-hover",
+    "title": "文件传输 · 悬停回到首页",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-session",
+    "title": "文件传输 · 从 SSH 文件面板进入",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-home",
+    "title": "版本控制 · 从首页进入",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-hover",
+    "title": "版本控制 · 悬停回到首页",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-multiple",
+    "title": "版本控制 · 两个独立标签",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-offline",
+    "title": "版本控制 · 原 SSH 已断开",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-tasks",
+    "title": "版本控制 · 展开传输任务",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "version-ssh-diff",
+    "title": "版本控制 · SSH 远程工作副本",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".svn-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 720,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    }
+  },
+  {
+    "id": "tool-transfer-policy",
+    "title": "文件传输 · 选中同名覆盖",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-filter",
+    "title": "版本控制 · 筛选进行中的服务器间复制",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-policy",
+    "title": "文件传输 · 选中同名覆盖",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-filter",
+    "title": "版本控制 · 筛选进行中的服务器间复制",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-policy",
+    "title": "文件传输 · 选中同名覆盖",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-filter",
+    "title": "版本控制 · 筛选进行中的服务器间复制",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-transfer-policy",
+    "title": "文件传输 · 选中同名覆盖",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tool-version-filter",
+    "title": "版本控制 · 筛选进行中的服务器间复制",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
     }
   }
 ]

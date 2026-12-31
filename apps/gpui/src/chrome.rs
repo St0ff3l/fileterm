@@ -3,15 +3,17 @@ mod links;
 mod macos;
 pub(crate) use links::Links;
 mod menubar;
+mod tools;
 use crate::motion;
 use crate::ui::unit;
 use crate::{Page, Workspace, icon, tabs::Tab, tr};
 use gpui_kit::{
     base::{animation::Lerp, transition},
-    component::{Sizable, TitleBar},
+    component::{Disableable, Sizable, TitleBar},
     prelude::*,
     *,
 };
+pub(crate) use tools::back_to_home;
 
 /// A selected navigation item retains its highlight when the pointer leaves.
 /// Other buttons use the shorter hover transition from foundations.css.
@@ -165,13 +167,8 @@ impl Workspace {
                     ])
                 })
                 .tooltip(move |w, cx| crate::ui::compact_tip(label, w, cx))
-                .on_click(cx.listener(move |this, _, _, cx| match page {
-                    Some(page) => {
-                        if server && page == Page::Overview {
-                            this.hosts.folder = None;
-                        }
-                        this.navigate(page, cx)
-                    }
+                .on_click(cx.listener(move |this, _, w, cx| match page {
+                    Some(page) => this.open_sidebar_page(page, w, cx),
                     None => this.open_docs(cx),
                 }));
             HoverButton::new(button, move |d, amount| {
@@ -352,7 +349,9 @@ impl Workspace {
         let p = self.palette;
         let zh = self.zh;
         let height = self.tab_bar_height();
-        let ai_open = self.sessions.copilot_open;
+        let tool_page = matches!(self.page, Page::Transfers | Page::VersionControl(_));
+        let in_session = self.sessions.active.is_some();
+        let ai_open = in_session && self.sessions.copilot_open;
         let tool = |name: &'static str, label: &'static str| {
             p.flat_button(name, cx)
                 .small()
@@ -377,7 +376,6 @@ impl Workspace {
                 ))
         };
         let selected_index = self.sessions.selected();
-        let in_session = self.sessions.active.is_some();
         let desktop = self.sessions.is_desktop()
             || self.sessions.active.as_ref().is_some_and(|id| {
                 self.sessions
@@ -392,7 +390,7 @@ impl Workspace {
             let selected = selected_index == index;
             let mut version = matches!(entry, Tab::Home(Page::VersionControl(_)));
             let label = match entry {
-                Tab::Home(page @ Page::VersionControl(_)) => page.title(zh).to_owned(),
+                Tab::Home(Page::VersionControl(i)) => self.version_tab_title(*i),
                 Tab::Home(Page::Transfers) => Page::Transfers.title(zh).to_owned(),
                 Tab::Home(_) => tr(zh, "新建标签", "New Tab").to_owned(),
                 Tab::Monitor(id, page) => {
@@ -553,8 +551,12 @@ impl Workspace {
                     .bg(p.sidebar)
                     .border_r_1()
                     .border_color(p.workspace_divider())
+                    .when(tool_page && !in_session && !self.server_mode(), |d| {
+                        d.child(tools::wordmark())
+                    })
                     .when(
                         !cfg!(target_os = "macos")
+                            && (!tool_page || in_session || self.server_mode())
                             && (self.server_mode()
                                 || !in_session
                                 || desktop
@@ -679,16 +681,23 @@ impl Workspace {
                             cx.notify();
                         })),
                     )
-                    .when(in_session, |d| {
+                    .when(in_session || tool_page, |d| {
                         d.child(
                             tool(
                                 "material-auto_awesome",
-                                if ai_open {
+                                if !in_session {
+                                    tr(
+                                        zh,
+                                        "打开一个终端后可用",
+                                        "Available after opening a terminal",
+                                    )
+                                } else if ai_open {
                                     tr(zh, "关闭 AI Copilot", "Close AI Copilot")
                                 } else {
                                     tr(zh, "打开 AI Copilot", "Open AI Copilot")
                                 },
                             )
+                            .disabled(!in_session)
                             .toggled(ai_open)
                             .when(ai_open, |b| b.bg(p.accent_muted))
                             .on_click(cx.listener(|ws, _, _, cx| {

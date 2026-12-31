@@ -27,6 +27,14 @@ pub(crate) struct OpenOrigin {
 }
 
 impl Sessions {
+    // Version control tabs and homes share the renderer's monotonically
+    // increasing nextHomeTabNumber. Zero remains reserved for old fixtures.
+    pub(crate) fn next_version_index(&mut self) -> usize {
+        self.home_ids.sync(&self.order);
+        self.home_ids.dirty = true;
+        self.home_ids.take_number() as usize
+    }
+
     pub(crate) fn background_home_ids(&mut self) -> impl Iterator<Item = (usize, &str)> {
         let ids = self.home_ids.order(&self.order);
         self.order
@@ -91,13 +99,33 @@ impl Sessions {
 }
 
 impl HomeIds {
+    fn take_number(&mut self) -> u64 {
+        let value = self.next;
+        self.next += 1;
+        value
+    }
+
+    pub(super) fn reset_placeholder(&mut self) {
+        self.ids = vec!["home-1".into()];
+        self.next = self.next.max(2);
+        self.background_requests.clear();
+        self.dirty = true;
+    }
+
+    pub(super) fn insert(&mut self, order: &[Tab], index: usize) {
+        self.sync(order);
+        let position = order[..index].iter().filter(|t| ordinary(t)).count();
+        let id = format!("home-{}", self.take_number());
+        self.ids.insert(position, id);
+        self.dirty = true;
+    }
+
     fn sync(&mut self, order: &[Tab]) {
         let count = order.iter().filter(|t| ordinary(t)).count();
         self.ids.truncate(count);
         self.next = self.next.max(1);
         while self.ids.len() < count {
-            let id = format!("home-{}", self.next);
-            self.next += 1;
+            let id = format!("home-{}", self.take_number());
             self.ids.push(id);
         }
     }
@@ -135,11 +163,11 @@ impl HomeIds {
 }
 
 impl Sessions {
-    fn restore_local(&mut self, state: &Value) -> Page {
+    pub(super) fn restore_local(&mut self, state: &Value) -> Page {
         let mut seen = HashSet::new();
         let mut ids = Vec::new();
         let mut requests = HashMap::new();
-        let mut transfer_source = None;
+        let mut transfer = None;
         let mut next = state["nextHomeTabNumber"]
             .as_u64()
             .filter(|n| *n <= u32::MAX as u64)
@@ -172,10 +200,7 @@ impl Sessions {
                         && tab.get("initialPath").is_none_or(Value::is_string)
                         && tab.get("fromHome").is_none_or(Value::is_boolean) =>
                 {
-                    transfer_source = tab["initialTabId"]
-                        .as_str()
-                        .filter(|id| self.tabs.iter().any(|t| t["id"] == *id))
-                        .map(str::to_owned);
+                    transfer = Some(tab);
                 }
                 _ => continue,
             }
@@ -183,7 +208,10 @@ impl Sessions {
             ids.push(id);
         }
         if ids.is_empty() {
-            return Page::Overview;
+            // A window containing only transient tools still keeps its counter.
+            ids.push("home-1");
+            seen.insert("home-1");
+            next = next.max(2);
         }
         let mut sorted = Vec::new();
         for key in state["tabOrder"].as_array().into_iter().flatten() {
@@ -204,7 +232,16 @@ impl Sessions {
             .or(fallback)
             .or_else(|| sorted.iter().rposition(|id| *id != TRANSFER))
             .unwrap_or(0);
-        self.transfer_source = transfer_source;
+        self.tool_home_origins.clear();
+        if transfer.is_some_and(|t| t["fromHome"] == true) {
+            self.tool_home_origins.insert(Page::Transfers);
+        }
+        self.transfer_source = transfer
+            .and_then(|t| t["initialTabId"].as_str())
+            .map(str::to_owned);
+        self.transfer_initial_path = transfer
+            .and_then(|t| t["initialPath"].as_str())
+            .map(str::to_owned);
         self.home_ids.background_requests = requests;
         self.home_ids.ids = sorted
             .iter()
@@ -230,7 +267,7 @@ impl Sessions {
         }
     }
 
-    fn tab_state(&mut self, zh: bool, collapsed: &HashMap<String, bool>) -> Value {
+    pub(super) fn tab_state(&mut self, zh: bool, collapsed: &HashMap<String, bool>) -> Value {
         self.home_ids.sync(&self.order);
         let mut ids = self.home_ids.ids.iter();
         let mut local = Vec::new();
@@ -249,6 +286,12 @@ impl Sessions {
                         json!({"id":TRANSFER,"kind":"transfers","title":Page::Transfers.title(zh)});
                     if let Some(id) = &self.transfer_source {
                         entry["initialTabId"] = id.as_str().into();
+                    }
+                    if let Some(path) = &self.transfer_initial_path {
+                        entry["initialPath"] = path.as_str().into();
+                    }
+                    if self.tool_home_origins.contains(&Page::Transfers) {
+                        entry["fromHome"] = true.into();
                     }
                     entry
                 }
@@ -503,7 +546,8 @@ mod tests {
             let s=&mut ws.sessions;
             assert!(s.restore_local(&state)==Page::Transfers);
             assert_eq!(s.home,1);
-            assert!(s.active.is_none() && s.transfer_source.is_none());
+            assert!(s.active.is_none());
+            assert_eq!(s.transfer_source.as_deref(),Some("expired"));
             assert!(s.order == [Tab::Home(Page::Overview), Tab::Home(Page::Transfers), Tab::Home(Page::Overview)]);
             ws.new_home(cx);
             ws.new_home(cx);

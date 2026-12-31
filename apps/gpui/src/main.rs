@@ -737,9 +737,8 @@ impl Render for Workspace {
                         .flex_1()
                         .min_h_0()
                         .when(
-                            self.page != Page::Transfers
-                                && (self.server_mode()
-                                    || !matches!(self.page, Page::VersionControl(_))),
+                            self.server_mode()
+                                || !matches!(self.page, Page::Transfers | Page::VersionControl(_)),
                             |d| d.child(self.sidebar(cx)),
                         )
                         .child(
@@ -757,9 +756,10 @@ impl Render for Workspace {
                                         .child(body)
                                         .children(self.status_banner(cx)),
                                 )
-                                .when(self.page == Page::Transfers, |d| {
-                                    d.child(self.transfer_strip(None, window, cx))
-                                })
+                                .when(
+                                    matches!(self.page, Page::Transfers | Page::VersionControl(_)),
+                                    |d| d.child(self.transfer_strip(None, window, cx)),
+                                )
                                 .when(
                                     !matches!(self.page, Page::Transfers | Page::VersionControl(_))
                                         && !(self.server_mode() && self.page == Page::Overview),

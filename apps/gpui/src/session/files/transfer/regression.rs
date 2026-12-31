@@ -1,6 +1,7 @@
 use super::{Board, LOCAL, Value, Workspace, json, local};
+use crate::Page;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{App, Entity, TestAppContext, Window};
+use gpui_kit::{App, Entity, TestAppContext, Window, px, size};
 
 fn open(ws: &Entity<Workspace>, w: &mut Window, cx: &mut App) -> Entity<Board> {
     ws.update(cx, |ws, cx| {
@@ -21,8 +22,315 @@ fn open(ws: &Entity<Workspace>, w: &mut Window, cx: &mut App) -> Entity<Board> {
 }
 
 #[gpui_kit::test]
+fn transfer_from_sidebar_returns_in_place_after_visiting_queue(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    let board = cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.click("sidebar-app-transfer", cx);
+        w.render_frame(cx);
+        let state = ws.read(cx);
+        assert!(state.tool_from_home(Page::Transfers));
+        assert_eq!(state.sessions.order.len(), 1);
+        assert!(w.try_find("nav").is_none());
+        state.sessions.transfer.clone().unwrap()
+    });
+    cx.run_until_parked();
+    for width in [1280., 760.] {
+        cx.simulate_resize(size(px(width), px(820.)));
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let back = w.find("tool-back-home").bounds();
+            let divider = w.find("transfer-divider").bounds();
+            let title = w.find("transfer-title").bounds();
+            let policy = w.find("copy-policy").bounds();
+            assert_eq!(back.left(), px(24.));
+            assert_eq!(back.size.height, px(28.));
+            assert_eq!(divider.size, size(px(1.), px(18.)));
+            assert_eq!(divider.left() - back.right(), px(8.));
+            assert_eq!(title.left() - divider.right(), px(8.));
+            assert_eq!(policy.top(), back.top());
+            assert_eq!(
+                w.find(("transfer-side", 0usize)).bounds().top() - back.bottom(),
+                px(8.)
+            );
+        });
+    }
+    cx.update(|w, cx| {
+        let b = board.read(cx);
+        assert!(b.active.is_none());
+        assert!(
+            b.ends
+                .iter()
+                .all(|e| e.id == LOCAL && e.files.path == "fixture")
+        );
+        for e in &b.ends {
+            let parent = &e.files.items[0];
+            assert_eq!(parent.name, "..");
+            assert_eq!(parent.size, "-");
+            assert!(!parent.regular());
+        }
+        w.click("transfer-queue", cx);
+        w.render_frame(cx);
+        w.click("back-to-transfer", cx);
+        w.render_frame(cx);
+        assert!(ws.read(cx).sessions.transfer.as_ref() == Some(&board));
+        w.click("tool-back-home", cx);
+        w.render_frame(cx);
+        let state = ws.read(cx);
+        assert!(state.page == Page::Overview);
+        assert_eq!(state.sessions.order.len(), 1);
+        assert!(!state.tool_from_home(Page::Transfers));
+        assert!(state.sessions.transfer.is_none());
+        assert!(w.try_find("transfer-title").is_none());
+        assert!(w.try_find("nav").is_some());
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn transfer_source_uses_opening_path_until_manually_reselected(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    let board = cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.sessions.apply(
+                serde_json::from_str(include_str!("../../fixture.json")).unwrap(),
+                cx,
+            );
+            ws.sessions.active = Some("terminal-demo".into());
+            ws.open_tool_tab(Page::Transfers, cx);
+            ws.sessions.snapshot["sessions"]["terminal-demo"]["remotePath"] = json!("/new");
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("tool-back-home").is_none());
+        assert!(w.try_find("transfer-divider").is_none());
+        assert_eq!(w.find("transfer-title").bounds().left(), px(24.));
+        ws.read(cx).sessions.transfer.clone().unwrap()
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        board.update(cx, |b, cx| {
+            let left = &mut b.ends[0];
+            assert_eq!(left.id, "terminal-demo");
+            assert_eq!(left.request, 1);
+            assert_eq!(left.files.path, "/home/demo");
+            assert_eq!(left.draft(false, cx), left.files.path);
+            assert!(b.active.is_none());
+            left.files.query = "old host".into();
+            left.files.filter = super::super::model::Filter::Glob;
+            b.choose(0, LOCAL.to_owned(), w, cx);
+            assert!(b.ends[0].files.query.is_empty());
+            assert_eq!(b.ends[0].files.filter, super::super::model::Filter::Text);
+            b.choose(0, "terminal-demo".into(), w, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        let b = board.read(cx);
+        assert_eq!(b.ends[0].files.path, "/new");
+        assert_eq!(b.ends[1].id, LOCAL);
+        assert_eq!(b.active, Some(0));
+        // Opening the singleton from home adds a return action without
+        // replaying the saved opening path or replacing the current board.
+        ws.update(cx, |ws, cx| ws.switch_tab(0, w, cx));
+        w.render_frame(cx);
+        w.click("sidebar-app-transfer", cx);
+        w.render_frame(cx);
+        assert!(ws.read(cx).sessions.transfer.as_ref() == Some(&board));
+        assert_eq!(board.read(cx).ends[0].files.path, "/new");
+        w.click("tool-back-home", cx);
+        w.render_frame(cx);
+        let s = &ws.read(cx).sessions;
+        assert!(
+            s.transfer.is_none()
+                && s.transfer_source.is_none()
+                && s.transfer_initial_path.is_none()
+        );
+        assert!(s.tabs.iter().any(|t| t["id"] == "terminal-demo"));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn transfer_saved_local_directory_applies_only_to_the_left_side(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let board = cx.update(|w, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_tool_tab(Page::Transfers, cx);
+            ws.sessions.transfer_initial_path = Some("fixture/subfolder".into());
+        });
+        w.render_frame(cx);
+        ws.read(cx).sessions.transfer.clone().unwrap()
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let b = board.read(cx);
+        assert!(b.ends.iter().all(|e| e.id == LOCAL));
+        assert_eq!(b.ends[0].files.path, "fixture/subfolder");
+        assert_eq!(b.ends[0].draft(false, cx), "fixture/subfolder");
+        assert_eq!(b.ends[1].files.path, "fixture");
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn transfer_restored_unavailable_source_never_lists_local_files(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    for (source, online, mode) in [
+        ("gone", true, "normal"),
+        ("terminal-demo", false, "normal"),
+        ("terminal-demo", true, "root"),
+        ("terminal-demo", true, "normal"),
+    ] {
+        let available = source == "terminal-demo" && online && mode != "root";
+        let board = cx.update(|w, cx| {
+            ws.update(cx, |ws, cx| {
+                ws.clear_transfer_board();
+                let s = &mut ws.sessions;
+                s.apply(
+                    serde_json::from_str(include_str!("../../fixture.json")).unwrap(),
+                    cx,
+                );
+                s.active = None;
+                s.select_local(Page::Transfers);
+                ws.page = Page::Transfers;
+                s.transfer_source = Some(source.into());
+                s.transfer_initial_path = (!available).then(|| "/saved".to_owned());
+                s.snapshot["sessions"]["terminal-demo"]["connected"] = json!(online);
+                s.snapshot["sessions"]["terminal-demo"]["fileAccessMode"] = json!(mode);
+                cx.notify();
+            });
+            w.render_frame(cx);
+            ws.read(cx).sessions.transfer.clone().unwrap()
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            w.render_frame(cx);
+            let b = board.read(cx);
+            let end = &b.ends[0];
+            assert_eq!(end.id, source);
+            assert_eq!(
+                end.files.path,
+                if available { "/home/demo" } else { "/saved" }
+            );
+            assert_eq!(end.draft(false, cx), end.files.path);
+            assert_eq!(end.detached, !available);
+            assert_eq!(w.try_find(("transfer-error", 0usize)).is_some(), !available);
+            assert_eq!(b.ready(ws.read(cx)), available);
+            if !available {
+                assert!(end.requested_path.is_empty() && end.files.items.is_empty());
+            }
+        });
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn transfer_controls_keep_policy_and_direction_across_keyboard_and_path_edits(
+    cx: &mut TestAppContext,
+) {
+    use gpui_kit::test::TestQueryExt;
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let board = cx.update(|w, cx| open(&ws, w, cx));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let zh = ws.read(cx).zh;
+        assert_eq!(
+            w.find_by_label(super::tr(zh, "同名文件处理", "Existing files"))
+                .value(),
+            Some(super::tr(zh, "同名跳过", "Skip existing"))
+        );
+        w.click("left-source", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+        w.click(("dropdown-option", 1usize), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let b = board.read(cx);
+        assert_eq!(b.active, Some(0));
+        assert_eq!(b.ends[0].id, "terminal-demo");
+        assert_eq!(b.ends[0].files.path, "/home/demo");
+        w.click("copy-policy", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+    });
+    cx.simulate_keystrokes("end enter");
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let b = board.read(cx);
+        assert!(b.replace);
+        assert_eq!(b.active, Some(0));
+        w.hover("transfer-left-path", cx);
+        w.render_frame(cx);
+        w.click("transfer-left-path", cx);
+        board.read(cx).ends[0]
+            .files
+            .path_input
+            .clone()
+            .update(cx, |input, cx| {
+                input.set_value("/typed", w, cx);
+            });
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let b = board.read(cx);
+        assert!(b.replace);
+        assert_eq!(b.active, Some(0));
+        assert_eq!(b.ends[0].files.path, "/typed");
+        assert_eq!(b.ends[1].files.path, "fixture");
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
+fn transfer_refresh_keeps_direction_and_background_clears_both_sides(cx: &mut TestAppContext) {
+    let (ws, cx, root) = crate::visual::open_workspace(cx);
+    let board = cx.update(|w, cx| open(&ws, w, cx));
+    cx.run_until_parked();
+    cx.update(|w, cx| {
+        board.update(cx, |b, cx| {
+            for end in &mut b.ends {
+                end.files.replace(
+                    local::WINDOWS_DRIVES_PATH.into(),
+                    &[json!({"name":"demo","path":"file"})],
+                    false,
+                    w,
+                    cx,
+                );
+            }
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click(("transfer-right", 0usize), cx);
+        w.render_frame(cx);
+        w.click(("transfer-left", 0usize), cx);
+        w.render_frame(cx);
+        let b = board.read(cx);
+        assert_eq!(b.active, Some(0));
+        assert!(b.ends.iter().all(|e| e.files.selected.contains("file")));
+        let before = b.ends[1].request;
+        w.click(("refresh-side", 1usize), cx);
+        w.render_frame(cx);
+        let b = board.read(cx);
+        assert_eq!(b.ends[1].request, before + 1);
+        assert_eq!(b.active, Some(0));
+        assert!(b.ends.iter().all(|e| e.files.selected.contains("file")));
+        w.click("transfer-title", cx);
+        let b = board.read(cx);
+        assert!(b.active.is_none());
+        assert!(b.ends.iter().all(|e| e.files.selected.is_empty()));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn transfer_toolbar_and_columns_stay_aligned_when_wrapped(cx: &mut TestAppContext) {
-    use gpui_kit::{px, size};
     let (ws, cx, root) = crate::visual::open_workspace(cx);
     let board = cx.update(|w, cx| open(&ws, w, cx));
     for (width, scale) in [(1280., 1.), (1280., 1.25), (760., 1.25)] {
@@ -38,6 +346,8 @@ fn transfer_toolbar_and_columns_stay_aligned_when_wrapped(cx: &mut TestAppContex
             let policy = w.find("copy-policy").bounds();
             assert_eq!(policy.size.height, px(28.));
             assert!(policy.size.width >= px(128.));
+            let title = w.find("transfer-title").bounds();
+            assert_eq!(title.bottom() < policy.top(), width <= 850.);
             let copy = w.find("transfer-copy").bounds();
             assert_eq!(copy.size.height, px(28.));
             for active in [Some(0), Some(1), None] {

@@ -43,7 +43,7 @@ wide_cases = {
 def viewport_for(case_id):
     if case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
         return {"width": 860, "height": 680}
-    if case_id.startswith("home-"):
+    if case_id.startswith(("home-", "tool-")):
         return {"width": 1280, "height": 820}
     if case_id.startswith("server-"):
         return {"width": 1280, "height": 756}
@@ -197,6 +197,28 @@ with sync_playwright() as playwright:
                     actions.first.focus()
                     page.keyboard.press("Tab")
                     assert actions.nth(1).evaluate("el => el.matches(':focus-visible')")
+                elif case_id.startswith("tool-"):
+                    transfer = case_id.startswith("tool-transfer-")
+                    page.locator(".file-transfer-workspace" if transfer else ".vc-workspace").wait_for()
+                    back = page.locator(".file-transfer-workspace__back-home" if transfer else ".vc-back-home-btn")
+                    assert back.count() == (0 if case_id.endswith(("-session", "-offline")) else 1)
+                    page.mouse.move(0, 0)
+                    if case_id.endswith("-hover"):
+                        back.hover()
+                    elif case_id.endswith("-policy"):
+                        policy = page.locator(".file-transfer-workspace__policy select")
+                        policy.select_option("replace")
+                        assert policy.input_value() == "replace"
+                        policy.blur()
+                    elif case_id.endswith(("-tasks", "-filter")):
+                        page.locator(".transfer-summary-button").click()
+                        page.locator(".transfer-popover").wait_for()
+                        if case_id.endswith("-filter"):
+                            page.locator(".transfer-filters").get_by_text("进行中", exact=True).click()
+                            page.locator(".transfer-filters").get_by_text("服务器间复制", exact=True).click()
+                            assert not page.locator(".transfer-clear-button").count()
+                        page.mouse.move(0, 0)
+                    page.wait_for_timeout(380)
                 elif case_id.startswith("home-background"):
                     page.get_by_text("后台会话", exact=True).first.click()
                     rows = page.locator(".background-session-row")

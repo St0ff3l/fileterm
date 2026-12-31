@@ -97,24 +97,33 @@ impl Workspace {
             } else {
                 self.session_sidebar_width() + 20.
             }))
-            .pr(unit(if desktop { 12. } else { 20. }))
+            .pr(unit(if desktop || session.is_none() {
+                12.
+            } else {
+                20.
+            }))
             .text_size(crate::ui::text(11.))
             .child(
                 div()
                     .id("transfer-queue")
                     .font_weight(FontWeight::SEMIBOLD)
-                    .when(session.is_none() && !self.sessions.transfer_queue, |d| {
-                        d.role(Role::Button)
-                            .aria_label(tr(zh, "传输任务", "Transfers"))
-                            .tab_index(0)
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(p.highlight))
-                            .focus_visible(|s| s.text_color(p.highlight))
-                            .on_click(cx.listener(|ws, _, _, cx| {
-                                ws.sessions.transfer_queue = true;
-                                cx.notify();
-                            }))
-                    })
+                    .when(
+                        session.is_none()
+                            && self.page == crate::Page::Transfers
+                            && !self.sessions.transfer_queue,
+                        |d| {
+                            d.role(Role::Button)
+                                .aria_label(tr(zh, "传输任务", "Transfers"))
+                                .tab_index(0)
+                                .cursor_pointer()
+                                .hover(|s| s.text_color(p.highlight))
+                                .focus_visible(|s| s.text_color(p.highlight))
+                                .on_click(cx.listener(|ws, _, _, cx| {
+                                    ws.sessions.transfer_queue = true;
+                                    cx.notify();
+                                }))
+                        },
+                    )
                     .child(tr(zh, "传输任务", "Transfers"))
                     .test_support(),
             )
@@ -229,11 +238,15 @@ impl Workspace {
                     )
                     .h(unit(22.))
                     .px(unit(8.))
-                    .child(div().text_size(crate::ui::text(12.)).child(if zh {
-                        format!("{pending} 个任务运行中")
-                    } else {
-                        format!("{pending} tasks running")
-                    }))
+                    .child(div().text_size(crate::ui::text(12.)).child(
+                        if pending == 0 && self.sessions.pending_opens > 0 {
+                            tr(zh, "更新中...", "Updating...").to_owned()
+                        } else if zh {
+                            format!("{pending} 个任务运行中")
+                        } else {
+                            format!("{pending} tasks running")
+                        },
+                    ))
                     .on_click(cx.listener(|ws, _, _, cx| {
                         ws.toggle_transfer_center(cx);
                     })),

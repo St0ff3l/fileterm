@@ -3,6 +3,7 @@ mod layout;
 mod menu;
 mod order;
 pub(crate) mod state;
+mod tools;
 use crate::{Page, Sessions, Workspace, session::MonitorPage, tr};
 use gpui_kit::{
     Context, EntityInputHandler, KeyDownEvent, Window,
@@ -80,6 +81,11 @@ impl Sessions {
                     let index = (self.selected() + 1).min(self.order.len());
                     if page == Page::Transfers {
                         self.transfer_source = self.active.clone();
+                        self.transfer_initial_path = self.active.as_deref().and_then(|id| {
+                            self.snapshot["sessions"][id]["remotePath"]
+                                .as_str()
+                                .map(str::to_owned)
+                        });
                     }
                     self.order.insert(index, tab);
                     index
@@ -116,10 +122,9 @@ impl Sessions {
         match tab {
             Tab::Session(id) | Tab::Monitor(id, _) => Some(id),
             Tab::Home(Page::Transfers) => self.transfer_source.as_deref(),
-            Tab::Home(Page::VersionControl(index)) => self
-                .version_targets
-                .get(index.checked_sub(1)?)
-                .map(|(id, _)| id.as_str()),
+            Tab::Home(Page::VersionControl(index)) => {
+                self.version_targets.get(index).map(|(id, _)| id.as_str())
+            }
             Tab::Home(_) => None,
         }
     }
@@ -357,15 +362,18 @@ impl Workspace {
     // Batch closes select their destination once, without activating intermediate tabs.
     fn remove_local_tab(&mut self, index: usize) {
         debug_assert!(!matches!(self.sessions.order[index], Tab::Session(_)));
-        if let Tab::Home(Page::VersionControl(i)) = self.sessions.order[index] {
-            self.sessions.versions.remove(&format!("vc:{i}"));
-        }
-        if self.sessions.order[index] == Tab::Home(Page::Transfers) {
-            self.clear_transfer_board();
+        if let Tab::Home(page) = self.sessions.order[index] {
+            self.forget_tool(page);
         }
         self.sessions.home_ids.remove(&self.sessions.order, index);
         let order = &mut self.sessions.order;
         order.remove(index);
+        if order.is_empty() {
+            // closeHomeTabs restores the default placeholder, while the
+            // explicit Back to Home action always allocates a fresh identity.
+            self.sessions.home_ids.reset_placeholder();
+            order.push(Tab::Home(Page::Overview));
+        }
         if self.sessions.home == index {
             let home = order
                 .iter()

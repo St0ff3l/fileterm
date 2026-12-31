@@ -200,6 +200,7 @@ enum FieldStyle {
         icon: Option<&'static str>,
     },
     Toolbar,
+    TransferToolbar,
     Panel,
 }
 
@@ -267,6 +268,10 @@ impl Dropdown {
         self.style = FieldStyle::Toolbar;
         self.disabled(disabled)
     }
+    pub(crate) fn transfer_toolbar(mut self, disabled: bool) -> Self {
+        self.style = FieldStyle::TransferToolbar;
+        self.disabled(disabled)
+    }
     pub(crate) fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -285,7 +290,10 @@ impl RenderOnce for Dropdown {
             .unwrap_or_else(|| self.current.as_str().unwrap_or("—").to_owned());
         let font = if self.style == FieldStyle::Panel {
             Some(12.)
-        } else if self.style == FieldStyle::Toolbar {
+        } else if matches!(
+            self.style,
+            FieldStyle::Toolbar | FieldStyle::TransferToolbar
+        ) {
             Some(super::small_control_font_size(self.palette, w))
         } else if self.header.is_some() || self.style == FieldStyle::Pane {
             Some(11.)
@@ -451,7 +459,8 @@ impl RenderOnce for Trigger {
         let header = self.header.as_ref();
         let compact = self.style == FieldStyle::Compact;
         let panel = self.style == FieldStyle::Panel;
-        let toolbar = self.style == FieldStyle::Toolbar || panel;
+        let transfer = self.style == FieldStyle::TransferToolbar;
+        let toolbar = self.style == FieldStyle::Toolbar || panel || transfer;
         let pane = self.style == FieldStyle::Pane;
         let inline = match self.style {
             FieldStyle::Inline { max, icon } => Some((max, icon)),
@@ -511,7 +520,11 @@ impl RenderOnce for Trigger {
                 d.rounded(unit(4.))
                     .border_1()
                     .border_color(p.border)
-                    .bg(if toolbar { p.card } else { p.input })
+                    .bg(if toolbar && !transfer {
+                        p.card
+                    } else {
+                        p.input
+                    })
                     .when(!self.disabled && !focused, |d| {
                         d.hover(move |s| s.border_color(hover_border))
                     })
@@ -599,7 +612,9 @@ impl RenderOnce for Trigger {
                             .menu_width(unit(if p.zh { 126. } else { 184. }))
                     })
                     .when(toolbar, |s| {
-                        s.min_w_0().px(unit(8.)).font_weight(FontWeight::SEMIBOLD)
+                        s.min_w_0()
+                            .px(unit(8.))
+                            .when(!transfer, |s| s.font_weight(FontWeight::SEMIBOLD))
                     })
                     .when(header.is_some(), |s| {
                         s.h(unit(height))
