@@ -63,6 +63,11 @@ pub(super) fn field_placeholder(key: &str, zh: bool) -> Option<&'static str> {
             "例如：OpenAI 或本地 Ollama",
             "e.g. OpenAI or local Ollama",
         )),
+        "mcp-filter" => Some(tr(
+            zh,
+            "搜索名称、主机或协议…",
+            "Search name, host or protocol…",
+        )),
         "baseUrl" => Some("https://api.example.com/v1"),
         "model-custom" => Some(tr(
             zh,
@@ -272,8 +277,12 @@ impl Workspace {
             .detach();
             input
         });
-        div().min_w_0().h(unit(36.)).child(
+        let height = unit(if key == "mcp-filter" { 32. } else { 36. });
+        div().min_w_0().h(height).child(
             crate::ui::form_input(input, self.palette, w, cx)
+                .when(key == "mcp-filter", |field| {
+                    Styled::h(field, height).text_size(crate::ui::text(12.))
+                })
                 .disabled(disabled)
                 .aria_label(title)
                 .id(key)

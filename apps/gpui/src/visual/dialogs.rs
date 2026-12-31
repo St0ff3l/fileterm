@@ -1,6 +1,6 @@
 mod custom;
-mod workspace;
 mod server;
+mod workspace;
 use super::*;
 use gpui_kit::InputEvent;
 use gpui_kit::component::WindowExt;

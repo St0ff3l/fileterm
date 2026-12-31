@@ -51,6 +51,10 @@ fn client_discovery_cancel_scope_and_isolated_preferences(cx: &mut gpui_kit::Tes
             assert_eq!(ws.store.preferences["mcpAgent"]["allowedProfileIds"],json!(["a"]));
         });
         w.render_frame(cx);
+        let all = w.find(("agent-scope",0usize)).bounds();
+        let selected = w.find(("agent-scope",1usize)).bounds();
+        assert_eq!(all.origin.y,selected.origin.y);
+        assert!(selected.origin.x > all.origin.x);
         let first = w.find(("agent-policy",0usize)).bounds();
         let last = w.find(("agent-policy",2usize)).bounds();
         let header = w.find("agent-matrix-header").bounds();
@@ -73,6 +77,70 @@ fn client_discovery_cancel_scope_and_isolated_preferences(cx: &mut gpui_kit::Tes
             ws.agent_loaded(pending,Some(json!({"clients":[],"filetermCommand":"obsolete"})),cx);
             assert!(ws.settings.draft.is_null());
         });
+    });
+    cx.run_until_parked();
+    crate::settings::tests::cleanup(root);
+}
+
+#[test]
+fn registration_targets_this_binary_and_leaves_tauri_entries_alone() {
+    let setup = fileterm_lib::commands::gpui_mcp_agent_setup().unwrap();
+    let executable = std::env::current_exe().unwrap();
+    assert!(
+        setup
+            .fileterm_command
+            .contains(executable.file_name().unwrap().to_str().unwrap())
+    );
+    let executable = executable.to_string_lossy();
+    let config = |name: &str| {
+        setup
+            .clients
+            .iter()
+            .find(|client| client.id == name)
+            .unwrap()
+            .setup_text
+            .as_str()
+    };
+    assert!(config("claude-code").starts_with("claude mcp add-json --scope user fileterm-gpui "));
+    assert!(config("codex-cli").starts_with("[mcp_servers.fileterm-gpui]\ncommand = "));
+    assert!(config("dsh").contains("\n        serverName: fileterm-gpui\n"));
+    let opencode: serde_json::Value = serde_json::from_str(config("opencode")).unwrap();
+    assert_eq!(
+        opencode["mcp"]["servers"]["fileterm-gpui"]["command"],
+        json!([executable, "mcp"])
+    );
+    let agy: serde_json::Value = serde_json::from_str(config("agy")).unwrap();
+    assert_eq!(
+        agy["mcpServers"]["fileterm-gpui"]["command"],
+        executable.as_ref()
+    );
+}
+
+#[gpui_kit::test]
+fn copy_original_config_and_switch_to_jsonl(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{ScrollDelta, point, px};
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w,cx| {
+        cx.set_global(super::AgentHost{cli_supported:true,launch:None});
+        let config = "[mcp_servers.fileterm-gpui]\ncommand = \"A  B\"\nargs = [\"mcp\"]";
+        view.update(cx, |ws,cx|{
+            ws.page = Page::Settings;
+            ws.settings.select("agent");
+            ws.settings.draft=json!({"loaded":true,"setup":{"clients":[{"id":"codex-cli","label":"Codex CLI","setupText":config,"available":false}],"filetermCommand":"'A  B'"}});
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.scroll("agent-matrix-header",ScrollDelta::Pixels(point(px(0.),px(-1100.))),cx);
+        w.render_frame(cx);
+        let code=w.find("agent-copy-codex-cli-code").bounds();
+        assert!(code.size.height<=crate::ui::unit(34.));
+        w.click("agent-copy-codex-cli", cx);
+        assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(),Some(config));
+        w.click("agent-cli-tab",cx);
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).settings.draft["cli"],true);
+        w.click("agent-jsonl",cx);
+        assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(),Some("'A  B' cli --jsonl"));
     });
     cx.run_until_parked();
     crate::settings::tests::cleanup(root);

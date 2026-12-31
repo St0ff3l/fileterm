@@ -411,11 +411,11 @@ fn resolve_fileterm_executable_path() -> Result<std::path::PathBuf, AppError> {
     })
 }
 
-fn dsh_mcp_config(path: &std::path::Path, timeout_ms: u128) -> String {
+fn dsh_mcp_config(path: &std::path::Path, name: &str, timeout_ms: u128) -> String {
     // A JSON-quoted string is also a valid YAML scalar, including Windows paths.
     let command = serde_json::Value::String(path.to_string_lossy().into_owned());
     format!(
-        "- insert:\n    - id: mcp-fileterm\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: fileterm\n        transport: stdio\n        toolCallTimeoutMs: {timeout_ms}\n        command: {command}\n        args: [mcp]"
+        "- insert:\n    - id: mcp-{name}\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: {name}\n        transport: stdio\n        toolCallTimeoutMs: {timeout_ms}\n        command: {command}\n        args: [mcp]"
     )
 }
 
@@ -423,7 +423,19 @@ fn dsh_mcp_config(path: &std::path::Path, timeout_ms: u128) -> String {
 /// setup responsive and avoids invoking arbitrary shell startup files on all
 /// three desktop platforms.
 pub fn app_get_mcp_agent_setup() -> Result<McpAgentSetup, AppError> {
-    let fileterm_path = resolve_fileterm_executable_path()?;
+    Ok(mcp_agent_setup(resolve_fileterm_executable_path()?, "fileterm"))
+}
+
+#[cfg(feature = "gpui")]
+pub fn gpui_mcp_agent_setup() -> Result<McpAgentSetup, AppError> {
+    // A separately installed Tauri client has its own bridge and permissions.
+    let current = std::env::current_exe().map_err(|error| {
+        AppError::Command(format!("Unable to locate the GPUI executable: {error}"))
+    })?;
+    Ok(mcp_agent_setup(current, "fileterm-gpui"))
+}
+
+fn mcp_agent_setup(fileterm_path: std::path::PathBuf, name: &str) -> McpAgentSetup {
     let fileterm_command = shell_quote_path(&fileterm_path);
     let timeout = crate::services::mcp::MCP_CLIENT_TIMEOUT;
     let seconds = timeout.as_secs();
@@ -453,7 +465,7 @@ pub fn app_get_mcp_agent_setup() -> Result<McpAgentSetup, AppError> {
         }
     };
 
-    Ok(McpAgentSetup {
+    McpAgentSetup {
         // Registration uses a path argument; direct CLI/MCP execution needs
         // PowerShell's call operator in front of that quoted path.
         fileterm_command: executable_invocation(&fileterm_command, cfg!(target_os = "windows")),
@@ -462,25 +474,25 @@ pub fn app_get_mcp_agent_setup() -> Result<McpAgentSetup, AppError> {
                 "claude-code",
                 "Claude Code",
                 "claude",
-                format!("claude mcp add-json --scope user fileterm {}", quote_executable_argument(&claude.to_string(), cfg!(target_os = "windows"))),
+                format!("claude mcp add-json --scope user {name} {}", quote_executable_argument(&claude.to_string(), cfg!(target_os = "windows"))),
             ),
             make_client(
                 "codex-cli",
                 "Codex CLI",
                 "codex",
-                format!("[mcp_servers.fileterm]\ncommand = {command}\nargs = [\"mcp\"]\ntool_timeout_sec = {seconds}"),
+                format!("[mcp_servers.{name}]\ncommand = {command}\nargs = [\"mcp\"]\ntool_timeout_sec = {seconds}"),
             ),
             make_client(
                 "dsh",
                 "DeepSeek Harness (dsh)",
                 "dsh",
-                dsh_mcp_config(&fileterm_path, millis),
+                dsh_mcp_config(&fileterm_path, name, millis),
             ),
             make_client(
                 "opencode",
                 "OpenCode",
                 "opencode",
-                serde_json::json!({"mcp":{"servers":{"fileterm":{
+                serde_json::json!({"mcp":{"servers":{(name):{
                     "type":"local", "command":[command, "mcp"], "timeout":{"execution":millis}
                 }}}}).to_string(),
             ),
@@ -488,12 +500,12 @@ pub fn app_get_mcp_agent_setup() -> Result<McpAgentSetup, AppError> {
                 "agy",
                 "Antigravity CLI",
                 "agy",
-                serde_json::json!({"mcpServers":{"fileterm":{
+                serde_json::json!({"mcpServers":{(name):{
                     "command":command, "args":["mcp"], "timeoutSeconds":seconds
                 }}}).to_string(),
             ),
         ],
-    })
+    }
 }
 
 fn canonical_arch(arch: &str) -> String {
