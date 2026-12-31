@@ -539,6 +539,7 @@ impl Workspace {
             _ => "app-server",
         };
         let action = match kind {
+            "svn" => "app-svn",
             "rdp" => "app-rdp",
             "vnc" => "app-vnc",
             _ => "material-terminal",

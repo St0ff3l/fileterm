@@ -17,7 +17,7 @@ pub(crate) struct HomeIds {
 }
 
 fn ordinary(tab: &Tab) -> bool {
-    matches!(tab,Tab::Home(page) if *page!=Page::Transfers)
+    matches!(tab,Tab::Home(page) if !matches!(page,Page::Transfers|Page::VersionControl(_)))
 }
 
 pub(crate) struct OpenOrigin {
@@ -41,6 +41,12 @@ impl Sessions {
             return Some(id);
         }
         self.home_ids.sync(&self.order);
+        if matches!(
+            self.order.get(self.home),
+            Some(Tab::Home(Page::VersionControl(_)))
+        ) {
+            return None;
+        }
         if self.transfer_selected() {
             return Some(TRANSFER);
         }
@@ -200,6 +206,7 @@ impl Sessions {
                     order.push(format!("session:{id}"));
                     continue;
                 }
+                Tab::Home(Page::VersionControl(_)) => continue,
                 Tab::Home(Page::Transfers) => {
                     json!({"id":TRANSFER,"kind":"transfers","title":Page::Transfers.title(zh)})
                 }

@@ -115,7 +115,7 @@ theme system   -> tokens -> vars -> skins -> terminal colors
 
 ## Architecture Principles
 
-On the [GPUI migration branch](./docs/plans/active/gpui-frontend.md), the native UI calls Rust services directly and receives workspace events in process. The diagram below describes the existing release.
+Tauri remains the default desktop client (`npm run dev`, `npm run build`). The [GPUI client](./docs/plans/active/gpui-frontend.md) runs separately with `npm run dev:gpui` and builds with `npm run build:gpui`. Both use the same Rust services in their own processes, with separate data directories by default. The diagram below describes Tauri.
 
 ```txt
 Renderer UI

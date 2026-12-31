@@ -115,6 +115,23 @@ impl Workspace {
         let kind = tab
             .and_then(|t| t["sessionType"].as_str())
             .unwrap_or_default();
+        if kind == "svn" {
+            let connected = tab.is_some_and(|t| t["status"] == "connected");
+            let error = self.sessions.snapshot["sessions"][&id]["summary"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            return div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .when(self.server_mode(), |d| d.child(self.sidebar(cx)))
+                .child(if connected {
+                    self.svn_page(&id, w, cx)
+                } else {
+                    div().flex_1().p(unit(16.)).child(error)
+                });
+        }
         if matches!(kind, "rdp" | "vnc") {
             let expanded = self.sessions.desktop_expanded();
             let desktop = div()

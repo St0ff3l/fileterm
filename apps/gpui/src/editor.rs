@@ -518,3 +518,16 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests;
+
+impl Workspace {
+    pub(crate) fn create_svn(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_some() {
+            return;
+        }
+        self.edit_profile(None, false, w, cx);
+        if let Some(e) = &mut self.editor {
+            e.switch_protocol("svn");
+            cx.notify();
+        }
+    }
+}

@@ -590,6 +590,10 @@ impl Workspace {
                 (json!("fileterm"),tr(zh,"FileTerm（单色）","FileTerm (monochrome)").into()),
                 (json!("jetbrains"),tr(zh,"JetBrains（彩色）","JetBrains (color)").into()),
             ],cx))
+            .child(self.pref_select("versionControlFileIconTheme",tr(zh,"版本控制文件图标主题","Version control file icons"),"",vec![
+                (json!("fileterm"),tr(zh,"FileTerm（单色）","FileTerm (monochrome)").into()),
+                (json!("jetbrains"),tr(zh,"JetBrains（彩色）","JetBrains (color)").into()),
+            ],cx))
             .child(div().flex().flex_col().gap(unit(10.))
             .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),tr(zh,"开启后，视图菜单不能更改应用界面大小。终端字号缩放仍由终端设置单独控制。","When enabled, the View menu cannot change the app interface size. Terminal font zoom remains independent."),cx))
             .child(self.pref_check("compactTabBar",tr(zh,"紧凑标签栏","Compact tab bar"),tr(zh,"开启后顶部标签栏高度为 36px；关闭后恢复原来的 48px。","Use a 36px tab bar instead of 48px."),cx))

@@ -113,7 +113,7 @@ theme system   -> tokens -> vars -> skins -> terminal colors
 
 ## 架构原则
 
-[GPUI 迁移分支](./docs/plans/active/gpui-frontend.md)的原生界面直接调用 Rust 服务，在进程内接收工作区事件。下图描述现有发布版。
+默认桌面端仍为 Tauri（`npm run dev`、`npm run build`）。[GPUI 客户端](./docs/plans/active/gpui-frontend.md)使用 `npm run dev:gpui` 独立启动，使用 `npm run build:gpui` 构建。两端在各自进程中调用共享的 Rust 服务，默认使用独立数据目录。下图描述 Tauri。
 
 ```txt
 Renderer UI

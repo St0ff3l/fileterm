@@ -70,23 +70,30 @@ impl Sessions {
     pub(crate) fn select_local(&mut self, page: Page) -> Page {
         let mut previous = page;
         let tab = Tab::Home(page);
-        if page == Page::Transfers {
+        if matches!(page, Page::Transfers | Page::VersionControl(_)) {
             self.home = self
                 .order
                 .iter()
                 .position(|item| item == &tab)
                 .unwrap_or_else(|| {
                     let index = (self.selected() + 1).min(self.order.len());
-                    self.transfer_source = self.active.clone();
+                    if page == Page::Transfers {
+                        self.transfer_source = self.active.clone();
+                    }
                     self.order.insert(index, tab);
                     index
                 });
         } else {
-            if self.transfer_selected() {
+            if self.transfer_selected()
+                || matches!(
+                    self.order.get(self.home),
+                    Some(Tab::Home(Page::VersionControl(_)))
+                )
+            {
                 self.home = self
                     .order
                     .iter()
-                    .position(|item| matches!(item, Tab::Home(p) if *p != Page::Transfers))
+                    .position(|item| matches!(item, Tab::Home(p) if !matches!(p,Page::Transfers|Page::VersionControl(_))))
                     .unwrap_or(self.order.len());
             }
             if self.home == self.order.len() {
@@ -123,11 +130,12 @@ impl Sessions {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, tab)| {
-                    (*tab == Tab::Home(Page::Transfers)
-                        && !self
-                            .tabs
-                            .iter()
-                            .any(|t| t["id"].as_str() == self.transfer_source.as_deref()))
+                    (matches!(tab, Tab::Home(Page::VersionControl(_)))
+                        || *tab == Tab::Home(Page::Transfers)
+                            && !self
+                                .tabs
+                                .iter()
+                                .any(|t| t["id"].as_str() == self.transfer_source.as_deref()))
                     .then_some(i)
                 })
                 .collect();
@@ -143,6 +151,14 @@ impl Sessions {
             .enumerate()
             .filter_map(|(i, tab)| match tab {
                 Tab::Session(id) | Tab::Monitor(id, _) if hosts.contains(id.as_str()) => Some(i),
+                Tab::Home(Page::VersionControl(idx))
+                    if self
+                        .version_targets
+                        .get(idx.wrapping_sub(1))
+                        .is_some_and(|(id, _)| hosts.contains(id.as_str())) =>
+                {
+                    Some(i)
+                }
                 Tab::Home(Page::Transfers)
                     if self
                         .transfer_source
@@ -289,7 +305,9 @@ impl Workspace {
             return;
         };
         let Tab::Session(id) = tab else {
-            if self.server_mode() && matches!(tab, Tab::Home(page) if *page != Page::Transfers) {
+            if self.server_mode()
+                && matches!(tab, Tab::Home(page) if !matches!(page,Page::Transfers|Page::VersionControl(_)))
+            {
                 return;
             }
             // Resolve the host group before removing the transfer source or inspector.
@@ -325,6 +343,9 @@ impl Workspace {
     // Batch closes select their destination once, without activating intermediate tabs.
     fn remove_local_tab(&mut self, index: usize) {
         debug_assert!(!matches!(self.sessions.order[index], Tab::Session(_)));
+        if let Tab::Home(Page::VersionControl(i)) = self.sessions.order[index] {
+            self.sessions.versions.remove(&format!("vc:{i}"));
+        }
         if self.sessions.order[index] == Tab::Home(Page::Transfers) {
             self.clear_transfer_board();
         }
@@ -456,7 +477,9 @@ impl Workspace {
         let visible = self.sessions.visible_tabs(self.server_mode());
         if action == "close" {
             match self.sessions.order.get(index) {
-                Some(Tab::Monitor(..) | Tab::Home(Page::Transfers)) => self.close_tab(index, w, cx),
+                Some(Tab::Monitor(..) | Tab::Home(Page::Transfers | Page::VersionControl(_))) => {
+                    self.close_tab(index, w, cx)
+                }
                 Some(Tab::Home(_)) if self.server_mode() || visible.len() <= 1 => {
                     self.request_close(false, w, cx)
                 }

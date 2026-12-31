@@ -1,0 +1,218 @@
+use super::{Duration, Value, list, string};
+use crate::{
+    Palette,
+    ui::{text, unit},
+};
+use gpui_kit::{prelude::*, *};
+
+struct Line {
+    sides: [Option<(usize, String)>; 2],
+    changed: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Comparison(Vec<Line>);
+impl Comparison {
+    pub(super) fn build(data: &Value) -> Self {
+        let old = string(&data["original"]);
+        let new = string(&data["modified"]);
+        let diff = similar::TextDiff::configure()
+            .timeout(Duration::from_millis(300))
+            .diff_lines(old, new);
+        let mut lines = vec![];
+        for op in diff.ops() {
+            let changed = op.tag() != similar::DiffTag::Equal;
+            let a = op.old_range();
+            let b = op.new_range();
+            for n in 0..a.len().max(b.len()) {
+                let col = |start: usize, end: usize, lines: &[&str]| {
+                    let i = start + n;
+                    (i < end).then(|| (i + 1, lines[i].trim_end_matches(['\r', '\n']).into()))
+                };
+                lines.push(Line {
+                    sides: [
+                        col(a.start, a.end, diff.old_slices()),
+                        col(b.start, b.end, diff.new_slices()),
+                    ],
+                    changed,
+                });
+            }
+        }
+        Self(lines)
+    }
+
+    pub(super) fn render(self: &std::rc::Rc<Self>, p: Palette, cx: &App) -> Div {
+        let lines = self.clone();
+        div()
+            .flex_1()
+            .min_h_0()
+            .font(crate::ui::mono(cx))
+            .text_size(text(12.))
+            .child(
+                uniform_list("vc-comparison", self.0.len(), move |range, _, _| {
+                    range
+                        .map(|i| {
+                            let line = &lines.0[i];
+                            div()
+                                .flex()
+                                .h(unit(21.))
+                                .children(line.sides.iter().enumerate().map(|(side, part)| {
+                                    let color = if side == 0 { p.danger } else { p.success };
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .border_l_1()
+                                        .border_color(p.border)
+                                        .when(line.changed && part.is_some(), |d| {
+                                            d.bg(color.opacity(0.14))
+                                        })
+                                        .when_some(part.as_ref(), |d, (n, s)| {
+                                            d.child(
+                                                div()
+                                                    .flex_none()
+                                                    .w(unit(54.))
+                                                    .pr(unit(8.))
+                                                    .text_right()
+                                                    .text_color(p.muted)
+                                                    .child(n.to_string()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .child(s.clone()),
+                                            )
+                                        })
+                                }))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .size_full(),
+            )
+    }
+}
+
+// Each active lane awaits a parent. Merge lanes end when their parent is already pending.
+#[derive(Default)]
+pub(super) struct Graph<'a> {
+    lanes: Vec<Option<(&'a str, usize)>>,
+    next: usize,
+}
+impl<'a> Graph<'a> {
+    fn allocate(&mut self, hash: &'a str) -> usize {
+        if let Some(i) = self
+            .lanes
+            .iter()
+            .position(|v| v.is_some_and(|v| v.0 == hash))
+        {
+            return i;
+        }
+        let i = self
+            .lanes
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or(self.lanes.len());
+        if i == self.lanes.len() {
+            self.lanes.push(None)
+        }
+        self.lanes[i] = Some((hash, self.next % 6));
+        self.next += 1;
+        i
+    }
+    pub(super) fn row(&mut self, log: &'a Value, p: Palette) -> Div {
+        let colors = [p.highlight, p.success, p.purple, p.cyan, p.danger, p.info];
+        let hash = string(&log["hash"]);
+        let before = self.lanes.clone();
+        let lane = self.allocate(hash);
+        let color = self.lanes[lane].take().unwrap().1;
+        let mut targets = vec![];
+        for (n, parent) in list(&log["parents"])
+            .iter()
+            .filter_map(Value::as_str)
+            .enumerate()
+        {
+            if n == 0 && !self.lanes.iter().any(|v| v.is_some_and(|v| v.0 == parent)) {
+                self.lanes[lane] = Some((parent, color));
+                targets.push(lane);
+            } else {
+                targets.push(self.allocate(parent));
+            }
+        }
+        while self.lanes.last() == Some(&None) {
+            self.lanes.pop();
+        }
+        let lanes = self.lanes.len().max(before.len()).max(lane + 1);
+        let x = |i: usize| unit(7. + 14. * i as f32);
+        let mut graph = div()
+            .relative()
+            .flex_none()
+            .w(unit(lanes as f32 * 14.))
+            .h_full();
+        for (lower, lanes) in [(false, &before), (true, &self.lanes)] {
+            for (i, c) in lanes.iter().enumerate() {
+                if let Some((_, id)) = c {
+                    graph = graph.child(
+                        div()
+                            .absolute()
+                            .left(x(i))
+                            .w(unit(1.5))
+                            .h(relative(0.51))
+                            .when(lower, |d| d.bottom_0())
+                            .when(!lower, |d| d.top_0())
+                            .bg(colors[*id]),
+                    );
+                }
+            }
+        }
+        for target in targets {
+            if target != lane {
+                graph = graph.child(
+                    div()
+                        .absolute()
+                        .left(x(lane.min(target)))
+                        .top(relative(0.5))
+                        .h(unit(1.5))
+                        .w(unit(14. * lane.abs_diff(target) as f32))
+                        .bg(colors[color]),
+                );
+            }
+        }
+        graph.child(
+            div()
+                .absolute()
+                .left(x(lane) - unit(3.5))
+                .top(relative(0.5))
+                .mt(-unit(3.5))
+                .size(unit(8.))
+                .rounded_full()
+                .bg(colors[color]),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Comparison, Graph, Palette, list};
+    use serde_json::json;
+    #[test]
+    fn replacements_align_and_extra_lines_leave_the_opposite_column_empty() {
+        let c = Comparison::build(&json!({"original":"a\nb\nc\n","modified":"a\nx\ny\nc\n"}));
+        assert_eq!(c.0.len(), 4);
+        assert!(c.0[1].changed);
+        assert!(c.0[2].sides[0].is_none());
+        assert_eq!(c.0[3].sides[1].as_ref().unwrap().0, 4);
+        assert!(!c.0[3].changed);
+    }
+    #[test]
+    fn merge_joins_pending_parent_before_reusing_lane() {
+        let logs = json!([{"hash":"m","parents":["a","b"]},{"hash":"a","parents":["b"]},{"hash":"b","parents":[]}]);
+        let mut g = Graph::default();
+        for (log, expected) in list(&logs).iter().zip([2, 1, 0]) {
+            g.row(log, Palette::new("fileterm-dark"));
+            assert_eq!(g.lanes.iter().flatten().count(), expected);
+        }
+    }
+}

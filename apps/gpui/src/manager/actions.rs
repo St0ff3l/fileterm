@@ -55,6 +55,7 @@ impl RowAction {
 
     pub(super) fn icon(self, kind: &str) -> &'static str {
         match self {
+            Self::Open if kind == "svn" => "manager-app-svn",
             Self::Open if kind == "rdp" => "manager-app-rdp",
             Self::Open if kind == "vnc" => "manager-app-vnc",
             Self::Open => "manager-app-terminal",

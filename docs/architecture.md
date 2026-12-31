@@ -15,11 +15,15 @@ FileTerm 第一版要解决的是“桌面端远程工作台”的核心闭环�
 
 ## 2. 当前实现状态
 
-### GPUI 迁移分支
+### Tauri 与 GPUI 共存
+
+根目录的 `npm run dev`、`npm run build`、`npm test` 和现有发布流程保留 Tauri。GPUI 使用 `npm run dev:gpui`、`npm run build:gpui` 和 `npm run test:gpui`，这些命令先生成终端补全资源。两端通过 `desktop-tools` 复用 Git、SVN 和打包传输服务，Web 不启用这些桌面能力。
+
+GPUI 使用 `com.fileterm.gpui`，默认数据目录和 MCP 连接信息独立于 Tauri，便携模式使用单独的 `gpui` 子目录。GPUI 不自动迁入旧版数据。显式设置 `FILETERM_DATA_DIR` 时请给两端指定不同目录，避免并发写入同一份配置。
 
 各端专属代码留在 `apps/`。GPUI 按 `ui/`、`services/`、`platform/` 与 `runtime/` 逐步分离界面、业务、系统适配与生命周期，进程内使用 Rust 类型和事件。`crates/` 仅放跨端共享的 Rust 后端，GPUI 不再依赖 Tauri 应用 crate。共享 TypeScript 仍在 `packages/`。Tauri 与 Docker Web 共用 React 和 Rust 服务，IPC 与 Web 适配保留在 `apps/tauri`。
 
-原生桌面端位于 `apps/gpui`，旧桌面端和 Docker Web 位于 `apps/tauri`。`crates/fileterm-core` 收纳两端共用且不依赖窗口、运行时和存储的 Rust 逻辑，当前提供网络协议默认端口。`packages/` 继续维护 TypeScript 共享包。`assets/` 存放可编辑图标源文件和插件图标，共享字体、应用预览和界面图标位于 `assets/ui`，字体清单和主题色板位于 `assets/styles`，原生图标、Linux 启动器模板和便携更新公钥位于 `assets/platform`。Tauri 打包配置仍使用应用内的默认图标和模板，构建测试校验两份输入一致。
+GPUI 桌面端位于 `apps/gpui`，Tauri 桌面端和 Docker Web 位于 `apps/tauri`。`crates/fileterm-core` 收纳两端共用且不依赖窗口、运行时和存储的 Rust 逻辑，当前提供网络协议默认端口。`packages/` 继续维护 TypeScript 共享包。`assets/` 存放可编辑图标源文件和插件图标，共享字体、应用预览和界面图标位于 `assets/ui`，字体清单和主题色板位于 `assets/styles`，原生图标、Linux 启动器模板和便携更新公钥位于 `assets/platform`。Tauri 打包配置仍使用应用内的默认图标和模板，构建测试校验两份输入一致。
 
 在 `apps/gpui` 执行 `cargo run --locked` 启动原生窗口，执行 `cargo build --release --locked` 构建发布二进制。GPUI 以 `fileterm_lib` 为本地别名直接依赖 `crates/fileterm-runtime`，关闭 `desktop` 功能。Tauri 保留窗口生命周期、命令注册和 IPC 通道适配，Tauri 在 `apps/tauri/src-tauri/src/desktop.rs` 实现共享库的 `desktop::Host`，提供工作区、系统目录、窗口事件、菜单、退出确认与更新插件。共享库不依赖 Tauri 或 WebKit。Docker Web 使用同一运行时，HTTP、WebSocket、认证和下载响应由 `apps/tauri/src-tauri/src/web` 处理。工作区通过 Rust commands、事件订阅和终端流与服务交互。复用的 `StandaloneRuntime`（GPUI 与 Web 都满足 `is_standalone()`，只有 Web 满足 `is_web()`）提供进程内的工作区状态、目录和事件通道，启动时不监听网络端口。字体服务在列出、导入和删除字体时更新运行时的家族粗体字重表，GPUI 终端绘制时无需重读字体索引。窗口依赖随二进制嵌入的本地图标、字体和主题色。
 

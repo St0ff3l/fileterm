@@ -14,6 +14,7 @@ pub(crate) use sidebar::monitor_fixture;
 pub(crate) use sidebar::{monitor_source, uptime};
 mod terminal;
 mod transfer_strip;
+mod version;
 mod wings;
 
 use crate::{Page, Store, Workspace, icon, tabs::Tab, tr};
@@ -57,6 +58,8 @@ pub struct Sessions {
     pub(crate) home_ids: crate::tabs::state::HomeIds,
     pub home: usize,
     pub tab_scroll: ScrollHandle,
+    pub(crate) versions: HashMap<String, version::Board>,
+    pub(crate) version_targets: Vec<(String, String)>,
     transfer: Option<Entity<files::transfer::Board>>,
     pub transfer_queue: bool,
     pub(crate) upload_notices: crate::status::UploadNotices,
@@ -293,6 +296,8 @@ impl Sessions {
             home_ids: Default::default(),
             home: 0,
             tab_scroll: ScrollHandle::new(),
+            versions: HashMap::new(),
+            version_targets: vec![],
             transfer: None,
             transfer_queue: false,
             upload_notices: Default::default(),
@@ -355,6 +360,14 @@ impl Sessions {
             .filter(|t| t["isBackground"] != true && t["paneRootTabId"].is_null())
             .cloned()
             .collect();
+        self.versions.retain(|key, _| {
+            key.starts_with("vc:")
+                || self.tabs.iter().any(|tab| {
+                    tab["id"] == key.as_str()
+                        && tab["sessionType"] == "svn"
+                        && tab["status"] == "connected"
+                })
+        });
         self.sync_tabs();
         self.desktop_settings
             .retain(|id, _| self.tabs.iter().any(|t| t["id"] == *id));

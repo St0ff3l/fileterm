@@ -4,6 +4,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+similar = "2.7"
 fileterm-core = { path = "../../crates/fileterm-core" }
 chrono = "0.4.46"
 gpui-kit = "1.2.0"

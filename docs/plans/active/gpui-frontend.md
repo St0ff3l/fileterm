@@ -1,6 +1,8 @@
 # FileTerm 原生 GPUI 前端迁移
 
-优先验收首页和成功连接后的工作区。原生窗口直接使用现有 Rust 服务、配置格式、事件和终端流。在 `apps/gpui` 中执行 `cargo run --locked` 与 `cargo build --release --locked` 分别启动和构建 GPUI，旧前端仍用于对照和发布回归。
+Tauri 和 GPUI 独立维护，默认开发、构建和发布入口保留 Tauri。根目录执行 `npm run dev:gpui`、`npm run build:gpui` 和 `npm run test:gpui` 分别启动、构建和测试 GPUI。两端共用 Rust 服务与数据格式，默认数据目录隔离，详见[架构](../../architecture.md)。
+
+本轮将本地与 SSH 版本控制、SVN 连接和打包传输接入 GPUI。优先验收首页和成功连接后的工作区。原生代码对比视图、历史图、键盘操作与 React 版的视觉和交互一致性仍需逐项验收。下文记录各阶段工作。
 
 ## 首批验收
 

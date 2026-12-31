@@ -204,7 +204,11 @@ impl Store {
             profile.remove(key);
         }
         let mut profile = Value::Object(profile);
-        if profile["type"] == "serial" {
+        if profile["type"] == "svn" {
+            fileterm_lib::services::connections::normalize_svn_profile(
+                profile.as_object_mut().unwrap(),
+            )?;
+        } else if profile["type"] == "serial" {
             if profile["devicePath"]
                 .as_str()
                 .is_none_or(|path| path.trim().is_empty())

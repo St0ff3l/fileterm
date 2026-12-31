@@ -91,6 +91,7 @@ impl Page {
             Self::Keys => ("material-key", tr(zh, "密钥管理器", "Key Manager")),
             Self::Background => ("app-history", tr(zh, "后台会话", "Background Sessions")),
             Self::Records => ("material-description", tr(zh, "调用记录", "Call records")),
+            Self::VersionControl(_) => ("app-svn", tr(zh, "版本控制", "Version control")),
             Self::Transfers => ("app-transfer", tr(zh, "文件传输", "File transfer")),
             Self::Settings => ("material-settings", tr(zh, "设置", "Settings")),
         }
@@ -196,6 +197,7 @@ impl Workspace {
             Page::Keys,
             Page::Background,
             Page::Records,
+            Page::VersionControl(0),
             Page::Transfers,
             Page::Settings,
         ];
@@ -361,6 +363,7 @@ impl Workspace {
             let close = order.clone();
             let selected = selected_index == index;
             let label = match entry {
+                Tab::Home(page @ Page::VersionControl(_)) => page.title(zh).to_owned(),
                 Tab::Home(Page::Transfers) => Page::Transfers.title(zh).to_owned(),
                 Tab::Home(_) => tr(zh, "新建标签", "New Tab").to_owned(),
                 Tab::Monitor(id, page) => {

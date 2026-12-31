@@ -2662,6 +2662,7 @@ dependencies = [
  "regex",
  "rodio",
  "serde_json",
+ "similar",
  "tokio",
  "tray-icon",
  "windows-sys 0.101.0",

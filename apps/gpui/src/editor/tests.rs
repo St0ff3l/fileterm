@@ -184,6 +184,7 @@ fn all_protocols_save_reopen_and_keep_optional_fields_in_fixture(
                 ("ssh-config", 22),
                 ("sftp", 22),
                 ("ftp", 990),
+                ("svn", 3690),
                 ("telnet", 23),
                 ("serial", 0),
                 ("rdp", 3389),
@@ -196,6 +197,11 @@ fn all_protocols_save_reopen_and_keep_optional_fields_in_fixture(
                 e.change("host", "alias.test".into());
                 e.change("note", "round trip".into());
                 match key {
+                    "svn" => {
+                        e.change("remotePath", "svn://test:secret@example.org/project".into());
+                        assert!(e.payload(false).is_err());
+                        e.change("remotePath", "svn://example.org/project".into());
+                    }
                     "ftp" => {
                         e.change("port", "21".into());
                         e.change("securityMode", "implicit".into());
@@ -251,7 +257,7 @@ fn all_protocols_save_reopen_and_keep_optional_fields_in_fixture(
                 }
                 ws.close_editor(w, cx);
             }
-            assert_eq!(ws.store.profiles.len(), initial + 8);
+            assert_eq!(ws.store.profiles.len(), initial + 9);
         })
     });
     std::fs::remove_dir_all(dir).unwrap();

@@ -57,6 +57,7 @@ pub(super) enum Operation {
     TreeMode(bool),
     Default(Side),
     Transfer(super::batch::Batch),
+    Archive(Side, Vec<String>, String, bool),
     Read(Side, Entry),
     Change(Side, Vec<Change>),
 }
@@ -238,6 +239,22 @@ impl Operation {
                 }
                 snapshot.ok_or_else(|| AppError::Storage("No file selected".into()))?
             }
+            Self::Archive(from, paths, target, gzip) => {
+                let first = paths
+                    .first()
+                    .ok_or_else(|| AppError::Command("No selection".into()))?
+                    .clone();
+                fileterm_lib::services::transfers::archive::queue(
+                    &app,
+                    id,
+                    from == Local,
+                    first,
+                    target,
+                    json!({"paths":paths,"gzip":gzip}),
+                )
+                .await?;
+                commands::get_workspace_snapshot(app).await?
+            }
             Self::Transfer(batch) => return Ok(batch.enqueue(app, id).await),
         };
         Ok(ResultData::Snapshot(snapshot))
@@ -379,7 +396,10 @@ impl Panel {
         if cfg!(test)
             && matches!(
                 action,
-                Operation::Change(..) | Operation::Transfer(..) | Operation::Read(..)
+                Operation::Change(..)
+                    | Operation::Transfer(..)
+                    | Operation::Archive(..)
+                    | Operation::Read(..)
             )
         {
             return;
@@ -474,6 +494,15 @@ impl Panel {
         cx.notify();
     }
     pub(super) fn pick(&mut self, from: Side, w: &mut Window, cx: &mut Context<Self>) {
+        self.pick_transfer(from, None, w, cx)
+    }
+    pub(super) fn pick_transfer(
+        &mut self,
+        from: Side,
+        archive: Option<bool>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.available(Remote) {
             return;
         }
@@ -510,9 +539,9 @@ impl Panel {
                             .filter_map(|path| path.into_os_string().into_string().ok())
                             .collect();
                         if uploading {
-                            panel.confirm_transfer(Local, paths, current, w, cx);
+                            panel.transfer_with_format(Local, paths, current, archive, w, cx);
                         } else if let Some(path) = paths.into_iter().next() {
-                            panel.confirm_transfer(Remote, selected, path, w, cx);
+                            panel.transfer_with_format(Remote, selected, path, archive, w, cx);
                         }
                     }
                     Ok(Err(e)) => {

@@ -178,7 +178,7 @@ impl Entrance {
         Self {
             start: None,
             elapsed: 0.,
-            direction: if (from as u8) > (to as u8) { -1. } else { 1. },
+            direction: if from > to { -1. } else { 1. },
             stagger: !matches!(to, Page::Keys | Page::Records),
             new_tab: false,
         }

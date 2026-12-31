@@ -64,6 +64,7 @@ impl Workspace {
         let heading = match kind {
             "ftp" => tr(zh, "FTP连接", "FTP Connection"),
             "telnet" => tr(zh, "Telnet连接", "Telnet Connection"),
+            "svn" => tr(zh, "SVN 仓库连接", "SVN repository"),
             "sftp" => "SFTP",
             "vnc" => "VNC",
             "rdp" => "RDP",
@@ -96,7 +97,7 @@ impl Workspace {
             (
                 "network",
                 tr(zh, "网络与代理", "Network & Proxy"),
-                kind != "serial",
+                !matches!(kind, "serial" | "svn"),
             ),
             ("terminal", tr(zh, "终端", "Terminal"), terminal),
             (
@@ -363,6 +364,26 @@ impl Form<'_, '_> {
                 tr(zh, "SSH 别名", "SSH Alias"),
                 "~/.ssh/config · Host",
             ));
+        } else if kind == "svn" {
+            identity = identity
+                .child(self.input(
+                    "remotePath",
+                    tr(zh, "仓库地址", "Repository URL"),
+                    "https://example.com/svn/project/trunk",
+                ))
+                .child(
+                    self.hint(tr(
+                        zh,
+                        "支持 HTTPS、HTTP、svn:// 和 file:///。请在下方单独填写凭据。",
+                        "Use HTTPS, HTTP, svn:// or file:///. Enter credentials separately.",
+                    ))
+                    .ml(unit(82.)),
+                )
+                .child(self.input(
+                    "localPath",
+                    tr(zh, "工作副本", "Working copy"),
+                    tr(zh, "可选的本地目录", "Optional local directory"),
+                ));
         } else if kind != "serial" {
             identity = identity
                 .child(self.input(
@@ -385,6 +406,7 @@ impl Form<'_, '_> {
                 &[
                     ("ssh-config", "SSH Config"),
                     ("sftp", "SFTP"),
+                    ("svn", tr(zh, "SVN 仓库连接", "SVN repository")),
                     ("ftp", "FTP / FTPS"),
                     ("serial", tr(zh, "串口", "Serial")),
                 ],
@@ -445,7 +467,7 @@ impl Form<'_, '_> {
                     ],
                 ))
                 .child(self.rs485());
-        } else if kind != "ssh-config" {
+        } else if !matches!(kind, "ssh-config" | "svn") {
             connection = connection.child(div().pr(unit(176.)).child(self.input(
                 "port",
                 tr(zh, "端口", "Port"),

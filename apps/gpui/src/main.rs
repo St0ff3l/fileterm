@@ -177,7 +177,7 @@ fn initialize(cx: &mut App, store: &Store) -> WindowOptions {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Page {
     Overview,
     Topology,
@@ -188,6 +188,7 @@ enum Page {
     Background,
     Records,
     Transfers,
+    VersionControl(usize),
     Settings,
 }
 
@@ -421,6 +422,7 @@ impl Workspace {
         });
         self.settings.clear_secrets();
         self.sessions.clear_copilot();
+        self.sessions.versions.clear();
         self.clear_transfer_board();
         self.sessions.line_paste = None;
         self.clear_terminal_composition();
@@ -686,6 +688,9 @@ impl Render for Workspace {
                 shell = shell.child(self.tabs(cx));
                 self.entrance.tick(window, cx);
                 let body = match self.page {
+                    Page::VersionControl(index) => {
+                        self.version_page(index, window, cx).into_any_element()
+                    }
                     Page::Transfers => self.transfer_page(window, cx).into_any_element(),
                     Page::Topology => self.topology_page(window, cx).into_any_element(),
                     Page::Overview if self.server_mode() => {
@@ -722,7 +727,7 @@ impl Render for Workspace {
                                     d.child(self.transfer_strip(None, window, cx))
                                 })
                                 .when(
-                                    self.page != Page::Transfers
+                                    !matches!(self.page, Page::Transfers | Page::VersionControl(_))
                                         && !(self.server_mode() && self.page == Page::Overview),
                                     |d| d.child(self.footer(cx)),
                                 ),

@@ -347,7 +347,8 @@ fn closing(order: &[Tab], keep: Option<usize>, grouped: bool) -> (Vec<String>, V
                     ids.push(id.clone());
                 }
             }
-            Tab::Home(page) if grouped && *page != Page::Transfers => {}
+            Tab::Home(page)
+                if grouped && !matches!(page, Page::Transfers | Page::VersionControl(_)) => {}
             _ if Some(i) != keep => local.push(i),
             _ => {}
         }

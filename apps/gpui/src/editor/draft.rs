@@ -216,7 +216,7 @@ impl Editor {
         if current == kind
             || !matches!(
                 kind,
-                "ssh" | "ssh-config" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc"
+                "ssh" | "ssh-config" | "sftp" | "ftp" | "telnet" | "serial" | "rdp" | "vnc" | "svn"
             )
         {
             return;
@@ -314,6 +314,14 @@ impl Editor {
 
     pub(super) fn payload(&self, zh: bool) -> Result<Value, String> {
         let mut form = self.form.clone();
+        if form["type"] == "svn" {
+            form["authType"] = "password".into();
+            form["username"] = form["username"].as_str().unwrap_or_default().trim().into();
+            fileterm_lib::services::connections::normalize_svn_profile(
+                form.as_object_mut().unwrap(),
+            )?;
+            return Ok(form);
+        }
         if form["type"] == "sftp" {
             for field in [
                 "enableExecChannel",
