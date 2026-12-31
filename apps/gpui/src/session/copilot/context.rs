@@ -300,7 +300,14 @@ impl Chat {
             tr(zh, "未开启", "Off")
         };
         let semi = self.mode == fileterm_lib::services::ai::AiCopilotMode::SemiAutomatic;
-        let hint = if semi && available {
+        let auto = self.mode == fileterm_lib::services::ai::AiCopilotMode::FullyAutomatic;
+        let hint = if auto && available {
+            tr(
+                zh,
+                "托管需要 L2 预览，检查通过后自动执行",
+                "Autopilot requires L2 preview and runs checked calls automatically",
+            )
+        } else if semi && available {
             tr(
                 zh,
                 "半自动需要 L2 预览，命令逐条审批",
@@ -337,7 +344,7 @@ impl Chat {
             .flex_none()
             .px(unit(8.))
             .gap(unit(5.))
-            .disabled(self.pending.is_some() || semi || (!available && !active))
+            .disabled(self.pending.is_some() || semi || auto || (!available && !active))
             .aria_selected(active)
             .accessibility_label(label)
             .when(active, |b| b.bg(p.accent_muted).border_color(p.outline))

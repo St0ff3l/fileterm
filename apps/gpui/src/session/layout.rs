@@ -175,6 +175,36 @@ impl Workspace {
         let height =
             (crate::ui::design(w.viewport_size().height) - top - if local { FRAME } else { STRIP })
                 .max(1.);
+        let commands = local
+            && terminal
+            && !self.focus_mode
+            && self.store.preferences["showLocalTerminalCommands"] == true;
+        let open = self.sessions.local_commands.contains(&id);
+        let bar_height = if !commands {
+            0.
+        } else if open {
+            ((height + FRAME) * 0.46).clamp(25., 360.)
+        } else {
+            25.
+        };
+        let bar = commands.then(|| {
+            use gpui_kit::component::{Sizable, button::ButtonVariants};
+            use crate::ui::PanelButton as _;
+            let zh=self.zh;
+            let title=self.sessions.pane_id().and_then(|pane|self.sessions.session_tabs().find(|t|t["id"]==pane)).and_then(|t|t["title"].as_str()).unwrap_or_default();
+            let target=format!("{}{title}",crate::tr(zh,"发送到本地终端：","Send to local terminal: "));
+            let key=id.clone();
+            let header=div().flex().flex_none().items_center().h(unit(25.)).gap(unit(8.)).bg(p.panel).border_b_1().border_color(p.border)
+                .child(p.action_button("local-commands").ghost().small().h(unit(22.)).compact_label(crate::tr(zh,"命令","Commands")).when(open,|d|d.bg(p.active)).on_click(cx.listener(move|ws,_,_,cx|{
+                    if !ws.sessions.local_commands.remove(&key) { ws.sessions.local_commands.insert(key.clone()); }
+                    cx.notify();
+                })))
+                .when(open,|d|d.child(div().min_w_0().flex_1().truncate().child(target)).child(p.action_button("local-command-manager").ghost().small().h(unit(22.)).compact_label(crate::tr(zh,"命令管理","Command manager")).on_click(cx.listener(|ws,_,_,cx|ws.navigate(crate::Page::Commands,cx)))));
+            div().id("local-command-panel").flex().flex_col().flex_none().h(unit(bar_height)).overflow_hidden().text_size(crate::ui::text(11.)).child(header)
+                .when(open,|d|d.child(div().flex_none().py(unit(4.)).px(unit(12.)).border_b_1().border_color(p.border).bg(p.panel).text_color(p.muted).child(crate::tr(zh,"相对路径由当前 Shell 按其工作目录解析。发送前请确认模板中的命令语法和路径适用于本地 Shell。","Relative paths use the current shell working directory. Check that template syntax and paths work in this local shell before sending.")))
+                .child(self.command_center(width,w,cx))).test_support()
+        });
+        let height = (height - bar_height).max(1.);
         let split = if can_files && terminal {
             self.panel_size(&id)
         } else {
@@ -343,6 +373,7 @@ impl Workspace {
                         )
                     }),
             )
+            .children(bar)
             .when(!local, |d| d.opacity(opacity))
             .when(local, |d| {
                 d.child(
@@ -438,6 +469,21 @@ mod tests {
             assert_eq!(area.left(), px(12.));
             assert_eq!(area.right(), px(988.));
             assert_eq!(area.bottom(), px(728.));
+            view.update(cx, |ws, cx| {
+                ws.store.preferences["showLocalTerminalCommands"] = true.into();
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert_eq!(w.find("local-command-panel").bounds().size.height, px(25.));
+            w.click("local-commands", cx);
+            w.render_frame(cx);
+            assert!(w.find("local-command-panel").bounds().size.height > px(200.));
+            view.update(cx, |ws, cx| {
+                ws.store.preferences["showLocalTerminalCommands"] = false.into();
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert!(w.try_find("local-command-panel").is_none());
             w.click("app-server", cx);
 
             assert_eq!(w.bounds().size.width, px(1328.));

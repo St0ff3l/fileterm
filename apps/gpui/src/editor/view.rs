@@ -1,7 +1,7 @@
 use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
-    Context, Div, FontWeight, KeyDownEvent, Role, Window,
+    Animation, AnimationExt, Context, Div, FontWeight, KeyDownEvent, Role, Window,
     base::FocusTrapElement,
     component::{
         Disableable,
@@ -270,7 +270,15 @@ impl Workspace {
                     .mx(unit(20.))
                     .pl(unit(7.))
                     .pr(unit(6.))
-                    .child(body)
+                    .child(div().min_w_0().child(body).with_animation(
+                        format!("editor-body-{}", editor.section),
+                        Animation::new(std::time::Duration::from_millis(if cx.reduce_motion() {
+                            150
+                        } else {
+                            crate::motion::MOVE_MS
+                        })),
+                        |content, t| content.opacity(crate::motion::ease_out(t)),
+                    ))
                     .overflow_y_scrollbar()
                     .id(format!("editor-scroll-{}", editor.section)),
             )

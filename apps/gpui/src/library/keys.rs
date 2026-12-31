@@ -121,7 +121,7 @@ impl KeyDialog {
                     "例如：生产服务器部署密钥",
                     "Example: Production deployment key",
                 ))
-                .validate(|text, _| text.chars().count() <= 120)
+                .validate(|text, _| text.encode_utf16().count() <= 120)
         });
         cx.subscribe_in(&note, w, |_, _, event: &InputEvent, w, _| {
             if matches!(event, InputEvent::Change) {

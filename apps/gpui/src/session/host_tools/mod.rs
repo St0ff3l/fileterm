@@ -261,12 +261,18 @@ impl Tools {
                             .gap(unit(8.))
                             .child(
                                 div()
-                                    .w(unit(86.))
-                                    .flex_none()
+                                    .flex_1()
+                                    .min_w(unit(70.))
                                     .text_color(p.muted)
                                     .child(label(key)),
                             )
-                            .child(div().min_w_0().flex_1().child(value.to_owned()))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .flex_grow(2.)
+                                    .child(value.to_owned()),
+                            )
                     }),
             )
     }

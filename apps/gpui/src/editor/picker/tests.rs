@@ -181,7 +181,14 @@ fn serial_picker_keyboard_selection_and_manual_path_update_the_identity_hint(
         let identity = w.find("serial-port-identity").label().unwrap().to_owned();
         assert_eq!(identity, serial_identity_hint(&e.form, view.read(cx).zh));
         w.click("editor-input-devicePath", cx);
-        w.press("ctrl-a", cx);
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-a"
+            } else {
+                "ctrl-a"
+            },
+            cx,
+        );
         w.input("COM7", cx);
         identity
     });

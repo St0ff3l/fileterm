@@ -148,7 +148,7 @@ impl Workspace {
         let note = cx.new(|cx| {
             InputState::new(w, cx)
                 .placeholder(tr(zh, "密钥备注", "Key note"))
-                .validate(|s, _| s.chars().count() <= 120)
+                .validate(|s, _| s.encode_utf16().count() <= 120)
         });
         let path = editor.form["privateKeyPath"]
             .as_str()

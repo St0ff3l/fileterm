@@ -9,6 +9,32 @@ use gpui_kit::{
 };
 use serde_json::Value;
 
+#[derive(IntoElement)]
+struct TransferProgress {
+    id: SharedString,
+    progress: f32,
+    color: Hsla,
+}
+
+impl RenderOnce for TransferProgress {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let width = w.with_element_namespace(self.id, |w| {
+            gpui_kit::base::transition(
+                "width",
+                self.progress / 100.,
+                gpui_kit::base::Transition::new(std::time::Duration::from_millis(180)).ease(|t| t),
+                w,
+                cx,
+            )
+        });
+        div()
+            .h_full()
+            .rounded_full()
+            .bg(self.color)
+            .w(relative(width))
+    }
+}
+
 fn bytes(value: &Value) -> Option<String> {
     let n = value.as_u64()?;
     for (power, suffix) in [(4, "TB"), (3, "GB"), (2, "MB"), (1, "KB")] {
@@ -299,16 +325,14 @@ impl Workspace {
             .child(
                 div()
                     .w_full()
-                    .h(unit(4.))
+                    .h(unit(5.))
                     .rounded_full()
                     .bg(p.border)
-                    .child(
-                        div()
-                            .h_full()
-                            .rounded_full()
-                            .bg(color)
-                            .w(relative(progress / 100.)),
-                    ),
+                    .child(TransferProgress {
+                        id: format!("transfer-progress-{id}").into(),
+                        progress,
+                        color,
+                    }),
             )
             .children(
                 [

@@ -7,6 +7,7 @@ mod fixtures;
 mod key_folders;
 mod keys;
 mod managed;
+mod policy;
 mod proxy_order;
 mod records;
 mod route;
@@ -54,6 +55,7 @@ pub(crate) struct Library {
     proxy_tests: std::collections::HashMap<String, route_menu::TestState>,
     pub(crate) drawer: bool,
     pub(crate) routes: bool,
+    policy: policy::Policy,
     saved_routes: Vec<route::Saved>,
 }
 
@@ -90,6 +92,7 @@ impl Library {
         self.active.clear();
         self.sort = Default::default();
         self.routes = false;
+        self.policy = Default::default();
         self.drawer = false;
         self.cursor = None;
         self.page = Some(page);
@@ -150,6 +153,7 @@ impl Library {
             proxy_tests: Default::default(),
             drawer: false,
             routes: false,
+            policy: Default::default(),
             saved_routes: Vec::new(),
         }
     }

@@ -3,6 +3,17 @@ pub async fn app_open_local_terminal(
     app: AppHandle,
     options: Option<crate::sessions::local_terminal::LocalTerminalLaunchOptions>,
 ) -> Result<serde_json::Value, AppError> {
+    open_local_terminal_with_id(app, options)
+        .await
+        .map(|(_, snapshot)| snapshot)
+}
+
+/// The active tab can change while the snapshot is being assembled.
+/// A startup command must only be sent to the PTY created by this call.
+pub async fn open_local_terminal_with_id(
+    app: AppHandle,
+    options: Option<crate::sessions::local_terminal::LocalTerminalLaunchOptions>,
+) -> Result<(String, serde_json::Value), AppError> {
     crate::services::logging::info(
         &app,
         "local",
@@ -35,7 +46,7 @@ pub async fn app_open_local_terminal(
     let tab_id = spawn_local_terminal_tab(&app, &state, launch, None).await;
     {
         let mut active = state.active_tab_id.write().await;
-        *active = Some(tab_id);
+        *active = Some(tab_id.clone());
     }
     // The renderer replaces the active home tab with the returned session in
     // the same turn. Emitting here races that replacement and briefly exposes
@@ -57,7 +68,7 @@ pub async fn app_open_local_terminal(
             format!("open completed with current workspace snapshot revision={workspace_revision}"),
         );
     }
-    snapshot
+    snapshot.map(|value| (tab_id, value))
 }
 
 pub async fn app_write_terminal(

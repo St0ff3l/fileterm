@@ -193,7 +193,14 @@ fn remote_tunnel_rejects_zero_and_abandoned_requests_cannot_close_a_new_dialog(
         assert!(panel.read(cx).tunnels.pending.is_none());
         assert!(w.try_find("tunnel-draft-error").is_some());
         w.click(("tunnel-field", 4usize), cx);
-        w.press("ctrl-a", cx);
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-a"
+            } else {
+                "ctrl-a"
+            },
+            cx,
+        );
         w.input("1", cx);
         w.click("submit-add-tunnel", cx);
         let Some(Action::Create(rule)) = &panel.read(cx).tunnels.pending else {
@@ -280,7 +287,14 @@ fn tunnel_kind_picker_and_enter_omit_dynamic_targets_and_enforce_port_limits(
         assert!(panel.read(cx).tunnels.pending.is_none());
         assert!(w.try_find("tunnel-draft-error").is_some());
         w.click(("tunnel-field", 2usize), cx);
-        w.press("ctrl-a", cx);
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-a"
+            } else {
+                "ctrl-a"
+            },
+            cx,
+        );
         w.input("65535", cx);
         w.press("enter", cx);
     });

@@ -281,10 +281,11 @@ impl Form<'_, '_> {
                     });
                 })
                 .detach();
-                InputState::new(window, cx)
-                    .masked(masked)
-                    .default_value(value)
-                    .placeholder(hint)
+                let mut input = InputState::new(window, cx).masked(masked);
+                if key == "otpPrompt" {
+                    input = input.validate(|s, _| s.encode_utf16().count() <= 128);
+                }
+                input.default_value(value).placeholder(hint)
             },
         );
         let focused = input

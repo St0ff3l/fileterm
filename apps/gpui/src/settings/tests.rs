@@ -6,11 +6,17 @@ use serde_json::json;
 #[test]
 fn search_and_patches_preserve_unrelated_terminal_options() {
     assert_eq!(
-        TABS.iter().find(|t| t.matches("webdav")).unwrap().key,
+        TABS.iter()
+            .find(|t| t.matches("webdav", false))
+            .unwrap()
+            .key,
         "sync"
     );
     assert_eq!(
-        TABS.iter().find(|t| t.matches("选中复制")).unwrap().key,
+        TABS.iter()
+            .find(|t| t.matches("选中复制", true))
+            .unwrap()
+            .key,
         "terminal"
     );
     let prefs = json!({"terminalInteraction":{"scrollbackLines":6000,"rightClickPaste":true}});
@@ -106,6 +112,25 @@ fn settings_tabs_filter_and_persist(cx: &mut gpui_kit::TestAppContext) {
     crate::settings::tests::cleanup(root);
 }
 
+#[gpui_kit::test]
+fn arrow_then_enter_keeps_the_new_settings_tab(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| ws.navigate(Page::Settings, cx));
+        w.render_frame(cx);
+        view.read(cx).settings.tab_focus["interface"]
+            .clone()
+            .focus(w, cx);
+    });
+    cx.simulate_keystrokes("down enter");
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(view.read(cx).settings.tab, "workspace");
+        assert!(view.read(cx).settings.tab_focus["workspace"].is_focused(w));
+    });
+    cleanup(root);
+}
+
 #[test]
 fn desktop_tabs_keep_the_renderer_order_and_search_vocabulary() {
     assert_eq!(
@@ -126,6 +151,10 @@ fn desktop_tabs_keep_the_renderer_order_and_search_vocabulary() {
             "about"
         ]
     );
+    assert!(TABS[0].matches("布局 appearance", true));
+    assert!(!TABS[0].matches("布局 appearance", false));
+    assert!(TABS[0].matches("layout appearance", false));
+    assert!(!TABS[0].matches("appearance & layout", true));
     for (query, key) in [
         ("follow system", "interface"),
         ("multi-server", "workspace"),
@@ -142,11 +171,15 @@ fn desktop_tabs_keep_the_renderer_order_and_search_vocabulary() {
         ("open source", "about"),
     ] {
         assert!(
-            TABS.iter().any(|t| t.key == key && t.matches(query)),
+            TABS.iter().any(|t| t.key == key && t.matches(query, true)),
             "{query}"
         );
     }
-    assert!(!TABS.iter().any(|t| t.matches("never-a-settings-term")));
+    assert!(
+        !TABS
+            .iter()
+            .any(|t| t.matches("never-a-settings-term", false))
+    );
 }
 
 #[gpui_kit::test]
@@ -161,7 +194,7 @@ fn shortcut_cancel_conflict_and_empty_search_do_not_mutate_preferences(
             ws.settings
                 .search
                 .update(cx, |s, cx| s.set_value("zz-empty", w, cx));
-            assert!(!ws.settings.move_tab("down", cx));
+            assert!(!ws.settings.move_tab("down", ws.zh, cx));
             assert_eq!(ws.settings.tab, "shortcuts");
             ws.settings.search.update(cx, |s, cx| s.focus(w, cx));
         });

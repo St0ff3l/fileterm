@@ -42,14 +42,16 @@ struct Reply {
 
 fn prompt(line: &str) -> Option<(&str, bool)> {
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^([\w.:/@-]+)(?:\([^()\s]+\))*[>#]$|^<([^<>\s]+)>$|^\[[~*]?([^\]\[\s]+)\]$")
-            .unwrap()
+        Regex::new(
+            r"^([a-zA-Z0-9_.:/@-]+)(?:\([^()\s]+\))*[>#]$|^<([^<>\s]+)>$|^\[[~*]?([^\]\[\s]+)\]$",
+        )
+        .unwrap()
     });
     let m = NAME.captures(line.trim())?;
     if let Some(name) = m.get(3) {
         return (!matches!(
-            name.as_str().to_ascii_lowercase().as_str(),
-            "ok" | "done" | "failed" | "error"
+            line.trim().to_ascii_lowercase().as_str(),
+            "[ok]" | "[done]" | "[failed]" | "[error]"
         ))
         .then_some((name.as_str(), true));
     }
@@ -514,6 +516,11 @@ mod tests {
             ["a\r", "\r", "b"]
         );
         assert_eq!(prompt("[done]"), None);
+        assert_eq!(prompt(" [ERROR] "), None);
+        assert_eq!(prompt("[~ok]"), Some(("ok", true)));
+        assert_eq!(prompt("[*done]"), Some(("done", true)));
+        assert_eq!(prompt("交换机#"), None);
+        assert_eq!(prompt("<交换机>"), Some(("交换机", false)));
         let mut r = Reply::default();
         r.observe(("demo", false), "\x1b[32m[demo-view]\x1b[0m", false);
         assert!(r.ready.is_some());

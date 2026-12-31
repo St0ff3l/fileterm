@@ -137,6 +137,7 @@ impl Panel {
         };
         let toggle = path.clone();
         let open = path.clone();
+        let hint = path.clone();
         let drop_target = path.clone();
         let item = div()
             .id(("tree-item", i))
@@ -161,7 +162,8 @@ impl Panel {
             .child(
                 div()
                     .id(("tree-toggle", i))
-                    .size(unit(16.))
+                    .w(unit(22.))
+                    .h(unit(24.))
                     .flex_shrink_0()
                     .flex()
                     .items_center()
@@ -189,8 +191,26 @@ impl Panel {
                     .test_support(),
             )
             .child(p.file_icon(&path, true, expanded, 14.))
-            .child(div().min_w_0().truncate().child(label))
-            .when(loading, |d| d.child("…"))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .id(("tree-name", i))
+                    .tooltip(move |w, cx| crate::ui::compact_tip(hint.clone(), w, cx))
+                    .child(label),
+            )
+            .when(loading, |d| {
+                d.child(
+                    crate::motion::loading_ring(
+                        10.,
+                        p.border,
+                        p.muted,
+                        std::time::Duration::from_millis(800),
+                        cx,
+                    )
+                    .ml_auto(),
+                )
+            })
             .relative()
             .child(self.upload_zone(drop_target.clone(), cx))
             .drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(p.active))
@@ -210,6 +230,7 @@ impl Panel {
             .flex_shrink_0()
             .child(item);
         if expanded && let Some(error) = self.tree.errors.get(&path) {
+            let detail = error.clone();
             block = block.child(
                 div()
                     .flex()
@@ -222,7 +243,9 @@ impl Panel {
                             .flex_1()
                             .min_w_0()
                             .text_color(p.danger)
-                            .whitespace_normal()
+                            .id(("tree-error", i))
+                            .truncate()
+                            .tooltip(move |w, cx| crate::ui::compact_tip(detail.clone(), w, cx))
                             .child(error.clone()),
                     )
                     .child(
@@ -249,6 +272,7 @@ impl Panel {
             .size_full()
             .overflow_y_scroll()
             .role(Role::Tree)
+            .font(crate::ui::mono(cx))
             .aria_label(title)
             .on_key_down(cx.listener(Self::tree_keys))
             .children(

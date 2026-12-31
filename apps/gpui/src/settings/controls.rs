@@ -240,6 +240,9 @@ impl Workspace {
                 let mut input = InputState::new(w, cx)
                     .default_value(initial.to_owned())
                     .masked(masked);
+                if key == "theme-name" {
+                    input = input.validate(|s, _| s.encode_utf16().count() <= 128);
+                }
                 if let Some(text) = field_placeholder(key, self.zh) {
                     input = input.placeholder(text);
                 }

@@ -154,6 +154,7 @@ fn initialize(cx: &mut App, store: &Store) -> WindowOptions {
     #[cfg(target_os = "linux")]
     cx.set_app_identity("com.fileterm.desktop", "FileTerm");
     gpui_kit::init(cx);
+    services::register(cx);
     // Avoid RGB fringes on dark surfaces regardless of the display's subpixel order.
     #[cfg(any(windows, target_os = "linux"))]
     cx.set_text_rendering_mode(gpui_kit::TextRenderingMode::Grayscale);

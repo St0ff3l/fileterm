@@ -134,6 +134,11 @@ impl Workspace {
         if event.prefer_character_input || !self.terminal_has_focus(w, cx) {
             return;
         }
+        if self.completion_key(event, cx) {
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         let key = &event.keystroke;
         let mods = key.modifiers;
         let action = if cfg!(target_os = "macos") {

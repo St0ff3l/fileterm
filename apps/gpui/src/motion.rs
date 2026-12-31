@@ -28,8 +28,10 @@ pub(crate) fn loading_ring(
     cx: &App,
 ) -> gpui_kit::Div {
     use gpui_kit::{Animation, AnimationExt, Transformation, div, percentage, svg};
-    // Both rings use a two-pixel stroke and a quarter turn of the circumference.
-    let path = if size == 12. {
+    // Match the track width to the quarter-circle SVG stroke.
+    let path = if size == 10. {
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1.818 1.818a4.5 4.5 0 0 1 6.364 0" stroke="black" stroke-width="1" fill="none"/></svg>"#.as_slice()
+    } else if size == 12. {
         br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2.464 2.464a5 5 0 0 1 7.072 0" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice()
     } else {
         br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><path d="M3.343 3.343a8 8 0 0 1 11.314 0" stroke="black" stroke-width="2" fill="none"/></svg>"#.as_slice()
@@ -45,7 +47,7 @@ pub(crate) fn loading_ring(
             .absolute()
             .inset_0()
             .rounded_full()
-            .border(unit(2.))
+            .border(unit(if size == 10. { 1. } else { 2. }))
             .border_color(track),
     );
     if cx.reduce_motion() {

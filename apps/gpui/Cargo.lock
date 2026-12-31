@@ -2646,6 +2646,7 @@ dependencies = [
  "dirs 7.0.0",
  "fileterm-core",
  "fileterm-runtime",
+ "flate2",
  "futures-lite",
  "gpui-kit",
  "gpui_platform_linux",

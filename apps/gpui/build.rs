@@ -92,6 +92,7 @@ fn main() -> std::io::Result<()> {
         "unresolved SVG stroke width"
     );
     fs::write(out.join("icons.rs"), icons)?;
+    completion_specs(out)?;
     file_icons(out)
 }
 
@@ -139,4 +140,37 @@ fn file_icons(out: &Path) -> std::io::Result<()> {
     }
     cases.push_str("_ => return None,\n}");
     fs::write(out.join("file_icons.rs"), cases)
+}
+
+// Reuse the audited offline Fig data. No CLI generators run at build or lookup time.
+fn completion_specs(out: &Path) -> std::io::Result<()> {
+    use serde_json::{Value, json};
+    use std::io::Write;
+    let root = Path::new("../tauri/src/renderer/features/terminal/autocomplete/specs");
+    println!("cargo:rerun-if-changed={}", root.display());
+    if !root.join("index.json").try_exists()? {
+        println!(
+            "cargo:warning=Fig specs missing. Run node ../tauri/scripts/sync-completion-specs.mjs for SSH command suggestions."
+        );
+        fs::write(out.join("fig.data"), [])?;
+        return fs::write(out.join("fig-index.json"), "{}");
+    }
+    let manifest: Value = serde_json::from_slice(&fs::read(root.join("index.json"))?)?;
+    let mut index = json!({});
+    let mut pack = std::io::BufWriter::new(fs::File::create(out.join("fig.data"))?);
+    let mut offset = 0;
+    for (name, entry) in manifest["commands"].as_object().expect("Fig commands") {
+        let file = entry["file"].as_str().expect("Fig filename");
+        assert!(file.ends_with(".json") && !file.contains(['/', '\\']));
+        let mut compressed =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+        compressed.write_all(&fs::read(root.join(file))?)?;
+        let bytes = compressed.finish()?;
+        let end = offset + bytes.len();
+        index[name] = json!([offset, end, entry["description"]]);
+        pack.write_all(&bytes)?;
+        offset = end;
+    }
+    pack.flush()?;
+    fs::write(out.join("fig-index.json"), serde_json::to_vec(&index)?)
 }

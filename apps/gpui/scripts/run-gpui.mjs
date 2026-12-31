@@ -7,6 +7,13 @@ if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
 }
 
 const [command, ...args] = process.argv.slice(2)
+const specs = spawnSync(process.execPath, ['scripts/sync-completion-specs.mjs'], {
+  cwd: new URL('../../tauri/', import.meta.url),
+  stdio: 'inherit'
+})
+if (specs.error) throw specs.error
+if (specs.status !== 0) process.exit(specs.status ?? 1)
+
 const result = spawnSync('cargo', [command, '--locked', ...args], {
   cwd: new URL('../', import.meta.url),
   stdio: 'inherit'

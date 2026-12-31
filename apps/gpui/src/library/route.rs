@@ -239,6 +239,19 @@ impl Route {
         } else {
             ""
         };
+        let connection = picker(hosts, current, w, cx);
+        cx.subscribe(
+            &connection,
+            |form, _, event: &SelectEvent<MenuItems>, cx| {
+                if let SelectEvent::Confirm(value) = event
+                    && value.as_ref().is_none_or(|id| id.is_empty())
+                {
+                    form.auto = false;
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
         Self {
             section: 0,
             probe: None,
@@ -256,8 +269,8 @@ impl Route {
             clear_secret: false,
             script_url: text(source, "scriptUrl", "", w, cx),
             timeout: text(source, "timeoutSeconds", "30", w, cx),
-            connection: picker(hosts, current, w, cx),
-            auto: source["standalone"]["autoStart"] == true,
+            connection,
+            auto: !current.is_empty() && source["standalone"]["autoStart"] == true,
             rules,
             bound: source["boundConnectionNames"]
                 .as_array()
@@ -391,7 +404,7 @@ impl Workspace {
         self.open_route(tunnel, &source, Some(revision.to_owned()), w, cx);
     }
 
-    fn open_route(
+    pub(crate) fn open_route(
         &mut self,
         tunnel: bool,
         source: &Value,

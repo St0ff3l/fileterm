@@ -1,4 +1,5 @@
 mod actions;
+mod completion;
 pub(super) mod connection;
 use crate::services::terminal as engine;
 #[path = "../ui/terminal/highlight.rs"]
@@ -47,6 +48,7 @@ pub(super) fn history_limit(preferences: &Value) -> usize {
 }
 
 pub(super) struct Terminal {
+    suggestions: completion::Suggestions,
     screen: engine::Screen,
     pending_output: Option<Vec<u8>>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -72,6 +74,7 @@ pub(super) struct Terminal {
 
 pub(super) fn parser(limit: usize) -> Terminal {
     Terminal {
+        suggestions: Default::default(),
         screen: engine::Screen::new(limit),
         pending_output: Some(Vec::new()),
         bounds: Rc::default(),
@@ -272,6 +275,7 @@ impl Workspace {
         let Some(id) = self.sessions.pane_id().map(str::to_owned) else {
             return;
         };
+        self.observe_completion(&id, &data, reset && !ime);
         self.write_to_pane(&id, data, reset, ime, cx);
     }
 
@@ -322,6 +326,7 @@ impl Workspace {
             area.height - serial.as_ref().map_or(px(0.), |(_, h)| *h),
         );
         let active = self.sessions.pane_id() == Some(id);
+        let suggestions = self.completion_popup(id, area, w, cx);
         let closeable = self.has_split();
         let splittable = self.sessions.splittable(id);
         let limit = self.sessions.history_limit;
@@ -541,6 +546,7 @@ impl Workspace {
             .overflow_hidden()
             .bg(self.terminal_colors.bg)
             .child(interactive)
+            .children(suggestions)
             .children(search);
         match serial {
             Some((panel, _)) => div()

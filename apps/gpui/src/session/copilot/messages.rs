@@ -338,30 +338,48 @@ impl Chat {
             if !turn.message.is_empty() && !turn.in_preview() {
                 list = list.child(message("pending", true, &turn.message, p, zh, None));
             }
-            let mut empty = true;
             for part in &turn.transcript.segments {
                 if !part.text.is_empty() {
                     list = list.child(message(&part.id, false, &part.text, p, zh, None));
-                    empty = false;
                 }
                 for activity in &part.activities {
                     let review = self.approval_controls(activity, p, cx);
                     list = list.child(super::activity::card(&part.id, activity, p, zh, review));
                 }
-                empty &= part.activities.is_empty();
             }
-            if empty {
-                let hint = match turn.phase {
-                    super::request::Phase::Reading => {
-                        tr(zh, "正在读取终端预览…", "Preparing terminal preview…")
-                    }
-                    super::request::Phase::Review(_) => {
-                        tr(zh, "等待核对上下文", "Waiting for context review")
-                    }
-                    _ => tr(zh, "正在组织建议…", "Preparing a suggestion…"),
-                };
-                list = list.child(div().text_color(p.muted).child(hint));
-            }
+            let hint = match turn.phase {
+                super::request::Phase::Reading => {
+                    tr(zh, "正在读取终端预览…", "Preparing terminal preview…")
+                }
+                super::request::Phase::Review(_) => {
+                    tr(zh, "等待核对上下文", "Waiting for context review")
+                }
+                _ => tr(zh, "正在组织建议…", "Preparing a suggestion…"),
+            };
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(unit(6.))
+                    .text_color(p.muted)
+                    .when(!turn.in_preview(), |row| {
+                        let dots = icon("material-more_horiz", 17., p.highlight);
+                        let row = row.text_size(crate::ui::text(11.));
+                        if cx.reduce_motion() {
+                            row.child(dots)
+                        } else {
+                            row.child(dots.with_animation(
+                                "copilot-streaming",
+                                Animation::new(std::time::Duration::from_millis(2200)).repeat(),
+                                |dots, t| {
+                                    let phase = 1. - (2. * t - 1.).abs();
+                                    dots.opacity(0.45 + 0.55 * crate::motion::ease_in_out(phase))
+                                },
+                            ))
+                        }
+                    })
+                    .child(hint),
+            );
         }
         if self.report.stopped {
             list = list.child(div().text_color(p.muted).child(tr(

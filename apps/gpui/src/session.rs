@@ -73,6 +73,7 @@ pub struct Sessions {
     font_sizes: terminal::zoom::FontSizes,
     history_limit: usize,
     docks: HashMap<String, dock::Dock>,
+    local_commands: std::collections::HashSet<String>,
     panels: HashMap<String, layout::PanelSize>,
     panel_preferences: Option<serde_json::Map<String, serde_json::Value>>,
     pending_panes: HashMap<String, String>,
@@ -195,7 +196,12 @@ impl Sessions {
                             "workspace:snapshot" => this.sessions.apply(data, cx),
                             "workspace:sessionMetrics" => this.apply_session_metrics(data, cx),
                             "transfer:update" => this.update_transfer(data, cx),
-                            "tunnels:changed"
+                            "workspace:remote-files" => {
+                                if update_remote_files(&mut this.sessions.snapshot, data) {
+                                    cx.notify();
+                                }
+                            }
+                            "proxies:changed" | "tunnels:changed"
                                 if this.page == crate::Page::Proxies && !this.store.locked =>
                             {
                                 this.load_library(cx)
@@ -304,6 +310,7 @@ impl Sessions {
             history_limit: terminal::history_limit(&store.preferences),
             sidebar_width: 220.,
             docks: HashMap::new(),
+            local_commands: Default::default(),
             panels: HashMap::new(),
             panel_preferences: None,
             pending_panes: HashMap::new(),
@@ -366,6 +373,8 @@ impl Sessions {
             dock.retain_targets(&self.tabs, &snapshot);
             true
         });
+        self.local_commands
+            .retain(|id| !snapshot["sessions"][id].is_null());
         self.panels
             .retain(|id, _| !snapshot["sessions"][id].is_null());
         self.screens
@@ -624,5 +633,43 @@ impl Workspace {
             cx,
         );
         cx.notify();
+    }
+}
+
+fn update_remote_files(snapshot: &mut Value, mut event: Value) -> bool {
+    let Some(id) = event["tabId"].as_str() else {
+        return false;
+    };
+    let Some(session) = snapshot["sessions"].get_mut(id) else {
+        return false;
+    };
+    if !event["path"].is_string()
+        || session["remotePath"] != event["path"]
+        || !event["files"].is_array()
+    {
+        return false;
+    }
+    session["remoteFiles"] = event["files"].take();
+    session["remoteFilesLoading"] = false.into();
+    true
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::update_remote_files;
+    #[test]
+    fn directory_upload_only_refreshes_the_current_path() {
+        use serde_json::json;
+        let mut snapshot =
+            json!({"sessions":{"a":{"remotePath":"/new","remoteFilesLoading":true}}});
+        let event = |path| json!({"tabId":"a","path":path,"files":[{"name":"uploaded"}]});
+        assert!(!update_remote_files(&mut snapshot, event("/old")));
+        assert_eq!(snapshot["sessions"]["a"]["remoteFilesLoading"], true);
+        assert!(update_remote_files(&mut snapshot, event("/new")));
+        assert_eq!(snapshot["sessions"]["a"]["remoteFilesLoading"], false);
+        assert_eq!(
+            snapshot["sessions"]["a"]["remoteFiles"][0]["name"],
+            "uploaded"
+        );
     }
 }

@@ -55,6 +55,12 @@ pub(super) struct Dock {
 }
 
 impl Dock {
+    pub(super) fn suggestions(&self, profile: &str) -> Vec<String> {
+        if self.profile != profile || self.panel.is_some() {
+            return vec![];
+        }
+        self.history.iter().map(|e| e.command.clone()).collect()
+    }
     pub(super) fn retain_targets(&mut self, tabs: &[Value], snapshot: &Value) {
         self.selection.retain(|id| {
             snapshot["sessions"][id]["connected"] == true

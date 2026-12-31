@@ -217,12 +217,8 @@ impl Workspace {
         } else {
             -0.02
         };
-        let compact = self.sessions.copilot_open;
-        let size = if compact {
-            crate::ui::button::Size::Regular
-        } else {
-            crate::ui::button::Size::Large
-        };
+        // Home hides the copilot even when the session remembers it as open.
+        let size = crate::ui::button::Size::Large;
         let action = |id: &'static str,
                       name,
                       label: &'static str,
@@ -235,13 +231,13 @@ impl Workspace {
                 .justify_center()
                 .flex_none()
                 .gap(unit(8.))
-                .h(unit(if compact { 36. } else { 44. }))
-                .px(unit(if compact { 16. } else { 24. }))
+                .h(unit(44.))
+                .px(unit(24.))
                 .border_1()
                 .rounded_none()
                 .text_color(color)
                 .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-                .child(icon(name, if compact { 16. } else { 18. }, color))
+                .child(icon(name, 18., color))
                 .child(size.label(label).strong());
             HoverButton::new(base, move |d, amount| {
                 let d = d.top(unit(-2. * amount));
@@ -724,6 +720,14 @@ mod tests {
                     (next.left() - new.right() - px(12. * zoom as f32 / 100.)).abs() <= tolerance
                 );
             }
+            // The remembered session panel must not shrink buttons on Home.
+            let height = w.find("overview-new").bounds().size.height;
+            workspace.update(cx, |ws, cx| {
+                ws.sessions.copilot_open = true;
+                cx.notify();
+            });
+            w.render_frame(cx);
+            assert_eq!(w.find("overview-new").bounds().size.height, height);
         });
         std::fs::remove_dir_all(root).unwrap();
     }

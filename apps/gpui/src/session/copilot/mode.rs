@@ -29,7 +29,7 @@ pub(super) fn window_label() -> String {
     format!("isolated-copilot-{}", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
-fn allowed(mode: Mode) -> bool {
+fn restorable(mode: Mode) -> bool {
     matches!(mode, Mode::PureConversation | Mode::SemiAutomatic)
 }
 
@@ -39,16 +39,10 @@ impl Chat {
             .ok()
             .flatten()
             .and_then(|v| serde_json::from_value(json!(v)).ok())
-            .filter(|m| allowed(*m));
+            .filter(|m| restorable(*m));
         let result =
             api::app_get_ai_copilot_mode_state(self.window_label.clone()).and_then(|current| {
-                let mode = stored.unwrap_or_else(|| {
-                    if allowed(current.mode) {
-                        current.mode
-                    } else {
-                        Mode::PureConversation
-                    }
-                });
+                let mode = stored.unwrap_or(current.mode);
                 if mode == current.mode {
                     Ok(current)
                 } else {
@@ -65,9 +59,9 @@ impl Chat {
     }
 
     fn accept_mode(&mut self, state: Option<AiCopilotModeState>) -> bool {
-        let Some(state) = state.filter(|s| {
-            allowed(s.mode) && (s.mode == Mode::PureConversation || s.attach_terminal_context)
-        }) else {
+        let Some(state) =
+            state.filter(|s| s.mode == Mode::PureConversation || s.attach_terminal_context)
+        else {
             self.error = Some(
                 tr(
                     self.zh,
@@ -90,7 +84,6 @@ impl Chat {
 
     pub(super) fn mode_current(&self) -> bool {
         self.mode_ready
-            && allowed(self.mode)
             && api::app_get_ai_copilot_mode_state(self.window_label.clone()).is_ok_and(|state| {
                 state.mode == self.mode
                     && state.attach_terminal_context == self.attach
@@ -102,15 +95,67 @@ impl Chat {
     }
 
     pub(super) fn choose_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        if !allowed(mode) || self.pending.is_some() || !self.live(cx) {
+        if restorable(mode) {
+            self.set_mode(mode, false, cx);
+        }
+    }
+
+    fn confirm_autopilot(&self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.pending.is_some()
+            || !self.live(cx)
+            || !self.mode_current()
+            || self.mode == Mode::FullyAutomatic
+        {
+            return;
+        }
+        let generation = self.generation;
+        let view = cx.weak_entity();
+        let zh = self.zh;
+        let warning = if self.restricted {
+            tr(
+                zh,
+                "托管模式允许工具调用在检查通过后不经逐次审批执行。当前 SSH 目标仍会校验，危险命令限制已开启。",
+                "Checked tool calls can run without per-call approval. The SSH target is validated and dangerous-command restrictions are on.",
+            )
+        } else {
+            tr(
+                zh,
+                "危险命令限制已关闭。托管模式下，通过检查的工具调用无需逐次审批即可在当前 SSH 目标执行。",
+                "Dangerous-command restrictions are off. Checked tool calls can run on the current SSH target without per-call approval.",
+            )
+        };
+        w.open_alert_dialog(cx, move |dialog, _, cx| {
+            let view = view.clone();
+            crate::ui::confirm::action(
+                dialog,
+                cx,
+                tr(zh, "启用托管模式？", "Enable Autopilot mode?"),
+                Some(warning),
+            )
+            .ok_text(tr(zh, "我了解风险并启用", "I understand and enable"))
+            .cancel_text(tr(zh, "取消", "Cancel"))
+            .ok_variant(ButtonVariant::Danger)
+            .on_ok(move |_, _, cx| {
+                let _ = view.update(cx, |chat, cx| {
+                    if chat.generation == generation
+                        && chat.history.is_none()
+                        && chat.mode_current()
+                    {
+                        chat.set_mode(Mode::FullyAutomatic, true, cx);
+                    }
+                });
+                true
+            })
+        });
+    }
+
+    fn set_mode(&mut self, mode: Mode, confirmed: bool, cx: &mut Context<Self>) {
+        if self.pending.is_some() || !self.live(cx) {
             return;
         }
         let result = api::app_set_ai_copilot_mode(
             self.window_label.clone(),
-            SetAiCopilotModeInput {
-                mode,
-                confirmed: false,
-            },
+            SetAiCopilotModeInput { mode, confirmed },
         );
         if self.accept_mode(result.ok()) {
             self.generation += 1;
@@ -157,7 +202,7 @@ impl Chat {
         if self.generation != generation
             || self.pending.is_some()
             || !self.live(cx)
-            || self.mode != Mode::SemiAutomatic
+            || self.mode == Mode::PureConversation
             || self.restricted == enabled
             || !self.mode_current()
         {
@@ -180,17 +225,18 @@ impl Chat {
         }
         if self.pending.is_some()
             || !self.live(cx)
-            || self.mode != Mode::SemiAutomatic
+            || self.mode == Mode::PureConversation
             || !self.restricted
         {
             return;
         }
         let view = cx.weak_entity();
         let zh = self.zh;
+        let auto = self.mode == Mode::FullyAutomatic;
         w.open_alert_dialog(cx,move|dialog,_,cx|{
             let view=view.clone();
             crate::ui::confirm::action(dialog,cx,tr(zh,"关闭危险命令限制？","Disable dangerous command restrictions?"),
-                Some(tr(zh,"风险命令可能进入审批队列。每条命令仍须你明确批准。","Risky commands may reach review. Each command still requires your explicit approval.")))
+                Some(if auto {tr(zh,"托管模式下危险命令可能无需逐次审批即执行。","Autopilot may execute dangerous commands without individual approval.")} else {tr(zh,"风险命令可能进入审批队列。每条命令仍须你明确批准。","Risky commands may reach review. Each command still requires your explicit approval.")}))
                 .ok_text(tr(zh,"关闭限制","Disable restrictions")).cancel_text(tr(zh,"取消","Cancel")).ok_variant(ButtonVariant::Danger)
                 .on_ok(move|_,_,cx|{let _=view.update(cx,|chat,cx| chat.apply_guard(generation,false,cx));true})
         });
@@ -214,26 +260,24 @@ impl Chat {
                 ),
                 (
                     json!(Mode::FullyAutomatic),
-                    tr(
-                        zh,
-                        "全自动不可用 · 须逐条审批",
-                        "Full auto unavailable · review required",
-                    )
-                    .into(),
+                    tr(zh, "托管", "Autopilot").into(),
                 ),
             ],
             p,
             cx,
-            move |chat, v, _, cx| {
+            move |chat, v, w, cx| {
                 if ticket == chat.generation
                     && chat.history.is_none()
                     && let Ok(mode) = serde_json::from_value(v)
                 {
-                    chat.choose_mode(mode, cx)
+                    if mode == Mode::FullyAutomatic {
+                        chat.confirm_autopilot(w, cx)
+                    } else {
+                        chat.choose_mode(mode, cx)
+                    }
                 }
             },
         )
-        .unavailable(vec![json!(Mode::FullyAutomatic)])
         .inline_value(
             84,
             Some(match self.mode {
@@ -258,6 +302,12 @@ impl Chat {
         };
         let hint = if self.restricted {
             tr(zh, "限制破坏性操作", "Block destructive actions")
+        } else if self.mode == Mode::FullyAutomatic {
+            tr(
+                zh,
+                "托管模式 · 危险命令限制已关闭",
+                "Autopilot · restrictions off",
+            )
         } else {
             tr(zh, "风险命令仍须逐条审批", "Review every command")
         };
@@ -274,7 +324,7 @@ impl Chat {
             .border_t_1()
             .border_color(p.border)
             .bg(p.bg)
-            .when(self.mode == Mode::SemiAutomatic, |d| {
+            .when(self.mode != Mode::PureConversation, |d| {
                 d.child(
                     div()
                         .flex_1()

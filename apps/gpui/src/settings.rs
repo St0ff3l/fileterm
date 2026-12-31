@@ -46,11 +46,11 @@ struct Tab {
 }
 
 impl Tab {
-    fn matches(&self, query: &str) -> bool {
+    fn matches(&self, query: &str, zh: bool) -> bool {
         query.is_empty()
-            || self.zh.contains(query)
-            || self.en.to_lowercase().contains(query)
-            || self.terms.contains(query)
+            || format!("{} {}", tr(zh, self.zh, self.en), self.terms)
+                .to_lowercase()
+                .contains(query)
     }
 }
 
@@ -161,6 +161,7 @@ pub(crate) struct Settings {
     pending: HashMap<&'static str, Ticket>,
     sequence: u64,
     focus_backup: bool,
+    tab_focus: HashMap<&'static str, FocusHandle>,
     tab: &'static str,
     search: Entity<InputState>,
     fields: HashMap<&'static str, Entity<InputState>>,
@@ -191,8 +192,8 @@ impl Settings {
                 let q = field.read(cx).value().trim().to_lowercase();
                 if !TABS
                     .iter()
-                    .any(|t| t.key == ws.settings.tab && t.matches(&q))
-                    && let Some(tab) = TABS.iter().find(|t| t.matches(&q))
+                    .any(|t| t.key == ws.settings.tab && t.matches(&q, ws.zh))
+                    && let Some(tab) = TABS.iter().find(|t| t.matches(&q, ws.zh))
                 {
                     ws.settings.select(tab.key);
                 }
@@ -204,6 +205,10 @@ impl Settings {
             pending: HashMap::new(),
             sequence: 0,
             focus_backup: false,
+            tab_focus: TABS
+                .iter()
+                .map(|t| (t.key, cx.focus_handle().tab_stop(true)))
+                .collect(),
             tab: "interface",
             search,
             fields: HashMap::new(),
@@ -265,11 +270,11 @@ impl Settings {
         self.pending.remove(ticket.tab);
         self.tab == ticket.tab && self.generation == ticket.generation
     }
-    fn move_tab(&mut self, key: &str, cx: &App) -> bool {
+    fn move_tab(&mut self, key: &str, zh: bool, cx: &App) -> bool {
         let query = self.search.read(cx).value().trim().to_lowercase();
         let tabs = TABS
             .iter()
-            .filter(|tab| tab.matches(&query))
+            .filter(|tab| tab.matches(&query, zh))
             .collect::<Vec<_>>();
         if tabs.is_empty() {
             return false;
@@ -393,7 +398,7 @@ impl Workspace {
             .py(unit(18.))
             .px(unit(if compact { 6. } else { 12. }));
         let mut count = 0;
-        for tab in TABS.iter().filter(|tab| tab.matches(&query)) {
+        for tab in TABS.iter().filter(|tab| tab.matches(&query, zh)) {
             count += 1;
             let title = tr(zh, tab.zh, tab.en);
             let active = self.settings.tab == tab.key;
@@ -402,12 +407,13 @@ impl Workspace {
                 .role(Role::Tab)
                 .aria_label(title)
                 .aria_selected(active)
-                .tab_index(0)
+                .track_focus(&self.settings.tab_focus[tab.key])
                 .cursor_pointer()
                 .flex()
                 .items_center()
                 .gap(unit(12.))
-                .h(unit(40.))
+                .min_h(unit(40.))
+                .py(unit(8.))
                 .flex_shrink_0()
                 .w_full()
                 .rounded(unit(8.))
@@ -441,7 +447,9 @@ impl Workspace {
                     }
                     if matches!(e.keystroke.key.as_str(), "enter" | "space") {
                         ws.settings.select(tab.key);
-                    } else if !ws.settings.move_tab(&e.keystroke.key, cx) {
+                    } else if ws.settings.move_tab(&e.keystroke.key, ws.zh, cx) {
+                        ws.settings.tab_focus[ws.settings.tab].focus(w, cx);
+                    } else {
                         return;
                     }
                     ws.shortcuts.recording = None;
@@ -455,7 +463,11 @@ impl Workspace {
                     cx.notify();
                 }));
             links = links.child(
-                HoverButton::new(button, move |d, t| d.bg(p.selected.opacity(t))).sidebar(active),
+                HoverButton::new(button, move |d, t| {
+                    d.bg(p.selected.opacity(t))
+                        .when(!compact && !active, |d| d.pl(unit(14. - 2. * t)))
+                })
+                .sidebar(active),
             );
         }
         if count == 0 {

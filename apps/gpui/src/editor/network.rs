@@ -65,7 +65,7 @@ pub(super) fn jumps(form: &Value) -> Vec<Value> {
         })
 }
 
-pub(super) fn candidates(rule: &Value) -> Vec<Value> {
+pub(crate) fn candidates(rule: &Value) -> Vec<Value> {
     match rule["mode"].as_str() {
         Some("auto") => rule["routes"].as_array().cloned().unwrap_or_default(),
         Some("preferred") => std::iter::once(rule["primary"].clone())
@@ -76,7 +76,7 @@ pub(super) fn candidates(rule: &Value) -> Vec<Value> {
     }
 }
 
-pub(super) fn route_rule(mode: &str, paths: &[Value]) -> Value {
+pub(crate) fn route_rule(mode: &str, paths: &[Value]) -> Value {
     let Some((first, other)) = paths.split_first() else {
         return Value::Null;
     };

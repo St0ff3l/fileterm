@@ -13,6 +13,7 @@ dirs = "7.0.0"
 regex = "1.13.2"
 rodio = { version = "0.21.1", default-features = false, features = ["playback"] }
 serde_json = "1.0.157"
+flate2 = "1.2.0"
 tokio = { version = "1.55.1", features = ["rt-multi-thread"] }
 alacritty_terminal = { version = "0.26.0", default-features = false }
 
@@ -59,3 +60,7 @@ suppaftp = { path = "../../vendor/suppaftp" }
 
 [profile.dev]
 debug = 0
+
+[build-dependencies]
+serde_json = "1.0.157"
+flate2 = "1.2.0"

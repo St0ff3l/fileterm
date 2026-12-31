@@ -6,7 +6,7 @@ mod indicator;
 pub(crate) mod interfaces;
 mod jump;
 mod key_import;
-mod network;
+pub(crate) mod network;
 mod options;
 mod picker;
 mod preferences;

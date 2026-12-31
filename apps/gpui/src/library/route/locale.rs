@@ -24,7 +24,7 @@ pub(super) fn kinds(tunnel: bool, ssh_only: bool, zh: bool) -> Vec<Choice> {
 }
 pub(super) fn hosts(ws: &Workspace, current: &str) -> Vec<Choice> {
     let zh = ws.zh;
-    let mut hosts = choices(&[("", tr(zh, "跟随连接", "On connection"))]);
+    let mut hosts = choices(&[("", tr(zh, "不独立运行", "No standalone connection"))]);
     hosts.extend(
         ws.store
             .profiles
@@ -35,7 +35,12 @@ pub(super) fn hosts(ws: &Workspace, current: &str) -> Vec<Choice> {
     if !hosts.iter().any(|item| item.0 == current) {
         hosts.push(Choice(
             current.to_string(),
-            tr(zh, "连接不存在", "Missing connection").into(),
+            tr(
+                zh,
+                "关联的 SSH 连接已不存在",
+                "Associated SSH connection is missing",
+            )
+            .into(),
         ));
     }
     hosts

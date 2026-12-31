@@ -436,7 +436,14 @@ fn navigate_to_connections(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!(home.bounds().size, size(px(187.), px(40.)));
         assert_eq!(
             w.find(("tab", 0usize)).bounds().size,
-            size(px(132.), px(48.))
+            size(
+                px(132.),
+                px(if workspace.read(cx).palette.dark {
+                    48.
+                } else {
+                    47.
+                })
+            )
         );
         w.click("overview-connections", cx);
         assert_eq!(w.find("sidebar-material-dashboard").selected(), Some(false));

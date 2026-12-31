@@ -382,7 +382,11 @@ impl Chat {
         let Some(item) = self.conversation.as_ref().filter(|c| c.id == id) else {
             return;
         };
-        let field = cx.new(|cx| super::InputState::new(w, cx).default_value(item.title.clone()));
+        let field = cx.new(|cx| {
+            super::InputState::new(w, cx)
+                .default_value(item.title.clone())
+                .validate(|s, _| s.encode_utf16().count() <= 120)
+        });
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
         field.update(cx, |s, cx| s.focus(w, cx));
         self.rename = Some(field);
@@ -404,7 +408,7 @@ impl Chat {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        if title.is_empty() || title.chars().count() > 120 {
+        if title.is_empty() || title.encode_utf16().count() > 120 {
             self.error = Some(
                 tr(
                     self.zh,

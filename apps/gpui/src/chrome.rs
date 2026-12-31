@@ -687,6 +687,7 @@ impl Workspace {
             );
         if cfg!(target_os = "macos") {
             TitleBar::new()
+                .border_b_0()
                 .h(unit(height))
                 .child(row)
                 .into_any_element()
@@ -745,6 +746,15 @@ impl Workspace {
             .font(crate::ui::mono(cx))
             .text_size(crate::ui::text(11.))
             .text_color(p.faint)
-            .child(div().truncate().child(label))
+            .child(div().min_w_0().truncate().child(label))
+            .when(self.page == Page::Keys, |d| {
+                d.child(
+                    div()
+                        .ml_auto()
+                        .min_w_0()
+                        .truncate()
+                        .child(self.active_key_folder().to_owned()),
+                )
+            })
     }
 }

@@ -49,6 +49,16 @@ pub(super) fn group(item: &Value, page: Page) -> &str {
 }
 
 impl Workspace {
+    pub(crate) fn active_key_folder(&self) -> &str {
+        self.library
+            .groups
+            .iter()
+            .find(|(id, _)| id == &self.library.active)
+            .map_or(tr(self.zh, "全部密钥", "All keys"), |(_, name)| {
+                name.as_str()
+            })
+    }
+
     pub(crate) fn library_footer(&self) -> Option<String> {
         let zh = self.zh;
         let lib = &self.library;
@@ -62,15 +72,8 @@ impl Workspace {
                 }
             }
             Page::Keys => {
-                let group = lib
-                    .groups
-                    .iter()
-                    .find(|(id, _)| id == &lib.active)
-                    .map_or(tr(zh, "全部密钥", "All keys"), |(_, name)| {
-                        name.as_str()
-                    });
                 format!(
-                    "{n} {}  |  {} {}  |  {group}",
+                    "{n} {}  |  {} {}",
                     tr(zh, "个密钥", "keys"),
                     lib.groups.len(),
                     tr(zh, "个分组", "folders")
@@ -239,6 +242,9 @@ impl Workspace {
                     .focus_visible(|s| s.border_1().border_color(p.focus_ring))
                     .child(div().truncate().child(label))
                     .on_click(cx.listener(move |ws, _, _, cx| {
+                        if routes && !ws.library.routes {
+                            ws.load_policy(None, cx);
+                        }
                         ws.library.routes = routes;
                         ws.library.drawer = false;
                         cx.notify();
@@ -405,7 +411,6 @@ impl Workspace {
             .when(detailed, |d| d.child(hint))
     }
 
-    // shortcut: show the server list and connection editor until the global policy editor is migrated.
     pub(super) fn library_routes(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let zh = self.zh;
         let p = self.palette;
@@ -414,21 +419,24 @@ impl Workspace {
             .profiles
             .iter()
             .filter(|v| matches!(field(v, "type"), "ssh" | "sftp"));
-        let mut body =
-            div()
-                .size_full()
-                .p(unit(16.))
-                .child(div().mb(unit(12.)).text_color(p.muted).child(tr(
-                    zh,
-                    "选择 SSH 或 SFTP 连接以打开连接设置。",
-                    "Select an SSH or SFTP connection to open its settings.",
-                )));
+        let mut body = div()
+            .size_full()
+            .p(unit(16.))
+            .child(self.policy_editor(cx))
+            .child(div().mb(unit(12.)).text_color(p.muted).child(tr(
+                zh,
+                "选择 SSH 或 SFTP 连接以打开连接设置。",
+                "Select an SSH or SFTP connection to open its settings.",
+            )));
         if profiles.clone().next().is_none() {
             body = body.child(tr(zh, "暂无 SSH 连接", "No SSH connections"))
         }
         body.children(profiles.map(|profile| {
             let id = field(profile, "id").to_owned();
-            let mode = match field(&profile["sshRouteRule"], "mode") {
+            let mode = match field(
+                &self.library.policy.snapshot["policy"]["servers"][&id],
+                "mode",
+            ) {
                 "fixed" => tr(zh, "固定线路", "Fixed route"),
                 "auto" => tr(zh, "自动择优", "Automatic"),
                 "preferred" => tr(zh, "首选线路", "Preferred route"),

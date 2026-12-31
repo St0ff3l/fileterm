@@ -155,24 +155,7 @@ impl Render for Route {
             .px(unit(26.))
             .py(unit(18.));
         if self.section == 1 {
-            let mut links = group(p, linked);
-            if ssh {
-                let label = tr(zh, "独立隧道连接", "Standalone");
-                links = links
-                    .child(labeled(label).child(select(label, &self.connection, false)))
-                    .when(!selected(&self.connection, cx).is_empty(), |d| {
-                        d.child(
-                            SelectionControl::new("route-standalone-auto")
-                                .label(tr(zh, "随应用启动", "Start with app"))
-                                .checked(self.auto)
-                                .disabled(busy)
-                                .on_change(cx.listener(|form, v: &bool, _, cx| {
-                                    form.auto = *v;
-                                    cx.notify();
-                                })),
-                        )
-                    });
-            }
+            let links = group(p, linked);
             body = body.child(
                 links
                     .when(self.bound.is_empty(), |d| {
@@ -227,6 +210,20 @@ impl Render for Route {
                             "Reuse SSH forwarding rules and start them on connection.",
                         )),
                 );
+                let label = tr(zh, "SSH 连接", "SSH Connection");
+                let standalone = group(p, tr(zh, "独立运行", "Standalone"))
+                    .child(labeled(label).child(select(label, &self.connection, false)))
+                    .child(SelectionControl::new("route-standalone-auto")
+                        .label(tr(zh, "应用启动时自动启动", "Start automatically when FileTerm starts"))
+                        .checked(self.auto)
+                        .disabled(busy || selected(&self.connection, cx).is_empty())
+                        .on_change(cx.listener(|form, v: &bool, _, cx| {
+                            form.auto = *v;
+                            cx.notify();
+                        })))
+                    .child(div().text_size(font(12.)).text_color(p.muted).child(tr(zh,
+                        "选择 SSH 连接后，可直接在隧道列表手动启停转发，无需打开终端标签页。勾选“应用启动时自动启动”会在打开 FileTerm 时自动连接。",
+                        "Choose an SSH connection to start and stop forwarding from the tunnel list without opening a terminal tab. Enabling auto-start launches it automatically when FileTerm opens.")));
                 let mut rules = group(p, tr(zh, "转发规则", "Forwarding rules"));
                 for (i, r) in self.rules.iter().enumerate() {
                     let kind = tr(zh, "类型", "Type");
@@ -314,7 +311,7 @@ impl Render for Route {
                             ),
                     );
                 }
-                body = body.child(base).child(
+                body = body.child(base).child(standalone).child(
                     rules.child(
                         lined().child(
                             p.action_button("forward-rule")
