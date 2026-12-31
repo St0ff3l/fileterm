@@ -1,13 +1,19 @@
 use super::{
     fields::{Form, group, row},
+    options::{rdp_standard_hint, rdp_trust_hint},
     protocol,
 };
 use crate::tr;
 use crate::ui::unit;
-use gpui_kit::{Div, FontWeight, div, prelude::*};
+use gpui_kit::{Div, FontWeight, TestSupportExt, div, prelude::*};
 
 impl Form<'_, '_> {
-    pub(super) fn credential_label(&self, key: &str, label: &'static str, saved: bool) -> Div {
+    pub(super) fn credential_label(
+        &self,
+        key: &'static str,
+        label: &'static str,
+        saved: bool,
+    ) -> Div {
         let zh = self.zh;
         let form = &self.editor.form;
         let p = self.palette;
@@ -16,7 +22,7 @@ impl Form<'_, '_> {
             ("username" | "password", _) if form["type"] == "svn" => tr(zh, "(可选)", "(optional)"),
             ("username", Some("sshConfig")) => tr(zh, "(留空用配置)", "(SSH config)"),
             ("username", Some("password" | "kubernetes")) => tr(zh, "(可留空)", "(Optional)"),
-            ("password", _) if form["useEmptyPassword"] == true => {
+            ("password", Some("password" | "kubernetes")) if form["useEmptyPassword"] == true => {
                 tr(zh, "(空密码)", "(Empty password)")
             }
             ("password", _) if saved => tr(zh, "(留空保留)", "(Keep if blank)"),
@@ -27,10 +33,50 @@ impl Form<'_, '_> {
             ("certificateFingerprint" | "securityMode" | "transferMode", _) => "",
             _ => tr(zh, "(可选)", "(optional)"),
         };
+        let title = match (key, form["authType"].as_str()) {
+            _ if !matches!(form["type"].as_str(), Some("ssh" | "sftp")) => None,
+            ("username", Some("sshConfig")) => Some(tr(
+                zh,
+                "留空使用 SSH config 中的 User",
+                "Leave empty to use User from SSH config",
+            )),
+            ("username", Some("password" | "kubernetes")) => Some(tr(
+                zh,
+                "可留空，连接时询问用户名。",
+                "Leave blank to enter the username when connecting.",
+            )),
+            ("username", _) => Some(tr(
+                zh,
+                "填写远程登录用户名。",
+                "Enter the remote login username.",
+            )),
+            ("password", Some("jumpserver-koko-mfa")) => Some(tr(
+                zh,
+                "请填写堡垒机登录密码；动态验证码在二次验证中配置或连接时输入。",
+                "Enter the bastion login password. Configure the OTP below or enter the code when connecting.",
+            )),
+            ("password", Some("keyboard-interactive")) => Some(tr(
+                zh,
+                "仅动态验证码认证可留空；服务器还要求密码时可在此预填。",
+                "Leave blank for code-only authentication. Prefill a password if the server also requires one.",
+            )),
+            ("password", _) if form["useEmptyPassword"] == true => Some(tr(
+                zh,
+                "仅适用于明确允许空密码的可信测试服务器。启用后不会发送或保留已保存密码。",
+                "Only use this with trusted test servers that explicitly allow empty passwords. Enabling it sends and retains no saved password.",
+            )),
+            ("password", _) => Some(tr(
+                zh,
+                "未保存密码时可留空，连接时询问；留空不代表空密码登录。",
+                "Without a saved password, leave blank to be prompted when connecting. This does not enable empty-password login.",
+            )),
+            _ => None,
+        };
         div()
             .flex()
             .items_center()
-            .h(unit(22.))
+            .min_w_0()
+            .min_h(unit(22.))
             .text_size(crate::ui::text(13.))
             .line_height(crate::ui::text(15.6))
             .font_weight(FontWeight::MEDIUM)
@@ -39,7 +85,14 @@ impl Form<'_, '_> {
             .when(!annotation.is_empty(), |d| {
                 d.child(
                     div()
+                        .id(format!("editor-annotation-{key}"))
+                        .test_support()
+                        .aria_label(annotation)
+                        .when_some(title, |d, title| {
+                            d.tooltip(move |w, cx| crate::ui::compact_tip(title.to_owned(), w, cx))
+                        })
                         .ml(unit(4.))
+                        .mr(unit(2.))
                         .text_size(crate::ui::text(11.))
                         .line_height(crate::ui::text(13.))
                         .font_weight(FontWeight::NORMAL)
@@ -47,17 +100,22 @@ impl Form<'_, '_> {
                         .child(annotation),
                 )
             })
-            .child(div().flex_1().child(":"))
+            .child(":")
     }
 
     fn desktop_credentials(&mut self, mut body: Div, rdp: bool) -> Div {
         let zh = self.zh;
         if rdp && self.editor.form["rdpStandardSecurity"] == true {
-            return body.child(self.hint(tr(
-                zh,
-                "仅供可信网络中的旧服务器使用。传统 RDP 无法验证服务器身份。请在远端登录，已保存的账号和密码不会发送。剪贴板同步、共享文件夹和音频已停用。",
-                "Only for legacy servers on trusted networks. Standard RDP cannot verify the server identity. Sign in on the remote desktop. Saved credentials, clipboard sync, shared folders and audio are disabled.",
-            )).line_height(crate::ui::text(19.2)));
+            return body.child(
+                self.hint(rdp_standard_hint(zh))
+                    .line_height(crate::ui::text(19.2))
+                    // This hint sits in the protocol body, outside .ssh-grid's 2px padding.
+                    .ml(unit(80.))
+                    .mt(unit(10.))
+                    .mb(unit(12.))
+                    .id("editor-standard-hint")
+                    .test_support(),
+            );
         }
         if rdp {
             body = body.child(
@@ -74,11 +132,7 @@ impl Form<'_, '_> {
             );
         }
         let trust = if rdp {
-            tr(
-                zh,
-                "系统无法验证服务器证书时，FileTerm 会在连接时请你确认。",
-                "If the system cannot verify the server certificate, FileTerm will ask you to confirm it when connecting.",
-            )
+            rdp_trust_hint(zh)
         } else {
             tr(
                 zh,
@@ -90,18 +144,53 @@ impl Form<'_, '_> {
             self.input("password", tr(zh, "密码", "Password"), "")
                 .when(!rdp, |d| d.mt(unit(4.))),
         )
-        .child(self.check(
-            "desktopClipboard",
-            tr(zh, "启用文本剪贴板", "Enable text clipboard"),
-            false,
-        ))
+        .child(self.desktop_clipboard())
         .child(
             self.hint(trust)
+                .id("editor-desktop-trust")
+                .test_support()
                 .ml(unit(82.))
                 .mt(unit(6.))
                 .mb(unit(12.))
                 .line_height(crate::ui::text(19.2)),
         )
+    }
+
+    fn desktop_clipboard(&mut self) -> Div {
+        let label = tr(self.zh, "启用文本剪贴板", "Enable text clipboard");
+        let revision = self.editor.revision.clone();
+        let change = self
+            .cx
+            .listener(move |ws: &mut crate::Workspace, checked: &bool, _, cx| {
+                if let Some(editor) = &mut ws.editor
+                    && !editor.busy()
+                    && !ws.store.locked
+                    && editor.revision == revision
+                    && matches!(editor.form["type"].as_str(), Some("rdp" | "vnc"))
+                    && !(editor.form["type"] == "rdp" && editor.form["rdpStandardSecurity"] == true)
+                {
+                    editor.change("desktopClipboard", (*checked).into());
+                    cx.notify();
+                }
+            });
+        let checkbox = crate::ui::selection::SelectionControl::new("desktopClipboard")
+            .label(label)
+            .checked(self.editor.form["desktopClipboard"] == true)
+            .disabled(self.editor.busy())
+            .into_checkbox(self.window, self.cx, change)
+            .items_center()
+            .w_full()
+            .gap(unit(64.))
+            .child(
+                div()
+                    .id("editor-label-desktopClipboard")
+                    .test_support()
+                    .font_weight(FontWeight::NORMAL)
+                    .text_size(crate::ui::text(13.))
+                    .line_height(crate::ui::text(20.8))
+                    .child(label),
+            );
+        div().child(checkbox)
     }
 
     fn auth_hint(&self, message: &'static str) -> Div {
@@ -162,7 +251,7 @@ impl Form<'_, '_> {
                 .mt(unit(4.)),
             );
         }
-        let mut accounts = row();
+        let mut accounts = row().items_stretch();
         if !matches!(kind, "serial" | "telnet") {
             let hint = if kind == "ssh-config" {
                 tr(
@@ -175,21 +264,18 @@ impl Form<'_, '_> {
             };
             accounts = accounts.child(self.input("username", login, hint).flex_1());
         }
-        if !matches!(kind, "ssh-config" | "serial" | "telnet")
-            && !matches!(form["authType"].as_str(), Some("system" | "privateKey"))
-        {
+        let password = matches!(kind, "ftp" | "svn")
+            || matches!(
+                form["authType"].as_str(),
+                Some("password" | "kubernetes" | "keyboard-interactive" | "jumpserver-koko-mfa")
+            );
+        if password {
             accounts = accounts.child(
                 self.input("password", tr(zh, "密码", "Password"), "")
                     .flex_1(),
             );
         }
-        if !matches!(kind, "serial" | "telnet") {
-            body = body.child(
-                accounts.when(matches!(kind, "ssh-config" | "ftp" | "svn"), |d| {
-                    d.mt(unit(4.))
-                }),
-            );
-        }
+        body = body.child(accounts.when(!matches!(kind, "ssh" | "sftp"), |d| d.mt(unit(4.))));
         if kind == "ssh-config" {
             body = body.child(self.auth_hint(tr(zh,
                 "HostName、Port、User、IdentityFile、IdentitiesOnly、IdentityAgent 与 ProxyJump 都在连接时从 ~/.ssh/config 读取。IdentityFile 可以只指向 .pub 公钥，私钥留在 SSH agent（如 Bitwarden）里完成签名，无需提供私钥内容。",
@@ -247,7 +333,7 @@ impl Form<'_, '_> {
                     "FTP/FTPS is a separate protocol from SSH/SFTP. If the server only exposes SSH or SFTP, choose SSH / SFTP instead of FTP / FTPS.",
                 ))),
             "ssh" | "ssh-config" | "sftp" => {
-                if form["deviceMode"] != "network-device" {
+                if form["type"] != "ssh" || form["deviceMode"] != "network-device" {
                     body = body.child(
                         row()
                             .child(
@@ -264,20 +350,28 @@ impl Form<'_, '_> {
                             ),
                     );
                 }
+                body = self.trust_card(body);
+                // As in Form::general, restore the partial grid gaps lost on
+                // fractional pixel boundaries without changing 1x/2x layout.
+                let scale = self.window.scale_factor();
+                let carry = gpui_kit::px((2. * (f32::from(unit(10.)) * scale).fract()).round() / scale);
                 body.child(
                     group(self.palette, tr(zh,"二次验证（可选）","Second-factor authentication (optional)"))
-                        .mt(unit(14.))
+                        .mt(unit(14.) + carry)
+                        .pt(unit(20.))
+                        .pb(unit(21.) + carry)
+                        .mr(unit(-4.))
                         .child(self.input("otpSecret", tr(zh, "OTP 密钥", "OTP secret"), ""))
                         .child(self.input(
                             "otpPrompt",
                             tr(zh, "验证码提示文本", "Verification prompt text"),
                             tr(zh, "留空自动识别，例如 Verification code", "Auto-detect when blank, e.g. Verification code"),
-                        ))
+                        ).mt(carry))
                         .child(self.hint(tr(
                             zh,
                             "可配合密码或私钥登录，在服务器要求二次验证时自动提交动态验证码。填写验证器的 Base32 密钥（不是当前 6 位验证码）；无需二次验证时留空。",
                             "Works with password or private-key login when the server requires a second factor. Enter the authenticator Base32 key, not the current 6-digit code. Leave blank if no second factor is required.",
-                        )).mt(unit(2.)).line_height(crate::ui::text(19.2)))
+                        )).mt(unit(2.) + carry).line_height(crate::ui::text(19.2)))
                 )
             }
             _ => body,

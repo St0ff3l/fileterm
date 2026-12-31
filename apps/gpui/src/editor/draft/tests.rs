@@ -337,3 +337,40 @@ fn retry_delay_starts_after_route_checks_and_is_scoped_to_the_open_form(
     cx.update(|_, cx| assert!(!view.read(cx).editor.as_ref().unwrap().cooldown));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui_kit::test]
+fn inline_terminal_password_can_be_saved_kept_and_removed(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            for kind in ["telnet", "serial"] {
+                ws.edit_profile(None, false, w, cx);
+                let e = ws.editor.as_mut().unwrap();
+                e.change("protocol", kind.into());
+                assert_eq!(e.form["authType"], "password");
+                e.change("name", "Inline".into());
+                if kind == "serial" {
+                    e.change("devicePath", "test-device".into());
+                } else {
+                    e.change("host", "test.example".into());
+                }
+                e.change("password", "fixture-only".into());
+                ws.submit_editor(false, cx);
+                let saved = ws.editor.as_ref().unwrap();
+                assert_eq!(saved.form["authType"], "password");
+                assert_eq!(saved.form["password"], "");
+                assert_eq!(saved.form["hasSavedPassword"], true);
+                ws.submit_editor(false, cx);
+                assert_eq!(ws.editor.as_ref().unwrap().form["hasSavedPassword"], true);
+                ws.editor
+                    .as_mut()
+                    .unwrap()
+                    .change("password", serde_json::Value::Null);
+                ws.submit_editor(false, cx);
+                assert_eq!(ws.editor.as_ref().unwrap().form["hasSavedPassword"], false);
+                ws.close_editor(w, cx);
+            }
+        })
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -1,0 +1,81 @@
+{
+  "scenes": [
+    "auth-ssh-pin",
+    "auth-ssh-hover",
+    "auth-ssh-narrow",
+    "auth-ssh-busy",
+    "auth-ssh-reset",
+    "auth-sftp-pin",
+    "auth-sftp-reset",
+    "auth-ssh-clear",
+    "auth-ssh-undo",
+    "auth-ssh-reveal",
+    "auth-ssh-otp",
+    "auth-rdp-general",
+    "auth-rdp-clear",
+    "auth-rdp-pin",
+    "auth-rdp-reset",
+    "auth-rdp-standard",
+    "auth-rdp-login",
+    "auth-rdp-prompt",
+    "auth-rdp-nla",
+    "auth-rdp-tls",
+    "auth-vnc",
+    "auth-vnc-clipboard",
+    "auth-telnet",
+    "auth-serial"
+  ],
+  "base": {
+    "id": "preview",
+    "host": "server.example",
+    "name": "Production",
+    "username": "deploy",
+    "group": "默认",
+    "hasSavedPassword": true,
+    "remotePath": "/"
+  },
+  "ssh": {
+    "port": 22,
+    "authType": "password",
+    "remotePath": ".",
+    "trustedHostFingerprint": "SHA256:fixture",
+    "hasSavedSudoPassword": true,
+    "hasSavedSuPassword": true,
+    "hasSavedOtpSecret": true
+  },
+  "sftp": {
+    "port": 22,
+    "authType": "password",
+    "remotePath": ".",
+    "trustedHostFingerprint": "SHA256:fixture",
+    "hasSavedSudoPassword": true,
+    "hasSavedSuPassword": true,
+    "hasSavedOtpSecret": true
+  },
+  "rdp": {
+    "port": 3389,
+    "rdpDomain": "LAB",
+    "desktopClipboard": true,
+    "rdpFingerprint": "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+  },
+  "vnc": {
+    "port": 5900,
+    "hasSavedPassword": false,
+    "desktopClipboard": false
+  },
+  "telnet": {
+    "port": 23,
+    "authType": "password"
+  },
+  "serial": {
+    "port": 0,
+    "host": "",
+    "devicePath": "/dev/cu.usbserial",
+    "baudRate": 115200,
+    "dataBits": 8,
+    "stopBits": 1,
+    "parity": "none",
+    "flowControl": "none",
+    "authType": "password"
+  }
+}

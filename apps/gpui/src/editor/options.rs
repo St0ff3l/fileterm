@@ -1,14 +1,28 @@
+mod rdp;
+#[cfg(test)]
+mod tests;
+
 use super::fields::{Form, group};
-use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use crate::{Palette, tr};
-use gpui_kit::{
-    Div,
-    component::{Disableable, button::ButtonVariants},
-    div,
-    prelude::*,
-};
+use gpui_kit::{Div, div, prelude::*};
 use serde_json::Value;
+
+pub(super) fn rdp_standard_hint(zh: bool) -> &'static str {
+    tr(
+        zh,
+        "仅供可信网络中的旧服务器使用。传统 RDP 无法验证服务器身份。请在远端登录，已保存的账号和密码不会发送。剪贴板同步、共享文件夹和音频已停用。",
+        "Only for legacy servers on trusted networks. Standard RDP cannot verify the server identity. Sign in on the remote desktop. Saved credentials, clipboard sync, shared folders and audio are disabled.",
+    )
+}
+
+pub(super) fn rdp_trust_hint(zh: bool) -> &'static str {
+    tr(
+        zh,
+        "系统无法验证服务器证书时，FileTerm 会在连接时请你确认。",
+        "If the system cannot verify the server certificate, FileTerm will ask you to confirm it when connecting.",
+    )
+}
 
 pub(super) fn rdp_mode(form: &Value) -> &'static str {
     match (
@@ -25,90 +39,6 @@ pub(super) fn rdp_mode(form: &Value) -> &'static str {
 }
 
 impl Form<'_, '_> {
-    fn pin(&self) -> Option<&str> {
-        let form = &self.editor.form;
-        let key = if form["type"] == "rdp" {
-            "rdpFingerprint"
-        } else {
-            "trustedHostFingerprint"
-        };
-        if let Some(pin) = form.get(key) {
-            return pin.as_str().filter(|text| !text.is_empty());
-        }
-        let id = self.editor.editing_id()?;
-        let port = form["port"]
-            .as_u64()
-            .or_else(|| form["port"].as_str()?.trim().parse().ok())?;
-        self.profiles
-            .iter()
-            .find(|profile| {
-                profile["id"] == id
-                    && profile["host"] == form["host"]
-                    && profile["port"] == port
-                    && profile["jumpProfileIds"] == form["jumpProfileIds"]
-                    && profile["jumpProfileId"] == form["jumpProfileId"]
-            })?
-            .get(key)?
-            .as_str()
-            .filter(|text| !text.is_empty())
-    }
-
-    fn security(&mut self, mut body: Div) -> Div {
-        let zh = self.zh;
-        let desktop = self.editor.form["type"] == "rdp";
-        if desktop {
-            let mut modes = vec![
-                ("auto", tr(zh, "自动协商", "Auto")),
-                ("nla", "NLA (CredSSP)"),
-                ("tls", "TLS"),
-                (
-                    "tls-prompt",
-                    tr(zh, "TLS，远程登录", "TLS with sign-in prompt"),
-                ),
-            ];
-            if self.pin().is_none() {
-                modes.push(("standard", tr(zh, "标准 RDP 安全", "Standard RDP security")));
-            }
-            body = body.child(self.select("rdpMode", tr(zh, "安全模式", "Security"), &modes));
-        } else if self.editor.form["type"] != "ssh"
-            && matches!(
-                self.editor.form["authType"].as_str(),
-                Some("password" | "kubernetes")
-            )
-        {
-            body = body.child(self.check(
-                "useEmptyPassword",
-                tr(zh, "使用空密码", "Use empty password"),
-                false,
-            ));
-        }
-        if let Some(pin) = self.pin() {
-            let field = if desktop {
-                "rdpFingerprint"
-            } else {
-                "trustedHostFingerprint"
-            };
-            body = body
-                .child(self.hint(tr(zh, "已信任的指纹", "Trusted fingerprint")))
-                .child(div().text_size(crate::ui::text(12.)).child(pin.to_owned()))
-                .child(
-                    self.palette
-                        .action_button("forget-fingerprint")
-                        .ghost()
-                        .panel_label(tr(zh, "保存时清除指纹", "Clear fingerprint on save"))
-                        .disabled(self.editor.testing)
-                        .on_click(self.cx.listener(move |view, _, _, cx| {
-                            if let Some(editor) = &mut view.editor {
-                                editor.change(field, Value::Null);
-                                editor.revision = fileterm_lib::storage::new_id("draft");
-                                cx.notify();
-                            }
-                        })),
-                );
-        }
-        body
-    }
-
     pub(super) fn options(&mut self) -> Div {
         let kind = self.editor.form["type"].as_str().unwrap_or_default();
         match self.editor.section {
@@ -156,7 +86,7 @@ impl Form<'_, '_> {
             owner: revision.clone(),
             values: &self.editor.form,
             fallback: self.sidebar_defaults,
-            enabled: !self.editor.testing && self.editor.form["enableResourceMonitoring"] != false,
+            enabled: !self.editor.busy() && self.editor.form["enableResourceMonitoring"] != false,
             update: std::rc::Rc::new(move |ws, key, value, _, cx| {
                 if ws.store.locked {
                     return;
@@ -199,12 +129,21 @@ impl Form<'_, '_> {
     fn advanced(&mut self, kind: &str) -> Div {
         let zh = self.zh;
         let p = self.palette;
-        let mut body = group(p, tr(zh, "高级设置", "Advanced"));
-        if matches!(kind, "ssh" | "sftp" | "rdp") {
-            body = self.security(body);
-        }
         if kind == "rdp" {
-            return body;
+            return self.rdp_security();
+        }
+        let mut body = group(p, tr(zh, "高级设置", "Advanced"));
+        if kind == "sftp"
+            && matches!(
+                self.editor.form["authType"].as_str(),
+                Some("password" | "kubernetes")
+            )
+        {
+            body = body.child(self.check(
+                "useEmptyPassword",
+                tr(zh, "使用空密码", "Use empty password"),
+                false,
+            ));
         }
         let mut list = toggle_group(p);
         let network_device = self.editor.form["deviceMode"] == "network-device";

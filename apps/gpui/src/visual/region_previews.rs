@@ -17,7 +17,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 pub(crate) fn scroll(w: &mut Window, cx: &mut App, dy: gpui_kit::Pixels) {
     w.dispatch_event(
         ScrollEvent {
-            position: point(px(710.), px(400.)),
+            position: point(px(710.).min(w.viewport_size().width - px(40.)), px(400.)),
             delta: ScrollDelta::Pixels(point(px(0.), dy)),
             ..Default::default()
         }
@@ -519,6 +519,12 @@ fn mac_region_previews() {
             ) {
                 scroll(w, cx, px(1600.));
             }
+        });
+        crate::editor::profile_previews::auth::capture(&mut app, &view, editor, |name, w, cx| {
+            if name != "auth-ssh-hover" {
+                park_mouse(w, cx);
+            }
+            capture(&dir, name, w, cx);
         });
         app.update_window(editor, |_, w, cx| {
             crate::editor::feedback::capture(&view, w, cx, |name, w, cx| {

@@ -4,6 +4,7 @@
 
 [覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
 
+- [编辑连接](../../quality/gpui-parity/editor-general.md#编辑连接的身份与凭据)分开核对了[SSH 与 SFTP 重新验证](../../quality/gpui-parity/editor-trust.md)、[RDP 高级设置](../../quality/gpui-parity/editor-rdp-security.md)与[密码和 OTP](../../quality/gpui-parity/editor-secrets.md)。补入[24 组双端预览](../../quality/region-previews/index.html?client=compare&q=auth-)。临时库测试覆盖取消、保存与旧指纹保护。实际换钥、登录挑战、串口设备和桌面协议协商待验。
 - [新建连接](../../quality/gpui-parity/editor-general.md)从[分组和标签](../../quality/gpui-parity/editor-identity.md)追到设备模式、路径、[SSH 别名](../../quality/gpui-parity/editor-alias.md)和 FTP 认证。补齐[协议草稿与保存校验](../../quality/gpui-parity/editor-drafts.md)及[16 组双端图](../../quality/region-previews/index.html?client=compare&q=profile-)。仍需核对其他认证方式、键盘焦点和跨平台原生交互。
 - [SVN 仓库配置和命令行工具](../../quality/gpui-parity/version-tabs.md#svn-连接配置与命令行工具)单独对照本地提交 `0e02c5af`。修正缺少工具的识别和状态提示。[五组双端预览](../../quality/region-previews/index.html?client=compare&q=version-svn-cli)用模拟安装响应，系统安装与提权待验。
 - [连接导入与导出](../../quality/gpui-parity/manager-exchange-paths.md)追踪多选、目录递归、取消、导出与锁屏。[预览](../../quality/gpui-parity/manager-import-list.md)对齐布局、条件和冲突策略，[提交](../../quality/gpui-parity/manager-windows.md#导入预览的提交取消与反馈)保留等待状态、过期选择与来源窗口提示。[八组对照](../../quality/region-previews/index.html?client=compare&q=connection-import)仍有投影、字体和滚动条差异。三端原生选择器待验。

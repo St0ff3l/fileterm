@@ -190,6 +190,9 @@ impl Store {
         if id.is_none() {
             profile.remove("certificateFingerprint");
         }
+        // The SSH service merges a missing value with the current key under
+        // its own lock. Never replay a stale key from the public snapshot.
+        profile.remove("trustedHostFingerprint");
         profile.extend(changes);
         for key in [
             "id",
@@ -237,13 +240,13 @@ impl Store {
         profile.as_object_mut().unwrap().remove("id");
         if let Some(source) = previous
             && (id.is_none()
-                || ["host", "port", "jumpProfileId", "jumpProfileIds"]
-                    .iter()
-                    .any(|key| source[*key] != profile[*key]))
+                || (matches!(source["type"].as_str(), Some("ssh" | "sftp" | "rdp"))
+                    && !crate::editor::same_endpoint(source, &profile)))
         {
             // Explicit null blocks the update command from restoring a pin
             // for another endpoint. Preserve a key accepted during testing.
-            profile["trustedHostFingerprint"] = trust;
+            profile["trustedHostFingerprint"] =
+                trust.as_str().filter(|pin| !pin.trim().is_empty()).into();
             profile["rdpFingerprint"] = rdp_trust;
         }
         if profile["password"].as_str().is_some_and(|s| !s.is_empty()) {
@@ -345,6 +348,45 @@ impl Store {
             order,
         ))
     }
+}
+
+/// Called under the workspace library lock. The command accepting just an
+/// id cannot check a stale editor's endpoint and key before clearing it.
+pub(crate) fn clear_ssh_pin(app: &AppHandle, expected: &Value, pin: &str) -> Result<(), AppError> {
+    use fileterm_lib::services::profile_ops;
+    let changed = || AppError::Command("SSH host identity changed".into());
+    let id = expected["id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or_else(changed)?;
+    if expected["type"] != "ssh" || pin.trim().is_empty() {
+        return Err(changed());
+    }
+    let stored_pin = || {
+        let (profiles, _) = profile_ops::read_and_heal_profiles(app)?;
+        let profile = profiles
+            .iter()
+            .find(|p| p["id"] == id)
+            .ok_or_else(changed)?;
+        if !crate::editor::same_endpoint(profile, expected) {
+            return Err(changed());
+        }
+        Ok(profile["trustedHostFingerprint"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
+    };
+    let current = stored_pin()?;
+    if !current.is_empty() {
+        if current != pin {
+            return Err(changed());
+        }
+        profile_ops::clear_trusted_host_fingerprint(app, id)?;
+        if !stored_pin()?.is_empty() {
+            return Err(changed());
+        }
+    }
+    Ok(())
 }
 
 // Match packages/shared/src/connection-host.ts, including bracketed IPv6 and zone identifiers.

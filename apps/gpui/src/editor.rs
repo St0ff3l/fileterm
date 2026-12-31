@@ -22,6 +22,9 @@ mod svn;
 pub(crate) mod svn_cli;
 mod tags;
 mod terminal;
+mod trust;
+pub(crate) use trust::same_endpoint;
+mod trust_card;
 mod view;
 
 use std::{collections::HashMap, time::Duration};
@@ -46,6 +49,8 @@ pub(crate) struct Editor {
     revision: String,
     feedback: Option<Result<String, String>>,
     testing: bool,
+    pin_clearing: bool,
+    saved_rdp_pin: Option<String>,
     cooldown: bool,
     keys: Vec<Value>,
     key_import: Option<key_import::KeyImport>,
@@ -75,8 +80,12 @@ fn protocol(form: &Value) -> &str {
 }
 
 impl Editor {
+    pub(crate) fn busy(&self) -> bool {
+        self.testing || self.pin_clearing
+    }
+
     fn change_metric(&mut self, revision: &str, field: &'static str, value: Value) -> bool {
-        if self.testing
+        if self.busy()
             || self.revision != revision
             || self.form["type"] != "ssh"
             || self.form["deviceMode"] == "network-device"
@@ -102,12 +111,19 @@ impl Editor {
         };
         if !self.testing
             || request["kind"] != "host-verification"
+            || !matches!(
+                request["protocol"].as_str(),
+                None | Some("ssh" | "sftp" | "rdp")
+            )
             || !request["tabId"]
                 .as_str()
                 .is_some_and(|id| id.starts_with("connection-test-"))
             || request["authenticationTarget"] == "jump-host"
             || ((!rdp || !profile.is_empty()) && profile != self.editing_id().unwrap_or_default())
-            || request["fingerprint"].as_str().is_none_or(str::is_empty)
+            || address.is_empty()
+            || request["fingerprint"]
+                .as_str()
+                .is_none_or(|pin| pin.trim().is_empty())
             || normalize_host(request["host"].as_str().unwrap_or_default()).ok() != Some(address)
             || port.is_none()
             || request["port"].as_u64() != port
@@ -120,6 +136,14 @@ impl Editor {
             _ => return,
         };
         self.form[field] = request["fingerprint"].clone();
+        if !rdp && self.editing_id().is_some() {
+            // SSH and SSH Config can hold drafts of the same stored endpoint.
+            for saved in self.drafts.values_mut() {
+                if same_endpoint(&self.form, saved) {
+                    saved[field] = request["fingerprint"].clone();
+                }
+            }
+        }
     }
 
     fn finish_test(
@@ -150,7 +174,7 @@ impl Editor {
     }
 
     fn change(&mut self, key: &'static str, value: Value) {
-        if self.testing {
+        if self.busy() {
             return;
         }
         self.feedback = None;
@@ -332,6 +356,12 @@ impl Workspace {
         let tunnels = load(services::tunnels::list(app));
         let has_http_tunnels = tunnels.iter().any(|t| t["type"] == "http");
         let tunnels = tunnels.into_iter().filter(|t| t["type"] == "ssh").collect();
+        let saved_rdp_pin = id
+            .as_ref()
+            .filter(|_| !copy && form["type"] == "rdp")
+            .and_then(|id| self.store.profiles.iter().find(|p| p["id"] == *id))
+            .and_then(trust::rdp_pin)
+            .map(str::to_owned);
         self.editor = Some(Editor {
             editing: id
                 .filter(|_| !copy)
@@ -346,6 +376,8 @@ impl Workspace {
             revision: storage::new_id("draft"),
             feedback,
             testing: false,
+            pin_clearing: false,
+            saved_rdp_pin,
             cooldown: false,
             keys,
             key_import: None,
@@ -380,9 +412,7 @@ impl Workspace {
     }
 
     pub(crate) fn close_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.interactions.is_empty()
-            || self.editor.as_ref().is_some_and(|editor| editor.testing)
-        {
+        if !self.interactions.is_empty() || self.editor.as_ref().is_some_and(Editor::busy) {
             return;
         }
         let previous = self.editor.take().and_then(|editor| editor.previous_focus);
@@ -399,7 +429,7 @@ impl Workspace {
             return;
         };
         if self.store.locked
-            || editor.testing
+            || editor.busy()
             || editor.key_import.is_some()
             || editor.routing.busy()
             || (test && editor.cooldown)
@@ -421,7 +451,10 @@ impl Workspace {
             .map(str::to_owned);
         let payload = editor.submission(&self.store.profiles, test, zh);
         if !test {
-            match payload.and_then(|input| self.store.save_profile(id.as_deref(), input)) {
+            match payload.and_then(|input| {
+                editor.check_rdp_pin(&mut self.store, zh)?;
+                self.store.save_profile(id.as_deref(), input)
+            }) {
                 Err(error) => editor.feedback = Some(Err(error)),
                 Ok(id) => {
                     if let Some(profile) = self.store.profiles.iter().find(|p| p["id"] == id) {
@@ -429,6 +462,7 @@ impl Workspace {
                             editor.routing = Default::default();
                         }
                         editor.form = saved_form(profile, &editor.defaults);
+                        editor.saved_rdp_pin = trust::rdp_pin(profile).map(str::to_owned);
                         editor.editing =
                             Some((id, profile["type"].as_str().unwrap_or_default().into()));
                         editor.drafts.clear();
@@ -517,6 +551,23 @@ impl Workspace {
                         result.map(|_| success.to_owned()),
                     )
                 {
+                    // The SSH worker saves trust for an existing profile
+                    // before authentication completes, even if login fails.
+                    if !view.store.locked
+                        && editor.editing_id().is_some()
+                        && matches!(editor.form["type"].as_str(), Some("ssh" | "sftp"))
+                        && editor.form["trustedHostFingerprint"]
+                            .as_str()
+                            .is_some_and(|pin| !pin.is_empty())
+                        && view.store.reload().is_err()
+                        && matches!(editor.feedback, Some(Ok(_)))
+                    {
+                        editor.feedback = Some(Err(tr(
+                            zh,
+                            "无法刷新主机指纹，请重新打开连接配置。",
+                            "Could not refresh the host fingerprint. Reopen the connection settings.",
+                        ).into()));
+                    }
                     if editor.cooldown {
                         Self::reset_test_cooldown(editor.focus.clone(), cx);
                     }

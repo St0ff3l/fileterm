@@ -90,7 +90,7 @@ fn change_tags(
 ) {
     if !view.store.locked
         && let Some(editor) = &mut view.editor
-        && !editor.testing
+        && !editor.busy()
         && editor.revision == revision
     {
         let next = edit(&editor.form["tags"]);
@@ -153,7 +153,7 @@ impl Form<'_, '_> {
     pub(super) fn tags(&mut self) -> Div {
         let p = self.palette;
         let label = tr(self.zh, "标签", "Tags");
-        let disabled = self.editor.testing;
+        let disabled = self.editor.busy();
         let selected = distinct(tags(&self.editor.form["tags"]));
         let cursor = self
             .window
@@ -247,7 +247,7 @@ impl Form<'_, '_> {
                 let Some(editor) = ws
                     .editor
                     .as_ref()
-                    .filter(|editor| editor.revision == revision && !editor.testing)
+                    .filter(|editor| editor.revision == revision && !editor.busy())
                 else {
                     return;
                 };

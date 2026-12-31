@@ -1,11 +1,11 @@
 mod alias;
+mod secret;
 
-use crate::ui::PanelButton as _;
 use crate::ui::unit;
 use gpui_kit::{
     Context, Div, Focusable, FontWeight, Role, SharedString, TestSupportExt, Window,
     component::{
-        Disableable, Sizable,
+        Disableable,
         button::{Button, ButtonCustomVariant, ButtonVariants},
         input::{InputEvent, InputState, TextareaState},
         select::{SelectEvent, SelectState},
@@ -18,7 +18,6 @@ use serde_json::Value;
 use super::{
     Editor,
     network::{proxy_field, proxy_mode},
-    options::rdp_mode,
     protocol,
 };
 use crate::{Palette, Workspace, tr};
@@ -89,7 +88,16 @@ pub(crate) fn group(p: Palette, label: &'static str) -> Div {
                 .top(crate::ui::text(-legend_height * 0.5))
                 .left(unit(11.))
                 .px(unit(8.))
-                .bg(surface)
+                // Mask only the line. The upper half of the legend sits outside the group.
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(crate::ui::text(legend_height * 0.5))
+                        .h(unit(1.))
+                        .bg(surface),
+                )
                 .text_color(p.text)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(crate::ui::text(14.))
@@ -186,57 +194,29 @@ impl Form<'_, '_> {
     }
 
     pub fn input(&mut self, key: &'static str, label: &'static str, hint: &'static str) -> Div {
-        let masked = matches!(
+        if matches!(
             key,
-            "password" | "sudoPassword" | "suPassword" | "otpSecret" | "proxyPassword"
-        ) || (self.mask_addresses
-            && matches!(
-                key,
-                "host"
-                    | "username"
-                    | "port"
-                    | "devicePath"
-                    | "proxyHost"
-                    | "proxyPort"
-                    | "proxyUsername"
-                    | "bindHost"
-                    | "targetHost"
-                    | "bindPort"
-                    | "targetPort"
-            ));
-        let form = self.values();
-        let saved = match key {
-            "password" => {
-                form["hasSavedPassword"] == true
-                    && !self.editor.svn_credentials_changed(self.profiles)
-            }
-            "sudoPassword" => form["hasSavedSudoPassword"] == true,
-            "suPassword" => form["hasSavedSuPassword"] == true,
-            "otpSecret" => form["hasSavedOtpSecret"] == true,
-            _ => false,
-        };
-        let cleared = saved && form.get(key) == Some(&Value::Null);
-        let hint = if cleared {
-            tr(
-                self.zh,
-                "保存时将清除已保存的{label}",
-                "The saved {label} will be cleared when you save",
-            )
-        } else if saved {
-            tr(
-                self.zh,
-                "留空保留已保存的{label}",
-                "Leave blank to keep the saved {label}",
-            )
-        } else if matches!(
-            key,
-            "password" | "suPassword" | "sudoPassword" | "otpSecret"
+            "password" | "sudoPassword" | "suPassword" | "otpSecret"
         ) {
-            tr(self.zh, "输入{label}", "Enter {label}")
-        } else {
-            hint
+            return self.secret_field(key, label);
         }
-        .replace("{label}", label);
+        let masked = key == "proxyPassword"
+            || (self.mask_addresses
+                && matches!(
+                    key,
+                    "host"
+                        | "username"
+                        | "port"
+                        | "devicePath"
+                        | "proxyHost"
+                        | "proxyPort"
+                        | "proxyUsername"
+                        | "bindHost"
+                        | "targetHost"
+                        | "bindPort"
+                        | "targetPort"
+                ));
+        let form = self.values();
         let field_value = proxy_field(key)
             .map(|field| &form["proxy"][field])
             .unwrap_or(&form[key]);
@@ -248,45 +228,24 @@ impl Form<'_, '_> {
         let view = self.cx.weak_entity();
         let revision = self.editor.revision.clone();
         let index = self.rule_index;
-        let disabled = self.editor.testing
-            || cleared
+        let disabled = self.editor.busy()
             || (key == "remotePath"
                 && form["type"] == "ssh"
                 && form["followShellCwd"]
                     .as_bool()
-                    .unwrap_or_else(|| super::draft::default_follow_shell_cwd(form)))
-            || (key == "password"
-                && matches!(form["authType"].as_str(), Some("password" | "kubernetes"))
-                && form["useEmptyPassword"] == true);
-        let stacked = matches!(
-            key,
-            "username"
-                | "password"
-                | "sudoPassword"
-                | "suPassword"
-                | "otpSecret"
-                | "otpPrompt"
-                | "certificateFingerprint"
-        ) && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp" | "svn"));
-        let form = &self.editor.form;
-        let svn_secret = key == "password" && form["type"] == "svn";
-        let password_revision = self.editor.svn_password_revision;
-        let key_id = if svn_secret {
-            format!("{}-{password_revision}-{saved}", self.key(key)).into()
-        } else {
-            self.key(key)
-        };
+                    .unwrap_or_else(|| super::draft::default_follow_shell_cwd(form)));
+        let stacked = matches!(key, "username" | "otpPrompt" | "certificateFingerprint")
+            && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp" | "svn"));
+        let key_id = self.key(key);
         let input =
             self.window
                 .use_keyed_state(key_id, self.cx, |window, cx: &mut Context<InputState>| {
                     cx.subscribe_self(move |input, event: &InputEvent, cx| {
                         let _ = view.update(cx, |view, cx| {
                             if let Some(editor) = &mut view.editor
-                                && !editor.testing
+                                && !editor.busy()
                                 && !view.store.locked
                                 && editor.revision == revision
-                                && (!svn_secret
-                                    || editor.svn_password_revision == password_revision)
                             {
                                 match event {
                                     InputEvent::Change => {
@@ -326,53 +285,18 @@ impl Form<'_, '_> {
             .when(masked && focused, |input| input.mask_toggle())
             .disabled(disabled);
         let input = div().flex_1().min_w_0().child(input);
-        let button = saved.then(|| {
-            let title = if cleared {
-                tr(self.zh, "撤销", "Undo")
-            } else {
-                tr(self.zh, "清除", "Clear")
-            };
-            self.palette
-                .action_button(format!("clear-{key}"))
-                .ghost()
-                .small()
-                .h(unit(22.))
-                .toolbar_label(title)
-                .disabled(self.editor.testing)
-                .on_click(self.cx.listener(move |view, _, _, cx| {
-                    if let Some(editor) = &mut view.editor {
-                        editor.change(key, if cleared { "".into() } else { Value::Null });
-                        editor.revision = fileterm_lib::storage::new_id("draft");
-                        cx.notify();
-                    }
-                }))
-        });
         if stacked {
-            let line = self
-                .credential_label(key, label, saved && !cleared)
-                .children(button);
             div()
                 .flex()
                 .flex_col()
                 .min_w_0()
                 .gap(unit(6.))
-                .h(unit(64.))
-                .child(line)
-                .child(input)
+                .child(self.credential_label(key, label, false).flex_1())
+                .child(input.flex_none())
         } else {
-            let omit_colon =
-                key == "port" || (form["type"] == "rdp" && matches!(key, "username" | "rdpDomain"));
-            let label = if key == "password"
-                && (form["type"] == "vnc"
-                    || (form["rdpTlsOnly"] == true && form["rdpPromptForLogin"] == true))
-            {
-                tr(self.zh, "密码(可选)", "Password (optional)")
-            } else {
-                label
-            };
-            field_with_label(label, false, !omit_colon)
-                .child(input)
-                .children(button)
+            let omit_colon = key == "port"
+                || (self.editor.form["type"] == "rdp" && matches!(key, "username" | "rdpDomain"));
+            field_with_label(label, false, !omit_colon).child(input)
         }
     }
 
@@ -391,6 +315,7 @@ impl Form<'_, '_> {
                     if matches!(event, InputEvent::Change) {
                         let _ = view.update(cx, |view, cx| {
                             if let Some(editor) = &mut view.editor
+                                && !editor.busy()
                                 && !view.store.locked
                                 && editor.revision == revision
                             {
@@ -412,7 +337,7 @@ impl Form<'_, '_> {
                 crate::ui::form_textarea(&state, self.palette, self.window, self.cx)
                     .h(unit(72.))
                     .aria_label(label)
-                    .disabled(self.editor.testing),
+                    .disabled(self.editor.busy()),
             ),
         )
     }
@@ -441,8 +366,6 @@ impl Form<'_, '_> {
             protocol(&self.editor.form).to_string()
         } else if key == "backspaceKey" && self.editor.form["type"] == "ssh" {
             super::terminal::ssh_backspace(self.editor.form[key].as_str()).to_owned()
-        } else if key == "rdpMode" {
-            rdp_mode(&self.editor.form).to_string()
         } else if key == "proxyMode" {
             proxy_mode(&self.editor.form)
         } else if key == "tunnelProfileId" {
@@ -495,7 +418,7 @@ impl Form<'_, '_> {
                     if let SelectEvent::Confirm(Some(selected)) = event {
                         let _ = view.update(cx, |view, cx| {
                             if let Some(editor) = &mut view.editor
-                                && !editor.testing
+                                && !editor.busy()
                                 && !view.store.locked
                                 && editor.revision == revision
                             {
@@ -594,7 +517,7 @@ impl Form<'_, '_> {
                     self.palette,
                     aria_label,
                     placeholder,
-                    self.editor.testing
+                    self.editor.busy()
                         || (serial && self.editor.serial_picker_disabled())
                         || ((key.starts_with("route") || key.starts_with("jump"))
                             && self.editor.routing.busy())
@@ -619,7 +542,6 @@ impl Form<'_, '_> {
     ) -> Div {
         let p = self.palette;
         let stacked = matches!(key, "lowResource" | "followShellCwd");
-        let clipboard = key == "desktopClipboard";
         let checked = if key == "lowResource" {
             fallback
         } else {
@@ -636,7 +558,7 @@ impl Form<'_, '_> {
             .role(Role::CheckBox)
             .h(unit(if compact {
                 18.2
-            } else if clipboard || serial {
+            } else if serial {
                 15.
             } else {
                 24.
@@ -649,14 +571,9 @@ impl Form<'_, '_> {
                     div()
                         .flex()
                         .items_center()
-                        .gap(unit(if clipboard || serial { LABEL_GAP } else { 8. }))
+                        .gap(unit(if serial { LABEL_GAP } else { 8. }))
                 }
-                .child(
-                    div()
-                        .flex()
-                        .when(clipboard, |d| d.w(unit(LABEL_WIDTH)))
-                        .child(self.selection_mark(checked)),
-                )
+                .child(div().flex().child(self.selection_mark(checked)))
                 .when(!stacked, |d| {
                     d.child(
                         div()
@@ -675,9 +592,10 @@ impl Form<'_, '_> {
             )
             .accessibility_label(label)
             .toggled(checked)
-            .disabled(self.editor.testing || auto_rts)
+            .disabled(self.editor.busy() || auto_rts)
             .on_click(self.cx.listener(move |view, _, _, cx| {
                 if let Some(editor) = &mut view.editor
+                    && !editor.busy()
                     && !view.store.locked
                     && editor.revision == revision
                 {

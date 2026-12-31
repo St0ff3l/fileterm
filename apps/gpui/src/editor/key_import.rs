@@ -139,7 +139,7 @@ impl Workspace {
         };
         if editor.key_import.is_some()
             || self.store.locked
-            || editor.testing
+            || editor.busy()
             || editor.form["authType"] != "privateKey"
         {
             return;
@@ -272,7 +272,7 @@ impl Form<'_, '_> {
                         .action_button("editor-key-new")
                         .small()
                         .compact_label(tr(zh, "导入私钥", "Import key"))
-                        .disabled(self.editor.testing || self.editor.key_import.is_some())
+                        .disabled(self.editor.busy() || self.editor.key_import.is_some())
                         .on_click(self.cx.listener(|ws, _, w, cx| ws.begin_key_import(w, cx))),
                 ),
         );

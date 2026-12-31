@@ -49,9 +49,18 @@ pub(super) fn endpoint_changed(form: &Value, key: &str, value: &Value) -> bool {
             let before = effective_port(form);
             before.is_none() || before != port_or_default(value, protocol(form))
         }
-        "jumpProfileId" | "jumpProfileIds" => true,
+        "jumpProfileId" => true,
+        "jumpProfileIds" => !same_hops(form, value),
         _ => false,
     }
+}
+
+// An omitted list is like [] only without a legacy jumpProfileId. An
+// explicit [] bypasses a legacy hop in the runtime's route resolver.
+pub(super) fn same_hops(form: &Value, b: &Value) -> bool {
+    let a = &form["jumpProfileIds"];
+    let empty = |ids: &Value| ids.is_null() || ids.as_array().is_some_and(Vec::is_empty);
+    a == b || (form["jumpProfileId"].is_null() && empty(a) && empty(b))
 }
 
 pub(super) fn default_follow_shell_cwd(form: &Value) -> bool {
@@ -73,6 +82,9 @@ pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
         "remotePath":match kind {"ssh" | "sftp" => ".", "ftp" => "/", _ => "" },
         "filePaneMode":"local", "localPath":"", "note":""
     });
+    if matches!(kind, "telnet" | "serial") {
+        form["authType"] = "password".into();
+    }
     if matches!(kind, "ssh" | "sftp" | "ftp" | "telnet") {
         form["reconnectMode"] = "none".into();
         form["reconnectMaxAttempts"] = 0.into();
@@ -168,6 +180,10 @@ pub(super) fn new_form(kind: &str, defaults: &Value) -> Value {
 
 pub(super) fn saved_form(profile: &Value, defaults: &Value) -> Value {
     let mut form = profile.clone();
+    if matches!(profile["type"].as_str(), Some("telnet" | "serial")) {
+        form["authType"] = "password".into();
+        form["password"] = "".into();
+    }
     if matches!(profile["type"].as_str(), Some("ssh" | "sftp")) {
         for key in [
             "terminalCommandCompletion",

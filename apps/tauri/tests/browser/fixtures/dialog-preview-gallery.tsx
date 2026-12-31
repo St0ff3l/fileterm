@@ -22,7 +22,8 @@ import { applyThemeVariables } from '../../../src/renderer/app/theme-config.ts'
 import { formatAppError } from '../../../src/renderer/app/app-error-utils'
 import { DEFAULT_SSH_CONNECTION_DEFAULTS } from '@fileterm/core'
 import editorRegions from '../../../../gpui/src/visual/editor_regions.json'
-import { defaultForm } from '../../../src/renderer/app/app-data.ts'
+import authRegions from '../../../../gpui/src/visual/auth_regions.json'
+import { defaultForm, profileToForm } from '../../../src/renderer/app/app-data.ts'
 import { createDefaultThemeConfig } from '../../../../../packages/core/src/index.ts'
 import { setLocale, t } from '../../../src/renderer/i18n.ts'
 import '../../../src/renderer/styles/index.css'
@@ -174,6 +175,38 @@ function settings(theme, initialTab, inline = false, preferences = {}) {
   )
 }
 
+function AuthPreview({ id }) {
+  const type = id.split('-')[1]
+  const profile = { ...authRegions.base, ...authRegions[type], type }
+  const [form, setForm] = React.useState(() => profileToForm(profile))
+  const [busy, setBusy] = React.useState(false)
+  return (
+    <ConnectionModal
+      standalone
+      mode="edit"
+      groupOptions={[t.defaultGroup]}
+      profiles={[profile]}
+      editingProfileId={profile.id}
+      form={form}
+      setForm={setForm}
+      connectionDefaults={DEFAULT_SSH_CONNECTION_DEFAULTS}
+      defaultTransferSidebarCollapsedByDefault={false}
+      hasSavedPassword={profile.hasSavedPassword}
+      hasSavedSudoPassword={profile.hasSavedSudoPassword}
+      hasSavedSuPassword={profile.hasSavedSuPassword}
+      hasSavedOtpSecret={profile.hasSavedOtpSecret}
+      isSubmitting={busy}
+      onClearHostFingerprint={() => {
+        setForm((old) => ({ ...old, trustedHostFingerprint: '' }))
+        setBusy(id === 'auth-ssh-busy')
+      }}
+      onClose={noop}
+      onSubmit={asyncNoop}
+      onTestConnection={async () => true}
+    />
+  )
+}
+
 function ProfilePreview() {
   const [form, setForm] = React.useState({ ...defaultForm, ...editorRegions.fields, group: t.defaultGroup })
   return (
@@ -198,6 +231,7 @@ function ProfilePreview() {
 }
 
 function renderContent(id, theme) {
+  if (authRegions.scenes.includes(id)) return <AuthPreview id={id} />
   if (editorRegions.scenes.includes(id)) return <ProfilePreview />
   if (id.startsWith('tool-') || id.startsWith('tasks-')) return <ToolPreview id={id} />
   if (id.startsWith('home-')) {
@@ -885,11 +919,13 @@ window.renderPreview = (id, mode, shape) => {
   ) {
     window.fileterm = { ...previewFileterm, platform: 'darwin' }
   }
-  if (editorRegions.scenes.includes(id)) {
+  if (editorRegions.scenes.includes(id) || authRegions.scenes.includes(id)) {
     window.fileterm = {
       ...previewFileterm,
       platform: 'darwin',
       isDesktop: true,
+      listSerialPorts: async () => [],
+      onSerialPortsChanged: () => noop,
       listSshConfigHosts: async () => editorRegions.aliases
     }
   }

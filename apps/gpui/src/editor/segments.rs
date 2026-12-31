@@ -37,7 +37,7 @@ impl Form<'_, '_> {
             titles: options.map(|(_, title)| title),
             font: self.choice_size(),
             palette: p,
-            disabled: [self.editor.testing; 3],
+            disabled: [self.editor.busy(); 3],
         };
         let title = tr(self.zh, "连接对象", "Connection target");
         field(title).child(control.control(
@@ -83,7 +83,7 @@ impl Form<'_, '_> {
             titles: protocols.map(|(_, title, _)| title),
             font: self.choice_size(),
             palette: p,
-            disabled: [self.editor.testing; 5],
+            disabled: [self.editor.busy(); 5],
         }
         .layout_control(
             tr(self.zh, "类型", "Type"),
@@ -105,7 +105,7 @@ impl Form<'_, '_> {
             self.cx,
             move |view, i, cx| {
                 if let Some(editor) = &mut view.editor
-                    && !editor.testing
+                    && !editor.busy()
                 {
                     editor.change("protocol", protocols[i].0.into());
                     view.watch_endpoints(cx);

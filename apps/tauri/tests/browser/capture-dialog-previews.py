@@ -43,6 +43,8 @@ def viewport_for(case_id):
         return {"width": 600 if case_id.endswith("-narrow") else 1040, "height": 680}
     if case_id in {"command-manager", "connection-manager"} or case_id.startswith("manage-"):
         return {"width": 1040, "height": 680}
+    if case_id.startswith("auth-"):
+        return {"width": 660 if case_id.endswith("-narrow") else 860, "height": 680}
     if case_id.startswith("profile-") or case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
         return {"width": 860, "height": 680}
     if case_id.startswith(("home-", "tool-", "tasks-")):
@@ -62,6 +64,62 @@ def viewport_for(case_id):
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
     return {"width": 1200, "height": 900}
+
+
+def show_auth_case(page, case_id):
+    page.locator(".connection-protocol").wait_for()
+    state = case_id.split("-")[-1]
+    nav = page.locator(".ssh-modal-nav button")
+    advanced = case_id.startswith("auth-rdp-") and state not in ("general", "clear")
+    if advanced:
+        nav.nth(1).click()
+        select = page.locator(".ssh-form-page select").first
+        select.wait_for()
+        assert select.locator('option[value="standard"]').is_disabled()
+        if state != "pin":
+            page.locator(".ssh-verification-fieldset button").click()
+            assert select.locator('option[value="standard"]').is_enabled()
+            if state != "reset":
+                mode = {"login": "standard", "prompt": "tls-prompt"}.get(state, state)
+                select.select_option(mode)
+                if state in ("prompt", "login"):
+                    nav.first.click()
+                    page.locator(".connection-protocol").wait_for()
+    if not advanced or state == "prompt":
+        page.locator(".connection-protocol").evaluate("""el => {
+            while (el.scrollHeight <= el.clientHeight) el = el.parentElement
+            el.scrollTop = el.scrollHeight
+        }""")
+    if case_id in ("auth-ssh-clear", "auth-ssh-undo", "auth-ssh-reveal"):
+        page.locator("#connection-password").evaluate("""el => {
+            let p = el.parentElement
+            while (p.scrollHeight <= p.clientHeight) p = p.parentElement
+            p.scrollTop += el.getBoundingClientRect().top - 170
+        }""")
+    if not advanced and state in ("reset", "busy"):
+        button = page.locator(".saved-fingerprint-card__action")
+        button.click()
+        button.wait_for(state="detached")
+    if state in ("clear", "undo", "otp"):
+        field_id = "connection-otp-secret" if state == "otp" else "desktop-password" if "rdp" in case_id else "connection-password"
+        field = page.locator(".ssh-secret-field").filter(has=page.locator("#" + field_id))
+        field.locator(".ssh-secret-field__clear").click()
+        assert field.locator("input").is_disabled()
+        if state == "undo":
+            field.locator(".ssh-secret-field__undo").click()
+            assert field.locator("input").is_enabled()
+    if state == "reveal":
+        field = page.locator("#connection-password")
+        field.fill("example-only")
+        field.locator("..").locator(".ssh-secret-field__toggle").click()
+        assert field.get_attribute("type") == "text"
+    if state == "clipboard":
+        page.locator(".connection-protocol input[type=checkbox]").last.click()
+    if state == "hover":
+        page.locator(".saved-fingerprint-card__action").hover()
+    else:
+        page.mouse.move(0, 0)
+    page.wait_for_timeout(300)
 
 
 def show_profile_case(page, case_id):
@@ -662,6 +720,8 @@ with sync_playwright() as playwright:
                 elif case_id == "runtime-tunnel":
                     page.locator(".ssh-tunnel-empty button").click()
                     page.locator(".ssh-tunnel-dialog").wait_for(state="visible")
+                elif case_id.startswith("auth-"):
+                    show_auth_case(page, case_id)
                 elif case_id.startswith("profile-"):
                     show_profile_case(page, case_id)
                 elif case_id == "connection-saved":

@@ -1,3 +1,4 @@
+pub(crate) mod auth;
 use super::*;
 use gpui_kit::{AnyWindowHandle, App, Entity, HeadlessAppContext, test::TestWindowExt};
 

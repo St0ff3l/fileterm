@@ -150,7 +150,7 @@ impl Workspace {
                     )
                     .accessibility_label(title)
                     .aria_selected(active)
-                    .disabled(editor.testing)
+                    .disabled(editor.busy())
                     .on_click(cx.listener(move |view, _, _, cx| {
                         if let Some(editor) = &mut view.editor {
                             let aliases =
@@ -195,7 +195,7 @@ impl Workspace {
         } else {
             tr(zh, "保存", "Save")
         };
-        let feedback = editor.feedback.as_ref().filter(|_| !editor.testing);
+        let feedback = editor.feedback.as_ref().filter(|_| !editor.busy());
         let success = div()
             .id("editor-success")
             .test_support()
@@ -243,13 +243,13 @@ impl Workspace {
             .children(error)
             .child(
                 action("editor-cancel", tr(zh, "取消", "Cancel"), false)
-                    .disabled(editor.testing)
+                    .disabled(editor.busy())
                     .on_click(cx.listener(|view, _, window, cx| view.close_editor(window, cx))),
             )
             .child(
                 action("editor-test", tr(zh, "测试", "Test"), false)
                     .disabled(
-                        editor.testing
+                        editor.busy()
                             || editor.routing.busy()
                             || editor.cooldown
                             || editor.key_import.is_some(),
@@ -259,9 +259,8 @@ impl Workspace {
             )
             .child(
                 action("editor-save", save, true)
-                    .disabled(
-                        editor.testing || editor.routing.busy() || editor.key_import.is_some(),
-                    )
+                    .loading(editor.pin_clearing)
+                    .disabled(editor.busy() || editor.routing.busy() || editor.key_import.is_some())
                     .on_click(cx.listener(|view, _, _, cx| view.submit_editor(false, cx))),
             );
         let header = crate::form_window::form_header(
@@ -271,7 +270,7 @@ impl Workspace {
             standalone,
             p.close_button("editor-close", false)
                 .accessibility_label(tr(zh, "关闭", "Close"))
-                .disabled(editor.testing)
+                .disabled(editor.busy())
                 .on_click(cx.listener(|view, _, window, cx| view.close_editor(window, cx))),
         )
         .when(standalone, |d| d.h(unit(48.)).pl(unit(18.)));

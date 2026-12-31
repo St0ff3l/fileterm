@@ -16,7 +16,13 @@
 - [常规回归](../../../apps/gpui/src/editor/view/tests.rs)检查继承默认值、超时边界、设备禁用、路径保留和说明收起。额外检查 FTP 的选择器、端口、路径与凭据区之间的 14px 和 10px 间距，两列间距为 16px。两项测试通过。截图核对聚焦、颜色、分隔线和信息栏。两端文字栅格化和换行仍有差别，滚动到底后部分表单行有数像素偏移。备注输入框右下角的拖拽调整柄、窄窗长文案折行及动画中间帧仍待核对。
 - 尚未全量核对其他认证方式、密钥弹窗、代理与跳板、串口平台限制和连接后的目录跟随。未使用真实设备、网络凭据、Windows 或 Linux 桌面进行验收。
 
-## 已定位，待修复与验证
+## 编辑连接的身份与凭据
 
-- 编辑 SSH 或 SFTP → 常规 → 已保存的主机指纹。[Tauri 认证区](../../../apps/tauri/src/renderer/features/connections/connection-ssh-auth-section.tsx#L313)仅为已有指纹的编辑表单渲染卡片。[表单宿主](../../../apps/tauri/src/renderer/features/connections/connection-form-host.tsx#L50)清空草稿字段，[独立窗口](../../../apps/tauri/src/renderer/features/layout/app-standalone-windows.tsx#L171)将清除操作交给[数据处理](../../../apps/tauri/src/renderer/hooks/use-app-data-operations.ts#L258)。此处限制为 SSH，因此只有 SSH 会调用[共享服务](../../../crates/fileterm-runtime/src/services/profile_ops/secrets.rs#L256)立即写入。GPUI 的[高级设置](../../../apps/gpui/src/editor/options.rs#L85)展示指纹文本，点击仅修改草稿，界面提示保存时清除。需覆盖取消、重开、写入失败、切换协议与更换端点，分别验证 SSH、SFTP。此路径与测试连接时接受新指纹分开记录。
-- 编辑 RDP → [常规安全与证书设置](../../../apps/tauri/src/renderer/features/connections/connection-desktop-section.tsx#L86)。Tauri 有指纹时禁用标准安全选项并附冲突提示。清除指纹先更新表单。GPUI 的[安全选项](../../../apps/gpui/src/editor/options.rs#L56)放在高级设置，有指纹时直接从列表移除标准选项，缺少对应说明和证书分组。未用真实证书测试。
+- SSH / SFTP → 常规 → 已保存主机身份 → 重新验证。[Tauri 认证区](../../../apps/tauri/src/renderer/features/connections/connection-ssh-auth-section.tsx#L313)在编辑已有指纹时显示卡片。GPUI 从高级设置移回[常规页](../../../apps/gpui/src/editor/trust_card.rs)，按[卡片样式](../../../apps/tauri/src/renderer/styles/features/modals.css#L1057)与[后置按钮规则](../../../apps/tauri/src/renderer/styles/features/modals.css#L1823)还原图标、说明、按钮与 680px 换行。两项[界面测试](../../../apps/gpui/src/editor/trust_card/tests.rs)通过，覆盖点击、取消重开、新建隐藏、中英文及 1、1.25、1.5、2 倍屏幕缩放。SSH 即时写入和 SFTP 表单清除分别记入[主机信任](editor-trust.md)。
+- RDP → 高级设置 → 安全模式和服务器证书。此前误记为常规页。[实际挂载点](../../../apps/tauri/src/renderer/features/connections/connection-modal.tsx#L544)在高级设置。常规页仅随模式改变登录方式。见[证书与模式](editor-rdp-security.md)和[登录凭据](editor-secrets.md)。
+- 浅色主题的分组标题上缘多出一块灰底。[原版 legend](../../../apps/tauri/src/renderer/styles/features/modals.css#L375)沿边框居中。[GPUI 共享分组](../../../apps/gpui/src/editor/fields.rs#L50)仅遮挡标题下方穿过文字的线段。浏览器与 Metal 文字抗锯齿、字重、行高取整仍有差异。
+- [24 组对照](../region-previews/index.html?client=compare&q=auth-)覆盖编辑器状态。仍需沿登录挑战、私钥弹窗、串口设备刷新与平台限制继续核对。截图不代表真实服务认证或设备访问通过。
+
+## 从凭据预览继续追踪
+
+[串口预览](../region-previews/index.html?client=compare&q=auth-serial)的密码行已显示。其上方还有差异。[原版设备选择与串口配置](../../../apps/tauri/src/renderer/features/connections/connection-ssh-general-section.tsx#L313)并排显示流控与 RS-485，按平台给出校验位和半双工提示。GPUI 的[设备选择器](../../../apps/gpui/src/editor/picker.rs)、[常规页](../../../apps/gpui/src/editor/view.rs)和[半双工选项](../../../apps/gpui/src/editor/terminal.rs)仍需核对无设备占位、刷新按钮、选项禁用和提示。

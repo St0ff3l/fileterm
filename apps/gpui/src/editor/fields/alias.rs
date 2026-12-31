@@ -66,7 +66,7 @@ impl Alias {
             return None;
         }
         ws.editor.as_mut().filter(|e| {
-            !e.testing && e.revision == self.revision && protocol(&e.form) == "ssh-config"
+            !e.busy() && e.revision == self.revision && protocol(&e.form) == "ssh-config"
         })
     }
 
@@ -206,7 +206,7 @@ impl Form<'_, '_> {
             .aria_label(label)
             .accessibility_id("host")
             .when(masked && focused, |i| i.mask_toggle())
-            .disabled(self.editor.testing);
+            .disabled(self.editor.busy());
         let mut controls = field(label);
         let input = div().relative().flex_1().min_w_0().child(input);
         if native {
@@ -246,7 +246,7 @@ impl Form<'_, '_> {
                     .aria_label(pick)
                     .icon_picker(self.window)
                     .unavailable(vec![Value::Null])
-                    .disabled(self.editor.testing),
+                    .disabled(self.editor.busy()),
                 );
             }
         } else {
@@ -349,7 +349,7 @@ impl Form<'_, '_> {
         let data = state.read(self.cx);
         let hosts = &self.editor.endpoints;
         let matches = matching(hosts, query);
-        let showing = data.open && !matches.is_empty() && !self.editor.testing;
+        let showing = data.open && !matches.is_empty() && !self.editor.busy();
         let bounds = data.bounds.clone();
         let input = input
             .id("ssh-alias-combobox")
