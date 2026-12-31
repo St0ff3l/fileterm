@@ -1,4 +1,5 @@
 mod credentials;
+mod diagnostics;
 mod draft;
 pub(crate) mod feedback;
 pub(crate) mod fields;
@@ -462,12 +463,13 @@ impl Workspace {
         // The test harness drives the same busy, completion and retry paths
         // without scheduling a connection on the service runtime.
         let task = (!cfg!(test)).then(|| {
-            self.store.runtime.spawn(commands::app_test_connection(
-                self.store.app.clone(),
-                "main".into(),
-                id,
-                input,
-            ))
+            let app = self.store.app.clone();
+            let svn = editor.form["type"] == "svn";
+            self.store.runtime.spawn(async move {
+                commands::app_test_connection(app, "main".into(), id, input)
+                    .await
+                    .map_err(|error| diagnostics::test_failure(&error.to_string(), zh, svn))
+            })
         });
         let success = if matches!(editor.form["type"].as_str(), Some("rdp" | "vnc")) {
             tr(
@@ -491,10 +493,7 @@ impl Workspace {
         let focus = editor.focus.clone();
         cx.spawn(async move |view, cx| {
             let result = match task {
-                Some(task) => task
-                    .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|tested| tested.map(|_| ()).map_err(|e| e.to_string())),
+                Some(task) => task.await.unwrap_or_else(|error| Err(error.to_string())),
                 None => Ok(()),
             };
             let _ = view.update(cx, |view, cx| {

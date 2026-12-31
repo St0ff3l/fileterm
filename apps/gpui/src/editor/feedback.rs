@@ -210,7 +210,11 @@ pub(crate) fn capture(
         ("connection-saved", Ok("连接已保存".into())),
         (
             "connection-test-error",
-            Err("SSH hop 1 (Production): SSH connect failed: Connection refused".into()),
+            Err(super::diagnostics::test_failure(
+                "command error: SSH hop 1 (Production): SSH connect failed: Connection refused",
+                true,
+                false,
+            )),
         ),
     ] {
         view.update(cx, |ws, cx| {

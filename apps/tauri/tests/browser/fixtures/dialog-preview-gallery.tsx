@@ -10,6 +10,7 @@ import sessionFixture from '../../../../gpui/src/session/fixture.json'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { applyThemeVariables } from '../../../src/renderer/app/theme-config.ts'
+import { formatAppError } from '../../../src/renderer/app/app-error-utils'
 import { defaultForm } from '../../../src/renderer/app/app-data.ts'
 import { createDefaultThemeConfig } from '../../../../../packages/core/src/index.ts'
 import { setLocale, t } from '../../../src/renderer/i18n.ts'
@@ -456,7 +457,13 @@ function renderContent(id, theme) {
     return (
       <ConnectionModal
         errorMessage={
-          id === 'connection-test-error' ? 'SSH hop 1 (Production): SSH connect failed: Connection refused' : null
+          id === 'connection-test-error'
+            ? formatAppError(
+                '测试连接',
+                'command error: SSH hop 1 (Production): SSH connect failed: Connection refused',
+                'zhCN'
+              )
+            : null
         }
         groupOptions={['Production', 'Staging']}
         connectionDefaults={{}}
