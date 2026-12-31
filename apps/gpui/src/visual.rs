@@ -77,7 +77,12 @@ pub(crate) fn open_workspace(
     &mut gpui_kit::VisualTestContext,
     PathBuf,
 ) {
-    let (store, root) = fixture();
+    let (mut store, root) = fixture();
+    // Tokio must only wake GPUI's deterministic scheduler on the test thread.
+    store.runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     cx.update(gpui_kit::init);
     let mut workspace = None;
     let (_, cx) = cx.add_window_view(|w, cx| {
@@ -91,6 +96,29 @@ pub(crate) fn open_workspace(
     });
     cx.simulate_accessibility_activation();
     (workspace.unwrap(), cx, root)
+}
+
+// Drive both queues until the command has also delivered its result to the view.
+pub(crate) fn run_until(
+    view: &gpui_kit::Entity<Workspace>,
+    cx: &mut gpui_kit::VisualTestContext,
+    timeout: std::time::Duration,
+    mut done: impl FnMut(&mut Window, &mut App) -> bool,
+) {
+    let start = std::time::Instant::now();
+    loop {
+        cx.update(|_, cx| {
+            view.read(cx)
+                .store
+                .runtime
+                .block_on(tokio::task::yield_now())
+        });
+        cx.run_until_parked();
+        if cx.update(&mut done) {
+            return;
+        }
+        assert!(start.elapsed() < timeout, "workspace command timed out");
+    }
 }
 
 pub(crate) fn connected_workspace(
