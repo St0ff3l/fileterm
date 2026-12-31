@@ -306,18 +306,10 @@ fn dialog_previews() {
                         w.click("cancel", cx);
                     })
                     .unwrap();
-                for name in ["connection-import", "key-import", "key-note", "call-detail"] {
+                for name in ["key-import", "key-note", "call-detail"] {
                     window.update(cx, |_, w, cx| {
                         view.update(cx, |s, cx| {
-                            if name == "connection-import" {
-                                s.preview_import(json!({"id":"test","items":[
-                                    {"id":"1","type":"ssh","host":"server.example","port":22,"name":"Production","username":"deploy","status":"ready"},
-                                    {"id":"2","type":"ssh","host":"staging.example","port":22,"conflictProfileId":"staging-existing","name":"Staging","username":"deploy","status":"ready"},
-                                    {"id":"3","type":"ssh","host":"legacy.example","name":"Legacy device","status":"invalid","reason":"Unsupported authentication format","unsupportedFields":["privateKeyPath"]}
-                                ]}), w, cx)
-                            } else {
-                                s.preview_library_dialog(name, w, cx)
-                            }
+                            s.preview_library_dialog(name, w, cx)
                         })
                     }).unwrap();
                     cx.background_executor().timer(settle).await;

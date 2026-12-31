@@ -10,6 +10,7 @@ import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
 import backgroundRegions from '../../../../gpui/src/visual/background_regions.json'
 import approvalRegions from '../../../../gpui/src/visual/approval_regions.json'
+import importPlan from '../../../../gpui/src/visual/import_regions.json'
 import managerRegions from '../../../../gpui/src/visual/manager_regions.json'
 import callEntries from '../../../../gpui/src/visual/record_regions.json'
 import agentSetup from '../../../../gpui/src/visual/agent_regions.json'
@@ -535,45 +536,6 @@ function renderContent(id, theme) {
       />
     )
   }
-  if (id === 'connection-import')
-    return (
-      <ConnectionImportPreviewModal
-        plan={{
-          items: [
-            {
-              id: 'production',
-              name: 'Production',
-              type: 'ssh',
-              host: 'server.example',
-              port: 22,
-              username: 'deploy',
-              status: 'ready',
-              sourceLabel: 'backup.json'
-            },
-            {
-              id: 'staging',
-              name: 'Staging',
-              type: 'ssh',
-              host: 'staging.example',
-              port: 22,
-              username: 'deploy',
-              status: 'ready',
-              conflictProfileId: 'staging-existing'
-            },
-            {
-              name: 'Legacy device',
-              type: 'ssh',
-              host: 'legacy.example',
-              status: 'invalid',
-              reason: 'Unsupported authentication format',
-              unsupportedFields: ['privateKeyPath']
-            }
-          ]
-        }}
-        onClose={noop}
-        onCommit={asyncNoop}
-      />
-    )
   if (id === 'key-import' || id === 'key-note')
     return (
       <SshKeyNoteDialog
@@ -638,6 +600,27 @@ function renderContent(id, theme) {
     : id.endsWith('-failure')
       ? () => Promise.reject(new Error('项目已更改，请重新核对。'))
       : asyncNoop
+  if (id.startsWith('connection-import')) {
+    const items = id.endsWith('-invalid')
+      ? importPlan.items.slice(-1)
+      : id.endsWith('-scroll')
+        ? Array.from({ length: 18 }, (_, i) => ({
+            ...importPlan.items[i % 3],
+            id: String(i),
+            name: 'Server ' + (i + 1)
+          }))
+        : importPlan.items
+    return (
+      <>
+        {renderContent('connection-manager', theme)}
+        <ConnectionImportPreviewModal
+          plan={{ id: importPlan.id, items }}
+          onClose={noop}
+          onCommit={id.endsWith('-busy') ? () => new Promise<never>(noop) : asyncNoop}
+        />
+      </>
+    )
+  }
   if (id === 'connection-manager' || id.startsWith('manage-connection-'))
     return (
       <ConnectionManagerModal
@@ -868,7 +851,12 @@ window.renderPreview = (id, mode, shape) => {
 
   if (fileMenuScenes.includes(id))
     window.fileterm = { ...previewFileterm, ...workspaceApi, isDesktop: true, platform: 'darwin' }
-  if (id.startsWith('connection-svn') || id === 'connection-saved' || id === 'connection-test-error') {
+  if (
+    id.startsWith('connection-import') ||
+    id.startsWith('connection-svn') ||
+    id === 'connection-saved' ||
+    id === 'connection-test-error'
+  ) {
     window.fileterm = { ...previewFileterm, platform: 'darwin' }
   }
   if (id.startsWith('home-')) {

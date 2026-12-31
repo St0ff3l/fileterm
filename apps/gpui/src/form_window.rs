@@ -378,7 +378,11 @@ impl Workspace {
             } else {
                 Page::Commands
             };
-            return div().size_full().child(self.manager(page, w, cx));
+            return div()
+                .size_full()
+                .relative()
+                .child(self.manager(page, w, cx))
+                .children(self.manager_banner(w.window_handle(), cx));
         };
         let (body, save, footer) = match content {
             Content::File(doc) => return div().size_full().child(doc.clone()),

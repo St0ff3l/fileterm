@@ -12,6 +12,7 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Default)]
 pub(crate) struct Notices {
     last: Option<String>,
+    manager: Option<(AnyWindowHandle, String, Task<()>)>,
     error_timer: Option<Task<()>>,
     gateway: Option<String>,
     dismissed: Option<String>,
@@ -101,6 +102,13 @@ fn upload(task: &Value, zh: bool) -> Option<String> {
 impl Workspace {
     pub(crate) fn observe_notices(&mut self, cx: &mut Context<Self>) {
         let n = &mut self.notices;
+        if self.store.locked
+            || n.manager
+                .as_ref()
+                .is_some_and(|(handle, _, _)| !self.forms.iter().any(|f| f.handle == Some(*handle)))
+        {
+            n.manager = None;
+        }
         if n.last != self.error {
             n.last.clone_from(&self.error);
             n.error_timer = self.error.as_ref().map(|_| {
@@ -187,7 +195,6 @@ impl Workspace {
     }
 
     pub(crate) fn status_banner(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let p = self.palette;
         let message = if let Some(error) = &self.error {
             error.clone()
         } else if !self.store.locked
@@ -199,66 +206,102 @@ impl Workspace {
         } else {
             return None;
         };
+        Some(self.banner(message, self.error.is_some(), false, cx))
+    }
+
+    pub(crate) fn manager_notice(
+        &mut self,
+        source: AnyWindowHandle,
+        message: String,
+        cx: &mut Context<Self>,
+    ) {
+        let timer = cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(TIMEOUT).await;
+            let _ = view.update(cx, |ws, cx| {
+                ws.notices.manager = None;
+                cx.notify();
+            });
+        });
+        self.notices.manager = Some((source, message, timer));
+        cx.notify();
+    }
+
+    pub(crate) fn manager_banner(
+        &self,
+        source: AnyWindowHandle,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let (handle, message, _) = self.notices.manager.as_ref()?;
+        if *handle != source || self.store.locked {
+            return None;
+        }
+        Some(self.banner(message.clone(), true, true, cx))
+    }
+
+    fn banner(
+        &self,
+        message: String,
+        alert: bool,
+        manager: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let p = self.palette;
         let color = if p.dark { p.warning_text } else { p.warning };
         let close = tr(self.zh, "关闭", "Close");
-        Some(
-            div()
-                .id("status-message")
-                .role(if self.error.is_some() {
-                    Role::Alert
-                } else {
-                    Role::Status
-                })
-                .aria_label(message.clone())
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .occlude()
-                .flex()
-                .items_center()
-                .gap(unit(12.))
-                .py(unit(7.))
-                .px(unit(12.))
-                .border_b_1()
-                .border_color(if p.dark {
-                    p.bg.blend(p.warning.opacity(0.14))
-                } else {
-                    p.border
-                })
-                .bg(p.bg.blend(p.warning_surface))
-                .text_size(text(12.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(color)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .whitespace_normal()
-                        .id("error-details")
-                        .when(self.error.is_some() && !self.store.locked, |d| {
-                            d.cursor_pointer().role(Role::Button).on_click(cx.listener(
-                                |ws, _, w, cx| {
-                                    if let Some(message) = ws.error.clone() {
-                                        ws.error_details(message, w, cx);
-                                    }
-                                },
-                            ))
-                        })
-                        .child(message),
-                )
-                .child(
-                    p.close_button("dismiss-error", true)
-                        .accessibility_label(close)
-                        .on_click(cx.listener(|ws, _, _, cx| {
-                            if ws.error.take().is_none() {
-                                ws.notices.dismissed.clone_from(&ws.notices.gateway);
-                            }
-                            cx.notify();
-                        })),
-                )
-                .test_support(),
-        )
+        div()
+            .id("status-message")
+            .role(if alert { Role::Alert } else { Role::Status })
+            .aria_label(message.clone())
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(unit(12.))
+            .py(unit(7.))
+            .px(unit(12.))
+            .border_b_1()
+            .border_color(if p.dark {
+                p.bg.blend(p.warning.opacity(0.14))
+            } else {
+                p.border
+            })
+            .bg(p.bg.blend(p.warning_surface))
+            .text_size(text(12.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(color)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .whitespace_normal()
+                    .id("error-details")
+                    .when(alert && !manager && !self.store.locked, |d| {
+                        d.cursor_pointer().role(Role::Button).on_click(cx.listener(
+                            |ws, _, w, cx| {
+                                if let Some(message) = ws.error.clone() {
+                                    ws.error_details(message, w, cx);
+                                }
+                            },
+                        ))
+                    })
+                    .child(message),
+            )
+            .child(
+                p.close_button("dismiss-error", true)
+                    .accessibility_label(close)
+                    .on_click(cx.listener(move |ws, _, _, cx| {
+                        if manager {
+                            ws.notices.manager = None;
+                        } else if ws.error.take().is_none() {
+                            ws.notices.dismissed.clone_from(&ws.notices.gateway);
+                        }
+                        cx.notify();
+                    })),
+            )
+            .test_support()
     }
 }
 

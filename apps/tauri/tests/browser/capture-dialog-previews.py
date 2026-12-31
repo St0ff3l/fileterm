@@ -39,6 +39,8 @@ wide_cases = {
 
 
 def viewport_for(case_id):
+    if case_id.startswith("connection-import"):
+        return {"width": 600 if case_id.endswith("-narrow") else 1040, "height": 680}
     if case_id in {"command-manager", "connection-manager"} or case_id.startswith("manage-"):
         return {"width": 1040, "height": 680}
     if case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
@@ -60,6 +62,39 @@ def viewport_for(case_id):
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
     return {"width": 1200, "height": 900}
+
+
+def show_import_case(page, case_id):
+    dialog = page.locator(".connection-import-preview")
+    dialog.wait_for()
+    rows = dialog.locator(".connection-import-item")
+    submit = dialog.locator(".primary-button")
+    if case_id.endswith(("-overwrite", "-create", "-busy")):
+        strategy = "create" if case_id.endswith("-create") else "overwrite"
+        menu = dialog.locator(".connection-import-strategy")
+        if menu.locator("select").count():
+            menu.locator("select").select_option(strategy)
+        else:
+            menu.get_by_role("button").click()
+            page.get_by_role("menuitem").nth(2 if strategy == "create" else 1).click()
+        if strategy == "overwrite":
+            rows.first.click()
+    if case_id.endswith("-none"):
+        rows.first.click()
+        rows.nth(1).click()
+    if case_id.endswith(("-invalid", "-none")):
+        assert submit.is_disabled()
+    if case_id.endswith("-busy"):
+        submit.click()
+        dialog.locator('[aria-busy="true"]').wait_for()
+        assert dialog.locator("button:enabled, input:enabled, select:enabled").count() == 0
+    if case_id.endswith("-scroll"):
+        dialog.locator(".connection-import-list").evaluate("el => el.scrollTop=el.scrollHeight")
+        assert dialog.locator(".connection-import-list").evaluate("el => el.scrollTop>0")
+    if case_id.endswith("-narrow"):
+        assert dialog.locator(".connection-import-item-status").first.is_hidden()
+    page.mouse.move(2, 2)
+    page.wait_for_timeout(300)
 
 
 def show_manager_case(page, case_id):
@@ -248,7 +283,7 @@ with sync_playwright() as playwright:
 
                 page.goto(base, wait_until="domcontentloaded")
                 page.wait_for_function("typeof window.renderPreview === 'function'")
-                if case_id.startswith("manage-"):
+                if case_id.startswith(("manage-", "connection-import")):
                     page.evaluate("() => { for (const k of ['command','connection']) localStorage.removeItem('fileterm.' + k + '-manager.sort') }")
                 page.evaluate(
                     "args => window.renderPreview(args.id, args.mode, args.shape)",
@@ -257,7 +292,9 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id.startswith("manage-"):
+                if case_id.startswith("connection-import"):
+                    show_import_case(page, case_id)
+                elif case_id.startswith("manage-"):
                     show_manager_case(page, case_id)
                 elif case_id == "home-quick-hover":
                     page.locator(".overview-actions .action-card").nth(1).hover()

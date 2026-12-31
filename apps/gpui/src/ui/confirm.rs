@@ -26,7 +26,6 @@ struct Actions {
     ok: SharedString,
     cancel: SharedString,
     variant: ButtonVariant,
-    leading: Option<AnyElement>,
     form: bool,
     extra: Option<AnyElement>,
     trailing: Option<AnyElement>,
@@ -108,10 +107,6 @@ impl Confirmation {
     }
     pub fn trailing(mut self, button: impl IntoElement) -> Self {
         self.footer.trailing = Some(button.into_any_element());
-        self
-    }
-    pub fn leading(mut self, content: impl IntoElement) -> Self {
-        self.footer.leading = Some(content.into_any_element());
         self
     }
     pub fn extra(mut self, button: impl IntoElement) -> Self {
@@ -433,7 +428,6 @@ impl RenderOnce for Actions {
             .border_t_1()
             .border_color(p.border)
             .when(narrow, |s| s.flex_col_reverse())
-            .children(self.leading)
             .when(!self.cancel.is_empty(), |d| {
                 d.child(button(
                     "cancel",
@@ -541,7 +535,6 @@ pub fn action(
             ok: "OK".into(),
             cancel: "Cancel".into(),
             variant: ButtonVariant::Primary,
-            leading: None,
             form: false,
             extra: None,
             trailing: None,

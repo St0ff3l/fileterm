@@ -200,26 +200,6 @@
     }
   },
   {
-    "id": "connection-import",
-    "title": "连接导入预览",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".connection-import-preview",
-    "x": 220,
-    "y": 251.703125,
-    "width": 760,
-    "height": 396.59375,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(30, 30, 30)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "connection-network",
     "title": "新建连接：网络与代理",
     "variant": "dark",
@@ -1020,26 +1000,6 @@
     }
   },
   {
-    "id": "connection-import",
-    "title": "连接导入预览",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".connection-import-preview",
-    "x": 220,
-    "y": 251.703125,
-    "width": 760,
-    "height": 396.59375,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(30, 30, 30)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "connection-network",
     "title": "新建连接：网络与代理",
     "variant": "dark",
@@ -1840,26 +1800,6 @@
     }
   },
   {
-    "id": "connection-import",
-    "title": "连接导入预览",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".connection-import-preview",
-    "x": 220,
-    "y": 251.703125,
-    "width": 760,
-    "height": 396.59375,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "connection-network",
     "title": "新建连接：网络与代理",
     "variant": "light",
@@ -2660,26 +2600,6 @@
     }
   },
   {
-    "id": "connection-import",
-    "title": "连接导入预览",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".connection-import-preview",
-    "x": 220,
-    "y": 251.703125,
-    "width": 760,
-    "height": 396.59375,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "connection-network",
     "title": "新建连接：网络与代理",
     "variant": "light",
@@ -15006,6 +14926,646 @@
   {
     "id": "manage-connection-sort",
     "title": "连接管理器 · 展开排序选项",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import",
+    "title": "连接导入预览",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-busy",
+    "title": "连接导入 · 确认导入中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-create",
+    "title": "连接导入 · 另存为新连接",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-invalid",
+    "title": "连接导入 · 只有无效配置",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-narrow",
+    "title": "连接导入 · 窄窗口",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 600,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 600,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-none",
+    "title": "连接导入 · 未选中任何项",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-overwrite",
+    "title": "连接导入 · 选择覆盖并取消一项",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-scroll",
+    "title": "连接导入 · 滚动到列表底部",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import",
+    "title": "连接导入预览",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-busy",
+    "title": "连接导入 · 确认导入中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-create",
+    "title": "连接导入 · 另存为新连接",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-invalid",
+    "title": "连接导入 · 只有无效配置",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-narrow",
+    "title": "连接导入 · 窄窗口",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 600,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 600,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-none",
+    "title": "连接导入 · 未选中任何项",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-overwrite",
+    "title": "连接导入 · 选择覆盖并取消一项",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-scroll",
+    "title": "连接导入 · 滚动到列表底部",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import",
+    "title": "连接导入预览",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-busy",
+    "title": "连接导入 · 确认导入中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-create",
+    "title": "连接导入 · 另存为新连接",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-invalid",
+    "title": "连接导入 · 只有无效配置",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-narrow",
+    "title": "连接导入 · 窄窗口",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 600,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 600,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-none",
+    "title": "连接导入 · 未选中任何项",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-overwrite",
+    "title": "连接导入 · 选择覆盖并取消一项",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-scroll",
+    "title": "连接导入 · 滚动到列表底部",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import",
+    "title": "连接导入预览",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-busy",
+    "title": "连接导入 · 确认导入中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-create",
+    "title": "连接导入 · 另存为新连接",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-invalid",
+    "title": "连接导入 · 只有无效配置",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-narrow",
+    "title": "连接导入 · 窄窗口",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 600,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 600,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-none",
+    "title": "连接导入 · 未选中任何项",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-overwrite",
+    "title": "连接导入 · 选择覆盖并取消一项",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal",
+    "x": 0,
+    "y": 0,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1040,
+      "height": 680
+    }
+  },
+  {
+    "id": "connection-import-scroll",
+    "title": "连接导入 · 滚动到列表底部",
     "variant": "light",
     "shape": "classic",
     "target": ".connection-manager-modal",

@@ -12,7 +12,7 @@
 ## 展开后的入口
 
 - [内嵌样式](../../../apps/tauri/src/renderer/styles/features/home.css#L371)保留 280px 搜索框、右侧 12px 留白和列表底部四行滚动空间。独立窗口去掉内容卡片边框与圆角。连接表头和列表预留 8px 滚动条，命令表格不预留，操作标题靠右。缩进只影响名称列。
-- 自右下角展开[操作区](../../../apps/gpui/src/manager/actions.rs)后，连接可导入连接、导入文件夹、导出连接、新建文件夹或连接，命令提供新建文件夹或命令。按[原版尺寸](../../../apps/tauri/src/renderer/styles/features/session.css#L3416)限制宽度，窄窗换行。测试在 1040、760 和 640px 分别检查按钮范围、收起与搜索框位置。选择文件、解析导入、重名冲突与写出仍需逐步核对。
+- 自右下角展开[操作区](../../../apps/gpui/src/manager/actions.rs)后，连接可导入连接、导入文件夹、导出连接、新建文件夹或连接，命令提供新建文件夹或命令。按[原版尺寸](../../../apps/tauri/src/renderer/styles/features/session.css#L3416)限制宽度，窄窗换行。测试在 1040、760 和 640px 分别检查按钮范围、收起与搜索框位置。选择文件、解析导入、重名冲突与写出见下方记录。
 - 从表头打开[排序](../../../apps/tauri/src/renderer/hooks/use-manager-sort.ts)，选择后同步同库的主窗口和独立窗口，连接、命令分开存储。搜索、分组、草稿、滚动位置和操作区开合仍按窗口独立。搜索从[目录与条目](manager-tree.md)查到[行操作](manager-rows.md)及[右键与删除确认](manager-actions.md)。
 - 原先的预览数据只有组名，缺少父分组 ID，使两条示例连接停在根目录。本轮补齐父分组，并让[原版驱动](../../../apps/tauri/tests/browser/capture-dialog-previews.py)和 [GPUI 驱动](../../../apps/gpui/src/visual/region_previews/managers.rs)实际展开、点菜单、切排序及输入关键词。原版注入删除失败，GPUI 在确认前改变隔离条目，触发过期目标保护。重试后在写入前暂停，供[并排检查](../region-previews/index.html?client=compare&q=manage-)。提交图本身不证明磁盘写入成功。
 
@@ -20,6 +20,15 @@
 
 - macOS 上 `cargo test --locked manager::` 通过 41 项。含跨窗排序、独立草稿、菜单按键、删除后子项归属、拖动落点及三种窗口宽度。选中排序项后，核对另一窗口和存储值，独立查询保持原值。
 - [原版下拉](../../../apps/tauri/src/renderer/components/common/dropdown-select/dropdown-select.tsx)取触发器字号，再按选项宽度决定最小宽度。[GPUI 排序下拉](../../../apps/gpui/src/ui/select.rs)按选项文本、勾选列和边距测宽，至少 144px，打开时显示焦点内描边。并排图仍可见首项高亮背景、菜单阴影与输入框边框明暗不同。
-- 继续从[管理器导入](../../../apps/tauri/src/renderer/hooks/use-app-shell-state.ts#L262)跟到[导入预览](../../../apps/tauri/src/renderer/features/connections/connection-import-preview-modal.tsx)与[GPUI 提交](../../../apps/gpui/src/manager/exchange.rs)。原版在提交期间禁用选择和关闭，成功才移除预览。GPUI 目前在提交后立即关闭预览，另弹结果窗口。行高、状态列、无效项透明度、失败后保留选项、重复提交与一次性计划如何兼容仍待修复。预览不应泄露被遮罩的地址或凭据。
 
 尚未实机核对原生标题栏、跨窗拖放、读屏、所有缩放和中英文混合文本。离屏截图不能证明两个平台字体的栅格化或全部过渡帧一致。
+
+## 导入预览的提交、取消与反馈
+
+从[文件选择](manager-exchange-paths.md)进入[列表和策略](manager-import-list.md)。对照 [Tauri 预览组件](../../../apps/tauri/src/renderer/features/connections/connection-import-preview-modal.tsx)、[提交回调](../../../apps/tauri/src/renderer/hooks/use-app-shell-state.ts#L262)、[独立窗口](../../../apps/tauri/src/renderer/features/layout/app-standalone-windows.tsx)与 [GPUI 弹窗](../../../apps/gpui/src/manager/exchange/dialog.rs)。
+
+- 主窗口和独立窗口共用预览。Tauri 独立管理器不加平台副标题栏，GPUI 已移除 Windows 额外的 4px 左缩进。预览按[卡片规则](../../../apps/tauri/src/renderer/styles/features/modal-components.css#L2663)限宽 760px、限高 720px，保留 32px 视口余量。在 600px 窄窗内，[原版背景网格](../../../apps/tauri/src/renderer/styles/features/modals.css)的起点是 24px。GPUI 也按可用空间调整偏移。长列表仅滚动正文。
+- 取消、关闭、点背景退出时释放计划。没有选中有效连接时禁用确认。提交时保留列表和策略，禁用复选框、下拉、关闭、取消、背景与 Esc，并拦截重复提交。成功只关闭原预览，按新增、覆盖、跳过和失败汇总结果。独立管理器在[自己的窗口](../../../apps/gpui/src/form_window.rs)显示[可关闭的提示](../../../apps/gpui/src/status.rs)，15 秒后消失，关闭窗口和锁屏不向主窗口转发。
+- [提交命令](../../../crates/fileterm-runtime/src/commands/import_commands.rs#L129)先取连接库锁。[写入服务](../../../crates/fileterm-runtime/src/services/connections.rs#L546)在读写配置前已取走计划，发生错误时可能已有部分写入。GPUI 成功或失败后都重新读取连接库。失败保留勾选和策略，只有计划仍在才可重试。过期时要求重新选择文件，避免重复导入。Tauri 在异常时通过全局状态提示并恢复提交按钮，GPUI 在弹窗内提示，遮罩开启时隐藏错误详情。
+- 本轮 17 项连接导入与导出测试通过。[交互测试](../../../apps/gpui/src/manager/exchange/interaction_tests.rs)用隔离库验证勾选子集写入、提交时 Esc、过期计划、取消、子窗口提示范围和计时。[双端预览](../region-previews/index.html?client=compare&q=connection-import)用相同的[合成数据](../../../apps/gpui/src/visual/import_regions.json)覆盖默认、覆盖、另存、清空选择、全无效、提交、滚动到底和 600px 窄窗。提交截图冻结在等待状态，不写入真实连接。
+- 待验项包括三端原生文件对话框、实际读屏与窗口焦点恢复、部分写入后的恢复和不同语言下极长错误信息。并排图仍可见字体渲染、阴影、滚动条常显时机和窄窗背景列表列宽差异。

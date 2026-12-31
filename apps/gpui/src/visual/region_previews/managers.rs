@@ -46,6 +46,13 @@ pub(super) fn managers(app: &mut HeadlessAppContext, view: &Entity<Workspace>, d
             capture(dir, name, w, cx);
         })
         .unwrap();
+        if page == crate::Page::Connections {
+            super::imports::imports(app, view, child, dir);
+            app.update_window(child, |_, w, _| w.resize(size(px(1040.), px(680.))))
+                .unwrap();
+            app.simulate_window_scale_factor_change(child, 1.25);
+            app.run_until_parked();
+        }
         capture_states(app, view, child, dir, page == crate::Page::Commands);
         app.update_window(child, |_, w, cx| w.click("manager-close", cx))
             .unwrap();

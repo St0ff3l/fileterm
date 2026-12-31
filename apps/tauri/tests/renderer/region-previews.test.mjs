@@ -15,6 +15,13 @@ test('the region gallery indexes both clients in every theme and button shape', 
     Object.keys(JSON.parse(readFileSync(versions, 'utf8'))).sort()
   )
 
+  assert.deepEqual(
+    ids.filter((id) => id.startsWith('connection-import')),
+    ['', '-busy', '-create', '-invalid', '-narrow', '-none', '-overwrite', '-scroll'].map(
+      (suffix) => 'connection-import' + suffix
+    )
+  )
+
   const managerStates = [
     'drawer',
     'new',

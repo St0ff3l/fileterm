@@ -49,6 +49,8 @@ pub(crate) struct Manager {
     exchanging: bool,
     #[cfg(test)]
     pub(crate) hold_delete: bool,
+    #[cfg(test)]
+    pub(crate) hold_import: bool,
 }
 
 impl Manager {
@@ -170,6 +172,8 @@ impl Manager {
             exchanging: false,
             #[cfg(test)]
             hold_delete: false,
+            #[cfg(test)]
+            hold_import: false,
         }
     }
 
@@ -365,13 +369,7 @@ impl Workspace {
             .flex_none()
             .h(unit(if page == Page::Settings { 44. } else { 48. }))
             .pr(unit(16.))
-            .pl(unit(if page == Page::Settings {
-                16.
-            } else if cfg!(target_os = "windows") {
-                22.
-            } else {
-                18.
-            }))
+            .pl(unit(if page == Page::Settings { 16. } else { 18. }))
             .gap(unit(8.))
             .bg(if page == Page::Settings && !p.dark {
                 p.modal
