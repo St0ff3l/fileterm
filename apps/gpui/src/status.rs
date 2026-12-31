@@ -322,7 +322,8 @@ mod tests {
         let (view, cx, root) = crate::visual::open_workspace(cx);
         cx.update(|_,cx| view.update(cx,|ws,cx|{
             let task=json!({"id":"demo","direction":"upload","status":"failed","updatedAt":7,"message":"EACCES"});
-            ws.sessions.snapshot["transfers"]=json!([task]);
+            ws.sessions.apply(json!({"workspaceRevision":1,"transfers":[task]}),cx);
+            assert_eq!(ws.sessions.snapshot["transfers"][0],task);
             ws.update_transfer(task.clone(),cx);
             assert!(ws.error.take().unwrap().ends_with("EACCES"));
             let mut stale=task.clone();
@@ -336,6 +337,27 @@ mod tests {
             assert!(ws.error.take().is_some());
             ws.sessions.apply(json!({"workspaceRevision":u64::MAX,"transfers":[]}),cx);
             ws.update_transfer(task,cx);
+            assert!(ws.error.is_some());
+        }));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn upload_event_before_initial_snapshot_is_replayed_only_once(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let (view, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| view.update(cx, |ws, cx| {
+            let task = json!({"id":"early","direction":"upload","status":"failed","updatedAt":7,"message":"EACCES"});
+            ws.update_transfer(task.clone(), cx);
+            assert!(ws.error.take().unwrap().ends_with("EACCES"));
+            ws.sessions.apply(json!({"workspaceRevision":1,"transfers":[]}), cx);
+            assert_eq!(ws.sessions.snapshot["transfers"], json!([task]));
+            ws.update_transfer(task.clone(), cx);
+            assert!(ws.error.is_none());
+            ws.sessions.apply(json!({"workspaceRevision":2,"transfers":[]}), cx);
+            assert_eq!(ws.sessions.snapshot["transfers"], json!([]));
+            ws.update_transfer(task, cx);
             assert!(ws.error.is_some());
         }));
         std::fs::remove_dir_all(root).unwrap();

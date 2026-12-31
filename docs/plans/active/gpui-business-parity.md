@@ -4,6 +4,7 @@
 
 [覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
 
+- [传输操作](../../quality/gpui-parity/transfer-actions.md)补齐暂停、终止、继续、清理和强制丢弃确认。[任务行](../../quality/gpui-parity/transfer-rows.md)、[会话底栏](../../quality/gpui-parity/transfer-strip.md)和[事件处理](../../quality/gpui-parity/transfer-events.md)记录分屏、远程桌面、SVN 与下载刷新。新增[十二组双端预览](../../quality/region-previews/index.html?client=compare&q=tasks-)。真实传输和平台差异仍待验证。
 - [工具标签](../../quality/gpui-parity/tool-tabs.md)补齐普通首页原位替换、回到首页和服务器管理模式的分支。[文件传输](../../quality/gpui-parity/transfer-home.md)对照双栏与首次目录，[版本控制](../../quality/gpui-parity/version-tabs.md)分离多标签状态并校验 SSH 来源。补录[十组工具页](../../quality/region-previews/index.html?client=compare&q=tool-)。真实远端操作与原生窗口仍需单独验证。
 - [首页](../../quality/gpui-parity/home.md)补齐内外层按钮的键盘触发、跨屏焦点和区块排序。不同连接同时打开见会话回归。
 - [图标](../../quality/gpui-parity/file-icons.md)复核两项独立设置和文件表、传输、书签、权限及拖动预览的调用点。

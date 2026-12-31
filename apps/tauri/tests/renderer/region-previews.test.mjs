@@ -15,6 +15,17 @@ test('the region gallery indexes both clients in every theme and button shape', 
     Object.keys(JSON.parse(readFileSync(versions, 'utf8'))).sort()
   )
 
+  const transfers = new URL('../../../gpui/src/visual/transfer_regions.json', import.meta.url)
+  const groups = JSON.parse(readFileSync(transfers, 'utf8'))
+  assert.deepEqual(
+    ids.filter((id) => id.startsWith('tasks-')),
+    [...Object.keys(groups), 'mcp', 'cli'].map((name) => 'tasks-' + name).sort()
+  )
+  for (const [name, tasks] of Object.entries(groups)) {
+    const rows = typeof tasks === 'string' ? groups[tasks] : tasks
+    assert.ok(Array.isArray(rows) && rows.length > 0, name)
+  }
+
   for (const theme of ['dark', 'light', 'dark-classic', 'light-classic']) {
     for (const client of ['', 'gpui/']) {
       const dir = new URL(client + theme + '/', gallery)

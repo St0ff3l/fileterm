@@ -439,7 +439,7 @@ impl Sessions {
             !session.is_null() && panel.revision == session["aiSessionRevision"]
         });
         if let Some(tasks) = snapshot["transfers"].as_array_mut() {
-            crate::library::reconcile_transfers(&self.snapshot["transfers"], tasks);
+            crate::library::reconcile_transfers(&self.snapshot, tasks);
         }
         self.upload_notices.retain(
             snapshot["transfers"]

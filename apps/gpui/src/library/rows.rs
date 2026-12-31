@@ -35,7 +35,7 @@ pub(super) fn transfer_actions(task: &Value) -> Vec<Action> {
         _ if task["cleanupPending"] == true => vec![ForceDiscard],
         "failed" if !field(task, "partialPath").is_empty() => vec![Discard],
         "paused" | "interrupted" => vec![Discard],
-        "done" | "canceled" | "failed" if task["cleanupPending"] != true => vec![Clear],
+        "done" | "canceled" | "failed" if !resumable => vec![Clear],
         _ => vec![],
     }
 }
@@ -47,11 +47,6 @@ pub(super) fn transfer_status(task: &Value, zh: bool) -> &'static str {
             "copy" => tr(zh, "等待复制", "Waiting to copy"),
             "upload" => tr(zh, "等待上传", "Waiting to Upload"),
             _ => tr(zh, "等待下载", "Waiting to Download"),
-        },
-        "running" => match direction {
-            "copy" => tr(zh, "复制中", "Copying"),
-            "upload" => tr(zh, "上传中", "Uploading"),
-            _ => tr(zh, "下载中", "Downloading"),
         },
         "done" => match direction {
             "copy" => tr(zh, "复制完成", "Copy completed"),
@@ -72,7 +67,11 @@ pub(super) fn transfer_status(task: &Value, zh: bool) -> &'static str {
         "interrupted" => tr(zh, "传输中断，可继续", "Interrupted, ready to resume"),
         "verifying" => tr(zh, "正在校验", "Verifying"),
         "finalizing" => tr(zh, "正在替换目标文件", "Replacing target file"),
-        _ => "—",
+        _ => match direction {
+            "copy" => tr(zh, "复制中", "Copying"),
+            "upload" => tr(zh, "上传中", "Uploading"),
+            _ => tr(zh, "下载中", "Downloading"),
+        },
     }
 }
 

@@ -11822,5 +11822,965 @@
       "width": 1280,
       "height": 820
     }
+  },
+  {
+    "id": "tasks-active",
+    "title": "传输详情 · 文件夹进度与未知大小",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-busy",
+    "title": "传输详情 · 暂停中和终止中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-clearing",
+    "title": "传输详情 · 清理可移除记录",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-cli",
+    "title": "会话底栏 · CLI 连接中和隐藏按钮悬停",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-discarding",
+    "title": "传输详情 · 确认强制丢弃后",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-finalizing",
+    "title": "传输详情 · 校验与提交文件",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-force",
+    "title": "传输详情 · 强制丢弃二次确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-history",
+    "title": "传输详情 · 仅已完成和终止",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-mcp",
+    "title": "会话底栏 · MCP 来源与跳板机",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-recovery",
+    "title": "传输详情 · 暂停与意外中断",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-resuming",
+    "title": "传输详情 · 继续和丢弃断点",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-warning",
+    "title": "传输详情 · 断点清理失败",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-active",
+    "title": "传输详情 · 文件夹进度与未知大小",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-busy",
+    "title": "传输详情 · 暂停中和终止中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-clearing",
+    "title": "传输详情 · 清理可移除记录",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-cli",
+    "title": "会话底栏 · CLI 连接中和隐藏按钮悬停",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-discarding",
+    "title": "传输详情 · 确认强制丢弃后",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-finalizing",
+    "title": "传输详情 · 校验与提交文件",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-force",
+    "title": "传输详情 · 强制丢弃二次确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-history",
+    "title": "传输详情 · 仅已完成和终止",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-mcp",
+    "title": "会话底栏 · MCP 来源与跳板机",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-recovery",
+    "title": "传输详情 · 暂停与意外中断",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-resuming",
+    "title": "传输详情 · 继续和丢弃断点",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-warning",
+    "title": "传输详情 · 断点清理失败",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-active",
+    "title": "传输详情 · 文件夹进度与未知大小",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-busy",
+    "title": "传输详情 · 暂停中和终止中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-clearing",
+    "title": "传输详情 · 清理可移除记录",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-cli",
+    "title": "会话底栏 · CLI 连接中和隐藏按钮悬停",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(239, 239, 239)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-discarding",
+    "title": "传输详情 · 确认强制丢弃后",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-finalizing",
+    "title": "传输详情 · 校验与提交文件",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-force",
+    "title": "传输详情 · 强制丢弃二次确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-history",
+    "title": "传输详情 · 仅已完成和终止",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-mcp",
+    "title": "会话底栏 · MCP 来源与跳板机",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(239, 239, 239)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-recovery",
+    "title": "传输详情 · 暂停与意外中断",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-resuming",
+    "title": "传输详情 · 继续和丢弃断点",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-warning",
+    "title": "传输详情 · 断点清理失败",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-active",
+    "title": "传输详情 · 文件夹进度与未知大小",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-busy",
+    "title": "传输详情 · 暂停中和终止中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-clearing",
+    "title": "传输详情 · 清理可移除记录",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-cli",
+    "title": "会话底栏 · CLI 连接中和隐藏按钮悬停",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(239, 239, 239)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-discarding",
+    "title": "传输详情 · 确认强制丢弃后",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-finalizing",
+    "title": "传输详情 · 校验与提交文件",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-force",
+    "title": "传输详情 · 强制丢弃二次确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-history",
+    "title": "传输详情 · 仅已完成和终止",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-mcp",
+    "title": "会话底栏 · MCP 来源与跳板机",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".transfer-strip",
+    "x": 220,
+    "y": 796,
+    "width": 1060,
+    "height": 24,
+    "background": "rgb(239, 239, 239)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-recovery",
+    "title": "传输详情 · 暂停与意外中断",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-resuming",
+    "title": "传输详情 · 继续和丢弃断点",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "tasks-warning",
+    "title": "传输详情 · 断点清理失败",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".tool-preview",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
   }
 ]

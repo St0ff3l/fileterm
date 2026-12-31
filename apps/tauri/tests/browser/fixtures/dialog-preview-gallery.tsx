@@ -172,7 +172,7 @@ function settings(theme, initialTab, inline = false, preferences = {}) {
 }
 
 function renderContent(id, theme) {
-  if (id.startsWith('tool-')) return <ToolPreview id={id} />
+  if (id.startsWith('tool-') || id.startsWith('tasks-')) return <ToolPreview id={id} />
   if (id.startsWith('home-')) {
     const background = id.startsWith('home-background')
     return (
@@ -845,11 +845,15 @@ window.renderPreview = (id, mode, shape) => {
         : /^(workspace|tools|copilot)-/.test(id)
           ? { ...previewFileterm, ...workspaceApi }
           : previewFileterm
-  if (id.startsWith('tool-'))
+  if (id.startsWith('tool-') || id.startsWith('tasks-'))
     window.fileterm = {
       ...previewFileterm,
       ...versionApi('version-empty'),
       onTransferUpdate: () => noop,
+      pauseTransfer: () => new Promise(noop),
+      resumeTransfer: () => new Promise(noop),
+      clearTransfers: () => new Promise(noop),
+      discardTransfer: () => new Promise(noop),
       listLocalDirectory: async () => ({ path: 'fixture', items: [] }),
       browseTransferDirectory: async () => []
     }
@@ -871,7 +875,7 @@ window.renderPreview = (id, mode, shape) => {
     }
   }
   // Set the platform before resolving fonts, even when reusing the previous scene's document.
-  if (id.startsWith('tool-')) document.documentElement.dataset.runtime = 'tauri'
+  if (id.startsWith('tool-') || id.startsWith('tasks-')) document.documentElement.dataset.runtime = 'tauri'
   else delete document.documentElement.dataset.runtime
   if (window.fileterm?.platform === 'darwin') document.documentElement.dataset.platform = 'darwin'
   else delete document.documentElement.dataset.platform

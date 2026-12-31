@@ -143,6 +143,7 @@ struct Panel {
     opening_remote: bool,
     syncing_current_dir: bool,
     local: Pane,
+    download_refresh: Option<String>,
     remote: Pane,
     remote_rev: Option<u64>,
     remote_state: Option<String>,
@@ -274,6 +275,7 @@ impl Panel {
         cx.on_release_in(w, |panel, w, cx| panel.tunnels.invalidate(w, cx))
             .detach();
         if let Some(ws) = owner.upgrade() {
+            Self::watch_downloads(&ws, cx);
             cx.observe_in(&ws, w, |panel, ws, w, cx| {
                 if panel.tunnels.scope_active() && !panel.tunnel_session(ws.read(cx)) {
                     panel.tunnels.invalidate(w, cx);
@@ -307,6 +309,7 @@ impl Panel {
             refreshing: false,
             opening_remote: false,
             syncing_current_dir: false,
+            download_refresh: None,
             follow: false,
             root: false,
             user: String::new(),
@@ -360,6 +363,7 @@ impl Panel {
     }
 
     fn sync(&mut self, ws: &Workspace, session: &Value, w: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_after_download(ws, w, cx);
         if self.zh != ws.zh {
             self.zh = ws.zh;
             for side in [Local, Remote] {

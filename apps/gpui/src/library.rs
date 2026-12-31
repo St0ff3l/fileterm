@@ -32,6 +32,7 @@ use gpui_kit::{
     prelude::*,
 };
 use serde_json::Value;
+use std::collections::HashSet;
 
 use crate::{Page, Workspace, tr};
 
@@ -204,6 +205,30 @@ enum Loaded {
 
 fn field<'a>(item: &'a Value, key: &str) -> &'a str {
     item[key].as_str().unwrap_or_default()
+}
+
+// A split root may itself be the first leaf. Hide only the other leaves,
+// including older snapshots that do not carry paneRootTabId on each tab.
+fn session_roots(tabs: &[Value], background: bool) -> impl Iterator<Item = &Value> {
+    let mut hidden = HashSet::new();
+    for tab in tabs {
+        if tab["paneRoot"].is_object()
+            && let Ok(pane) =
+                serde_json::from_value::<fileterm_lib::services::PaneNode>(tab["paneRoot"].clone())
+        {
+            hidden.extend(pane.leaf_tab_ids());
+            hidden.remove(field(tab, "id"));
+        }
+    }
+    let mut seen = HashSet::new();
+    tabs.iter().filter(move |tab| {
+        let id = field(tab, "id");
+        (tab["isBackground"] == true) == background
+            && !id.is_empty()
+            && field(tab, "paneRootTabId").is_empty()
+            && !hidden.contains(id)
+            && seen.insert(id)
+    })
 }
 
 fn merge_transfer(snapshot: &mut Value, task: Value) -> Option<(&mut Vec<Value>, usize)> {

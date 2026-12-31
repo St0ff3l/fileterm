@@ -43,7 +43,7 @@ wide_cases = {
 def viewport_for(case_id):
     if case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
         return {"width": 860, "height": 680}
-    if case_id.startswith(("home-", "tool-")):
+    if case_id.startswith(("home-", "tool-", "tasks-")):
         return {"width": 1280, "height": 820}
     if case_id.startswith("server-"):
         return {"width": 1280, "height": 756}
@@ -197,6 +197,40 @@ with sync_playwright() as playwright:
                     actions.first.focus()
                     page.keyboard.press("Tab")
                     assert actions.nth(1).evaluate("el => el.matches(':focus-visible')")
+                elif case_id in {"tasks-mcp", "tasks-cli"}:
+                    page.locator(".transfer-session-source").wait_for()
+                    if case_id == "tasks-cli":
+                        page.locator(".transfer-session-hide").hover()
+                    else:
+                        page.locator(".transfer-session-jump").wait_for()
+                    page.wait_for_timeout(220)
+                elif case_id.startswith("tasks-"):
+                    popover = page.locator(".transfer-popover")
+                    if not popover.count():
+                        page.locator(".transfer-summary-button").click()
+                    popover.wait_for()
+                    if case_id in {"tasks-history", "tasks-clearing"}:
+                        popover.get_by_text("已完成/终止", exact=True).click()
+                        assert popover.locator(".transfer-row").count() == 2
+                        if case_id == "tasks-clearing":
+                            popover.locator(".transfer-clear-button").click()
+                            popover.locator('.transfer-clear-button[aria-busy="true"]').wait_for()
+                    elif case_id in {"tasks-busy", "tasks-resuming"}:
+                        for row in popover.locator(".transfer-row").all():
+                            row.locator(".transfer-cancel").first.click()
+                        assert popover.locator('.transfer-row[aria-busy="true"]').count() == 2
+                    elif case_id in {"tasks-force", "tasks-discarding"}:
+                        popover.locator(".transfer-cancel").click()
+                        dialog = page.locator(".confirm-action-dialog")
+                        dialog.wait_for()
+                        assert dialog.locator(".confirm-action-dialog__button--secondary").evaluate("el => el === document.activeElement")
+                        if case_id == "tasks-discarding":
+                            dialog.locator(".confirm-action-dialog__button--danger").click()
+                            popover.locator('.transfer-cancel[aria-busy="true"]').wait_for()
+                    elif case_id == "tasks-active":
+                        assert popover.locator(".transfer-progress").count() == 1
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(360)
                 elif case_id.startswith("tool-"):
                     transfer = case_id.startswith("tool-transfer-")
                     page.locator(".file-transfer-workspace" if transfer else ".vc-workspace").wait_for()

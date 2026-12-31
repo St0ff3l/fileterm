@@ -5,15 +5,45 @@ import { FileTransferWorkspace } from '../../../src/renderer/features/file-trans
 import { VersionControlWorkspace } from '../../../src/renderer/features/version-control/version-control-workspace'
 import { TransferCenterHost } from '../../../src/renderer/features/transfers/transfer-center-host'
 import { formatVersionControlTabTitle } from '../../../src/renderer/hooks/workspace-tabs-utils'
+import taskGroups from '../../../../gpui/src/visual/transfer_regions.json'
 import sessionFixture from '../../../../gpui/src/session/fixture.json'
 
 const noop = () => {}
 export function ToolPreview({ id }: { id: string }) {
-  const transfer = id.startsWith('tool-transfer-')
+  const tasks = id.startsWith('tasks-')
+  const transfer = tasks || id.startsWith('tool-transfer-')
+  const group = taskGroups[id.slice(6)]
+  const transfers = typeof group === 'string' ? taskGroups[group] : group
   const session = id.endsWith('-session')
   const offline = id.endsWith('-offline')
   const tab = sessionFixture.tabs[0]
   const remote = sessionFixture.sessions[tab.id]
+  if (id === 'tasks-mcp' || id === 'tasks-cli') {
+    const cli = id === 'tasks-cli'
+    const target = sessionFixture.profiles[0]
+    return (
+      <div
+        className="fs-shell has-system-sidebar"
+        style={{ '--sidebar-width': '220px', '--host-rail-width': '0px' } as React.CSSProperties}
+      >
+        <TransferCenterHost
+          visible
+          fullWidth={false}
+          activeTabId={tab.id}
+          activeTabStatus={cli ? 'connecting' : 'connected'}
+          activeTabSource={cli ? 'cli' : 'mcp'}
+          activeJumpHosts={cli ? [] : [{ ...target, id: 'jump', name: '堡垒机', host: 'jump.example.test' }]}
+          activeRouteTarget={target}
+          transfers={[]}
+          sessionTabs={[tab]}
+          isPending={cli}
+          onApplySnapshot={noop}
+          onError={noop}
+          onHideToBackground={noop}
+        />
+      </div>
+    )
+  }
   const current: OrderedTabEntry = {
     key: 'home:tool',
     kind: 'local',
@@ -101,7 +131,7 @@ export function ToolPreview({ id }: { id: string }) {
         activeTabId={null}
         activeTabStatus={null}
         activeTabSource={null}
-        transfers={[]}
+        transfers={tasks ? transfers : []}
         sessionTabs={session ? [tab] : []}
         showAll={transfer}
         isPending={false}

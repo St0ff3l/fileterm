@@ -1,12 +1,12 @@
 use super::{Workspace, field};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone)]
 enum Scope {
     All,
     NoSession,
-    Session(String),
+    Session(String, String),
 }
 
 #[derive(Default)]
@@ -16,7 +16,9 @@ pub(super) struct Center {
     open: bool,
     status: usize,
     direction: usize,
-    pending: HashSet<String>,
+    pending: HashMap<String, Action>,
+    #[cfg(test)]
+    hold_requests: bool,
 }
 
 fn timestamp(t: &Value) -> u64 {
@@ -29,20 +31,33 @@ pub(super) fn newer(current: &Value, incoming: &Value) -> bool {
     timestamp(current) > timestamp(incoming)
 }
 
-// The snapshot owns membership, but progress can advance after its transfer list was read.
+// Before the first snapshot, previous.transfers contains only events received during
+// hydration. Replay those once. Later snapshots own membership, including removals.
 pub(crate) fn reconcile_transfers(previous: &Value, incoming: &mut Vec<Value>) {
-    if let Some(previous) = previous.as_array().filter(|_| !incoming.is_empty()) {
-        let by_id: std::collections::HashMap<_, _> = previous
+    let hydrating = previous["workspaceRevision"].is_null();
+    if let Some(events) = previous["transfers"].as_array()
+        && (hydrating || !incoming.is_empty())
+    {
+        let mut by_id: HashMap<_, _> = events
             .iter()
             .filter_map(|t| Some((t["id"].as_str()?, t)))
             .collect();
         for task in incoming.iter_mut() {
             if let Some(id) = task["id"].as_str()
-                && let Some(current) = by_id.get(id)
+                && let Some(current) = by_id.remove(id)
                 && newer(current, task)
             {
                 task.clone_from(current);
             }
+        }
+        if hydrating {
+            // Keep event order as the tiebreaker for history retention.
+            incoming.extend(
+                events
+                    .iter()
+                    .filter(|t| by_id.contains_key(field(t, "id")))
+                    .cloned(),
+            );
         }
     }
     retain_history(incoming);
@@ -58,7 +73,7 @@ fn active(t: &Value) -> bool {
     )
 }
 fn clearable(t: &Value) -> bool {
-    completed(t) && t["resumable"] != true && t["cleanupPending"] != true
+    !active(t) && t["resumable"] != true && t["cleanupPending"] != true
 }
 
 // packages/shared TRANSFER_HISTORY_LIMIT. Preserve recoverable tasks even above the limit.
@@ -70,7 +85,7 @@ pub(super) fn retain_history(items: &mut Vec<Value>) {
     let mut history: Vec<_> = items
         .iter()
         .enumerate()
-        .filter(|(_, t)| clearable(t))
+        .filter(|(_, t)| completed(t) && clearable(t))
         .map(|(i, t)| (timestamp(t), i))
         .collect();
     history.sort_unstable();
@@ -86,20 +101,17 @@ pub(super) fn retain_history(items: &mut Vec<Value>) {
     });
 }
 
-fn scoped<'a>(tasks: &'a [Value], tabs: &[Value], id: &str) -> Vec<&'a Value> {
-    let Some(profile) = tabs
-        .iter()
-        .find(|t| t["id"] == id)
-        .map(|t| field(t, "profileId"))
-        .filter(|p| !p.is_empty())
-    else {
+fn scoped<'a>(tasks: &'a [Value], tabs: &[Value], id: &str, profile: &str) -> Vec<&'a Value> {
+    if id.is_empty() || profile.is_empty() {
         return vec![];
-    };
-    let siblings: HashSet<_> = tabs
-        .iter()
-        .filter(|t| t["profileId"] == profile)
+    }
+    let siblings: HashSet<_> = super::session_roots(tabs, false)
+        .filter(|t| t["sessionType"] != "local" && t["profileId"] == profile)
         .map(|t| field(t, "id"))
         .collect();
+    if !siblings.contains(id) {
+        return vec![];
+    }
     tasks
         .iter()
         .filter(|t| {
@@ -113,6 +125,10 @@ fn scoped<'a>(tasks: &'a [Value], tabs: &[Value], id: &str) -> Vec<&'a Value> {
 }
 
 impl Center {
+    fn clearing(&self) -> bool {
+        self.pending.values().any(|a| *a == Action::Clear)
+    }
+
     fn observe(&mut self, scope: Option<Scope>, count: usize) {
         // Both local tools have a null activeTabId in TransferCenter. They
         // share the popover and filters, but never the underlying task set.
@@ -147,7 +163,7 @@ impl Workspace {
             .map(Vec::as_slice)
             .unwrap_or_default();
         match scope {
-            Scope::Session(id) => scoped(tasks, &self.sessions.tabs, id),
+            Scope::Session(id, profile) => scoped(tasks, &self.sessions.tabs, id, profile),
             Scope::NoSession => vec![],
             Scope::All => tasks.iter().collect(),
         }
@@ -156,11 +172,14 @@ impl Workspace {
         self.library.transfers.count
     }
     fn transfer_scope(&self) -> Option<Scope> {
-        if self.store.locked || self.sessions.is_local() || self.sessions.is_desktop() {
+        if self.store.locked || self.sessions.is_local() || self.sessions.desktop_expanded() {
             return None;
         }
         match &self.sessions.active {
-            Some(id) => Some(Scope::Session(id.clone())),
+            Some(id) => {
+                let tab = self.sessions.tabs.iter().find(|t| t["id"] == *id)?;
+                Some(Scope::Session(id.clone(), field(tab, "profileId").into()))
+            }
             None if matches!(self.page, Page::VersionControl(_)) => Some(Scope::NoSession),
             None if self.page == Page::Transfers => Some(Scope::All),
             None => None,
@@ -214,18 +233,27 @@ impl Workspace {
         let Some(task) = self.transfer_by_id(id) else {
             return;
         };
-        if !transfer_actions(task).contains(&action) {
+        if self.library.transfers.pending.contains_key(id)
+            || !transfer_actions(task).contains(&action)
+        {
             return;
         }
-        if !matches!(
-            action,
-            Action::ForceDiscard | Action::Discard | Action::Clear
-        ) {
+        // The popover stops non-resumable transfers and discards ordinary
+        // checkpoints immediately. Keep the queue's separate confirmation.
+        let popover = self.library.transfers.open;
+        if matches!(action, Action::Pause | Action::Resume)
+            || (popover && action == Action::Discard)
+        {
             self.run_transfer(action, vec![id.to_owned()], cx);
             return;
         }
         let zh = self.zh;
-        let title = action.info(zh).0;
+        let confirm = action.info(zh).0;
+        let title = if action == Action::ForceDiscard {
+            tr(zh, "丢弃传输断点", "Discard transfer checkpoint")
+        } else {
+            confirm
+        };
         let note = match action {
             Action::ForceDiscard => tr(
                 zh,
@@ -239,22 +267,26 @@ impl Workspace {
                 "Incomplete data will be discarded. This cannot be undone.",
             ),
         };
-        let description = format!("{}\n{}", field(task, "name"), note);
+        let description = if popover {
+            note.to_owned()
+        } else {
+            format!("{}\n{}", field(task, "name"), note)
+        };
         let owner = cx.weak_entity();
         let id = id.to_owned();
-        let session = self.sessions.active.clone();
+        let scope = self.transfer_scope();
         w.open_alert_dialog(cx, move |d, w, cx| {
             let owner = owner.clone();
-            let session = session.clone();
+            let scope = scope.clone();
             let id = id.clone();
             crate::ui::confirm::action(d, cx, title, Some(description.clone()))
                 .in_window(w)
                 .cancel_text(tr(zh, "取消", "Cancel"))
-                .ok_text(title)
+                .ok_text(confirm)
                 .ok_variant(ButtonVariant::Danger)
                 .on_ok(move |_, _, cx| {
                     let _ = owner.update(cx, |ws, cx| {
-                        if ws.sessions.active == session {
+                        if ws.transfer_scope() == scope && (!popover || ws.library.transfers.open) {
                             ws.run_transfer(action, vec![id.clone()], cx);
                         }
                     });
@@ -266,8 +298,11 @@ impl Workspace {
         let Some(id) = ids.first().cloned() else {
             return;
         };
+        if action == Action::Clear && self.library.transfers.clearing() {
+            return;
+        }
         if ids.iter().any(|id| {
-            self.library.transfers.pending.contains(id)
+            self.library.transfers.pending.contains_key(id)
                 || !self.transfer_by_id(id).is_some_and(|task| {
                     if action == Action::Clear {
                         clearable(task)
@@ -280,8 +315,15 @@ impl Workspace {
         }
         let app = self.store.app.clone();
         let tasks = ids.clone();
-        self.library.transfers.pending.extend(ids.iter().cloned());
+        self.library
+            .transfers
+            .pending
+            .extend(ids.iter().map(|id| (id.clone(), action)));
         cx.notify();
+        #[cfg(test)]
+        if self.library.transfers.hold_requests {
+            return;
+        }
         let job = self.store.runtime.spawn(async move {
             match action {
                 Action::Pause => commands::app_pause_transfer(app, id).await,
@@ -303,23 +345,44 @@ impl Workspace {
                 .await
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
-            let _ = owner.update(cx, |ws, cx| {
-                for id in ids {
-                    ws.library.transfers.pending.remove(&id);
-                }
-                if !ws.store.locked {
-                    match result {
-                        Ok(snapshot) => ws.sessions.apply(snapshot, cx),
-                        Err(e) => ws.show_error(e, cx),
-                    }
-                }
-                cx.notify();
-            });
+            let _ = owner.update(cx, |ws, cx| ws.finish_transfer_action(ids, result, cx));
         })
         .detach();
     }
+
+    fn finish_transfer_action(
+        &mut self,
+        ids: Vec<String>,
+        result: Result<Value, String>,
+        cx: &mut Context<Self>,
+    ) {
+        for id in ids {
+            self.library.transfers.pending.remove(&id);
+        }
+        if !self.store.locked {
+            match result {
+                Ok(snapshot) => self.sessions.apply(snapshot, cx),
+                Err(e) => self.show_error(e, cx),
+            }
+        }
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn preview_transfer_tasks(&mut self, tasks: Value, cx: &mut Context<Self>) {
+        self.library.transfers = Center {
+            hold_requests: true,
+            ..Default::default()
+        };
+        self.sessions.snapshot["transfers"] = tasks;
+        cx.notify();
+    }
 }
 
+#[cfg(test)]
+mod events;
+#[cfg(test)]
+mod interaction;
 #[cfg(test)]
 mod tests {
     use super::{Center, retain_history, scoped};
@@ -381,18 +444,18 @@ mod tests {
             json!({"copySource":{"profileId":"p"}}),
         ];
         assert_eq!(
-            scoped(&tasks, &tabs, "a"),
+            scoped(&tasks, &tabs, "a", "p"),
             vec![&tasks[0], &tasks[2], &tasks[3], &tasks[4], &tasks[5]]
         );
-        assert!(scoped(&tasks, &tabs, "missing").is_empty());
+        assert!(scoped(&tasks, &tabs, "missing", "p").is_empty());
     }
     #[test]
     fn snapshot_keeps_newer_progress_without_restoring_removed_tasks() {
-        let previous = json!([
+        let previous = json!({"workspaceRevision":1,"transfers":[
             {"id":"removed","updatedAt":14},
             {"id":"active","updatedAt":12,"progress":80,"status":"running"},
             {"id":"paused","updatedAt":7,"status":"paused"}
-        ]);
+        ]});
         let mut incoming = vec![
             json!({"id":"paused","updatedAt":8,"status":"running"}),
             json!({"id":"new","createdAt":13}),
@@ -402,7 +465,7 @@ mod tests {
         assert_eq!(incoming.len(), 3);
         assert_eq!(incoming[0]["status"], "running");
         assert_eq!(incoming[1]["id"], "new");
-        assert_eq!(incoming[2], previous[1]);
+        assert_eq!(incoming[2], previous["transfers"][1]);
         incoming[2] = json!({"id":"active","updatedAt":12,"status":"done"});
         super::reconcile_transfers(&previous, &mut incoming);
         assert_eq!(incoming[2]["status"], "done");
@@ -440,9 +503,9 @@ mod tests {
     #[test]
     fn filters_before_limit_and_closes_on_switch() {
         let mut c = Center::default();
-        c.observe(Some(super::Scope::Session("a".into())), 3);
+        c.observe(Some(super::Scope::Session("a".into(), "p".into())), 3);
         assert!(!c.open);
-        c.observe(Some(super::Scope::Session("a".into())), 4);
+        c.observe(Some(super::Scope::Session("a".into(), "p".into())), 4);
         assert!(c.open);
         c.status = 1;
         c.direction = 2;
@@ -450,7 +513,11 @@ mod tests {
         let visible = c.visible(tasks.iter().collect());
         assert_eq!(visible.len(), 24);
         assert_eq!(visible[0]["updatedAt"], 58);
-        c.observe(Some(super::Scope::Session("b".into())), 5);
+        c.observe(Some(super::Scope::Session("a".into(), "other".into())), 5);
+        assert!(!c.open);
+        assert_eq!(c.direction, 0);
+        c.open = true;
+        c.observe(Some(super::Scope::Session("b".into(), "other".into())), 6);
         assert!(!c.open);
         assert_eq!(c.status, 0);
     }

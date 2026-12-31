@@ -9,10 +9,7 @@ use crate::{
 };
 use gpui_kit::{prelude::*, *};
 use serde_json::Value;
-use std::{
-    cmp::Ordering,
-    collections::{HashMap, HashSet},
-};
+use std::{cmp::Ordering, collections::HashMap};
 
 fn state(tab: &Value, session: &Value) -> usize {
     match field(tab, "status") {
@@ -58,29 +55,8 @@ fn compare(a: &Row, b: &Row, sort: Sort, sessions: &Value) -> Ordering {
     }
 }
 
-// A split root may itself be the first leaf. Hide only the other leaves,
-// including older snapshots that do not carry paneRootTabId on each tab.
 fn roots(snapshot: &Value) -> impl Iterator<Item = &Value> {
-    let tabs = snapshot["tabs"].as_array().into_iter().flatten();
-    let mut hidden = HashSet::new();
-    for tab in tabs.clone() {
-        if tab["paneRoot"].is_object()
-            && let Ok(pane) =
-                serde_json::from_value::<fileterm_lib::services::PaneNode>(tab["paneRoot"].clone())
-        {
-            hidden.extend(pane.leaf_tab_ids());
-            hidden.remove(field(tab, "id"));
-        }
-    }
-    let mut seen = HashSet::new();
-    tabs.filter(move |tab| {
-        let id = field(tab, "id");
-        tab["isBackground"] == true
-            && !id.is_empty()
-            && field(tab, "paneRootTabId").is_empty()
-            && !hidden.contains(id)
-            && seen.insert(id)
-    })
+    super::session_roots(snapshot["tabs"].as_array().map_or(&[], Vec::as_slice), true)
 }
 
 fn address(profile: Option<&Value>, session: &Value, masked: bool) -> String {

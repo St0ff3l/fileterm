@@ -49,6 +49,10 @@ pub(super) fn capture_tools(app: &mut HeadlessAppContext, view: &Entity<Workspac
     app.update_window(main, |_, w, cx| {
         park_mouse(w, cx);
         capture(dir, "tool-transfer-home", w, cx);
+    })
+    .unwrap();
+    super::tasks::capture_popovers(app, view, dir);
+    app.update_window(main, |_, w, cx| {
         w.hover("tool-back-home", cx);
         capture(dir, "tool-transfer-hover", w, cx);
         w.click("copy-policy", cx);
@@ -108,6 +112,7 @@ pub(super) fn capture_tools(app: &mut HeadlessAppContext, view: &Entity<Workspac
         capture(dir, "tool-version-offline", w, cx);
         w.find("vc-disconnected");
         assert!(w.try_find("tool-back-home").is_none());
+        super::tasks::capture_strips(view, dir, w, cx);
     })
     .unwrap();
 }

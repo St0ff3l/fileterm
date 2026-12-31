@@ -212,6 +212,7 @@ impl Palette {
             "--ref-surface-modal" => modal,
             "--ref-surface-terminal" => terminal_surface,
             "--ref-surface-panel" => panel,
+            "--ref-surface-inset" => inset,
             "--ref-surface-card" => card,
             "--ref-surface-section" => section,
             "--ref-surface-chip" => chip,
@@ -350,6 +351,7 @@ impl Palette {
             self.border_default = self.text.opacity(if self.dark { 0.10 } else { 0.12 });
             self.menu_border = self.border_default;
             self.chip = self.text.opacity(if self.dark { 0.14 } else { 0.08 });
+            self.inset = self.text.opacity(if self.dark { 0.05 } else { 0.03 });
             self.overlay = black.opacity(if self.dark { 0.62 } else { 0.32 });
             let accent = color(&theme["accent"]).unwrap_or(self.accent);
             self.input_focus = mix(self.input, accent, if self.dark { 0.12 } else { 0.08 });

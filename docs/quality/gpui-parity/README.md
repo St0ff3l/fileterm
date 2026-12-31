@@ -2,20 +2,24 @@
 
 本轮基准为 `origin/main` 的 `321d4f8f`。以原版可进入的操作路径为单位。每项分别记录入口、分支、两端源码、修改和证据。仅找到同名组件、文件或截图时不计为已核对。下表链接到逐项记录，未列出的分支仍待核对。
 
-| 入口                                   | 已追踪到的状态                                                                  | 验证和待办                                                                                                                       |
-| -------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| [概览](home.md)                        | 操作按钮、嵌套连接按钮、双击、键盘按下和释放、Tab 移出视区、区块开关与顺序      | 13 项回归通过。[首页对照](../region-previews/index.html?client=compare&q=home-)。并发打开见下项。真实登录和平台窗口仍待验。      |
-| [外观与布局 → 文件图标](file-icons.md) | 两个下拉、勾选、取消、保存失败、外部偏好变更、文件表和关联图标                  | 3 项设置回归通过。仍需验证 macOS 系统菜单和 Windows 文件面板截图。                                                               |
-| [设置 → MCP / CLI](agent.md)           | 载入、扩大权限、选择与搜索连接、检测、客户端配置、常驻 CLI 命令、复制后切换页签 | [八种场景](../region-previews/index.html?client=compare&q=settings-agent)及模拟 API 回归。实际客户端启动、操作系统拒绝复制待验。 |
-| [调用记录](call-records.md)            | 刷新、翻页、重试、键盘进入、失败详情、命令和参数滚动、复制与遮罩                | 4 项定向回归通过。保留遮罩。时间格式、键盘滚动和系统剪贴板待核对。                                                               |
-| [打开与切换会话](session-open.md)      | 同连接重复点击、其他连接并行、前后台接回、终端归属、失败回退                    | 五项受控回包测试。真实登录和客户端启动待验。                                                                                     |
-| [关闭、隐藏与恢复](tab-close.md)       | 分组邻居、监控页、最后一项、MCP / CLI 转后台、重启顺序                          | 标签测试。右键关闭仍保留在线和批量确认。                                                                                         |
-| [后台会话](background.md)              | 搜索与排序、多首页隔离、接回、重连、关闭确认                                    | [五组预览](../region-previews/index.html?client=compare&q=home-background)。真实连接待验。                                       |
-| [外部操作审批](approval.md)            | 风险勾选、提交中、危险操作、拒绝、失效与锁定                                    | [四组预览](../region-previews/index.html?client=compare&q=home-approval)。不执行外部操作。                                       |
-| [独立管理器](manager-windows.md)       | 标题图标、筛选和排序、切换分组、页脚、关闭返回                                  | 两组同数据预览。右键、拖动与导入仍待核对。                                                                                       |
-| [首页与会话 → 工具标签](tool-tabs.md)  | 原位替换、邻位插入、返回、关闭、锁屏、重启与管理模式                            | [十组并排预览](../region-previews/index.html?client=compare&q=tool-)。中英文工具栏与禁用状态在四种缩放下执行点击回归。           |
-| [文件传输](transfer-home.md)           | 来源和目标、首次目录、返回按钮、选择与清除、任务入口                            | [四组入口和状态](../region-previews/index.html?client=compare&q=tool-transfer-)。未在真实远端执行复制与删除。                    |
-| [版本控制](version-tabs.md)            | 独立本机和 SSH 标签、目录、最近仓库、重连、锁定与失效                           | [六种状态](../region-previews/index.html?client=compare&q=tool-version-)。真实 SSH 断线重连仍需实机验证。                        |
+| 入口                                   | 已追踪到的状态                                                                  | 验证和待办                                                                                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [概览](home.md)                        | 操作按钮、嵌套连接按钮、双击、键盘按下和释放、Tab 移出视区、区块开关与顺序      | 13 项回归通过。[首页对照](../region-previews/index.html?client=compare&q=home-)。并发打开见下项。真实登录和平台窗口仍待验。                                  |
+| [外观与布局 → 文件图标](file-icons.md) | 两个下拉、勾选、取消、保存失败、外部偏好变更、文件表和关联图标                  | 3 项设置回归通过。仍需验证 macOS 系统菜单和 Windows 文件面板截图。                                                                                           |
+| [设置 → MCP / CLI](agent.md)           | 载入、扩大权限、选择与搜索连接、检测、客户端配置、常驻 CLI 命令、复制后切换页签 | [八种场景](../region-previews/index.html?client=compare&q=settings-agent)及模拟 API 回归。实际客户端启动、操作系统拒绝复制待验。                             |
+| [调用记录](call-records.md)            | 刷新、翻页、重试、键盘进入、失败详情、命令和参数滚动、复制与遮罩                | 4 项定向回归通过。保留遮罩。时间格式、键盘滚动和系统剪贴板待核对。                                                                                           |
+| [打开与切换会话](session-open.md)      | 同连接重复点击、其他连接并行、前后台接回、终端归属、失败回退                    | 五项受控回包测试。真实登录和客户端启动待验。                                                                                                                 |
+| [关闭、隐藏与恢复](tab-close.md)       | 分组邻居、监控页、最后一项、MCP / CLI 转后台、重启顺序                          | 标签测试。右键关闭仍保留在线和批量确认。                                                                                                                     |
+| [后台会话](background.md)              | 搜索与排序、多首页隔离、接回、重连、关闭确认                                    | [五组预览](../region-previews/index.html?client=compare&q=home-background)。真实连接待验。                                                                   |
+| [外部操作审批](approval.md)            | 风险勾选、提交中、危险操作、拒绝、失效与锁定                                    | [四组预览](../region-previews/index.html?client=compare&q=home-approval)。不执行外部操作。                                                                   |
+| [独立管理器](manager-windows.md)       | 标题图标、筛选和排序、切换分组、页脚、关闭返回                                  | 两组同数据预览。右键、拖动与导入仍待核对。                                                                                                                   |
+| [首页与会话 → 工具标签](tool-tabs.md)  | 原位替换、邻位插入、返回、关闭、锁屏、重启与管理模式                            | [十组并排预览](../region-previews/index.html?client=compare&q=tool-)。中英文工具栏与禁用状态在四种缩放下执行点击回归。                                       |
+| [文件传输](transfer-home.md)           | 来源和目标、首次目录、返回按钮、选择与清除、任务入口                            | [四组入口和状态](../region-previews/index.html?client=compare&q=tool-transfer-)。未在真实远端执行复制与删除。                                                |
+| [传输操作](transfer-actions.md)        | 任务弹层、筛选、清理、暂停、终止、继续、强制丢弃与过期确认                      | [十二组双端对照](../region-previews/index.html?client=compare&q=tasks-)。在发出命令前拦截测试请求。                                                          |
+| [传输行](transfer-rows.md)             | 任务状态、大小、时间、目标、临时文件、提示与忙碌反馈                            | 跨四档缩放检查按钮位置，未测所有字体与实时进度。                                                                                                             |
+| [传输事件](transfer-events.md)         | 首次载入、乱序事件、分屏与后台归属、下载后刷新                                  | 快照和临时目录回归，远端目录待实测。                                                                                                                         |
+| [会话底栏](transfer-strip.md)          | 会话来源、跳板、转后台、SVN、远程桌面                                           | [MCP](../region-previews/index.html?client=compare&q=tasks-mcp) 和 [CLI](../region-previews/index.html?client=compare&q=tasks-cli)。原生输入与辅助功能待测。 |
+| [版本控制](version-tabs.md)            | 独立本机和 SSH 标签、目录、最近仓库、重连、锁定与失效                           | [六种状态](../region-previews/index.html?client=compare&q=tool-version-)。真实 SSH 断线重连仍需实机验证。                                                    |
 
 ## 未完成范围
 

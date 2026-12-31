@@ -1,3 +1,4 @@
+mod tasks;
 mod tools;
 use crate::Workspace;
 use gpui_kit::component::WindowExt;
