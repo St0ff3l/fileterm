@@ -110,10 +110,10 @@ impl Workspace {
             return self.run_version(key, request, false, w, cx);
         }
         let mut details = vec![b.root.clone()];
-        if let Source::Remote(id, _) = &b.source {
-            if let Some(t) = self.sessions.tabs.iter().find(|t| t["id"] == *id) {
-                details.insert(0, string(&t["title"]).into());
-            }
+        if let Source::Remote(id, _) = &b.source
+            && let Some(tab) = self.sessions.tabs.iter().find(|tab| tab["id"] == *id)
+        {
+            details.insert(0, string(&tab["title"]).into());
         }
         for name in ["path", "destination", "message", "branch", "upstream"] {
             if let Some(s) = request[name].as_str() {
