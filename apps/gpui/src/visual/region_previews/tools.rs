@@ -112,7 +112,7 @@ pub(super) fn capture_tools(app: &mut HeadlessAppContext, view: &Entity<Workspac
         capture(dir, "tool-version-offline", w, cx);
         w.find("vc-disconnected");
         assert!(w.try_find("tool-back-home").is_none());
-        super::tasks::capture_strips(view, dir, w, cx);
     })
     .unwrap();
+    super::tasks::capture_strips(app, view, dir);
 }

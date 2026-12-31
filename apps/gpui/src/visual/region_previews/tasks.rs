@@ -83,55 +83,63 @@ pub(super) fn capture_popovers(app: &mut HeadlessAppContext, view: &Entity<Works
     app.run_until_parked();
 }
 
-pub(super) fn capture_strips(view: &Entity<Workspace>, dir: &Path, w: &mut Window, cx: &mut App) {
+pub(super) fn capture_strips(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = app.update(|cx| view.read(cx).main_window);
     for source in ["mcp", "cli"] {
         let cli = source == "cli";
-        view.update(cx, |ws, cx| {
-            let id = "terminal-demo";
-            let mut snapshot: Value =
-                serde_json::from_str(include_str!("../../session/fixture.json")).unwrap();
-            snapshot["tabs"][0]["source"] = source.into();
-            snapshot["tabs"][0]["status"] = if cli { "connecting" } else { "connected" }.into();
-            if !cli {
-                snapshot["profiles"][0]["jumpProfileIds"] = json!(["jump"]);
-                let jump = json!({
-                    "id": "jump", "name": "堡垒机", "host": "jump.example.test",
-                    "port": 22, "type": "ssh"
-                });
-                snapshot["profiles"].as_array_mut().unwrap().push(jump);
-            }
-            ws.store.profiles = snapshot["profiles"].as_array().unwrap().clone();
-            ws.sessions.active = Some(id.into());
-            ws.sessions.tabs = snapshot["tabs"].as_array().unwrap().clone();
-            ws.sessions.order = vec![Tab::Session(id.into())];
-            ws.sessions.snapshot = snapshot;
-            ws.sessions.pending_opens = usize::from(cli);
-            cx.notify();
-        });
-        w.render_frame(cx);
-        if cli {
-            w.hover("hide-session", cx);
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| {
+                let id = "terminal-demo";
+                let mut snapshot: Value =
+                    serde_json::from_str(include_str!("../../session/fixture.json")).unwrap();
+                snapshot["tabs"][0]["source"] = source.into();
+                snapshot["tabs"][0]["status"] = if cli { "connecting" } else { "connected" }.into();
+                if !cli {
+                    snapshot["profiles"][0]["jumpProfileIds"] = json!(["jump"]);
+                    let jump = json!({
+                        "id": "jump", "name": "堡垒机", "host": "jump.example.test",
+                        "port": 22, "type": "ssh"
+                    });
+                    snapshot["profiles"].as_array_mut().unwrap().push(jump);
+                }
+                ws.store.profiles = snapshot["profiles"].as_array().unwrap().clone();
+                ws.sessions.active = Some(id.into());
+                ws.sessions.tabs = snapshot["tabs"].as_array().unwrap().clone();
+                ws.sessions.order = vec![Tab::Session(id.into())];
+                ws.sessions.snapshot = snapshot;
+                ws.sessions.pending_opens = usize::from(cli);
+                cx.notify();
+            });
             w.render_frame(cx);
-            cx.background_executor()
-                .advance_clock(Duration::from_millis(200));
-        } else {
-            w.find("transfer-session-jump");
-            park_mouse(w, cx);
+            if cli {
+                w.hover("hide-session", cx);
+                w.render_frame(cx);
+            } else {
+                w.find("transfer-session-jump");
+                park_mouse(w, cx);
+            }
+        })
+        .unwrap();
+        if cli {
+            app.advance_clock(Duration::from_millis(200));
         }
-        w.render_frame(cx);
-        w.find("transfer-session-source");
-        let b = w.find("transfer-strip").bounds();
-        let image = w.render_to_image().unwrap();
-        let scaled = |v| (f32::from(v) * 1.25).round() as u32;
-        image::imageops::crop_imm(
-            &image,
-            scaled(b.left()),
-            scaled(b.top()),
-            scaled(b.size.width),
-            scaled(b.size.height),
-        )
-        .to_image()
-        .save(dir.join(format!("tasks-{source}.png")))
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            w.find("transfer-session-source");
+            let b = w.find("transfer-strip").bounds();
+            let image = w.render_to_image().unwrap();
+            let scaled = |v| (f32::from(v) * 1.25).round() as u32;
+            image::imageops::crop_imm(
+                &image,
+                scaled(b.left()),
+                scaled(b.top()),
+                scaled(b.size.width),
+                scaled(b.size.height),
+            )
+            .to_image()
+            .save(dir.join(format!("tasks-{source}.png")))
+            .unwrap();
+        })
         .unwrap();
     }
 }

@@ -1,3 +1,4 @@
+mod managers;
 mod tasks;
 mod tools;
 use crate::Workspace;
@@ -293,53 +294,6 @@ fn background_sessions(app: &mut HeadlessAppContext, view: &Entity<Workspace>, d
     .unwrap();
 }
 
-fn managers(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
-    let main = app.update(|cx| view.read(cx).main_window);
-    let mut samples: Value = serde_json::from_str(include_str!("manager_regions.json")).unwrap();
-    for (page, name) in [
-        (crate::Page::Connections, "connection-manager"),
-        (crate::Page::Commands, "command-manager"),
-    ] {
-        app.update_window(main, |_, w, cx| {
-            view.update(cx, |ws, cx| {
-                ws.open_manager_window(page, w, cx);
-                if page == crate::Page::Connections {
-                    ws.store.profiles = serde_json::from_value(samples["profiles"].take()).unwrap();
-                    ws.store.folders = serde_json::from_value(samples["folders"].take()).unwrap();
-                } else {
-                    ws.commands.templates =
-                        serde_json::from_value(samples["commandTemplates"].take()).unwrap();
-                    ws.commands.folders =
-                        serde_json::from_value(samples["commandFolders"].take()).unwrap();
-                }
-                cx.notify();
-            })
-        })
-        .unwrap();
-        app.run_until_parked();
-        let child = app.update(|cx| {
-            view.read(cx)
-                .forms
-                .iter()
-                .find(|form| form.kind == name)
-                .and_then(|form| form.handle)
-                .unwrap()
-        });
-        app.update_window(child, |_, w, _| w.resize(size(px(1040.), px(680.))))
-            .unwrap();
-        app.simulate_window_scale_factor_change(child, 1.25);
-        app.run_until_parked();
-        app.update_window(child, |_, w, cx| {
-            w.render_frame(cx);
-            let search = w.find("manager-search").bounds();
-            assert_eq!(search.size.width, px(244.));
-            assert_eq!(w.find("manager-footer").bounds().size.height, px(32.));
-            capture(dir, name, w, cx);
-        })
-        .unwrap();
-    }
-}
-
 #[test]
 #[ignore = "renders the region gallery with Metal"]
 fn mac_region_previews() {
@@ -539,7 +493,7 @@ fn mac_region_previews() {
         .unwrap();
         versions(&mut app, &view, &dir);
         archive(&mut app, main.into(), &view, &dir);
-        managers(&mut app, &view, &dir);
+        managers::managers(&mut app, &view, &dir);
         tools::capture_tools(&mut app, &view, &dir);
         drop(app);
         fileterm_lib::services::logging::flush();

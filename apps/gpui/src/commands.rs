@@ -90,17 +90,19 @@ impl Commands {
         }
     }
 
-    pub(crate) fn delete(&mut self, store: &Store, id: &str, folder: bool) -> Result<(), String> {
-        if folder {
-            self.apply(
-                store,
-                commands::app_delete_command_folder(store.app.clone(), id.to_owned()),
-            )
-        } else {
-            self.apply(
-                store,
-                commands::app_delete_command_template(store.app.clone(), id.to_owned()),
-            )
+    pub(crate) fn delete(
+        store: &Store,
+        id: &str,
+        folder: bool,
+    ) -> impl Future<Output = Result<Value, AppError>> + use<> {
+        let app = store.app.clone();
+        let id = id.to_owned();
+        async move {
+            if folder {
+                commands::app_delete_command_folder(app, id).await
+            } else {
+                commands::app_delete_command_template(app, id).await
+            }
         }
     }
 
@@ -312,10 +314,14 @@ mod tests {
                         .save_checked(store, Some(&before), before.clone(), true)
                         .is_err()
                 );
-                commands.delete(store, &folder, true).unwrap();
+                commands
+                    .apply(store, super::Commands::delete(store, &folder, true))
+                    .unwrap();
                 assert!(commands.templates[0]["parentId"].is_null());
                 assert_eq!(commands.templates[0]["command"], "echo [p#2]");
-                commands.delete(store, &id, false).unwrap();
+                commands
+                    .apply(store, super::Commands::delete(store, &id, false))
+                    .unwrap();
                 assert!(commands.templates.is_empty());
                 assert!(commands.folders.is_empty());
                 cx.notify();

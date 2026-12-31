@@ -287,8 +287,11 @@ impl Store {
         }
     }
 
-    pub fn delete_profile(&mut self, id: &str) -> Result<(), String> {
-        self.apply(commands::app_delete_profile(self.app.clone(), id.into()))
+    pub(crate) fn delete_profile(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<Value, AppError>> + use<> {
+        commands::app_delete_profile(self.app.clone(), id.into())
     }
 
     pub fn save_folder(&mut self, id: Option<&str>, name: &str) -> Result<(), String> {
@@ -311,8 +314,11 @@ impl Store {
         }
     }
 
-    pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
-        self.apply(commands::app_delete_folder(self.app.clone(), id.into()))
+    pub(crate) fn delete_folder(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<Value, AppError>> + use<> {
+        commands::app_delete_folder(self.app.clone(), id.into())
     }
 
     pub fn move_item(&mut self, id: &str, parent: Option<&str>, order: f64) -> Result<(), String> {
@@ -597,7 +603,7 @@ mod tests {
         assert_eq!(store.profiles[0]["group"], "B");
         store.move_item(&id, None, 1.5).unwrap();
         assert_eq!(store.profiles[1]["order"], 1.5);
-        store.delete_folder(&folder).unwrap();
+        store.apply(store.delete_folder(&folder)).unwrap();
         assert_eq!(store.profiles[0]["group"], "默认");
         commands::app_set_security_settings(
             store.app.clone(),
@@ -611,7 +617,7 @@ mod tests {
         let mut store = open();
         assert!(store.locked && store.profiles.is_empty());
         assert_eq!(store.idle_lock_minutes, 3);
-        assert!(store.delete_profile(&id).is_err());
+        assert!(store.apply(store.delete_profile(&id)).is_err());
         assert!(
             store
                 .runtime
@@ -630,7 +636,7 @@ mod tests {
         assert!(store.locked && store.profiles.is_empty());
         store.unlock(verified).unwrap();
         assert_eq!(store.profiles.len(), 2);
-        store.delete_profile(&id).unwrap();
+        store.apply(store.delete_profile(&id)).unwrap();
         assert_eq!(store.profiles.len(), 1);
         commands::app_set_security_settings(
             store.app.clone(),

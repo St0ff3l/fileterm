@@ -278,6 +278,20 @@ impl Dropdown {
     }
 }
 
+fn label_width(w: &Window, label: &str, font: f32) -> Pixels {
+    let mut style = w.text_style();
+    style.font_weight = FontWeight::NORMAL;
+    w.text_system()
+        .shape_line(
+            label.to_owned().into(),
+            super::text(font).to_pixels(w.rem_size()),
+            &[style.to_run(label.len())],
+            None,
+        )
+        .width()
+        .ceil()
+}
+
 impl RenderOnce for Dropdown {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
         let index = self
@@ -389,11 +403,16 @@ impl RenderOnce for Dropdown {
             picker,
             palette: self.palette,
             header: self.header.map(|(name, _)| {
-                if matches!(self.current.as_str(), Some("name-asc" | "name-desc")) {
+                let label = if matches!(self.current.as_str(), Some("name-asc" | "name-desc")) {
                     title.clone()
                 } else {
                     name
-                }
+                };
+                // Auto-width context menu with a check slot, gap and horizontal padding.
+                let menu = self.options.iter().fold(unit(144.), |width, (_, option)| {
+                    width.max(label_width(w, option, 11.) + unit(14. + 8. + 16. + 8.) + px(2.))
+                });
+                (label, menu)
             }),
             style: self.style,
             disabled: self.disabled,
@@ -409,7 +428,7 @@ struct Trigger {
     id: SharedString,
     picker: Entity<Picker>,
     palette: Palette,
-    header: Option<String>,
+    header: Option<(String, Pixels)>,
     style: FieldStyle,
     disabled: bool,
     title: SharedString,
@@ -487,7 +506,7 @@ impl RenderOnce for Trigger {
         } else if compact {
             (27., 4., 12.)
         } else {
-            (22., 5., 10.)
+            (34., 5., 10.)
         };
         let angle = w.with_element_namespace(self.id.clone(), |w| {
             base::transition(
@@ -532,18 +551,7 @@ impl RenderOnce for Trigger {
             })
             .when(compact || toolbar, |d| d.flex_1())
             .when_some(inline, |d, (max, icon)| {
-                let mut style = w.text_style();
-                style.font_weight = FontWeight::NORMAL;
-                let width = w
-                    .text_system()
-                    .shape_line(
-                        self.title.clone(),
-                        super::text(font).to_pixels(w.rem_size()),
-                        &[style.to_run(self.title.len())],
-                        None,
-                    )
-                    .width()
-                    .ceil();
+                let width = label_width(w, &self.title, font);
                 d.w((width + unit(if icon.is_some() { 34. } else { 8. })).min(unit(max as f32)))
                     .min_w(unit(20.))
                     .when(icon.is_some(), |d| d.flex_shrink_0())
@@ -557,26 +565,19 @@ impl RenderOnce for Trigger {
                         p.focused_field(d.bg(p.hover), "dropdown-focus-inset")
                     })
             })
-            .when_some(header, |d, label| {
+            .when_some(header, |d, (label, _)| {
                 // ManagerSortHeader sizes to the displayed name column,
                 // including the direction suffix only for a name sort.
-                let mut style = w.text_style();
-                style.font_weight = FontWeight::NORMAL;
-                let width = w
-                    .text_system()
-                    .shape_line(
-                        label.clone().into(),
-                        super::text(font).to_pixels(w.rem_size()),
-                        &[style.to_run(label.len())],
-                        None,
-                    )
-                    .width()
-                    .ceil();
+                let width = label_width(w, label, font);
                 d.ml(unit(-4.))
                     .min_w_0()
                     .w(width + unit(8. + 6. + arrow) + px(2.))
                     .rounded(unit(4.))
                     .hover(|s| s.bg(self.palette.hover))
+                    .when(open, |d| {
+                        p.focused_field(d, "dropdown-focus-inset")
+                            .bg(transparent_black())
+                    })
             })
             .max_w_full()
             .test_support()
@@ -616,7 +617,7 @@ impl RenderOnce for Trigger {
                             .px(unit(8.))
                             .when(!transfer, |s| s.font_weight(FontWeight::SEMIBOLD))
                     })
-                    .when(header.is_some(), |s| {
+                    .when_some(header, |s, (_, width)| {
                         s.h(unit(height))
                             .min_w_0()
                             .pl(unit(4.))
@@ -626,7 +627,7 @@ impl RenderOnce for Trigger {
                             .bg(transparent_black())
                             .border_color(transparent_black())
                             .text_color(self.palette.faint)
-                            .menu_width(unit(190.))
+                            .menu_width(*width)
                     })
                     .when(inline.is_some(), |s| {
                         s.h(unit(height) - px(2.))

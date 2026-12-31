@@ -15,6 +15,30 @@ test('the region gallery indexes both clients in every theme and button shape', 
     Object.keys(JSON.parse(readFileSync(versions, 'utf8'))).sort()
   )
 
+  const managerStates = [
+    'drawer',
+    'new',
+    'folder',
+    'rename',
+    'expanded',
+    'hover',
+    'menu',
+    'delete',
+    'failure',
+    'deleting',
+    'sort',
+    'sorted',
+    'search',
+    'empty'
+  ]
+  for (const manager of ['connection', 'command']) {
+    const prefix = `manage-${manager}-`
+    assert.deepEqual(
+      ids.filter((id) => id.startsWith(prefix)),
+      managerStates.map((state) => prefix + state).sort()
+    )
+  }
+
   const transfers = new URL('../../../gpui/src/visual/transfer_regions.json', import.meta.url)
   const groups = JSON.parse(readFileSync(transfers, 'utf8'))
   assert.deepEqual(

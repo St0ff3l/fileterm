@@ -137,6 +137,11 @@ impl Editor {
         true
     }
 
+    // The opening indicator also belongs to the source row for Copy and edit.
+    pub(crate) fn profile_id(&self) -> Option<&str> {
+        self.form["id"].as_str()
+    }
+
     fn editing_id(&self) -> Option<&str> {
         self.editing
             .as_ref()

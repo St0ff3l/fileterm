@@ -31,6 +31,7 @@ struct Actions {
     extra: Option<AnyElement>,
     trailing: Option<AnyElement>,
     disabled: bool,
+    submitting: bool,
 }
 
 impl FluentBuilder for Confirmation {}
@@ -88,6 +89,12 @@ impl Confirmation {
         self.footer.disabled = disabled;
         self
     }
+    pub(crate) fn submitting(mut self, busy: bool) -> Self {
+        self.footer.submitting = busy;
+        self.dialog = self.dialog.keyboard(!busy);
+        self
+    }
+
     pub fn ok_text(mut self, label: impl Into<SharedString>) -> Self {
         self.footer.ok = label.into();
         self
@@ -320,14 +327,8 @@ pub(crate) fn form_actions(p: Palette) -> Div {
         .border_color(p.border)
 }
 
-pub(crate) fn dialog_button(
-    cx: &App,
-    p: Palette,
-    id: &'static str,
-    label: impl Into<SharedString>,
-    variant: ButtonVariant,
-) -> gpui_kit::component::button::Button {
-    let (fg, bg, border) = match variant {
+fn dialog_button_colors(p: Palette, variant: ButtonVariant) -> (Hsla, Hsla, Hsla) {
+    match variant {
         ButtonVariant::Danger => (p.on_danger, p.danger_action, transparent_black()),
         ButtonVariant::Primary => (p.on_accent, p.accent, transparent_black()),
         _ => (
@@ -335,7 +336,17 @@ pub(crate) fn dialog_button(
             p.secondary_colors()[0],
             p.secondary_border(),
         ),
-    };
+    }
+}
+
+pub(crate) fn dialog_button(
+    cx: &App,
+    p: Palette,
+    id: &'static str,
+    label: impl Into<SharedString>,
+    variant: ButtonVariant,
+) -> gpui_kit::component::button::Button {
+    let (fg, bg, border) = dialog_button_colors(p, variant);
     let variant = if variant == ButtonVariant::Secondary {
         let [_, hover, active, _] = p.secondary_colors();
         ButtonVariant::Custom(
@@ -370,7 +381,26 @@ impl RenderOnce for Actions {
                     .read(cx)
                     .clone();
                 dialog_button(cx, p, id, label, variant)
-                    .when(id == "ok" && self.disabled, |b| {
+                    .when(self.submitting && id == "ok", |b| {
+                        // reserveLoadingSpace keeps the label in layout under a centered spinner.
+                        let (fg, bg, _) = dialog_button_colors(p, variant);
+                        b.relative().text_color(transparent_black()).child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(crate::motion::loading_ring(
+                                    12.,
+                                    fg,
+                                    bg,
+                                    std::time::Duration::from_millis(600),
+                                    cx,
+                                )),
+                        )
+                    })
+                    .when(self.submitting || (id == "ok" && self.disabled), |b| {
                         let alpha = if !self.form {
                             0.6
                         } else if variant == ButtonVariant::Secondary {
@@ -516,6 +546,7 @@ pub fn action(
             extra: None,
             trailing: None,
             disabled: false,
+            submitting: false,
         },
     }
 }

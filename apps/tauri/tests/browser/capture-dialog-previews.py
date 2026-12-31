@@ -35,12 +35,12 @@ wide_cases = {
     "settings-ai",
     "settings-ai-actions",
     "settings-security-actions",
-    "connection-manager",
-    "command-manager",
 }
 
 
 def viewport_for(case_id):
+    if case_id in {"command-manager", "connection-manager"} or case_id.startswith("manage-"):
+        return {"width": 1040, "height": 680}
     if case_id in {"connection-saved", "connection-test-error", "connection-svn", "connection-svn-edit"}:
         return {"width": 860, "height": 680}
     if case_id.startswith(("home-", "tool-", "tasks-")):
@@ -60,6 +60,71 @@ def viewport_for(case_id):
     if case_id in {"network-toolbar", "network-toolbar-hover"}:
         return {"width": 1120, "height": 720}
     return {"width": 1200, "height": 900}
+
+
+def show_manager_case(page, case_id):
+    _, manager, state = case_id.split("-")
+    commands = manager == "command"
+    group, item = ("ops", "restart") if commands else ("operations", "production")
+    nav = page.locator(f'.connection-manager-sidebar-item[data-fileterm-sort-id="{group}"]')
+    folder = page.locator(f'.manager-row[data-fileterm-sort-id="{group}"]')
+    row = page.locator(f'.manager-row[data-fileterm-sort-id="{item}"]')
+    search = page.locator(".connection-manager-search input")
+    folder.wait_for()
+    if state in {"expanded", "hover", "menu", "delete", "deleting", "failure", "sort", "sorted"}:
+        folder.click()
+        row.wait_for()
+    if state == "hover":
+        row.locator('button[title="编辑"]').hover()
+    elif state in {"menu", "delete", "deleting", "failure", "folder", "rename"}:
+        target = nav if state in {"folder", "rename"} else row
+        target.click(button="right")
+        menu = page.locator(".context-menu")
+        menu.wait_for()
+        if state in {"delete", "deleting", "failure"}:
+            menu.get_by_text("删除", exact=True).click()
+            dialog = page.locator(".confirm-action-dialog")
+            dialog.wait_for()
+            if state != "delete":
+                dialog.locator(".confirm-action-dialog__button--danger").click()
+                if state == "deleting":
+                    dialog.locator('[aria-busy="true"]').wait_for()
+                    assert dialog.locator('button:disabled').count() >= 2
+                else:
+                    dialog.get_by_role("alert").wait_for()
+        elif state == "rename":
+            menu.get_by_text("重命名", exact=True).click()
+            assert page.locator(".manager-inline-input").input_value() == "Operations"
+    elif state in {"drawer", "new"}:
+        page.locator(".drawer-trigger-btn").click()
+        assert page.locator(".drawer-option-btn").count() == (2 if commands else 5)
+        if state == "new":
+            page.locator(".drawer-option-btn").filter(has_text="新建文件夹").click()
+            page.locator(".manager-inline-input").wait_for()
+    elif state in {"search", "empty"}:
+        if state == "empty":
+            nav.click()
+            search.fill("no-match")
+            page.locator(".connection-manager-empty").wait_for()
+        else:
+            search.fill("remote host" if commands else "server.example 22 deploy")
+            row.wait_for()
+            assert page.locator(".manager-row").count() == 1
+    elif state in {"sort", "sorted"}:
+        page.locator(".manager-sort-header").click()
+        choices = page.get_by_role("menuitem")
+        choices.first.wait_for()
+        assert choices.count() == 7
+        if state == "sorted":
+            choices.nth(1 if commands else 2).click()
+            assert page.locator(".manager-row").nth(1).get_attribute("data-fileterm-sort-id") == (
+                "disk" if commands else "staging"
+            )
+    else:
+        assert state == "expanded"
+    if state != "hover":
+        page.mouse.move(2, 2)
+    page.wait_for_timeout(320)
 
 
 def collect_dialog_metrics(locator):
@@ -183,6 +248,8 @@ with sync_playwright() as playwright:
 
                 page.goto(base, wait_until="domcontentloaded")
                 page.wait_for_function("typeof window.renderPreview === 'function'")
+                if case_id.startswith("manage-"):
+                    page.evaluate("() => { for (const k of ['command','connection']) localStorage.removeItem('fileterm.' + k + '-manager.sort') }")
                 page.evaluate(
                     "args => window.renderPreview(args.id, args.mode, args.shape)",
                     {"id": case_id, "mode": mode, "shape": shape},
@@ -190,7 +257,9 @@ with sync_playwright() as playwright:
                 page.evaluate("async () => { await document.fonts.ready; return true; }")
                 page.wait_for_timeout(100)
 
-                if case_id == "home-quick-hover":
+                if case_id.startswith("manage-"):
+                    show_manager_case(page, case_id)
+                elif case_id == "home-quick-hover":
                     page.locator(".overview-actions .action-card").nth(1).hover()
                 elif case_id == "home-quick-focus":
                     actions = page.locator(".overview-actions .action-card")

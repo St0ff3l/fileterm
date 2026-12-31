@@ -1,9 +1,13 @@
+mod delete;
+#[cfg(test)]
+mod tests;
+
 use crate::ui::unit;
 use gpui_kit::{
-    AnyWindowHandle, App, BoxShadow, ClipboardItem, Context, Div, RenderOnce, Role, Stateful,
-    TestSupportExt, Transformation, Window,
-    base::transition,
-    component::{WindowExt, button::ButtonVariant, menu::PopupMenu},
+    AnyWindowHandle, App, BoxShadow, Context, Div, RenderOnce, Role, Stateful, TestSupportExt,
+    Transformation, Window,
+    base::{A11yDisabledExt, transition},
+    component::menu::PopupMenu,
     div, percentage,
     prelude::*,
     rgba,
@@ -54,7 +58,6 @@ pub(super) enum RowAction {
     Open,
     Edit,
     Copy,
-    CopyText,
     Rename,
     Delete,
 }
@@ -64,7 +67,7 @@ impl RowAction {
         if folder {
             &[Self::Rename, Self::Delete]
         } else if commands {
-            &[Self::CopyText, Self::Edit, Self::Delete]
+            &[Self::Edit, Self::Delete]
         } else {
             &[Self::Open, Self::Edit, Self::Delete]
         }
@@ -75,7 +78,6 @@ impl RowAction {
             Self::Open => tr(zh, "连接", "Connect"),
             Self::Edit => tr(zh, "编辑", "Edit"),
             Self::Copy => tr(zh, "复制并编辑", "Copy and edit"),
-            Self::CopyText => tr(zh, "复制命令", "Copy command"),
             Self::Rename => tr(zh, "重命名", "Rename"),
             Self::Delete => tr(zh, "删除", "Delete"),
         }
@@ -87,7 +89,6 @@ impl RowAction {
             Self::Open if kind == "rdp" => "manager-app-rdp",
             Self::Open if kind == "vnc" => "manager-app-vnc",
             Self::Open => "manager-app-terminal",
-            Self::CopyText => "manager-app-copy",
             Self::Delete => "manager-app-trash",
             _ => "manager-app-edit",
         }
@@ -110,16 +111,23 @@ impl Workspace {
             let item = |action: RowAction| {
                 let view = view.clone();
                 let id = id.clone();
-                crate::ui::menu_action(action.label(zh), false).on_click(move |_, window, cx| {
-                    let _ = view.update(cx, |ws, cx| ws.row_action(page, action, &id, window, cx));
-                })
+                crate::ui::menu_action(action.label(zh), action == RowAction::Delete).on_click(
+                    move |_, window, cx| {
+                        let _ = view.update(cx, |ws, cx| {
+                            if action == RowAction::Rename {
+                                ws.begin_folder_edit(page, &id, true, window, cx);
+                            } else {
+                                ws.row_action(page, action, &id, window, cx);
+                            }
+                        });
+                    },
+                )
             };
+            let menu = menu.min_w(unit(144.));
             let menu = if folder {
                 menu.item(item(RowAction::Rename)).separator()
             } else if commands {
-                menu.item(item(RowAction::Edit))
-                    .item(item(RowAction::CopyText))
-                    .separator()
+                menu.item(item(RowAction::Edit)).separator()
             } else {
                 menu.item(item(RowAction::Open))
                     .separator()
@@ -143,120 +151,55 @@ impl Workspace {
             return;
         }
         match action {
-            RowAction::CopyText => {
-                if let Some(text) = self
-                    .commands
-                    .templates
-                    .iter()
-                    .find(|row| row["id"] == id)
-                    .and_then(|row| row["command"].as_str())
-                {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
-                }
-            }
             RowAction::Edit if commands => self.edit_command(Some(id), window, cx),
             RowAction::Open => self.open_profile(id.to_owned(), window, cx),
+            RowAction::Edit | RowAction::Copy if self.editor_opening => (),
             RowAction::Edit | RowAction::Copy => {
                 self.edit_profile(Some(id.to_owned()), action == RowAction::Copy, window, cx)
             }
             RowAction::Rename => self.edit_folder(page, id, window, cx),
-            RowAction::Delete => {
-                let (items, folders) = self.library(page);
-                let Some(node) = folders.iter().chain(items).find(|n| n["id"] == id) else {
-                    return;
-                };
-                let expected = node.clone();
-                let handle = window.window_handle();
-                let folder = node["type"] == "folder" || node["type"] == "command-folder";
-                let zh = self.zh;
-                let name = node["name"].as_str().unwrap_or_default();
-                let description = match (zh, folder) {
-                    (true, true) if commands => {
-                        format!("确定删除文件夹“{name}”吗？其中的命令和子文件夹将移至上一级。")
-                    }
-                    (false, true) if commands => {
-                        format!("Delete “{name}”? Commands and subfolders will move up one level.")
-                    }
-                    (true, false) if commands => format!("确定删除命令“{name}”吗？"),
-                    (false, false) if commands => format!("Delete command “{name}”?"),
-                    (true, true) => {
-                        format!("确定删除文件夹“{name}”吗？其中的连接和子文件夹将移至上一级。")
-                    }
-                    (false, true) => format!(
-                        "Delete “{name}”? Connections and subfolders will move up one level."
-                    ),
-                    (true, false) => format!("确定删除连接“{name}”吗？"),
-                    (false, false) => format!("Delete connection “{name}”?"),
-                };
-                let id = id.to_owned();
-                let view = cx.weak_entity();
-                window.open_alert_dialog(cx, move |dialog, _, cx| {
-                    let view = view.clone();
-                    let id = id.clone();
-                    let expected = expected.clone();
-                    crate::ui::confirm::action(
-                        dialog,
-                        cx,
-                        action.label(zh),
-                        Some(description.clone()),
-                    )
-                    .ok_text(action.label(zh))
-                    .ok_variant(ButtonVariant::Danger)
-                    .cancel_text(tr(zh, "取消", "Cancel"))
-                    .on_ok(move |_, _, cx| {
-                        let _ = view.update(cx, |ws, cx| {
-                            if ws.store.locked || !ws.manager_live(page, handle) {
-                                return;
-                            }
-                            let (items, folders) = ws.library(page);
-                            if !items.iter().chain(folders).any(|item| item == &expected) {
-                                ws.show_error(
-                                    tr(
-                                        zh,
-                                        "项目已更改，请重新核对。",
-                                        "The item changed. Review it before deleting.",
-                                    )
-                                    .into(),
-                                    cx,
-                                );
-                                return;
-                            }
-                            let result = if commands {
-                                ws.commands.delete(&ws.store, &id, folder)
-                            } else if folder {
-                                ws.store.delete_folder(&id)
-                            } else {
-                                ws.store.delete_profile(&id)
-                            };
-                            if let Err(error) = result {
-                                ws.show_error(error, cx);
-                            } else {
-                                ws.manager_at_mut(page, handle).expanded.remove(&id);
-                            }
-                            cx.notify();
-                        });
-                        true
-                    })
-                });
-            }
+            RowAction::Delete => self.confirm_manager_delete(page, id, window, cx),
         }
     }
 
     fn edit_folder(&mut self, page: Page, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let node = self.library(page).1.iter().find(|n| n["id"] == id);
-        let name = node
-            .and_then(|n| n["name"].as_str())
-            .unwrap_or_default()
-            .to_owned();
-        let parent = node
-            .and_then(|n| n["parentId"].as_str())
-            .unwrap_or_default()
-            .to_owned();
-        let manager = self.manager_at_mut(page, window.window_handle());
-        manager.enter_folder(parent);
-        manager
-            .search
-            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.begin_folder_edit(page, id, id.is_empty(), window, cx);
+    }
+
+    fn begin_folder_edit(
+        &mut self,
+        page: Page,
+        id: &str,
+        from_menu: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let handle = window.window_handle();
+        if self.store.locked || !self.manager_live(page, handle) {
+            return;
+        }
+        let (name, parent) = if id.is_empty() {
+            (String::new(), String::new())
+        } else {
+            let Some(folder) = self.library(page).1.iter().find(|f| f["id"] == id) else {
+                return;
+            };
+            (
+                folder["name"].as_str().unwrap_or_default().to_owned(),
+                folder["parentId"].as_str().unwrap_or_default().to_owned(),
+            )
+        };
+        let manager = self.manager_at_mut(page, handle);
+        if from_menu {
+            manager.enter_folder(parent);
+            let query = manager.search.read(cx).value();
+            // The sidebar can target a folder hidden by the table filter.
+            if !id.is_empty() && !name.to_lowercase().contains(&query.trim().to_lowercase()) {
+                manager
+                    .search
+                    .update(cx, |input, cx| input.set_value("", window, cx));
+            }
+        }
         manager.editing = Some(id.to_owned());
         manager.folder_input.update(cx, |input, cx| {
             input.set_value(name, window, cx);
@@ -352,7 +295,7 @@ impl Workspace {
             Some(
                 div()
                     .id(label)
-                    .tab_index(0)
+                    .when(!disabled, |d| d.tab_index(0))
                     .role(Role::Button)
                     .aria_label(label)
                     .h(unit(26.))
@@ -369,7 +312,7 @@ impl Workspace {
                     .whitespace_nowrap()
                     .child(icon(glyph, 13., fg))
                     .child(crate::ui::button::Size::Small.label(label).strong())
-                    .when(disabled, |b| b.opacity(0.5))
+                    .when(disabled, |b| b.cursor_not_allowed().opacity(0.5))
                     .when(!disabled, |b| {
                         b.cursor_pointer()
                             .hover(|s| {
@@ -386,6 +329,12 @@ impl Workspace {
                                 ])
                             })
                             .on_click(cx.listener(move |ws, _, window, cx| {
+                                if ws.store.locked
+                                    || (library && ws.page != page)
+                                    || (!library && !ws.manager_live(page, handle))
+                                {
+                                    return;
+                                }
                                 if library {
                                     ws.library.drawer = false;
                                     ws.add_library_item(action == CreateFolder, window, cx);
@@ -404,7 +353,8 @@ impl Workspace {
                                 cx.notify();
                             }))
                     })
-                    .test_support(),
+                    .test_support()
+                    .a11y_disabled(disabled),
             )
         });
         let trigger = div()
@@ -441,7 +391,7 @@ impl Workspace {
             div()
                 .flex()
                 .min_w_0()
-                .max_w(unit(710.))
+                .max_w(unit((viewport_width - 180.).clamp(1., 710.)))
                 .py(unit(7.))
                 .flex_wrap()
                 .justify_end()
@@ -483,6 +433,8 @@ impl RenderOnce for Drawer {
         )
         .with_transformation(Transformation::rotate(percentage(amount / 8.)));
         div()
+            .id("manager-drawer")
+            .test_support()
             .absolute()
             .occlude()
             .right(unit(20.))
@@ -495,7 +447,7 @@ impl RenderOnce for Drawer {
             ])
             .when_some(self.options, |wrapper, options| {
                 wrapper
-                    .bg(p.card.opacity(amount))
+                    .bg(p.modal.opacity(amount))
                     .max_w(unit(self.max_width))
                     .border_1()
                     .border_color(p.border.opacity(amount))

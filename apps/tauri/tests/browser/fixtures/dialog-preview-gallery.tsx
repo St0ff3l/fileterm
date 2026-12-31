@@ -633,14 +633,20 @@ function renderContent(id, theme) {
         onSave={noop}
       />
     )
-  if (id === 'connection-manager')
+  const deleteManagerItem = id.endsWith('-deleting')
+    ? () => new Promise<never>(noop)
+    : id.endsWith('-failure')
+      ? () => Promise.reject(new Error('项目已更改，请重新核对。'))
+      : asyncNoop
+  if (id === 'connection-manager' || id.startsWith('manage-connection-'))
     return (
       <ConnectionManagerModal
+        standalone
         profiles={managerRegions.profiles}
         folders={managerRegions.folders}
         onClose={noop}
         onCreate={noop}
-        onDeleteProfile={asyncNoop}
+        onDeleteProfile={deleteManagerItem}
         onEditProfile={asyncNoop}
         onOpenProfile={noop}
         onCreateFolder={asyncNoop}
@@ -651,9 +657,10 @@ function renderContent(id, theme) {
         onExportConnections={noop}
       />
     )
-  if (id === 'command-manager')
+  if (id === 'command-manager' || id.startsWith('manage-command-'))
     return (
       <CommandManagerModal
+        standalone
         commandFolders={managerRegions.commandFolders}
         commandTemplates={managerRegions.commandTemplates}
         onClose={noop}
@@ -663,7 +670,7 @@ function renderContent(id, theme) {
         onUpdateOrder={asyncNoop}
         onCreateCommand={asyncNoop}
         onUpdateCommand={asyncNoop}
-        onDeleteCommand={asyncNoop}
+        onDeleteCommand={deleteManagerItem}
       />
     )
   if (id === 'settings' || id.startsWith('settings-file-icons')) return settings(theme, 'interface')

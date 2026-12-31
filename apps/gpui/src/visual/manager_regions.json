@@ -8,6 +8,7 @@
       "port": 22,
       "username": "deploy",
       "group": "Operations",
+      "parentId": "operations",
       "order": 0,
       "tags": ["production", "linux"]
     },
@@ -19,6 +20,7 @@
       "port": 22,
       "username": "deploy",
       "group": "Operations",
+      "parentId": "operations",
       "order": 1000,
       "tags": ["staging"]
     }

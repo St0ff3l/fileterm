@@ -24,11 +24,12 @@ try {
 
 ## 对照范围
 
-- Tauri 的 160 组场景各有深浅色与胶囊、经典圆角四种组合，共 640 张。
+- Tauri 的 188 组场景各有深浅色与胶囊、经典圆角四种组合，共 752 张。
 - [传输详情与会话底栏](index.html?client=compare&q=tasks-)包含文件夹、未知大小、暂停与终止、继续与丢弃、历史筛选与清理、清理失败后的强制确认、校验与收尾，以及 MCP 跳板和 CLI 连接中的底栏。双端使用[相同任务](../../../apps/gpui/src/visual/transfer_regions.json)，在命令发出前保持忙碌状态。会话底栏按组件边界截取，宽 1060、高 24 个逻辑像素。
 - [首页](index.html?client=compare&q=home-)可看最近连接按钮悬停和空列表的快速操作悬停、键盘聚焦。[调用记录](index.html?client=compare&q=home-call-)可看列表、键盘打开详情、滚动到参数与失败状态。两端共用[合成记录](../../../apps/gpui/src/visual/record_regions.json)。macOS 离屏预览不含 AppKit 绘制的原生窗口按钮。
 - [后台会话](index.html?client=compare&q=home-background)共用[会话样本](../../../apps/gpui/src/visual/background_regions.json)，展示来源与状态、按用户名筛选、无匹配、状态降序和关闭确认。[外部审批](index.html?client=compare&q=home-approval)共用[审批样本](../../../apps/gpui/src/visual/approval_regions.json)，展示风险勾选前后、提交中和 CLI 危险操作。没有发起真实连接或提交审批。
 - [连接管理器](index.html?client=compare&q=connection-manager)和[命令管理器](index.html?client=compare&q=command-manager)使用[同一份目录和条目](../../../apps/gpui/src/visual/manager_regions.json)。独立窗口的内容区为 1040 × 680 逻辑像素。
+- [管理器的 28 个操作状态](index.html?client=compare&q=manage-)分为[连接](index.html?client=compare&q=manage-connection-)和[命令](index.html?client=compare&q=manage-command-)。从右下角展开操作到新建文件夹，从侧栏右键到重命名，从展开分组到悬停编辑、右键删除、失败和重试提交，再到排序、跨列检索和空结果。两端都用隔离数据，删除提交图冻结在等待阶段。原版删除提示中的递归删除说法与实际服务行为不符，详见[操作记录](../gpui-parity/manager-actions.md)。
 - [工具标签](index.html?client=compare&q=tool-)共十组。文件传输对照从首页和 SSH 文件面板打开、悬停返回与选中同名覆盖。版本控制对照本地空页、悬停返回、重复打开、SSH 断开和展开传输任务后筛选来源与状态。两端复用[合成会话](../../../apps/gpui/src/session/fixture.json)，不读取本机文件或真实工作副本。
 - [Git 与 SVN 工作区](index.html?client=compare&q=version-)筛选出 16 组，含工具标签中的 6 组。其余 10 组两端读取[相同的工作副本、提交记录和仓库目录](../../../apps/gpui/src/visual/version_regions.json)，覆盖本地与 SSH、并排与单栏差异、历史、文件预览、检出和导出。
 - [SVN 连接](index.html?client=compare&q=connection-svn)可看新建表单和编辑仓库地址时的凭据提示。[图标主题](index.html?client=compare&q=settings-file-icons)可核对两项独立设置和互换后的结果。文件区域和[版本控制下拉菜单](index.html?client=compare&q=settings-file-icons-vcs-open)展开时，Tauri 对照图使用 Linux 的自绘菜单分支。macOS 原生菜单由系统绘制，不在网页截取范围内。
@@ -36,7 +37,7 @@ try {
 - [MCP / CLI 八组对比](index.html?client=compare&q=settings-agent)覆盖审批策略、完全访问警告、空列表和指定连接授权、MCP 客户端、注册配置、CLI 调用与复制反馈。两端读取[同一份模拟检测结果](../../../apps/gpui/src/visual/agent_regions.json)，不启动客户端。
 - [连接反馈对比](index.html?client=compare&q=连接%20·)覆盖底栏保存成功和测试失败气泡。使用合成主机与错误，不连接服务器。
 - 在[左右对比](index.html?client=compare)中筛选“SSH 底部区域”，可查看文件、命令预览、临时编辑和隧道。两端共用[合成会话](../../../apps/gpui/src/session/fixture.json)，截取工具栏和面板内容。[列表样本](../../../apps/gpui/src/visual/session_regions.json)覆盖命令分类、选中预览、运行中和已停止的隧道，另有命令库、临时历史及隧道为空时的截图。截图等待切页遮罩消失。两端录制范围为 1048 × 427 逻辑像素，Windows 125% 缩放时原图为 1310 × 534 像素。
-- GPUI 有 159 组直接对应截图，共 636 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
+- GPUI 有 187 组直接对应截图，共 748 张截图。另一个入口为控件圆角合集。GPUI 与对比模式用代理表单作入口，点击可查看 9 个 GPUI 界面或 9 组同场景对照。Tauri 模式保留可交互的 HTML 示例。
 - 本轮补录备份密码、单项和多项敏感输入、sudo 密码、同名文件处理与错误详情。备份密码采用当前的本机保存流程，保存后手动重试同步。敏感输入多行 JSON 为兼容预览，当前 MCP 请求逐字段提交。错误详情由工作区错误通知打开，重新加载只请求工作区快照。文件冲突使用文件面板已加载的同名文件，保留默认跳过策略和整批确认。
 - 场景计数仅表示有预览。两端的示例数据、语言、焦点、设置条目和滚动位置可能不同。GPUI 的 AI 对话区截取原生侧栏。Tauri 的模板为独立画布。真实协议交互和系统窗口外框需另测。
 - 独立设置窗口和内嵌设置页共用合成的 Windows Shell 检测结果与安全配置标记。MCP 审批预览用模拟请求勾选风险提示，未提交审批。
@@ -86,7 +87,7 @@ try {
 
 ## 原索引之外的窗口
 
-从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 160 组。
+从 GPUI 的弹窗调用处反查，以下场景也需要单独的双端基准。它们没有计入上面的 188 组。
 
 | 入口                                                                                                                     | 待录场景                                             |
 | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
@@ -100,7 +101,7 @@ try {
 
 ## 配色和尺寸核对
 
-左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 71 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
+左右对比按两张截图的逻辑宽高共同缩放。当前 Tauri 基准按 100% 录制，GPUI 按 125% 录制。下方 macOS 命令覆盖的 99 组 GPUI 截图使用 Metal 离屏渲染，其余使用 Windows。重录时如更换显示缩放，需同步更新 [preview.js](preview.js) 中的换算比例。AI 独立画布和侧栏的范围不同，仍各自完整展示。
 
 核对表单时，在 [GPUI 输入框](../../../apps/gpui/src/ui.rs) 和 [下拉框](../../../apps/gpui/src/ui/select.rs) 检查 36 逻辑像素的高度、10 像素的水平内边距、4 像素圆角和主题焦点色。使用 SSH 登录的认证方式和用户名检查两种控件的左右边缘，使用 SMB 共享选择和 MFA 验证码检查焦点。运行时隧道的类型下拉框占一列，名称占两列。工具栏和紧凑选择器保留独立尺寸。
 
@@ -169,7 +170,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only session-files s
 
 ## 重录 GPUI 截图
 
-macOS 上可重录下面 71 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 71 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
+macOS 上可重录下面 99 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 99 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
 
 ```bash
 node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview home-card-hover home-quick-hover home-quick-focus \
@@ -180,6 +181,13 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview h
   tool-version-home tool-version-hover tool-version-multiple tool-version-offline tool-version-tasks tool-version-filter \
   tasks-active tasks-busy tasks-recovery tasks-resuming tasks-history tasks-clearing \
   tasks-warning tasks-force tasks-discarding tasks-finalizing tasks-mcp tasks-cli \
+  manage-connection-expanded manage-connection-hover manage-connection-menu manage-connection-delete \
+  manage-connection-folder manage-connection-rename manage-connection-drawer manage-connection-new \
+  manage-connection-search manage-connection-empty manage-connection-sort manage-connection-sorted \
+  manage-command-expanded manage-command-hover manage-command-menu manage-command-delete \
+  manage-command-folder manage-command-rename manage-command-drawer manage-command-new \
+  manage-command-search manage-command-empty manage-command-sort manage-command-sorted \
+  manage-connection-deleting manage-connection-failure manage-command-deleting manage-command-failure \
   connection-manager command-manager version-empty version-git-diff \
   version-ssh-diff version-git-inline version-git-history version-svn-diff \
   version-svn-repository version-svn-preview version-svn-checkout version-svn-export \

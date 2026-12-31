@@ -1,10 +1,20 @@
-use crate::ui::unit;
-use std::cell::Cell;
+use crate::{
+    chrome::HoverButton,
+    motion,
+    ui::{text, unit},
+};
+use gpui_kit::base::A11yDisabledExt;
+use std::{cell::Cell, rc::Rc};
+mod cells;
+mod drag;
+use cells::Cells;
+use drag::SortableRow;
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, BoxShadow, ClickEvent, Context, Div, DragMoveEvent, FontWeight,
-    KeyboardButton, MouseButton, Role, SharedString, TestSupportExt, Window,
-    component::menu::ContextMenuExt, div, prelude::*,
+    AnyElement, AnyWindowHandle, App, BoxShadow, ClickEvent, Context, Div, DragMoveEvent,
+    FontWeight, KeyboardButton, MouseButton, RenderOnce, Role, SharedString, TestSupportExt,
+    Transformation, Window, base::transition, component::menu::ContextMenuExt, div, percentage,
+    prelude::*,
 };
 
 use super::{
@@ -37,6 +47,26 @@ impl Render for Preview {
     }
 }
 
+#[derive(IntoElement)]
+struct FolderToggle {
+    expanded: bool,
+    palette: Palette,
+}
+
+impl RenderOnce for FolderToggle {
+    fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
+        let turn = transition(
+            "manager-folder-angle",
+            if self.expanded { 0.25f32 } else { 0. },
+            motion::hover(),
+            w,
+            cx,
+        );
+        icon("manager-app-chevron-right", 12., self.palette.faint)
+            .with_transformation(Transformation::rotate(percentage(turn)))
+    }
+}
+
 impl Workspace {
     fn move_row(
         &mut self,
@@ -58,7 +88,7 @@ impl Workspace {
         let id = drag.id.as_str();
         let (items, groups) = self.library(page);
         let tree = Tree::new(items, groups);
-        let Some((parent, order)) = tree.target(id, target, position) else {
+        let Some((parent, order)) = tree.manager_target(id, target, position) else {
             return;
         };
         let parent = (!parent.is_empty()).then(|| parent.to_owned());
@@ -70,7 +100,9 @@ impl Workspace {
         };
         if let Err(err) = moved {
             self.show_error(err, cx);
-        } else if let Some(parent) = parent {
+        } else if position == Placement::Inside
+            && let Some(parent) = parent
+        {
             self.manager_at_mut(page, handle).expanded.insert(parent);
         }
         cx.notify();
@@ -101,6 +133,7 @@ impl Workspace {
         };
         let click_id = id.to_owned();
         let target = click_id.clone();
+        let node_is_root = node.is_none();
         let active = self.manager_at(page, handle).active == id;
         let row = div()
             .id(SharedString::from(format!("nav-{id}")))
@@ -108,7 +141,8 @@ impl Workspace {
             .aria_label(format!("{label} ({count})"))
             .aria_selected(active)
             .tab_index(0)
-            .h(unit(40.))
+            .min_h(unit(40.))
+            .py(unit(8.))
             .mb(unit(4.))
             .when(cfg!(target_os = "windows"), |row| row.pt(unit(2.)))
             .px(unit(12.))
@@ -119,15 +153,12 @@ impl Workspace {
             .flex()
             .items_center()
             .cursor_pointer()
-            .hover(|s| s.bg(p.hover))
             .focus_visible(|s| {
                 s.shadow(vec![
                     BoxShadow::new(unit(0.), unit(0.), p.focus_ring).spread_radius(unit(2.)),
                 ])
             })
-            .when(active, |row| {
-                row.bg(p.hover).font_weight(FontWeight::MEDIUM)
-            })
+            .when(active, |row| row.font_weight(FontWeight::MEDIUM))
             .child(
                 div()
                     .flex()
@@ -137,9 +168,17 @@ impl Workspace {
                     .pl(unit(depth as f32 * 12.))
                     .child(icon(glyph, 14., p.text)),
             )
-            .child(div().flex_1().truncate().child(label.to_owned()))
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
+                    .py(unit(2.))
+                    .truncate()
+                    .child(label.to_owned()),
+            )
+            .child(
+                div()
+                    .flex_none()
                     .ml(unit(7.))
                     .text_size(crate::ui::text(11.))
                     .text_color(p.faint)
@@ -150,21 +189,72 @@ impl Workspace {
                     .enter_folder(click_id.clone());
                 cx.notify();
             }))
-            .drag_over::<Drag>(move |s, _, _, _| {
-                s.bg(p.active).shadow(vec![
-                    BoxShadow::new(unit(3.), unit(0.), p.highlight).inset(),
-                ])
+            .drag_over::<Drag>(move |s, drag, _, _| {
+                if node_is_root && drag.page == page && drag.handle == handle {
+                    s.bg(p.active)
+                        .shadow(vec![BoxShadow::new(unit(3.), unit(0.), p.outline).inset()])
+                } else {
+                    s
+                }
             })
             .on_drop(cx.listener(move |view, drag: &Drag, _, cx| {
                 view.move_row(page, handle, drag, &target, Placement::Inside, cx)
-            }))
-            .test_support();
+            }));
+        let row = HoverButton::new(row, move |d, amount| {
+            d.bg(if active {
+                p.hover
+            } else {
+                p.hover.opacity(amount)
+            })
+        });
         if let Some(node) = node {
-            row.context_menu(self.node_menu(page, node, cx))
+            div()
+                .id(SharedString::from(format!("nav-menu-{id}")))
+                .child(row)
+                .context_menu(self.node_menu(page, node, cx))
                 .into_any_element()
         } else {
             row.into_any_element()
         }
+    }
+
+    fn folder_field(
+        &self,
+        page: Page,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let handle = window.window_handle();
+        div()
+            .id("manager-folder-editor")
+            .test_support()
+            .min_w_0()
+            .flex_1()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .capture_key_down(cx.listener(
+                move |view, event: &gpui_kit::KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        view.manager_at_mut(page, handle).editing = None;
+                        cx.notify();
+                    }
+                },
+            ))
+            .child(
+                crate::ui::compact_input(
+                    &self.manager_at(page, handle).folder_input,
+                    self.palette,
+                    window,
+                    cx,
+                    24.,
+                )
+                .text_size(text(13.))
+                .bg(gpui_kit::transparent_black())
+                .aria_label(tr(self.zh, "文件夹名称", "Folder Name")),
+            )
     }
 
     pub(super) fn folder_editor(
@@ -174,11 +264,10 @@ impl Workspace {
         depth: usize,
         cx: &Context<Self>,
     ) -> Div {
-        let handle = window.window_handle();
         let commands = page == Page::Commands;
         columns()
             .h(unit(crate::ui::layout(36., 32.)))
-            .text_size(crate::ui::text(13.))
+            .text_size(text(13.))
             .border_color(self.palette.border)
             .child(
                 column(if commands { 1.2 } else { 1.25 })
@@ -186,38 +275,17 @@ impl Workspace {
                     .items_center()
                     .gap(unit(7.))
                     .pl(unit(depth as f32 * 18.))
-                    .capture_key_down(cx.listener(
-                        move |view, event: &gpui_kit::KeyDownEvent, window, cx| {
-                            if event.keystroke.key == "escape" {
-                                window.prevent_default();
-                                cx.stop_propagation();
-                                view.manager_at_mut(page, handle).editing = None;
-                                cx.notify();
-                            }
-                        },
-                    ))
-                    .child(div().w(unit(14.)).flex().justify_center().child(icon(
-                        "manager-app-chevron-right",
-                        12.,
-                        self.palette.faint,
-                    )))
                     .child(
-                        div().min_w_0().flex_1().child(
-                            crate::ui::compact_input(
-                                &self.manager_at(page, handle).folder_input,
-                                self.palette,
-                                window,
-                                cx,
-                                24.,
-                            )
-                            .text_size(crate::ui::text(13.))
-                            .aria_label(tr(
-                                self.zh,
-                                "文件夹名称",
-                                "Folder Name",
-                            )),
-                        ),
-                    ),
+                        div()
+                            .w(unit(14.))
+                            .flex_none()
+                            .flex()
+                            .justify_center()
+                            .child(icon("manager-app-chevron-right", 12., self.palette.faint)),
+                    )
+                    .child(self.folder_field(page, window, cx))
+                    // ManagerInlineFolderRow always reserves a 14px progress slot.
+                    .child(div().size(unit(14.)).flex_none()),
             )
             .when(commands, |row| {
                 row.child(column(2.5).child("--"))
@@ -227,150 +295,139 @@ impl Workspace {
                 row.child(column(1.1).child("--"))
                     .child(fixed(52.).child("--"))
                     .child(column(0.75).child("--"))
-                    .child(self.type_label("FOLDER".into()))
+                    .child(cells::type_label(self.palette, "FOLDER".into()))
                     .child(column(0.75).child("--"))
             })
             .child(fixed(74.))
     }
 
-    fn type_label(&self, kind: String) -> Div {
-        fixed(64.)
-            .text_color(self.palette.faint)
-            .text_size(crate::ui::text(9.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(kind)
+    fn row_button(
+        &self,
+        page: Page,
+        node: Node,
+        action: RowAction,
+        cx: &Context<Self>,
+    ) -> impl FnOnce(f32) -> AnyElement + use<> {
+        let p = self.palette;
+        let kind = node.text("type");
+        let caption = action.label(self.zh);
+        let label = if action == RowAction::Open && DesktopProtocol::from_kind(kind).is_some() {
+            format!("{caption} {}", kind.to_ascii_uppercase())
+        } else {
+            caption.to_owned()
+        };
+        let id = node.id.to_owned();
+        let danger = action == RowAction::Delete;
+        let hover = if danger { p.danger } else { p.text };
+        let ring = if danger { p.danger } else { p.focus_ring };
+        let disabled =
+            page == Page::Connections && action == RowAction::Edit && self.editor_opening;
+        let busy = disabled && self.editor.as_ref().and_then(|e| e.profile_id()) == Some(node.id);
+        let width = if node.folder() || page == Page::Commands {
+            28.
+        } else {
+            22.
+        };
+        let glyph = action.icon(kind);
+        let spinner = busy.then(|| {
+            motion::loading_ring(
+                12.,
+                p.faint,
+                p.card,
+                std::time::Duration::from_millis(750),
+                cx,
+            )
+        });
+        let button = div()
+            .id(SharedString::from(format!("{id}-{caption}")))
+            .when(!disabled, |d| d.tab_index(0).cursor_pointer())
+            .when(disabled, |d| d.cursor_not_allowed())
+            .role(Role::Button)
+            .aria_label(format!("{label} {}", node.text("name")))
+            .w(unit(width))
+            .h(unit(28.))
+            .flex_none()
+            .rounded(unit(6.))
+            .border_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .focus_visible(move |s| {
+                s.opacity(1.).shadow(vec![
+                    BoxShadow::new(unit(0.), unit(0.), ring).spread_radius(unit(2.)),
+                ])
+            })
+            .tooltip(move |window, cx| crate::ui::compact_tip(label.clone(), window, cx))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                if !disabled && (e.is_keyboard() || e.click_count() == 1) {
+                    view.row_action(page, action, &id, window, cx);
+                }
+            }));
+        move |visible| {
+            let style = move |d: gpui_kit::Stateful<Div>, amount: f32| {
+                let fill = if danger { p.danger_surface } else { p.hover };
+                let d = d
+                    .opacity(visible * if disabled { 0.35 } else { 0.62 + 0.38 * amount })
+                    .border_color(p.hover_color(p.border, p.text, amount))
+                    .bg(fill.opacity(amount));
+                if let Some(spinner) = spinner {
+                    d.child(spinner)
+                } else {
+                    d.child(icon(glyph, 14., p.hover_color(p.faint, hover, amount)))
+                }
+            };
+            if disabled {
+                style(button, 0.)
+                    .test_support()
+                    .a11y_disabled(true)
+                    .into_any_element()
+            } else {
+                HoverButton::new(button, style).into_any_element()
+            }
+        }
     }
 
     pub(super) fn connection_row(
         &self,
         page: Page,
-        handle: AnyWindowHandle,
+        window: &Window,
         node: Node,
         depth: usize,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let p = self.palette;
+        let handle = window.window_handle();
+        let manager = self.manager_at(page, handle);
+        let expanded = manager.expanded.contains(node.id);
+        let editing = manager.editing.as_deref() == Some(node.id);
         let folder = node.folder();
         let commands = page == Page::Commands;
-        let kind = node.text("type");
-        let serial = kind == "serial";
-        let show_summary = serial || kind == "svn";
-        let masked = self.store.preferences["maskConnectionAddresses"] == true;
-        let name = node.text("name").to_owned();
-        let host = if folder || commands {
-            "--".to_owned()
-        } else if show_summary {
-            summary(node.data, masked)
-        } else if masked {
-            "••••••".to_owned()
-        } else {
-            node.text("host").to_owned()
-        };
-        let port = if serial || folder {
-            "--".into()
-        } else {
-            node.data["port"]
-                .as_u64()
-                .filter(|port| *port != 0)
-                .map(|p| p.to_string())
-                .unwrap_or_else(|| "--".into())
-        };
-        let user = if serial || folder {
-            "--"
-        } else if masked {
-            "••••"
-        } else {
-            node.text("username")
-        };
-        let note_key = if commands { "description" } else { "note" };
-        let note = if folder {
-            "--"
-        } else if node.text(note_key).is_empty() {
-            "/"
-        } else {
-            node.text(note_key)
-        };
-        let glyph = match (
-            folder,
-            self.manager_at(page, handle).expanded.contains(node.id),
-        ) {
-            (true, true) => "manager-app-chevron-down",
-            (true, false) => "manager-app-chevron-right",
-            _ if commands => "manager-app-terminal",
-            _ => "manager-app-server",
-        };
-
-        let mut actions = fixed(74.).flex().items_center().gap(unit(4.));
-        for action in RowAction::buttons(folder, commands) {
-            let caption = action.label(self.zh);
-            let label = if *action == RowAction::Open && DesktopProtocol::from_kind(kind).is_some()
-            {
-                format!("{caption} {}", kind.to_ascii_uppercase())
-            } else {
-                caption.to_owned()
-            };
-            let id = node.id.to_owned();
-            let danger = *action == RowAction::Delete;
-            let hover = if danger { p.danger } else { p.text };
-            let ring = if danger { p.danger } else { p.focus_ring };
-            actions = actions.child(
-                div()
-                    .id(SharedString::from(format!("{id}-{caption}")))
-                    .group("manager-action")
-                    .tab_index(0)
-                    .role(Role::Button)
-                    .aria_label(format!("{label} {name}"))
-                    .w(unit(if folder { 28. } else { 22. }))
-                    .h(unit(28.))
-                    .rounded(unit(6.))
-                    .border_1()
-                    .border_color(p.border)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .opacity(0.)
-                    .group_hover("manager-row", |s| s.opacity(0.62))
-                    .focus_visible(|s| {
-                        s.opacity(1.).shadow(vec![
-                            BoxShadow::new(unit(0.), unit(0.), ring).spread_radius(unit(2.)),
-                        ])
-                    })
-                    .hover(|s| {
-                        s.opacity(1.).border_color(p.text).bg(if danger {
-                            p.danger.opacity(if p.dark { 0.12 } else { 0.1 })
-                        } else {
-                            p.hover
-                        })
-                    })
-                    .child(
-                        icon(action.icon(node.text("type")), 14., p.faint)
-                            .group_hover("manager-action", |s| s.text_color(hover)),
-                    )
-                    .tooltip(move |window, cx| crate::ui::compact_tip(label.clone(), window, cx))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
-                        cx.stop_propagation();
-                        if e.click_count() == 1 {
-                            view.row_action(page, *action, &id, window, cx);
-                        }
-                    })),
-            );
-        }
+        let cells = Rc::new(Cells::new(
+            node,
+            p,
+            commands,
+            depth,
+            expanded,
+            self.store.preferences["maskConnectionAddresses"] == true,
+        ));
+        let editor = editing.then(|| self.folder_field(page, window, cx).into_any_element());
+        let buttons: Vec<_> = RowAction::buttons(folder, commands)
+            .iter()
+            .map(|&a| self.row_button(page, node, a, cx))
+            .collect();
         let id = node.id.to_owned();
+        let menu_id = SharedString::from(format!("menu-row-{id}"));
         let target = id.clone();
-        let preview = name.clone();
-        columns()
+        let source = id.clone();
+        let row = cells
+            .row(Some(node.id), editor, cx)
             .id(SharedString::from(format!("row-{id}")))
-            .group("manager-row")
             .tab_index(0)
             .role(Role::Button)
-            .aria_label(format!("{name} {host}"))
-            .h(unit(crate::ui::layout(36., 32.)))
-            .border_color(p.border)
-            .text_size(crate::ui::text(13.))
-            .font_weight(FontWeight::NORMAL)
-            .when(!folder, |row| row.hover(|s| s.bg(p.hover)))
+            .aria_label(format!("{} {}", cells.name, cells.host))
             .focus_visible(|s| {
                 s.shadow(vec![
                     BoxShadow::new(unit(0.), unit(0.), p.text)
@@ -379,67 +436,11 @@ impl Workspace {
                 ])
             })
             .cursor_pointer()
-            .relative()
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top(unit(5.4))
-                    .bottom(unit(5.4))
-                    .w(unit(3.))
-                    .rounded_r(unit(2.))
-                    .group_hover("manager-row", |s| s.bg(p.text)),
-            )
-            .child(
-                column(if commands { 1.2 } else { 1.25 })
-                    .flex()
-                    .gap(unit(7.))
-                    .items_center()
-                    .pl(unit(depth as f32 * 18.))
-                    .child(
-                        div()
-                            .w(unit(14.))
-                            .flex_shrink_0()
-                            .flex()
-                            .justify_center()
-                            .child(icon(glyph, if folder { 12. } else { 14. }, p.faint)),
-                    )
-                    .child(div().truncate().child(name)),
-            )
-            .when(commands, |row| {
-                row.child(
-                    column(2.5)
-                        .text_size(crate::ui::text(11.))
-                        .font_family("JetBrains Mono")
-                        .text_color(p.muted)
-                        .child(if folder {
-                            "--".to_owned()
-                        } else {
-                            node.text("command").replace(['\r', '\n'], " ")
-                        }),
-                )
-                .child(column(1.2).child(note.to_owned()))
-            })
-            .when(!commands, |row| {
-                let address = column(1.1).child(host.clone());
-                let address = if show_summary && (serial || !masked) {
-                    address
-                        .id(SharedString::from(format!("manager-address-{id}")))
-                        .tooltip(move |w, cx| crate::ui::compact_tip(host.clone(), w, cx))
-                        .into_any_element()
-                } else {
-                    address.into_any_element()
-                };
-                row.child(address)
-                    .child(fixed(52.).child(port))
-                    .child(column(0.75).child(user.to_owned()))
-                    .child(self.type_label(node.text("type").to_uppercase()))
-                    .child(column(0.75).child(note.to_owned()))
-            })
-            .child(actions)
             .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
                 // The row uses Enter only. Its nested action buttons also accept Space.
-                if matches!(e, ClickEvent::Keyboard(key) if key.button != KeyboardButton::Enter) {
+                if cx.has_active_drag()
+                    || matches!(e, ClickEvent::Keyboard(key) if key.button != KeyboardButton::Enter)
+                {
                     return;
                 }
                 if folder && e.click_count() == 1 {
@@ -456,43 +457,83 @@ impl Workspace {
                     }
                 }
             }))
-            .when(self.manager_at(page, handle).sort.manual(), |row| {
-                row.on_drag(
-                    Drag {
-                        page,
-                        handle,
-                        id: node.id.to_owned(),
-                        placement: Cell::new(Placement::Before),
-                    },
-                    move |_, _, _, cx| cx.new(|_| Preview(preview.clone(), p)),
-                )
-                .on_drag_move(move |e: &DragMoveEvent<Drag>, _, cx| {
+            .when(manager.sort.manual(), |row| {
+                row.on_drag_move(move |e: &DragMoveEvent<Drag>, _, cx| {
                     if e.bounds.contains(&e.event.position) {
                         let y = e.event.position.y - e.bounds.origin.y;
                         let height = e.bounds.size.height;
-                        e.drag(cx).placement.set(
-                            if folder && y >= height * 0.25 && y <= height * 0.75 {
-                                Placement::Inside
-                            } else if y < height * 0.5 {
-                                Placement::Before
-                            } else {
-                                Placement::After
-                            },
-                        );
+                        e.drag(cx).placement.set(drag::placement(folder, y, height));
                     }
                 })
-                .drag_over::<Drag>(move |style, drag, _, _| match drag.placement.get() {
-                    Placement::Before => style.border_t_2().border_color(p.highlight),
-                    Placement::After => style.border_b_2().border_color(p.highlight),
-                    Placement::Inside => style.bg(p.active).shadow(vec![
-                        BoxShadow::new(unit(3.), unit(0.), p.highlight).inset(),
-                    ]),
+                .drag_over::<Drag>(move |style, drag, _, _| {
+                    if drag.page != page || drag.handle != handle || source == drag.id {
+                        return style;
+                    }
+                    // An inset marker keeps both text and hit targets still while crossing the midpoint.
+                    let (x, y, ink) = match drag.placement.get() {
+                        Placement::Before => (0., 2., p.highlight),
+                        Placement::After => (0., -2., p.highlight),
+                        Placement::Inside => (3., 0., p.outline),
+                    };
+                    let style = if x > 0. { style.bg(p.active) } else { style };
+                    style.shadow(vec![BoxShadow::new(unit(x), unit(y), ink).inset()])
                 })
                 .on_drop(cx.listener(move |view, drag: &Drag, _, cx| {
                     view.move_row(page, handle, drag, &target, drag.placement.get(), cx)
                 }))
+            });
+        let dragging = cx.has_active_drag();
+        let row = HoverButton::new(row, move |row, amount| {
+            row.when(!folder, |d| d.bg(p.hover.opacity(amount)))
+                .child(
+                    fixed(74.)
+                        .flex()
+                        .items_center()
+                        .gap(unit(4.))
+                        .when(commands, |d| d.justify_end())
+                        .children(buttons.into_iter().map(|button| button(amount))),
+                )
+                .when(!dragging, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top(gpui_kit::relative(0.15))
+                            .bottom(gpui_kit::relative(0.15))
+                            .w(unit(3.))
+                            .rounded_r(unit(2.))
+                            .bg(p.text.opacity(amount)),
+                    )
+                })
+        });
+        let row = if manager.sort.manual() {
+            SortableRow {
+                row,
+                cells,
+                drag: Drag {
+                    page,
+                    handle,
+                    id: node.id.to_owned(),
+                    placement: Cell::new(Placement::Before),
+                },
+            }
+            .into_any_element()
+        } else {
+            row.into_any_element()
+        };
+        div()
+            .id(menu_id)
+            .w_full()
+            .flex_none()
+            .when(depth > 0, |d| {
+                d.bg(p.chip)
+                    .border_l(unit(depth as f32))
+                    .border_color(p.border)
             })
-            .test_support()
+            .child(row)
             .context_menu(self.node_menu(page, node, cx))
     }
 }
+
+#[cfg(test)]
+mod tests;

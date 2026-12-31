@@ -158,19 +158,23 @@ impl<'a> Node<'a> {
             .to_lowercase()
             .contains(query);
         }
-        let mut fields = vec![self.text("name"), self.text("type"), self.text("note")];
-        if !masked {
-            fields.extend([self.text("host"), self.text("username")]);
-        }
-        if let Some(tags) = self.data["tags"].as_array() {
-            fields.extend(tags.iter().filter_map(Value::as_str));
-        }
         let port = self.data["port"]
             .as_u64()
             .map(|p| p.to_string())
             .unwrap_or_default();
+        // A single phrase can span the host, port and login, in renderer order.
+        let mut fields = vec![self.text("name")];
+        if masked {
+            fields.push(port.as_str());
+        } else {
+            fields.extend([self.text("host"), port.as_str(), self.text("username")]);
+        }
+        fields.extend([self.text("type"), self.text("note")]);
+        if let Some(tags) = self.data["tags"].as_array() {
+            fields.extend(tags.iter().filter_map(Value::as_str));
+        }
         let address = summary(self.data, masked);
-        fields.extend([port.as_str(), address.as_str()]);
+        fields.push(&address);
         fields.join(" ").to_lowercase().contains(query)
     }
 }
@@ -306,6 +310,27 @@ impl<'a> Tree<'a> {
         target: &str,
         placement: Placement,
     ) -> Option<(&'a str, f64)> {
+        self.drop_target(dragged, target, placement, false)
+    }
+
+    pub(super) fn manager_target(
+        &self,
+        dragged: &str,
+        target: &str,
+        placement: Placement,
+    ) -> Option<(&'a str, f64)> {
+        // Both managers use the original siblings. Only "All" and the server
+        // dashboard remove the source before calculating the insertion order.
+        self.drop_target(dragged, target, placement, !target.is_empty())
+    }
+
+    fn drop_target(
+        &self,
+        dragged: &str,
+        target: &str,
+        placement: Placement,
+        keep_source: bool,
+    ) -> Option<(&'a str, f64)> {
         let lookup = |id: &str| {
             self.children
                 .values()
@@ -338,7 +363,7 @@ impl<'a> Tree<'a> {
         let siblings: Vec<_> = self
             .children(parent)
             .iter()
-            .filter(|n| n.id != dragged)
+            .filter(|n| keep_source || n.id != dragged)
             .collect();
         let index = match placement {
             Placement::Inside => siblings.len(),
@@ -353,9 +378,13 @@ impl<'a> Tree<'a> {
             (None, Some(b)) => b.order - 1000.,
             (None, None) => 1000.,
         };
-        if !order.is_finite()
-            || siblings[..index].last().is_some_and(|n| order <= n.order)
-            || siblings.get(index).is_some_and(|n| order >= n.order)
+        if !order.is_finite() {
+            return None;
+        }
+        // The manager permits equal orders and uses stable insertion order for ties.
+        if !keep_source
+            && (siblings[..index].last().is_some_and(|n| order <= n.order)
+                || siblings.get(index).is_some_and(|n| order >= n.order))
         {
             return None;
         }
@@ -412,6 +441,121 @@ mod tests {
         assert_eq!(matches("", "ECHO"), ["b", "a"]);
         assert_eq!(matches("ops", "echo"), ["a"]);
         assert_eq!(matches("", "测试"), ["b"]);
+        let roots = |sort| {
+            tree.visible("", &HashSet::new(), "", Sort::parse(sort, true), true)
+                .into_iter()
+                .map(|(node, _)| node.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(roots("type-asc"), ["ops", "b"]);
+        assert_eq!(roots("type-desc"), ["b", "ops"]);
+        assert_eq!(roots("command-desc"), ["ops", "b"]);
+        assert_eq!(roots("manual"), ["b", "ops"]);
+    }
+
+    #[test]
+    fn connection_search_follows_field_order_without_revealing_masked_addresses() {
+        let folders = [json!({"id":"ops","name":"Operations","type":"folder"})];
+        let profiles = [
+            json!({
+                "id":"prod","parentId":"ops","type":"ssh","name":"Production",
+                "host":"server.example","port":22,"username":"deploy","note":"Primary",
+                "tags":["alpha","linux"]
+            }),
+            json!({"id":"serial","type":"serial","devicePath":"tty01","parity":"even"}),
+            json!({"id":"repo","type":"svn","remotePath":"https://svn.example/tools%20team"}),
+        ];
+        let tree = Tree::new(&profiles, &folders);
+        let hits = |query: &str, masked| {
+            tree.visible("", &HashSet::new(), query, Sort::default(), masked)
+                .into_iter()
+                .map(|(node, depth)| (node.id, depth))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            hits(
+                "  PRODUCTION server.example 22 deploy ssh Primary alpha linux deploy@server.example ",
+                false
+            ),
+            [("prod", 0)]
+        );
+        assert_eq!(hits("primary alpha linux", true), [("prod", 0)]);
+        assert_eq!(hits("tty01 · 115200 baud · 8e1", false), [("serial", 0)]);
+        assert_eq!(hits("tools team", false), [("repo", 0)]);
+        for query in ["server.example", "deploy", "tools team"] {
+            assert!(hits(query, true).is_empty());
+        }
+        assert!(hits("Production ssh", false).is_empty());
+    }
+
+    #[test]
+    fn sorting_keeps_manual_folder_order_and_sorts_search_results_across_groups() {
+        let folders = [
+            json!({"id":"z","name":"Z","type":"folder","order":1}),
+            json!({"id":"a","name":"A","type":"folder","order":2}),
+        ];
+        let profiles = [
+            json!({"id":"ten","type":"ssh","name":"Host 10","host":"192.168.1.10","parentId":"z"}),
+            json!({"id":"one","type":"ssh","name":"host 1","host":"192.168.1.1","parentId":"a"}),
+            json!({"id":"serial","type":"serial","name":"host","host":"","parentId":"z"}),
+            json!({"id":"two","type":"ftp","name":"host 2","host":"192.168.1.2","parentId":"z"}),
+        ];
+        let tree = Tree::new(&profiles, &folders);
+        let expanded = HashSet::from(["z".into(), "a".into()]);
+        let ids = |query, sort| {
+            tree.visible("", &expanded, query, Sort::parse(sort, false), false)
+                .into_iter()
+                .map(|(node, _)| node.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids("", "host-asc"),
+            ["z", "two", "ten", "serial", "a", "one"]
+        );
+        assert_eq!(ids("host", "host-desc"), ["ten", "two", "one", "serial"]);
+        assert_eq!(ids("host", "name-asc"), ["serial", "one", "two", "ten"]);
+        assert_eq!(ids("host", "manual"), ["ten", "serial", "two", "one"]);
+    }
+
+    #[test]
+    fn manager_drag_uses_the_original_neighbors_except_when_moving_to_all() {
+        let groups = [json!({"id":"g","type":"folder","order":1000})];
+        let profiles = [
+            json!({"id":"a","order":1000,"parentId":"g"}),
+            json!({"id":"b","order":2000,"parentId":"g"}),
+            json!({"id":"c","order":3000}),
+        ];
+        let tree = Tree::new(&profiles, &groups);
+        assert_eq!(
+            tree.manager_target("a", "b", Placement::Before),
+            Some(("g", 1500.))
+        );
+        assert_eq!(
+            tree.manager_target("b", "a", Placement::After),
+            Some(("g", 1500.))
+        );
+        assert_eq!(
+            tree.manager_target("b", "g", Placement::Inside),
+            Some(("g", 3000.))
+        );
+        assert_eq!(
+            tree.manager_target("c", "", Placement::Inside),
+            Some(("", 2000.))
+        );
+        assert_eq!(tree.manager_target("g", "a", Placement::Before), None);
+        assert_eq!(tree.target("a", "b", Placement::Before), Some(("g", 1000.)));
+        assert_eq!(tree.target("b", "a", Placement::After), Some(("g", 2000.)));
+        let folders = [json!({"id":"g","type":"command-folder","order":0})];
+        let commands = [
+            json!({"id":"first","type":"command-template","order":0}),
+            json!({"id":"from-group","type":"command-template","parentId":"g"}),
+        ];
+        let commands = Tree::new(&commands, &folders);
+        assert_eq!(
+            commands.manager_target("from-group", "g", Placement::Before),
+            Some(("", 0.))
+        );
+        assert_eq!(commands.target("from-group", "g", Placement::Before), None);
     }
 
     #[test]
