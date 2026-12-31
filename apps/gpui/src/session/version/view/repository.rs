@@ -85,9 +85,9 @@ impl Panel<'_> {
             .py(unit(if narrow { 6. } else { 10. }))
             .gap(unit(if narrow { 6. } else { 10. }))
             .when(narrow, |d| d.flex_wrap())
-            .border_b_1()
+            .border_b(unit(1.))
             .border_color(p.border)
-            .bg(p.sidebar)
+            .bg(p.toolbar)
             .child(switch)
             .child(div().flex_1().min_w_0().when(!narrow, |d| {
                 d.mx(unit(6.))
@@ -138,7 +138,7 @@ impl Panel<'_> {
                     .text_color(p.text)
                     .child(tr(zh, "还没有打开工作副本", "No working copy open")),
             )
-            .child(div().text_size(text(12.)).child(tr(
+            .child(div().text_size(text(12.)).line_height(text(18.)).child(tr(
                 zh,
                 "从仓库检出，或打开已检出的本地目录。",
                 "Check out a folder or open an existing local working copy.",
@@ -184,7 +184,7 @@ impl Panel<'_> {
                 .gap(unit(8.))
                 .px(unit(14.))
                 .py(unit(8.))
-                .border_b_1()
+                .border_b(unit(1.))
                 .border_color(p.border)
         };
         let path = b.target(false);
@@ -245,6 +245,7 @@ impl Panel<'_> {
                 div()
                     .font(mono(cx))
                     .text_size(text(12.))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(p.info)
                     .child(b.revision_label(cx)),
             )
@@ -295,9 +296,9 @@ impl Panel<'_> {
             .map(str::to_owned),
         )
         .h(unit(30.))
-        .bg(p.sidebar)
+        .bg(p.chip)
         .font_weight(FontWeight::MEDIUM)
-        .border_b_1()
+        .border_b(unit(1.))
         .border_color(p.border);
         let mut rows = column()
             .flex_1()
@@ -402,7 +403,7 @@ impl Panel<'_> {
                         .gap(unit(3.))
                         .px(unit(12.))
                         .py(unit(8.))
-                        .border_b_1()
+                        .border_b(unit(1.))
                         .border_color(p.border)
                         .cursor_pointer()
                         .hover(move |s| s.bg(p.hover))
@@ -416,6 +417,7 @@ impl Panel<'_> {
                                 .child(
                                     div()
                                         .font(mono(cx))
+                                        .font_weight(FontWeight::MEDIUM)
                                         .text_color(p.info)
                                         .child(format!("r{}", r["revision"])),
                                 )
@@ -466,8 +468,8 @@ impl Panel<'_> {
                     .flex_none()
                     .when_else(
                         wide,
-                        |d| d.w(unit(sidebar)).border_l_1(),
-                        |d| d.h(relative(0.4)).border_t_1(),
+                        |d| d.w(unit(sidebar)).border_l(unit(1.)),
+                        |d| d.h(relative(0.4)).border_t(unit(1.)),
                     )
                     .border_color(p.border)
                     .child(side)

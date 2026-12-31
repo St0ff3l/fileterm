@@ -816,7 +816,6 @@ window.renderPreview = (id, mode, shape) => {
   const theme = mode === 'light' ? 'fileterm-light' : 'fileterm-dark'
   document.documentElement.dataset.buttonShape = shape === 'classic' ? 'classic' : 'pill'
   setLocale('zhCN')
-  applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))
   window.__previewBookmarks = id === 'bookmarks-saved' ? bookmarks : undefined
   previewFileterm.listSshTunnels = async () => (id === 'session-tunnel-list' ? sessionRegions.tunnels : [])
   window.fileterm =
@@ -833,7 +832,7 @@ window.renderPreview = (id, mode, shape) => {
       ? {
           ...previewFileterm,
           ...serverApi,
-          platform: id === 'settings-file-icons' ? 'darwin' : serverApi.platform,
+          platform: id === 'settings-file-icons' || id.startsWith('settings-agent') ? 'darwin' : serverApi.platform,
           getMcpAgentSetup: async () => agentSetup,
           getConnectionLibrary: async () => ({ profiles: [], folders: [] }),
           getWebDavSyncConfig: async () => ({
@@ -856,7 +855,8 @@ window.renderPreview = (id, mode, shape) => {
           : previewFileterm
   if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
 
-  if (fileMenuScenes.includes(id)) window.fileterm = { ...previewFileterm, ...workspaceApi, isDesktop: true }
+  if (fileMenuScenes.includes(id))
+    window.fileterm = { ...previewFileterm, ...workspaceApi, isDesktop: true, platform: 'darwin' }
   if (id.startsWith('connection-svn') || id === 'connection-saved' || id === 'connection-test-error') {
     window.fileterm = { ...previewFileterm, platform: 'darwin' }
   }
@@ -869,5 +869,9 @@ window.renderPreview = (id, mode, shape) => {
       getUpdateStatus: async () => ({ state: 'idle' })
     }
   }
+  // Set the platform before resolving fonts, even when reusing the previous scene's document.
+  if (window.fileterm?.platform === 'darwin') document.documentElement.dataset.platform = 'darwin'
+  else delete document.documentElement.dataset.platform
+  applyThemeVariables(theme, createDefaultThemeConfig(mode === 'light' ? 'light' : 'dark'))
   flushSync(() => reactRoot.render(<React.Fragment key={`${id}-${mode}`}>{renderContent(id, theme)}</React.Fragment>))
 }

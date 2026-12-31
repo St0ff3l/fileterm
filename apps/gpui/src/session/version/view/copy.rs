@@ -8,7 +8,7 @@ fn bar(p: Palette) -> Div {
         .pl(unit(10.))
         .pr(unit(8.))
         .gap(unit(3.))
-        .border_b_1()
+        .border_b(unit(1.))
         .border_color(p.border)
 }
 pub(super) fn search(
@@ -22,7 +22,7 @@ pub(super) fn search(
     let input = field.clone();
     p.input_surface(
         row()
-            .border_1()
+            .border(unit(1.))
             .rounded(unit(4.))
             .pl(unit(6.))
             .gap(unit(4.))
@@ -258,7 +258,7 @@ impl Panel<'_> {
             .py(unit(2.))
             .px(unit(8.))
             .min_h(unit(27.))
-            .border_t_1()
+            .border_t(unit(1.))
             .border_color(p.border)
             .child(
                 div()
@@ -306,7 +306,7 @@ impl Panel<'_> {
                     .flex_none()
                     .px(unit(8.))
                     .pb(unit(5.))
-                    .border_b_1()
+                    .border_b(unit(1.))
                     .border_color(p.border)
                     .child(search(&b.filter, p, 24., w, cx)),
             )
@@ -346,6 +346,7 @@ impl Panel<'_> {
                     .w(unit(1.))
                     .h_full()
                     .bg(p.border)
+                    .focus_visible(move |s| s.bg(p.outline))
                     .child(
                         div()
                             .absolute()
@@ -354,7 +355,15 @@ impl Panel<'_> {
                             .left(-unit(3.))
                             .w(unit(7.))
                             .cursor_col_resize()
-                            .hover(move |s| s.bg(p.outline.opacity(0.4))),
+                            .group("vc-grip")
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(unit(3.))
+                                    .h_full()
+                                    .w(unit(1.))
+                                    .group_hover("vc-grip", move |s| s.bg(p.outline)),
+                            ),
                     )
                     .on_mouse_down(
                         MouseButton::Left,
@@ -407,10 +416,27 @@ impl Panel<'_> {
                 .h_full()
                 .px(unit(8.))
                 .rounded_none()
-                .toolbar_label(label)
-                .text_size(text(12.))
+                .accessibility_label(label)
+                .child(
+                    div()
+                        .text_size(text(12.))
+                        .font_weight(if selected {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .child(label),
+                )
                 .when(selected, |s| {
-                    s.border_b_2().border_color(p.outline).text_color(p.text)
+                    s.text_color(p.text).child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .h(unit(2.))
+                            .bg(p.outline),
+                    )
                 })
                 .disabled(id == "history" && (busy || editing))
                 .on_click(self.cmd(id, label, cx))
@@ -431,7 +457,10 @@ impl Panel<'_> {
                         .child(inherited_icon("app-code", 12.))
                         .toolbar_label(patch)
                         .when(!disabled && b.preview["action"] == "diff", |d| {
-                            d.bg(p.accent_muted).text_color(p.highlight)
+                            d.bg(p.accent_muted)
+                                .border(unit(1.))
+                                .border_color(p.outline.opacity(0.35))
+                                .text_color(p.highlight)
                         })
                         .disabled(disabled)
                         .on_click(self.cmd("diff", patch, cx)),
@@ -479,7 +508,7 @@ impl Panel<'_> {
                     .min_h(unit(26.))
                     .px(unit(12.))
                     .gap(unit(6.))
-                    .border_b_1()
+                    .border_b(unit(1.))
                     .border_color(p.border)
                     .child(p.file_icon(path, false, false, 15.))
                     .child(
@@ -496,6 +525,8 @@ impl Panel<'_> {
                                 .py(unit(1.))
                                 .bg(p.chip)
                                 .text_size(text(10.))
+                                .line_height(text(13.))
+                                .font_weight(FontWeight::MEDIUM)
                                 .text_color(p.muted)
                                 .child(if b.preview["staged"] == true {
                                     tr(zh, "已暂存", "Staged")
@@ -528,7 +559,7 @@ impl Panel<'_> {
                 b.review_scroll.clone(),
                 b.split,
                 b.wrap,
-                string(&b.preview["path"]),
+                w,
                 cx,
             ));
         }
@@ -556,7 +587,7 @@ impl Panel<'_> {
             .py(unit(14.))
             .font(mono(cx))
             .text_size(text(12.))
-            .line_height(text(20.))
+            .line_height(text(19.8))
             .overflow_y_scrollbar()
             .id("vc-patch-output");
         if output.len() > 256 * 1024 {
@@ -570,9 +601,7 @@ impl Panel<'_> {
                     .min_h(unit(20.))
                     .flex_none()
                     .px(unit(14.))
-                    .when(added, |d| {
-                        d.text_color(p.success).bg(p.success.opacity(0.1))
-                    })
+                    .when(added, |d| d.text_color(p.success).bg(p.success_surface))
                     .when(removed, |d| d.text_color(p.danger).bg(p.danger_surface))
                     .when(line.starts_with("@@"), |d| {
                         d.text_color(p.info).bg(p.accent_muted)

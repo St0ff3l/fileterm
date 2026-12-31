@@ -107,115 +107,88 @@ impl Node {
     }
     pub(super) fn rails(&self, p: Palette) -> Div {
         let colors = colors(p);
-        div()
-            .relative()
-            .h_full()
-            .children(
-                self.passing
+        let rails = self
+            .passing
+            .iter()
+            .chain(
+                self.outgoing
                     .iter()
-                    .chain(
-                        self.outgoing
-                            .iter()
-                            .filter(|(lane, _)| !self.passing.iter().any(|(pass, _)| pass == lane)),
-                    )
-                    .map(|(lane, c)| {
-                        div()
-                            .absolute()
-                            .left(unit(16. + *lane as f32 * 14.))
-                            .w(unit(1.75))
-                            .h_full()
-                            .bg(colors[*c])
-                    }),
+                    .filter(|(lane, _)| !self.passing.iter().any(|(pass, _)| pass == lane)),
             )
-            .when_some(self.dashed.filter(|_| !self.head), |d, col| {
-                d.child(
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, _, w, _| {
-                            let mut y = px(0.);
-                            while y < bounds.size.height {
-                                w.paint_quad(fill(
-                                    Bounds::new(
-                                        bounds.origin + point(unit(16.25 + col as f32 * 14.), y),
-                                        size(unit(1.5), (bounds.size.height - y).min(unit(3.))),
-                                    ),
-                                    p.faint,
-                                ));
-                                y += unit(5.);
-                            }
-                        },
-                    )
-                    .size_full(),
-                )
-            })
+            .map(|&(lane, color)| (lane, Some(colors[color])))
+            .chain(self.dashed.filter(|_| !self.head).map(|lane| (lane, None)))
+            .collect::<Vec<_>>();
+        div().h_full().child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, w, _| {
+                    for (lane, color) in rails {
+                        let x = bounds.left() + lane_x(lane);
+                        let mut path = stroke(color.is_none());
+                        path.move_to(point(x, bounds.top()));
+                        path.line_to(point(x, bounds.bottom()));
+                        if let Ok(line) = path.build() {
+                            w.paint_path(line, color.unwrap_or(p.faint));
+                        }
+                    }
+                },
+            )
+            .size_full(),
+        )
     }
     pub(super) fn paint(self, p: Palette) -> Div {
         let colors = colors(p);
         let tint = colors[self.color];
         let lane = self.lane;
-        let size = if self.head {
-            11.
+        let (radius, width) = if self.head {
+            (4.5, 2.)
         } else if self.merge {
-            9.
+            (4., 1.8)
         } else {
-            7.
+            (3.5, 1.)
         };
-        let circle = div()
-            .absolute()
-            .rounded_full()
-            .size(unit(size))
-            .left(unit(17. + 14. * lane as f32 - size / 2.))
-            .top(unit(13. - size / 2.))
-            .bg(p.panel)
-            .flex()
-            .items_center()
-            .justify_center()
-            .when_else(
-                self.head || self.merge,
-                |d| d.border_2().border_color(tint),
-                |d| d.bg(tint).border_1().border_color(p.panel),
-            )
-            .when(self.head, |d| {
-                d.child(div().size(unit(3.)).rounded_full().bg(tint))
-            });
+        let circle = if self.head || self.merge {
+            dot(lane, radius, width, p.panel, tint)
+        } else {
+            dot(lane, radius, width, tint, p.panel)
+        }
+        .when(self.head, |d| {
+            d.flex()
+                .items_center()
+                .justify_center()
+                .child(div().size(unit(3.2)).rounded_full().bg(tint))
+        });
         let lines = canvas(
             |_, _, _| (),
             move |bounds, _, w, _| {
-                let at = |col: usize, y: f32| {
-                    bounds.origin + point(unit(17. + 14. * col as f32), unit(y))
-                };
-                let mut stroke = |from: usize, to: usize, y1: f32, y2: f32, color: Hsla| {
-                    let mut path =
-                        PathBuilder::stroke(unit(if color == p.faint { 1.5 } else { 1.75 }));
-                    path.move_to(at(from, y1));
-                    if from == to {
-                        path.line_to(at(to, y2));
-                    } else {
-                        path.cubic_bezier_to(at(to, y2), at(from, y2), at(to, y1));
-                    }
-                    if let Ok(line) = path.build() {
-                        w.paint_path(line, color);
-                    }
-                };
+                let at = |col: usize, y: f32| bounds.origin + point(lane_x(col), unit(y));
+                let mut segment =
+                    |from: usize, to: usize, y1: f32, y2: f32, color: Option<Hsla>| {
+                        let mut path = stroke(color.is_none());
+                        path.move_to(at(from, y1));
+                        if from == to {
+                            path.line_to(at(to, y2));
+                        } else {
+                            path.cubic_bezier_to(at(to, y2), at(from, y2), at(to, y1));
+                        }
+                        if let Ok(line) = path.build() {
+                            w.paint_path(line, color.unwrap_or(p.faint));
+                        }
+                    };
                 if self.incoming {
-                    stroke(lane, lane, 0., 13., tint);
+                    segment(lane, lane, 0., 13., Some(tint));
                 }
                 for &(col, id) in &self.passing {
-                    stroke(col, col, 0., 26., colors[id])
+                    segment(col, col, 0., 26., Some(colors[id]))
                 }
                 for &(col, id) in &self.outgoing {
-                    stroke(lane, col, 13., 26., colors[id])
+                    segment(lane, col, 13., 26., Some(colors[id]))
                 }
                 if let Some(col) = self.dashed {
-                    let end = if self.head { 13 } else { 26 };
-                    for y in (0..end).step_by(5) {
-                        stroke(
-                            col,
-                            if self.head && y + 5 >= end { lane } else { col },
-                            y as f32,
-                            (y + 3).min(end) as f32,
-                            p.faint,
-                        );
+                    if self.head {
+                        segment(col, lane, 0., 13., None);
+                    } else {
+                        segment(col, col, 0., 26., None);
                     }
                 }
             },
@@ -224,8 +197,68 @@ impl Node {
         div().h_full().relative().child(lines).child(circle)
     }
 }
+fn lane_x(lane: usize) -> Pixels {
+    unit(17. + 14. * lane as f32)
+}
+
+fn stroke(dashed: bool) -> PathBuilder {
+    let path = PathBuilder::default().with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: f32::from(unit(if dashed { 1.5 } else { 1.75 })),
+        line_cap: LineCap::Round,
+        ..Default::default()
+    }));
+    if dashed {
+        path.dash_array(&[unit(3.), unit(2.)])
+    } else {
+        path
+    }
+}
+
+// SVG strokes straddle the circle radius, while GPUI borders are inset.
+fn dot(lane: usize, radius: f32, width: f32, fill: Hsla, border: Hsla) -> Div {
+    let size = unit(radius * 2. + width);
+    div()
+        .absolute()
+        .rounded_full()
+        .size(size)
+        .left(lane_x(lane) - size / 2.)
+        .top(unit(13.) - size / 2.)
+        .bg(fill)
+        .border(unit(width))
+        .border_color(border)
+}
+
+pub(super) fn uncommitted(p: Palette, lane: usize) -> Div {
+    div()
+        .relative()
+        .h_full()
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, w, _| {
+                    let x = bounds.left() + lane_x(lane);
+                    let mut path = stroke(true);
+                    path.move_to(point(x, bounds.top() + unit(13.)));
+                    path.line_to(point(x, bounds.bottom()));
+                    if let Ok(line) = path.build() {
+                        w.paint_path(line, p.faint);
+                    }
+                },
+            )
+            .size_full(),
+        )
+        .child(dot(lane, 3.5, 1.6, p.panel, p.faint))
+}
+
 fn colors(p: Palette) -> [Hsla; 6] {
-    [p.outline, p.success, p.purple, p.warning, p.info, p.danger]
+    [
+        p.outline,
+        p.success,
+        p.terminal_magenta(),
+        p.warning,
+        p.info,
+        p.danger,
+    ]
 }
 
 // Each active lane awaits a parent. Merge lanes end when their parent is already pending.

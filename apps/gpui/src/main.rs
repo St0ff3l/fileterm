@@ -165,6 +165,8 @@ fn initialize(cx: &mut App, store: &Store) -> WindowOptions {
     cx.text_system()
         .add_fonts(include!(concat!(env!("OUT_DIR"), "/fonts.rs")))
         .expect("FileTerm fonts");
+    #[cfg(target_os = "macos")]
+    ui::detect_ui_family(cx.text_system());
     let (bounds, minimum) = window_geometry::initial(store, cx);
     WindowOptions {
         #[cfg(target_os = "linux")]

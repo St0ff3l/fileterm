@@ -214,7 +214,7 @@ impl Panel<'_> {
                 d.child(p.file_icon(&name, true, !closed, 14.))
                     .hover(move |s| s.bg(p.hover))
             })
-            .child(ellipsis(name))
+            .child(ellipsis(name).line_height(text(if key.is_empty() { 15.4 } else { 16.8 })))
             .on_click(self.edit(cx, move |b, _| {
                 let k = (staged, key.clone());
                 if !b.collapsed.remove(&k) {
@@ -371,10 +371,11 @@ impl Panel<'_> {
                     .gap(unit(5.))
                     .overflow_hidden()
                     .child(p.file_icon(path, false, false, 14.))
-                    .child(ellipsis(name.to_owned()))
+                    .child(ellipsis(name.to_owned()).line_height(text(16.8)))
                     .when(!b.tree && !dir.is_empty(), |d| {
                         d.child(
                             ellipsis(dir.to_owned())
+                                .line_height(text(15.4))
                                 .flex_1()
                                 .text_size(text(11.))
                                 .text_color(p.faint),
@@ -402,6 +403,7 @@ impl Panel<'_> {
                     .font(mono(cx))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(text(11.))
+                    .line_height(text(11.))
                     .text_center()
                     .text_color(color)
                     .child(status_code(status).to_owned()),

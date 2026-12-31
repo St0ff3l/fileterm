@@ -2,6 +2,7 @@ use super::{controls::*, *};
 use crate::ui::PanelButton as _;
 use crate::ui::presets;
 use crate::ui::unit;
+use gpui_kit::BoxShadow;
 use std::sync::{Arc, LazyLock};
 
 macro_rules! image_variant {
@@ -209,17 +210,14 @@ impl Workspace {
                     .pt(unit(10.))
                     .pb(unit(12.))
                     .border_1()
-                    .border_color(if selected {
-                        p.border.opacity(0.)
-                    } else {
-                        p.border
-                    })
+                    .relative()
                     .rounded(unit(10.))
-                    .hover(|d| d.bg(p.hover))
-                    .when(selected, |d| {
-                        d.bg(p.hover).child(outline(p.highlight, 12., 3., 3.))
+                    .focus_visible(|d| {
+                        d.shadow(vec![
+                            BoxShadow::new(unit(0.), unit(0.), p.outline).spread_radius(unit(6.)),
+                            BoxShadow::new(unit(0.), unit(0.), p.panel).spread_radius(unit(4.)),
+                        ])
                     })
-                    .focus_visible(|d| d.border_color(p.highlight))
                     .child(div().w_full().h(unit(72.)).child(preview(
                         p,
                         theme,
@@ -248,7 +246,15 @@ impl Workspace {
                         }
                     }));
                 HoverButton::new(button, move |d, t| {
-                    d.bg(p.hover.opacity(if selected { 1. } else { t }))
+                    let d = d.top(unit(-t));
+                    if selected {
+                        d.bg(p.hover)
+                            .border_color(p.border.opacity(0.))
+                            .child(outline(p.outline, 12., 3., 3.))
+                    } else {
+                        d.bg(p.hover_color(p.card, p.hover, t))
+                            .border_color(p.hover_color(p.border, p.faint, t))
+                    }
                 })
             }))
     }
@@ -264,6 +270,11 @@ impl Workspace {
             .find(|v| v.0 == active)
             .map(|item| tr(zh, item.1, item.2))
             .unwrap_or_default();
+        let caption_height = if zh && cfg!(target_os = "macos") {
+            17.
+        } else {
+            15.
+        };
         let mut picker = div()
             .flex()
             .flex_wrap()
@@ -291,9 +302,21 @@ impl Workspace {
                         .tab_index(0)
                         .size(unit(40.))
                         .rounded(unit(11.))
-                        .hover(|d| d.bg(p.hover))
-                        .focus_visible(|d| d.bg(p.active))
-                        .when(selected, |d| d.child(outline(p.highlight, 15., 4., 2.)))
+                        .relative()
+                        .group("app-icon-option")
+                        .focus_visible(|d| {
+                            d.shadow(vec![
+                                BoxShadow::new(unit(0.), unit(0.), p.focus_ring)
+                                    .spread_radius(unit(6.)),
+                            ])
+                        })
+                        .child(if selected {
+                            outline(p.outline, 15., 4., 2.)
+                        } else {
+                            outline(p.border_strong, 14., 3., 1.)
+                                .invisible()
+                                .group_hover("app-icon-option", |s| s.visible())
+                        })
                         .child(
                             img(ImageSource::Custom(Arc::new(move |w, cx| {
                                 let side = (f32::from(unit(40.)) * w.scale_factor()).round().max(1.)
@@ -315,6 +338,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(unit(9.))
+                    .relative()
                     .when(divider, |d| {
                         d.child(
                             div()
@@ -329,7 +353,7 @@ impl Workspace {
                     .child(
                         div()
                             .text_size(crate::ui::text(12.))
-                            .line_height(crate::ui::text(15.))
+                            .line_height(crate::ui::text(caption_height))
                             .text_color(p.muted)
                             .child(title),
                     )
@@ -356,6 +380,15 @@ impl Workspace {
                     .gap(unit(6.))
                     .child(
                         line()
+                            .flex_wrap()
+                            .gap_x(unit(10.))
+                            .gap_y(unit(4.))
+                            .text_size(crate::ui::text(13.))
+                            .line_height(crate::ui::text(if zh && cfg!(target_os = "macos") {
+                                18.
+                            } else {
+                                15.
+                            }))
                             .child(div().font_weight(FontWeight::BOLD).child(tr(
                                 zh,
                                 "应用图标",
@@ -364,6 +397,8 @@ impl Workspace {
                             .child(
                                 div()
                                     .text_size(crate::ui::text(12.))
+                                    .line_height(crate::ui::text(caption_height))
+                                    .font_weight(FontWeight::NORMAL)
                                     .text_color(p.muted)
                                     .child(title),
                             ),
@@ -391,10 +426,9 @@ impl Workspace {
         let zh = self.zh;
         let stacked = crate::ui::design(w.viewport_size().width) <= 560.;
         let field = |key, label| {
-            self.pref_select(
+            self.select_field(
                 key,
-                label,
-                "",
+                appearance_field(self.palette, label),
                 vec![
                     (
                         json!("fileterm"),
@@ -407,7 +441,6 @@ impl Workspace {
                 ],
                 cx,
             )
-            .gap(unit(7.))
             .when(!stacked, |d| d.w_auto().flex_1())
         };
         div()
@@ -494,8 +527,7 @@ impl Workspace {
         );
         let stacked = crate::ui::design(w.viewport_size().width) <= 760.;
         let control = |title| {
-            field_label(p, title)
-                .gap(unit(7.))
+            appearance_field(p, title)
                 .when(stacked, |d| d.flex_none().w_full())
                 .when(!stacked, |d| d.flex_basis(unit(180.)).min_w(unit(160.)))
         };
@@ -556,7 +588,7 @@ impl Workspace {
             .child(control(name).child(field))
             .child(actions);
         // The heading has an 8px bottom margin and the hint pulls up 4px.
-        let heading = section(p, tr(zh, "主题自定义", "Theme customization"))
+        let heading = appearance_section(p, tr(zh, "主题自定义", "Theme customization"))
             .gap(unit(4.))
             .child(hint(p, tr(
                 zh,
@@ -619,12 +651,12 @@ impl Workspace {
                 .child(self.font_controls(cx))
                 .child(self.color_groups(true, cx));
         }
-        let panel = panel().child(section(p,tr(zh,"外观与主题","Appearance and theme")).child(self.theme_cards(cx)).child(self.app_icons(cx)))
+        let panel = panel().child(appearance_section(p,tr(zh,"外观与主题","Appearance and theme")).child(self.theme_cards(cx)).child(self.app_icons(cx)))
             .child(custom)
-            .child(section(p,tr(zh,"界面与文件区域","Interface and file panels"))
+            .child(appearance_section(p,tr(zh,"界面与文件区域","Interface and file panels"))
             .child(tools_hint(w,p,tr(zh,"界面缩放会同时放大布局与文字，界面字号会额外放大文字；综合字号上限为 200%。终端文字保留独立字号，可保存文件面板布局。","Interface zoom scales the layout and text; interface text size adds to that scale, up to 200% combined. Terminal text keeps its own size; save the file panel layout here.")))
-            .child(self.pref_select("uiZoomPercent",tr(zh,"界面缩放","Interface Zoom"),"",(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx).gap(unit(7.)))
-            .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface text size"),"",(80..=150).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx).gap(unit(7.))
+            .child(self.select_field("uiZoomPercent",appearance_field(p,tr(zh,"界面缩放","Interface Zoom")),(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
+            .child(self.select_field("uiFontScalePercent",appearance_field(p,tr(zh,"界面字号","Interface text size")),(80..=150).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx)
                 .child(hint(p,theme::effective_scale(&self.store.preferences,zh)).mt(-unit(4.))))
             .child(self.icon_theme_fields(w, cx))
             .child(div().flex().flex_col().gap(unit(10.))
@@ -636,7 +668,7 @@ impl Workspace {
         #[cfg(any(target_os = "linux", test))]
         let panel = self.with_linux_mode(panel, cx);
         panel.child(
-            section(p, tr(zh, "窗口与应用", "Window & App"))
+            appearance_section(p, tr(zh, "窗口与应用", "Window & App"))
                 .when(cfg!(target_os = "macos"), |d| {
                     d.child(self.pref_check(
                         "showMacosMenuBarIcon",

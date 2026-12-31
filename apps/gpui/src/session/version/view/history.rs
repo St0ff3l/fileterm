@@ -68,11 +68,11 @@ impl Panel<'_> {
             .py(unit(3.))
             .text_size(text(11.))
             .text_color(p.muted)
-            .border_b_1()
+            .border_b(unit(1.))
             .border_color(p.border)
             .when(room <= 560., |d| d.flex_wrap())
             .when(b.kind == "git", |d| {
-                d.child(tr(zh, "分支", "Branches"))
+                d.child(div().text_color(p.faint).child(tr(zh, "分支", "Branches")))
                     .child(
                         div()
                             .w(unit(if b.branch == "all" && zh { 96. } else { 144. }))
@@ -141,7 +141,7 @@ impl Panel<'_> {
         let count = list(&b.status["changes"]).len();
         let (nodes, width, dirty) = graph::layout(&logs, git && count > 0 && !filtered);
         let columns =
-            |row: Div, graph: Div, description: Div, date: String, author: String, hash: Div| {
+            |row: Div, graph: Div, description: Div, date: Div, author: String, hash: Div| {
                 row.gap(unit(8.))
                     .pr(unit(10.))
                     .text_size(text(11.))
@@ -150,8 +150,7 @@ impl Panel<'_> {
                     .child(description.flex_1())
                     .when(room > 420., |d| {
                         d.child(
-                            ellipsis(date)
-                                .text_color(p.faint)
+                            date.text_color(p.faint)
                                 .w(unit(if room > 560. { 114. } else { 108. }))
                                 .flex_none(),
                         )
@@ -168,14 +167,14 @@ impl Panel<'_> {
         let head = columns(
             row()
                 .h(unit(24.))
-                .border_b_1()
+                .border_b(unit(1.))
                 .border_color(p.border)
-                .bg(p.sidebar)
+                .bg(p.chip)
                 .text_color(p.faint)
                 .font_weight(FontWeight::MEDIUM),
             div().pl(unit(10.)).child(tr(zh, "图谱", "Graph")),
             div().child(tr(zh, "描述", "Description")),
-            tr(zh, "修改时间", "Modified").into(),
+            ellipsis(tr(zh, "修改时间", "Modified")),
             tr(zh, "作者", "Author").into(),
             div().child(tr(zh, "提交", "Commit")),
         );
@@ -186,50 +185,37 @@ impl Panel<'_> {
             .overflow_y_scroll();
         let item = || {
             row()
-                .h(unit(26.))
-                .border_b_1()
-                .border_color(p.border.opacity(0.5))
-                .text_color(p.muted)
-        };
-        if let Some(lane) = dirty {
-            let x = unit(17. + 14. * lane as f32);
-            let graph = div()
                 .relative()
-                .h_full()
+                .h(unit(26.))
+                .line_height(text(15.4))
+                .text_color(p.muted)
                 .child(
                     div()
                         .absolute()
-                        .top(unit(9.))
-                        .left(x - unit(4.))
-                        .size(unit(8.))
-                        .border_1()
-                        .border_color(p.faint)
-                        .rounded_full(),
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(unit(1.))
+                        .bg(p.border.opacity(0.5)),
                 )
-                .children([18., 23.].map(|y| {
-                    div()
-                        .absolute()
-                        .top(unit(y))
-                        .left(x)
-                        .w(unit(1.5))
-                        .h(unit(3.))
-                        .bg(p.faint)
-                }));
+        };
+        if let Some(lane) = dirty {
             let title = if zh {
                 format!("未提交的更改 ({count})")
             } else {
                 format!("Uncommitted Changes ({count})")
             };
             let desc = ellipsis(title.clone())
+                .line_height(text(16.8))
                 .text_size(text(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.text);
             rows = rows.child(
                 columns(
-                    item(),
-                    graph,
+                    item().text_color(p.faint),
+                    graph::uncommitted(p, lane),
                     desc,
-                    "—".into(),
+                    ellipsis("—"),
                     "—".into(),
                     div().child("*"),
                 )
@@ -287,6 +273,10 @@ impl Panel<'_> {
         let bottom = top + viewport;
         let overscan = unit(12. * 26.);
         let mut skipped = px(0.);
+        let trailing = nodes
+            .last()
+            .filter(|_| b.more)
+            .map(|node| node.rails(p).w(unit(width)));
         for (log, node) in logs.into_iter().zip(nodes) {
             let detail_height = b.expanded.get(graph::key(log));
             let height = unit(26. + detail_height.map_or(0., |v| v.get()));
@@ -344,9 +334,9 @@ impl Panel<'_> {
                         .max_w(unit(210.))
                         .h(unit(19.))
                         .rounded(unit(3.))
-                        .border_1()
+                        .border(unit(1.))
                         .border_color(color.opacity(0.45))
-                        .bg(color.opacity(0.16))
+                        .bg(p.panel.blend(color.opacity(0.16)))
                         .child(
                             row()
                                 .gap(unit(3.))
@@ -367,7 +357,7 @@ impl Panel<'_> {
                                     .px(unit(5.))
                                     .font_weight(FontWeight::NORMAL)
                                     .text_color(p.muted)
-                                    .border_l_1()
+                                    .border_l(unit(1.))
                                     .border_color(color.opacity(0.35)),
                             )
                         }
@@ -376,13 +366,20 @@ impl Panel<'_> {
                 }
             }
             desc = desc
-                .child(ellipsis(subject.to_owned()).text_size(text(12.)).flex_1())
+                .child(
+                    ellipsis(subject.to_owned())
+                        .text_size(text(12.))
+                        .line_height(text(16.8))
+                        .flex_1(),
+                )
                 .when(!expanded && lines.any(|s| !s.trim().is_empty()), |d| {
                     d.child(
                         div()
                             .px(unit(4.))
                             .rounded(unit(3.))
                             .bg(p.chip)
+                            .text_size(text(10.))
+                            .line_height(text(15.))
                             .text_color(p.faint)
                             .child("…"),
                     )
@@ -406,10 +403,20 @@ impl Panel<'_> {
                     .collect::<Vec<_>>()
                     .join(", ");
                 let content = row()
+                    .relative()
                     .flex_none()
                     .gap(unit(8.))
                     .bg(p.hover.opacity(0.45))
-                    .child(node.rails(p).w(unit(width)))
+                    .children([true, false].map(|top| {
+                        div()
+                            .absolute()
+                            .when_else(top, |d| d.top_0(), |d| d.bottom_0())
+                            .left_0()
+                            .right_0()
+                            .h(unit(1.))
+                            .bg(p.border.opacity(0.65))
+                    }))
+                    .child(node.rails(p).min_h(unit(44.)).w(unit(width)))
                     .child(
                         column()
                             .flex_1()
@@ -459,12 +466,15 @@ impl Panel<'_> {
                         }
                     })
             });
-            let hash = ellipsis(short).font(mono(cx)).text_color(p.info);
+            let hash = ellipsis(short)
+                .font(mono(cx))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.info);
             let commit = columns(
                 item(),
                 node.paint(p),
                 desc,
-                date(&log["date"]),
+                ellipsis(date(&log["date"])).text_right(),
                 author.to_owned(),
                 hash,
             );
@@ -501,16 +511,21 @@ impl Panel<'_> {
             let key = self.key.to_owned();
             rows = rows
                 .child(
-                    row().flex_none().h(unit(34.)).pl(unit(width + 8.)).child(
-                        tool(p, "vc-more")
-                            .toolbar_label(if self.busy {
-                                tr(zh, "正在加载更多提交…", "Loading more commits…")
-                            } else {
-                                tr(zh, "加载更多提交", "Load more commits")
-                            })
-                            .disabled(self.busy || self.editing)
-                            .on_click(self.cmd("more", "", cx)),
-                    ),
+                    row()
+                        .flex_none()
+                        .h(unit(34.))
+                        .gap(unit(8.))
+                        .children(trailing)
+                        .child(
+                            tool(p, "vc-more")
+                                .toolbar_label(if self.busy {
+                                    tr(zh, "正在加载更多提交…", "Loading more commits…")
+                                } else {
+                                    tr(zh, "加载更多提交", "Load more commits")
+                                })
+                                .disabled(self.busy || self.editing)
+                                .on_click(self.cmd("more", "", cx)),
+                        ),
                 )
                 .on_scroll(cx.listener(move |ws, e: &ScrollEvent, w, cx| {
                     if !filtered

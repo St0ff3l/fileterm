@@ -10,6 +10,7 @@ pub mod selection;
 mod terminal;
 mod theme;
 pub mod toggle;
+pub(crate) mod typography;
 use gpui_kit::{
     component::{Theme, ThemeMode},
     prelude::*,
@@ -157,73 +158,9 @@ pub(crate) fn form_textarea(
     .text_size(text(field_font_size(p, w)))
 }
 
-pub fn ui_font(prefs: &Value) -> Font {
-    let name = prefs["themeConfig"]["theme"]["fonts"]["ui"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .unwrap_or(if cfg!(target_os = "macos") {
-            "SF Pro Text"
-        } else {
-            "HarmonyOS Sans"
-        });
-    let mut fallback = Vec::new();
-    let family = match name {
-        "SF Pro Text" | "FileTerm.SystemUI." if cfg!(target_os = "macos") => {
-            fallback.push("PingFang SC".into());
-            ".SystemUIFont"
-        }
-        "FileTerm.SystemUI." => {
-            if cfg!(windows) {
-                fallback.extend(["Microsoft YaHei UI".into(), "Microsoft YaHei".into()]);
-            } else {
-                fallback.push("Noto Sans CJK SC".into());
-            }
-            ".SystemUIFont"
-        }
-        "HarmonyOS Sans" => {
-            fallback.push("HarmonyOS Sans SC".into());
-            name
-        }
-        _ => name,
-    };
-    fallback.extend(["Inter".into(), "Noto Sans SC".into(), "Segoe UI".into()]);
-    Font {
-        fallbacks: Some(FontFallbacks::from_fonts(fallback)),
-        ..font(family.to_owned())
-    }
-}
-
-pub fn code_font(family: SharedString) -> Font {
-    Font {
-        fallbacks: Some(FontFallbacks::from_fonts(
-            [
-                "JetBrains Mono",
-                "Noto Sans SC",
-                "Menlo",
-                "Consolas",
-                "Liberation Mono",
-            ]
-            .into_iter()
-            .filter(|name| *name != family.as_ref())
-            .map(Into::into)
-            .collect(),
-        )),
-        ..font(family)
-    }
-}
-
-pub fn mono(cx: &App) -> Font {
-    code_font(Theme::global(cx).mono_font_family.clone())
-}
-
-pub fn code_family(prefs: &Value) -> SharedString {
-    match prefs["themeConfig"]["theme"]["fonts"]["code"].as_str() {
-        Some(name) if !name.is_empty() => name.to_owned().into(),
-        _ if cfg!(windows) => "Consolas".into(),
-        _ if cfg!(target_os = "macos") => "Menlo".into(),
-        _ => "JetBrains Mono".into(),
-    }
-}
+#[cfg(target_os = "macos")]
+pub(crate) use typography::detect_ui_family;
+pub use typography::{code_family, code_font, mono, ui_font};
 
 mod scale;
 pub(crate) use scale::control_dpr;
@@ -298,6 +235,9 @@ pub struct Palette {
     pub card: Hsla,
     pub section: Hsla,
     pub chip: Hsla,
+    pub toolbar: Hsla,
+    pub success_surface: Hsla,
+    terminal_magenta: Option<Hsla>,
     pub terminal_surface: Hsla,
     pub modal: Hsla,
     pub panel: Hsla,
@@ -385,9 +325,13 @@ impl Palette {
         )
     }
 
-    pub(crate) fn hover_highlight(self, from: Hsla, amount: f32) -> Hsla {
+    pub(crate) fn terminal_magenta(self) -> Hsla {
+        self.terminal_magenta.unwrap_or(self.skill)
+    }
+
+    pub(crate) fn hover_color(self, from: Hsla, to: Hsla, amount: f32) -> Hsla {
         // HSL hue interpolation sweeps through green when starting from gray.
-        theme::mix(from, self.highlight, amount)
+        theme::mix(from, to, amount)
     }
 
     pub(crate) fn field_hover_border(self) -> Hsla {
@@ -638,6 +582,11 @@ impl Palette {
             card: color("surface-card"),
             section: color("surface-section"),
             chip: color("surface-chip"),
+            toolbar: control("surface-toolbar"),
+            success_surface: control("status-success-bg"),
+            terminal_magenta: css
+                .contains("--ref-terminal-magenta:")
+                .then(|| color("terminal-magenta")),
             terminal_surface: control("surface-terminal"),
             modal: color("surface-modal"),
             panel: color("surface-panel"),
@@ -854,7 +803,13 @@ mod tests {
             "Custom UI"
         );
         if cfg!(target_os = "macos") {
-            for p in [json!({}), prefs("SF Pro Text"), prefs("FileTerm.SystemUI.")] {
+            let default = super::ui_font(&json!({}));
+            assert!(matches!(
+                default.family.as_ref(),
+                "SF Pro Text" | "PingFang SC" | ".SystemUIFont"
+            ));
+            assert_eq!(default, super::ui_font(&prefs("")));
+            for p in [prefs("SF Pro Text"), prefs("FileTerm.SystemUI.")] {
                 let font = super::ui_font(&p);
                 assert_eq!(font.family.as_ref(), ".SystemUIFont");
                 assert_eq!(font.fallbacks.unwrap().fallback_list()[0], "PingFang SC");

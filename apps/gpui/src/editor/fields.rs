@@ -47,6 +47,12 @@ pub(crate) fn row() -> Div {
 }
 
 pub(crate) fn group(p: Palette, label: &'static str) -> Div {
+    // Center the legend on the fieldset line as its font size changes.
+    let legend_height = if cfg!(target_os = "macos") && !label.is_ascii() {
+        20.
+    } else {
+        16.
+    };
     let surface = if p.dark { p.panel } else { p.section };
     let radius = unit(if p.dark { 0. } else { 6. });
     div()
@@ -78,14 +84,14 @@ pub(crate) fn group(p: Palette, label: &'static str) -> Div {
         .child(
             div()
                 .absolute()
-                .top(unit(-8.))
+                .top(crate::ui::text(-legend_height * 0.5))
                 .left(unit(11.))
                 .px(unit(8.))
                 .bg(surface)
                 .text_color(p.text)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(crate::ui::text(14.))
-                .line_height(crate::ui::text(16.))
+                .line_height(crate::ui::text(legend_height))
                 .child(label),
         )
 }

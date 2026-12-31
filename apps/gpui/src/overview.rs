@@ -1,11 +1,10 @@
-use crate::ui::unit;
+use crate::ui::{typography::TrackedLabel, unit};
 use crate::{
     Page, Palette, Workspace, chrome::HoverButton, icon, manager::ordered_profiles, summary, tr,
 };
 use gpui_kit::{
-    App, BoxShadow, ClickEvent, Div, FontWeight, Hsla, Pixels, RenderOnce, Role, SharedString,
-    Size, Stateful, TestSupportExt, Window, base::animation::Lerp, container_query, div,
-    prelude::*,
+    BoxShadow, ClickEvent, Div, FontWeight, Hsla, Pixels, Role, Size, Stateful, TestSupportExt,
+    Window, container_query, div, prelude::*,
 };
 use serde_json::Value;
 use std::cmp::Reverse;
@@ -24,40 +23,6 @@ fn recent_profiles(profiles: &[Value]) -> Vec<&Value> {
     recent.sort_by_key(|p| Reverse(p["lastUsedAt"].as_i64()));
     recent.truncate(6);
     recent
-}
-
-// GPUI has no letter-spacing property. Shape these short, static labels as one
-// line to retain kerning and avoid rounding each advance at fractional scales.
-#[derive(IntoElement)]
-struct TrackedLabel(SharedString, f32, Option<Pixels>);
-
-impl RenderOnce for TrackedLabel {
-    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self(text, em, limit) = self;
-        let style = window.text_style();
-        let run = style.to_run(text.len());
-        let size = style.font_size.to_pixels(window.rem_size());
-        let spacing = size * em;
-        let line = window
-            .text_system()
-            .shape_line(text.clone(), size, &[run], None);
-        let width = line.width() + spacing * text.chars().count() as f32;
-        if limit.is_some_and(|available| width > available) {
-            return div().w_full().child(text);
-        }
-        div()
-            .relative()
-            .flex_none()
-            .text_left()
-            .w(width)
-            .h(style.line_height_in_pixels(window.rem_size()))
-            .children(text.char_indices().enumerate().map(|(index, (byte, c))| {
-                div()
-                    .absolute()
-                    .left(line.x_for_index(byte) + spacing * index as f32)
-                    .child(c.to_string())
-            }))
-    }
 }
 
 // CSS normal line-height for Chinese headings uses PingFang metrics on macOS.
@@ -257,7 +222,7 @@ impl Workspace {
                         .active(|d| d.bg(p.active).opacity(1.).top_0())
                 } else {
                     d.bg(p.hover.opacity(amount))
-                        .border_color(p.border.lerp(&p.faint, amount))
+                        .border_color(p.hover_color(p.border, p.faint, amount))
                         .active(|d| d.bg(p.hover).opacity(0.8).top_0())
                 }
             })
@@ -513,7 +478,7 @@ impl Workspace {
             ]
             .map(|button| {
                 HoverButton::new(button, move |d, amount| {
-                    d.border_color(p.hover_highlight(p.border, amount))
+                    d.border_color(p.hover_color(p.border, p.outline, amount))
                 })
             }),
         )
@@ -579,7 +544,11 @@ impl Workspace {
                     .items_center()
                     .justify_between()
                     .text_size(crate::ui::text(10.))
-                    .line_height(crate::ui::text(12.))
+                    .line_height(crate::ui::text(if cfg!(target_os = "macos") {
+                        11.
+                    } else {
+                        12.
+                    }))
                     .font(crate::ui::mono(cx))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
@@ -636,10 +605,16 @@ impl Workspace {
                 }
             }));
         HoverButton::new(card, move |d, amount| {
-            d.border_color(p.border.lerp(&p.faint, amount))
+            d.border_color(p.hover_color(p.border, p.faint, amount))
                 .child(HoverButton::new(
                     connect.opacity(amount),
-                    move |d, hover| d.child(icon(action, 16., p.hover_highlight(p.faint, hover))),
+                    move |d, hover| {
+                        d.child(icon(
+                            action,
+                            16.,
+                            p.hover_color(p.faint, p.highlight, hover),
+                        ))
+                    },
                 ))
         })
     }
@@ -657,9 +632,9 @@ mod tests {
     fn overview_hover_never_flashes_green_on_the_way_to_blue() {
         for theme in ["fileterm-dark", "fileterm-light"] {
             let p = crate::Palette::new(theme);
-            for from in [p.border, p.faint] {
+            for (from, to) in [(p.border, p.outline), (p.faint, p.highlight)] {
                 for step in 0..=20 {
-                    let color = gpui_kit::Rgba::from(p.hover_highlight(from, step as f32 / 20.));
+                    let color = gpui_kit::Rgba::from(p.hover_color(from, to, step as f32 / 20.));
                     assert!(color.g <= color.b + 0.001, "{theme} {step} {color:?}");
                 }
             }

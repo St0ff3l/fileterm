@@ -49,6 +49,7 @@ fn badge(p: Palette, count: usize, accent: bool) -> Div {
         .bg(if accent { p.accent } else { p.chip })
         .text_color(if accent { p.on_accent } else { p.faint })
         .text_size(text(10.))
+        .line_height(text(10.))
         .font_weight(FontWeight::SEMIBOLD)
         .child(count.to_string())
 }
@@ -89,7 +90,7 @@ fn glyph(
         .accessibility_label(title)
         .when(active, |b| {
             b.bg(p.accent_muted)
-                .border_1()
+                .border(unit(1.))
                 .border_color(p.outline.opacity(0.35))
                 .text_color(p.highlight)
         })
@@ -170,7 +171,7 @@ impl Panel<'_> {
             .min_h(unit(22.))
             .flex_none()
             .gap(unit(8.))
-            .border_t_1()
+            .border_t(unit(1.))
             .border_color(p.border)
             .px(unit(10.))
             .text_size(text(11.))
@@ -183,8 +184,8 @@ impl Panel<'_> {
                     .gap(unit(8.))
                     .bg(p.danger_surface)
                     .rounded(unit(6.))
-                    .border_1()
-                    .border_color(p.danger.opacity(0.28))
+                    .border(unit(1.))
+                    .border_color(p.border.blend(p.danger.opacity(0.28)))
                     .items_start()
                     .child(icon("app-circle-x", 16., p.danger))
                     .child(

@@ -202,7 +202,7 @@ impl crate::Workspace {
             if let diff = &data["diff"]
                 && diff.is_object()
             {
-                b.comparison = std::rc::Rc::new(Comparison::build(diff));
+                b.comparison = std::rc::Rc::new(Comparison::build(diff, string(&diff["path"])));
                 b.review_scroll.reset(b.comparison.len(b.split));
                 b.preview = json!({"action":"compare","path":diff["path"],"staged":diff["staged"]});
             }

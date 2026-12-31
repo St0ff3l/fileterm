@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::selection::SelectionControl;
 pub(super) use crate::ui::selection::radio_mark;
-use crate::ui::unit;
+use crate::ui::{typography::TrackedLabel, unit};
 use gpui_kit::base::RadioGroup;
 
 // Match .advanced-toggle-list. The kit group owns arrow navigation and tab stops.
@@ -115,6 +115,30 @@ pub(super) fn configured_badge(p: Palette, label: &'static str, active: bool) ->
         .child(label)
 }
 pub(super) fn section(p: Palette, title: &'static str) -> Div {
+    section_with_heading(p, div().line_height(crate::ui::text(15.)).child(title))
+}
+
+// Preserve normal wrapping for long translated headings. The Chinese labels
+// in the appearance panel use the renderer's h3 and theme-config-label tracking.
+fn appearance_caption(title: &'static str, spacing: f32, line: f32, mac_line: f32) -> Div {
+    let tracked = !title.is_ascii();
+    let height = if tracked && cfg!(target_os = "macos") {
+        mac_line
+    } else {
+        line
+    };
+    div().line_height(crate::ui::text(height)).when_else(
+        tracked,
+        |d| d.child(TrackedLabel(title.into(), spacing, Some(unit(140.)))),
+        |d| d.child(title),
+    )
+}
+
+pub(super) fn appearance_section(p: Palette, title: &'static str) -> Div {
+    section_with_heading(p, appearance_caption(title, 0.05, 15., 18.))
+}
+
+fn section_with_heading(p: Palette, heading: Div) -> Div {
     div()
         .flex()
         .flex_col()
@@ -122,14 +146,12 @@ pub(super) fn section(p: Palette, title: &'static str) -> Div {
         .min_w_0()
         .gap(unit(16.))
         .child(
-            div()
+            heading
                 .border_b_1()
                 .border_color(p.border)
                 .pb(unit(8.))
                 .text_size(crate::ui::text(13.))
-                .line_height(crate::ui::text(15.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
+                .font_weight(FontWeight::SEMIBOLD),
         )
 }
 // Match the renderer's .settings-tools-hint width in the active UI font.
@@ -178,6 +200,19 @@ pub(super) fn row(
         )
 }
 pub(super) fn field_label(p: Palette, title: &'static str) -> Div {
+    field_with_heading(
+        div()
+            .line_height(crate::ui::text(13.))
+            .text_color(p.muted)
+            .child(title),
+    )
+}
+
+pub(super) fn appearance_field(p: Palette, title: &'static str) -> Div {
+    field_with_heading(appearance_caption(title, 0.03, 13., 16.).text_color(p.faint)).gap(unit(7.))
+}
+
+fn field_with_heading(heading: Div) -> Div {
     div()
         .min_w_0()
         .flex_1()
@@ -185,12 +220,9 @@ pub(super) fn field_label(p: Palette, title: &'static str) -> Div {
         .flex_col()
         .gap(unit(6.))
         .child(
-            div()
-                .text_color(p.muted)
+            heading
                 .text_size(crate::ui::text(11.))
-                .line_height(crate::ui::text(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
+                .font_weight(FontWeight::SEMIBOLD),
         )
 }
 pub(super) fn line() -> Div {
@@ -354,26 +386,33 @@ impl Workspace {
         choices: Vec<(Value, String)>,
         cx: &Context<Self>,
     ) -> Div {
+        self.select_field(path, field_label(self.palette, label), choices, cx)
+            .when(!detail.is_empty(), |d| d.child(hint(self.palette, detail)))
+    }
+
+    pub(super) fn select_field(
+        &self,
+        path: &'static str,
+        field: Div,
+        choices: Vec<(Value, String)>,
+        cx: &Context<Self>,
+    ) -> Div {
         let generation = self.settings.generation;
         let expected = pref(&self.store.preferences, path).clone();
-        field_label(self.palette, label)
-            .flex_none()
-            .w_full()
-            .child(select(
-                path,
-                expected.clone(),
-                choices,
-                self.palette,
-                cx,
-                move |ws, v, w, cx| {
-                    if !ws.settings_current(generation)
-                        || pref(&ws.store.preferences, path) != &expected
-                    {
-                        return;
-                    }
-                    ws.set_preference(patch(&ws.store.preferences, path, v), w, cx);
-                },
-            ))
-            .when(!detail.is_empty(), |d| d.child(hint(self.palette, detail)))
+        field.flex_none().w_full().child(select(
+            path,
+            expected.clone(),
+            choices,
+            self.palette,
+            cx,
+            move |ws, v, w, cx| {
+                if !ws.settings_current(generation)
+                    || pref(&ws.store.preferences, path) != &expected
+                {
+                    return;
+                }
+                ws.set_preference(patch(&ws.store.preferences, path, v), w, cx);
+            },
+        ))
     }
 }

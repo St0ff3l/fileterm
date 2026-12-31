@@ -265,6 +265,10 @@ impl Workspace {
                 .on_click(cx.listener(|view, _, window, cx| view.close_editor(window, cx))),
         )
         .when(standalone, |d| d.h(unit(48.)).pl(unit(18.)));
+        // The form shell has 20px side padding and a 6px inset to each
+        // fieldset. Snap the same inset on both sides at fractional DPI.
+        let scale = window.scale_factor();
+        let inset = px((f32::from(unit(6.)) * scale).round() / scale);
         let page = div()
             .flex()
             .flex_col()
@@ -281,22 +285,17 @@ impl Workspace {
                     .mx(unit(20.))
                     .child(crate::scroll::pane(
                         format!("editor-scroll-{}", editor.section),
-                        div()
-                            .min_w_0()
-                            .pl(unit(7.))
-                            .pr(unit(6.))
-                            .child(body)
-                            .with_animation(
-                                format!("editor-body-{}", editor.section),
-                                Animation::new(std::time::Duration::from_millis(
-                                    if cx.reduce_motion() {
-                                        150
-                                    } else {
-                                        crate::motion::MOVE_MS
-                                    },
-                                )),
-                                |content, t| content.opacity(crate::motion::ease_out(t)),
-                            ),
+                        div().min_w_0().px(inset).child(body).with_animation(
+                            format!("editor-body-{}", editor.section),
+                            Animation::new(std::time::Duration::from_millis(
+                                if cx.reduce_motion() {
+                                    150
+                                } else {
+                                    crate::motion::MOVE_MS
+                                },
+                            )),
+                            |content, t| content.opacity(crate::motion::ease_out(t)),
+                        ),
                         p,
                     )),
             )

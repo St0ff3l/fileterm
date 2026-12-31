@@ -178,6 +178,8 @@ impl Palette {
             self.editor.apply(theme);
         }
         self.diff_editor.apply(theme);
+        self.terminal_magenta =
+            color(&theme["terminal"]["ansi"]["magenta"]).or(self.terminal_magenta);
         let original = *self;
         let mut comparison = None;
         if config["codeThemeId"] != "fileterm" || theme["overrides"].is_object() {
@@ -213,6 +215,8 @@ impl Palette {
             "--ref-surface-card" => card,
             "--ref-surface-section" => section,
             "--ref-surface-chip" => chip,
+            "--ref-surface-toolbar" => toolbar,
+            "--ref-status-success-bg" => success_surface,
             "--ref-surface-overlay" => overlay,
             "--ref-surface-context-menu" => context_menu,
             "--ref-surface-titlebar" => titlebar,
@@ -264,6 +268,8 @@ impl Palette {
         }
         // Explicit semantic colors take precedence over their reference tokens.
         for (key, slot) in [
+            ("--surface-toolbar", &mut self.toolbar),
+            ("--status-success-bg", &mut self.success_surface),
             ("--action-primary-bg", &mut self.accent),
             ("--action-primary-hover", &mut self.accent_hover),
             ("--action-primary-active", &mut self.accent_active),
@@ -308,6 +314,11 @@ impl Palette {
                 self.card
             } else {
                 elevated
+            });
+            self.toolbar = color(&theme["surfaceSidebar"]).unwrap_or(if !codex && !self.dark {
+                surface
+            } else {
+                self.card
             });
             self.input = color(&theme["surfaceInput"]).unwrap_or(if codex || !self.dark {
                 elevated
@@ -396,6 +407,7 @@ impl Palette {
                     *dst = c;
                 }
             }
+            self.success_surface = self.success.opacity(if self.dark { 0.14 } else { 0.10 });
             self.warning_text = if self.dark && self.warning == Hsla::from(rgb(0xffcc00)) {
                 rgb(0xe7c65b).into()
             } else {
@@ -421,6 +433,26 @@ fn file_editor_uses_resolved_monaco_colors() {
     }}}));
     assert_eq!(p.editor.background, Hsla::from(rgb(0x202020)));
     assert_eq!(p.editor.active_number, Hsla::from(rgb(0xabcdef)));
+}
+
+#[test]
+fn version_control_uses_toolbar_status_and_ansi_colors() {
+    for mode in ["dark", "light"] {
+        let base = super::presets::base("fileterm", mode);
+        let mut p = Palette::new(&format!("fileterm-{mode}"));
+        assert_eq!(p.terminal_magenta(), p.skill);
+        p.apply_config(base);
+        assert_eq!(
+            Some(p.terminal_magenta()),
+            color(&base["theme"]["terminal"]["ansi"]["magenta"])
+        );
+        assert_eq!(p.success_surface.a, if p.dark { 0.12 } else { 0.10 });
+        p.apply_config(&serde_json::json!({"variant":mode, "theme":{"overrides":{
+            "--ref-surface-toolbar":"#112233","--status-success-bg":"#123456"
+        }}}));
+        assert_eq!(p.toolbar, Hsla::from(rgb(0x112233)));
+        assert_eq!(p.success_surface, Hsla::from(rgb(0x123456)));
+    }
 }
 
 #[test]

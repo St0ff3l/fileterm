@@ -21,8 +21,8 @@ impl Panel<'_> {
             .min_h(unit(32.))
             .px(unit(10.))
             .py(unit(3.))
-            .bg(p.sidebar)
-            .border_b_1()
+            .bg(p.toolbar)
+            .border_b(unit(1.))
             .border_color(p.border)
             .when(self.width <= 760., |d| d.flex_wrap())
             .when(local, |d| {
@@ -68,7 +68,7 @@ impl Panel<'_> {
             tool(p, id)
                 .h(unit(20.))
                 .px(unit(7.))
-                .border_1()
+                .border(unit(1.))
                 .border_color(transparent_black())
         };
         let id = self.key.to_owned();
@@ -77,7 +77,7 @@ impl Panel<'_> {
             .gap(unit(2.))
             .h(unit(20.))
             .when(self.width > 470., |d| {
-                d.pl(unit(4.)).border_l_1().border_color(p.border)
+                d.pl(unit(4.)).border_l(unit(1.)).border_color(p.border)
             })
             .when(editing, |d| {
                 d.child(
@@ -144,7 +144,7 @@ impl Panel<'_> {
         let bar = p
             .input_surface(
                 row()
-                    .border_1()
+                    .border(unit(1.))
                     .h(unit(26.))
                     .gap(unit(6.))
                     .pl(unit(8.))
@@ -262,7 +262,7 @@ impl Panel<'_> {
             .justify_center()
             .bg(p.chip)
             .rounded(unit(12.))
-            .border_1()
+            .border(unit(1.))
             .border_color(p.border)
             .child(icon("app-svn", 24., p.muted));
         empty(p)
@@ -390,10 +390,11 @@ impl Panel<'_> {
                                     .text_size(text(12.))
                                     .text_color(p.text)
                                     .gap(unit(1.))
-                                    .line_height(text(16.))
+                                    .line_height(text(16.8))
                                     .child(ellipsis(name).font_weight(FontWeight::MEDIUM))
                                     .child(
                                         ellipsis(path.clone())
+                                            .line_height(text(15.4))
                                             .font(mono(cx))
                                             .text_color(p.faint)
                                             .text_size(text(11.)),
@@ -421,7 +422,7 @@ impl Panel<'_> {
             .id(if popup { "vc-popover" } else { "vc-card" })
             .test_support()
             .max_w_full()
-            .border_1()
+            .border(unit(1.))
             .border_color(p.border)
             .rounded(unit(6.))
             .overflow_hidden()
@@ -430,6 +431,7 @@ impl Panel<'_> {
             .when(popup, |d| {
                 d.w(unit((self.width - 16.).clamp(0., 360.)))
                     .bg(p.modal)
+                    .border_color(p.border_default)
                     .shadow_lg()
             })
             .child(
@@ -438,10 +440,11 @@ impl Panel<'_> {
                     .h(unit(28.))
                     .gap(unit(6.))
                     .bg(p.panel)
-                    .border_b_1()
+                    .border_b(unit(1.))
                     .border_color(p.border)
                     .px(unit(10.))
                     .text_size(text(11.))
+                    .font_weight(FontWeight::MEDIUM)
                     .child(icon("app-history", 13., p.muted))
                     .child(div().flex_1().text_left().child(tr(
                         zh,

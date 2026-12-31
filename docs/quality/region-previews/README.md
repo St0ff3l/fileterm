@@ -165,7 +165,7 @@ node apps/tauri/tests/browser/capture-dialog-previews.mjs --only session-files s
 
 ## 重录 GPUI 截图
 
-macOS 上可重录下面 25 组场景。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 25 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
+macOS 上可重录下面 25 组场景。预览脚本先设置场景对应的平台，再应用主题字体。核对默认字体时使用同一台 Mac，保留应用的默认字体设置。两条命令分别录制 Tauri 和 GPUI。核对后将 `apps/gpui/target/dialog-previews/<variant>/` 下同名的 25 张截图复制到 `gpui/<variant>/`，四种组合均需更新。
 
 ```bash
 node apps/tauri/tests/browser/capture-dialog-previews.mjs --only home-overview home-quick-hover version-empty version-git-diff \

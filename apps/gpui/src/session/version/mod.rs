@@ -634,9 +634,10 @@ impl Workspace {
             let result = task.await.map_err(|e| e.to_string()).and_then(|r| r);
             let result = match result {
                 Ok(data) if data["original"].is_string() => {
+                    let path = string(&req["path"]).to_owned();
                     let lines = cx
                         .background_executor()
-                        .spawn(async move { review::Comparison::build(&data) })
+                        .spawn(async move { review::Comparison::build(&data, &path) })
                         .await;
                     Ok(Response::Comparison(lines))
                 }
