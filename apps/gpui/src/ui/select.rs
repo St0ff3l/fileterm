@@ -380,7 +380,13 @@ impl RenderOnce for Dropdown {
             id: self.id.into(),
             picker,
             palette: self.palette,
-            header: self.header,
+            header: self.header.map(|(name, _)| {
+                if matches!(self.current.as_str(), Some("name-asc" | "name-desc")) {
+                    title.clone()
+                } else {
+                    name
+                }
+            }),
             style: self.style,
             disabled: self.disabled,
             title: title.into(),
@@ -395,7 +401,7 @@ struct Trigger {
     id: SharedString,
     picker: Entity<Picker>,
     palette: Palette,
-    header: Option<(String, String)>,
+    header: Option<String>,
     style: FieldStyle,
     disabled: bool,
     title: SharedString,
@@ -472,7 +478,7 @@ impl RenderOnce for Trigger {
         } else if compact {
             (27., 4., 12.)
         } else {
-            (22., 5., 12.)
+            (22., 5., 10.)
         };
         let angle = w.with_element_namespace(self.id.clone(), |w| {
             base::transition(
@@ -538,10 +544,24 @@ impl RenderOnce for Trigger {
                         p.focused_field(d.bg(p.hover), "dropdown-focus-inset")
                     })
             })
-            .when_some(header, |d, (label, _)| {
+            .when_some(header, |d, label| {
+                // ManagerSortHeader sizes to the displayed name column,
+                // including the direction suffix only for a name sort.
+                let mut style = w.text_style();
+                style.font_weight = FontWeight::NORMAL;
+                let width = w
+                    .text_system()
+                    .shape_line(
+                        label.clone().into(),
+                        super::text(font).to_pixels(w.rem_size()),
+                        &[style.to_run(label.len())],
+                        None,
+                    )
+                    .width()
+                    .ceil();
                 d.ml(unit(-4.))
                     .min_w_0()
-                    .w(unit(40. + label.chars().count() as f32 * 11.))
+                    .w(width + unit(8. + 6. + arrow) + px(2.))
                     .rounded(unit(4.))
                     .hover(|s| s.bg(self.palette.hover))
             })
@@ -558,7 +578,7 @@ impl RenderOnce for Trigger {
                         component::Icon::new(component::IconName::ChevronDown)
                             .invisible()
                             .min_w(unit(arrow + if standard { 4. } else { 0. }))
-                            .when(inline.is_some(), |i| i.hidden()),
+                            .when(inline.is_some() || header.is_some(), |i| i.hidden()),
                     )
                     .text_size(super::text(font))
                     // Select wraps the input in an auto-height div. A percentage height
@@ -584,9 +604,10 @@ impl RenderOnce for Trigger {
                     .when(header.is_some(), |s| {
                         s.h(unit(height))
                             .min_w_0()
-                            .px(unit(4.))
+                            .pl(unit(4.))
+                            .pr(unit(4. + 6. + arrow))
                             .py(unit(2.))
-                            .gap(unit(6.))
+                            .gap_0()
                             .bg(transparent_black())
                             .border_color(transparent_black())
                             .text_color(self.palette.faint)
@@ -641,7 +662,9 @@ impl RenderOnce for Trigger {
                             super::icon(
                                 "app-chevron-down",
                                 arrow,
-                                if pane && focused {
+                                if header.is_some() {
+                                    p.faint
+                                } else if pane && focused {
                                     p.highlight
                                 } else {
                                     p.muted

@@ -3,6 +3,20 @@ use serde_json::json;
 
 impl Workspace {
     #[cfg(target_os = "macos")]
+    pub(crate) fn preview_background_sessions(&mut self) {
+        self.set_background_fixture();
+    }
+
+    pub(super) fn set_background_fixture(&mut self) {
+        self.set_library_fixture(Page::Background);
+        let mut fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../visual/background_regions.json")).unwrap();
+        self.store.profiles = serde_json::from_value(fixture["profiles"].take()).unwrap();
+        self.store.preferences["maskConnectionAddresses"] = false.into();
+        self.sessions.snapshot = fixture;
+    }
+
+    #[cfg(target_os = "macos")]
     pub(crate) fn preview_call_records(&mut self) {
         self.set_library_fixture(Page::Records);
         let entries: Vec<serde_json::Value> =

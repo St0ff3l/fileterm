@@ -1,0 +1,20 @@
+{
+  "mcp": {
+    "source": "mcp",
+    "requestId": "approval-preview",
+    "title": "Read production configuration",
+    "summary": "Allow this operation to read a file from the connected server?",
+    "destructive": false,
+    "details": "cat /srv/config/app.yaml",
+    "requiresRiskAcknowledgement": true
+  },
+  "cli": {
+    "source": "cli",
+    "requestId": "preview-cli",
+    "title": "Update project notes",
+    "summary": "Allow this operation to update the selected file?",
+    "target": "Demo SSH · /srv/demo/notes.txt",
+    "destructive": true,
+    "requiresRiskAcknowledgement": false
+  }
+}

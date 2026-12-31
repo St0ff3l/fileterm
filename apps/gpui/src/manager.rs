@@ -329,17 +329,24 @@ impl Workspace {
                 "settings-close",
             ),
             Page::Commands => (
-                "app-terminal",
+                "material-terminal",
                 tr(self.zh, "命令管理器", "Command Manager"),
                 "manager-close",
             ),
             _ => (
-                "app-connections",
+                "material-settings_ethernet",
                 tr(self.zh, "连接管理器", "Connection Manager"),
                 "manager-close",
             ),
         };
         let p = self.palette;
+        let drag_space = || {
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .window_control_area(gpui_kit::WindowControlArea::Drag)
+        };
         div()
             .flex()
             .items_center()
@@ -347,15 +354,26 @@ impl Workspace {
             .h(unit(44.))
             .px(unit(16.))
             .gap(unit(8.))
-            .bg(if p.dark { p.sidebar } else { p.modal })
+            .bg(if page == Page::Settings && !p.dark {
+                p.modal
+            } else {
+                p.sidebar
+            })
             .border_b_1()
             .border_color(p.border)
-            .child(icon(glyph, 16., p.faint))
+            .child(icon(
+                glyph,
+                16.,
+                if page == Page::Settings {
+                    p.faint
+                } else {
+                    p.text
+                },
+            ))
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .when(page == Page::Settings, |d| d.flex_none().pr(unit(16.)))
+                    .flex_none()
+                    .when(page == Page::Settings, |d| d.pr(unit(16.)))
                     .h_full()
                     .flex()
                     .items_center()
@@ -364,16 +382,9 @@ impl Workspace {
                     .font_weight(FontWeight::MEDIUM)
                     .child(title),
             )
+            .when(page != Page::Settings, |d| d.child(drag_space()))
             .child(search)
-            .when(page != Page::Settings, |d| {
-                d.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .window_control_area(gpui_kit::WindowControlArea::Drag),
-                )
-            })
+            .when(page != Page::Settings, |d| d.child(drag_space()))
             .child(
                 p.close_button(id, false)
                     .accessibility_label(tr(self.zh, "关闭", "Close"))
@@ -498,12 +509,13 @@ impl Workspace {
             .h_full()
             .child(div().size_full().child(data).overflow_x_scrollbar())
             .child(self.drawer_at(page, handle, table_width, viewport_width, cx));
-        let search = self.manager_search(
+        let search = self.search_field(
             &controls.search,
-            width,
+            (width * 0.4).min(if standalone { 244. } else { 280. }),
             Manager::search_placeholder(page, zh),
             window,
             cx,
+            true,
         );
         let title = if standalone {
             self.standalone_header(page, search, cx)
@@ -568,17 +580,28 @@ impl Workspace {
                     .test_support(),
             )
             .when(standalone, |d| {
+                let folder = controls
+                    .active_folder(groups)
+                    .unwrap_or_else(|| {
+                        if commands {
+                            tr(zh, "全部命令", "All Commands")
+                        } else {
+                            tr(zh, "全部连接", "All Connections")
+                        }
+                    })
+                    .to_owned();
                 d.child(
                     div()
+                        .id("manager-footer")
                         .flex_none()
                         .flex()
                         .items_center()
-                        .justify_between()
+                        .gap(unit(9.))
                         .border_t_1()
                         .border_color(p.border)
-                        .bg(p.bg)
-                        .h(unit(28.))
-                        .px(unit(12.))
+                        .bg(if p.dark { p.bg } else { p.sidebar })
+                        .h(unit(32.))
+                        .px(unit(16.))
                         .text_size(crate::ui::text(12.))
                         .text_color(p.muted)
                         .child(format!(
@@ -590,7 +613,19 @@ impl Workspace {
                                 tr(zh, "个连接", "connections")
                             }
                         ))
-                        .child(format!("{} {}", groups.len(), tr(zh, "个分组", "groups"))),
+                        .child(div().flex_none().w(unit(1.)).h(unit(14.)).bg(p.border))
+                        .child(format!("{} {}", groups.len(), tr(zh, "个分组", "folders")))
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .id("manager-active-folder")
+                                .aria_label(folder.clone())
+                                .min_w_0()
+                                .truncate()
+                                .child(folder)
+                                .test_support(),
+                        )
+                        .test_support(),
                 )
             })
     }
@@ -603,7 +638,7 @@ impl Workspace {
         window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        self.workspace_search(
+        self.search_field(
             field,
             (width * 0.4).min(if window.window_handle() != self.main_window {
                 260.
@@ -613,6 +648,7 @@ impl Workspace {
             label,
             window,
             cx,
+            true,
         )
     }
 
@@ -624,11 +660,24 @@ impl Workspace {
         window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        self.search_field(field, width, label, window, cx, false)
+    }
+
+    fn search_field(
+        &self,
+        field: &Entity<InputState>,
+        width: f32,
+        label: &'static str,
+        window: &Window,
+        cx: &Context<Self>,
+        manager: bool,
+    ) -> impl IntoElement + use<> {
         let p = self.palette;
         let input = field.clone();
         let focused = field.focus_handle(cx).is_focused(window);
         div()
             .id("manager-search")
+            .relative()
             .w(unit(width))
             .h(unit(36.))
             .flex()
@@ -640,7 +689,12 @@ impl Workspace {
             .bg(p.card)
             .border_1()
             .border_color(p.border)
-            .when(focused, |d| {
+            .when(focused && manager, |d| {
+                // .connection-manager-search:focus-within uses --input-focus-shadow.
+                // The inline card background remains unchanged underneath it.
+                p.focused_field(d, "manager-search-focus-inset").bg(p.card)
+            })
+            .when(focused && !manager, |d| {
                 d.border_color(p.border_default).shadow(vec![
                     BoxShadow::new(unit(0.), unit(2.), p.focus_ring)
                         .blur_radius(unit(6.))

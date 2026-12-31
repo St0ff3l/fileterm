@@ -176,7 +176,7 @@ impl Workspace {
                                     .child(source.to_ascii_uppercase()),
                             )
                             .when(
-                                !id.starts_with("temporary-ssh-"),
+                                tab.is_some_and(Self::can_hide_external_session),
                                 |d| {
                                     d.child(
                                         p.icon_button("hide-session")

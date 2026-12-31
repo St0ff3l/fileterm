@@ -36,6 +36,6 @@ Tab 和 Shift+Tab 应让焦点进入可见区域。此前在 1280 × 480 测试�
 ## 保留差异与验证边界
 
 - 原版标准首页没有接收 `maskConnectionAddresses`。GPUI 保留既有遮罩，启用时非串口地址、提示与无障碍标签都使用遮罩，避免在录屏或读屏中泄漏地址。原版连接按钮位于仅在鼠标悬停时淡入的容器内，GPUI 另保留键盘聚焦时可见的焦点圈。
-- [原版打开保护](../../../apps/tauri/src/renderer/hooks/profile-open-guard.ts) 按 profile ID 去重，[工作区动作](../../../apps/tauri/src/renderer/hooks/workspace-tabs-session-actions.ts#L143) 在主窗口尚未恢复标签时暂存请求。[GPUI 会话层](../../../apps/gpui/src/session.rs#L532) 共用 `sessions.opening`，等待快照时打开另一连接或本地终端可能被忽略。首页未绕过该保护。并发打开、启动期点击、跨标签返回及失败后的真实连接重试仍需在会话层验证。
+- [会话打开与切换](session-open.md)已按连接 ID 去重。不同连接和本地终端可以并行打开。真实登录、首帧点击和跨窗口重试仍待验证。
 - [回归用例](../../../apps/gpui/src/overview/tests.rs) 用 GPUI 测试窗口分开派发按下与释放事件，检查命令提交状态。第二击单独派发，避免受打开请求未完成时的保护影响。测试使用独立目录和暂停的执行器，不实际建立远端连接或启动用户 Shell。
 - 静态预览只能核对呈现结果。仍需各平台实机验证系统菜单、辅助功能、连续切换焦点、真实连接和动画中间帧。没有依据静态截图判定全平台像素相同。

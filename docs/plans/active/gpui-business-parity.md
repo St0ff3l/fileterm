@@ -4,10 +4,13 @@
 
 [覆盖清单](../../quality/gpui-parity/README.md)按实际操作路径记录本轮对照。主线基准为 `321d4f8f`。历史交接批次的测试数只代表当时的范围。
 
-- [首页](../../quality/gpui-parity/home.md)补齐内外层按钮的键盘触发、跨屏焦点和区块排序。跨连接打开仍需继续核对。
+- [首页](../../quality/gpui-parity/home.md)补齐内外层按钮的键盘触发、跨屏焦点和区块排序。不同连接同时打开见会话回归。
 - [图标](../../quality/gpui-parity/file-icons.md)复核两项独立设置和文件表、传输、书签、权限及拖动预览的调用点。
 - [MCP / CLI](../../quality/gpui-parity/agent.md)修复载入期间可操作、复制反馈位置与切换页签丢失提示。保留独立注册名和扩大权限前的确认。
 - [调用记录](../../quality/gpui-parity/call-records.md)修复行键盘触发、详情分组、来源标签、执行命令和元数据滚动。新增[双端对照](../../quality/region-previews/index.html?client=compare&q=home-call-)。
+- [会话打开](../../quality/gpui-parity/session-open.md)按连接去重，修复并发启动、终端归属及激活失败回退。[标签关闭与恢复](../../quality/gpui-parity/tab-close.md)记录分组选择、首页持久化和外部会话转后台，右键关闭确认仍有差异。
+- [后台会话](../../quality/gpui-parity/background.md)对齐筛选、排序、重连和关闭确认。[外部审批](../../quality/gpui-parity/approval.md)补齐风险、忙态与危险操作。新增[后台五组](../../quality/region-previews/index.html?client=compare&q=home-background)和[审批四组](../../quality/region-previews/index.html?client=compare&q=home-approval)同数据对照。
+- [独立管理器](../../quality/gpui-parity/manager-windows.md)对齐标题图标、搜索焦点、排序箭头和分组页脚。连接与命令预览使用共同的目录和条目。
 
 本分支负责五组业务模块的第一阶段源码还原、隔离回归和集成交接。以原版用户完成一次操作时看到的结果为准。入口定位、源码核对、实现、静态检查、隔离测试和实机验收分别记录。
 

@@ -197,6 +197,29 @@ with sync_playwright() as playwright:
                     actions.first.focus()
                     page.keyboard.press("Tab")
                     assert actions.nth(1).evaluate("el => el.matches(':focus-visible')")
+                elif case_id.startswith("home-background"):
+                    page.get_by_text("后台会话", exact=True).first.click()
+                    rows = page.locator(".background-session-row")
+                    rows.nth(3).wait_for()
+                    if case_id in {"home-background-search", "home-background-empty"}:
+                        search = page.locator(".background-sessions-page input[type=search]")
+                        search.fill("backup" if case_id.endswith("-search") else "no-match")
+                        if case_id.endswith("-search"):
+                            assert rows.count() == 1 and "Archive" in rows.first.inner_text()
+                        else:
+                            page.locator(".background-session-empty").wait_for()
+                    elif case_id == "home-background-sort":
+                        page.locator(".background-sessions-page .manager-sort-header").click()
+                        page.get_by_role("menuitem").last.click()
+                        assert "Console" in rows.first.inner_text()
+                    elif case_id == "home-background-close":
+                        rows.first.locator(".background-session-actions button").last.click()
+                        page.locator(".confirm-action-dialog").wait_for()
+                    page.mouse.move(0, 0)
+                    page.wait_for_timeout(400)
+                elif case_id.startswith("home-approval-"):
+                    page.locator(".external-operation-confirmation").wait_for()
+                    page.wait_for_timeout(320)
                 elif case_id.startswith("home-call-"):
                     page.get_by_text("调用记录", exact=True).first.click()
                     rows = page.locator(".mcp-call-log-row")

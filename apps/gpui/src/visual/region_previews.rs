@@ -33,6 +33,20 @@ fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
         (scaled(viewport.width), scaled(viewport.height)),
         "{name}"
     );
+    if name == "home-approval-checked" {
+        let card = w.find("approval-card").bounds();
+        let (left, top) = (scaled(card.left()), scaled(card.top()));
+        image::imageops::crop_imm(
+            &img,
+            left,
+            top,
+            scaled(card.right()) - left,
+            scaled(card.bottom()) - top,
+        )
+        .to_image()
+        .save(dir.join("mcp-approval.png"))
+        .unwrap();
+    }
     img.save(dir.join(format!("{name}.png"))).unwrap();
 }
 
@@ -159,6 +173,171 @@ fn archive(
     .unwrap();
 }
 
+fn park_mouse(w: &mut Window, cx: &mut App) {
+    w.dispatch_event(
+        MouseMoveEvent {
+            position: point(px(2.), px(2.)),
+            ..Default::default()
+        }
+        .to_platform_input(),
+        cx,
+    );
+}
+
+fn approvals(view: &Entity<Workspace>, dir: &Path, w: &mut Window, cx: &mut App) {
+    let requests: Value = serde_json::from_str(include_str!("approval_regions.json")).unwrap();
+    park_mouse(w, cx);
+    view.update(cx, |ws, cx| {
+        ws.queue_approval(requests["mcp"].clone(), w, cx)
+    });
+    capture(dir, "home-approval-pending", w, cx);
+    w.click("approval-risk", cx);
+    park_mouse(w, cx);
+    assert!(view.read(cx).approvals.front().unwrap().acknowledged);
+    capture(dir, "home-approval-checked", w, cx);
+    view.update(cx, |ws, cx| {
+        ws.preview_busy_approval();
+        cx.notify();
+    });
+    capture(dir, "home-approval-busy", w, cx);
+    view.update(cx, |ws, cx| {
+        ws.approvals.clear();
+        ws.queue_approval(requests["cli"].clone(), w, cx);
+    });
+    capture(dir, "home-approval-cli", w, cx);
+    view.update(cx, |ws, cx| {
+        ws.approvals.clear();
+        cx.notify();
+    });
+    w.render_frame(cx);
+}
+
+fn background_sessions(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = app.update(|cx| view.read(cx).main_window);
+    let original = app
+        .update_window(main, |_, w, cx| {
+            let original = view.update(cx, |ws, cx| {
+                let previous = (
+                    ws.store.profiles.clone(),
+                    ws.store.preferences.clone(),
+                    ws.sessions.snapshot.clone(),
+                );
+                ws.preview_background_sessions();
+                cx.notify();
+                previous
+            });
+            park_mouse(w, cx);
+            w.render_frame(cx);
+            capture(dir, "home-background", w, cx);
+            w.hover("background-bg-ssh-01", cx);
+            w.render_frame(cx);
+            w.click("background-close-bg-ssh-01", cx);
+            park_mouse(w, cx);
+            assert!(w.has_active_dialog(cx));
+            capture(dir, "home-background-close", w, cx);
+            w.close_all_dialogs(cx);
+            w.render_frame(cx);
+            w.click("connection-sort", cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+            w.press("end", cx);
+            w.press("enter", cx);
+            original
+        })
+        .unwrap();
+    app.run_until_parked();
+    app.update_window(main, |_, w, cx| {
+        park_mouse(w, cx);
+        w.render_frame(cx);
+        assert!(
+            w.find("background-bg-serial-04").bounds().top()
+                < w.find("background-bg-ssh-01").bounds().top()
+        );
+        capture(dir, "home-background-sort", w, cx);
+        view.update(cx, |ws, cx| {
+            ws.preview_background_sessions();
+            cx.notify();
+        });
+        w.render_frame(cx);
+        w.click("manager-search", cx);
+        w.input("backup", cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(main, |_, w, cx| {
+        park_mouse(w, cx);
+        w.render_frame(cx);
+        w.find("background-bg-sync-02");
+        assert!(w.try_find("background-bg-ssh-01").is_none());
+        capture(dir, "home-background-search", w, cx);
+        w.press("cmd-a", cx);
+        w.input("no-match", cx);
+    })
+    .unwrap();
+    app.run_until_parked();
+    app.update_window(main, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("background-bg-sync-02").is_none());
+        capture(dir, "home-background-empty", w, cx);
+        view.update(cx, |ws, cx| {
+            (
+                ws.store.profiles,
+                ws.store.preferences,
+                ws.sessions.snapshot,
+            ) = original;
+            ws.navigate(crate::Page::Overview, cx);
+        });
+    })
+    .unwrap();
+}
+
+fn managers(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let main = app.update(|cx| view.read(cx).main_window);
+    let mut samples: Value = serde_json::from_str(include_str!("manager_regions.json")).unwrap();
+    for (page, name) in [
+        (crate::Page::Connections, "connection-manager"),
+        (crate::Page::Commands, "command-manager"),
+    ] {
+        app.update_window(main, |_, w, cx| {
+            view.update(cx, |ws, cx| {
+                ws.open_manager_window(page, w, cx);
+                if page == crate::Page::Connections {
+                    ws.store.profiles = serde_json::from_value(samples["profiles"].take()).unwrap();
+                    ws.store.folders = serde_json::from_value(samples["folders"].take()).unwrap();
+                } else {
+                    ws.commands.templates =
+                        serde_json::from_value(samples["commandTemplates"].take()).unwrap();
+                    ws.commands.folders =
+                        serde_json::from_value(samples["commandFolders"].take()).unwrap();
+                }
+                cx.notify();
+            })
+        })
+        .unwrap();
+        app.run_until_parked();
+        let child = app.update(|cx| {
+            view.read(cx)
+                .forms
+                .iter()
+                .find(|form| form.kind == name)
+                .and_then(|form| form.handle)
+                .unwrap()
+        });
+        app.update_window(child, |_, w, _| w.resize(size(px(1040.), px(680.))))
+            .unwrap();
+        app.simulate_window_scale_factor_change(child, 1.25);
+        app.run_until_parked();
+        app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            let search = w.find("manager-search").bounds();
+            assert_eq!(search.size.width, px(244.));
+            assert_eq!(w.find("manager-footer").bounds().size.height, px(32.));
+            capture(dir, name, w, cx);
+        })
+        .unwrap();
+    }
+}
+
 #[test]
 #[ignore = "renders the region gallery with Metal"]
 fn mac_region_previews() {
@@ -245,17 +424,11 @@ fn mac_region_previews() {
                 cx.notify();
             });
             w.render_frame(cx);
+            approvals(&view, &dir, w, cx);
             w.hover("quick-commands", cx);
             capture(&dir, "home-quick-hover", w, cx);
             w.right_click("quick-terminal", cx);
-            w.dispatch_event(
-                MouseMoveEvent {
-                    position: point(px(2.), px(2.)),
-                    ..Default::default()
-                }
-                .to_platform_input(),
-                cx,
-            );
+            park_mouse(w, cx);
             w.press("tab", cx);
             capture(&dir, "home-quick-focus", w, cx);
             assert!(
@@ -295,6 +468,7 @@ fn mac_region_previews() {
         })
         .unwrap();
 
+        background_sessions(&mut app, &view, &dir);
         app.update_window(main.into(), |_, w, cx| {
             view.update(cx, |ws, cx| ws.open_settings_window(w, cx))
         })
@@ -363,6 +537,7 @@ fn mac_region_previews() {
         .unwrap();
         versions(&mut app, &view, &dir);
         archive(&mut app, main.into(), &view, &dir);
+        managers(&mut app, &view, &dir);
         drop(app);
         fileterm_lib::services::logging::flush();
         std::fs::remove_dir_all(root).unwrap();

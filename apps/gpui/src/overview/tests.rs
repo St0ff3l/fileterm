@@ -287,9 +287,8 @@ fn card_and_nested_connect_have_independent_activation(cx: &mut gpui_kit::TestAp
             .to_owned();
         // open_workspace uses a parked current-thread executor. Observe the
         // command boundary without actually starting any transport.
-        let take_open = |cx: &mut gpui_kit::App| {
-            view.update(cx, |ws, _| std::mem::take(&mut ws.sessions.opening))
-        };
+        let take_open =
+            |cx: &mut gpui_kit::App| view.update(cx, |ws, _| ws.sessions.take_profile_request(&id));
         for section in ["recent", "allConnections"] {
             let card = format!("{section}-{id}");
             let connect = format!("{section}-connect-{id}");
@@ -381,9 +380,9 @@ fn quick_actions_activate_at_the_native_button_phase(cx: &mut gpui_kit::TestAppC
         view.update(cx, |ws, cx| ws.navigate(Page::Overview, cx));
         w.render_frame(cx);
         w.right_click("quick-terminal", cx);
-        assert!(!view.read(cx).sessions.opening);
+        assert_eq!(view.read(cx).sessions.pending_opens, 0);
         w.press("enter", cx);
-        assert!(view.read(cx).sessions.opening);
+        assert_eq!(view.read(cx).sessions.pending_opens, 1);
     });
     std::fs::remove_dir_all(root).unwrap();
 }

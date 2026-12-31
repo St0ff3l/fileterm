@@ -68,6 +68,7 @@ impl Sessions {
 
     // Return the previous page of the destination home tab. Transfers live in a separate tab.
     pub(crate) fn select_local(&mut self, page: Page) -> Page {
+        self.activation_request += 1;
         let mut previous = page;
         let tab = Tab::Home(page);
         if matches!(page, Page::Transfers | Page::VersionControl(_)) {
@@ -93,7 +94,7 @@ impl Sessions {
                 self.home = self
                     .order
                     .iter()
-                    .position(|item| matches!(item, Tab::Home(p) if !matches!(p,Page::Transfers|Page::VersionControl(_))))
+                    .position(state::ordinary)
                     .unwrap_or(self.order.len());
             }
             if self.home == self.order.len() {
@@ -111,65 +112,59 @@ impl Sessions {
         previous
     }
 
-    pub(crate) fn visible_tabs(&self, server: bool) -> Vec<usize> {
-        if !server {
-            return (0..self.order.len()).collect();
+    fn tab_source<'a>(&'a self, tab: &'a Tab) -> Option<&'a str> {
+        match tab {
+            Tab::Session(id) | Tab::Monitor(id, _) => Some(id),
+            Tab::Home(Page::Transfers) => self.transfer_source.as_deref(),
+            Tab::Home(Page::VersionControl(index)) => self
+                .version_targets
+                .get(index.checked_sub(1)?)
+                .map(|(id, _)| id.as_str()),
+            Tab::Home(_) => None,
         }
-        let Some(active) = self
-            .active
-            .as_ref()
-            .or_else(|| {
-                self.transfer_source
-                    .as_ref()
-                    .filter(|_| self.transfer_selected())
-            })
-            .and_then(|id| self.tabs.iter().find(|t| t["id"] == *id))
-        else {
+    }
+
+    // The rail hides ordinary homes, but they still participate in close
+    // navigation for a local tool that belongs to the home group.
+    fn group_tabs(&self, include_home: bool) -> Vec<usize> {
+        let selected = self.order.get(self.selected());
+        if !include_home && selected.is_none_or(state::ordinary) {
             return self
                 .order
                 .iter()
                 .enumerate()
                 .filter_map(|(i, tab)| {
-                    (matches!(tab, Tab::Home(Page::VersionControl(_)))
-                        || *tab == Tab::Home(Page::Transfers)
-                            && !self
-                                .tabs
-                                .iter()
-                                .any(|t| t["id"].as_str() == self.transfer_source.as_deref()))
-                    .then_some(i)
+                    matches!(tab, Tab::Home(Page::VersionControl(_))).then_some(i)
                 })
                 .collect();
-        };
-        let hosts: std::collections::HashSet<_> = self
+        }
+        let sessions: std::collections::HashMap<_, _> = self
             .tabs
             .iter()
-            .filter(|t| same_host(active, t))
-            .filter_map(|t| t["id"].as_str())
+            .filter_map(|t| Some((t["id"].as_str()?, t)))
             .collect();
+        let source = |tab: &Tab| {
+            self.tab_source(tab)
+                .and_then(|id| sessions.get(id).copied())
+        };
+        let active = selected.and_then(source);
         self.order
             .iter()
             .enumerate()
-            .filter_map(|(i, tab)| match tab {
-                Tab::Session(id) | Tab::Monitor(id, _) if hosts.contains(id.as_str()) => Some(i),
-                Tab::Home(Page::VersionControl(idx))
-                    if self
-                        .version_targets
-                        .get(idx.wrapping_sub(1))
-                        .is_some_and(|(id, _)| hosts.contains(id.as_str())) =>
-                {
-                    Some(i)
-                }
-                Tab::Home(Page::Transfers)
-                    if self
-                        .transfer_source
-                        .as_deref()
-                        .is_some_and(|id| hosts.contains(id)) =>
-                {
-                    Some(i)
-                }
+            .filter_map(|(i, tab)| match (active, source(tab)) {
+                (Some(a), Some(b)) if same_host(a, b) => Some(i),
+                (None, None) if include_home || !state::ordinary(tab) => Some(i),
                 _ => None,
             })
             .collect()
+    }
+
+    pub(crate) fn visible_tabs(&self, server: bool) -> Vec<usize> {
+        if server {
+            self.group_tabs(false)
+        } else {
+            (0..self.order.len()).collect()
+        }
     }
 
     pub fn selected(&self) -> usize {
@@ -185,7 +180,12 @@ impl Sessions {
             .unwrap_or(self.home)
     }
 
-    pub fn sync_tabs(&mut self) {
+    #[cfg(test)]
+    pub(crate) fn sync_tabs(&mut self) {
+        self.sync_snapshot_tabs(None);
+    }
+
+    pub(crate) fn sync_snapshot_tabs(&mut self, preferred: Option<&str>) {
         // Keep local home pages between the same sessions when the backend refreshes.
         let has_home = self.home < self.order.len();
         let mut home = self.home;
@@ -218,18 +218,22 @@ impl Sessions {
             self.home = self.order.len();
             if self.order.is_empty() {
                 self.order.push(Tab::Home(Page::Overview));
-            } else if !self
-                .tabs
-                .iter()
-                .any(|t| t["id"].as_str() == self.active.as_deref())
-            {
-                self.active = self
-                    .tabs
-                    .first()
-                    .and_then(|t| t["id"].as_str())
-                    .map(str::to_owned);
-                self.inspector = None;
             }
+        }
+        // Explicit close actions have already selected a neighbour. A remote
+        // close can remove the selection without going through that path.
+        let visible = |id: &str| self.tabs.iter().any(|tab| tab["id"] == id);
+        if (!has_home || self.active.is_some()) && !self.active.as_deref().is_some_and(visible) {
+            self.active = preferred
+                .filter(|id| visible(id))
+                .map(str::to_owned)
+                .or_else(|| {
+                    self.order.iter().rev().find_map(|tab| match tab {
+                        Tab::Session(id) => Some(id.clone()),
+                        _ => None,
+                    })
+                });
+            self.inspector = None;
         }
     }
 }
@@ -305,9 +309,7 @@ impl Workspace {
             return;
         };
         let Tab::Session(id) = tab else {
-            if self.server_mode()
-                && matches!(tab, Tab::Home(page) if !matches!(page,Page::Transfers|Page::VersionControl(_)))
-            {
+            if self.server_mode() && state::ordinary(tab) {
                 return;
             }
             // Resolve the host group before removing the transfer source or inspector.
@@ -331,13 +333,25 @@ impl Workspace {
                         self.switch_tab(next, w, cx);
                     }
                 } else {
-                    self.navigate(Page::Overview, cx);
+                    self.activate_home_after_close(w, cx);
                 }
             }
             cx.notify();
             return;
         };
         self.close_session_tab(id.clone(), false, w, cx);
+    }
+
+    fn activate_home_after_close(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        // The manager owns an existing home even when its strip is hidden.
+        // Switching back to it should keep the current management page.
+        if self.server_mode()
+            && let Some(home) = self.sessions.order.iter().position(state::ordinary)
+        {
+            self.switch_tab(home, w, cx);
+        } else {
+            self.navigate(Page::Overview, cx);
+        }
     }
 
     // Batch closes select their destination once, without activating intermediate tabs.
@@ -476,6 +490,9 @@ impl Workspace {
         let index = self.sessions.selected();
         let visible = self.sessions.visible_tabs(self.server_mode());
         if action == "close" {
+            if self.sessions.pending_opens != 0 {
+                return;
+            }
             match self.sessions.order.get(index) {
                 Some(Tab::Monitor(..) | Tab::Home(Page::Transfers | Page::VersionControl(_))) => {
                     self.close_tab(index, w, cx)
@@ -553,29 +570,122 @@ mod close_tests {
         "ctrl-shift-w"
     };
 
-    #[cfg(not(target_os = "macos"))]
+    #[gpui_kit::test]
+    fn empty_management_group_restores_its_existing_home(cx: &mut gpui_kit::TestAppContext) {
+        use super::{Page, Tab};
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            ws.update(cx, |ws, cx| {
+                ws.store.preferences["workspaceMode"] = "server-management".into();
+                ws.sessions.order = vec![
+                    Tab::Home(Page::Commands),
+                    Tab::Home(Page::Overview),
+                    Tab::Session("b".into()),
+                ];
+                ws.sessions.tabs = vec![serde_json::json!({"id":"b"})];
+                ws.sessions.home = 1;
+                ws.sessions.active = Some("b".into());
+                ws.activate_home_after_close(w, cx);
+                assert_eq!(ws.sessions.selected(), 0);
+                assert_eq!(ws.page, Page::Commands);
+                assert_eq!(ws.sessions.order.len(), 3);
+                assert!(ws.sessions.active.is_none());
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn remote_close_prefers_snapshot_then_last_ui_session(cx: &mut gpui_kit::TestAppContext) {
+        use super::{Page, Tab};
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|_, cx| {
+            ws.update(cx, |ws, _| {
+                let s = &mut ws.sessions;
+                s.tabs = vec![
+                    serde_json::json!({"id":"a"}),
+                    serde_json::json!({"id":"b"}),
+                    serde_json::json!({"id":"c"}),
+                ];
+                s.order = vec![
+                    Tab::Session("a".into()),
+                    Tab::Session("gone".into()),
+                    Tab::Session("c".into()),
+                    Tab::Session("b".into()),
+                ];
+                s.home = s.order.len();
+                s.active = Some("gone".into());
+                s.sync_snapshot_tabs(Some("c"));
+                assert_eq!(s.active.as_deref(), Some("c"));
+                assert_eq!(s.home, 3);
+                s.tabs.pop();
+                s.sync_snapshot_tabs(Some("hidden"));
+                assert_eq!(s.active.as_deref(), Some("b"));
+                s.select_local(Page::Overview);
+                s.sync_snapshot_tabs(Some("a"));
+                assert!(s.active.is_none());
+                assert_eq!(s.selected(), 2);
+            });
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn shortcut_ignores_pending_opens(cx: &mut gpui_kit::TestAppContext) {
+        let (ws, cx, root) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            ws.update(cx, |ws, cx| {
+                ws.new_home(cx);
+                ws.sessions.pending_opens = 1;
+            });
+            w.render_frame(cx);
+            w.press(CLOSE, cx);
+            assert_eq!(ws.read(cx).sessions.order.len(), 2);
+            ws.update(cx, |ws, _| ws.sessions.pending_opens = 0);
+            w.press(CLOSE, cx);
+            assert_eq!(ws.read(cx).sessions.order.len(), 1);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[gpui_kit::test]
     fn close_last_home_requests_window_close_in_both_modes(cx: &mut gpui_kit::TestAppContext) {
         let (ws, cx, root) = crate::visual::open_workspace(cx);
-        for mode in ["standard", "server-management"] {
-            cx.update(|w, cx| {
-                ws.update(cx, |ws, _| {
-                    ws.store.preferences["workspaceMode"] = mode.into()
+        // GPUI's TestPlatform cannot hide an idle macOS app. A connected
+        // background session takes the warning branch on every platform.
+        let cases: &[bool] = if cfg!(target_os = "macos") {
+            &[true]
+        } else {
+            &[false, true]
+        };
+        for &connected in cases {
+            let tabs = if connected {
+                serde_json::json!([{"id":"hidden","isBackground":true,"status":"connected"}])
+            } else {
+                serde_json::json!([])
+            };
+            for mode in ["standard", "server-management"] {
+                cx.update(|w, cx| {
+                    ws.update(cx, |ws, _| {
+                        ws.store.preferences["workspaceMode"] = mode.into();
+                        ws.sessions.snapshot["tabs"] = tabs.clone();
+                    });
+                    w.render_frame(cx);
+                    w.press(CLOSE, cx);
                 });
-                w.render_frame(cx);
-                w.press(CLOSE, cx);
-            });
-            cx.run_until_parked();
-            cx.update(|w, cx| {
-                w.render_frame(cx);
-                assert_eq!(w.find("confirmation-title").label(), Some("退出确认"));
-                w.press("escape", cx);
-            });
-            cx.run_until_parked();
-            cx.update(|w, cx| {
-                assert!(!w.has_active_dialog(cx));
-                assert_eq!(ws.read(cx).sessions.order.len(), 1);
-            });
+                cx.run_until_parked();
+                cx.update(|w, cx| {
+                    w.render_frame(cx);
+                    assert_eq!(w.find("confirmation-title").label(), Some("退出确认"));
+                    assert_eq!(w.try_find("exit-connections").is_some(), connected);
+                    w.press("escape", cx);
+                });
+                cx.run_until_parked();
+                cx.update(|w, cx| {
+                    assert!(!w.has_active_dialog(cx));
+                    assert_eq!(ws.read(cx).sessions.order.len(), 1);
+                });
+            }
         }
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -5,6 +5,7 @@ mod files;
 mod host_tools;
 pub(crate) mod insights;
 mod layout;
+mod opening;
 mod panes;
 mod serial;
 mod sidebar;
@@ -19,7 +20,7 @@ mod wings;
 
 use crate::{Page, Store, Workspace, icon, tabs::Tab, tr};
 use fileterm_lib::{
-    AppError, commands,
+    commands,
     runtime::{StreamChannel, TerminalOutputDelivery},
 };
 use gpui_kit::{prelude::*, *};
@@ -89,11 +90,23 @@ pub struct Sessions {
     chat: Option<Entity<copilot::Chat>>,
     pub(crate) focus: FocusHandle,
     input: mpsc::Sender<terminal::Write>,
-    pub(crate) opening: bool,
+    // Every foreground open must settle before batch reconnect or hidden-error cleanup.
+    pub(crate) pending_opens: usize,
+    last_open_revision: u64,
+    pub(crate) activation_request: u64,
     connecting_profiles: std::collections::HashSet<String>,
 }
 
 impl Sessions {
+    #[cfg(test)]
+    pub(crate) fn take_profile_request(&mut self, id: &str) -> bool {
+        if !self.connecting_profiles.remove(id) {
+            return false;
+        }
+        self.pending_opens -= 1;
+        true
+    }
+
     pub(crate) fn refresh_history_limit(&mut self, preferences: &Value) {
         let limit = terminal::history_limit(preferences);
         if limit != self.history_limit {
@@ -327,7 +340,9 @@ impl Sessions {
             chat: None,
             focus: cx.focus_handle(),
             input,
-            opening: false,
+            pending_opens: 0,
+            last_open_revision: 0,
+            activation_request: 0,
             connecting_profiles: Default::default(),
         }
     }
@@ -368,7 +383,7 @@ impl Sessions {
                         && tab["status"] == "connected"
                 })
         });
-        self.sync_tabs();
+        self.sync_snapshot_tabs(snapshot["activeTabId"].as_str());
         self.desktop_settings
             .retain(|id, _| self.tabs.iter().any(|t| t["id"] == *id));
         if self
@@ -451,201 +466,6 @@ impl Workspace {
             return child;
         }
         self.main_window
-    }
-
-    pub(crate) fn finish_open(
-        &mut self,
-        active: Option<String>,
-        w: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.store.locked {
-            if let Err(e) = self.store.reload() {
-                self.show_error(e, cx);
-            }
-            if active
-                .as_ref()
-                .is_some_and(|id| !self.sessions.tabs.iter().any(|t| t["id"] == *id))
-            {
-                return;
-            }
-            self.sessions.active = active;
-            self.sessions.stop_stale_paste();
-            if let Some(id) = self.sessions.active.clone() {
-                self.remember_host(&id);
-            }
-            self.sessions.inspector = None;
-            self.reveal_tab(self.sessions.selected());
-            if self.can_navigate() {
-                self.sessions.focus.focus(w, cx);
-            }
-        }
-    }
-
-    pub(crate) fn snapshot_task(
-        &mut self,
-        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
-        open: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.run_snapshot(task, open, None, window, cx);
-    }
-
-    pub(crate) fn connect_server(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.server_mode()
-            || self
-                .store
-                .profiles
-                .iter()
-                .any(|p| p["id"] == id && matches!(p["type"].as_str(), Some("rdp" | "vnc" | "svn")))
-        {
-            return self.open_profile(id, w, cx);
-        }
-        if self.store.locked || !self.sessions.connecting_profiles.insert(id.clone()) {
-            return;
-        }
-        let existing = self
-            .sessions
-            .tabs
-            .iter()
-            .find(|t| {
-                t["profileId"] == id && matches!(t["status"].as_str(), Some("closed" | "error"))
-            })
-            .and_then(|t| t["id"].as_str())
-            .map(str::to_owned);
-        let app = self.store.app.clone();
-        let profile = id.clone();
-        self.run_snapshot(
-            async move {
-                match existing {
-                    Some(tab) => commands::app_reconnect_tab(app, tab).await,
-                    None => commands::app_open_profile_background(app, profile).await,
-                }
-            },
-            false,
-            Some(id),
-            w,
-            cx,
-        );
-    }
-
-    fn run_snapshot(
-        &mut self,
-        task: impl Future<Output = Result<Value, AppError>> + Send + 'static,
-        open: bool,
-        connecting: Option<String>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        if open {
-            if self.sessions.opening || self.store.locked {
-                return;
-            }
-            self.sessions.opening = true;
-            cx.notify();
-        }
-        let origin = if open && !self.server_mode() {
-            self.sessions.open_origin()
-        } else {
-            None
-        };
-        let job = self.store.runtime.spawn(task);
-        cx.spawn_in(window, async move |this, cx| {
-            let result = job
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r.map_err(|e| e.to_string()));
-            let _ = this.update_in(cx, |this, w, cx| {
-                if let Some(profile) = connecting {
-                    this.sessions.connecting_profiles.remove(&profile);
-                }
-                if open {
-                    this.sessions.opening = false;
-                }
-                match result {
-                    Err(e) => this.show_error(e, cx),
-                    Ok(snapshot) => {
-                        let active = snapshot["activeTabId"].as_str().map(str::to_owned);
-                        this.sessions.apply(snapshot, cx);
-                        if open {
-                            if !this.store.locked
-                                && let (Some(origin), Some(id)) = (origin, active.as_deref())
-                            {
-                                this.replace_open_home(origin, id);
-                            }
-                            this.finish_open(active, w, cx);
-                        }
-                        cx.notify();
-                    }
-                }
-            });
-        })
-        .detach();
-    }
-    pub fn local_terminal(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.snapshot_task(
-            commands::app_open_local_terminal(self.store.app.clone(), None),
-            true,
-            w,
-            cx,
-        );
-    }
-    pub fn open_profile(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        if w.window_handle() != self.main_window {
-            let main = self.main_window;
-            let view = cx.weak_entity();
-            cx.defer(move |cx| {
-                let _ = main.update(cx, |_, w, cx| {
-                    #[cfg(any(windows, target_os = "linux"))]
-                    crate::tray::restore(w, cx);
-                    #[cfg(not(any(windows, target_os = "linux")))]
-                    w.activate_window();
-                    let _ = view.update(cx, |ws, cx| ws.open_profile(id, w, cx));
-                });
-            });
-            return;
-        }
-        self.snapshot_task(
-            commands::app_open_profile(self.store.app.clone(), id),
-            true,
-            w,
-            cx,
-        );
-    }
-    pub fn close_session(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        self.snapshot_task(
-            commands::app_close_tab(self.store.app.clone(), id),
-            false,
-            w,
-            cx,
-        );
-    }
-    pub fn activate_session(&mut self, id: String, w: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .sessions
-            .server_tabs()
-            .any(|t| t["id"] == id && t["isBackground"] == true)
-        {
-            return self.snapshot_task(
-                commands::app_attach_background_session(self.store.app.clone(), id),
-                true,
-                w,
-                cx,
-            );
-        }
-        self.sessions.inspector = None;
-        self.remember_host(&id);
-        self.sessions.active = Some(id.clone());
-        self.sessions.stop_stale_paste();
-        self.sessions.focus.focus(w, cx);
-        self.snapshot_task(
-            commands::app_activate_tab(self.store.app.clone(), id),
-            false,
-            w,
-            cx,
-        );
-        cx.notify();
     }
 }
 

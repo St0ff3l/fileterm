@@ -180,26 +180,6 @@
     }
   },
   {
-    "id": "command-manager",
-    "title": "命令管理器弹窗",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".command-manager-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "connection-editor",
     "title": "新建连接",
     "variant": "dark",
@@ -237,26 +217,6 @@
     "viewport": {
       "width": 1200,
       "height": 900
-    }
-  },
-  {
-    "id": "connection-manager",
-    "title": "连接管理器弹窗",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".connection-manager-modal:not(.settings-modal)",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
     }
   },
   {
@@ -472,26 +432,6 @@
     "background": "rgb(30, 30, 30)",
     "borderRadius": "16px",
     "headerBackground": "rgb(30, 30, 30)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "mcp-approval",
-    "title": "MCP 操作审批",
-    "variant": "dark",
-    "shape": "pill",
-    "target": ".external-operation-confirmation",
-    "x": 290,
-    "y": 207.5,
-    "width": 620,
-    "height": 485,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(231, 231, 231)",
     "viewport": {
@@ -1060,26 +1000,6 @@
     }
   },
   {
-    "id": "command-manager",
-    "title": "命令管理器弹窗",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".command-manager-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "connection-editor",
     "title": "新建连接",
     "variant": "dark",
@@ -1117,26 +1037,6 @@
     "viewport": {
       "width": 1200,
       "height": 900
-    }
-  },
-  {
-    "id": "connection-manager",
-    "title": "连接管理器弹窗",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".connection-manager-modal:not(.settings-modal)",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(36, 36, 36)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
     }
   },
   {
@@ -1360,26 +1260,6 @@
     }
   },
   {
-    "id": "mcp-approval",
-    "title": "MCP 操作审批",
-    "variant": "dark",
-    "shape": "classic",
-    "target": ".external-operation-confirmation",
-    "x": 290,
-    "y": 207.5,
-    "width": 620,
-    "height": 485,
-    "background": "rgb(30, 30, 30)",
-    "borderRadius": "16px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(231, 231, 231)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
     "id": "network-toolbar",
     "title": "网络连接工具栏",
     "variant": "dark",
@@ -1940,26 +1820,6 @@
     }
   },
   {
-    "id": "command-manager",
-    "title": "命令管理器弹窗",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".command-manager-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "connection-editor",
     "title": "新建连接",
     "variant": "light",
@@ -1997,26 +1857,6 @@
     "viewport": {
       "width": 1200,
       "height": 900
-    }
-  },
-  {
-    "id": "connection-manager",
-    "title": "连接管理器弹窗",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".connection-manager-modal:not(.settings-modal)",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
     }
   },
   {
@@ -2232,26 +2072,6 @@
     "background": "rgb(255, 255, 255)",
     "borderRadius": "16px",
     "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "mcp-approval",
-    "title": "MCP 操作审批",
-    "variant": "light",
-    "shape": "pill",
-    "target": ".external-operation-confirmation",
-    "x": 290,
-    "y": 207.5,
-    "width": 620,
-    "height": 485,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(24, 24, 27)",
     "viewport": {
@@ -2820,26 +2640,6 @@
     }
   },
   {
-    "id": "command-manager",
-    "title": "命令管理器弹窗",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".command-manager-modal",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
-    }
-  },
-  {
     "id": "connection-editor",
     "title": "新建连接",
     "variant": "light",
@@ -2877,26 +2677,6 @@
     "viewport": {
       "width": 1200,
       "height": 900
-    }
-  },
-  {
-    "id": "connection-manager",
-    "title": "连接管理器弹窗",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".connection-manager-modal:not(.settings-modal)",
-    "x": 200,
-    "y": 40,
-    "width": 1040,
-    "height": 680,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1440,
-      "height": 760
     }
   },
   {
@@ -3112,26 +2892,6 @@
     "background": "rgb(255, 255, 255)",
     "borderRadius": "16px",
     "headerBackground": "rgb(255, 255, 255)",
-    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
-    "titleColor": "rgb(24, 24, 27)",
-    "viewport": {
-      "width": 1200,
-      "height": 900
-    }
-  },
-  {
-    "id": "mcp-approval",
-    "title": "MCP 操作审批",
-    "variant": "light",
-    "shape": "classic",
-    "target": ".external-operation-confirmation",
-    "x": 290,
-    "y": 207.5,
-    "width": 620,
-    "height": 485,
-    "background": "rgb(255, 255, 255)",
-    "borderRadius": "16px",
-    "headerBackground": "rgba(0, 0, 0, 0)",
     "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
     "titleColor": "rgb(24, 24, 27)",
     "viewport": {
@@ -10289,6 +10049,966 @@
     "variant": "light",
     "shape": "classic",
     "target": ".settings-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "home-approval-busy",
+    "title": "MCP 审批 · 提交中",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-checked",
+    "title": "MCP 审批 · 已确认风险",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-cli",
+    "title": "CLI 审批 · 危险操作与目标",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-pending",
+    "title": "MCP 审批 · 待确认风险",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background",
+    "title": "后台会话 · 来源与连接状态",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-close",
+    "title": "后台会话 · 关闭确认",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-empty",
+    "title": "后台会话 · 无匹配结果",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-search",
+    "title": "后台会话 · 按用户名搜索",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-sort",
+    "title": "后台会话 · 按状态降序",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-busy",
+    "title": "MCP 审批 · 提交中",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-checked",
+    "title": "MCP 审批 · 已确认风险",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-cli",
+    "title": "CLI 审批 · 危险操作与目标",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-pending",
+    "title": "MCP 审批 · 待确认风险",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background",
+    "title": "后台会话 · 来源与连接状态",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-close",
+    "title": "后台会话 · 关闭确认",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-empty",
+    "title": "后台会话 · 无匹配结果",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-search",
+    "title": "后台会话 · 按用户名搜索",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-sort",
+    "title": "后台会话 · 按状态降序",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(21, 21, 21)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-busy",
+    "title": "MCP 审批 · 提交中",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-checked",
+    "title": "MCP 审批 · 已确认风险",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-cli",
+    "title": "CLI 审批 · 危险操作与目标",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-pending",
+    "title": "MCP 审批 · 待确认风险",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background",
+    "title": "后台会话 · 来源与连接状态",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-close",
+    "title": "后台会话 · 关闭确认",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-empty",
+    "title": "后台会话 · 无匹配结果",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-search",
+    "title": "后台会话 · 按用户名搜索",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-sort",
+    "title": "后台会话 · 按状态降序",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-busy",
+    "title": "MCP 审批 · 提交中",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-checked",
+    "title": "MCP 审批 · 已确认风险",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-cli",
+    "title": "CLI 审批 · 危险操作与目标",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-approval-pending",
+    "title": "MCP 审批 · 待确认风险",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": null,
+    "titleFont": null,
+    "titleColor": null,
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background",
+    "title": "后台会话 · 来源与连接状态",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-close",
+    "title": "后台会话 · 关闭确认",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-empty",
+    "title": "后台会话 · 无匹配结果",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-search",
+    "title": "后台会话 · 按用户名搜索",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "home-background-sort",
+    "title": "后台会话 · 按状态降序",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".home-workspace",
+    "x": 0,
+    "y": 0,
+    "width": 1280,
+    "height": 820,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "0px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "24px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1280,
+      "height": 820
+    }
+  },
+  {
+    "id": "mcp-approval",
+    "title": "MCP 操作审批",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".external-operation-confirmation",
+    "x": 330,
+    "y": 209.5,
+    "width": 540,
+    "height": 481,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "mcp-approval",
+    "title": "MCP 操作审批",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".external-operation-confirmation",
+    "x": 330,
+    "y": 209.5,
+    "width": 540,
+    "height": 481,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "mcp-approval",
+    "title": "MCP 操作审批",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".external-operation-confirmation",
+    "x": 330,
+    "y": 209.5,
+    "width": 540,
+    "height": 481,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "mcp-approval",
+    "title": "MCP 操作审批",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".external-operation-confirmation",
+    "x": 330,
+    "y": 209.5,
+    "width": 540,
+    "height": 481,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "18px",
+    "headerBackground": "rgba(0, 0, 0, 0)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1200,
+      "height": 900
+    }
+  },
+  {
+    "id": "command-manager",
+    "title": "命令管理器弹窗",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".command-manager-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "connection-manager",
+    "title": "连接管理器弹窗",
+    "variant": "dark",
+    "shape": "pill",
+    "target": ".connection-manager-modal:not(.settings-modal)",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "command-manager",
+    "title": "命令管理器弹窗",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".command-manager-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "connection-manager",
+    "title": "连接管理器弹窗",
+    "variant": "dark",
+    "shape": "classic",
+    "target": ".connection-manager-modal:not(.settings-modal)",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(30, 30, 30)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(36, 36, 36)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(231, 231, 231)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "command-manager",
+    "title": "命令管理器弹窗",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".command-manager-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "connection-manager",
+    "title": "连接管理器弹窗",
+    "variant": "light",
+    "shape": "pill",
+    "target": ".connection-manager-modal:not(.settings-modal)",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "command-manager",
+    "title": "命令管理器弹窗",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".command-manager-modal",
+    "x": 200,
+    "y": 40,
+    "width": 1040,
+    "height": 680,
+    "background": "rgb(250, 250, 250)",
+    "borderRadius": "16px",
+    "headerBackground": "rgb(240, 240, 242)",
+    "titleFont": "500 13px / 18.2px \"SF Pro Text\", \"PingFang SC\", \"Microsoft YaHei\", \"Segoe UI\", -apple-system, \"system-ui\", Roboto, Helvetica, Arial, sans-serif",
+    "titleColor": "rgb(46, 46, 50)",
+    "viewport": {
+      "width": 1440,
+      "height": 760
+    }
+  },
+  {
+    "id": "connection-manager",
+    "title": "连接管理器弹窗",
+    "variant": "light",
+    "shape": "classic",
+    "target": ".connection-manager-modal:not(.settings-modal)",
     "x": 200,
     "y": 40,
     "width": 1040,

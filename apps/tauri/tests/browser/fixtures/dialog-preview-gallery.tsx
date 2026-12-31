@@ -7,6 +7,9 @@ import { VersionPreview, versionApi, svnProfile } from './version-preview'
 import { WorkspacePreview, fileMenuScenes, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
+import backgroundRegions from '../../../../gpui/src/visual/background_regions.json'
+import approvalRegions from '../../../../gpui/src/visual/approval_regions.json'
+import managerRegions from '../../../../gpui/src/visual/manager_regions.json'
 import callEntries from '../../../../gpui/src/visual/record_regions.json'
 import agentSetup from '../../../../gpui/src/visual/agent_regions.json'
 import sessionRegions from '../../../../gpui/src/visual/session_regions.json'
@@ -169,6 +172,7 @@ function settings(theme, initialTab, inline = false, preferences = {}) {
 
 function renderContent(id, theme) {
   if (id.startsWith('home-')) {
+    const background = id.startsWith('home-background')
     return (
       <div className="fs-shell is-home-active">
         <div style={{ gridArea: '1 / 1 / -1 / -1', minHeight: 0 }}>
@@ -176,10 +180,15 @@ function renderContent(id, theme) {
             profiles={
               id === 'home-overview' || id === 'home-card-hover'
                 ? [...sessionFixture.profiles, { ...svnProfile, lastUsedAt: 122 }]
-                : []
+                : background
+                  ? backgroundRegions.profiles
+                  : []
             }
-            backgroundTabs={[]}
-            sessions={{}}
+            backgroundTabs={background ? backgroundRegions.tabs : []}
+            sessions={background ? backgroundRegions.sessions : {}}
+            onAttachBackgroundSession={noop}
+            onCloseBackgroundSession={noop}
+            onReconnectBackgroundSession={noop}
             theme={theme}
             locale="zhCN"
             overviewShowStats
@@ -194,6 +203,15 @@ function renderContent(id, theme) {
               orderedTabs: [{ kind: 'local', id: 'home', key: 'home', tabKind: 'home', title: '新建标签' }]
             }}
           />
+          {id.startsWith('home-approval-') ? (
+            <ExternalOperationConfirmation
+              request={id === 'home-approval-cli' ? approvalRegions.cli : approvalRegions.mcp}
+              isSubmitting={id === 'home-approval-busy'}
+              riskAcknowledged={id !== 'home-approval-pending'}
+              onRiskAcknowledged={noop}
+              onResolve={noop}
+            />
+          ) : null}
         </div>
       </div>
     )
@@ -575,15 +593,7 @@ function renderContent(id, theme) {
         riskAcknowledged
         onRiskAcknowledged={noop}
         onResolve={noop}
-        request={{
-          source: 'mcp',
-          requestId: 'approval-preview',
-          title: 'Read production configuration',
-          summary: 'Allow this operation to read a file from the connected server?',
-          destructive: false,
-          details: 'cat /srv/config/app.yaml',
-          requiresRiskAcknowledgement: true
-        }}
+        request={approvalRegions.mcp}
       />
     )
   if (id === 'delete-confirm' || id.startsWith('close-confirm')) {
@@ -624,31 +634,8 @@ function renderContent(id, theme) {
   if (id === 'connection-manager')
     return (
       <ConnectionManagerModal
-        profiles={[
-          {
-            id: 'production',
-            name: 'Production',
-            type: 'ssh',
-            host: 'server.example',
-            port: 22,
-            username: 'deploy',
-            group: 'Operations',
-            order: 0,
-            tags: ['production', 'linux']
-          },
-          {
-            id: 'staging',
-            name: 'Staging',
-            type: 'ssh',
-            host: 'staging.example',
-            port: 22,
-            username: 'deploy',
-            group: 'Operations',
-            order: 1000,
-            tags: ['staging']
-          }
-        ]}
-        folders={[{ id: 'operations', name: 'Operations', type: 'folder', order: 0 }]}
+        profiles={managerRegions.profiles}
+        folders={managerRegions.folders}
         onClose={noop}
         onCreate={noop}
         onDeleteProfile={asyncNoop}
@@ -665,29 +652,8 @@ function renderContent(id, theme) {
   if (id === 'command-manager')
     return (
       <CommandManagerModal
-        commandFolders={[{ id: 'ops', name: 'Operations', type: 'command-folder', order: 0 }]}
-        commandTemplates={[
-          {
-            id: 'restart',
-            type: 'command-template',
-            name: 'Restart service',
-            command: 'sudo systemctl restart [p#1]',
-            description: 'Restart a service on the remote host.',
-            parentId: 'ops',
-            order: 0,
-            appendCarriageReturn: true
-          },
-          {
-            id: 'disk',
-            type: 'command-template',
-            name: 'Check disk usage',
-            command: 'df -h',
-            description: 'Show mounted volume usage.',
-            parentId: 'ops',
-            order: 1000,
-            appendCarriageReturn: true
-          }
-        ]}
+        commandFolders={managerRegions.commandFolders}
+        commandTemplates={managerRegions.commandTemplates}
         onClose={noop}
         onCreateFolder={asyncNoop}
         onDeleteFolder={asyncNoop}

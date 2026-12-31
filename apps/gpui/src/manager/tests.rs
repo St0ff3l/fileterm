@@ -194,7 +194,14 @@ fn standalone_search_folder_draft_and_escape_are_isolated_from_embedded_manager(
                     .as_str()
                     .unwrap()
                     .to_owned();
+                assert_eq!(w.find("manager-footer").bounds().size.height, px(32.));
+                assert_eq!(w.find("manager-active-folder").label(), Some("全部连接"));
                 w.click(format!("nav-{group}"), cx);
+                w.render_frame(cx);
+                assert_eq!(
+                    w.find("manager-active-folder").label(),
+                    ws.read(cx).store.folders[0]["name"].as_str()
+                );
                 w.click("manager-search", cx);
                 w.input("child-filter", cx);
                 let other = ws.read(cx).manager_at(page, child);

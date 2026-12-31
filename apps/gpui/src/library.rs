@@ -38,6 +38,7 @@ use crate::{Page, Workspace, tr};
 pub(crate) struct Library {
     transfers: transfers::Center,
     searches: Vec<(Page, Entity<InputState>)>,
+    background_searches: std::collections::HashMap<String, Entity<InputState>>,
     page: Option<Page>,
     items: Vec<Value>,
     scroll: ScrollHandle,
@@ -99,14 +100,60 @@ impl Library {
         self.page = Some(page);
     }
     pub(crate) fn set_locale(&self, w: &mut Window, cx: &mut Context<Workspace>, zh: bool) {
-        for (page, search) in &self.searches {
+        for (page, search) in self
+            .searches
+            .iter()
+            .map(|(page, search)| (*page, search))
+            .chain(
+                self.background_searches
+                    .values()
+                    .map(|input| (Page::Background, input)),
+            )
+        {
             search.update(cx, |input, cx| {
-                input.set_placeholder(placeholder(*page, zh), w, cx)
+                input.set_placeholder(placeholder(page, zh), w, cx)
             });
         }
     }
 
+    fn search_input(
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+        zh: bool,
+    ) -> Entity<InputState> {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(page, zh)));
+        cx.subscribe(&search, |ws, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                ws.library.scroll.set_offset(Default::default());
+            }
+            if matches!(
+                event,
+                InputEvent::Focus | InputEvent::Blur | InputEvent::Change
+            ) {
+                cx.notify();
+            }
+        })
+        .detach();
+        search
+    }
+
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Workspace>, zh: bool) -> Self {
+        // HomeWorkspace keeps hidden home tabs alive but unmounts the page
+        // when navigating elsewhere inside a tab. Drop just those queries.
+        cx.observe_self(|ws, _| {
+            if !ws.library.background_searches.is_empty() {
+                let homes = ws
+                    .sessions
+                    .background_home_ids()
+                    .map(|(_, id)| id)
+                    .collect::<std::collections::HashSet<_>>();
+                ws.library
+                    .background_searches
+                    .retain(|id, _| homes.contains(id.as_str()));
+            }
+        })
+        .detach();
         let searches = [
             Page::Keys,
             Page::Proxies,
@@ -116,26 +163,14 @@ impl Library {
         ]
         .into_iter()
         .map(|page| {
-            let search =
-                cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(page, zh)));
-            cx.subscribe(&search, |ws, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    ws.library.scroll.set_offset(Default::default());
-                }
-                if matches!(
-                    event,
-                    InputEvent::Focus | InputEvent::Blur | InputEvent::Change
-                ) {
-                    cx.notify();
-                }
-            })
-            .detach();
+            let search = Self::search_input(page, window, cx, zh);
             (page, search)
         })
         .collect();
         Self {
             transfers: Default::default(),
             searches,
+            background_searches: Default::default(),
             page: None,
             items: vec![],
             scroll: ScrollHandle::new(),
@@ -354,13 +389,28 @@ impl Workspace {
     }
 
     pub(crate) fn library_page(
-        &self,
+        &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let zh = self.zh;
         let p = self.palette;
         let page = self.page;
+        let background_query = if page == Page::Background {
+            let current = self.sessions.home;
+            self.sessions
+                .background_home_ids()
+                .find(|(i, _)| *i == current)
+                .map(|(_, id)| {
+                    self.library
+                        .background_searches
+                        .entry(id.to_owned())
+                        .or_insert_with(|| Library::search_input(page, window, cx, zh))
+                        .clone()
+                })
+        } else {
+            None
+        };
         let lib = &self.library;
         let sidebar = if self.server_mode() {
             self.host_width()
@@ -372,7 +422,8 @@ impl Workspace {
         let viewport_width = crate::ui::design(window.viewport_size().width);
         let width = viewport_width - sidebar;
         let narrow = width < 740.;
-        let inset = if narrow { 12. } else { 24. };
+        let background = page == Page::Background;
+        let inset = if narrow && !background { 12. } else { 24. };
         let managed = matches!(page, Page::Keys | Page::Proxies);
         let records = page == Page::Records;
         let compact = if managed { width < 600. } else { width < 820. };
@@ -384,7 +435,12 @@ impl Workspace {
             224.
         };
         let table_width = width - 2. * inset - side_width - 2.;
-        let Some((_, search)) = lib.searches.iter().find(|(p, _)| *p == page) else {
+        let Some(search) = background_query.as_ref().or_else(|| {
+            lib.searches
+                .iter()
+                .find(|(p, _)| *p == page)
+                .map(|(_, input)| input)
+        }) else {
             return div();
         };
         let filter = if records {
@@ -398,9 +454,16 @@ impl Workspace {
         if side_width > 0. && !lib.routes {
             card = card.child(self.library_groups(side_width, cx));
         }
-        let short = records && (viewport_width <= 980. || table_width < 640.);
+        let short = (records && (viewport_width <= 980. || table_width < 640.))
+            || (background && viewport_width <= 980.);
         let rendered = if page == Page::Keys {
             self.key_rows(rows, &filter, compact, window, cx)
+        } else if background {
+            let count = rows.len();
+            rows.into_iter()
+                .enumerate()
+                .map(|(i, row)| self.background_row(row, short, i + 1 == count, window, cx))
+                .collect()
         } else {
             rows.into_iter()
                 .enumerate()
@@ -413,7 +476,7 @@ impl Workspace {
             .flex_1()
             .overflow_y_scroll()
             .track_scroll(&lib.scroll)
-            .when(managed || records, |d| d.pb(unit(144.)))
+            .when(managed || records || background, |d| d.pb(unit(144.)))
             .when(rendered.is_empty() && lib.records_error.is_none(), |list| {
                 list.child(self.library_empty(!filter.is_empty()))
             })
@@ -437,6 +500,7 @@ impl Workspace {
             Page::Proxies if !compact => 620.,
             Page::Records if short => 474.,
             Page::Records => 630.,
+            Page::Background if short => 755.,
             Page::Background => 858.,
             _ => 0.,
         };

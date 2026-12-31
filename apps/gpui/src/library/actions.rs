@@ -48,8 +48,8 @@ impl Action {
         use Action::*;
         match self {
             Attach => (tr(zh, "打开会话", "Open session"), "app-play"),
-            Reconnect => (tr(zh, "重新连接", "Reconnect"), "app-refresh"),
-            Close => (tr(zh, "关闭会话", "Close session"), "app-close"),
+            Reconnect => (tr(zh, "重连", "Reconnect"), "app-refresh"),
+            Close => (tr(zh, "关闭会话", "Close session"), "app-trash"),
             Pause => (tr(zh, "暂停", "Pause"), ""),
             Resume => (tr(zh, "继续传输", "Resume"), "app-play"),
             Discard => (tr(zh, "取消并清理", "Discard transfer"), "app-stop"),
@@ -117,7 +117,13 @@ impl Workspace {
             },
         );
         let label = action.info(zh).0;
-        let description = if zh {
+        let description = if action == Action::Close {
+            if zh {
+                format!("确定关闭后台会话“{name}”？")
+            } else {
+                format!("Close the background session “{name}”?")
+            }
+        } else if zh {
             format!("确定要{label}「{name}」吗？")
         } else {
             format!("{label} “{name}”?")
@@ -151,15 +157,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         use Action::*;
+        // A tab may have been closed or attached by another window while its
+        // confirmation was open. Never close a now-foreground tab from here.
+        if matches!(action, Attach | Reconnect | Close) && !self.background_can_execute(action, &id)
+        {
+            return;
+        }
         let app = self.store.app.clone();
         let entry = || self.library.items.iter().find(|item| item["id"] == id);
         match action {
-            Attach => self.snapshot_task(
-                commands::app_attach_background_session(app, id),
-                true,
-                w,
-                cx,
-            ),
+            Attach => self.attach_background(id, w, cx),
             Reconnect => self.snapshot_task(commands::app_reconnect_tab(app, id), false, w, cx),
             Close => self.close_session(id, w, cx),
             Pause | Resume | Discard | ForceDiscard | Clear => {

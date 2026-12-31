@@ -134,7 +134,7 @@ impl Workspace {
                 tr(zh, "指纹", "Fingerprint"),
                 tr(zh, "绑定连接", "Connections"),
             ],
-            Page::Background => return self.background_header(cx),
+            Page::Background => return self.background_header(short, cx),
             _ => [
                 tr(zh, "文件", "File"),
                 tr(zh, "状态", "Status"),
@@ -162,7 +162,7 @@ impl Workspace {
         let snapshot = &self.sessions.snapshot;
         let entries = match self.page {
             Page::Transfers => snapshot["transfers"].as_array(),
-            Page::Background => snapshot["tabs"].as_array(),
+            Page::Background => return self.background_rows(filter),
             _ => Some(&self.library.items),
         };
         let mut rows = entries
@@ -179,9 +179,6 @@ impl Workspace {
                         || ["name", "note", "algorithm", "fingerprint"]
                             .iter()
                             .any(|key| field(row.data, key).to_lowercase().contains(filter));
-                }
-                if self.page == Page::Background {
-                    return self.background_matches(row, filter);
                 }
                 filter.is_empty()
                     || row
@@ -201,9 +198,6 @@ impl Workspace {
             super::proxy_order::arrange(&mut rows, &self.library.proxy_order, |r| r.data);
         } else if !sort.manual() {
             rows.sort_by(|a, b| {
-                if self.page == Page::Background {
-                    return super::background::compare(a, b, sort, &snapshot["sessions"]);
-                }
                 use super::proxy_order::{protocol, references, timestamp};
                 let ord = match sort.column {
                     "updated" => match (timestamp(a.data), timestamp(b.data)) {
@@ -334,7 +328,6 @@ impl Workspace {
                     color,
                 )
             }
-            Page::Background => return self.background_entry(data, masked),
             Page::Records => (Default::default(), "material-description", p.text),
             Page::Transfers => {
                 let status = field(data, "status");
@@ -391,9 +384,6 @@ impl Workspace {
         short: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.page == Page::Background {
-            return self.background_row(row, cx);
-        }
         if self.page == Page::Records {
             return self.record_row(index, row.data, short, cx);
         }

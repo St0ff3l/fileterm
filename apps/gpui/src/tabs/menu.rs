@@ -52,7 +52,7 @@ impl Workspace {
         let status = session
             .and_then(|t| t["status"].as_str())
             .map(str::to_owned);
-        let connect_all = !self.sessions.opening
+        let connect_all = self.sessions.pending_opens == 0
             && session.is_some()
             && self.sessions.tabs.iter().any(reconnectable);
         let log = session.is_some_and(|t| t["sessionType"] != "ftp");
@@ -247,11 +247,11 @@ impl Workspace {
     }
 
     fn tab_batch(&mut self, ids: Vec<String>, reconnect: bool, w: &Window, cx: &mut Context<Self>) {
-        if ids.is_empty() || self.store.locked || (reconnect && self.sessions.opening) {
+        if ids.is_empty() || self.store.locked || (reconnect && self.sessions.pending_opens != 0) {
             return;
         }
         if reconnect {
-            self.sessions.opening = true;
+            self.sessions.pending_opens += 1;
             cx.notify();
         }
         let targets = ids
@@ -318,7 +318,7 @@ impl Workspace {
             }
             if reconnect {
                 let _ = view.update_in(cx, |ws, w, cx| {
-                    ws.sessions.opening = false;
+                    ws.sessions.pending_opens -= 1;
                     if active.is_some() {
                         ws.finish_open(active, w, cx);
                     }
@@ -373,13 +373,13 @@ mod tests {
             view.update(cx, |ws, cx| {
                 ws.sessions.active = None;
                 ws.tab_batch(vec!["terminal-demo".into()], true, w, cx);
-                assert!(ws.sessions.opening);
+                assert_eq!(ws.sessions.pending_opens, 1);
             });
         });
         cx.run_until_parked();
         cx.update(|w, cx| {
             view.update(cx, |ws, cx| {
-                assert!(!ws.sessions.opening);
+                assert_eq!(ws.sessions.pending_opens, 0);
                 assert!(ws.sessions.active.is_none());
                 ws.finish_open(Some("terminal-demo".into()), w, cx);
                 assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
@@ -389,12 +389,12 @@ mod tests {
                 ws.finish_open(Some("closed".into()), w, cx);
                 assert_eq!(ws.sessions.active.as_deref(), Some("terminal-demo"));
                 assert!(other.is_focused(w));
-                ws.sessions.opening = true;
+                ws.sessions.pending_opens += 1;
                 ws.tab_batch(vec!["missing".into()], true, w, cx);
             })
         });
         cx.run_until_parked();
-        cx.update(|_, cx| assert!(view.read(cx).sessions.opening));
+        cx.update(|_, cx| assert_eq!(view.read(cx).sessions.pending_opens, 1));
         std::fs::remove_dir_all(root).unwrap();
     }
 
