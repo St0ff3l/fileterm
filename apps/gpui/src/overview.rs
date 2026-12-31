@@ -60,6 +60,15 @@ impl RenderOnce for TrackedLabel {
     }
 }
 
+// CSS normal line-height for Chinese headings uses PingFang metrics on macOS.
+fn home_line(size: f32, fallback: f32) -> f32 {
+    if cfg!(target_os = "macos") {
+        (size * 1.4).round()
+    } else {
+        fallback
+    }
+}
+
 fn section(
     title: &'static str,
     columns: u16,
@@ -78,9 +87,9 @@ fn section(
                 .aria_level(2)
                 .aria_label(title)
                 .text_size(crate::ui::text(20.))
-                .line_height(crate::ui::text(24.))
+                .line_height(crate::ui::text(home_line(20., 24.)))
                 // Keep the title, 10px gap and 1px divider on one pixel grid.
-                .min_h(unit(35.))
+                .min_h(unit(home_line(20., 24.) + 11.))
                 .border_b_1()
                 .border_color(border)
                 .font_weight(FontWeight::NORMAL)
@@ -270,7 +279,7 @@ impl Workspace {
                     .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
                     .text_size(crate::ui::text(32.))
                     .font_weight(FontWeight::NORMAL)
-                    .line_height(crate::ui::text(38.))
+                    .line_height(crate::ui::text(if zh { home_line(32., 38.) } else { 38. }))
                     .text_center()
                     .mb(unit(12.))
                     .flex().justify_center().child(TrackedLabel(title.into(), tracking, Some(unit(width))))
@@ -392,7 +401,7 @@ impl Workspace {
                                     .child(
                                         div()
                                             .text_size(crate::ui::text(13.))
-                                            .line_height(crate::ui::text(15.))
+                                            .line_height(crate::ui::text(home_line(13., 15.)))
                                             .text_color(p.faint)
                                             .child(label),
                                     ),
@@ -522,12 +531,13 @@ impl Workspace {
         let color = match kind {
             "ssh" => p.success,
             "telnet" | "sftp" | "vnc" => p.cyan,
-            "ftp" => p.purple,
+            "ftp" | "svn" => p.purple,
             "serial" => p.folder,
             _ => p.total,
         };
         let device = match profile["deviceRole"].as_str() {
             _ if kind == "serial" => "material-usb",
+            _ if kind == "svn" => "app-svn",
             Some("vm") => "app-vm",
             Some("workstation") => "app-workstation",
             Some("router" | "switch") => "app-connections",
@@ -555,7 +565,7 @@ impl Workspace {
             .relative()
             .flex_col()
             // Round the whole row once rather than accumulating half-pixel losses.
-            .min_h(unit(105.))
+            .min_h(unit(87. + home_line(15., 18.)))
             .pt(unit(16.))
             .pb(unit(18.))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -592,7 +602,7 @@ impl Workspace {
                 div()
                     .truncate()
                     .text_size(crate::ui::text(15.))
-                    .line_height(crate::ui::text(18.))
+                    .line_height(crate::ui::text(home_line(15., 18.)))
                     .font_weight(FontWeight::MEDIUM)
                     .mb(unit(6.))
                     .when(cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
@@ -790,9 +800,14 @@ mod tests {
             let recent = w.find(format!("recent-{id}")).bounds();
             let all = w.find(format!("allConnections-{id}")).bounds();
             let connect = w.find(format!("recent-connect-{id}")).bounds();
-            assert_eq!(recent.size, size(px(370.), px(105.)));
-            assert_eq!(recent.top() - new.top(), px(235.));
-            assert_eq!(all.top() - recent.top(), px(160.));
+            let (card_height, first, next) = if cfg!(target_os = "macos") {
+                (108., 239., 167.)
+            } else {
+                (105., 235., 160.)
+            };
+            assert_eq!(recent.size, size(px(370.), px(card_height)));
+            assert_eq!(recent.top() - new.top(), px(first));
+            assert_eq!(all.top() - recent.top(), px(next));
             assert_eq!(connect.size, size(px(28.), px(28.)));
             assert_eq!(connect.right(), recent.right());
             cx.set_reduce_motion(true);
@@ -805,8 +820,8 @@ mod tests {
             let action = w.find("overview-new").bounds();
             let recent = w.find(format!("recent-{id}")).bounds();
             let all = w.find(format!("allConnections-{id}")).bounds();
-            assert!((recent.top() - action.top() - px(235.)).abs() <= px(1.));
-            assert!((all.top() - recent.top() - px(160.)).abs() <= px(1.));
+            assert!((recent.top() - action.top() - px(first)).abs() <= px(1.));
+            assert!((all.top() - recent.top() - px(next)).abs() <= px(1.));
         });
         std::fs::remove_dir_all(root).unwrap();
     }

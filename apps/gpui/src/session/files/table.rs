@@ -393,7 +393,6 @@ impl Panel {
             .flex()
             .items_center()
             .bg(bg)
-            .font_family(mono())
             .font_weight(FontWeight::NORMAL)
             .text_size(crate::ui::text(11.))
             .line_height(crate::ui::text(13.))
@@ -402,6 +401,8 @@ impl Panel {
             .when(cut, |d| d.opacity(if selected { 0.78 } else { 0.52 }))
             .child(
                 div()
+                    // Keep path typography out of the row's nested context menus.
+                    .font_family(mono())
                     .w(unit(widths[0]))
                     .flex_shrink_0()
                     .min_w_0()
@@ -502,6 +503,7 @@ impl Panel {
             }
             row = row.child(
                 div()
+                    .font_family(mono())
                     .border_l_1()
                     .border_color(p.card.opacity(0.24))
                     .pl(unit(9.))

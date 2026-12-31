@@ -692,3 +692,82 @@ fn connection_error_floats_above_actions_and_can_be_dismissed(cx: &mut gpui_kit:
     cx.update(|_, cx| assert!(view.read(cx).editor.as_ref().unwrap().feedback.is_none()));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[gpui_kit::test]
+fn svn_form_follows_protocol_and_binds_password_to_url_and_user(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, dir) = crate::visual::open_workspace(cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(860.), gpui_kit::px(680.)));
+    cx.update(|w, cx| {
+        view.update(cx, |ws, cx| {
+            ws.edit_profile(None, false, w, cx);
+            let e = ws.editor.as_mut().unwrap();
+            e.change("host", "ssh.example".into());
+            e.change("port", 2222.into());
+            e.change("localPath", "/ssh".into());
+            e.switch_protocol("svn");
+            assert_eq!(e.form["host"], "");
+            assert_eq!(e.form["port"], 443);
+            assert_eq!(e.form["localPath"], "");
+            e.change("remotePath", "https://example.org/svn".into());
+            e.change("localPath", " /work/svn ".into());
+            assert_eq!(e.payload(false).unwrap()["localPath"], "/work/svn");
+            e.change("username", "demo".into());
+            e.form["hasSavedPassword"] = true.into();
+            e.form["id"] = "svn-demo".into();
+            e.editing = Some(("svn-demo".into(), "svn".into()));
+            ws.store.profiles.push(e.form.clone());
+            e.change("password", "temporary".into());
+            e.change("remotePath", "https://EXAMPLE.org:443/svn".into());
+            e.change("username", " demo ".into());
+            assert!(!e.svn_credentials_changed(&ws.store.profiles));
+            assert_eq!(e.form["password"], "temporary");
+            e.change("username", "other".into());
+            assert_eq!(e.form["password"], "");
+            assert!(e.svn_credentials_changed(&ws.store.profiles));
+            e.change("username", "demo".into());
+            e.change("password", "temporary".into());
+            e.change("remotePath", "https://example.org/manual".into());
+            assert_eq!(e.form["password"], "");
+            assert!(e.svn_credentials_changed(&ws.store.profiles));
+            e.switch_protocol("ssh");
+            assert_eq!(e.form["host"], "ssh.example");
+            assert_eq!(e.form["port"], 2222);
+            assert_eq!(e.form["localPath"], "/ssh");
+            e.switch_protocol("svn");
+            assert_eq!(e.form["remotePath"], "https://example.org/manual");
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let protocol = w.find("editor-protocol-ssh-config").bounds();
+        let url = w.find("editor-input-remotePath").bounds();
+        let copy = w.find("editor-input-localPath").bounds();
+        let user = w.find("editor-input-username").bounds();
+        let password = w.find("editor-input-password").bounds();
+        assert!(protocol.bottom() < url.top() && url.bottom() < copy.top());
+        assert!(copy.bottom() < user.top() && user.right() < password.left());
+        assert_eq!(user.top(), password.top());
+        assert_eq!(url.size.width, copy.size.width);
+        w.find("svn-credentials-changed");
+        w.click("editor-input-password", cx);
+        w.input("placeholder", cx);
+    });
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(
+            view.read(cx).editor.as_ref().unwrap().form["password"],
+            "placeholder"
+        );
+        assert!(w.try_find("svn-credentials-changed").is_none());
+        w.click("editor-input-remotePath", cx);
+        w.input("s", cx);
+    });
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        w.find("svn-credentials-changed");
+        let editor = view.read(cx).editor.as_ref().unwrap();
+        assert_eq!(editor.form["password"], "");
+        assert_eq!(editor.payload(false).unwrap()["password"], "");
+        w.click("editor-cancel", cx);
+    });
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 
 use super::{
-    actions::RowAction,
+    actions::{DesktopProtocol, RowAction},
     column, columns, fixed,
     tree::{Node, Placement, Tree},
 };
@@ -252,12 +252,14 @@ impl Workspace {
         let p = self.palette;
         let folder = node.folder();
         let commands = page == Page::Commands;
-        let serial = node.text("type") == "serial";
+        let kind = node.text("type");
+        let serial = kind == "serial";
+        let show_summary = serial || kind == "svn";
         let masked = self.store.preferences["maskConnectionAddresses"] == true;
         let name = node.text("name").to_owned();
         let host = if folder || commands {
             "--".to_owned()
-        } else if serial {
+        } else if show_summary {
             summary(node.data, masked)
         } else if masked {
             "••••••".to_owned()
@@ -269,8 +271,9 @@ impl Workspace {
         } else {
             node.data["port"]
                 .as_u64()
+                .filter(|port| *port != 0)
                 .map(|p| p.to_string())
-                .unwrap_or_default()
+                .unwrap_or_else(|| "--".into())
         };
         let user = if serial || folder {
             "--"
@@ -299,14 +302,20 @@ impl Workspace {
 
         let mut actions = fixed(74.).flex().items_center().gap(unit(4.));
         for action in RowAction::buttons(folder, commands) {
-            let label = action.label(self.zh);
+            let caption = action.label(self.zh);
+            let label = if *action == RowAction::Open && DesktopProtocol::from_kind(kind).is_some()
+            {
+                format!("{caption} {}", kind.to_ascii_uppercase())
+            } else {
+                caption.to_owned()
+            };
             let id = node.id.to_owned();
             let danger = *action == RowAction::Delete;
             let hover = if danger { p.danger } else { p.text };
             let ring = if danger { p.danger } else { p.focus_ring };
             actions = actions.child(
                 div()
-                    .id(SharedString::from(format!("{id}-{label}")))
+                    .id(SharedString::from(format!("{id}-{caption}")))
                     .group("manager-action")
                     .tab_index(0)
                     .role(Role::Button)
@@ -338,7 +347,7 @@ impl Workspace {
                         icon(action.icon(node.text("type")), 14., p.faint)
                             .group_hover("manager-action", |s| s.text_color(hover)),
                     )
-                    .tooltip(move |window, cx| crate::ui::compact_tip(label, window, cx))
+                    .tooltip(move |window, cx| crate::ui::compact_tip(label.clone(), window, cx))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |view, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();
@@ -412,7 +421,16 @@ impl Workspace {
                 .child(column(1.2).child(note.to_owned()))
             })
             .when(!commands, |row| {
-                row.child(column(1.1).child(host))
+                let address = column(1.1).child(host.clone());
+                let address = if show_summary && (serial || !masked) {
+                    address
+                        .id(SharedString::from(format!("manager-address-{id}")))
+                        .tooltip(move |w, cx| crate::ui::compact_tip(host.clone(), w, cx))
+                        .into_any_element()
+                } else {
+                    address.into_any_element()
+                };
+                row.child(address)
                     .child(fixed(52.).child(port))
                     .child(column(0.75).child(user.to_owned()))
                     .child(self.type_label(node.text("type").to_uppercase()))

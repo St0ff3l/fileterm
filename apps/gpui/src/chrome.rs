@@ -117,7 +117,12 @@ impl Workspace {
             && self.store.preferences["theme"] != "codex-light"
             && self.store.preferences["theme"] != "codex-dark";
         let item = |name: &'static str, label: &'static str, page: Option<Page>| {
-            let active = self.sessions.active.is_none() && page == Some(self.page);
+            let active = self.sessions.active.is_none()
+                && (page == Some(self.page)
+                    || matches!(
+                        (page, self.page),
+                        (Some(Page::VersionControl(_)), Page::VersionControl(_))
+                    ));
             let button = div()
                 .id(SharedString::from(format!("sidebar-{name}")))
                 .role(Role::Button)
@@ -199,8 +204,8 @@ impl Workspace {
             Page::Keys,
             Page::Background,
             Page::Records,
-            Page::VersionControl(0),
             Page::Transfers,
+            Page::VersionControl(0),
             Page::Settings,
         ];
         div()
@@ -373,12 +378,19 @@ impl Workspace {
         };
         let selected_index = self.sessions.selected();
         let in_session = self.sessions.active.is_some();
-        let desktop = self.sessions.is_desktop();
+        let desktop = self.sessions.is_desktop()
+            || self.sessions.active.as_ref().is_some_and(|id| {
+                self.sessions
+                    .tabs
+                    .iter()
+                    .any(|tab| tab["id"] == *id && tab["sessionType"] == "svn")
+            });
         let order = self.sessions.tab_snapshot();
         let tab = |position: usize, index: usize, entry: &Tab| {
             let select = order.clone();
             let close = order.clone();
             let selected = selected_index == index;
+            let mut version = matches!(entry, Tab::Home(Page::VersionControl(_)));
             let label = match entry {
                 Tab::Home(page @ Page::VersionControl(_)) => page.title(zh).to_owned(),
                 Tab::Home(Page::Transfers) => Page::Transfers.title(zh).to_owned(),
@@ -395,6 +407,7 @@ impl Workspace {
                 }
                 Tab::Session(id) => {
                     let tab = self.sessions.tabs.iter().find(|tab| tab["id"] == *id);
+                    version = tab.is_some_and(|t| t["sessionType"] == "svn");
                     crate::tabs::session_title(tab, zh).to_owned()
                 }
             };
@@ -445,6 +458,9 @@ impl Workspace {
                         .text_size(crate::ui::text(12.))
                         .child((position + 1).to_string()),
                 )
+                .when(version, |d| {
+                    d.child(crate::ui::inherited_icon("app-svn", 14.))
+                })
                 .child(
                     div()
                         .min_w_0()
@@ -635,7 +651,7 @@ impl Workspace {
                     .gap(unit(2.))
                     .pl(unit(4.))
                     .pr(unit(12.))
-                    .when(in_session && !self.sessions.is_desktop(), |d| {
+                    .when(in_session && !desktop, |d| {
                         d.child(
                             tool("app-server", tr(zh, "主机工具", "Host tools"))
                                 .aria_expanded(self.sessions.host_tools_open)

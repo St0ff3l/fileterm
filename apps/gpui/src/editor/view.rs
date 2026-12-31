@@ -64,7 +64,7 @@ impl Workspace {
         let heading = match kind {
             "ftp" => tr(zh, "FTP连接", "FTP Connection"),
             "telnet" => tr(zh, "Telnet连接", "Telnet Connection"),
-            "svn" => tr(zh, "SVN 仓库连接", "SVN repository"),
+            "svn" => "SVN",
             "sftp" => "SFTP",
             "vnc" => "VNC",
             "rdp" => "RDP",
@@ -175,8 +175,9 @@ impl Workspace {
             window,
             cx,
         };
+        let standalone = self.editor_window.is_some();
         let body = match editor.section {
-            "general" => form.general(&self.store.folders),
+            "general" => form.general(&self.store.folders, standalone),
             _ => form.options(),
         };
         let save = if editor.editing.is_some() && editor.editing_id().is_none() {
@@ -257,12 +258,13 @@ impl Workspace {
             p,
             "material-settings_ethernet",
             title.into(),
-            self.editor_window.is_some(),
+            standalone,
             p.close_button("editor-close", false)
                 .accessibility_label(tr(zh, "关闭", "Close"))
                 .disabled(editor.testing)
                 .on_click(cx.listener(|view, _, window, cx| view.close_editor(window, cx))),
-        );
+        )
+        .when(standalone, |d| d.h(unit(48.)).pl(unit(18.)));
         let page = div()
             .flex()
             .flex_col()
@@ -271,25 +273,32 @@ impl Workspace {
             .h_full()
             .bg(p.panel)
             .pt(unit(16.))
-            .gap(unit(12.))
+            .gap(unit(if standalone && !p.dark { 20. } else { 12. }))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .mx(unit(20.))
-                    .pl(unit(7.))
-                    .pr(unit(6.))
-                    .child(div().min_w_0().child(body).with_animation(
-                        format!("editor-body-{}", editor.section),
-                        Animation::new(std::time::Duration::from_millis(if cx.reduce_motion() {
-                            150
-                        } else {
-                            crate::motion::MOVE_MS
-                        })),
-                        |content, t| content.opacity(crate::motion::ease_out(t)),
-                    ))
-                    .overflow_y_scrollbar()
-                    .id(format!("editor-scroll-{}", editor.section)),
+                    .child(crate::scroll::pane(
+                        format!("editor-scroll-{}", editor.section),
+                        div()
+                            .min_w_0()
+                            .pl(unit(7.))
+                            .pr(unit(6.))
+                            .child(body)
+                            .with_animation(
+                                format!("editor-body-{}", editor.section),
+                                Animation::new(std::time::Duration::from_millis(
+                                    if cx.reduce_motion() {
+                                        150
+                                    } else {
+                                        crate::motion::MOVE_MS
+                                    },
+                                )),
+                                |content, t| content.opacity(crate::motion::ease_out(t)),
+                            ),
+                        p,
+                    )),
             )
             .child(footer);
         div()
@@ -323,7 +332,7 @@ impl Workspace {
 }
 
 impl Form<'_, '_> {
-    fn general(&mut self, folders: &[Value]) -> Div {
+    fn general(&mut self, folders: &[Value], standalone: bool) -> Div {
         let zh = self.zh;
         let p = self.palette;
         // At fractional DPI a 10px gap can fall between device pixels. Carry
@@ -336,8 +345,9 @@ impl Form<'_, '_> {
                 groups.push(Choice(name.into(), name.into()));
             }
         }
-        let mut identity = group(p, tr(zh, "常规", "General"))
-            .pb(unit(23.) - gap_remainder)
+        let section = |title| group(p, title).when(standalone, |d| d.mt(unit(10.)).pt(unit(20.)));
+        let mut identity = section(tr(zh, "常规", "General"))
+            .pb(unit(if standalone { 21. } else { 23. }) - gap_remainder)
             .child(self.input("name", tr(zh, "名称", "Name"), ""))
             .child(
                 row()
@@ -372,27 +382,7 @@ impl Form<'_, '_> {
                 tr(zh, "SSH 别名", "SSH Alias"),
                 "~/.ssh/config · Host",
             ));
-        } else if kind == "svn" {
-            identity = identity
-                .child(self.input(
-                    "remotePath",
-                    tr(zh, "仓库地址", "Repository URL"),
-                    "https://example.com/svn/project/trunk",
-                ))
-                .child(
-                    self.hint(tr(
-                        zh,
-                        "支持 HTTPS、HTTP、svn:// 和 file:///。请在下方单独填写凭据。",
-                        "Use HTTPS, HTTP, svn:// or file:///. Enter credentials separately.",
-                    ))
-                    .ml(unit(82.)),
-                )
-                .child(self.input(
-                    "localPath",
-                    tr(zh, "工作副本", "Working copy"),
-                    tr(zh, "可选的本地目录", "Optional local directory"),
-                ));
-        } else if kind != "serial" {
+        } else if !matches!(kind, "serial" | "svn") {
             identity = identity
                 .child(self.input(
                     "host",
@@ -405,20 +395,30 @@ impl Form<'_, '_> {
                     "Supports hostnames, IPv4 and IPv6. Omit the protocol, port and path. `[2001:db8::10]` is saved as `2001:db8::10`.",
                 )).ml(unit(82.)).mt(unit(6.)).line_height(crate::ui::text(19.2)));
         }
-        let mut connection = group(p, tr(zh, "端口与凭据", "Ports and credentials"))
+        let mut connection = section(tr(zh, "端口与凭据", "Ports and credentials"))
             .child(self.protocol_buttons().mb(unit(4.) + gap_remainder));
         if !matches!(kind, "ssh" | "rdp" | "vnc" | "telnet") {
             connection = connection.child(self.select(
                 "protocol",
-                tr(zh, "其他协议", "Protocol"),
+                tr(zh, "其他协议", "Other protocols"),
                 &[
                     ("ssh-config", "SSH Config"),
                     ("sftp", "SFTP"),
-                    ("svn", tr(zh, "SVN 仓库连接", "SVN repository")),
                     ("ftp", "FTP / FTPS"),
+                    ("svn", tr(zh, "SVN 仓库", "SVN repository")),
                     ("serial", tr(zh, "串口", "Serial")),
                 ],
             ));
+        }
+        if kind == "svn" {
+            connection = connection
+                .child(div().flex().flex_col().gap(unit(4.)).mt(unit(4.))
+                    .child(self.input("remotePath", tr(zh, "仓库地址", "Repository URL"), "https://example.com/svn/project/trunk"))
+                    .child(self.hint(tr(zh,
+                        "需要本机 SVN 1.10+ 命令行客户端。支持 https://、http://、svn:// 和本机 file:///。",
+                        "Requires the SVN 1.10+ CLI. Use https://, http://, svn:// or local file:///."))
+                        .ml(unit(78.)).line_height(crate::ui::text(19.2))))
+                .child(self.input("localPath",tr(zh,"工作副本","Working copy"),tr(zh,"本机工作副本路径，可留空","Local working copy path (optional)")));
         }
         if kind == "serial" {
             let none = tr(zh, "无", "None");
@@ -595,10 +595,17 @@ impl Form<'_, '_> {
             .flex()
             .flex_col()
             .gap(unit(10.))
-            .pb(unit(8.))
+            .pb(unit(if standalone {0.} else {8.}))
             .child(identity)
             .child(connection)
             .child(self.multiline("note", tr(zh, "备注", "Note"), ""))
+            .when(self.editor.svn_credentials_changed(self.profiles)
+                && self.editor.form["password"].as_str().is_none_or(str::is_empty), |d| {
+                    d.child(self.hint(tr(zh,
+                    "仓库地址或用户名已更改，已保存的密码不再沿用。如需认证，请重新输入密码。",
+                    "The repository URL or username changed. Enter the password again if required."))
+                        .ml(unit(82.)).mt(unit(-4.)).line_height(crate::ui::text(19.2)).id("svn-credentials-changed").test_support().role(Role::Status))
+                })
     }
 
     fn low_resource_help(&self) -> Button {

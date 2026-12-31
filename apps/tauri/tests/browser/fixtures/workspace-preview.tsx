@@ -4,10 +4,12 @@ import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { AiCopilotPanel } from '../../../src/renderer/features/ai/ai-copilot-panel'
 import { HostToolsWing } from '../../../src/renderer/features/layout/host-tools-wing'
 import { SystemSidebarShell } from '../../../src/renderer/features/system/system-sidebar-shell'
+import { TransferBar } from '../../../src/renderer/features/transfers/transfer-bar'
 import { SessionWorkspace } from '../../../src/renderer/features/workspace/session-workspace'
 import session from '../../../../gpui/src/session/fixture.json'
 import regions from '../../../../gpui/src/visual/workspace_regions.json'
 
+export const fileMenuScenes = ['workspace-file-menu', 'workspace-file-archive', 'workspace-file-upload']
 const noop = () => {}
 const subscribe = () => noop
 const tab = session.tabs[0]
@@ -138,9 +140,10 @@ export function WorkspacePreview({ id }) {
       </div>
     )
   const active = split ? { ...tab, id: 'right' } : root
-  return (
+  const menu = fileMenuScenes.includes(id)
+  const workspace = (
     <div
-      {...common}
+      className={menu ? 'is-compact-tabbar' : common.className}
       style={{
         '--window-tabbar-height': '36px',
         width: expanded ? 1608 : 1280,
@@ -183,6 +186,7 @@ export function WorkspacePreview({ id }) {
           filePanelRatio={id === 'workspace-sftp' ? (320 / 720) * 100 : 30}
           filePanelSnapTarget={id === 'workspace-sftp' ? null : 'disk-header'}
           onFilePanelHeightChange={setHeight}
+          onOpenVersionControl={menu ? noop : undefined}
           localItems={withParentRow(session.localPath, session.localFiles)}
           localPath={session.localPath}
           localPanePath={session.localPath}
@@ -216,6 +220,13 @@ export function WorkspacePreview({ id }) {
           </div>
         </>
       )}
+    </div>
+  )
+  if (!menu) return workspace
+  return (
+    <div {...common} style={{ width: 1280 }}>
+      {workspace}
+      <TransferBar activeCount={0} activeTabId={tab.id} activeTabStatus={root.status} isPending={false} onOpen={noop} />
     </div>
   )
 }

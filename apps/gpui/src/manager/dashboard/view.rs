@@ -241,6 +241,7 @@ impl Workspace {
         let network = profile["type"] != "serial";
         let mut value = summary(profile, false);
         if network
+            && profile["type"] != "svn"
             && with_port
             && let Some(port) = profile["port"].as_u64()
         {

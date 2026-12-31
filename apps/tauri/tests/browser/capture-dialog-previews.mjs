@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -18,44 +18,14 @@ const distDir = join(tempDir, 'dist')
 const sourceHtml = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body,#root{width:100%;height:100%;margin:0}body{overflow:auto}</style></head><body><div id="root"></div><script type="module" src="${fixturePath}"></script></body></html>`
 writeFileSync(join(tempDir, 'index.html'), sourceHtml)
 
+const indexHtml = readFileSync(join(previewDir, 'index.html'), 'utf8')
+const inventory = Array.from(indexHtml.matchAll(/data-preview-id="([^"]+)"/g), ([, id]) => id).sort()
+assert.equal(new Set(inventory).size, inventory.length, 'Duplicate preview ID in index.html')
 const workspaceTargets = Object.fromEntries(
-  Array.from(
-    readFileSync(join(previewDir, 'index.html'), 'utf8').matchAll(
-      /data-preview-id="((?:workspace|tools|copilot|server)-[^"]+)"/g
-    ),
-    ([, id]) => [id, id === 'copilot-delete' ? '.confirm-action-dialog' : '.workspace-preview-region']
-  )
+  inventory
+    .filter((id) => /^(workspace|tools|copilot|server)-/.test(id))
+    .map((id) => [id, id === 'copilot-delete' ? '.confirm-action-dialog' : '.workspace-preview-region'])
 )
-const inventory = [
-  ...new Set(
-    execFileSync('rg', ['--files', join(previewDir, 'dark')], { cwd: root, encoding: 'utf8' })
-      .trim()
-      .split('\n')
-      .filter((path) => path.endsWith('.png'))
-      .map((path) => path.slice(path.lastIndexOf(sep) + 1).replace(/\.png$/, ''))
-      .concat([
-        ...Object.keys(workspaceTargets),
-        'session-files',
-        'session-commands',
-        'session-command-list',
-        'session-tunnel-list',
-        'session-temporary',
-        'session-tunnels',
-        'container-sudo',
-        'batch-command',
-        'batch-history',
-        'settings-updates',
-        'settings-agent',
-        'settings-agent-scope',
-        'settings-agent-mcp',
-        'settings-agent-config',
-        'settings-agent-cli',
-        'connection-saved',
-        'connection-test-error'
-      ])
-  )
-].sort()
-assert.equal(inventory.length, 100, `Expected 100 preview images, found ${inventory.length}`)
 const onlyIndex = process.argv.indexOf('--only')
 const selectedCases = onlyIndex >= 0 ? process.argv.slice(onlyIndex + 1).filter((value) => !value.startsWith('--')) : []
 const captureInventory = selectedCases.length ? inventory.filter((name) => selectedCases.includes(name)) : inventory
@@ -64,7 +34,6 @@ assert.equal(
   new Set(selectedCases).size || inventory.length,
   `Unknown preview case in: ${selectedCases.join(', ')}`
 )
-const indexHtml = readFileSync(join(previewDir, 'index.html'), 'utf8')
 const titles = new Map()
 for (const article of indexHtml.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/g)) {
   const title = article[1]
@@ -74,8 +43,25 @@ for (const article of indexHtml.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/
   for (const match of article[1].matchAll(/dark\/([a-z0-9-]+)\.png/g)) titles.set(match[1], title)
 }
 
+assert.deepEqual([...titles.keys()].sort(), inventory, 'Gallery image paths must match the preview IDs')
+
 const captureTargets = {
   ...workspaceTargets,
+  'home-overview': '.home-workspace',
+  'home-quick-hover': '.home-workspace',
+  'version-empty': '.svn-workspace',
+  'version-git-diff': '.svn-workspace',
+  'version-ssh-diff': '.svn-workspace',
+  'version-git-inline': '.svn-workspace',
+  'version-git-history': '.svn-workspace',
+  'version-svn-diff': '.svn-workspace',
+  'version-svn-repository': '.svn-workspace',
+  'version-svn-preview': '.svn-workspace',
+  'version-svn-checkout': '.svn-workspace',
+  'version-svn-export': '.svn-workspace',
+  'connection-svn': '.ssh-modal',
+  'connection-svn-edit': '.ssh-modal',
+  'settings-file-icons': '.settings-modal',
   'form-control-radius': 'main (full page)',
   'smb-credentials': '.ssh-credentials-modal, .form-dialog',
   'smb-shares': '.form-dialog',
@@ -147,12 +133,12 @@ const captureTargets = {
 assert.deepEqual(
   inventory.filter((name) => !captureTargets[name]),
   [],
-  'Every PNG needs a source-renderer capture target'
+  'Every preview needs a source-renderer capture target'
 )
 assert.deepEqual(
   Object.keys(captureTargets).filter((name) => !inventory.includes(name)),
   [],
-  'Capture target manifest must match the PNG inventory'
+  'Capture target manifest must match the gallery inventory'
 )
 
 await build({

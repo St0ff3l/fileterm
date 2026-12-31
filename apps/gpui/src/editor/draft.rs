@@ -12,6 +12,8 @@ pub(super) fn number(value: &Value) -> Option<u64> {
 fn default_port(kind: &str) -> u64 {
     if kind == "serial" {
         0
+    } else if kind == "svn" {
+        443
     } else {
         fileterm_core::default_network_port(kind)
     }
@@ -245,11 +247,14 @@ impl Editor {
                 "localPath",
                 "filePaneMode",
             ] {
+                if (kind == "svn" || current == "svn") && matches!(field, "host" | "localPath") {
+                    continue;
+                }
                 if let Some(v) = self.form.get(field) {
                     form[field] = v.clone();
                 }
             }
-            let desktop = |p: &str| matches!(p, "rdp" | "vnc");
+            let desktop = |p: &str| matches!(p, "rdp" | "vnc" | "svn");
             if !desktop(current)
                 && !desktop(kind)
                 && kind != "serial"
@@ -290,7 +295,7 @@ impl Editor {
             }
             form
         });
-        if next["host"] != self.form["host"] {
+        if kind != "svn" && current != "svn" && next["host"] != self.form["host"] {
             forget_test_fingerprints(&mut next);
             if next["type"] == "ftp" {
                 next["certificateFingerprint"] = Value::Null;
@@ -317,9 +322,9 @@ impl Editor {
         if form["type"] == "svn" {
             form["authType"] = "password".into();
             form["username"] = form["username"].as_str().unwrap_or_default().trim().into();
-            fileterm_lib::services::connections::normalize_svn_profile(
-                form.as_object_mut().unwrap(),
-            )?;
+            form["localPath"] = form["localPath"].as_str().unwrap_or_default().trim().into();
+            fileterm_lib::services::connections::normalize_svn_profile(form.as_object_mut().unwrap())
+                .map_err(|_| tr(zh, "请输入有效的 SVN 仓库地址，不含凭据、查询参数或片段。", "Enter a valid SVN repository URL without credentials, query parameters or a fragment."))?;
             return Ok(form);
         }
         if form["type"] == "sftp" {

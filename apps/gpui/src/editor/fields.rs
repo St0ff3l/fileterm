@@ -198,7 +198,10 @@ impl Form<'_, '_> {
             ));
         let form = self.values();
         let saved = match key {
-            "password" => form["hasSavedPassword"] == true,
+            "password" => {
+                form["hasSavedPassword"] == true
+                    && !self.editor.svn_credentials_changed(self.profiles)
+            }
             "sudoPassword" => form["hasSavedSudoPassword"] == true,
             "suPassword" => form["hasSavedSuPassword"] == true,
             "otpSecret" => form["hasSavedOtpSecret"] == true,
@@ -252,42 +255,49 @@ impl Form<'_, '_> {
                 | "otpSecret"
                 | "otpPrompt"
                 | "certificateFingerprint"
-        ) && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp"));
+        ) && matches!(form["type"].as_str(), Some("ssh" | "sftp" | "ftp" | "svn"));
         let form = &self.editor.form;
-        let input = self.window.use_keyed_state(
-            self.key(key),
-            self.cx,
-            |window, cx: &mut Context<InputState>| {
-                cx.subscribe_self(move |input, event: &InputEvent, cx| {
-                    let _ = view.update(cx, |view, cx| {
-                        if let Some(editor) = &mut view.editor
-                            && !editor.testing
-                            && !view.store.locked
-                            && editor.revision == revision
-                        {
-                            match event {
-                                InputEvent::Change => {
-                                    editor.change_field(
-                                        index,
-                                        key,
-                                        input.value().to_string().into(),
-                                    );
-                                    cx.notify();
+        let svn_secret = key == "password" && form["type"] == "svn";
+        let password_revision = self.editor.svn_password_revision;
+        let key_id = if svn_secret {
+            format!("{}-{password_revision}-{saved}", self.key(key)).into()
+        } else {
+            self.key(key)
+        };
+        let input =
+            self.window
+                .use_keyed_state(key_id, self.cx, |window, cx: &mut Context<InputState>| {
+                    cx.subscribe_self(move |input, event: &InputEvent, cx| {
+                        let _ = view.update(cx, |view, cx| {
+                            if let Some(editor) = &mut view.editor
+                                && !editor.testing
+                                && !view.store.locked
+                                && editor.revision == revision
+                                && (!svn_secret
+                                    || editor.svn_password_revision == password_revision)
+                            {
+                                match event {
+                                    InputEvent::Change => {
+                                        editor.change_field(
+                                            index,
+                                            key,
+                                            input.value().to_string().into(),
+                                        );
+                                        cx.notify();
+                                    }
+                                    InputEvent::PressEnter { .. } => view.submit_editor(false, cx),
+                                    InputEvent::Focus | InputEvent::Blur => cx.notify(),
                                 }
-                                InputEvent::PressEnter { .. } => view.submit_editor(false, cx),
-                                InputEvent::Focus | InputEvent::Blur => cx.notify(),
                             }
-                        }
-                    });
-                })
-                .detach();
-                let mut input = InputState::new(window, cx).masked(masked);
-                if key == "otpPrompt" {
-                    input = input.validate(|s, _| s.encode_utf16().count() <= 128);
-                }
-                input.default_value(value).placeholder(hint)
-            },
-        );
+                        });
+                    })
+                    .detach();
+                    let mut input = InputState::new(window, cx).masked(masked);
+                    if key == "otpPrompt" {
+                        input = input.validate(|s, _| s.encode_utf16().count() <= 128);
+                    }
+                    input.default_value(value).placeholder(hint)
+                });
         let focused = input
             .read(self.cx)
             .focus_handle(self.cx)
@@ -522,7 +532,9 @@ impl Form<'_, '_> {
             } else {
                 value
             };
-        let field = if key == "routeMode" {
+        let field = if key == "protocol" {
+            field("").mx(unit(-2.))
+        } else if key == "routeMode" {
             div()
                 .flex()
                 .flex_col()

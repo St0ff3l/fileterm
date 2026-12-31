@@ -2,6 +2,48 @@ use crate::{Page, visual::open_workspace};
 use gpui_kit::{SharedString, px, size, test::TestWindowExt};
 
 #[gpui_kit::test]
+fn svn_rows_and_host_tree_share_the_repository_summary(cx: &mut gpui_kit::TestAppContext) {
+    use serde_json::json;
+    let (workspace, cx, root) = open_workspace(cx);
+    let url = "https://svn.example.org:8443/docs";
+    cx.update(|w, cx| {
+        workspace.update(cx, |ws, cx| {
+            ws.store.profiles = vec![json!({"id":"repository","name":"Docs","type":"svn",
+                "host":"svn.example.org","remotePath":url,"port":8443,"username":"demo"})];
+            ws.store.preferences["maskConnectionAddresses"] = json!(false);
+            ws.navigate(Page::Connections, cx);
+        });
+        w.render_frame(cx);
+        let label = format!("Docs {url}");
+        assert_eq!(w.find("row-repository").label(), Some(label.as_str()));
+        w.click("manager-search", cx);
+        w.input("8443/docs", cx);
+        w.render_frame(cx);
+        w.find("row-repository");
+        workspace.update(cx, |ws, cx| {
+            ws.store.preferences["maskConnectionAddresses"] = json!(true);
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert!(w.try_find("row-repository").is_none());
+        workspace.update(cx, |ws, cx| {
+            ws.store.preferences["maskConnectionAddresses"] = json!(false);
+            ws.set_preference(json!({"workspaceMode":"server-management"}), w, cx);
+            let rev = ws.sessions.snapshot["workspaceRevision"].as_u64().unwrap_or(0)+1;
+            ws.sessions.apply(json!({
+                "workspaceRevision":rev,
+                "tabs":[{"id":"repo","profileId":"repository","sessionType":"svn","status":"connected"}],
+                "sessions":{"repo":{"connected":true,"profileId":"repository"}}
+            }),cx);
+            ws.navigate(Page::Overview, cx);
+        });
+        w.render_frame(cx);
+        assert!(w.find("host-repository").label().is_some_and(|label| label.contains(url)));
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn group_selection_and_manager_layout_across_scales(cx: &mut gpui_kit::TestAppContext) {
     let (workspace, cx, root) = open_workspace(cx);
     cx.simulate_resize(size(px(1522.), px(797.)));

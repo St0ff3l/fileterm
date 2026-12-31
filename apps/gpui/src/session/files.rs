@@ -135,6 +135,8 @@ struct Panel {
     zh: bool,
     ssh: bool,
     can_tunnel: bool,
+    shell_integration: bool,
+    version_available: Option<bool>,
     view: View,
     transition_until: std::time::Instant,
     refreshing: bool,
@@ -298,6 +300,8 @@ impl Panel {
             remote_rev: None,
             ssh: false,
             can_tunnel: false,
+            shell_integration: false,
+            version_available: None,
             view: ws.panel_layout().section,
             transition_until: cx.background_executor().now() + loading::WORKSPACE_SWITCH,
             refreshing: false,
@@ -366,18 +370,23 @@ impl Panel {
             }
         }
         self.palette = ws.palette;
-        self.ssh = ws
-            .sessions
-            .tabs
-            .iter()
-            .any(|tab| tab["id"] == self.id && tab["sessionType"] == "ssh");
+        let tab = ws.sessions.tabs.iter().find(|tab| tab["id"] == self.id);
+        self.ssh = tab.is_some_and(|t| t["sessionType"] == "ssh");
+        self.shell_integration = session["capabilities"]["shellIntegration"] == true;
+        self.version_available = (self.ssh && session["deviceMode"] != "network-device").then_some(
+            session["connected"] == true
+                && tab.is_some_and(|t| t["status"] == "connected")
+                && session["sshConnectionId"]
+                    .as_str()
+                    .is_some_and(|id| !id.is_empty())
+                && self.shell_integration,
+        );
         self.can_tunnel = self.ssh && session["capabilities"]["tunnels"] == true;
         if !self.ssh || (self.view == View::Tunnels && !self.can_tunnel) {
             self.view = View::Files;
         }
-        self.can_quick_delete = ws.sessions.tabs.iter().any(|t| {
-            t["id"] == self.id && matches!(t["sessionType"].as_str(), Some("ssh" | "sftp"))
-        });
+        self.can_quick_delete =
+            tab.is_some_and(|t| matches!(t["sessionType"].as_str(), Some("ssh" | "sftp")));
         let offline = self.remote_state.is_some();
         self.remote_state = unavailable(session, self.zh).map(str::to_owned);
         self.remote.loading = session["remoteFilesLoading"] == true;

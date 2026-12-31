@@ -1,7 +1,10 @@
 import React from 'react'
+import { version } from '../../../../../package.json'
+import { HomeWorkspace } from '../../../src/renderer/features/workspace/home-workspace'
 import { SessionLockScreen } from '../../../src/renderer/features/security/session-lock-screen'
 import { ServerPreview, serverApi, updatePreviews } from './server-preview'
-import { WorkspacePreview, workspaceApi } from './workspace-preview'
+import { VersionPreview, versionApi, svnProfile } from './version-preview'
+import { WorkspacePreview, fileMenuScenes, workspaceApi } from './workspace-preview'
 import { withParentRow } from '../../../src/renderer/app/app-utils'
 import { FileManager } from '../../../src/renderer/features/files/file-manager'
 import agentSetup from '../../../../gpui/src/visual/agent_regions.json'
@@ -184,6 +187,33 @@ function settings(theme, initialTab, inline = false) {
 }
 
 function renderContent(id, theme) {
+  if (id.startsWith('home-')) {
+    return (
+      <div className="fs-shell is-home-active">
+        <div style={{ gridArea: '1 / 1 / -1 / -1', minHeight: 0 }}>
+          <HomeWorkspace
+            profiles={id === 'home-overview' ? [...sessionFixture.profiles, { ...svnProfile, lastUsedAt: 122 }] : []}
+            backgroundTabs={[]}
+            sessions={{}}
+            theme={theme}
+            locale="zhCN"
+            overviewShowStats
+            overviewShowRecent
+            overviewShowAllConnections
+            overviewShowQuickActions
+            overviewSectionOrder={[]}
+            isWorkspaceActive
+            onOpenVersionControl={noop}
+            tabBarProps={{
+              activeHomeTabId: 'home',
+              orderedTabs: [{ kind: 'local', id: 'home', key: 'home', tabKind: 'home', title: '新建标签' }]
+            }}
+          />
+        </div>
+      </div>
+    )
+  }
+  if (id.startsWith('version-')) return <VersionPreview id={id} variant={theme.endsWith('light') ? 'light' : 'dark'} />
   if (id === 'custom-lock') return <SessionLockScreen mode="locked" />
   if (id.startsWith('server-'))
     return (
@@ -450,10 +480,14 @@ function renderContent(id, theme) {
       'connection-editor',
       'connection-network',
       'connection-standalone',
+      'connection-svn',
+      'connection-svn-edit',
       'connection-saved',
       'connection-test-error'
     ].includes(id)
-  )
+  ) {
+    const svn = id.startsWith('connection-svn')
+    const editing = id === 'connection-svn-edit'
     return (
       <ConnectionModal
         errorMessage={
@@ -465,12 +499,27 @@ function renderContent(id, theme) {
               )
             : null
         }
-        groupOptions={['Production', 'Staging']}
+        groupOptions={svn ? [t.defaultGroup] : ['Production', 'Staging']}
         connectionDefaults={{}}
         defaultTransferSidebarCollapsedByDefault={false}
-        mode="create"
-        standalone={id === 'connection-standalone' || id === 'connection-test-error' || id === 'connection-saved'}
-        form={{ ...defaultForm, name: 'Production', host: 'server.example', username: 'deploy' }}
+        mode={editing ? 'edit' : 'create'}
+        profiles={editing ? [{ ...svnProfile, hasSavedPassword: true }] : []}
+        hasSavedPassword={editing}
+        editingProfileId={editing ? svnProfile.id : null}
+        standalone={
+          svn || id === 'connection-standalone' || id === 'connection-test-error' || id === 'connection-saved'
+        }
+        form={
+          svn
+            ? {
+                ...defaultForm,
+                ...svnProfile,
+                group: t.defaultGroup,
+                localPath: '/work/docs',
+                remotePath: editing ? 'https://svn.example.com/manual' : svnProfile.remotePath
+              }
+            : { ...defaultForm, name: 'Production', host: 'server.example', username: 'deploy' }
+        }
         setForm={noop}
         onClose={noop}
         onSubmit={async (event) => {
@@ -480,6 +529,7 @@ function renderContent(id, theme) {
         onTestConnection={async () => true}
       />
     )
+  }
   if (id === 'connection-import')
     return (
       <ConnectionImportPreviewModal
@@ -663,7 +713,7 @@ function renderContent(id, theme) {
         onDeleteCommand={asyncNoop}
       />
     )
-  if (id === 'settings') return settings(theme, 'interface')
+  if (id === 'settings' || id === 'settings-file-icons') return settings(theme, 'interface')
   if (id === 'settings-local-terminal') return settings(theme, 'local-terminal')
   if (id === 'settings-security' || id === 'settings-security-actions') return settings(theme, 'security')
   if (id === 'settings-sync') return settings(theme, 'sync')
@@ -773,6 +823,7 @@ window.renderPreview = (id, mode, shape) => {
     id.startsWith('server-') ||
     id.startsWith('settings-agent') ||
     [
+      'settings-file-icons',
       'settings-security',
       'settings-security-actions',
       'settings-local-terminal',
@@ -782,6 +833,7 @@ window.renderPreview = (id, mode, shape) => {
       ? {
           ...previewFileterm,
           ...serverApi,
+          platform: id === 'settings-file-icons' ? 'darwin' : serverApi.platform,
           getMcpAgentSetup: async () => agentSetup,
           getConnectionLibrary: async () => ({ profiles: [], folders: [] }),
           getWebDavSyncConfig: async () => ({
@@ -802,8 +854,20 @@ window.renderPreview = (id, mode, shape) => {
         : /^(workspace|tools|copilot)-/.test(id)
           ? { ...previewFileterm, ...workspaceApi }
           : previewFileterm
-  if (id === 'connection-saved' || id === 'connection-test-error') {
+  if (id.startsWith('version-')) window.fileterm = { ...previewFileterm, ...versionApi(id) }
+
+  if (fileMenuScenes.includes(id)) window.fileterm = { ...previewFileterm, ...workspaceApi, isDesktop: true }
+  if (id.startsWith('connection-svn') || id === 'connection-saved' || id === 'connection-test-error') {
     window.fileterm = { ...previewFileterm, platform: 'darwin' }
+  }
+  if (id.startsWith('home-')) {
+    window.fileterm = {
+      ...previewFileterm,
+      ...serverApi,
+      platform: 'darwin',
+      appVersion: version,
+      getUpdateStatus: async () => ({ state: 'idle' })
+    }
   }
   flushSync(() => reactRoot.render(<React.Fragment key={`${id}-${mode}`}>{renderContent(id, theme)}</React.Fragment>))
 }

@@ -1,3 +1,4 @@
+use super::super::actions::DesktopProtocol;
 use super::{view::time, *};
 
 fn system_name(config: &Value) -> String {
@@ -200,7 +201,7 @@ impl Workspace {
                 .line_height(crate::ui::text(14.))
         };
         let mut sections = div().flex().flex_col().gap(unit(12.));
-        if !matches!(row.node.text("type"), "rdp" | "vnc") {
+        if DesktopProtocol::from_kind(row.node.text("type")).is_none() {
             sections = sections.child(if metrics.is_null() {
                 card().child(self.hardware(&cache.config[row.id], true))
             } else {

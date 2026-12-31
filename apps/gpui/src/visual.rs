@@ -429,6 +429,30 @@ fn sidebar_rows_grow_with_text(cx: &mut gpui_kit::TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn version_control_replaces_home_but_keeps_the_server_rail(cx: &mut gpui_kit::TestAppContext) {
+    let (view, cx, root) = open_workspace(cx);
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    cx.update(|w, cx| {
+        w.render_frame(cx);
+        let version = w.find("sidebar-app-svn").bounds();
+        assert!(w.find("sidebar-app-transfer").bounds().bottom() < version.top());
+        assert!(version.bottom() < w.find("sidebar-material-settings").bounds().top());
+        w.click("sidebar-app-svn", cx);
+        w.render_frame(cx);
+        assert!(w.try_find("nav").is_none());
+        assert_eq!(w.find("version-workspace").bounds().left(), px(0.));
+        view.update(cx, |ws, cx| {
+            ws.store.preferences["workspaceMode"] = "server-management".into();
+            cx.notify();
+        });
+        w.render_frame(cx);
+        assert_eq!(w.find("sidebar-app-svn").selected(), Some(true));
+        assert!(w.find("version-workspace").bounds().left() >= w.find("nav").bounds().right());
+    });
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui_kit::test]
 fn navigate_to_connections(cx: &mut gpui_kit::TestAppContext) {
     let (workspace, cx, root) = open_workspace(cx);
     cx.update(|w, cx| {

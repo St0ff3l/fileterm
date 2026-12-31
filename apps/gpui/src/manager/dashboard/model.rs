@@ -54,6 +54,11 @@ pub(crate) fn live_tabs<'a>(
 }
 
 pub(super) fn matches(profile: &Value, tag: &str, query: &str) -> bool {
+    let repository = if profile["type"] == "svn" {
+        profile["remotePath"].as_str()
+    } else {
+        None
+    };
     let tags = profile["tags"]
         .as_array()
         .into_iter()
@@ -64,6 +69,7 @@ pub(super) fn matches(profile: &Value, tag: &str, query: &str) -> bool {
             || ["name", "host", "note", "username"]
                 .into_iter()
                 .filter_map(|key| profile[key].as_str())
+                .chain(repository)
                 .chain(tags)
                 .any(|v| v.to_lowercase().contains(query)))
 }
@@ -122,6 +128,10 @@ mod tests {
         assert!(matches(&p, "Prod", "admin"));
         assert!(matches(&p, "", "asia"));
         assert!(!matches(&p, "prod", "admin"));
+        let mut repository = json!({"type":"svn","remotePath":"https://example.org/Manual"});
+        assert!(matches(&repository, "", "org/manual"));
+        repository["type"] = json!("ssh");
+        assert!(!matches(&repository, "", "org/manual"));
         let first = cycle(None, 1);
         assert_eq!(cycle(first, 1), Some(Order(1, true)));
         assert_eq!(cycle(cycle(first, 1), 1), None);
@@ -183,7 +193,7 @@ fn dashboard_switches_views_and_filters_folders(cx: &mut gpui_kit::TestAppContex
         assert!(w.try_find("dashboard-b").is_none());
         assert_eq!(w.find("dashboard-a").selected(), Some(true));
         assert!(w.try_find("inspector-config").is_some());
-        for protocol in ["rdp", "vnc"] {
+        for protocol in ["rdp", "vnc", "svn"] {
             view.update(cx, |ws, cx| {
                 ws.store.profiles[0]["type"] = json!(protocol);
                 cx.notify();
@@ -191,6 +201,8 @@ fn dashboard_switches_views_and_filters_folders(cx: &mut gpui_kit::TestAppContex
             w.render_frame(cx);
             assert!(w.try_find("inspector-config").is_none());
             assert!(w.try_find("inspector-history").is_some());
+            assert!(w.try_find("dashboard-connect").is_none());
+            assert!(w.try_find("dashboard-activate").is_some());
         }
         w.click("host-toggle", cx);
         w.render_frame(cx);

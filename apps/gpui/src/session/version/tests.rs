@@ -137,3 +137,89 @@ mod integration {
         std::fs::remove_dir_all(root).unwrap();
     }
 }
+
+#[cfg(target_os = "macos")]
+impl crate::Workspace {
+    pub(crate) fn preview_version(
+        &mut self,
+        data: &serde_json::Value,
+        w: &mut gpui_kit::Window,
+        cx: &mut gpui_kit::Context<Self>,
+    ) -> gpui_kit::Div {
+        use super::{Board, list, review::Comparison, string};
+        let key = format!("preview-{:?}", w.window_handle().window_id());
+        if !self.sessions.versions.contains_key(&key) {
+            let mut scene;
+            let data = if let Some(base) = data["base"].as_str() {
+                let fixtures: serde_json::Value =
+                    serde_json::from_str(include_str!("../../visual/version_regions.json"))
+                        .unwrap();
+                scene = fixtures[base].clone();
+                scene
+                    .as_object_mut()
+                    .unwrap()
+                    .extend(data.as_object().unwrap().clone());
+                &scene
+            } else {
+                data
+            };
+            let kind = string(&data["kind"]);
+            let path = string(&data["path"]);
+            let profile = &data["profile"];
+            if !profile.is_null() {
+                self.store.profiles.retain(|r| r["id"] != "version-preview");
+                self.store.profiles.push(json!({"type":"svn","id":"version-preview","name":profile["name"],"remotePath":profile["remotePath"]}));
+            }
+            let source = if kind == "repository" {
+                self.sessions.tabs.push(json!({"id":key,"sessionType":"svn","status":"connected","profileId":"version-preview"}));
+                Source::Repository(key.clone())
+            } else if let Some(id) = data["ssh"]["id"].as_str() {
+                let ssh = &data["ssh"];
+                let revision = string(&ssh["revision"]);
+                self.sessions.tabs.push(
+                    json!({"id":id,"sessionType":"ssh","status":"connected","title":ssh["title"]}),
+                );
+                self.sessions.snapshot["sessions"][id] = json!({
+                    "connected":true,"sshConnectionId":revision,"capabilities":{"shellIntegration":true}
+                });
+                Source::Remote(id.to_owned(), revision.to_owned())
+            } else {
+                Source::Local
+            };
+            assert!(source.available(self));
+            let mut b = Board::new(source, self.zh, path.into(), &self.store.app, w, cx);
+            b.timer = true;
+            b.kind = if b.repo { "svn" } else { kind }.into();
+            b.root = path.into();
+            b.recent = list(&data["recent"]).to_vec();
+            if b.source == Source::Local && !b.root.is_empty() && b.recent.is_empty() {
+                b.recent.push(json!({"kind":kind,"path":path}));
+            }
+            b.status = data["status"].clone();
+            b.logs = list(&data["logs"]).to_vec();
+            b.history = data["history"] == true;
+            b.split = data["split"] != false;
+            if let diff = &data["diff"]
+                && diff.is_object()
+            {
+                b.comparison = std::rc::Rc::new(Comparison::build(diff));
+                b.review_scroll.reset(b.comparison.len(b.split));
+                b.preview = json!({"action":"compare","path":diff["path"],"staged":diff["staged"]});
+            }
+            b.entries = list(&data["entries"]).to_vec();
+            b.directory = string(&data["directory"]).into();
+            b.file = string(&data["file"]).into();
+            if data["output"].is_string() {
+                b.preview = json!({"output":data["output"]})
+            }
+            self.sessions.versions.insert(key.clone(), b);
+            match data["transfer"].as_str() {
+                Some("checkout") => self.open_svn_transfer(&key, "checkout", w, cx),
+                Some("export") => self.open_svn_transfer(&key, "export", w, cx),
+                None => {}
+                Some(mode) => panic!("unknown SVN transfer preview {mode}"),
+            }
+        }
+        self.render_version(&key, w, cx)
+    }
+}

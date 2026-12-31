@@ -1,11 +1,166 @@
 use crate::Workspace;
-use gpui_kit::{AppContext, px, size, test::TestWindowExt};
+use gpui_kit::{
+    App, AppContext, Context, Entity, HeadlessAppContext, InputEvent, MouseMoveEvent, ScrollDelta,
+    ScrollEvent, Window, div, point,
+    prelude::*,
+    px, size,
+    test::{TestQueryExt, TestWindowExt},
+};
+use serde_json::Value;
+use std::{path::Path, sync::Arc, time::Duration};
+
+fn scroll(w: &mut Window, cx: &mut App, dy: gpui_kit::Pixels) {
+    w.dispatch_event(
+        ScrollEvent {
+            position: point(px(710.), px(400.)),
+            delta: ScrollDelta::Pixels(point(px(0.), dy)),
+            ..Default::default()
+        }
+        .to_platform_input(),
+        cx,
+    );
+    w.render_frame(cx);
+}
+
+fn capture(dir: &Path, name: &str, w: &mut Window, cx: &mut App) {
+    w.render_frame(cx);
+    let img = w.render_to_image().unwrap();
+    let viewport = w.viewport_size();
+    let scaled = |n| (f32::from(n) * 1.25).round() as u32;
+    assert_eq!(
+        img.dimensions(),
+        (scaled(viewport.width), scaled(viewport.height)),
+        "{name}"
+    );
+    img.save(dir.join(format!("{name}.png"))).unwrap();
+}
+
+struct VersionRegion {
+    view: Entity<Workspace>,
+    data: Value,
+}
+
+impl Render for VersionRegion {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.view.update(cx, |ws, cx| {
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .font(crate::ui::ui_font(&ws.store.preferences))
+                .text_size(crate::ui::text(13.))
+                .line_height(crate::ui::text(20.))
+                .text_color(ws.palette.text)
+                .bg(ws.palette.bg)
+                .child(ws.preview_version(&self.data, w, cx))
+        })
+    }
+}
+
+fn versions(app: &mut HeadlessAppContext, view: &Entity<Workspace>, dir: &Path) {
+    let scenes: Value = serde_json::from_str(include_str!("version_regions.json")).unwrap();
+    for (name, data) in scenes.as_object().unwrap() {
+        let region = app
+            .open_window(size(px(1280.), px(720.)), |w, cx| {
+                let scene = cx.new(|_| VersionRegion {
+                    view: view.clone(),
+                    data: data.clone(),
+                });
+                cx.new(|cx| gpui_kit::base::Root::new(scene, w, cx))
+            })
+            .unwrap();
+        app.simulate_window_scale_factor_change(region.into(), 1.25);
+        app.run_until_parked();
+        app.update_window(region.into(), |_, w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            w.find("version-workspace");
+            capture(dir, name, w, cx);
+            w.remove_window();
+        })
+        .unwrap();
+    }
+}
+
+fn archive(
+    app: &mut HeadlessAppContext,
+    main: gpui_kit::AnyWindowHandle,
+    view: &Entity<Workspace>,
+    dir: &Path,
+) {
+    // On macOS the compact tab strip is 36 points, with a 24 point transfer strip below.
+    app.update_window(main, |_, w, cx| {
+        w.resize(size(px(1280.), px(780.)));
+        view.update(cx, |ws, _| {
+            ws.store.preferences["compactTabBar"] = true.into()
+        });
+        super::connected_workspace(view, w, cx);
+    })
+    .unwrap();
+    app.simulate_window_scale_factor_change(main, 1.25);
+    app.advance_clock(Duration::from_millis(500));
+    app.update_window(main, |_, w, cx| {
+        w.render_frame(cx);
+        w.right_click(("remote-item", 0usize), cx);
+    })
+    .unwrap();
+    let save = |name, w: &mut Window, cx: &mut App| {
+        w.render_frame(cx);
+        let last = w.find_by_label("文件权限...").bounds();
+        assert!(last.bottom() <= w.viewport_size().height);
+        let img = w.render_to_image().unwrap();
+        assert_eq!(img.dimensions(), (1600, 975));
+        image::imageops::crop_imm(&img, 0, 45, 1600, 930)
+            .to_image()
+            .save(dir.join(format!("{name}.png")))
+            .unwrap();
+    };
+    app.run_until_parked();
+    app.update_window(main, |_, w, cx| save("workspace-file-menu", w, cx))
+        .unwrap();
+    for label in ["上传", "下载", "压缩下载"] {
+        app.run_until_parked();
+        app.update_window(main, |_, w, cx| {
+            w.render_frame(cx);
+            let position = w
+                .find_all_by_role(gpui_kit::Role::MenuItem)
+                .into_iter()
+                .find(|e| e.label().is_some_and(|s| s.starts_with(label)))
+                .unwrap_or_else(|| panic!("missing submenu {label}"))
+                .bounds()
+                .center();
+            w.dispatch_event(
+                MouseMoveEvent {
+                    position,
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+            w.render_frame(cx);
+        })
+        .unwrap();
+        app.advance_clock(Duration::from_millis(350));
+        if label == "上传" {
+            app.update_window(main, |_, w, cx| {
+                w.render_frame(cx);
+                w.find_by_label("选择文件上传…");
+                save("workspace-file-upload", w, cx);
+            })
+            .unwrap();
+        }
+    }
+    app.update_window(main, |_, w, cx| {
+        w.render_frame(cx);
+        w.find_by_label("系统下载目录");
+        save("workspace-file-archive", w, cx);
+    })
+    .unwrap();
+}
 
 #[test]
 #[ignore = "renders the region gallery with Metal"]
 fn mac_region_previews() {
-    use gpui_kit::HeadlessAppContext;
-    use std::sync::Arc;
     for variant in ["dark", "light", "dark-classic", "light-classic"] {
         let mut app = HeadlessAppContext::with_platform(
             Arc::new(gpui_platform_apple::AppleTextSystem::new()),
@@ -33,6 +188,39 @@ fn mac_region_previews() {
             })
             .unwrap();
         let view = view.unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target/dialog-previews")
+            .join(variant);
+        std::fs::create_dir_all(&dir).unwrap();
+        app.simulate_window_scale_factor_change(main.into(), 1.25);
+        app.update_window(main.into(), |_, w, cx| {
+            cx.set_reduce_motion(true);
+            let snapshot: Value =
+                serde_json::from_str(include_str!("../session/fixture.json")).unwrap();
+            view.update(cx, |ws, cx| {
+                ws.store.profiles = snapshot["profiles"].as_array().unwrap().clone();
+                let scenes: Value =
+                    serde_json::from_str(include_str!("version_regions.json")).unwrap();
+                let mut svn = scenes["version-svn-repository"]["profile"].clone();
+                svn["id"] = "docs".into();
+                svn["type"] = "svn".into();
+                svn["lastUsedAt"] = 122.into();
+                svn["order"] = 0.into();
+                ws.store.profiles.push(svn);
+                cx.notify();
+            });
+            w.render_frame(cx);
+            capture(&dir, "home-overview", w, cx);
+            view.update(cx, |ws, cx| {
+                ws.store.profiles.clear();
+                cx.notify();
+            });
+            w.render_frame(cx);
+            w.hover("quick-commands", cx);
+            capture(&dir, "home-quick-hover", w, cx);
+        })
+        .unwrap();
+
         app.update_window(main.into(), |_, w, cx| {
             view.update(cx, |ws, cx| ws.open_settings_window(w, cx))
         })
@@ -50,17 +238,23 @@ fn mac_region_previews() {
             .unwrap();
         app.simulate_window_scale_factor_change(child, 1.25);
         app.run_until_parked();
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target/dialog-previews")
-            .join(variant);
-        std::fs::create_dir_all(&dir).unwrap();
         app.update_window(child, |_, w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            let y = w.find("fileIconTheme").bounds().top();
+            scroll(w, cx, px(377.) - y);
+            w.dispatch_event(
+                MouseMoveEvent {
+                    position: point(px(2.), px(2.)),
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+            capture(&dir, "settings-file-icons", w, cx);
             crate::settings::agent::previews::capture(&view, w, cx, |name, w, cx| {
-                w.render_frame(cx);
-                let img = w.render_to_image().unwrap();
-                assert_eq!(img.dimensions(), (1300, 850));
-                img.save(dir.join(format!("{name}.png"))).unwrap();
-            })
+                capture(&dir, name, w, cx)
+            });
         })
         .unwrap();
         app.update_window(main.into(), |_, w, cx| {
@@ -77,13 +271,21 @@ fn mac_region_previews() {
         app.run_until_parked();
         app.update_window(editor, |_, w, cx| {
             crate::editor::feedback::capture(&view, w, cx, |name, w, cx| {
+                capture(&dir, name, w, cx)
+            });
+            for (name, edit) in [("connection-svn", false), ("connection-svn-edit", true)] {
+                view.update(cx, |ws, cx| ws.preview_svn_editor(edit, w, cx));
                 w.render_frame(cx);
-                let img = w.render_to_image().unwrap();
-                assert_eq!(img.dimensions(), (1075, 850));
-                img.save(dir.join(format!("{name}.png"))).unwrap();
-            })
+                w.render_frame(cx);
+                if edit {
+                    scroll(w, cx, px(-1200.));
+                }
+                capture(&dir, name, w, cx);
+            }
         })
         .unwrap();
+        versions(&mut app, &view, &dir);
+        archive(&mut app, main.into(), &view, &dir);
         drop(app);
         fileterm_lib::services::logging::flush();
         std::fs::remove_dir_all(root).unwrap();

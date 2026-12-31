@@ -274,6 +274,8 @@ pub fn summary(profile: &Value, masked: bool) -> String {
         )
     } else if masked {
         "••••@••••".into()
+    } else if profile["type"] == "svn" {
+        string("remotePath").to_owned()
     } else {
         format!("{}@{}", string("username"), string("host"))
     }
@@ -282,6 +284,7 @@ pub fn summary(profile: &Value, masked: bool) -> String {
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub(crate) editor: theme::EditorColors,
+    pub(crate) diff_editor: theme::EditorColors,
     pub dark: bool,
     pill_buttons: bool,
     pub(crate) jetbrains_icons: bool,
@@ -602,6 +605,14 @@ impl Palette {
         Self {
             dark,
             editor: theme::EditorColors::new(css, dark),
+            // ChangeDiff reads Monaco theme tokens in both light and dark mode.
+            diff_editor: theme::EditorColors {
+                background: control("monaco-editor-bg"),
+                foreground: control("monaco-editor-foreground"),
+                number: control("monaco-line-number"),
+                active_number: control("monaco-line-number-active"),
+                active_line: None,
+            },
             pill_buttons: false,
             jetbrains_icons: false,
             zh: false,
@@ -920,6 +931,9 @@ mod tests {
         let p = json!({"host":"server.example","username":"demo","type":"ssh"});
         assert_eq!(summary(&p, false), "demo@server.example");
         assert_eq!(summary(&p, true), "••••@••••");
+        let svn = json!({"type":"svn","remotePath":"https://svn.example.com/docs","host":"svn.example.com"});
+        assert_eq!(summary(&svn, false), "https://svn.example.com/docs");
+        assert_eq!(summary(&svn, true), "••••@••••");
         assert_eq!(
             summary(&json!({"type":"serial","devicePath":"COM3"}), false),
             "COM3 · 115200 baud · 8N1"

@@ -46,6 +46,31 @@ fn token_color(dark: bool, language: &str, name: &str) -> gpui_kit::Hsla {
     gpui_kit::rgb(if dark { night } else { day }).into()
 }
 
+/// Use the editor's language lookup and token colors for visible diff rows.
+pub(crate) fn diff_line(
+    path: &str,
+    source: &str,
+    dark: bool,
+    changed: Option<(Range<usize>, HighlightStyle)>,
+) -> gpui_kit::StyledText {
+    let lang = super::languages::detect(path, source);
+    let tokens = (lang != "plaintext" && source.len() <= SYNC_LIMIT)
+        .then(|| runs(lang, source))
+        .into_iter()
+        .flatten()
+        .map(|(range, name)| {
+            (
+                range,
+                HighlightStyle {
+                    color: Some(token_color(dark, lang, name)),
+                    ..Default::default()
+                },
+            )
+        });
+    gpui_kit::StyledText::new(source.to_owned())
+        .with_highlights(gpui_kit::combine_highlights(tokens, changed))
+}
+
 struct Syntax {
     name: SharedString,
     text: Rope,

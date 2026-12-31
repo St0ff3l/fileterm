@@ -16,6 +16,7 @@ mod rows;
 mod table;
 mod transfers;
 pub(crate) use transfers::reconcile_transfers;
+pub(crate) use transfers::transfer_bytes;
 
 use crate::ui::unit;
 use fileterm_lib::{AppError, commands};

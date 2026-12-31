@@ -21,6 +21,34 @@ enum DrawerAction {
     Create,
 }
 
+// Mirrors isDesktopOnlySession. A repository opens directly like a remote
+// desktop, but its action and icon identify the repository, not a terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DesktopProtocol {
+    Rdp,
+    Vnc,
+    Svn,
+}
+
+impl DesktopProtocol {
+    pub(super) fn from_kind(kind: &str) -> Option<Self> {
+        match kind {
+            "rdp" => Some(Self::Rdp),
+            "vnc" => Some(Self::Vnc),
+            "svn" => Some(Self::Svn),
+            _ => None,
+        }
+    }
+
+    pub(super) fn icon(self) -> &'static str {
+        match self {
+            Self::Rdp => "app-rdp",
+            Self::Vnc => "app-vnc",
+            Self::Svn => "app-svn",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowAction {
     Open,

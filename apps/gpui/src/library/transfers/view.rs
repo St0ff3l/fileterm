@@ -35,7 +35,7 @@ impl RenderOnce for TransferProgress {
     }
 }
 
-fn bytes(value: &Value) -> Option<String> {
+pub(crate) fn bytes(value: &Value) -> Option<String> {
     let n = value.as_u64()?;
     for (power, suffix) in [(4, "TB"), (3, "GB"), (2, "MB"), (1, "KB")] {
         let unit = 1024u64.pow(power);

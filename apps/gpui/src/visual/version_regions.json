@@ -1,0 +1,239 @@
+{
+  "version-empty": {
+    "kind": "empty",
+    "path": "",
+    "profile": {
+      "name": "文档仓库",
+      "remotePath": "https://svn.example.com/docs"
+    }
+  },
+  "version-git-diff": {
+    "kind": "git",
+    "path": "/work/fileterm",
+    "status": {
+      "branch": "main",
+      "upstream": "origin/main",
+      "changes": [
+        {
+          "path": "src/settings.ts",
+          "status": "modified",
+          "conflicted": false,
+          "unstaged": true
+        },
+        {
+          "path": "README.md",
+          "status": "modified",
+          "conflicted": false,
+          "staged": true,
+          "stagedStatus": "modified"
+        },
+        {
+          "path": "docs/guide.md",
+          "status": "unversioned",
+          "conflicted": false,
+          "unstaged": true
+        }
+      ]
+    },
+    "diff": {
+      "path": "src/settings.ts",
+      "staged": false,
+      "original": "export const settings = {\n  port: 22,\n  timeout: 30,\n  retries: 2\n}\n",
+      "modified": "export const settings = {\n  port: 22,\n  timeout: 60,\n  retries: 3,\n  keepAlive: true\n}\n"
+    }
+  },
+  "version-ssh-diff": {
+    "base": "version-git-diff",
+    "ssh": {
+      "id": "preview-ssh",
+      "revision": "region-preview",
+      "title": "开发服务器"
+    }
+  },
+  "version-git-inline": {
+    "base": "version-git-diff",
+    "split": false
+  },
+  "version-git-history": {
+    "base": "version-git-diff",
+    "history": true,
+    "logs": [
+      {
+        "revision": "7261afb",
+        "hash": "7261afb",
+        "parents": ["3cba34e", "d29e651"],
+        "refs": [
+          {
+            "kind": "head",
+            "name": "main"
+          },
+          {
+            "kind": "remote",
+            "name": "main",
+            "remote": "origin"
+          }
+        ],
+        "date": "2026-12-18T08:30:00Z",
+        "author": "Lin",
+        "message": "合并连接设置更新"
+      },
+      {
+        "revision": "d29e651",
+        "hash": "d29e651",
+        "parents": ["3cba34e"],
+        "date": "2026-12-17T03:15:00Z",
+        "author": "Alex",
+        "message": "调整默认超时时间"
+      },
+      {
+        "revision": "3cba34e",
+        "hash": "3cba34e",
+        "parents": [],
+        "date": "2026-12-15T07:40:00Z",
+        "author": "Lin",
+        "message": "初始化项目"
+      }
+    ]
+  },
+  "version-svn-diff": {
+    "kind": "svn",
+    "path": "/work/docs",
+    "profile": {
+      "name": "文档仓库",
+      "remotePath": "https://svn.example.com/docs"
+    },
+    "status": {
+      "changes": [
+        {
+          "path": "README.md",
+          "status": "modified",
+          "conflicted": false
+        },
+        {
+          "path": "docs/guide.md",
+          "status": "added",
+          "conflicted": false
+        }
+      ]
+    },
+    "diff": {
+      "path": "README.md",
+      "original": "# 使用指南\n\n- 新建连接\n- 打开工作区\n",
+      "modified": "# 使用指南\n\n- 新建连接\n- 打开工作区\n- 查看历史记录\n"
+    }
+  },
+  "version-svn-repository": {
+    "kind": "repository",
+    "profile": {
+      "name": "文档仓库",
+      "remotePath": "https://svn.example.com/docs"
+    },
+    "directory": "",
+    "entries": [
+      {
+        "name": "docs",
+        "kind": "dir",
+        "revision": 42,
+        "author": "Lin",
+        "date": "2026-12-18T08:30:00Z"
+      },
+      {
+        "name": "src",
+        "kind": "dir",
+        "revision": 41,
+        "author": "Alex",
+        "date": "2026-12-17T03:15:00Z"
+      },
+      {
+        "name": "README.md",
+        "kind": "file",
+        "size": 1536,
+        "revision": 40,
+        "author": "Lin",
+        "date": "2026-12-15T07:40:00Z"
+      }
+    ],
+    "logs": [
+      {
+        "revision": 42,
+        "date": "2026-12-18T08:30:00Z",
+        "author": "Lin",
+        "message": "更新连接指南"
+      },
+      {
+        "revision": 41,
+        "date": "2026-12-17T03:15:00Z",
+        "author": "Alex",
+        "message": "补充工作区示例"
+      },
+      {
+        "revision": 40,
+        "date": "2026-12-15T07:40:00Z",
+        "author": "Lin",
+        "message": "初始化文档仓库"
+      }
+    ]
+  },
+  "version-svn-preview": {
+    "kind": "repository",
+    "profile": {
+      "name": "文档仓库",
+      "remotePath": "https://svn.example.com/docs"
+    },
+    "directory": "",
+    "entries": [
+      {
+        "name": "docs",
+        "kind": "dir",
+        "revision": 42,
+        "author": "Lin",
+        "date": "2026-12-18T08:30:00Z"
+      },
+      {
+        "name": "src",
+        "kind": "dir",
+        "revision": 41,
+        "author": "Alex",
+        "date": "2026-12-17T03:15:00Z"
+      },
+      {
+        "name": "README.md",
+        "kind": "file",
+        "size": 1536,
+        "revision": 40,
+        "author": "Lin",
+        "date": "2026-12-15T07:40:00Z"
+      }
+    ],
+    "logs": [
+      {
+        "revision": 42,
+        "date": "2026-12-18T08:30:00Z",
+        "author": "Lin",
+        "message": "更新连接指南"
+      },
+      {
+        "revision": 41,
+        "date": "2026-12-17T03:15:00Z",
+        "author": "Alex",
+        "message": "补充工作区示例"
+      },
+      {
+        "revision": 40,
+        "date": "2026-12-15T07:40:00Z",
+        "author": "Lin",
+        "message": "初始化文档仓库"
+      }
+    ],
+    "file": "README.md",
+    "output": "# 使用指南\n\n- 新建连接\n- 打开工作区\n- 查看历史记录\n"
+  },
+  "version-svn-export": {
+    "base": "version-svn-preview",
+    "transfer": "export"
+  },
+  "version-svn-checkout": {
+    "base": "version-svn-repository",
+    "transfer": "checkout"
+  }
+}

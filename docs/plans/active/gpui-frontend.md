@@ -4,6 +4,13 @@ Tauri 和 GPUI 独立维护，默认开发、构建和发布入口保留 Tauri�
 
 本轮将本地与 SSH 版本控制、SVN 连接和打包传输接入 GPUI。优先验收首页和成功连接后的工作区。原生代码对比视图、历史图、键盘操作与 React 版的视觉和交互一致性仍需逐项验收。下文记录各阶段工作。
 
+## 首页、版本控制与归档传输复核
+
+- [对照合集](../../quality/region-previews/index.html?client=compare)新增 17 组。Tauri 使用 Chromium 渲染真实组件，GPUI 使用 macOS Metal 离屏渲染，分别核对深浅主题及两种按钮形状。截图仅使用合成数据。
+- 对照 Tauri 的 `home-workspace.tsx`、`workspace-stage.tsx` 和 `features/version-control`，核对首页卡片和悬停、普通与服务器模式侧栏、工作树、提交、历史图、SSH 工作副本，以及 SVN 目录、预览、检出、导出。GPUI 原生差异视图沿用文件编辑器高亮，行号、增删顺序和行内标记按 Monaco 版核对，复杂语法着色与换行仍需实测。历史图按可见范围前后各预留 12 行，展开时测量提交说明高度。回归用例覆盖展开、复制、滚动至末尾、筛选和返回工作树。
+- 对照连接编辑器和 `interface-settings-panel.css`，核对 SVN 地址变更后的凭据操作、连接管理器和图标设置。文件区域与版本控制图标主题分两列，在 560 逻辑像素及以下纵向排布。
+- 对照 `file-manager.tsx` 与 `file-context-menu.tsx`，核对 SSH Shell 能力、普通用户与 root、选择多项、上传格式、下载位置和压缩任务进度。远端 SVN 与 SSH 归档传输仍需联机验证。
+
 ## 连接反馈与 MCP / CLI 复核
 
 - [连接提示对照](../../quality/region-previews/index.html?client=compare&q=连接%20·)使用相同的独立窗口。核对保存成功 2.5 秒后消失，测试失败气泡右对齐、可关闭、悬停暂停、移出后 10 秒消失，按钮位置保持不变。

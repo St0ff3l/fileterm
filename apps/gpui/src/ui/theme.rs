@@ -177,6 +177,7 @@ impl Palette {
         if self.dark {
             self.editor.apply(theme);
         }
+        self.diff_editor.apply(theme);
         let original = *self;
         let mut comparison = None;
         if config["codeThemeId"] != "fileterm" || theme["overrides"].is_object() {

@@ -2,7 +2,12 @@ use super::{Entry, Operation, Panel, Side, Side::*, actions::Change, tr};
 use fileterm_lib::{commands::BookmarkAction, sessions::local_files::WINDOWS_DRIVES_PATH};
 use gpui_kit::{
     ClipboardItem, Context, KeyDownEvent, ScrollStrategy, Window,
-    component::{WindowExt, button::ButtonVariant, input::InputState, menu::PopupMenu},
+    component::{
+        WindowExt,
+        button::ButtonVariant,
+        input::InputState,
+        menu::{PopupMenu, PopupMenuItem},
+    },
     prelude::*,
 };
 use serde_json::json;
@@ -12,7 +17,7 @@ enum Action {
     Open,
     Bookmark,
     QuickDelete,
-    Upload,
+    Upload(Option<bool>),
     Up,
     Refresh,
     New(bool),
@@ -22,12 +27,10 @@ enum Action {
     Copy(bool),
     Paste,
     Path,
-    Transfer,
-    Archive(Side, bool, bool),
+    Download(Option<bool>),
     Downloads(Option<bool>),
     Version,
-    Pick,
-    Default,
+    Pick(Option<bool>),
     All,
 }
 
@@ -36,6 +39,38 @@ pub(super) fn valid_name(name: &str) -> bool {
         && !matches!(name, "." | "..")
         && !name.contains(['/', '\\'])
         && !name.chars().any(char::is_control)
+}
+
+// PopupMenuItem::Submenu accepts only a single string. Align the format column
+// with the menu's text_sm metrics instead of counting Chinese or Latin characters.
+fn download_labels(zh: bool, w: &Window) -> (gpui_kit::Pixels, [String; 3]) {
+    let style = w.text_style();
+    let width = |s: &str| {
+        w.text_system()
+            .shape_line(
+                s.to_owned().into(),
+                w.rem_size() * 0.875,
+                &[style.to_run(s.len())],
+                None,
+            )
+            .width()
+    };
+    let archive = tr(zh, "打包下载", "Archive Download");
+    let compressed = tr(zh, "压缩下载", "Compressed Download");
+    let right = width(archive).max(width(compressed)) + crate::ui::unit(18.) + width("TAR + GZIP");
+    let space = width(" ").max(gpui_kit::px(1.));
+    let label = |name: &str, suffix: &str| {
+        let count = ((right - width(name) - width(suffix)) / space).round() as usize;
+        format!("{name}{}{suffix}", " ".repeat(count.max(1)))
+    };
+    (
+        right + w.rem_size() * 3.5,
+        [
+            tr(zh, "普通下载", "Standard Download").into(),
+            label(archive, "TAR"),
+            label(compressed, "TAR + GZIP"),
+        ],
+    )
 }
 
 impl Panel {
@@ -51,7 +86,7 @@ impl Panel {
         let writable =
             self.available(side) && !(side == Local && self.local.path == WINDOWS_DRIVES_PATH);
         let scope = self.file_scope();
-        let fast = side == Remote && self.can_quick_delete;
+        let fast = side == Remote && self.can_quick_delete && self.available(Remote);
         let can_upload = self.available(Remote);
         let allowed = self.available(side);
         let paste = self
@@ -59,12 +94,13 @@ impl Panel {
             .as_ref()
             .is_some_and(|(from, _, _)| *from == Local || self.available(Remote));
         let transfer = self.available(Remote)
+            && !self.tree_mode
+            && self.available(Local)
             && self.local.path != WINDOWS_DRIVES_PATH
             && !self.local.path.is_empty();
         let default = !self.profile.is_empty();
-        let archives = self.can_archive();
-        let vcs = side == Local
-            || (self.ssh && !self.root && self.capabilities["shellIntegration"] == true);
+        let network_share = self.local_network_share();
+        let archives = self.can_archive() && (side == Remote || (is_item && !network_share));
         move |menu, w, cx| {
             let menu = menu
                 .min_w(crate::ui::unit(168.))
@@ -82,10 +118,14 @@ impl Panel {
                 let actor = actor.clone();
                 let entry = selected_entry.clone();
                 let selection = selection.clone();
-                crate::ui::menu_action(
-                    label,
-                    writable && matches!(action, Action::Delete | Action::QuickDelete),
-                )
+                if let Action::Upload(Some(gzip)) = action {
+                    crate::ui::menu_item(label, if gzip { "TAR + GZIP" } else { "TAR" }.into())
+                } else {
+                    crate::ui::menu_action(
+                        label,
+                        writable && matches!(action, Action::Delete | Action::QuickDelete),
+                    )
+                }
                 .disabled(!allowed)
                 .on_click(move |_, w, cx| {
                     let _ = actor.update(cx, |panel, cx| {
@@ -126,7 +166,8 @@ impl Panel {
                             tr(zh, "打开", "Open")
                         },
                     )
-                    .disabled(!allowed || entry.is_none() || multi),
+                    // Open follows the right-click target, even inside a selection.
+                    .disabled(!allowed || entry.is_none()),
                 )
                 .item(
                     item(Action::Copy(false), tr(zh, "复制", "Copy"))
@@ -138,104 +179,76 @@ impl Panel {
                 .item(item(Action::Paste, tr(zh, "粘贴", "Paste")).disabled(!paste || !writable))
                 .separator()
                 .item(
-                    item(Action::Path, tr(zh, "复制路径", "Copy Path")).disabled(!allowed || multi),
+                    item(Action::Path, tr(zh, "复制路径", "Copy Path"))
+                        .disabled(!allowed || multi || entry.is_none()),
                 );
-            if vcs {
+            let download = tr(zh, "下载", "Download");
+            let upload = tr(zh, "上传", "Upload");
+            if side == Remote {
+                let locations = |menu: PopupMenu, gzip: Option<bool>| {
+                    menu.min_w(crate::ui::unit(144.))
+                        .item(item(
+                            Action::Pick(gzip),
+                            tr(zh, "选择位置…", "Choose Destination…"),
+                        ))
+                        .item(
+                            item(
+                                Action::Download(gzip),
+                                tr(zh, "当前本地目录", "Current Local Folder"),
+                            )
+                            .disabled(!transfer),
+                        )
+                        .item(item(
+                            Action::Downloads(gzip),
+                            tr(zh, "系统下载目录", "Downloads Folder"),
+                        ))
+                };
+                let choices = PopupMenu::build(w, cx, |sub, w, cx| {
+                    if !archives {
+                        return locations(sub, None);
+                    }
+                    let (width, labels) = download_labels(zh, w);
+                    let mut sub = sub.min_w(width);
+                    for (format, title) in [None, Some(false), Some(true)].into_iter().zip(labels) {
+                        let options = PopupMenu::build(w, cx, |menu, _, _| locations(menu, format));
+                        sub = sub.item(PopupMenuItem::submenu(title, options));
+                        if format.is_none() {
+                            sub = sub.separator();
+                        }
+                    }
+                    sub
+                });
+                menu = menu
+                    .item(PopupMenuItem::submenu(download, choices).disabled(!allowed || !is_item));
+            } else {
                 menu = menu.item(
                     item(
                         Action::Version,
                         tr(zh, "版本控制 · Git / SVN", "Version control · Git / SVN"),
                     )
-                    .disabled(multi || !writable),
+                    .disabled(multi || !writable || network_share),
                 );
             }
             if archives {
-                for (gzip, label) in [(false, "TAR"), (true, "TAR.GZ")] {
-                    let item = item.clone();
-                    menu = menu.submenu(label, w, cx, move |mut sub, _, _| {
-                        if side == Remote {
-                            sub = sub
-                                .item(
-                                    item(
-                                        Action::Archive(Remote, gzip, false),
-                                        tr(
-                                            zh,
-                                            "下载到当前本地文件夹",
-                                            "Download to current local folder",
-                                        ),
-                                    )
-                                    .disabled(!transfer || !is_item),
-                                )
-                                .item(
-                                    item(
-                                        Action::Downloads(Some(gzip)),
-                                        tr(
-                                            zh,
-                                            "下载到系统下载目录",
-                                            "Download to system Downloads",
-                                        ),
-                                    )
-                                    .disabled(!is_item),
-                                )
-                                .item(
-                                    item(
-                                        Action::Archive(Remote, gzip, true),
-                                        tr(zh, "下载到…", "Download to…"),
-                                    )
-                                    .disabled(!is_item),
-                                )
-                                .item(item(
-                                    Action::Archive(Local, gzip, true),
-                                    tr(zh, "上传…", "Upload…"),
-                                ));
-                        } else {
-                            sub = sub.item(
-                                item(
-                                    Action::Archive(Local, gzip, false),
-                                    tr(zh, "上传到远程目录", "Upload to remote directory"),
-                                )
-                                .disabled(!is_item),
-                            );
-                        }
-                        sub
-                    });
-                }
-            }
-            if side == Remote {
-                menu = menu
-                    .item(
-                        item(
-                            Action::Downloads(None),
-                            tr(zh, "下载到系统下载目录", "Download to system Downloads"),
-                        )
-                        .disabled(!allowed || !is_item),
-                    )
-                    .item(
-                        item(Action::Pick, tr(zh, "下载...", "Download..."))
-                            .disabled(!allowed || !is_item),
-                    )
-                    .item(
-                        item(
-                            Action::Transfer,
-                            tr(
-                                zh,
-                                "下载到当前本地文件夹",
-                                "Download to Current Local Folder",
-                            ),
-                        )
-                        .disabled(!transfer || !is_item),
-                    )
-                    .item(
-                        item(Action::Upload, tr(zh, "上传...", "Upload..."))
-                            .disabled(!can_upload || multi),
-                    );
+                let choices = PopupMenu::build(w, cx, |sub, _, _| {
+                    let archive = tr(zh, "打包上传", "Upload as Archive");
+                    let title = if side == Remote {
+                        tr(zh, "选择文件上传…", "Choose Files to Upload…")
+                    } else {
+                        upload
+                    };
+                    sub.min_w(crate::ui::unit(if zh { 160. } else { 218. }))
+                        .item(item(Action::Upload(None), title))
+                        .separator()
+                        .item(item(Action::Upload(Some(false)), archive))
+                        .item(item(Action::Upload(Some(true)), archive))
+                });
+                menu = menu.item(PopupMenuItem::submenu(upload, choices).disabled(!allowed));
             } else {
                 menu = menu.item(
-                    item(
-                        Action::Transfer,
-                        tr(zh, "上传到远程目录", "Upload to remote directory"),
-                    )
-                    .disabled(!transfer || !is_item || multi),
+                    item(Action::Upload(None), tr(zh, "上传...", "Upload...")).disabled(
+                        !can_upload || multi || (side == Local && (!transfer || !is_item)),
+                    ),
                 );
             }
             menu = menu
@@ -256,34 +269,19 @@ impl Panel {
                 .item(
                     item(Action::Delete, tr(zh, "删除", "Delete")).disabled(!writable || !is_item),
                 );
-            if fast && is_item {
+            if fast {
                 menu = menu.item(
                     item(
                         Action::QuickDelete,
                         tr(zh, "快速删除 (rm命令)", "Quick Delete (rm)"),
                     )
-                    .disabled(!writable),
+                    .disabled(!writable || !is_item),
                 );
             }
-            menu = menu
-                .separator()
-                .item(
-                    item(Action::Permissions, tr(zh, "文件权限...", "Permissions..."))
-                        .disabled(!writable || multi || !is_item),
-                )
-                .separator()
-                .item(item(Action::Up, tr(zh, "上级目录", "Parent directory")))
-                .item(item(Action::All, tr(zh, "全选", "Select all")));
-            if default {
-                menu = menu.item(
-                    item(
-                        Action::Default,
-                        tr(zh, "设为默认目录", "Set as default directory"),
-                    )
-                    .disabled(!writable),
-                );
-            }
-            menu
+            menu.separator().item(
+                item(Action::Permissions, tr(zh, "文件权限...", "Permissions..."))
+                    .disabled(!writable || multi || !is_item),
+            )
         }
     }
 
@@ -357,7 +355,20 @@ impl Panel {
         }
         let writable = !(side == Local && (path == WINDOWS_DRIVES_PATH || path.is_empty()));
         match action {
-            Action::Upload => self.pick(Local, w, cx),
+            Action::Upload(format) if self.available(Remote) => {
+                if side == Remote {
+                    self.pick_transfer(Local, format, w, cx);
+                } else if !picked.is_empty() && (format.is_none() || !self.local_network_share()) {
+                    self.transfer_with_format(
+                        Local,
+                        paths(),
+                        self.remote.path.clone(),
+                        format,
+                        w,
+                        cx,
+                    );
+                }
+            }
             Action::Bookmark => {
                 if let Some(e) = picked
                     .iter()
@@ -419,7 +430,6 @@ impl Panel {
                 }));
                 self.clipboard = Some((side, cut, picked))
             }
-            Action::Default if writable => self.run(Operation::Default(side), w, cx),
             Action::New(folder) if writable => self.edit_name(side, None, folder, w, cx),
             Action::Rename if writable && picked.len() == 1 => {
                 self.edit_name(side, picked.first().cloned(), false, w, cx)
@@ -469,26 +479,18 @@ impl Panel {
                     }
                 }
             }
-            Action::Archive(from, gzip, true) if self.can_archive() => {
-                self.pick_transfer(from, Some(gzip), w, cx)
+            Action::Download(format) if side == Remote && !self.tree_mode && !picked.is_empty() => {
+                self.transfer_with_format(Remote, paths(), self.local.path.clone(), format, w, cx);
             }
-            Action::Archive(from, gzip, false) if self.can_archive() && side == from => {
-                let dest = if side == Local {
-                    self.remote.path.clone()
-                } else {
-                    self.local.path.clone()
-                };
-                self.transfer_with_format(from, paths(), dest, Some(gzip), w, cx);
-            }
-            Action::Version if writable => {
+            Action::Version if side == Local && writable && !self.local_network_share() => {
                 let dir = picked
                     .first()
                     .filter(|e| e.folder)
                     .map(|e| e.path.clone())
                     .unwrap_or(path);
-                let _ = self.owner.update(cx, |ws, cx| {
-                    ws.open_version((side == Remote).then_some(self.id.clone()), dir, w, cx)
-                });
+                let _ = self
+                    .owner
+                    .update(cx, |ws, cx| ws.open_version(None, dir, w, cx));
             }
             Action::Downloads(archive) if side == Remote && !picked.is_empty() => {
                 if let Some(dir) =
@@ -504,29 +506,45 @@ impl Panel {
                     .into()));
                 }
             }
-            Action::Transfer => {
-                let target = if side == Local {
-                    &self.remote.path
-                } else {
-                    &self.local.path
-                };
-                self.confirm_transfer(side, paths(), target.clone(), w, cx);
-            }
-            Action::Pick => self.pick(side, w, cx),
+            Action::Pick(format) if side == Remote => self.pick_transfer(Remote, format, w, cx),
             _ => {}
         }
         cx.notify()
     }
 
-    fn can_archive(&self) -> bool {
-        self.ssh
-            && !self.root
-            && self.available(Remote)
-            && self.capabilities["shellIntegration"] == true
-            && !self.local.path.starts_with(r"\\")
+    fn local_network_share(&self) -> bool {
+        self.local.path.starts_with(r"\\") || self.local.path.starts_with("smb://")
     }
-    pub(super) fn transfer_with_format(
+
+    fn can_archive(&self) -> bool {
+        self.ssh && !self.root && self.available(Remote) && self.shell_integration
+    }
+    pub(super) fn transfer_operation(
         &self,
+        from: Side,
+        paths: Vec<String>,
+        target: String,
+        archive: Option<bool>,
+    ) -> Option<Operation> {
+        if !self.available(Remote)
+            || paths.is_empty()
+            || target.is_empty()
+            || target == WINDOWS_DRIVES_PATH
+        {
+            return None;
+        }
+        if let Some(gzip) = archive {
+            // The archive queue rejects existing targets, including concurrent creates.
+            return self
+                .can_archive()
+                .then_some(Operation::Archive(from, paths, target, gzip));
+        }
+        super::batch::Batch::from_paths(from, paths, &self.remote, target, false)
+            .map(Operation::Transfer)
+    }
+
+    pub(super) fn transfer_with_format(
+        &mut self,
         from: Side,
         paths: Vec<String>,
         target: String,
@@ -534,35 +552,14 @@ impl Panel {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(gzip) = archive else {
+        if from == Local && archive.is_none() {
             return self.confirm_transfer(from, paths, target, w, cx);
-        };
-        if !self.can_archive()
-            || paths.is_empty()
-            || target.is_empty()
-            || target == WINDOWS_DRIVES_PATH
-        {
-            return;
         }
-        let details = format!(
-            "{} → {}\n{}",
-            paths.join("\n"),
-            target,
-            tr(
-                self.zh,
-                "目标目录中的同名项可能被覆盖。",
-                "Existing items in the destination may be overwritten."
-            )
-        );
-        self.confirm(
-            if gzip { "TAR.GZ" } else { "TAR" },
-            details,
-            Operation::Archive(from, paths, target, gzip),
-            false,
-            w,
-            cx,
-        )
+        if let Some(action) = self.transfer_operation(from, paths, target, archive) {
+            self.run(action, w, cx);
+        }
     }
+
     pub(super) fn confirm(
         &self,
         title: &'static str,

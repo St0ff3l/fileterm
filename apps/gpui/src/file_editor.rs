@@ -5,6 +5,7 @@ mod model;
 #[cfg(test)]
 mod regression;
 mod syntax;
+pub(crate) use syntax::diff_line;
 mod view;
 use crate::ui::unit;
 use crate::{Workspace, form_window::Content, tr};

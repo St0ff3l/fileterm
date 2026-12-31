@@ -170,6 +170,7 @@ use gpui_kit::{
     Context, Window,
     component::{WindowExt, button::ButtonVariant},
 };
+pub(crate) use view::bytes as transfer_bytes;
 
 impl Workspace {
     pub(crate) fn sync_transfer_center(&mut self) {

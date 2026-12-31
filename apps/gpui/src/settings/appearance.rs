@@ -387,6 +387,46 @@ impl Workspace {
             )
             .child(picker)
     }
+    fn icon_theme_fields(&self, w: &Window, cx: &Context<Self>) -> Div {
+        let zh = self.zh;
+        let stacked = crate::ui::design(w.viewport_size().width) <= 560.;
+        let field = |key, label| {
+            self.pref_select(
+                key,
+                label,
+                "",
+                vec![
+                    (
+                        json!("fileterm"),
+                        tr(zh, "FileTerm（单色）", "FileTerm (monochrome)").into(),
+                    ),
+                    (
+                        json!("jetbrains"),
+                        tr(zh, "JetBrains（彩色）", "JetBrains (color)").into(),
+                    ),
+                ],
+                cx,
+            )
+            .gap(unit(7.))
+            .when(!stacked, |d| d.w_auto().flex_1())
+        };
+        div()
+            .flex()
+            .flex_none()
+            .min_w_0()
+            .items_start()
+            .gap(unit(12.))
+            .when(stacked, |d| d.flex_col())
+            .child(field(
+                "fileIconTheme",
+                tr(zh, "文件区域图标主题", "File panel icon theme"),
+            ))
+            .child(field(
+                "versionControlFileIconTheme",
+                tr(zh, "版本控制图标主题", "Version control icon theme"),
+            ))
+    }
+
     pub(super) fn appearance_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         let zh = self.zh;
         let p = self.palette;
@@ -581,25 +621,18 @@ impl Workspace {
         }
         let panel = panel().child(section(p,tr(zh,"外观与主题","Appearance and theme")).child(self.theme_cards(cx)).child(self.app_icons(cx)))
             .child(custom)
-            .child(section(p,tr(zh,"界面与文件区域","Interface and file area"))
-            .child(hint(p,tr(zh,"界面缩放会同时放大布局与文字，界面字号会额外放大文字；综合字号上限为 200%。","Interface zoom scales the layout and text. Combined text size is capped at 200%.")))
-            .child(self.pref_select("uiZoomPercent",tr(zh,"界面缩放","Interface Zoom"),"",(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx))
+            .child(section(p,tr(zh,"界面与文件区域","Interface and file panels"))
+            .child(tools_hint(w,p,tr(zh,"界面缩放会同时放大布局与文字，界面字号会额外放大文字；综合字号上限为 200%。终端文字保留独立字号，可保存文件面板布局。","Interface zoom scales the layout and text; interface text size adds to that scale, up to 200% combined. Terminal text keeps its own size; save the file panel layout here.")))
+            .child(self.pref_select("uiZoomPercent",tr(zh,"界面缩放","Interface Zoom"),"",(80..=200).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx).gap(unit(7.)))
             .child(self.pref_select("uiFontScalePercent",tr(zh,"界面字号","Interface text size"),"",(80..=150).step_by(10).map(|i|(json!(i),format!("{i}%"))).collect(),cx).gap(unit(7.))
-                .child(hint(p,theme::effective_scale(&self.store.preferences,zh))))
-            .child(self.pref_select("fileIconTheme",tr(zh,"文件图标主题","File icon theme"),"",vec![
-                (json!("fileterm"),tr(zh,"FileTerm（单色）","FileTerm (monochrome)").into()),
-                (json!("jetbrains"),tr(zh,"JetBrains（彩色）","JetBrains (color)").into()),
-            ],cx))
-            .child(self.pref_select("versionControlFileIconTheme",tr(zh,"版本控制文件图标主题","Version control file icons"),"",vec![
-                (json!("fileterm"),tr(zh,"FileTerm（单色）","FileTerm (monochrome)").into()),
-                (json!("jetbrains"),tr(zh,"JetBrains（彩色）","JetBrains (color)").into()),
-            ],cx))
+                .child(hint(p,theme::effective_scale(&self.store.preferences,zh)).mt(-unit(4.))))
+            .child(self.icon_theme_fields(w, cx))
             .child(div().flex().flex_col().gap(unit(10.))
-            .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),tr(zh,"开启后，视图菜单不能更改应用界面大小。终端字号缩放仍由终端设置单独控制。","When enabled, the View menu cannot change the app interface size. Terminal font zoom remains independent."),cx))
-            .child(self.pref_check("compactTabBar",tr(zh,"紧凑标签栏","Compact tab bar"),tr(zh,"开启后顶部标签栏高度为 36px；关闭后恢复原来的 48px。","Use a 36px tab bar instead of 48px."),cx))
+            .child(self.pref_check("uiZoomLocked",tr(zh,"锁定界面缩放","Lock interface zoom"),tr(zh,"开启后，视图菜单不能更改应用界面大小；终端字号缩放仍由终端设置单独控制。","When enabled, the View menu cannot change the app interface size. Terminal font zoom remains independent."),cx))
+            .child(self.pref_check("compactTabBar",tr(zh,"紧凑标签栏","Compact tab bar"),tr(zh,"开启后顶部标签栏高度为 36px；关闭后恢复原来的 48px。","Shrinks the top tab bar to 36px. Turn it off to restore the original 48px height."),cx))
             .child(self.pref_check("pillButtons",tr(zh,"圆形胶囊按钮","Rounded pill buttons"),tr(zh,"开启后全局按钮使用胶囊大圆角（方形图标按钮使用 12px 圆角）；关闭后恢复经典小圆角。","Use pill corners for action buttons and 12px rounded squares for icon buttons. Turn off for classic corners."),cx))
-            .child(self.pref_check("filePanelRememberRatio",tr(zh,"记住面板比例与表格列宽","Remember panel ratio and table column widths"),tr(zh,"拖动结束或隐藏/展开后保存，下次打开同一连接时恢复面板比例及表格列宽。","Save the panel ratio and table column widths after resizing or hiding or showing a panel, then restore them for the same connection."),cx))
-            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Mask connection addresses"),tr(zh,"在服务器总览、系统侧栏、系统信息、网络连接页和拓扑画板遮盖连接地址；悬停或键盘聚焦可查看，方便截图或录屏。","Mask addresses in the server overview, system sidebar, system info, network connections and topology board. Hover or focus to reveal."),cx))));
+            .child(self.pref_check("filePanelRememberRatio",tr(zh,"记住面板比例与表格列宽","Remember panel ratio and table column widths"),tr(zh,"拖动结束或隐藏/展开后保存，下次打开同一连接时恢复面板比例及表格列宽。","Save the panel ratio and table column widths after resizing or hiding/showing, then restore them for the same connection."),cx))
+            .child(self.pref_check("maskConnectionAddresses",tr(zh,"隐藏连接地址","Hide connection addresses"),tr(zh,"在服务器总览、系统侧栏、系统信息、网络连接页和拓扑画板遮盖连接地址；悬停或键盘聚焦可查看，方便截图或录屏。","Masks connection addresses in the server overview, system sidebar, system info, network connections, and topology board. Hover or focus to reveal them for screenshots and recordings."),cx))));
         #[cfg(any(target_os = "linux", test))]
         let panel = self.with_linux_mode(panel, cx);
         panel.child(

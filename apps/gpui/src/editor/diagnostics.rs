@@ -31,7 +31,7 @@ fn diagnostic(hint: &str, detail: &str, zh: bool) -> String {
     format!("{hint}{}{detail}", tr(zh, " 详细错误：", " Details: "))
 }
 
-fn localize(raw: &str, zh: bool) -> String {
+pub(crate) fn localize(raw: &str, zh: bool) -> String {
     let value =
         pattern!(r"^(?:command|storage|serialization|window|clipboard) error:\s*").replace(raw, "");
     if let Some(reason) = protocol_error(&value, zh) {

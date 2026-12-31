@@ -194,31 +194,29 @@ impl Panel {
                     }))
                 }),
             )
-            .when(
-                self.ssh && self.capabilities["shellIntegration"] == true,
-                |tools| {
-                    tools.child(
-                        tool(
-                            "remote-version",
-                            "app-svn",
-                            tr(zh, "版本控制", "Version control"),
-                            disabled,
-                        )
-                        .when(!disabled, |d| {
-                            d.on_click(cx.listener(|panel, _, w, cx| {
-                                let _ = panel.owner.update(cx, |ws, cx| {
-                                    ws.open_version(
-                                        Some(panel.id.clone()),
-                                        panel.remote.path.clone(),
-                                        w,
-                                        cx,
-                                    )
-                                });
-                            }))
-                        }),
+            .when_some(self.version_available, |tools, available| {
+                let disabled = disabled || !available;
+                tools.child(
+                    tool(
+                        "remote-version",
+                        "app-svn",
+                        tr(zh, "版本控制", "Version control"),
+                        disabled,
                     )
-                },
-            )
+                    .when(!disabled, |d| {
+                        d.on_click(cx.listener(|panel, _, w, cx| {
+                            let _ = panel.owner.update(cx, |ws, cx| {
+                                ws.open_version(
+                                    Some(panel.id.clone()),
+                                    panel.remote.path.clone(),
+                                    w,
+                                    cx,
+                                )
+                            });
+                        }))
+                    }),
+                )
+            })
             .child(
                 tool(
                     "remote-transfers",
