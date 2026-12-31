@@ -29,7 +29,6 @@ impl Store {
     pub fn open() -> Result<Self, String> {
         let home = dirs::home_dir().ok_or("无法定位用户目录")?;
         let data = std::env::var_os("FILETERM_DATA_DIR").filter(|dir| !dir.is_empty());
-        let custom_directory = data.is_some();
         let (data, config) = if let Some(dir) = data {
             if storage::portable_config_directory().is_some() {
                 return Err("便携模式无法覆盖数据目录".into());
@@ -39,41 +38,15 @@ impl Store {
             let data = dirs::data_dir().ok_or("无法定位数据目录")?;
             let config = dirs::config_dir().ok_or("无法定位配置目录")?;
             (
-                data.join("com.fileterm.desktop"),
-                config.join("com.fileterm.desktop"),
+                data.join(fileterm_lib::runtime::GPUI_APP_IDENTIFIER),
+                config.join(fileterm_lib::runtime::GPUI_APP_IDENTIFIER),
             )
         };
         // The in-process runtime owns paths, workspace state and events. No web server is started.
         let app = AppHandle::from_gpui(StandaloneRuntime::new(data, config, home));
         logging::init(&app);
-        let migration = Self::prepare_storage(&app, custom_directory);
         logging::install_panic_hook();
-        if let Err(error) = migration {
-            logging::error(
-                &app,
-                "storage",
-                format!("startup migration failed: {error}"),
-            );
-            return Err(error.to_string());
-        }
         Self::from_app(app)
-    }
-
-    fn prepare_storage(app: &AppHandle, custom_directory: bool) -> Result<(), AppError> {
-        // An explicit data root must never import an unrelated sibling FileTerm directory.
-        if custom_directory {
-            return Ok(());
-        }
-        storage::migrate_legacy_data_once(app)?;
-        // Creating this before migration would suppress the first portable import.
-        if let Err(error) = storage::ensure_portable_marker() {
-            logging::warn(
-                app,
-                "storage",
-                format!("unable to persist portable marker: {error}"),
-            );
-        }
-        Ok(())
     }
 
     pub(crate) fn from_app(app: AppHandle) -> Result<Self, String> {
@@ -490,30 +463,18 @@ mod tests {
     }
 
     #[test]
-    fn startup_imports_legacy_folders_once_only_for_default_storage() {
-        assert!(storage::portable_config_directory().is_none());
+    fn native_data_is_separate_from_tauri_and_legacy_data() {
         let root = std::env::temp_dir().join(storage::new_id("fileterm-startup"));
-        let source = root.join("FileTerm");
-        std::fs::create_dir_all(&source).unwrap();
-        let folders = json!([{"id":"folder-1","name":"测试"}]);
-        std::fs::write(source.join("folders.json"), folders.to_string()).unwrap();
-        let open = |name: &str, custom| {
-            let dir = root.join(name);
-            let app = AppHandle::from_gpui(StandaloneRuntime::new(
-                dir.clone(),
-                dir.clone(),
-                root.clone(),
-            ));
-            Store::prepare_storage(&app, custom).unwrap();
-            dir.join("folders.json")
-        };
-        assert!(!open("isolated", true).exists());
-        let path = open("com.fileterm.desktop", false);
-        let read = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(read(), folders);
-        std::fs::write(&path, "[]").unwrap();
-        open("com.fileterm.desktop", false);
-        assert_eq!(read(), json!([]));
+        let dir = root.join(fileterm_lib::runtime::GPUI_APP_IDENTIFIER);
+        let app = AppHandle::from_gpui(StandaloneRuntime::new(
+            dir.clone(),
+            dir.clone(),
+            root.clone(),
+        ));
+        assert_eq!(app.config().identifier, "com.fileterm.gpui");
+        assert_eq!(storage::storage_root(&app).unwrap(), dir);
+        assert!(!root.join("com.fileterm.desktop").exists());
+        assert!(!root.join("FileTerm").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 

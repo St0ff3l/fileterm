@@ -157,7 +157,7 @@ pub async fn start_for_tab(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let session_type = profile.get("type").and_then(Value::as_str).unwrap_or("");
-    if !enabled || matches!(session_type, "ftp" | "sftp") {
+    if !enabled || matches!(session_type, "ftp" | "sftp" | "svn") {
         return Ok(());
     }
 

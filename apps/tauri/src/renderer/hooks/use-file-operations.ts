@@ -130,7 +130,7 @@ export function useFileOperations({
   }
 
   useConnectionLocalDirectory({
-    enabled: isMainWorkspaceWindow,
+    enabled: isMainWorkspaceWindow && activeTab?.sessionType !== 'svn',
     tabs: workspace.tabs,
     desktopApi,
     tabId: activeTab?.id,

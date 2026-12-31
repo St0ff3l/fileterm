@@ -1,4 +1,5 @@
 export * from './button/button'
+export * from './checkbox/checkbox'
 export * from './panel-action-button/panel-action-button'
 export * from './card/card'
 export * from './dialog/dialog'

@@ -1161,7 +1161,7 @@
 .follow-shell-cwd-toggle:hover:not(:disabled),
 .follow-shell-cwd-toggle.is-active {
   border-color: var(--focus-outline);
-  color: var(--accent-highlight);
+  color: var(--accent-secondary);
 }
 
 .follow-shell-cwd-toggle:disabled {
@@ -1186,7 +1186,7 @@
   font-size: var(--ui-font-size-12px, 12px);
 }
 
-.pane-path-bar span {
+.pane-path-bar > span {
   min-width: 0;
   overflow: hidden;
   font-size: var(--ui-font-size-12px, 12px);
@@ -2469,6 +2469,26 @@
 
 .file-context-menu {
   min-width: 168px;
+}
+
+.file-context-menu,
+.context-submenu {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  max-width: calc(100vw - 16px);
+}
+
+.context-submenu {
+  z-index: 111;
+  width: max-content;
+}
+
+.context-submenu button[aria-haspopup] .context-menu-shortcut {
+  margin-inline-start: auto;
+}
+
+.context-menu button[aria-expanded='true'] {
+  background: var(--selection-bg);
 }
 
 /* Windows 顶部菜单栏（file/view/window）弹出的上下文菜单：与文件右键菜单

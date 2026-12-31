@@ -9,7 +9,7 @@ import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { SelectionControl } from '../common/selection-control'
 import { StableButtonContent } from '../common/stable-button-content'
-import type { ConnectionFormSetter } from './connection-modal-utils'
+import { editSvnIdentity, type ConnectionFormSetter } from './connection-modal-utils'
 import { isLowResourceSshMode, toggleLowResourceSshMode } from './connection-low-resource-mode'
 
 export function ConnectionSshGeneralSection({
@@ -44,6 +44,37 @@ export function ConnectionSshGeneralSection({
   setForm: ConnectionFormSetter
 }) {
   const [showLowResourceHelp, setShowLowResourceHelp] = useState(false)
+  if (form.type === 'svn') {
+    return (
+      <div className="ssh-grid ssh-grid-general">
+        <div className="span-2 ssh-svn-url-field">
+          <label>
+            {t.svnRepositoryUrl}:
+            <input
+              autoComplete="off"
+              placeholder="https://example.com/svn/project/trunk"
+              spellCheck={false}
+              value={form.remotePath}
+              onChange={(event) => {
+                const remotePath = event.target.value
+                setForm((prev) => editSvnIdentity(prev, { remotePath }))
+              }}
+            />
+          </label>
+          <div className="ssh-field-hint">{t.svnRepositoryUrlHint}</div>
+        </div>
+        <label className="span-2">
+          {t.svnWorkingCopyPath}:
+          <input
+            placeholder={t.svnWorkingCopyPathHint}
+            spellCheck={false}
+            value={form.localPath ?? ''}
+            onChange={(event) => setForm((prev) => ({ ...prev, localPath: event.target.value }))}
+          />
+        </label>
+      </div>
+    )
+  }
   const lowResourceMode = isLowResourceSshMode(form, connectionDefaults)
   // The alias resolves HostName and Port from ~/.ssh/config.
   const usesSshConfigAlias = form.type === 'ssh' && form.authType === 'sshConfig'

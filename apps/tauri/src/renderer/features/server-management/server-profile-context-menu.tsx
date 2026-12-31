@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ConnectionProfile, SessionSnapshot, WorkspaceTab } from '@fileterm/core'
+import { isDesktopOnlySession, type ConnectionProfile, type SessionSnapshot, type WorkspaceTab } from '@fileterm/core'
 import { ConfirmActionDialog } from '../../components/common/confirm-action-dialog/confirm-action-dialog'
 import { connectionProfileSummary } from '../../app/connection-profile-summary'
 import { formatMessage, t } from '../../i18n'
@@ -41,7 +41,7 @@ export function ServerProfileContextMenu({
   const status = profile ? statusForProfile(profile.id, workspaceTabs, sessions) : null
   const sessionTab = status?.tab ?? null
   const sessionConnected = Boolean(sessionTab && sessions[sessionTab.id]?.connected)
-  const desktopProtocol = profile?.type === 'rdp' || profile?.type === 'vnc'
+  const desktopProtocol = isDesktopOnlySession(profile?.type)
 
   const items: ContextMenuEntry[] = profile
     ? [
@@ -53,7 +53,12 @@ export function ServerProfileContextMenu({
               action: () => onConnectProfile(profile.id)
             },
         {
-          label: desktopProtocol ? t.serverInspectorDesktop : t.serverInspectorTerminal,
+          label:
+            profile.type === 'svn'
+              ? t.svnRepository
+              : desktopProtocol
+                ? t.serverInspectorDesktop
+                : t.serverInspectorTerminal,
           disabled: !desktopProtocol && (!sessionConnected || !sessionTab),
           action: () => {
             if (sessionTab && (sessionConnected || (desktopProtocol && status?.status === 'connecting'))) {

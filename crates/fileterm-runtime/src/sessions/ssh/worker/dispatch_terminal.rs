@@ -81,6 +81,16 @@ async fn dispatch_terminal_cmd(
             }
             Ok(false)
         }
+        #[cfg(feature = "desktop-tools")]
+        WorkerCmd::ArchiveChannel(reply) => {
+            open_archive_channel(handle, reply, exec_channel_enabled && file_access_mode == "user");
+            Ok(false)
+        }
+        #[cfg(feature = "desktop-tools")]
+        WorkerCmd::VersionControl(command) => {
+            command.dispatch(handle, state, tab_id, exec_channel_enabled).await;
+            Ok(false)
+        }
         WorkerCmd::ExecuteRemoteCommand {
             command,
             cwd,
@@ -192,4 +202,20 @@ async fn dispatch_terminal_cmd(
         }
         _ => dispatch_transfer_cmd(cmd, handle, sftp, transfer_sftp_slot, operation_timeout, checksum_timeout_cap_disabled, file_access_mode, root_file_access_method, sudo_user, sudo_password, saved_sudo_password, saved_su_password, tab_id, app, state, tunnel_commands, exec_channel_enabled).await,
     }
+}
+
+#[cfg(feature = "desktop-tools")]
+fn open_archive_channel(
+    handle: &Arc<Handle<ClientHandler>>,
+    reply: tokio::sync::oneshot::Sender<Result<russh::Channel<russh::client::Msg>, String>>,
+    enabled: bool,
+) {
+    if !enabled {
+        let _ = reply.send(Err("打包传输需要普通用户 SSH 命令通道".into()));
+        return;
+    }
+    let client = Arc::clone(handle);
+    tokio::spawn(async move {
+        let _ = reply.send(client.channel_open_session().await.map_err(|e| e.to_string()));
+    });
 }

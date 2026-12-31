@@ -1,3 +1,4 @@
+import type { DownloadSelection } from '@fileterm/core'
 import {
   useEffect,
   useRef,
@@ -94,6 +95,7 @@ export function SessionWorkspace({
   onTerminalDockSelectedTabIdsChange,
   onOpenCommandManager,
   onOpenFileTransfers,
+  onOpenVersionControl,
   onOpenLocalItem,
   onOpenLocalPath,
   onBackToLocalComputer,
@@ -183,6 +185,7 @@ export function SessionWorkspace({
   onTerminalDockSelectedTabIdsChange(tabIds: string[], rememberSelection: boolean): void
   onOpenCommandManager(): void
   onOpenFileTransfers(): void
+  onOpenVersionControl?(): void
   onOpenLocalItem(item: LocalFileItem): void
   onOpenLocalPath(path: string): void
   onBackToLocalComputer(): void
@@ -200,9 +203,9 @@ export function SessionWorkspace({
   remoteFileAccessMode: 'user' | 'root'
   isRemoteDirectoryLoading: boolean
   onRefresh(): void
-  onUploadFiles(items: LocalFileItem[], targetDirectory?: string): void
-  onChooseUploadFiles(): void
-  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null): void
+  onUploadFiles(items: LocalFileItem[], targetDirectory?: string, gzip?: boolean): void
+  onChooseUploadFiles(gzip?: boolean): void
+  onDownloadFiles(items: RemoteFileItem[], targetDirectory?: string | null, selection?: DownloadSelection): void
   onDownloadLocalNetworkFiles(items: LocalFileItem[]): void
   onDropUpload(event: DragEvent<HTMLDivElement>, targetDirectory?: string): void
   isWorkspaceFocusMode: boolean
@@ -741,6 +744,7 @@ export function SessionWorkspace({
               onUpdateCommand={onUpdateCommand}
               onOpenCommandManager={onOpenCommandManager}
               onOpenFileTransfers={onOpenFileTransfers}
+              onOpenVersionControl={onOpenVersionControl}
               onOpenLocalItem={onOpenLocalItem}
               onOpenLocalPath={onOpenLocalPath}
               onBackToLocalComputer={onBackToLocalComputer}

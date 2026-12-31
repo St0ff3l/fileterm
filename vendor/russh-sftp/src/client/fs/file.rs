@@ -67,7 +67,8 @@ impl File {
         }
     }
 
-    fn max_read_len(&self) -> u32 {
+    /// Largest READ payload allowed by both packet and server limits.
+    pub fn max_read_len(&self) -> u32 {
         let packet_limit = self
             .features
             .max_packet_len

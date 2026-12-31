@@ -441,6 +441,52 @@ mod tests {
     }
 
     #[test]
+    fn svn_credentials_stay_bound_to_the_saved_repository_and_account() {
+        let root =
+            std::env::temp_dir().join(format!("fileterm-svn-profile-{}", uuid::Uuid::new_v4()));
+        let app = AppHandle::from_web(crate::runtime::StandaloneRuntime::new(
+            root.clone(),
+            root.clone(),
+            root.clone(),
+        ));
+        let profile = create_profile_from_form(
+            &app,
+            json!({
+                "name":"Project", "type":"svn", "remotePath":"https://host/repo",
+                "username":"alice", "password":"svn-password", "localPath":"/work"
+            }),
+        )
+        .unwrap();
+        let id = profile["id"].as_str().unwrap();
+        let mut edited = strip_secret_fields_public(&profile);
+        assert_eq!(edited["hasSavedPassword"], true);
+        assert!(edited.get("password").is_none());
+        assert_eq!(edited["localPath"], "/work");
+        assert_eq!(
+            profile_for_connection_test(&app, Some(id), edited.clone()).unwrap()["password"],
+            "svn-password"
+        );
+        assert!(set_default_directory(&app, id, "remote", "https://another/repo").is_err());
+        for (key, value) in [
+            ("username", "bob"),
+            ("type", "ssh"),
+            ("remotePath", "https://other/repo"),
+        ] {
+            let mut draft = edited.clone();
+            draft[key] = json!(value);
+            assert!(profile_for_connection_test(&app, Some(id), draft)
+                .unwrap()
+                .get("password")
+                .is_none());
+        }
+        edited["remotePath"] = json!("https://other/repo");
+        let changed = update_profile(&app, id, edited).unwrap();
+        assert_eq!(changed["host"], "other");
+        assert!(changed.get("password").is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn missing_public_profile_store_leaves_existing_credentials_intact() {
         let root = std::env::temp_dir().join(format!(
             "fileterm-profile-recovery-{}",

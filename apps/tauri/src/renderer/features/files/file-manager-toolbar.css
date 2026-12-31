@@ -16,7 +16,7 @@
 :root:not([data-theme*='light'])
   .file-tabs
   .file-tab-actions
-  :is(.command-manager-launch, .file-transfer-launch):not(:hover) {
+  :is(.command-manager-launch, .file-transfer-launch):is(:not(:hover), :disabled) {
   --file-tab-label-color: var(--text-secondary);
 }
 

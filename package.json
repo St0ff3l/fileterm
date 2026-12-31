@@ -1,6 +1,6 @@
 {
   "name": "fileterm",
-  "version": "2.3.6-beta.3",
+  "version": "2.3.6-beta.5",
   "private": true,
   "license": "MIT",
   "description": "Modern remote workspace for SSH, SFTP, and FTP.",
@@ -9,6 +9,12 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "npm run dev:tauri",
+    "dev:tauri": "node ./scripts/workspace-run.mjs dev apps/tauri",
+    "dev:gpui": "node ./apps/gpui/scripts/run-gpui.mjs run",
+    "build": "npm run build:tauri",
+    "build:tauri": "node ./scripts/workspace-run.mjs build apps/tauri",
+    "build:gpui": "node ./apps/gpui/scripts/run-gpui.mjs build --release",
     "dev:web": "node ./scripts/dev-web.mjs",
     "lint": "eslint apps/tauri apps/gpui/scripts packages/core packages/shared packages/storage --max-warnings=0",
     "lint:md": "markdownlint-cli2",
@@ -19,7 +25,7 @@
     "build:packages": "node ./scripts/workspace-run.mjs build packages/core packages/shared packages/storage",
     "test:gpui": "node ./apps/gpui/scripts/run-gpui.mjs test",
     "typecheck": "node ./scripts/workspace-run.mjs typecheck apps/tauri",
-    "test": "npm run test:gpui",
+    "test": "npm run test:tauri",
     "test:tauri": "node ./scripts/workspace-run.mjs test apps/tauri",
     "test:local": "npm run typecheck && npm run lint && npx prettier --check apps/tauri apps/gpui/scripts packages/core packages/shared packages/storage && npm run test:renderer -w @fileterm/tauri && npm run test:build -w @fileterm/tauri && npm run test:tauri && npm run test:gpui",
     "prepare": "husky",

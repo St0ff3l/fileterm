@@ -6,7 +6,7 @@ import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { ConnectionSecretField } from './connection-secret-field'
 import { SshPrivateKeyField } from './ssh-private-key-field'
-import { effectiveConnectionSetting, type ConnectionFormSetter } from './connection-modal-utils'
+import { editSvnIdentity, effectiveConnectionSetting, type ConnectionFormSetter } from './connection-modal-utils'
 
 export function ConnectionSshAuthSection({
   connectionDefaults,
@@ -35,7 +35,7 @@ export function ConnectionSshAuthSection({
   const isPasswordAuth = form.authType === 'password' || form.authType === 'kubernetes'
   const isSshTransport = form.type === 'ssh' || form.type === 'sftp'
   const isInlinePassword = form.type === 'telnet' || form.type === 'serial'
-  const hasPasswordField = form.type === 'ftp' || isPasswordAuth || isKeyboardInteractiveAuth
+  const hasPasswordField = form.type === 'ftp' || form.type === 'svn' || isPasswordAuth || isKeyboardInteractiveAuth
   const usernameHint = !isSshTransport
     ? undefined
     : form.authType === 'sshConfig'
@@ -56,7 +56,9 @@ export function ConnectionSshAuthSection({
           : undefined
 
   const usernameAnnotation = !isSshTransport
-    ? undefined
+    ? form.type === 'svn'
+      ? t.optionalField
+      : undefined
     : form.authType === 'sshConfig'
       ? t.sshConfigUsernameAnnotation
       : isPasswordAuth
@@ -118,13 +120,17 @@ export function ConnectionSshAuthSection({
                   : t.usernamePlaceholder
               }
               value={form.username}
-              onChange={(event) => setForm((prev) => ({ ...prev, username: event.target.value }))}
+              onChange={(event) => {
+                const username = event.target.value
+                setForm((prev) => (prev.type === 'svn' ? editSvnIdentity(prev, { username }) : { ...prev, username }))
+              }}
             />
           </div>
         ) : null}
         {hasPasswordField ? (
           <ConnectionSecretField
             id="connection-password"
+            optional={form.type === 'svn'}
             annotation={passwordAnnotation}
             annotationTitle={passwordHint}
             fullWidth={isInlinePassword}

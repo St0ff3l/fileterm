@@ -17,6 +17,7 @@ import { isUsedAsJumpHost } from '../../app/ssh-network-interface'
 import './connection-modal.css'
 import { useSelectionIndicator } from '../common/use-selection-indicator'
 import { CloseButton } from '../common/close-button'
+import { FeedbackBubbleItem } from '../../components/common/feedback-bubble/feedback-bubble'
 import { FeedbackText } from '../common/feedback-text'
 import { StableButtonContent } from '../common/stable-button-content'
 import { waitForMinimumBusyDuration } from '../common/operation-timing'
@@ -30,7 +31,11 @@ import { ConnectionTransferAdvancedSection } from './connection-transfer-advance
 import { ConnectionSshSection } from './connection-ssh-section'
 import { ConnectionRdpAdvancedSection } from './connection-desktop-section'
 import { ConnectionTerminalSection } from './connection-terminal-section'
-import { isValidFtpCertificateFingerprint, type SshConnectionSettingKey } from './connection-modal-utils'
+import {
+  isValidFtpCertificateFingerprint,
+  svnProfileInput,
+  type SshConnectionSettingKey
+} from './connection-modal-utils'
 
 const CONNECTION_TEST_RETRY_COOLDOWN_MS = 5000
 
@@ -87,7 +92,16 @@ export function ConnectionModal({
   const tagSuggestions = useMemo(() => collectKnownConnectionTags(profiles), [profiles])
   const editingType = editingProfileId ? profiles.find((profile) => profile.id === editingProfileId)?.type : undefined
   const createAdditional = Boolean(editingType && form.type !== editingType)
-  const usesSavedCredentials = !createAdditional
+  const svnCredentialsChanged =
+    form.type === 'svn' &&
+    profiles.some(
+      (profile) =>
+        profile.id === (editingProfileId ?? form.copyPasswordFromProfileId) &&
+        profile.type === 'svn' &&
+        profile.hasSavedPassword &&
+        (profile.remotePath !== svnProfileInput(form)?.remotePath || profile.username !== form.username.trim())
+    )
+  const usesSavedCredentials = !createAdditional && !svnCredentialsChanged
   const hasCopiedPassword =
     Boolean(form.copyPasswordFromProfileId) &&
     profiles.some(
@@ -99,6 +113,7 @@ export function ConnectionModal({
   const [isLoadingSerialPorts, setIsLoadingSerialPorts] = useState(false)
   const [serialPortLoadError, setSerialPortLoadError] = useState<string | null>(null)
   const [serialValidationError, setSerialValidationError] = useState<string | null>(null)
+  const [dismissedError, setDismissedError] = useState<string | null>(null)
   const [isTestingConnection, setIsTestingConnection] = useState(false)
   const [isTestRetryCoolingDown, setIsTestRetryCoolingDown] = useState(false)
   const [saveConfirmation, setSaveConfirmation] = useState<number | null>(null)
@@ -110,7 +125,7 @@ export function ConnectionModal({
     graphical || form.type === 'ssh' || form.type === 'sftp' || form.type === 'telnet' || form.type === 'ftp'
   const supportsFilePaneMode =
     form.type === 'ftp' || form.type === 'sftp' || (form.type === 'ssh' && form.deviceMode !== 'network-device')
-  const supportsTerminal = !graphical && form.type !== 'ftp' && form.type !== 'sftp'
+  const supportsTerminal = form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial'
   const supportsSessionLogs = supportsTerminal
   const supportsAdvanced = form.type === 'ssh' || form.type === 'ftp' || form.type === 'sftp' || form.type === 'rdp'
   const supportsReliability =
@@ -176,17 +191,18 @@ export function ConnectionModal({
     supportsSessionLogs
   ])
 
-  const connectionTabTitle = graphical
-    ? form.type.toUpperCase()
-    : form.type === 'sftp'
-      ? 'SFTP'
-      : form.type === 'ftp'
-        ? t.ftpConnection
-        : form.type === 'telnet'
-          ? t.telnetConnection
-          : form.type === 'serial'
-            ? t.serialConnection
-            : t.sshConnection
+  const connectionTabTitle =
+    graphical || form.type === 'svn'
+      ? form.type.toUpperCase()
+      : form.type === 'sftp'
+        ? 'SFTP'
+        : form.type === 'ftp'
+          ? t.ftpConnection
+          : form.type === 'telnet'
+            ? t.telnetConnection
+            : form.type === 'serial'
+              ? t.serialConnection
+              : t.sshConnection
 
   const isFormBusy = isSubmitting || isTestingConnection
   const isTestBusy = isFormBusy || isTestRetryCoolingDown
@@ -197,7 +213,13 @@ export function ConnectionModal({
         tone: 'error' as const
       }
     : errorMessage
-      ? { message: errorMessage, tone: 'error' as const }
+      ? {
+          message:
+            form.type === 'svn' && /E170001:.*Password incorrect/i.test(errorMessage)
+              ? t.svnPasswordRejected
+              : errorMessage,
+          tone: 'error' as const
+        }
       : connectionTestSucceeded
         ? {
             message: graphical
@@ -210,6 +232,7 @@ export function ConnectionModal({
         : null
 
   const handleTestConnection = async () => {
+    setDismissedError(null)
     if (form.type === 'ssh' && (jumpRouteError || (routingMode === 'jump' && !jumpRoute.jumpHosts.length))) {
       setSection('network')
       setSerialValidationError(jumpRouteError ?? t.selectJumpHost)
@@ -310,6 +333,7 @@ export function ConnectionModal({
   }, [saveConfirmation])
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    setDismissedError(null)
     if (isFormBusy) {
       event.preventDefault()
       return
@@ -493,6 +517,11 @@ export function ConnectionModal({
                     supportsExtendedParity={supportsExtendedParity}
                   />
                 ) : null}
+                {section === 'ssh' && svnCredentialsChanged && !form.password && (
+                  <p className="ssh-field-hint" role="status">
+                    {t.svnCredentialsChanged}
+                  </p>
+                )}
                 {section === 'files' && supportsFilePaneMode ? (
                   <ConnectionFilePaneSection form={form} setForm={setForm} />
                 ) : null}
@@ -555,6 +584,20 @@ export function ConnectionModal({
             <div className="form-actions ssh-actions">
               {saveConfirmation !== null ? (
                 <FeedbackText className="connection-test-feedback" message={t.connectionSaved} tone="success" />
+              ) : connectionTestFeedback?.tone === 'error' ? (
+                !isFormBusy &&
+                dismissedError !== connectionTestFeedback.message && (
+                  <div className="connection-error-bubble">
+                    <FeedbackBubbleItem
+                      key={connectionTestFeedback.message}
+                      notice={{
+                        ...connectionTestFeedback,
+                        duration: 10000,
+                        onClose: () => setDismissedError(connectionTestFeedback.message)
+                      }}
+                    />
+                  </div>
+                )
               ) : connectionTestFeedback ? (
                 <FeedbackText
                   className="connection-test-feedback"

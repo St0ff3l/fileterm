@@ -224,6 +224,11 @@ pub async fn app_test_connection(
             .await
         }
         "rdp" | "vnc" => Err("Remote desktop requires FileTerm desktop".into()),
+        #[cfg(feature = "desktop-tools")]
+        "svn" if !app.is_web() => {
+            crate::sessions::svn::test_connection(&resolved_profile).await
+        }
+        "svn" => Err("SVN requires FileTerm desktop".into()),
         "ftp" => crate::sessions::ftp::test_connection(&resolved_profile).await,
         "telnet" => crate::sessions::telnet::test_connection(&resolved_profile).await,
         "serial" => {
@@ -244,8 +249,8 @@ pub async fn app_test_connection(
             "ERROR",
             "connection-test",
             &test_tab_id,
-            if profile_type == "serial" {
-                "connection test command failed type=serial".to_string()
+            if matches!(profile_type, "serial" | "svn") {
+                format!("connection test command failed type={profile_type}")
             } else {
                 format!("connection test command failed type={profile_type} error={error}")
             },

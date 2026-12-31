@@ -1,13 +1,26 @@
 import type { MouseEvent } from 'react'
 import type { LocalTerminalLaunchOptions, WorkspaceSnapshot, WorkspaceTab } from '@fileterm/core'
-import { copyText, homeTabKey, insertTabKeyAfter, reorderTabKeys, sessionTabKey } from '../app/app-utils'
+import {
+  copyText,
+  homeTabKey,
+  insertTabKeyAfter,
+  reorderTabKeys,
+  sessionTabKey,
+  WINDOWS_DRIVES_PATH
+} from '../app/app-utils'
 import { t } from '../i18n'
 import type { TabContextTarget } from '../features/layout/tab-bar'
 import { markHomeTabTransition } from '../features/workspace/home-transition'
-import type { HostInfoView, WorkspaceTabContextAction, WorkspaceTabsActionContext } from './workspace-tabs-types'
+import type {
+  HostInfoView,
+  VersionControlTab,
+  WorkspaceTabContextAction,
+  WorkspaceTabsActionContext
+} from './workspace-tabs-types'
 import {
   formatSessionTabTitle,
   formatSystemInfoTabTitle,
+  formatVersionControlTabTitle,
   isReconnectableSshTab,
   isTabActivelyConnected,
   isTemporarySshTab,
@@ -133,9 +146,52 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
     activateHomeTab(nextId)
   }
 
+  const replaceTabOrderKey = (order: string[], oldKey: string, newKey: string) => {
+    const index = order.indexOf(oldKey)
+    if (index < 0) return order.includes(newKey) ? order : [...order, newKey]
+    const next: string[] = []
+    for (let i = 0; i < order.length; i += 1) {
+      const key = order[i]
+      if (i === index) {
+        if (!next.includes(newKey)) next.push(newKey)
+      } else if (key !== newKey && key !== oldKey) {
+        next.push(key)
+      }
+    }
+    return next
+  }
+
+  const activeReplaceableHomeTab = () =>
+    !serverManagementMode && activeLocalTabId
+      ? (localTabs.find((tab) => tab.id === activeLocalTabId && tab.kind === 'home') ?? null)
+      : null
+
   const openFileTransfers = () => {
     const id = 'file-transfers'
-    if (!localTabs.some((tab) => tab.kind === 'transfers')) {
+    const homeTab = activeReplaceableHomeTab()
+    const existing = localTabs.find((tab) => tab.kind === 'transfers')
+    if (homeTab) {
+      const homeKey = homeTabKey(homeTab.id)
+      const transferKey = homeTabKey(id)
+      if (existing) {
+        setLocalTabs((current) =>
+          current
+            .filter((tab) => tab.id !== homeTab.id)
+            .map((tab) => (tab.kind === 'transfers' ? { ...tab, fromHome: true } : tab))
+        )
+        setTabOrder((current) => current.filter((key) => key !== homeKey))
+      } else {
+        setLocalTabs((current) =>
+          current.map((tab) =>
+            tab.id === homeTab.id ? { id, kind: 'transfers', title: t.fileTransferWorkspace, fromHome: true } : tab
+          )
+        )
+        setTabOrder((current) => replaceTabOrderKey(current, homeKey, transferKey))
+      }
+      activateHomeTab(id)
+      return
+    }
+    if (!existing) {
       const activeOrderKey = activeLocalTabId
         ? homeTabKey(activeLocalTabId)
         : activeTab
@@ -154,6 +210,66 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
       setTabOrder((current) => insertTabKeyAfter(current, homeTabKey(id), activeOrderKey))
     }
     activateHomeTab(id)
+  }
+
+  const openVersionControl = (source: { type: 'local'; path: string } | { type: 'ssh' }) => {
+    if (!desktopApi?.isDesktop) return
+    const id = `version-control-${nextHomeTabNumber}`
+    const homeTab = source.type === 'local' ? activeReplaceableHomeTab() : null
+    const tab: VersionControlTab = {
+      id,
+      kind: 'version-control',
+      title: formatVersionControlTabTitle(source.type === 'ssh'),
+      initialPath: source.type === 'local' && source.path !== WINDOWS_DRIVES_PATH ? source.path : '',
+      ...(homeTab ? { fromHome: true } : {})
+    }
+    if (source.type === 'ssh') {
+      // The file manager belongs to the root tab even when a different terminal pane has focus.
+      if (activeTab?.sessionType !== 'ssh' || activeTab.status !== 'connected' || activeLocalTabId) return
+      const session = workspace.sessions[activeTab.id]
+      if (!session?.connected || !session.sshConnectionId || session.deviceMode === 'network-device') return
+      const address = session.accessHost || activeTab.title
+      const user = session.loginUser || session.summary?.slice(0, Math.max(0, session.summary.lastIndexOf('@')))
+      const remotePath = session.remotePath?.startsWith('/') ? session.remotePath : ''
+      const shellCwd = session.shellCwd?.startsWith('/') ? session.shellCwd : ''
+      tab.initialPath =
+        remotePath && shellCwd && shellCwd !== remotePath && shellCwd.endsWith(remotePath)
+          ? shellCwd
+          : remotePath || shellCwd
+      tab.remote = {
+        tabId: activeTab.id,
+        hostName: user ? `${user}@${address}` : address,
+        expectedSessionRevision: session.sshConnectionId
+      }
+    }
+    if (homeTab) {
+      setLocalTabs((current) => current.map((item) => (item.id === homeTab.id ? tab : item)))
+      setTabOrder((current) => replaceTabOrderKey(current, homeTabKey(homeTab.id), homeTabKey(id)))
+    } else {
+      const after = activeLocalTabId ? homeTabKey(activeLocalTabId) : activeTab ? sessionTabKey(activeTab.id) : null
+      setLocalTabs((current) => [...current, tab])
+      setTabOrder((current) => insertTabKeyAfter(current, homeTabKey(id), after))
+    }
+    setNextHomeTabNumber((current) => current + 1)
+    activateHomeTab(id)
+  }
+
+  const returnTabToHome = (tabId: string) => {
+    if (serverManagementMode) return
+    const currentTab = localTabs.find(
+      (tab) => tab.id === tabId && (tab.kind === 'transfers' || tab.kind === 'version-control')
+    )
+    if (!currentTab) return
+    const nextId = `home-${nextHomeTabNumber}`
+    const nextKey = homeTabKey(nextId)
+    const oldKey = homeTabKey(tabId)
+    markHomeTabTransition(nextKey)
+    setLocalTabs((current) =>
+      current.map((tab) => (tab.id === tabId ? { id: nextId, kind: 'home', title: t.untitledTab } : tab))
+    )
+    setTabOrder((current) => replaceTabOrderKey(current, oldKey, nextKey))
+    setNextHomeTabNumber((current) => current + 1)
+    activateHomeTab(nextId)
   }
 
   const openHostInfo = (view?: HostInfoView, pid?: number) => {
@@ -239,7 +355,12 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
         return
       }
 
-      if (!serverManagementMode && totalClosableItems <= 1 && currentActiveLocalTab.kind !== 'transfers') {
+      if (
+        !serverManagementMode &&
+        totalClosableItems <= 1 &&
+        currentActiveLocalTab.kind !== 'transfers' &&
+        currentActiveLocalTab.kind !== 'version-control'
+      ) {
         onCloseCurrentWindow()
         return
       }
@@ -497,6 +618,8 @@ export function createWorkspaceTabsContextActions(context: WorkspaceTabsContextA
     openNetworkConnections,
     openProcesses: (pid?: number) => openHostInfo('processes', pid),
     openFileTransfers,
+    openVersionControl,
+    returnTabToHome,
     openTabContextMenu,
     closeTabContextMenu,
     startTabDrag,

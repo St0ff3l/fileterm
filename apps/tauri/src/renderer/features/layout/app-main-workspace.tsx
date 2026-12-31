@@ -9,7 +9,13 @@ import {
   type CSSProperties,
   type MouseEvent
 } from 'react'
-import { DEFAULT_UI_ZOOM_PERCENT, MAX_UI_ZOOM_PERCENT, MIN_UI_ZOOM_PERCENT, UI_ZOOM_PERCENT_STEP } from '@fileterm/core'
+import {
+  DEFAULT_UI_ZOOM_PERCENT,
+  MAX_UI_ZOOM_PERCENT,
+  MIN_UI_ZOOM_PERCENT,
+  UI_ZOOM_PERCENT_STEP,
+  isDesktopOnlySession
+} from '@fileterm/core'
 import { setHostToolsMinimumWidth } from '../../../bridge/tauri-api'
 import { AiCopilotPanel } from '../ai/ai-copilot-panel'
 import { CloseButton } from '../common/close-button'
@@ -18,6 +24,7 @@ import { SystemSidebarShell } from '../system/system-sidebar-shell'
 import { resolveMonitoringSource } from '../system/shared-monitoring'
 import { TransferCenterHost } from '../transfers/transfer-center-host'
 import { KeepAliveWorkspaceStage } from '../workspace/workspace-stage'
+import { VersionControlTabs } from '../workspace/version-control-tabs'
 import { getHomeBrandContent, TabBar, type TabBarProps, type TabContextTarget } from './tab-bar'
 import type { AppViewModel } from './app-view-model'
 import { WindowMenubar } from './window-menubar'
@@ -123,6 +130,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     openNetworkConnections,
     openProcesses,
     openFileTransfers,
+    openVersionControl,
+    returnTabToHome,
     splitPane,
     closePane,
     closeActiveWorkspaceItem,
@@ -231,8 +240,12 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
     setDismissedInteractiveGatewayNoticeTabId((current) => (current === activeTab.id ? null : current))
   }, [activeTab?.id, interactiveGatewayNoticeTabId])
 
+  const isVersionControlActive = activeLocalTab?.kind === 'version-control'
+  const openLocalVersionControl = desktopApi?.isDesktop
+    ? () => openVersionControl({ type: 'local', path: workspaceState.isLocalNetworkShare ? '' : shell.localPath })
+    : undefined
   const isDesktopSessionWorkspace =
-    !isHomeWorkspaceVisible && (activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc')
+    isVersionControlActive || (!isHomeWorkspaceVisible && isDesktopOnlySession(activeTab?.sessionType))
   const showHostTools = isHostToolsEntryVisible() && !sessionSecurity.isLocked && !isDesktopSessionWorkspace
   const hostTools = useHostToolsWing(
     isHomeWorkspaceVisible || isDesktopSessionWorkspace,
@@ -354,7 +367,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
             : entry.tabKind !== 'home' && entryHostGroupKey(entry, visibleWorkspaceTabs) === activeSessionGroupKey
         )
       : isServerManagementMode
-        ? []
+        ? orderedTabs.filter((entry) => entry.kind === 'local' && entry.tabKind === 'version-control')
         : orderedTabs
   const brandWidth = showHostRail
     ? isHostRailCollapsed
@@ -540,6 +553,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
               sessions: workspace.sessions,
               workspaceTabs: visibleWorkspaceTabs,
               activeSessionTabId: visibleActiveSessionTabId,
+              isVersionControlActive,
+              onOpenVersionControl: openLocalVersionControl,
               onActivateSession: activateSession
             }}
           />
@@ -607,6 +622,8 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 onApplySnapshot={shell.applySnapshot}
                 activeLocalTab={activeLocalTab}
                 fileTransferTab={workspaceState.localTabs.find((tab) => tab.kind === 'transfers')}
+                onReturnTabToHome={returnTabToHome}
+                versionControlTabs={<VersionControlTabs model={model} />}
                 desktopApi={desktopApi}
                 activeHomeTabId={effectiveActiveLocalTabId}
                 activeProfile={activeProfile}
@@ -669,6 +686,10 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 onTerminalDockSelectedTabIdsChange={updateTerminalDockSelectedTabIds}
                 onOpenCommandManager={openCommandManager}
                 onOpenFileTransfers={openFileTransfers}
+                onOpenLocalVersionControl={openLocalVersionControl}
+                onOpenRemoteVersionControl={
+                  desktopApi?.isDesktop ? () => openVersionControl({ type: 'ssh' }) : undefined
+                }
                 profiles={workspace.profiles}
                 backgroundTabs={backgroundWorkspaceTabs}
                 onAttachBackgroundSession={attachBackgroundSession}
@@ -686,7 +707,7 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
                 onDisconnectSession={disconnectSessionTab}
                 onOpenLocalTerminal={() => void openLocalTerminal()}
                 onLaunchLocalAgent={launchLocalAgent}
-                onReconnectLocalTerminal={reconnectSessionTab}
+                onReconnectSession={reconnectSessionTab}
                 onOpenRemoteItem={handleOpenRemoteItem}
                 onOpenRemotePath={handleOpenRemotePath}
                 onPasteIntoPane={handlePasteIntoPane}
@@ -795,7 +816,9 @@ export function AppMainWorkspace({ model }: { model: AppViewModel }) {
           desktopApi={desktopApi}
           fullWidth={!shouldShowSystemSidebar}
           isPending={isBusy}
-          onHideToBackground={isTemporarySshTab(activeTab?.id) ? undefined : detachSessionToBackground}
+          onHideToBackground={
+            isTemporarySshTab(activeTab?.id) || activeTab?.sessionType === 'svn' ? undefined : detachSessionToBackground
+          }
           onApplySnapshot={shell.applySnapshot}
           onError={shell.reportError}
           sessionTabs={visibleWorkspaceTabs.filter((tab) => tab.sessionType !== 'local')}

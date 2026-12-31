@@ -296,6 +296,13 @@ async fn security_and_cache_middleware(
         Method::POST | Method::PUT | Method::DELETE | Method::PATCH
     ) && !origin_matches_host(headers)
     {
+        // Caddy can still be writing a small POST when this connection closes.
+        // Drain it within fixed limits so the client receives the 403, not a proxy 502.
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_millis(500),
+            axum::body::to_bytes(request.into_body(), 64 * 1024),
+        )
+        .await;
         return (StatusCode::FORBIDDEN, "Origin mismatch").into_response();
     }
 

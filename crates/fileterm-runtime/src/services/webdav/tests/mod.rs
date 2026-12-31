@@ -248,6 +248,22 @@ mod tests {
     }
 
     #[test]
+    fn svn_backups_recognize_local_urls_and_distinguish_repository_case() {
+        let profile = |url: &str| {
+            sanitize_import_profile(&json!({
+                "name":"project", "type":"svn", "remotePath":url, "username":"bob"
+            }))
+        };
+        let a = profile("https://host/repo/A").unwrap();
+        let b = profile("https://host/repo/a").unwrap();
+        assert_ne!(super::profile_fingerprint(&a), super::profile_fingerprint(&b));
+        let local = profile("file:///repos/project").unwrap();
+        assert_eq!(local["host"], "localhost");
+        assert_eq!(local["port"], 0);
+        assert!(profile("https://user:secret@host/repo").is_err());
+    }
+
+    #[test]
     fn backup_identity_keeps_same_named_serial_devices_separate() {
         let first = json!({"type":"serial", "name":"console", "devicePath":"/dev/ttyUSB0"});
         let second = json!({"type":"serial", "name":"console", "devicePath":"/dev/ttyUSB1"});

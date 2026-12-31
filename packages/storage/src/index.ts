@@ -285,6 +285,24 @@ function preserveProfileMetadata(profile: ConnectionProfile, previous: Connectio
 }
 
 function toProfile(id: string, input: CreateProfileInput): ConnectionProfile {
+  if (input.type === 'svn') {
+    const { name, host, port, username, remotePath, localPath, group, tags, deviceRole, note, password } = input
+    return {
+      id,
+      type: 'svn',
+      name,
+      host,
+      port,
+      username,
+      remotePath,
+      localPath,
+      group,
+      tags,
+      deviceRole,
+      note,
+      password: password ?? undefined
+    }
+  }
   if (input.type === 'serial') {
     return {
       id,

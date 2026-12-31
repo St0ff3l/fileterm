@@ -17,6 +17,7 @@ pub use standalone_runtime::{
     remove_staged_path, RuntimeEvent, StagedDownload, StandaloneRuntime, WebServerMessage,
 };
 
+pub const GPUI_APP_IDENTIFIER: &str = "com.fileterm.gpui";
 const WEB_APP_IDENTIFIER: &str = "com.fileterm.desktop";
 
 #[derive(Clone)]
@@ -222,7 +223,12 @@ impl AppHandle {
                 identifier: handle.identifier().to_owned(),
             },
             AppHandleInner::Standalone(_) => AppConfigRef {
-                identifier: WEB_APP_IDENTIFIER.to_string(),
+                identifier: if self.native_desktop {
+                    GPUI_APP_IDENTIFIER
+                } else {
+                    WEB_APP_IDENTIFIER
+                }
+                .to_string(),
             },
         }
     }

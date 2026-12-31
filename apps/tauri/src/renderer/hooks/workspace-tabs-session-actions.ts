@@ -1,3 +1,4 @@
+import { isDesktopOnlySession } from '@fileterm/core'
 import type {
   CommandExecutionOptions,
   LocalTerminalLaunchOptions,
@@ -211,7 +212,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
    */
   const connectProfile = (profileId: string) => {
     const profile = workspace.profiles.find((profile) => profile.id === profileId)
-    if (profile?.type === 'rdp' || profile?.type === 'vnc') return openProfile(profileId)
+    if (isDesktopOnlySession(profile?.type)) return openProfile(profileId)
 
     return context.serverManagementMode
       ? runProfileOpenOnce(profileId, async () => {
@@ -507,7 +508,7 @@ export function createWorkspaceTabsSessionActions(context: WorkspaceTabsActionCo
       return false
     }
     const closingTab = workspace.tabs.find((tab) => tab.id === tabId)
-    if (!closingTab?.profileId || closingTab.layout === 'desktop' || !isTabActivelyConnected(closingTab)) {
+    if (!closingTab?.profileId || isDesktopOnlySession(closingTab.sessionType) || !isTabActivelyConnected(closingTab)) {
       return false
     }
     return !workspace.tabs.some(

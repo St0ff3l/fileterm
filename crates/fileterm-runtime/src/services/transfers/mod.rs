@@ -21,6 +21,8 @@ include!("directory_entry.rs");
 include!("cleanup.rs");
 include!("tests/mod.rs");
 
+#[cfg(feature = "desktop-tools")]
+pub mod archive;
 mod journal;
 mod power;
 

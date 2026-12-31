@@ -150,9 +150,9 @@
   box-shadow: var(--input-focus-shadow);
 }
 
-:root:not([data-theme]) .pane-path-bar span,
-:root:not([data-theme*='light']) .pane-path-bar span,
-:root[data-theme='default'] .pane-path-bar span {
+:root:not([data-theme]) .pane-path-bar > span,
+:root:not([data-theme*='light']) .pane-path-bar > span,
+:root[data-theme='default'] .pane-path-bar > span {
   color: var(--text-muted);
 }
 

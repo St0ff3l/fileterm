@@ -98,6 +98,16 @@ pub async fn app_reconnect_tab(
                     "Remote desktop requires FileTerm desktop".into(),
                 ));
             }
+            if session_type == "svn" || profile["type"] == "svn" {
+                if app.is_web() {
+                    return Err(AppError::Command("SVN requires FileTerm desktop".into()));
+                }
+                if profile["type"].as_str() != Some(session_type.as_str()) {
+                    return Err(AppError::Command(
+                        "Connection type changed. Reopen the connection.".into(),
+                    ));
+                }
+            }
             // Claim the reconnect before awaiting worker shutdown. Tauri can
             // dispatch Enter/button/auto-reconnect commands concurrently; a
             // status check performed after an await lets each caller replace
@@ -135,6 +145,15 @@ pub async fn app_reconnect_tab(
                 let mut sessions = state.sessions.write().await;
                 if let Some(session) = sessions.get_mut(&tab_id) {
                     session.connected = false;
+                    if session_type == "svn" {
+                        session.remote_path =
+                            crate::services::workspace::initial_remote_path_for_profile(profile);
+                        session.access_host = format!(
+                            "{}:{}",
+                            profile["host"].as_str().unwrap_or_default(),
+                            profile["port"].as_u64().unwrap_or_default()
+                        );
+                    }
                     session.device_mode =
                         crate::services::workspace::configured_device_mode_for_profile(profile);
                     session.remote_files_loading = false;

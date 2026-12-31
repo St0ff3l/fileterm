@@ -281,20 +281,35 @@ test('following the OS preserves the chosen preset, fonts and saved custom light
   assert.deepEqual(updates, ['dark'])
 })
 
-test('file icons default to FileTerm and resolve the JetBrains variant from the current appearance', () => {
+test('file icons default to FileTerm and version control defaults to JetBrains', () => {
   const react = require('react')
   const { renderToStaticMarkup } = require('react-dom/server')
-  const { FileIconThemeProvider, resolveFileIconTheme, useFileIconTheme } = loadTsModule(
-    '../../src/renderer/app/file-icon-theme.ts',
-    { react }
-  )
+  const {
+    FileIconThemeProvider,
+    VersionControlFileIconThemeProvider,
+    VersionControlFileIconScope,
+    resolveFileIconTheme,
+    useFileIconTheme
+  } = loadTsModule('../../src/renderer/app/file-icon-theme.ts', { react })
   const View = () => useFileIconTheme()
-  const render = (theme, variant) =>
+  const render = (theme, variant, fallback) =>
     renderToStaticMarkup(
       react.createElement(
         FileIconThemeProvider,
-        { value: resolveFileIconTheme(theme, variant) },
+        { value: resolveFileIconTheme(theme, variant, fallback) },
         react.createElement(View)
+      )
+    )
+  const renderScoped = (fileTheme, vcTheme, variant) =>
+    renderToStaticMarkup(
+      react.createElement(
+        FileIconThemeProvider,
+        { value: resolveFileIconTheme(fileTheme, variant, 'fileterm') },
+        react.createElement(
+          VersionControlFileIconThemeProvider,
+          { value: vcTheme === null ? undefined : resolveFileIconTheme(vcTheme, variant, 'jetbrains') },
+          react.createElement(VersionControlFileIconScope, null, react.createElement(View))
+        )
       )
     )
   assert.equal(renderToStaticMarkup(react.createElement(View)), 'fileterm')
@@ -303,24 +318,40 @@ test('file icons default to FileTerm and resolve the JetBrains variant from the 
   assert.equal(render('unknown', 'dark'), 'fileterm')
   assert.equal(render('jetbrains', 'light'), 'jetbrains-light')
   assert.equal(render('jetbrains', 'dark'), 'jetbrains-dark')
+  assert.equal(render(undefined, 'dark', 'jetbrains'), 'jetbrains-dark')
+  assert.equal(render(undefined, 'light', 'jetbrains'), 'jetbrains-light')
+  assert.equal(render('fileterm', 'dark', 'jetbrains'), 'fileterm')
+  assert.equal(renderScoped('fileterm', undefined, 'dark'), 'jetbrains-dark')
+  assert.equal(renderScoped('jetbrains', 'fileterm', 'dark'), 'fileterm')
+  assert.equal(renderScoped('fileterm', null, 'light'), 'fileterm')
 })
 
-test('file icon selection only saves the theme and a rejected save restores the previous choice', async () => {
+test('file icon selection only saves each scope theme and a rejected save restores the previous choice', async () => {
   const writes = []
-  let pending = null
+  const slots = []
+  let cursor = 0
   const { useSettingsPreferencesController } = loadTsModule(
     '../../src/renderer/features/settings/settings-modal/controller/preferences.ts',
     {
       react: {
         useRef: () => ({ current: null }),
-        useState: () => [
-          pending,
-          (next) => {
-            pending = next
-          }
-        ]
+        useState: (initial) => {
+          const index = cursor++
+          if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial
+          return [
+            slots[index],
+            (next) => {
+              slots[index] = typeof next === 'function' ? next(slots[index]) : next
+            }
+          ]
+        }
       },
-      '../../../../i18n': { t: { fileIconThemeSaveFailed: 'save failed' } },
+      '../../../../i18n': {
+        t: {
+          fileIconThemeSaveFailed: 'save failed',
+          versionControlFileIconThemeSaveFailed: 'vc save failed'
+        }
+      },
       '../../../../app/terminal-renderer-preference': {},
       '../constants': { LOCAL_TERMINAL_SHELL_CONFIGS: [] }
     }
@@ -328,11 +359,19 @@ test('file icon selection only saves the theme and a rejected save restores the 
   const state = {
     fileIconTheme: 'fileterm',
     fileIconThemeError: null,
+    versionControlFileIconTheme: 'jetbrains',
+    versionControlFileIconThemeError: null,
     setFileIconTheme(value) {
       state.fileIconTheme = value
     },
     setFileIconThemeError(value) {
       state.fileIconThemeError = value
+    },
+    setVersionControlFileIconTheme(value) {
+      state.versionControlFileIconTheme = value
+    },
+    setVersionControlFileIconThemeError(value) {
+      state.versionControlFileIconThemeError = value
     },
     desktopApi: {
       setUiPreferences(input) {
@@ -340,7 +379,10 @@ test('file icon selection only saves the theme and a rejected save restores the 
       }
     }
   }
-  const render = () => useSettingsPreferencesController({ state })
+  const render = () => {
+    cursor = 0
+    return useSettingsPreferencesController({ state })
+  }
   await render().setFileIconThemePreference('fileterm')
   assert.equal(writes.length, 0)
   const save = render().setFileIconThemePreference('jetbrains')
@@ -359,6 +401,23 @@ test('file icon selection only saves the theme and a rejected save restores the 
   assert.equal(render().fileIconTheme, 'jetbrains')
   assert.equal(render().isSavingFileIconTheme, false)
   assert.equal(render().fileIconThemeError, null)
+
+  await render().setVersionControlFileIconThemePreference('jetbrains')
+  assert.equal(writes.length, 2)
+  const vcSave = render().setVersionControlFileIconThemePreference('fileterm')
+  assert.equal(render().versionControlFileIconTheme, 'fileterm')
+  assert.equal(render().isSavingVersionControlFileIconTheme, true)
+  assert.deepEqual(writes[2].input, { versionControlFileIconTheme: 'fileterm' })
+  writes[2].reject(new Error('unable to write'))
+  await vcSave
+  assert.equal(render().versionControlFileIconTheme, 'jetbrains')
+  assert.equal(render().versionControlFileIconThemeError, 'vc save failed')
+  const vcRetry = render().setVersionControlFileIconThemePreference('fileterm')
+  writes[3].resolve({ versionControlFileIconTheme: 'fileterm' })
+  await vcRetry
+  assert.equal(render().versionControlFileIconTheme, 'fileterm')
+  assert.equal(render().isSavingVersionControlFileIconTheme, false)
+  assert.equal(render().versionControlFileIconThemeError, null)
 })
 
 test('app icon selection stays on the latest click while native saves settle and recovers on failure', async () => {

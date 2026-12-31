@@ -8,8 +8,8 @@ use x11rb::{
 
 pub(crate) fn app_id(compositor: &str) -> &'static str {
     match compositor {
-        "X11" => "fileterm",
-        _ => "com.fileterm.desktop",
+        "X11" => "fileterm-gpui",
+        _ => "com.fileterm.gpui",
     }
 }
 
@@ -87,7 +87,7 @@ fn linux_icons_match_launcher_and_master_assets() {
             .lines()
             .any(|line| line == format!("StartupWMClass={}", app_id("X11")))
     );
-    assert_eq!(app_id("Wayland"), "com.fileterm.desktop");
+    assert_eq!(app_id("Wayland"), "com.fileterm.gpui");
     assert_eq!(super::index(&serde_json::json!("unknown")), 0);
     for (i, (key, _)) in super::ICONS.iter().enumerate() {
         assert_eq!(super::index(&serde_json::json!(key)), i);
@@ -108,10 +108,10 @@ fn packaged_executable<'a>(
     if matches!(
         current.to_str(),
         Some(
-            "/usr/bin/fileterm"
-                | "/usr/lib/fileterm/fileterm"
-                | "/usr/lib/fileterm/runtime/fileterm"
-                | "/opt/FileTerm/fileterm"
+            "/usr/bin/fileterm-gpui"
+                | "/usr/lib/fileterm-gpui/fileterm-gpui"
+                | "/usr/lib/fileterm-gpui/runtime/fileterm-gpui"
+                | "/opt/FileTerm GPUI/fileterm-gpui"
         )
     ) {
         return Some(current);
@@ -119,7 +119,7 @@ fn packaged_executable<'a>(
     // APPIMAGE can be inherited from an unrelated parent process.
     let root = appdir?;
     let image = appimage?;
-    (root.is_absolute() && image.is_absolute() && current == root.join("usr/bin/fileterm"))
+    (root.is_absolute() && image.is_absolute() && current == root.join("usr/bin/fileterm-gpui"))
         .then_some(image)
 }
 
@@ -171,15 +171,15 @@ fn launcher_only_tracks_installed_fileterm_and_its_own_appimage() {
     use std::path::Path;
     let image = Some(Path::new("/home/test/FileTerm.AppImage"));
     let root = Some(Path::new("/tmp/.mount_FileTerm"));
-    let installed = Path::new("/usr/lib/fileterm/runtime/fileterm");
+    let installed = Path::new("/usr/lib/fileterm-gpui/runtime/fileterm-gpui");
     assert_eq!(packaged_executable(installed, root, image), Some(installed));
     for other in [
         "/project/target/release/fileterm-gpui",
-        "/tmp/.mount_FileTerm-other/usr/bin/fileterm",
+        "/tmp/.mount_FileTerm-other/usr/bin/fileterm-gpui",
     ] {
         assert_eq!(packaged_executable(Path::new(other), root, image), None);
     }
-    let binary = Path::new("/tmp/.mount_FileTerm/usr/bin/fileterm");
+    let binary = Path::new("/tmp/.mount_FileTerm/usr/bin/fileterm-gpui");
     assert_eq!(packaged_executable(binary, root, image), image);
     assert_eq!(packaged_executable(binary, root, None), None);
     assert_eq!(
@@ -195,19 +195,19 @@ fn packaged_launcher_updates_both_ids_and_preserves_user_entries() {
         fileterm_lib::refresh_packaged_launcher(
             &root,
             None,
-            std::path::Path::new("/usr/lib/fileterm/fileterm"),
+            std::path::Path::new("/usr/lib/fileterm-gpui/fileterm-gpui"),
             variant,
         )
     };
     refresh("classic").unwrap();
-    let visible = root.join("applications/FileTerm.desktop");
-    let companion = root.join("applications/com.fileterm.desktop.desktop");
+    let visible = root.join("applications/FileTerm GPUI.desktop");
+    let companion = root.join("applications/com.fileterm.gpui.desktop");
     for path in [&visible, &companion] {
         let entry = std::fs::read_to_string(path).unwrap();
-        assert!(entry.contains("TryExec=/usr/bin/fileterm"));
-        assert!(entry.contains("Icon=com.fileterm.desktop.runtime"));
+        assert!(entry.contains("TryExec=/usr/lib/fileterm-gpui/fileterm-gpui"));
+        assert!(entry.contains("Icon=com.fileterm.gpui.runtime"));
     }
-    let art = root.join("icons/com.fileterm.desktop.runtime.png");
+    let art = root.join("icons/com.fileterm.gpui.runtime.png");
     assert_eq!(std::fs::read(&art).unwrap(), super::ICONS[6].1);
     refresh("glass-light").unwrap();
     let default = std::fs::read(&art).unwrap();

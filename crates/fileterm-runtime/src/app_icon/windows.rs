@@ -104,7 +104,11 @@ pub fn refresh_windows_shortcuts(app: &crate::runtime::AppHandle, variant: &str)
         queue_refresh(
             app.clone(),
             variant,
-            cache.join("com.fileterm.desktop"),
+            cache.join(if cfg!(all(feature = "gpui", not(feature = "desktop"))) {
+                "com.fileterm.gpui"
+            } else {
+                "com.fileterm.desktop"
+            }),
             dirs::desktop_dir(),
         );
     }

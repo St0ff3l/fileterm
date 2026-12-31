@@ -9,6 +9,8 @@ impl Default for WorkspaceState {
             sessions: Arc::new(RwLock::new(HashMap::new())),
             #[cfg(feature = "remote-desktop")]
             desktop_frames: RwLock::new(HashMap::new()),
+            #[cfg(feature = "desktop-tools")]
+            svn_sessions: RwLock::new(HashMap::new()),
             #[cfg(feature = "remote-desktop")]
             webcodecs_h264: AtomicBool::new(false),
             #[cfg(feature = "remote-desktop")]

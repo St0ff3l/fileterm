@@ -1,7 +1,7 @@
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
 import type { ConnectionFolder, ConnectionProfile, OverviewSectionId } from '@fileterm/core'
-import { DEFAULT_OVERVIEW_SECTION_ORDER } from '@fileterm/core'
+import { DEFAULT_OVERVIEW_SECTION_ORDER, isDesktopOnlySession } from '@fileterm/core'
 import { t } from '../../i18n'
 import { connectionProfileSummary } from '../../app/connection-profile-summary'
 import { deviceRoleIcon } from '../../app/device-role'
@@ -72,7 +72,7 @@ export function OverviewPage({
           {profile.type === 'serial' ? (
             <MaterialIcon name="usb" className="material-symbols-outlined" />
           ) : (
-            <AppIcon name={deviceRoleIcon(profile.deviceRole)} size={18} />
+            <AppIcon name={profile.type === 'svn' ? 'svn' : deviceRoleIcon(profile.deviceRole)} size={18} />
           )}
         </div>
         <div className={`type-badge type-badge-${profile.type.toLowerCase()}`}>{profile.type.toUpperCase()}</div>
@@ -96,7 +96,7 @@ export function OverviewPage({
           }}
           type="button"
         >
-          {profile.type === 'rdp' || profile.type === 'vnc' ? (
+          {isDesktopOnlySession(profile.type) ? (
             <AppIcon name={profile.type} size={16} />
           ) : (
             <MaterialIcon name="terminal" className="material-symbols-outlined" />

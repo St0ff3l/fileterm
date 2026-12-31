@@ -49,7 +49,7 @@ pub struct WorkspaceTab {
     pub profile_id: String,
     pub session_type: String,
     pub title: String,
-    pub layout: String, // "terminal-file" | "file-only" | "terminal-only"
+    pub layout: String, // "terminal-file" | "file-only" | "terminal-only" | "desktop" | "svn"
     pub status: WorkspaceTabStatus,
     /// External CLI/MCP sessions stay attached to the App worker but are not
     /// shown in the top-level tab bar until the user attaches them.
@@ -344,7 +344,7 @@ impl ConnectionCapabilities {
                 file_access: false,
                 tunnels: false,
             },
-            "rdp" | "vnc" => Self {
+            "rdp" | "vnc" | "svn" => Self {
                 terminal: false, files: false, resource_monitoring: false,
                 shell_integration: false, file_access: false, tunnels: false,
             },
@@ -379,6 +379,9 @@ pub struct SessionSnapshot {
     /// Monotonic terminal-target identity. This must not change for ordinary
     /// terminal output; it changes only when the interactive target changes.
     pub ai_session_revision: String,
+    /// Identifies the connected SSH transport independently of the current terminal directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_connection_id: Option<String>,
     /// Effective SSH session mode after banner resolution. `auto` is never
     /// exposed here: a connected session is either a normal server or a
     /// network device, while a connecting legacy snapshot keeps this empty.

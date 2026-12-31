@@ -72,6 +72,7 @@ FileTerm is built for daily remote work by developers and operations teams. It b
 
 - SSH sessions pair terminal work naturally with SFTP file panels.
 - FTP/FTPS sessions use a focused file-only workflow.
+- On desktop, open **Version control** from Home or an SSH file panel to work on a Git repository or SVN working copy. Install the corresponding CLI on the machine that holds the files. Saved SVN connections also support browsing, history, export and checkout.
 - Multiple connections run side by side in tabs without interrupting each other.
 - Uploads, downloads, progress, and errors are managed in one transfer center.
 - Connection profiles, workspace state, and themes are designed for long-term daily use.

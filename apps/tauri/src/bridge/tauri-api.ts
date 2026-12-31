@@ -406,6 +406,8 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
         subscribe('app:window-maximized-change', listener),
       onFileEditorCloseRequest: (listener: () => void) => subscribe('app:file-editor-close-request', listener),
       onTerminalData: subscribeTerminalData,
+      versionControl: (target, kind, request) => invoke('app_version_control', { target, kind, request }),
+      svn: (tabId, request) => invoke('app_svn', { tabId, request }),
       selectLocalFiles: (defaultPath?: string) =>
         invoke<string[]>('app_select_local_files', { defaultPath: defaultPath ?? null }),
       selectLocalDirectory: (defaultPath?: string) =>

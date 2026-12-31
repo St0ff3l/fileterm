@@ -27,6 +27,8 @@ export function HostRail({
     sessions: Record<string, SessionSnapshot>
     workspaceTabs: WorkspaceTab[]
     activeSessionTabId: string | null
+    isVersionControlActive: boolean
+    onOpenVersionControl?(): void
     onActivateSession(tabId: string): void
   }
 }) {

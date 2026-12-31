@@ -63,7 +63,7 @@ body,
 
 :root[data-platform='linux'] .pane-path-bar input,
 :root[data-platform='linux'] .pane-path-bar strong,
-:root[data-platform='linux'] .pane-path-bar span,
+:root[data-platform='linux'] .pane-path-bar > span,
 :root[data-platform='linux'] .file-current-path,
 :root[data-platform='linux'] .command-empty-state,
 :root[data-platform='linux'] .command-empty-state > span,

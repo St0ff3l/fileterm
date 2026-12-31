@@ -69,7 +69,7 @@
 
 公共选择控件规则：
 
-- 多选或独立开关使用 `<SelectionControl type="checkbox">`；互斥选择使用 `<SelectionControl type="radio">`，同一组 radio 必须共享 `name`。
+- 多选或独立开关**默认**使用 `<SelectionControl type="checkbox">`（圆形外环＋中心蓝点）；互斥选择使用 `<SelectionControl type="radio">`，同一组 radio 必须共享 `name`。公共 `<Checkbox>`（`components/common/checkbox/`，圆角矩形打勾，支持 `size="sm" | "md" | "lg"` 与原生 `indeterminate` 半选态 prop）仅作为高密度场景（如版本控制）的按需可选组件，不批量替换现有 `SelectionControl`；不要在业务 CSS 中覆盖 `SelectionControl` 的圆点样式来伪造矩形复选框。
 - 默认使用 `size="default"`；只有 18px 高密度场景才使用 `size="large"`。会话目标选择器和终端 dock 这类紧凑目标列表使用 `className="selection-control--target"`，不在业务 CSS 中复制一套圆点样式。
 - 需要“全选但部分选中”时通过 ref 设置原生 `indeterminate`，不要用第三种伪造状态替代 checkbox 语义。
 - `SelectionControl` 保留原生 input 的键盘、表单和辅助技术语义；业务层只负责状态与布局。自定义轨道式开关（例如递归操作开关）可以继续使用隐藏原生 input + track，但不应冒充圆点选择控件。

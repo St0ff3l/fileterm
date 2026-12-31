@@ -152,7 +152,7 @@ fn main() -> Result<(), String> {
 
 fn initialize(cx: &mut App, store: &Store) -> WindowOptions {
     #[cfg(target_os = "linux")]
-    cx.set_app_identity("com.fileterm.desktop", "FileTerm");
+    cx.set_app_identity(fileterm_lib::runtime::GPUI_APP_IDENTIFIER, "FileTerm GPUI");
     gpui_kit::init(cx);
     services::register(cx);
     // Avoid RGB fringes on dark surfaces regardless of the display's subpixel order.

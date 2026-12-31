@@ -13,7 +13,8 @@ vm.runInNewContext(
   {
     exports,
     require: (name) => {
-      if (name === 'react') return { useEffect() {}, useEffectEvent: (callback) => callback }
+      if (name === 'react')
+        return { useEffect() {}, useEffectEvent: (callback) => callback, useRef: (current) => ({ current }) }
       if (name === '../i18n') return { t: {} }
       return {}
     }

@@ -13,6 +13,8 @@ pub(crate) mod reconnect;
 pub(crate) mod relay_io;
 pub mod serial;
 pub mod ssh;
+#[cfg(feature = "desktop-tools")]
+pub mod svn;
 pub mod system_metrics;
 pub mod telnet;
 mod telnet_direct;
@@ -21,6 +23,8 @@ pub(crate) mod terminal_input;
 pub(crate) mod transfer_endpoint;
 pub(crate) mod transfer_file_safety;
 mod upload_source;
+#[cfg(feature = "desktop-tools")]
+pub mod version_control;
 
 /// 传输数据块的读取/写入缓冲大小。
 ///
@@ -58,6 +62,12 @@ pub enum WorkerCmd {
         password: Option<String>,
         respond_to: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
     },
+    #[cfg(feature = "desktop-tools")]
+    ArchiveChannel(
+        tokio::sync::oneshot::Sender<Result<russh::Channel<russh::client::Msg>, String>>,
+    ),
+    #[cfg(feature = "desktop-tools")]
+    VersionControl(version_control::transport::RemoteCommand),
     ExecuteRemoteCommand {
         command: String,
         cwd: Option<String>,

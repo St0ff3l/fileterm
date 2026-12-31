@@ -1,6 +1,11 @@
 import { DIAGNOSTIC_SCOPES, writeDiagnosticLog } from '../lib/diagnostic-log'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ConnectionProfile, PaneFocusDirection, SessionSnapshot } from '@fileterm/core'
+import {
+  isDesktopOnlySession,
+  type ConnectionProfile,
+  type PaneFocusDirection,
+  type SessionSnapshot
+} from '@fileterm/core'
 import { homeTabKey, sessionTabKey } from '../app/app-utils'
 import { rememberSessionTab } from './session-tab-memory'
 import type { SessionSendTarget } from '../features/common/session-send-targets'
@@ -27,6 +32,7 @@ import {
   createInitialMainTabUiState,
   findFailedTabToAutoClose,
   formatSystemInfoTabTitle,
+  formatVersionControlTabTitle,
   isDefaultPlaceholderHomeTab,
   isTemporarySshTab,
   parseStoredMainTabUiState,
@@ -187,10 +193,12 @@ export function useWorkspaceTabs({
     setLocalTabs((previousTabs) => {
       let changed = false
       const nextTabs = previousTabs.map((tab) => {
-        if (tab.kind === 'transfers') {
-          if (tab.title === t.fileTransferWorkspace) return tab
+        if (tab.kind === 'transfers' || tab.kind === 'version-control') {
+          const title =
+            tab.kind === 'transfers' ? t.fileTransferWorkspace : formatVersionControlTabTitle(Boolean(tab.remote))
+          if (tab.title === title) return tab
           changed = true
-          return { ...tab, title: t.fileTransferWorkspace }
+          return { ...tab, title }
         }
         if (tab.kind === 'home') {
           if (tab.title === t.untitledTab) {
@@ -323,16 +331,19 @@ export function useWorkspaceTabs({
     }
 
     const uiStateApi = desktopApi
+    // Version control tabs hold live SSH identities and paths scoped to this window.
+    const transientIds = new Set(localTabs.filter((tab) => tab.kind === 'version-control').map((tab) => tab.id))
+    const transientKeys = new Set([...transientIds].map(homeTabKey))
     void uiStateApi.setUiStateItem(
       MAIN_TAB_UI_STATE_KEY,
       JSON.stringify({
         // PIDs are only meaningful for the current session.
-        localTabs: localTabs.map((tab) =>
-          tab.kind === 'system' && tab.processRequest ? { ...tab, processRequest: undefined } : tab
-        ),
-        activeLocalTabId,
+        localTabs: localTabs
+          .filter((tab) => !transientIds.has(tab.id))
+          .map((tab) => (tab.kind === 'system' && tab.processRequest ? { ...tab, processRequest: undefined } : tab)),
+        activeLocalTabId: activeLocalTabId && transientIds.has(activeLocalTabId) ? null : activeLocalTabId,
         nextHomeTabNumber,
-        tabOrder,
+        tabOrder: tabOrder.filter((key) => !transientKeys.has(key)),
         systemSidebarCollapsedByTabId
       } satisfies StoredMainTabUiState)
     )
@@ -396,7 +407,7 @@ export function useWorkspaceTabs({
     activeTab && supportsTransferSidebar
       ? (activeProfile?.transferSidebarCollapsedByDefault ??
         (transferSidebarCollapsedByDefault && (activeTab.sessionType === 'sftp' || activeTab.sessionType === 'ftp')))
-      : activeTab?.sessionType === 'rdp' || activeTab?.sessionType === 'vnc'
+      : isDesktopOnlySession(activeTab?.sessionType)
   const isSystemSidebarCollapsed = activeTab
     ? (systemSidebarCollapsedByTabId[activeTab.id] ?? defaultSidebarCollapsed)
     : false
@@ -427,13 +438,7 @@ export function useWorkspaceTabs({
     })
   }
   const workspaceStageKind: WorkspaceStageKind =
-    activeLocalTab?.kind === 'transfers'
-      ? 'transfers'
-      : activeLocalTab?.kind === 'system'
-        ? 'system'
-        : activeTab && activeSession && !activeLocalTab
-          ? 'session'
-          : 'home'
+    activeLocalTab?.kind ?? (activeTab && activeSession ? 'session' : 'home')
   const isHomeWorkspaceVisible = workspaceStageKind === 'home'
   const isActiveRemoteSessionConnected = Boolean(activeTab && activeSession?.connected)
   const showSidebar =
@@ -441,8 +446,7 @@ export function useWorkspaceTabs({
     activeTab !== null &&
     activeSession !== null &&
     !isHomeWorkspaceVisible &&
-    activeTab.sessionType !== 'rdp' &&
-    activeTab.sessionType !== 'vnc'
+    !isDesktopOnlySession(activeTab.sessionType)
   const effectiveActiveLocalTabId =
     activeLocalTab?.id ?? (isHomeWorkspaceVisible ? resolveFallbackHomeTabId(localTabs, tabOrder) : null)
   const activePaneProfile = activePaneTab
@@ -706,6 +710,8 @@ export function useWorkspaceTabs({
     openNetworkConnections,
     openProcesses,
     openFileTransfers,
+    openVersionControl,
+    returnTabToHome,
     openTabContextMenu,
     closeTabContextMenu,
     startTabDrag,
@@ -807,6 +813,8 @@ export function useWorkspaceTabs({
     openNetworkConnections,
     openProcesses,
     openFileTransfers,
+    openVersionControl,
+    returnTabToHome,
     closeHomeTab,
     closeActiveWorkspaceItem,
     dismissShortcutCloseConfirm,

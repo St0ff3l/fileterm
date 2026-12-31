@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { isDesktopOnlySession } from '@fileterm/core'
 
 function load(path, dependencies = {}) {
   const exports = {}
@@ -29,6 +30,7 @@ const utils = load('../../src/renderer/hooks/workspace-tabs-utils.ts', {
 const profileOpenGuard = load('../../src/renderer/hooks/profile-open-guard.ts')
 const { buildOrderedTabs, nextTabAfterClose, reconcileTabOrder } = utils
 const { createWorkspaceTabsSessionActions } = load('../../src/renderer/hooks/workspace-tabs-session-actions.ts', {
+  '@fileterm/core': { isDesktopOnlySession },
   '../app/app-utils': { homeTabKey: (id) => `home:${id}`, sessionTabKey: (id) => `session:${id}` },
   '../features/common/session-send-targets': {},
   '../i18n': i18n,
@@ -300,6 +302,7 @@ test('a temporary CLI terminal cannot be hidden in the background or reconnected
 for (const tab of [
   { ...tabs[0], sessionType: 'rdp', layout: 'desktop' },
   { ...tabs[0], sessionType: 'vnc', layout: 'desktop' },
+  { ...tabs[0], sessionType: 'svn', layout: 'svn' },
   { ...tabs[0], id: 'temporary-ssh-fixture', layout: 'terminal-only' }
 ]) {
   test(`closing the last managed ${tab.sessionType} ${tab.layout} tab closes its session and returns to the overview`, async () => {
@@ -386,10 +389,10 @@ test('management connect runs the session in the background instead of opening a
   assert.equal(state.activeLocalTabId, 'home-1')
 })
 
-for (const type of ['rdp', 'vnc']) {
+for (const type of ['rdp', 'vnc', 'svn']) {
   test(`management connects ${type} in a visible desktop tab`, async () => {
     const profile = { id: 'desktop', type }
-    const tab = { ...tabs[0], profileId: profile.id, sessionType: type, layout: 'desktop' }
+    const tab = { ...tabs[0], profileId: profile.id, sessionType: type, layout: type === 'svn' ? 'svn' : 'desktop' }
     const calls = []
     const { state, actions } = fixture(
       {
@@ -398,7 +401,7 @@ for (const type of ['rdp', 'vnc']) {
           return { tabs: [tab], activeTabId: tab.id }
         },
         openProfileBackground: async () => {
-          assert.fail('remote desktop sessions need a visible tab')
+          assert.fail('desktop-only sessions need a visible tab')
         }
       },
       'home-1',

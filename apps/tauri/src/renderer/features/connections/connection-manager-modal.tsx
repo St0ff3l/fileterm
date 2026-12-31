@@ -1,6 +1,6 @@
 import { AlignedLabel } from '../../components/common/icon-label/icon-label'
 import { MaterialIcon } from '../../components/common/material-icon/material-icon'
-import type { ConnectionProfile, ConnectionFolder } from '@fileterm/core'
+import { isDesktopOnlySession, type ConnectionProfile, type ConnectionFolder } from '@fileterm/core'
 import { useState, useMemo, useRef, useEffect, type DragEvent } from 'react'
 import { ConfirmActionDialog } from '../common/confirm-action-dialog'
 import { t } from '../../i18n'
@@ -478,10 +478,14 @@ export function ConnectionManagerModal({
               <span className="manager-node-name">{node.name}</span>
             )}
           </span>
-          <span title={node.type === 'serial' ? connectionProfileSummary(node) : undefined}>
-            {isFolder ? '--' : node.type === 'serial' ? connectionProfileSummary(node) : node.host}
+          <span title={node.type === 'serial' || node.type === 'svn' ? connectionProfileSummary(node) : undefined}>
+            {isFolder
+              ? '--'
+              : node.type === 'serial' || node.type === 'svn'
+                ? connectionProfileSummary(node)
+                : node.host}
           </span>
-          <span>{isFolder || node.type === 'serial' ? '--' : node.port}</span>
+          <span>{isFolder || node.type === 'serial' || !node.port ? '--' : node.port}</span>
           <span>{isFolder || node.type === 'serial' ? '--' : node.username}</span>
           <span className={`manager-type-badge ${isFolder ? 'is-folder' : ''}`}>
             {isFolder ? t.homeFolderType : node.type.toUpperCase()}
@@ -490,13 +494,9 @@ export function ConnectionManagerModal({
           <span className="manager-actions">
             {!isFolder && (
               <button
-                aria-label={
-                  node.type === 'rdp' || node.type === 'vnc' ? `${t.connect} ${node.type.toUpperCase()}` : t.connect
-                }
+                aria-label={isDesktopOnlySession(node.type) ? `${t.connect} ${node.type.toUpperCase()}` : t.connect}
                 className="manager-icon-action"
-                title={
-                  node.type === 'rdp' || node.type === 'vnc' ? `${t.connect} ${node.type.toUpperCase()}` : t.connect
-                }
+                title={isDesktopOnlySession(node.type) ? `${t.connect} ${node.type.toUpperCase()}` : t.connect}
                 type="button"
                 onMouseDown={stopInteractiveEvent}
                 onPointerDown={stopInteractiveEvent}
@@ -508,7 +508,7 @@ export function ConnectionManagerModal({
                   onOpenProfile(node.id)
                 }}
               >
-                <AppIcon name={node.type === 'rdp' || node.type === 'vnc' ? node.type : 'brand'} size={14} />
+                <AppIcon name={isDesktopOnlySession(node.type) ? node.type : 'brand'} size={14} />
               </button>
             )}
             {isFolder && (

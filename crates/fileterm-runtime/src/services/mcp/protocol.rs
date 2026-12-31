@@ -873,7 +873,8 @@ fn runtime_descriptor_path() -> Result<PathBuf, String> {
 
     #[cfg(target_os = "windows")]
     if let Some(portable_directory) = crate::storage::portable_config_directory() {
-        return Ok(portable_directory.join(MCP_RUNTIME_FILE));
+        let root = if cfg!(all(feature = "gpui", not(feature = "desktop"))) { portable_directory.join("gpui") } else { portable_directory };
+        return Ok(root.join(MCP_RUNTIME_FILE));
     }
 
     // The standalone GPUI runtime may use an explicitly isolated data root.
@@ -882,6 +883,11 @@ fn runtime_descriptor_path() -> Result<PathBuf, String> {
         return Ok(PathBuf::from(root).join(MCP_RUNTIME_FILE));
     }
 
+    let identifier = if cfg!(all(feature = "gpui", not(feature = "desktop"))) {
+        crate::runtime::GPUI_APP_IDENTIFIER
+    } else {
+        "com.fileterm.desktop"
+    };
     #[cfg(target_os = "macos")]
     let path = {
         let home = env::var_os("HOME")
@@ -889,7 +895,7 @@ fn runtime_descriptor_path() -> Result<PathBuf, String> {
         PathBuf::from(home)
             .join("Library")
             .join("Application Support")
-            .join("com.fileterm.desktop")
+            .join(identifier)
     };
     #[cfg(target_os = "windows")]
     let path = {
@@ -897,7 +903,7 @@ fn runtime_descriptor_path() -> Result<PathBuf, String> {
             env::var_os("APPDATA")
                 .ok_or_else(|| "Unable to locate FileTerm application data.".to_string())?,
         )
-        .join("com.fileterm.desktop")
+        .join(identifier)
     };
     #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     let path = {
@@ -909,7 +915,7 @@ fn runtime_descriptor_path() -> Result<PathBuf, String> {
                 .join("share")
                 .into_os_string()
         }))
-        .join("com.fileterm.desktop")
+        .join(identifier)
     };
     Ok(path.join(MCP_RUNTIME_FILE))
 }

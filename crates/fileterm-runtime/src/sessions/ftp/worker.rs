@@ -593,6 +593,10 @@ async fn run_ftp_worker(
                 .await;
                 respond_ftp_result!(respond_to, result);
             }
+            #[cfg(feature = "desktop-tools")]
+            Some(WorkerCmd::ArchiveChannel(reply)) => { let _ = reply.send(Err("打包传输需要 SSH 命令通道".into())); }
+            #[cfg(feature = "desktop-tools")]
+            Some(WorkerCmd::VersionControl(command)) => command.reject(),
             Some(WorkerCmd::ReadNetworkConnections { respond_to })
             | Some(WorkerCmd::ReadRootHostTool { respond_to, .. })
             | Some(WorkerCmd::ExecuteRemoteCommand { respond_to, .. }) => {

@@ -130,6 +130,13 @@ async fn run_sftp_only_worker_loop(
                 };
                 match command {
                     WorkerCmd::Disconnect => return Ok(SshWorkerExit::explicit_disconnect()),
+                    #[cfg(feature = "desktop-tools")]
+                    WorkerCmd::ArchiveChannel(reply) => { let _ = reply.send(Err("打包传输需要 SSH 命令通道".into())); }
+                    #[cfg(feature = "desktop-tools")]
+                    WorkerCmd::VersionControl(command) => {
+                        command.reject();
+                        continue;
+                    }
                     WorkerCmd::WriteTerminal(_) | WorkerCmd::ResizeTerminal { .. } => continue,
                     WorkerCmd::ReadRootHostTool { respond_to, .. }
                     | WorkerCmd::ExecuteRemoteCommand { respond_to, .. } => {

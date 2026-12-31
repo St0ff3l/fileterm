@@ -111,7 +111,11 @@ pub fn storage_root(app: &AppHandle) -> Result<PathBuf, AppError> {
         // Portable mode must not silently fall back to a user directory. A
         // read-only USB or network location should report the real problem so
         // the user can move it to a writable directory.
-        portable_directory
+        if app.config().identifier == crate::runtime::GPUI_APP_IDENTIFIER {
+            portable_directory.join("gpui")
+        } else {
+            portable_directory
+        }
     } else {
         app_data_directory(app)?
     };

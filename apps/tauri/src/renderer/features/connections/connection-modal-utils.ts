@@ -1,4 +1,5 @@
-import type { CreateProfileInput, SshConnectionDefaults } from '@fileterm/core'
+import { isDesktopOnlySession, type CreateProfileInput, type SshConnectionDefaults } from '@fileterm/core'
+import { normalizeConnectionHost } from '@fileterm/shared'
 
 export type SshConnectionSettingKey = keyof SshConnectionDefaults
 
@@ -30,6 +31,63 @@ export function isValidFtpCertificateFingerprint(value: string): boolean {
 
 export const SSH_CONFIG_CONNECTION_TYPE = 'ssh-config'
 
+export function svnProfileInput(form: CreateProfileInput): CreateProfileInput | null {
+  const remotePath = form.remotePath.trim()
+  const match = /^(?:https?|svn|file):\/\/([^/]*)(.*)$/i.exec(remotePath)
+  if (!match || match[1].includes('@') || /[\\?#\p{Cc}]/u.test(remotePath)) return null
+  const [, authority, path] = match
+  let url: URL
+  try {
+    url = new URL(remotePath)
+    if (url.protocol === 'svn:') {
+      // Non-special URL schemes skip DNS host normalization and default port handling.
+      url.hostname = new URL('https://' + authority).hostname
+      if (url.port === '3690') url.port = ''
+    }
+  } catch {
+    return null
+  }
+  if (url.protocol === 'file:') {
+    if (
+      (authority && authority.toLowerCase() !== 'localhost') ||
+      url.hostname ||
+      !path ||
+      path.startsWith('//') ||
+      /%(?:2f|5c|00)/i.test(path)
+    )
+      return null
+  } else if (!authority || !url.hostname || url.port === '0') return null
+
+  const { name, group, tags, deviceRole, note, username, password, copyPasswordFromProfileId, localPath } = form
+  const ports: Record<string, number> = { 'https:': 443, 'http:': 80, 'svn:': 3690, 'file:': 0 }
+  return {
+    type: 'svn',
+    name,
+    group,
+    tags,
+    deviceRole,
+    note,
+    host: normalizeConnectionHost(url.hostname) || 'localhost',
+    port: url.port ? Number(url.port) : ports[url.protocol],
+    remotePath: url.href,
+    localPath: localPath?.trim(),
+    username: username.trim(),
+    password,
+    copyPasswordFromProfileId
+  }
+}
+
+export function editSvnIdentity(form: CreateProfileInput, change: { remotePath: string } | { username: string }) {
+  const next = { ...form, ...change }
+  if (!form.password) return next
+  const before = svnProfileInput(form)
+  const after = svnProfileInput(next)
+  if (!before || !after || before.remotePath !== after.remotePath || before.username !== after.username) {
+    next.password = ''
+  }
+  return next
+}
+
 export function changeConnectionProtocol(
   prev: CreateProfileInput,
   value: string,
@@ -41,15 +99,17 @@ export function changeConnectionProtocol(
     ssh: 22,
     sftp: 22,
     ftp: 21,
+    svn: 443,
     telnet: 23,
     serial: 0,
     rdp: 3389,
     vnc: 5900
   }
+  const resetCredentials = prev.type !== nextType && (isDesktopOnlySession(prev.type) || isDesktopOnlySession(nextType))
   return {
     ...prev,
     type: nextType,
-    ...((['rdp', 'vnc'].includes(nextType) || ['rdp', 'vnc'].includes(prev.type)) && prev.type !== nextType
+    ...(resetCredentials
       ? {
           password: null,
           passphrase: undefined,
@@ -77,12 +137,10 @@ export function changeConnectionProtocol(
           sessionLogEnabled: false
         }
       : {}),
-    port:
-      prev.port === defaults[prev.type] ||
-      !prev.port ||
-      (prev.type !== nextType && (['rdp', 'vnc'].includes(nextType) || ['rdp', 'vnc'].includes(prev.type)))
-        ? defaults[nextType]
-        : prev.port,
+    port: prev.port === defaults[prev.type] || !prev.port || resetCredentials ? defaults[nextType] : prev.port,
+    ...(prev.type !== nextType && (prev.type === 'svn' || nextType === 'svn')
+      ? { host: '', localPath: '', proxy: undefined, proxyPassword: undefined, proxyProfileId: undefined }
+      : {}),
     authType: pickedSshConfig
       ? 'sshConfig'
       : nextType === 'ssh' || nextType === 'sftp'
@@ -151,7 +209,7 @@ export function switchConnectionProtocolDraft(
   drafts.set(connectionProtocolKey(current), current)
   const saved = drafts.get(protocol)
   if (saved) {
-    return saved.host === current.host
+    return saved.type === 'svn' || current.type === 'svn' || saved.host === current.host
       ? saved
       : { ...saved, host: current.host, rdpFingerprint: '', trustedHostFingerprint: '' }
   }

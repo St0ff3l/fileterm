@@ -52,11 +52,14 @@ fn main() -> std::io::Result<()> {
             let name = path.file_stem().unwrap().to_str().unwrap();
             // Native SVG rasterizers do not resolve the renderer's CSS variables.
             let raw = fs::read_to_string(&path)?;
-            let stroke = if name.starts_with("app-window-") {
-                "var(--app-icon-stroke-width, 1.5)"
-            } else {
-                "var(--app-icon-stroke-width, 1.8)"
-            };
+            let raw = raw.replace("var(--app-icon-scaled-stroke-width, 28.8)", "28.8");
+            let stroke = [
+                "var(--app-icon-stroke-width, 1.5)",
+                "var(--app-icon-stroke-width, 1.6)",
+            ]
+            .into_iter()
+            .find(|value| raw.contains(value))
+            .unwrap_or("var(--app-icon-stroke-width, 1.8)");
             if name == "app-close" {
                 let tab = raw.replace(stroke, "1.8");
                 icons.push_str(&format!("\"tab-app-close\" => {tab:?},\n"));
@@ -80,6 +83,8 @@ fn main() -> std::io::Result<()> {
                 | "app-window-maximize"
                 | "app-window-minimize"
                 | "app-close" => "1.5",
+                _ if stroke.ends_with("1.6)") => "1.6",
+                _ if stroke.ends_with("1.5)") => "1.5",
                 _ => "1.8",
             };
             let svg = raw.replace(stroke, width);

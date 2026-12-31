@@ -84,3 +84,23 @@
     animation-duration: var(--duration-fade);
   }
 }
+
+.ssh-modal .ssh-actions {
+  position: relative;
+}
+
+.ssh-actions .connection-error-bubble {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 12px);
+  width: min(400px, 100% - 48px);
+}
+
+.connection-error-bubble .feedback-bubble {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.connection-error-bubble .feedback-bubble__body {
+  max-height: min(220px, 40dvh);
+}
