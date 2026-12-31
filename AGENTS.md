@@ -11,6 +11,12 @@ FileTerm 的 GPUI 桌面端位于 `apps/gpui`，Tauri 桌面端和 Docker Web �
 - 在已授权范围内完成实现、验证和必要修复；只在缺少关键输入或需要超出授权范围时询问。完成报告说明改动、验证结果与未验证项。
 - 桌面 UI 验证先区分运行端。GPUI 在 `apps/gpui` 下运行 `cargo run --locked`，核对当前工作区的 fileterm-gpui 可执行文件、工作目录、日志和窗口版本，无需 Vite。以下 Vite 和应用标识检查适用于 Tauri。macOS 的 Tauri 开发进程是小写 `fileterm`（`apps/tauri/src-tauri/target/debug/fileterm`）；先核对进程路径、工作目录、Vite 端口和页面版本。不要用可能自动启动应用的名称/包 ID 查询探测窗口：`FileTerm Dev` / `com.fileterm.desktop.dev` 可能启动旧 `.app`，小写 `fileterm` 也可能被忽略大小写后匹配到 `/Applications/FileTerm.app`。工具无法精确绑定当前未打包进程时，停止桌面操作并报告，不启动其他版本代替验证；详见 [开发版识别与预览](docs/quality/desktop-ui-preview.md)。
 
+## 双桌面端开发
+
+- 新功能和缺陷修复默认同时覆盖 Tauri 与 GPUI。动手前定位两端入口、调用链和共享服务。若用户明确限定单端，或能力仅在某端存在，说明适用范围并核对另一端不受影响。
+- 共用逻辑优先在 `crates/fileterm-runtime` 修一次。两端分别核对参数、事件、状态回写、保存与错误处理。保持各自的启动、构建、配置、数据目录和更新通道独立。涉及 Tauri 共用 renderer 时同时检查 Docker Web。
+- 界面和交互改动以同一数据和状态对照布局、主题、动效、键盘及鼠标操作。涉及区域预览的场景同步更新两端截图和索引。共享服务测试不能代替两端入口验证，已有正确实现可复用原测试。交付时分别列出两端验证结果、差异和未验证项。
+
 ## 按任务读取
 
 只读取当前任务需要的资料；小修正不要求先读全部文档。
@@ -68,6 +74,8 @@ FileTerm 的 GPUI 桌面端位于 `apps/gpui`，Tauri 桌面端和 Docker Web �
 | Renderer 测试      | `npm run test:renderer -w @fileterm/tauri`                                                                          |
 | Rust/contract 测试 | `npm run test:tauri`                                                                                                |
 | Rust 静态          | `cargo clippy --manifest-path apps/tauri/src-tauri/Cargo.toml --locked --all-targets --all-features -- -D warnings` |
+
+GPUI 或共享代码变更还要在根目录运行 `npm run test:gpui`，再在 `apps/gpui` 下运行 `cargo fmt --check`、`cargo clippy --locked --all-targets --all-features --no-deps -- -D warnings` 和 `cargo build --locked`。使用该目录的 `rust-toolchain.toml`。CI 的 `gpui-quality` 独立检查 macOS 构建和测试，结果计入 `validate`。
 
 `pre-commit` 运行 lint-staged（脚本、TS、JSON、Markdown、CSS、YAML 等暂存文件）；`pre-push` 只运行 `npm run typecheck`，不代替其他门禁。CI 实际覆盖以 `.github/workflows/ci.yml` 为准。
 

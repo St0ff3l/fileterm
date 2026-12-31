@@ -67,6 +67,37 @@ jobs:
       - name: Check Tauri and shared formatting
         run: npx prettier --check apps/tauri apps/gpui/scripts packages/core packages/shared packages/storage package.json package-lock.json .github/workflows/ci.yml .github/workflows/release.yml
 
+  gpui-quality:
+    name: GPUI desktop (macOS)
+    runs-on: macos-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install the pinned GPUI toolchain
+        working-directory: apps/gpui
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/gpui -> target
+          key: gpui-macos
+      - name: Check GPUI formatting
+        working-directory: apps/gpui
+        run: cargo fmt --check
+      - name: Generate completion specs and test GPUI
+        run: npm run test:gpui
+      - name: Check and link the desktop application
+        working-directory: apps/gpui
+        run: |
+          cargo clippy --locked --all-targets --all-features --no-deps -- -D warnings
+          cargo build --locked
+
   tauri-socket-lifecycle:
     name: Tauri socket lifecycle (${{ matrix.os }})
     strategy:
@@ -284,6 +315,7 @@ jobs:
     name: validate
     if: ${{ always() }}
     needs:
+      - gpui-quality
       - tauri-renderer-and-shared-quality
       - tauri-socket-lifecycle
       - tauri-serial-virtual
@@ -293,6 +325,7 @@ jobs:
     steps:
       - name: Validate required jobs
         env:
+          GPUI_RESULT: "${{ needs['gpui-quality'].result }}"
           RENDERER_RESULT: "${{ needs['tauri-renderer-and-shared-quality'].result }}"
           SOCKET_RESULT: "${{ needs['tauri-socket-lifecycle'].result }}"
           SERIAL_RESULT: "${{ needs['tauri-serial-virtual'].result }}"
@@ -300,13 +333,15 @@ jobs:
           SECURITY_RESULT: "${{ needs['dependency-audit'].result }}"
         run: |
           set -euo pipefail
+          printf 'gpui-quality: %s\n' "$GPUI_RESULT"
           printf 'tauri-renderer-and-shared-quality: %s\n' "$RENDERER_RESULT"
           printf 'tauri-socket-lifecycle: %s\n' "$SOCKET_RESULT"
           printf 'tauri-serial-virtual: %s\n' "$SERIAL_RESULT"
           printf 'tauri-real-protocols: %s\n' "$PROTOCOL_RESULT"
           printf 'dependency-audit: %s\n' "$SECURITY_RESULT"
 
-          if [ "$RENDERER_RESULT" != success ] ||
+          if [ "$GPUI_RESULT" != success ] ||
+            [ "$RENDERER_RESULT" != success ] ||
             [ "$SOCKET_RESULT" != success ] ||
             [ "$SERIAL_RESULT" != success ] ||
             [ "$PROTOCOL_RESULT" != success ] ||
