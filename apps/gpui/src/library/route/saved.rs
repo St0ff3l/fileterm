@@ -90,8 +90,14 @@ mod tests {
                 .unwrap();
         });
         cx.run_until_parked();
-        cx.update(|_, cx| {
+        let before = cx.update(|_, cx| {
             view.update(cx, |ws, cx| {
+                // Isolate this refresh without stopping the workspace's existing event listeners.
+                let mut runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                std::mem::swap(&mut ws.store.runtime, &mut runtime);
                 let before = ws.library.revision;
                 ws.store.locked = false;
                 ws.resume_library(cx);
@@ -99,9 +105,25 @@ mod tests {
                 assert_eq!(ws.library.revision, before + 1);
                 ws.resume_library(cx);
                 assert_eq!(ws.library.revision, before + 1);
+                std::mem::swap(&mut ws.store.runtime, &mut runtime);
+                runtime.block_on(async {
+                    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+                        while runtime.metrics().num_alive_tasks() != 0 {
+                            tokio::task::yield_now().await;
+                        }
+                    })
+                    .await
+                    .expect("route refresh did not finish");
+                });
+                before
             })
         });
         cx.run_until_parked();
+        cx.update(|_, cx| {
+            let ws = view.read(cx);
+            assert!(!ws.library.loading);
+            assert_eq!(ws.library.revision, before + 1);
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
 }
