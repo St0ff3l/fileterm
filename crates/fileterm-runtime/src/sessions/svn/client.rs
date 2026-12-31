@@ -1,4 +1,5 @@
 pub(in crate::sessions) mod paths;
+mod viewer;
 pub(in crate::sessions) mod xml;
 
 use crate::services::connections::parse_svn_url;
@@ -27,6 +28,10 @@ pub(crate) enum Request {
         revision: Option<u64>,
     },
     Cat {
+        path: String,
+        revision: Option<u64>,
+    },
+    Open {
         path: String,
         revision: Option<u64>,
     },
@@ -164,6 +169,15 @@ impl<'a> Client<'a> {
     }
 
     async fn execute(&self, cmd: &mut Command, seconds: u64) -> Result<String, String> {
+        self.execute_to(cmd, seconds, None).await
+    }
+
+    async fn execute_to(
+        &self,
+        cmd: &mut Command,
+        seconds: u64,
+        output: Option<tokio::fs::File>,
+    ) -> Result<String, String> {
         let mut child = cmd.spawn().map_err(|e| format!("Cannot start svn: {e}"))?;
         let stdin = child.stdin.take();
         let mut stdout = child.stdout.take().ok_or("Missing SVN stdout")?;
@@ -181,7 +195,14 @@ impl<'a> Client<'a> {
                     }
                     Ok(())
                 },
-                read_bounded(&mut stdout, 8 * 1024 * 1024),
+                async {
+                    if let Some(file) = output {
+                        viewer::write_copy(stdout, file).await?;
+                        Ok(Vec::new())
+                    } else {
+                        read_bounded(&mut stdout, 8 * 1024 * 1024).await
+                    }
+                },
                 read_bounded(&mut stderr, 64 * 1024),
                 async { child.wait().await.map_err(|e| e.to_string()) },
             )
@@ -371,10 +392,22 @@ pub(crate) async fn test_connection(profile: &Value) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) async fn run(profile: &Value, request: Request) -> Result<Value, String> {
+pub(super) async fn run(
+    profile: &Value,
+    request: Request,
+    copies: &mut Vec<tempfile::TempDir>,
+) -> Result<Value, String> {
     use Request::*;
     let client = Client::new(profile)?;
     let (args, seconds): (&[&str], u64) = match &request {
+        Open { path, revision } => {
+            copies.push(viewer::open(&client, path, *revision).await?);
+            return Ok(json!({ "output": "" }));
+        }
+        Cat { path, .. } if viewer::external_preview(path) => {
+            paths::validate_relative(path)?;
+            return Ok(json!({ "external": true }));
+        }
         Compare { working_copy, path } => return compare(&client, working_copy, path).await,
         List { .. } => (&["list", "--xml"], 60),
         Cat { .. } => (&["cat"], 60),
@@ -400,7 +433,7 @@ pub(super) async fn run(profile: &Value, request: Request) -> Result<Value, Stri
     };
     let mut cmd = client.command(args);
     match &request {
-        Compare { .. } => unreachable!(),
+        Compare { .. } | Open { .. } => unreachable!(),
         List { path, revision }
         | Cat { path, revision }
         | Log { path, revision }

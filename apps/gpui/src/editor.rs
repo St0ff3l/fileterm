@@ -17,6 +17,7 @@ pub(crate) mod routing;
 mod segments;
 pub(crate) mod shared_routes;
 mod svn;
+pub(crate) mod svn_cli;
 mod tags;
 mod terminal;
 mod view;

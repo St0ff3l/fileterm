@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { FileTermDesktopApi, SvnEntry, SvnLog, SvnProfile, TabStatus } from '@fileterm/core'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { FileTermDesktopApi, SvnEntry, SvnLog, SvnProfile, SvnResult, TabStatus } from '@fileterm/core'
+import { displaySvnAddress } from '../../app/connection-profile-summary'
 import { VersionControlFileIconScope } from '../../app/file-icon-theme'
 import { formatTransferBytes, formatTransferDateTime } from '../../app/app-utils'
 import { Button, Dialog, Input } from '../../components/common'
@@ -11,6 +12,7 @@ import { FileIcon } from '../files/file-icon'
 import { useVersionControlTask } from '../version-control/use-version-control-task'
 import { SvnScroll, WorkingCopy } from '../version-control/working-copy'
 import { WorkspaceFooter } from '../version-control/workspace-footer'
+import { SvnCliInstaller } from './svn-cli-installer'
 import './svn-workspace.css'
 
 type Props = {
@@ -34,7 +36,11 @@ export function SvnWorkspace(props: Props) {
           t.hostStatusConnecting
         ) : (
           <>
-            <div role="alert">{localizeConnectionErrorText(summary)}</div>
+            {/^(?:command error:\s*)?svn(?:\.exe)? not found\./i.test(summary) ? (
+              <SvnCliInstaller missing />
+            ) : (
+              <div role="alert">{localizeConnectionErrorText(summary)}</div>
+            )}
             <Button size="panel" onClick={onReconnect}>
               {t.reconnect}
             </Button>
@@ -60,14 +66,15 @@ function ConnectedWorkspace({
   const [entries, setEntries] = useState<SvnEntry[]>([])
   const [file, setFile] = useState('')
   const [logs, setLogs] = useState<SvnLog[]>([])
-  const [preview, setPreview] = useState<string>()
+  const [preview, setPreview] = useState<SvnResult<'cat'>>()
+  const pending = useRef<{ path: string; open: boolean } | null>(null)
   const [workingCopy, setWorkingCopy] = useState(profile.localPath ?? '')
   const [transfer, setTransfer] = useState<'checkout' | 'export'>()
   const [destination, setDestination] = useState('')
   const { busy, showBusy, error, setError, notice, setNotice, run } = useVersionControlTask()
   const repository = view === 'repository'
   const target = file || directory
-  const address = summary || profile.remotePath
+  const address = maskConnectionAddresses ? profile.name : displaySvnAddress(summary || profile.remotePath)
   const browse = useCallback(
     async (path: string, rev?: number) => {
       const result = await api.svn(tabId, { action: 'list', path, revision: rev })
@@ -87,14 +94,35 @@ function ConnectedWorkspace({
   )
   useEffect(() => {
     void run(() => browse(''))
+    return () => {
+      pending.current = null
+    }
   }, [browse, run])
+  useEffect(() => {
+    if (!isActive) pending.current = null
+  }, [isActive])
 
+  const openCopy = async (path: string, rev?: number) => {
+    await api.svn(tabId, { action: 'open', path, revision: rev })
+    setNotice(t.svnExternalOpened)
+  }
   const openFile = async (path: string, rev?: number) => {
     setFile(path)
     setPreview(undefined)
     setLogs([])
-    setLogs((await api.svn(tabId, { action: 'log', path, revision: rev })).logs)
-    setPreview((await api.svn(tabId, { action: 'cat', path, revision: rev })).output)
+    const selection = { path, open: false }
+    pending.current = selection
+    try {
+      const result = await api.svn(tabId, { action: 'cat', path, revision: rev })
+      setPreview(result)
+      try {
+        setLogs((await api.svn(tabId, { action: 'log', path, revision: rev })).logs)
+      } finally {
+        if (result.external && selection.open && pending.current === selection) await openCopy(path, rev)
+      }
+    } finally {
+      pending.current = null
+    }
   }
   const openRevision = (rev?: number) =>
     run(async () => {
@@ -165,7 +193,7 @@ function ConnectedWorkspace({
             }}
           />
           <span className="svn-location" title={maskConnectionAddresses ? undefined : address}>
-            {maskConnectionAddresses ? profile.name : address}
+            {address}
           </span>
           {repository && (
             <>
@@ -251,7 +279,16 @@ function ConnectedWorkspace({
                       className="svn-entry svn-row"
                       title={entry.name}
                       aria-pressed={path === file}
-                      onClick={() => void run(() => (folder ? browse(path, revision) : openFile(path, revision)))}
+                      onClick={(event) => {
+                        if (event.detail <= 1)
+                          void run(() => (folder ? browse(path, revision) : openFile(path, revision)))
+                      }}
+                      onDoubleClick={() => {
+                        if (folder) return
+                        // A second click can arrive before the first click's log request completes.
+                        if (pending.current?.path === path) pending.current.open = true
+                        else if (file === path && preview?.external) void run(() => openCopy(path, revision))
+                      }}
                     >
                       <span>
                         <FileIcon name={entry.name} folder={folder} size={15} />
@@ -281,7 +318,7 @@ function ConnectedWorkspace({
                       preview !== undefined
                         ? setPreview(undefined)
                         : void run(async () =>
-                            setPreview((await api.svn(tabId, { action: 'cat', path: file, revision })).output)
+                            setPreview(await api.svn(tabId, { action: 'cat', path: file, revision }))
                           )
                     }
                   >
@@ -293,8 +330,10 @@ function ConnectedWorkspace({
                 key={target + (preview === undefined ? '/log' : '/cat')}
                 label={preview === undefined ? t.svnHistory : t.svnPreview}
               >
-                {preview !== undefined ? (
-                  <pre>{preview}</pre>
+                {preview?.external ? (
+                  <div className="svn-empty">{t.svnExternalPreview}</div>
+                ) : preview !== undefined ? (
+                  <pre>{preview.output}</pre>
                 ) : (
                   <>
                     {logs.map((entry) => (

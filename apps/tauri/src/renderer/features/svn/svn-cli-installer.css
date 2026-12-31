@@ -1,0 +1,16 @@
+.svn-cli-installer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.svn-cli-installer [role='alert'] {
+  color: var(--status-error);
+}
+
+.svn-cli-missing {
+  flex-direction: column;
+  margin-top: 0;
+}

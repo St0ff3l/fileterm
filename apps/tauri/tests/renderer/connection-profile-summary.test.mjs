@@ -41,6 +41,8 @@ test('SVN connection summaries distinguish repositories sharing one host', () =>
   const repo = { type: 'svn', username: '', host: 'repo.test', port: 443, remotePath: 'https://repo.test/trunk' }
   assert.equal(summary(repo), repo.remotePath)
   assert.equal(summary(repo, true), repo.remotePath)
+  const address = 'https://repo.test/%E7%A0%94%20A%2FB%25/%ff'
+  assert.equal(summary({ ...repo, remotePath: address }), 'https://repo.test/研 A%2FB%25/%ff')
 })
 
 function loadComponent(path, dependencies, platform) {

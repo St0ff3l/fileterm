@@ -448,6 +448,54 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn svn_double_click_opens_only_the_selected_document_once(cx: &mut TestAppContext) {
+        let (view, cx, dir) = crate::visual::open_workspace(cx);
+        cx.update(|w, cx| {
+            view.update(cx, |ws, cx| {
+                let mut b = Board::new(
+                    Source::Repository("demo".into()),
+                    true,
+                    String::new(),
+                    &ws.store.app,
+                    w,
+                    cx,
+                );
+                let cat = json!({"action":"cat","path":"资料/报告.xlsx","revision":42});
+                b.pending_document = Some(("资料/报告.xlsx".into(), true));
+                let log = b
+                    .apply(
+                        Response::Data(json!({"external":true})),
+                        &cat,
+                        &ws.store,
+                        true,
+                        w,
+                        cx,
+                    )
+                    .unwrap();
+                assert!(b.finish_document(&cat, true).is_none());
+                assert_eq!(log["action"], "log");
+                let open = b.finish_document(&log, false).unwrap();
+                assert_eq!(
+                    open,
+                    json!({"action":"open","path":"资料/报告.xlsx","revision":42})
+                );
+                assert!(b.finish_document(&log, false).is_none());
+                assert!(
+                    b.apply(Response::Data(json!({})), &open, &ws.store, true, w, cx)
+                        .is_none()
+                );
+                assert!(b.notice.contains("只读"));
+                b.pending_document = Some((b.file.clone(), false));
+                assert!(b.finish_document(&log, false).is_none());
+                b.pending_document = Some(("其他.xlsx".into(), true));
+                assert!(b.finish_document(&log, false).is_none());
+            });
+        });
+        cx.run_until_parked();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[gpui_kit::test]
     fn svn_revision_and_checkout_follow_the_current_selection(cx: &mut TestAppContext) {
         let (view, cx, dir) = crate::visual::open_workspace(cx);
         cx.update(|w, cx| {

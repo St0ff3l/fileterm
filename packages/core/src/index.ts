@@ -621,23 +621,27 @@ export interface SvnChange {
   conflicted: boolean
 }
 
+export type SvnCliStatus = 'installed' | 'manual' | 'WinGet' | 'Homebrew' | 'APT' | 'DNF'
+
 export type SvnRequest =
   | { action: 'compare'; workingCopy: string; path: string }
-  | { action: 'list' | 'cat' | 'log'; path: string; revision?: number }
+  | { action: 'list' | 'cat' | 'log' | 'open'; path: string; revision?: number }
   | { action: 'export' | 'checkout'; path: string; revision?: number; destination: string }
   | { action: 'status' | 'update'; workingCopy: string }
   | { action: 'diff' | 'add' | 'delete' | 'revert'; workingCopy: string; paths: string[] }
   | { action: 'commit'; workingCopy: string; paths: string[]; message: string }
 
-export type SvnResult<Action extends SvnRequest['action']> = Action extends 'compare'
-  ? FileComparison
-  : Action extends 'list'
-    ? { entries: SvnEntry[] }
-    : Action extends 'log'
-      ? { logs: SvnLog[] }
-      : Action extends 'status'
-        ? { changes: SvnChange[] }
-        : { output: string }
+export type SvnResult<Action extends SvnRequest['action']> = Action extends 'cat'
+  ? { output: string; external?: false } | { external: true }
+  : Action extends 'compare'
+    ? FileComparison
+    : Action extends 'list'
+      ? { entries: SvnEntry[] }
+      : Action extends 'log'
+        ? { logs: SvnLog[] }
+        : Action extends 'status'
+          ? { changes: SvnChange[] }
+          : { output: string }
 
 export type FileComparison = { original: string; modified: string }
 export type VersionControlKind = 'git' | 'svn'
@@ -3420,6 +3424,7 @@ export interface FileTermDesktopApi {
     request: T
   ): Promise<VersionControlResult<T['action']>>
   svn<T extends SvnRequest>(tabId: string, request: T): Promise<SvnResult<T['action']>>
+  svnCli(install: boolean): Promise<SvnCliStatus>
   deleteProfile(profileId: string): Promise<WorkspaceSnapshot>
   openProfile(profileId: string): Promise<WorkspaceSnapshot>
   openProfileBackground(profileId: string): Promise<WorkspaceSnapshot>

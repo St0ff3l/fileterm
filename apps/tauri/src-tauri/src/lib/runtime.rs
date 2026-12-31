@@ -822,6 +822,7 @@ pub fn run() {
             crate::commands::tauri_ipc::app_change_local_permissions,
             crate::commands::tauri_ipc::app_select_local_files,
             crate::commands::tauri_ipc::app_svn,
+            crate::commands::tauri_ipc::app_svn_cli,
             crate::commands::tauri_ipc::app_version_control,
             crate::commands::tauri_ipc::app_select_local_directory
         ])

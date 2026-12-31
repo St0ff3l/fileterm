@@ -9,6 +9,7 @@ import { AppIcon } from '../common/app-icon'
 import { DropdownSelect } from '../common/dropdown-select'
 import { SelectionControl } from '../common/selection-control'
 import { StableButtonContent } from '../common/stable-button-content'
+import { SvnCliInstaller } from '../svn/svn-cli-installer'
 import { editSvnIdentity, type ConnectionFormSetter } from './connection-modal-utils'
 import { isLowResourceSshMode, toggleLowResourceSshMode } from './connection-low-resource-mode'
 
@@ -61,7 +62,10 @@ export function ConnectionSshGeneralSection({
               }}
             />
           </label>
-          <div className="ssh-field-hint">{t.svnRepositoryUrlHint}</div>
+          <div className="ssh-field-hint">
+            {t.svnRepositoryUrlHint}
+            <SvnCliInstaller />
+          </div>
         </div>
         <label className="span-2">
           {t.svnWorkingCopyPath}:

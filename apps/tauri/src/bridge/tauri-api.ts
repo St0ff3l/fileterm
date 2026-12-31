@@ -408,6 +408,7 @@ export async function createTauriApi(): Promise<FileTermDesktopApi> {
       onTerminalData: subscribeTerminalData,
       versionControl: (target, kind, request) => invoke('app_version_control', { target, kind, request }),
       svn: (tabId, request) => invoke('app_svn', { tabId, request }),
+      svnCli: (install) => invoke('app_svn_cli', { install }),
       selectLocalFiles: (defaultPath?: string) =>
         invoke<string[]>('app_select_local_files', { defaultPath: defaultPath ?? null }),
       selectLocalDirectory: (defaultPath?: string) =>

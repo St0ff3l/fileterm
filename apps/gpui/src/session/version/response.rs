@@ -1,6 +1,16 @@
 use super::*;
 
 impl Board {
+    // A double click may arrive during either half of the cat → log sequence.
+    pub(super) fn finish_document(&mut self, req: &Value, follow: bool) -> Option<Value> {
+        if follow || !matches!(req["action"].as_str(), Some("cat" | "log")) {
+            return None;
+        }
+        let (path, open) = self.pending_document.take()?;
+        (open && self.file == path && self.preview["external"] == true && req["path"] == path)
+            .then(|| json!({"action":"open","path":path,"revision":req["revision"]}))
+    }
+
     pub(super) fn leave_history(&mut self) {
         self.history = false;
         self.log_scroll.set_offset(Default::default());
@@ -139,6 +149,14 @@ impl Board {
                 return Some(json!({"action":"log","path":req["path"],"revision":req["revision"]}));
             }
             "log" => self.apply_logs(req, &data, zh),
+            "open" => {
+                self.notice = tr(
+                    zh,
+                    "已打开只读副本。如需保留更改，请另存为。",
+                    "Opened a read-only copy. Use Save As to keep changes.",
+                )
+                .into();
+            }
             "diff" => {
                 self.preview = req.clone();
                 self.preview["output"] = data["output"].clone();

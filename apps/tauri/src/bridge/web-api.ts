@@ -223,6 +223,9 @@ export async function createWebApi(): Promise<FileTermDesktopApi> {
       svn: async () => {
         throw new Error('SVN requires FileTerm desktop')
       },
+      svnCli: async () => {
+        throw new Error('SVN installation requires FileTerm desktop')
+      },
       importFont: async () => {
         const files = await pickBrowserFiles({ accept: '.ttf,.otf', multiple: false })
         if (!files.length) return null

@@ -193,6 +193,27 @@ pub fn tr(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
     if zh { cn } else { en }
 }
 
+// Only the label is decoded, never the URL used for credentials or svn commands.
+pub(crate) fn display_svn_address(address: &str) -> std::borrow::Cow<'_, str> {
+    static ESCAPES: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new("(?i)(?:%[89a-f][0-9a-f])+|%20").unwrap());
+    ESCAPES.replace_all(address, |m: &regex::Captures<'_>| {
+        let bytes = m[0]
+            .split('%')
+            .skip(1)
+            .map(|part| u8::from_str_radix(part, 16).unwrap())
+            .collect();
+        String::from_utf8(bytes)
+            .ok()
+            .filter(|text| {
+                !text.chars().any(|c| {
+                    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                })
+            })
+            .unwrap_or_else(|| m[0].to_owned())
+    })
+}
+
 pub fn summary(profile: &Value, masked: bool) -> String {
     let string = |field: &str| profile[field].as_str().unwrap_or_default();
     if profile["type"] == "serial" {
@@ -212,7 +233,7 @@ pub fn summary(profile: &Value, masked: bool) -> String {
     } else if masked {
         "••••@••••".into()
     } else if profile["type"] == "svn" {
-        string("remotePath").to_owned()
+        display_svn_address(string("remotePath")).into_owned()
     } else {
         format!("{}@{}", string("username"), string("host"))
     }
@@ -881,6 +902,18 @@ mod tests {
             assert!(p.border.a > 0.);
         }
     }
+    #[test]
+    fn svn_address_only_decodes_display_text_once() {
+        let url = "https://repo.test/%E7%A0%94%20A%2FB%25/%ff/%E2%80%AE";
+        let p = json!({"type":"svn","remotePath":url});
+        assert_eq!(
+            summary(&p, false),
+            "https://repo.test/研 A%2FB%25/%ff/%E2%80%AE"
+        );
+        assert_eq!(summary(&p, true), "••••@••••");
+        assert_eq!(p["remotePath"], url);
+    }
+
     #[test]
     fn connection_card_summary_respects_mask() {
         let p = json!({"host":"server.example","username":"demo","type":"ssh"});

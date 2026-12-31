@@ -309,13 +309,15 @@ impl Workspace {
             let name = string(&profile["name"]);
             let summary = string(&self.sessions.snapshot["sessions"][id]["summary"]);
             let address = if masked {
-                name
-            } else if summary.is_empty() {
-                string(&profile["remotePath"])
+                std::borrow::Cow::Borrowed(name)
             } else {
-                summary
+                crate::ui::display_svn_address(if summary.is_empty() {
+                    string(&profile["remotePath"])
+                } else {
+                    summary
+                })
             };
-            let header = panel.svn_header(address, cx);
+            let header = panel.svn_header(&address, cx);
             let body = if b.repo {
                 panel.repository(name, cx)
             } else if b.root.is_empty() {

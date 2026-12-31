@@ -1,6 +1,10 @@
 use super::*;
 use std::fs;
 
+pub(super) async fn run(profile: &Value, request: Request) -> Result<Value, String> {
+    super::run(profile, request, &mut Vec::new()).await
+}
+
 #[test]
 fn requests_and_targets_are_scoped_to_a_single_repository() {
     let base = parse_svn_url("https://example.org/repo/").unwrap();
@@ -33,6 +37,9 @@ fn requests_and_targets_are_scoped_to_a_single_repository() {
         json!({"action":"commit", "workingCopy":"a", "message":"no selection"}),
         json!({"action":"list", "path":"", "args":["--trust-server-cert"]}),
         json!({"action":"cleanup", "workingCopy":"a"}),
+        json!({"action":"open", "path":"book.xlsx", "destination":"arbitrary"}),
+        json!({"action":"open", "path":"book.xlsx", "program":"arbitrary"}),
+        json!({"action":"install", "args":["arbitrary"]}),
     ] {
         assert!(serde_json::from_value::<Request>(request).is_err());
     }
@@ -351,6 +358,8 @@ async fn tab_operations_are_serialized_and_stop_on_disconnect() {
     assert!(list().await.unwrap_err().contains("already running"));
     drop(guard);
     assert_eq!(list().await.unwrap()["entries"], json!([]));
+    let open = execute(&app, "tab", json!({"action":"open","path":"book.xlsx"}));
+    assert!(open.await.unwrap_err().contains("desktop"));
     cancel.cancel();
     assert!(list().await.unwrap_err().contains("disconnected"));
     timeout(Duration::from_secs(2), async {

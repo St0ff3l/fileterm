@@ -26,6 +26,24 @@ pub(crate) async fn app_version_control(
 }
 
 #[tauri::command]
+pub async fn app_svn_cli(window: WebviewWindow, install: bool) -> Result<&'static str, AppError> {
+    use crate::sessions::svn::cli;
+    if !matches!(
+        window.label(),
+        "main" | "connection-manager" | "connection-form"
+    ) {
+        return Err(AppError::Command("SVN requires a connection window".into()));
+    }
+    if install {
+        cli::install().await.map_err(AppError::Command)?;
+        return Ok("installed");
+    }
+    tokio::task::spawn_blocking(cli::status)
+        .await
+        .map_err(|e| AppError::Command(e.to_string()))
+}
+
+#[tauri::command]
 pub async fn app_svn(
     app: AppHandle,
     window: WebviewWindow,

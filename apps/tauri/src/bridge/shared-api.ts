@@ -137,6 +137,7 @@ export type DesktopOnlyApiKeys =
   | 'selectLocalFiles'
   | 'selectLocalDirectory'
   | 'svn'
+  | 'svnCli'
   | 'versionControl'
   | 'importFont'
   | 'selectSshKeyFile'

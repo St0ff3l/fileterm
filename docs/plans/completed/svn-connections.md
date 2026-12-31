@@ -2,6 +2,8 @@
 
 Refs #490
 
+Refs #501
+
 ## 使用方式
 
 | 入口                                                 | 操作目标            | 可用功能                                                               |
@@ -21,6 +23,9 @@ Refs #490
 - 仅桌面端提供入口。文件所在机器需安装 Git 或 [Apache Subversion 命令行客户端](https://subversion.apache.org/packages.html)。使用 Git 的还原操作需要支持 `git restore`。保存 SVN 连接需要支持 `--password-from-stdin` 的 SVN 1.10 或更高版本。Windows 可安装 TortoiseSVN 的命令行工具。
 - SSH 端需要 Linux、macOS 或 FreeBSD、POSIX shell 及独立命令执行通道。网络设备、交互式网关和 Windows SSH 服务端不提供此操作。直接打开的工作目录使用文件所在机器上已配置的非交互认证。不会向 SSH 服务器传递本机 SVN 连接库的密码。
 - SVN 连接支持 `https://`、`http://`、`svn://` 和本机 `file:///`。密码通过标准输入提供，不写入 URL 或命令参数。连接、备份与恢复按完整仓库地址区分同一主机下的多个项目。
+- Tauri 和 GPUI 在仓库标题栏与连接摘要中显示中文路径和空格。保存、认证和 SVN 请求仍使用原始规范化 URL。
+- 在仓库中双击常用 Office 文档、PDF 或图片，可用系统默认应用打开所选版本的只读临时副本。单个文件上限为 256 MiB。需要编辑时请另存为，超过上限或其他格式请使用「导出」。关闭会话时尝试清理临时副本。
+- 本机缺少 SVN 时，连接表单和连接失败页提供安装入口。Windows 使用 WinGet 安装 Slik SVN，macOS 使用 Homebrew，Linux 通过 pkexec 调用 APT 或 DNF。只有点击安装才会运行本机包管理器，系统可能要求授权。安装后校验 SVN 版本，再由用户测试或重连。不支持自动安装的环境仍可手动安装。此操作不会在 SSH 主机或 Docker Web 服务端安装工具。
 - Git 和 SVN 按本机或远程仓库的配置运行。仅操作可信目录。超时或断开后应刷新状态、核对提交历史再决定是否重试。
 
 ## 验证

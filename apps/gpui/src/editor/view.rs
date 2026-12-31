@@ -177,7 +177,7 @@ impl Workspace {
         };
         let standalone = self.editor_window.is_some();
         let body = match editor.section {
-            "general" => form.general(&self.store.folders, standalone),
+            "general" => form.general(&self.store.folders, standalone, self.store.runtime.handle()),
             _ => form.options(),
         };
         let save = if editor.editing.is_some() && editor.editing_id().is_none() {
@@ -331,7 +331,12 @@ impl Workspace {
 }
 
 impl Form<'_, '_> {
-    fn general(&mut self, folders: &[Value], standalone: bool) -> Div {
+    fn general(
+        &mut self,
+        folders: &[Value],
+        standalone: bool,
+        runtime: &tokio::runtime::Handle,
+    ) -> Div {
         let zh = self.zh;
         let p = self.palette;
         // At fractional DPI a 10px gap can fall between device pixels. Carry
@@ -416,7 +421,10 @@ impl Form<'_, '_> {
                     .child(self.hint(tr(zh,
                         "需要本机 SVN 1.10+ 命令行客户端。支持 https://、http://、svn:// 和本机 file:///。",
                         "Requires the SVN 1.10+ CLI. Use https://, http://, svn:// or local file:///."))
-                        .ml(unit(78.)).line_height(crate::ui::text(19.2))))
+                        .ml(unit(78.)).line_height(crate::ui::text(19.2))
+                        .child(super::svn_cli::Installer {
+                            runtime: runtime.clone(), palette: p, zh, missing: false,
+                        })))
                 .child(self.input("localPath",tr(zh,"工作副本","Working copy"),tr(zh,"本机工作副本路径，可留空","Local working copy path (optional)")));
         }
         if kind == "serial" {

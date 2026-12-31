@@ -62,7 +62,8 @@ try {
         expectedSessionRevision={remote?'rev-7':undefined} maskConnectionAddresses={!!window.mask}
         initialPath={emptyLocal?'D:/Users/demo':(remote?'/srv/projects/':'D:/Projects/')+directory+'/src'} svnProfiles={[profile]}
         onCreateSvn={()=>window.newSvn=true} onOpenSvn={(p)=>window.openSvn=p.id}
-        onBackToHome={emptyLocal?()=>window.backedHome=true:undefined} /> : kind==='form'? <Form/> : <SvnWorkspace tabId="tab" status="connected" isActive profile={profile} summary={profile.remotePath} onReconnect={()=>{}} />
+        onBackToHome={emptyLocal?()=>window.backedHome=true:undefined} /> : kind==='form'? <Form/> : <SvnWorkspace tabId="tab" status={kind==='missing'?'error':'connected'} isActive profile={profile}
+          maskConnectionAddresses={!!window.mask} summary={kind==='missing'?'svn.exe not found.':window.address || profile.remotePath} onReconnect={()=>{}} />
       root.render(<FileIconThemeProvider value={resolveFileIconTheme(icons,theme)}>{vcIcons === undefined ? content : <VersionControlFileIconThemeProvider value={resolveFileIconTheme(vcIcons,theme,'jetbrains')}>{content}</VersionControlFileIconThemeProvider>}</FileIconThemeProvider>)
     }
     window.show('workspace')
@@ -76,7 +77,7 @@ try {
   }
   await build({ ...config, plugins: [react()], build: { minify: false } })
   server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0, open: false } })
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
   const page = await browser.newPage({ viewport: { width: 1140, height: 650 } })
   const errors = []
   page.setDefaultTimeout(15000)
@@ -137,6 +138,12 @@ try {
     window.fileterm = {
       platform: 'win32',
       isDesktop: true,
+      svnCli: async (install) => {
+        if (!install) return window.svnManager || 'installed'
+        window.installs = (window.installs || 0) + 1
+        if (window.installs === 1) throw new Error('Cancelled')
+        return 'installed'
+      },
       selectLocalDirectory: async () => 'D:/Projects/Atlas',
       versionControl: async (target, kind, request) => {
         window.requests.push({ target, kind, ...request })
@@ -318,6 +325,7 @@ try {
                   'LICENSE',
                   'package.json',
                   'README.md',
+                  '报告.xlsx',
                   'tsconfig.json',
                   'vite.config.ts'
                 ]
@@ -328,6 +336,13 @@ try {
               size: index >= 6 ? index * 312 : undefined
             }))
           }
+        if (request.path === '报告.xlsx') {
+          if (request.action === 'cat') return { external: true }
+          if (request.action === 'log')
+            await new Promise((resolve) => {
+              window.finishLog = resolve
+            })
+        }
         if (request.action === 'log') return { logs }
         if (request.action === 'cat') return { output: 'Atlas • r' + (request.revision ?? 284) }
         if (request.action === 'status') {
@@ -369,6 +384,24 @@ try {
   }
   await page.getByText('README.md', { exact: true }).waitFor()
   await screenshot('repository')
+  await page.evaluate(() => {
+    window.address = 'https://svn.example.org/%E7%A0%94%20A%2FB%25/%ff'
+    window.show('workspace')
+  })
+  const url = page.locator('.svn-header .svn-location')
+  await page.getByText('https://svn.example.org/研 A%2FB%25/%ff').waitFor()
+  assert.equal(await url.getAttribute('title'), 'https://svn.example.org/研 A%2FB%25/%ff')
+  await page.evaluate(() => {
+    window.mask = true
+    window.show('workspace')
+  })
+  await page.locator('.svn-header .svn-location:not([title])').waitFor()
+  assert.equal(await url.innerText(), 'Atlas')
+  assert.equal(await url.getAttribute('title'), null)
+  await page.evaluate(() => {
+    window.mask = false
+    window.show('workspace')
+  })
   await page.getByText('README.md', { exact: true }).click()
   await page.getByText('Atlas • r284').waitFor()
   await button('提交历史').click()
@@ -385,6 +418,19 @@ try {
     destination: 'D:/Projects/Atlas/README.md',
     revision: 283
   })
+  await page.getByText('报告.xlsx', { exact: true }).dblclick()
+  await page.getByText('双击文件，用默认应用打开只读副本。').waitFor()
+  await screenshot('document')
+  await page.waitForFunction(() => !!window.finishLog)
+  assert.equal((await last()).action, 'log')
+  await page.evaluate(() => {
+    window.finishLog()
+  })
+  await page.waitForFunction(() => window.requests.at(-1)?.action === 'open')
+  assert.deepEqual(await last(), { tab: 'tab', action: 'open', path: '报告.xlsx', revision: 283 })
+  assert.equal(await page.evaluate(() => window.requests.filter((r) => r.action === 'open').length), 1)
+  await page.getByText('README.md', { exact: true }).click()
+  await page.getByText('Atlas • r283').waitFor()
   await button('返回最新版本').click()
   await page.getByText('src', { exact: true }).click()
   await page.getByText('Login.vue', { exact: true }).waitFor()
@@ -439,11 +485,29 @@ try {
   await page.evaluate(() => window.show('form'))
   await page.locator('#connection-username').waitFor()
   await screenshot('connection')
+  assert.equal(await page.locator('.svn-cli-installer').count(), 0)
   assert.equal(await page.locator('#connection-username').inputValue(), 'lin')
   const password = page.locator('#connection-password')
   await password.fill('not-a-real-secret')
   await page.getByPlaceholder('https://example.com/svn/project/trunk').fill('https://other.example.org/repo')
   assert.equal(await password.inputValue(), '')
+  await page.evaluate(() => {
+    window.svnManager = 'WinGet'
+    window.show('missing')
+  })
+  await page.getByText('未找到本机 SVN 命令行工具。').waitFor()
+  const install = button('安装 SVN 命令行工具 · Slik SVN (WinGet)')
+  await install.waitFor()
+  await screenshot('missing-cli')
+  await install.click()
+  await page.getByRole('alert').filter({ hasText: '安装未完成' }).waitFor()
+  await page.evaluate(() => window.show('form', 'dark'))
+  await page.locator('#connection-username').waitFor()
+  await install.waitFor()
+  await screenshot('install-cli')
+  await install.click()
+  await page.getByText('SVN 命令行工具已安装。').waitFor()
+  assert.equal(await page.evaluate(() => window.installs), 2)
   await page.setViewportSize({ width: 1220, height: 716 })
   await page.evaluate(() => window.localStorage.clear())
   for (const kind of ['localGit', 'localSvn', 'sshGit', 'sshSvn']) {

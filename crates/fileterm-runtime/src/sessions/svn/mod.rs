@@ -1,3 +1,4 @@
+pub mod cli;
 pub(super) mod client;
 
 use std::sync::Arc;
@@ -17,7 +18,8 @@ use super::terminal::set_terminal_state;
 pub(crate) struct Session {
     profile: Value,
     cancel: CancellationToken,
-    operation: Mutex<()>,
+    // Keep copies alive while the system viewer is using this tab's files.
+    operation: Mutex<Vec<tempfile::TempDir>>,
 }
 
 pub(crate) use client::{executable, test_connection};
@@ -45,7 +47,7 @@ pub(crate) fn start(tab_id: String, profile: Value, app: AppHandle, cancel: Canc
         let session = Arc::new(Session {
             profile,
             cancel,
-            operation: Mutex::new(()),
+            operation: Mutex::default(),
         });
         {
             let mut sessions = state.svn_sessions.write().await;
@@ -81,13 +83,16 @@ pub async fn execute(app: &AppHandle, tab_id: &str, request: Value) -> Result<Va
         .cloned()
         .ok_or("SVN session is disconnected")?;
     let request = serde_json::from_value(request).map_err(|_| "Invalid SVN operation")?;
-    let _guard = session
+    if app.is_web() && matches!(request, client::Request::Open { .. }) {
+        return Err("SVN requires FileTerm desktop".into());
+    }
+    let mut copies = session
         .operation
         .try_lock()
         .map_err(|_| "SVN operation already running")?;
     tokio::select! {
         biased;
         _ = session.cancel.cancelled() => Err("SVN session is disconnected".into()),
-        result = client::run(&session.profile, request) => result,
+        result = client::run(&session.profile, request, &mut copies) => result,
     }
 }

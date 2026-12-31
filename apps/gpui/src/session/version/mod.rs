@@ -82,7 +82,7 @@ impl Source {
         if let Self::Repository(id) = self {
             if !matches!(
                 req["action"].as_str(),
-                Some("list" | "cat" | "log" | "checkout" | "export")
+                Some("list" | "cat" | "open" | "log" | "checkout" | "export")
             ) {
                 req["workingCopy"] = dir.into();
             }
@@ -153,6 +153,7 @@ pub(crate) struct Board {
     entries: Vec<Value>,
     directory: String,
     file: String,
+    pending_document: Option<(String, bool)>,
     repo: bool,
     preview: Value,
     comparison: std::rc::Rc<review::Comparison>,
@@ -279,6 +280,7 @@ impl Board {
             entries: vec![],
             directory: String::new(),
             file: String::new(),
+            pending_document: None,
             repo,
             preview: Value::Null,
             comparison: Default::default(),
@@ -606,6 +608,11 @@ impl Workspace {
         // must never replace the user's newer selection, preview or repository.
         b.token = token.clone();
         b.pending_read = None;
+        if req["action"] == "cat" {
+            b.pending_document = Some((string(&req["path"]).to_owned(), false));
+        } else if req["action"] != "log" {
+            b.pending_document = None;
+        }
         if !auto && matches!(req["action"].as_str(), Some("compare" | "diff")) {
             b.leave_history();
             if req["action"] == "diff" {
@@ -659,6 +666,9 @@ impl Workspace {
                     return;
                 };
                 board.busy = false;
+                if !visible {
+                    board.pending_document = None;
+                }
                 let polling = std::mem::take(&mut board.refreshing);
                 if !available {
                     cx.notify();
@@ -705,7 +715,9 @@ impl Workspace {
                         board.failures,
                     );
                 cx.notify();
-                if let Some(next) = follow {
+                if visible && let Some(open) = board.finish_document(&req, follow.is_some()) {
+                    ws.run_version(&key, open, false, w, cx);
+                } else if let Some(next) = follow {
                     if visible {
                         ws.run_version(&key, next, auto, w, cx);
                     } else {
