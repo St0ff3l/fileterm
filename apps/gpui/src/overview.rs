@@ -25,7 +25,7 @@ fn recent_profiles(profiles: &[Value]) -> Vec<&Value> {
     recent
 }
 
-// CSS normal line-height for Chinese headings uses PingFang metrics on macOS.
+// The default macOS CSS stack also uses PingFang metrics for Latin headings.
 fn home_line(size: f32, fallback: f32) -> f32 {
     if cfg!(target_os = "macos") {
         (size * 1.4).round()
@@ -126,7 +126,7 @@ impl Workspace {
                 .pb(unit(44.))
                 .gap(unit(20.))
                 .text_color(p.text)
-                .child(this.entrance.section(0, this.hero(inner, cx)));
+                .child(this.entrance.section(0, this.hero(inner, window, cx)));
             let mut position = 1;
 
             // app_get_ui_preferences has already filled missing sections and removed duplicates.
@@ -181,7 +181,7 @@ impl Workspace {
         }))
     }
 
-    fn hero(&self, width: f32, cx: &Context<Self>) -> Div {
+    fn hero(&self, width: f32, w: &Window, cx: &Context<Self>) -> Div {
         let p = self.palette;
         let zh = self.zh;
         let title = tr(zh, "欢迎使用 FileTerm", "Welcome to FileTerm");
@@ -199,20 +199,24 @@ impl Workspace {
                       primary,
                       click: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             let color = if primary { p.bg } else { p.text };
+            let caption = size.label(label).strong();
+            // GPUI rounds each label up. Preserve the CSS flex width without clipping the label.
+            let advance = caption.advance(p, w);
+            let (padding, icon_size, gap) = (24., 18., 8.);
             let base = button(id, label, p)
                 .relative()
                 .items_center()
                 .justify_center()
                 .flex_none()
-                .gap(unit(8.))
+                .gap(unit(gap))
                 .h(unit(44.))
-                .px(unit(24.))
+                .w(advance + unit(2. * (padding + 1.) + icon_size + gap))
                 .border_1()
                 .rounded_none()
                 .text_color(color)
                 .on_click(cx.listener(move |this, _, window, cx| click(this, window, cx)))
-                .child(icon(name, 18., color))
-                .child(size.label(label).strong());
+                .child(icon(name, icon_size, color))
+                .child(caption);
             HoverButton::new(base, move |d, amount| {
                 let d = d.top(unit(-2. * amount));
                 if primary {
@@ -244,7 +248,7 @@ impl Workspace {
                     .when(zh && cfg!(target_os = "windows"), |d| d.relative().top(unit(0.8)))
                     .text_size(crate::ui::text(32.))
                     .font_weight(FontWeight::NORMAL)
-                    .line_height(crate::ui::text(if zh { home_line(32., 38.) } else { 38. }))
+                    .line_height(crate::ui::text(home_line(32., 38.)))
                     .text_center()
                     .mb(unit(12.))
                     .flex().justify_center().child(TrackedLabel(title.into(), tracking, Some(unit(width))))

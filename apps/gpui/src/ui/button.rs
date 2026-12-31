@@ -51,6 +51,10 @@ pub(crate) struct Label {
 impl Label {
     // Measure the alternative caption with the same font used for painting.
     pub(crate) fn width(&self, p: Palette, w: &Window) -> Pixels {
+        self.advance(p, w).ceil()
+    }
+
+    pub(crate) fn advance(&self, p: Palette, w: &Window) -> Pixels {
         let mut style = w.text_style();
         style.font_weight = self.weight;
         let size = text(self.size.font_size(p.zh, control_dpr(w.scale_factor())));
@@ -62,7 +66,6 @@ impl Label {
                 None,
             )
             .width()
-            .ceil()
     }
 
     pub fn strong(mut self) -> Self {

@@ -188,6 +188,30 @@ fn mac_region_previews() {
             })
             .unwrap();
         let view = view.unwrap();
+        // With PingFang the English action row needs 599.6 of the available 600 points.
+        if variant == "dark" && crate::ui::ui_font(&Value::Null).family.as_ref() == "PingFang SC" {
+            for scale in [1., 1.25, 1.5, 2.] {
+                app.simulate_window_scale_factor_change(main.into(), scale);
+                app.update_window(main.into(), |_, w, cx| {
+                    cx.set_reduce_motion(true);
+                    view.update(cx, |ws, cx| {
+                        ws.zh = false;
+                        cx.notify();
+                    });
+                    w.render_frame(cx);
+                    let first = w.find("overview-new").bounds();
+                    let last = w.find("overview-terminal").bounds();
+                    assert_eq!(first.top(), last.top(), "English actions at {scale}x");
+                })
+                .unwrap();
+            }
+            app.update(|cx| {
+                view.update(cx, |ws, cx| {
+                    ws.zh = true;
+                    cx.notify();
+                })
+            });
+        }
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target/dialog-previews")
             .join(variant);
